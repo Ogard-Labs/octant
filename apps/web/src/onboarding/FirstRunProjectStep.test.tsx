@@ -26,10 +26,12 @@ function folderIdAt(index: number) {
 function Step(props: {
   readonly initial: FirstRunTaskMode;
   readonly providerFolderScan?: FirstRunProviderFolderScan;
+  readonly offersNoProject?: boolean;
 }) {
   return (
     <FirstRunProjectStep
       mode={props.initial}
+      offersNoProject={props.offersNoProject === true}
       onChooseFolder={() => {}}
       onSelectProject={() => {}}
       projects={[]}
@@ -44,6 +46,18 @@ describe("FirstRunProjectStep folder choice", () => {
     render(<Step initial="code" />);
     expect(screen.queryByRole("radiogroup", { name: "First thread workspace" })).toBeNull();
     expect(screen.getByRole("button", { name: "Choose a folder…" })).toBeVisible();
+  });
+
+  it("says where the first thread starts without a folder only where that is offered", () => {
+    const view = render(<Step initial="code" offersNoProject />);
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "Without a folder, your first thread starts with No project, in a private folder of its own. You can choose a folder later from New thread.",
+    );
+
+    view.rerender(<Step initial="code" />);
+    expect(screen.getByRole("note")).toHaveTextContent(
+      /^You can choose a folder later from New thread\.$/,
+    );
   });
 });
 

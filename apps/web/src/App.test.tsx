@@ -1563,6 +1563,94 @@ describe("App", () => {
     );
   });
 
+  async function openFirstRunWithoutFolder(
+    options: {
+      readonly gitRequired?: boolean;
+      readonly platform?: "darwin" | "win32";
+      readonly projectsUnread?: boolean;
+    } = {},
+  ) {
+    const user = userEvent.setup();
+    const codeApi = codes();
+    const initialCode = await codeApi.bootstrap();
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({
+      ...initialCode,
+      settings: {
+        ...initialCode.settings,
+        requireGitRepository: options.gitRequired === true,
+      },
+    });
+    const initialShell = bootstrap();
+    const createScratchProject = vi.fn();
+    const hostList = vi.fn(async () => [
+      {
+        hostId: LOCAL_HOST_ID,
+        displayName: "This computer",
+        health: "healthy" as const,
+        capabilities: ["code", "work", "chat"],
+        platform: options.platform ?? ("darwin" as const),
+      },
+    ]);
+    const projectApi = projects({ ...projectBootstrap(), active: [], availability: [] });
+    render(
+      <App
+        codeClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={{ list: hostList } as never}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={{
+          ...projectApi,
+          ...(options.projectsUnread === true
+            ? {
+                bootstrap: async () => {
+                  throw new Error("The Projects could not be read.");
+                },
+              }
+            : {}),
+          createScratchProject,
+        }}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client({
+          ...initialShell,
+          settings: { ...initialShell.settings, firstRunOnboarding: "pending" },
+        })}
+      />,
+    );
+    const onboarding = await screen.findByRole("dialog", { name: "Welcome to Octant" });
+    // Every answer the last step reads is in before it is judged.
+    await waitFor(() => expect(hostList).toHaveBeenCalled());
+    await act(() => vi.dynamicImportSettled());
+    await user.click(within(onboarding).getByRole("button", { name: /^First thread/ }));
+    return { user, onboarding, createScratchProject };
+  }
+
+  it("ends first run in a No project draft when no folder was chosen", async () => {
+    const { user, onboarding, createScratchProject } = await openFirstRunWithoutFolder();
+    await user.click(await within(onboarding).findByRole("button", { name: "Start a thread" }));
+
+    expect(await screen.findByRole("button", { name: "Project: No project" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Welcome to Octant" })).toBeNull(),
+    );
+    // The folder is made when the draft is sent, not when it opens.
+    expect(createScratchProject).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { reason: "Git is required", options: { gitRequired: true } },
+    { reason: "the host runs Windows", options: { platform: "win32" } },
+    { reason: "its Projects could not be read", options: { projectsUnread: true } },
+  ] as const)("still asks for a folder in first run while $reason", async ({ options }) => {
+    const { onboarding } = await openFirstRunWithoutFolder(options);
+
+    expect(await within(onboarding).findByText("Needs a Project")).toBeVisible();
+    expect(within(onboarding).getByRole("button", { name: "Choose a folder…" })).toBeVisible();
+    expect(within(onboarding).queryByRole("button", { name: "Start a thread" })).toBeNull();
+  });
+
   it("keeps Chat's model choice when switching from a Code draft with its own default", async () => {
     const user = userEvent.setup();
     chooseProjectTree();

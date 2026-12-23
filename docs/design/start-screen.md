@@ -1463,7 +1463,7 @@ rings each account's logo with what it has left, and names a limited account
 ## First run
 
 First-run setup asks only what a first task needs — a usable provider, a
-Project folder, a model, and the
+Project folder (optional where New thread offers **No project**), a model, and the
 [mode](../architecture.md#security-and-authority) new threads start in
 (Auto pre-selected and marked Recommended, then Ask first, Accept edits, Plan,
 and Full access, in that order, each with the mode menu's line; Full access
@@ -1472,7 +1472,9 @@ reads "No sandbox or prompts, still recorded" and is never pre-selected; Auto us
 runtime, and where no reviewer can run the picker shows it unavailable with
 the reason; the pick becomes the default for every new Work and Code thread
 until changed in Settings › Chat & Work or Settings › Code, or for one Project) — and ends in one primary action, Start a thread,
-that opens the new-thread composer in that Project. Setup also asks once whether
+that opens the new-thread composer in that Project, or with **No project** when
+no folder was chosen and New thread offers it (maintainer request, 2026-12-23).
+Setup also asks once whether
 Octant may check for updates, and does not ask again whatever the answer
 (maintainer request, 2026-11-12). The question is an Updates card on the
 readiness view with one switch, Check for updates automatically, off until the
@@ -1487,8 +1489,8 @@ permission readiness are checked again when work is requested. After Skip, or
 in a later session with no ready instance, **Set up a provider** in the
 composer opens Providers & Models and returns to the same draft. In Code it
 is the primary action when both provider and Project are missing. Once a
-model is available, a draft without a Project outlines the Project picker
-and explains that Send starts a thread in the chosen folder. **Save draft** stays available throughout.
+model is available, a draft that needs a Project outlines the Project picker
+and explains that one is chosen before sending. **Save draft** stays available throughout.
 The Project picker groups saved Projects, folder and repository creation,
 and a route to Code settings beside the Git requirement when it applies.
 Clearing a selection where **No Project** is allowed keeps the draft without
@@ -1534,7 +1536,12 @@ will start the first thread. The permission step is independent of that choice.
 The readiness view reports provider, Project,
 and model separately; a missing fact opens its exact setup surface, and Start a thread
 appears only when all three hold. Its heading reads Ready to start only then and
-otherwise names what is missing (Needs a provider and a model). Answers still write through to the settings
+otherwise names what is missing (Needs a provider and a model). Where New thread
+offers **No project**, no chosen folder is an answer too: the Project row is ready
+and reads "No project, in a private folder of its own", the Project step says the
+same, and the folder is made when the draft is sent. A folder is still needed
+while Git is required, on Windows, and until the host has answered with both the
+setting and its Projects, so an unread list never passes for an empty one. Answers still write through to the settings
 that own them. First run records its outcome only after every answer has landed. When
 the host refused an answer, the first press of Skip setup or the primary action
 says so in a warning notice and records nothing; the next press goes on without
@@ -1545,8 +1552,9 @@ Each ready answer has a check. A missing answer's row ends in an outlined
 **Set up** button (named "Set up Provider" and so on) that opens its setup
 surface; the name stays plain row text, because an underlined name was a link
 style nothing else in the app used. On narrow screens details sit below each label.
-When all three are ready, **Choose a first message** offers three editable
-starting points for the selected workspace. Code can suggest reviewing recent
+When all three are ready and a Project is selected, **Choose a first message**
+offers three editable starting points for the selected workspace. They read a
+folder's files, so a thread with No project has none. Code can suggest reviewing recent
 changes when a connected repository is known. Choosing a suggestion previews
 the text. Selecting it
 again clears it. Going back clears the choice, and a different Project or

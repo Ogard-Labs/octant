@@ -33,6 +33,8 @@ export interface FirstRunProjectStepProps {
   readonly selectedProjectId: ProjectId | undefined;
   readonly onSelectProject: (projectId: ProjectId) => void;
   readonly onChooseFolder: () => void;
+  /** Whether the first thread can start with No project when no folder is chosen. */
+  readonly offersNoProject?: boolean;
   /** Optional host-side read-only scan of folders local providers already used. */
   readonly providerFolderScan?: FirstRunProviderFolderScan | undefined;
   /** Called when a folder import starts or settles so the wizard can hold navigation. */
@@ -555,6 +557,9 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
 
       {hasProjects ? null : (
         <p className="first-run__caveat" role="note">
+          {props.offersNoProject === true
+            ? "Without a folder, your first thread starts with No project, in a private folder of its own. "
+            : null}
           You can choose a folder later from New thread.
         </p>
       )}

@@ -107,6 +107,47 @@ describe("first-run handoff readiness", () => {
     });
   });
 
+  it("is ready without a folder where No project is offered, and starts there", () => {
+    const handoff = resolve({
+      providerOverall: "ready",
+      groups: [group()],
+      offersNoProject: true,
+    });
+
+    expect(handoff.ready).toBe(true);
+    expect(handoff.project).toBeUndefined();
+    expect(handoff.facts[1]).toEqual({
+      id: "project",
+      label: "Project",
+      ready: true,
+      detail: "No project, in a private folder of its own",
+    });
+    expect(handoff.primary).toEqual({
+      kind: "start-thread",
+      label: "Start a thread",
+      projectId: undefined,
+    });
+  });
+
+  it("still asks for a provider first, and still starts in a chosen folder, where No project is offered", () => {
+    const missing = resolve({ offersNoProject: true });
+    expect(missing.facts.map((fact) => fact.ready)).toEqual([false, true, false]);
+    expect(missing.primary).toEqual({
+      kind: "setup",
+      target: "providers",
+      label: "Set up a provider",
+    });
+
+    const chosen = resolve({
+      providerOverall: "ready",
+      groups: [group()],
+      projects: [project()],
+      offersNoProject: true,
+    });
+    expect(chosen.facts[1]?.detail).toBe("Ada's notes");
+    expect(chosen.primary).toMatchObject({ kind: "start-thread", projectId });
+  });
+
   it("starts a real thread only when provider, Project, and a mode-valid model are all present", () => {
     const handoff = resolve({
       providerOverall: "ready",

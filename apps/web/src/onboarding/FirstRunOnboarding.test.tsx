@@ -974,6 +974,52 @@ describe("FirstRunOnboarding", () => {
     expect(props.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
   });
 
+  it("starts the first thread with No project when no folder was chosen", async () => {
+    const user = userEvent.setup();
+    const props = mount({ ...readyHandoff(), offersNoProject: true, projects: [] });
+
+    await openHandoff(user);
+    expect(screen.getByRole("heading", { name: "Ready to start" })).toBeVisible();
+    expect(screen.getByText("No project, in a private folder of its own")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Set up Project" })).toBeNull();
+    // The suggestions read a folder's files, and this thread has none yet.
+    expect(screen.queryByText("Choose a first message")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+
+    await waitFor(() => expect(props.controller.complete).toHaveBeenCalledOnce());
+    expect(props.onStartThread).toHaveBeenCalledExactlyOnceWith({
+      mode: "code",
+      projectId: undefined,
+    });
+    expect(props.onCreateProject).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing with No project when the person leaves the last step while answers settle", async () => {
+    const user = userEvent.setup();
+    let acceptEnable!: (accepted: boolean) => void;
+    const onSetProviderEnabled = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          acceptEnable = resolve;
+        }),
+    );
+    const props = mount({
+      ...readyHandoff(),
+      offersNoProject: true,
+      onSetProviderEnabled,
+      projects: [],
+    });
+
+    await user.click(screen.getByRole("switch", { name: /^Enable Ollama,/ }));
+    await openHandoff(user);
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    await user.click(railStep("Project"));
+    await act(async () => acceptEnable(true));
+
+    expect(props.controller.complete).not.toHaveBeenCalled();
+    expect(props.onStartThread).not.toHaveBeenCalled();
+  });
+
   it("releases the modal when it sends the user to provider settings", async () => {
     const user = userEvent.setup();
     const onOpenProviderSettings = vi.fn();

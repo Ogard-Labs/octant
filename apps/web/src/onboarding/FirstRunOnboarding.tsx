@@ -127,10 +127,15 @@ export interface FirstRunOnboardingProps {
   readonly sessionImport?: FirstRunSessionImportClient | undefined;
   /** Open the Project create surface — the same Choose a folder flow the shell uses. */
   readonly onCreateProject: (mode: FirstRunTaskMode) => void;
-  /** Open the new-task composer for this Project. It creates no thread by itself. */
+  /** Whether New thread offers No project here, so setup can end without a folder. */
+  readonly offersNoProject?: boolean;
+  /**
+   * Open the new-task composer for this Project, or with No project when it is
+   * absent. It creates no thread by itself. A prompt only comes with a Project.
+   */
   readonly onStartThread: (input: {
     readonly mode: FirstRunTaskMode;
-    readonly projectId: ProjectId;
+    readonly projectId: ProjectId | undefined;
     readonly prompt?: string;
   }) => void;
 }
@@ -142,8 +147,9 @@ export interface FirstRunOnboardingProps {
  * hidden prerequisite. Up to four setup steps — providers, a Project folder, a
  * model, the mode new threads start in — then a readiness view that reports provider, Project, and a
  * mode-valid model separately, and one primary action, Start a thread, that
- * opens the new-thread composer in that Project. Every step can be walked past;
- * the handoff does not invent readiness they skipped.
+ * opens the new-thread composer in that Project, or with No project where that
+ * is offered and no folder was chosen. Every step can be walked past; the
+ * handoff does not invent readiness they skipped.
  *
  * Answers are recorded as they are made, so quitting mid-way keeps what was
  * already chosen; only the first-run *outcome* is recorded at the end.
@@ -244,6 +250,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
         providerHeadline: props.readiness.headline,
         projects: props.projects,
         preferredProjectId: chosenProjectId,
+        offersNoProject: props.offersNoProject,
         groups: modeGroups,
         ...(modeModel === undefined ? {} : { preferredDefault: modeModel }),
       }),
@@ -252,6 +259,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       modeGroups,
       modeModel,
       chosenProjectId,
+      props.offersNoProject,
       props.projects,
       props.readiness.headline,
       props.readiness.overall,
@@ -424,7 +432,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
     }
     void resolveWith(() => {
       const draft = currentDraft.current;
-      if (draft?.projectId !== primary.projectId || draft.mode !== mode) return;
+      // Asked for on its own: with No project the ids match without a draft.
+      if (draft === undefined) return;
+      if (draft.projectId !== primary.projectId || draft.mode !== mode) return;
       controller.complete();
       props.onStartThread(draft);
     });
@@ -708,6 +718,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               onChooseFolder={() => openSetup("project")}
               onImportingChange={setImportingProjects}
               onSelectProject={setChosenProjectId}
+              offersNoProject={props.offersNoProject === true}
               projects={folders}
               {...(props.providerFolderScan === undefined
                 ? {}

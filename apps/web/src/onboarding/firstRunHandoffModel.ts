@@ -49,7 +49,8 @@ export type FirstRunHandoffPrimary =
   | {
       readonly kind: "start-thread";
       readonly label: string;
-      readonly projectId: ProjectId;
+      /** Absent when the first thread starts with No project. */
+      readonly projectId: ProjectId | undefined;
     }
   | {
       readonly kind: "setup";
@@ -73,6 +74,11 @@ export interface FirstRunHandoffInput {
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
   /** The Project picked on the Project step, when there was more than one. */
   readonly preferredProjectId?: ProjectId | undefined;
+  /**
+   * Whether New thread offers No project here. Then a missing folder is no
+   * missing fact: the thread gets a private one when it is sent.
+   */
+  readonly offersNoProject?: boolean | undefined;
   readonly groups: ReadonlyArray<PickerGroup>;
   readonly preferredDefault?: {
     readonly providerInstanceId: ProviderInstanceId;
@@ -181,13 +187,24 @@ function providerFact(input: FirstRunHandoffInput): FirstRunHandoffFact {
   };
 }
 
-function projectFact(project: FirstRunHandoffProject | undefined): FirstRunHandoffFact {
+function projectFact(
+  project: FirstRunHandoffProject | undefined,
+  offersNoProject: boolean,
+): FirstRunHandoffFact {
   if (project !== undefined) {
     return {
       id: "project",
       label: "Project",
       ready: true,
       detail: project.name,
+    };
+  }
+  if (offersNoProject) {
+    return {
+      id: "project",
+      label: "Project",
+      ready: true,
+      detail: "No project, in a private folder of its own",
     };
   }
   return {
@@ -219,12 +236,13 @@ function modelFact(model: FirstRunHandoffModelChoice | undefined): FirstRunHando
 function primaryAction(
   providerReady: boolean,
   project: FirstRunHandoffProject | undefined,
+  offersNoProject: boolean,
   model: FirstRunHandoffModelChoice | undefined,
 ): FirstRunHandoffPrimary {
   if (!providerReady) {
     return { kind: "setup", target: "providers", label: "Set up a provider" };
   }
-  if (project === undefined) {
+  if (project === undefined && !offersNoProject) {
     // The same words, and the same create surface, as the empty Work and Code
     // pages, so the folder chosen here is chosen the way it is chosen later.
     return { kind: "setup", target: "project", label: "Choose a folder…" };
@@ -234,20 +252,21 @@ function primaryAction(
     // being there is a provider-setup problem the model step cannot answer.
     return { kind: "setup", target: "providers", label: "Set up a provider" };
   }
-  return { kind: "start-thread", label: "Start a thread", projectId: project.id };
+  return { kind: "start-thread", label: "Start a thread", projectId: project?.id };
 }
 
 export function resolveFirstRunHandoff(input: FirstRunHandoffInput): FirstRunHandoff {
   const project = projectForMode(input.projects, input.mode, input.preferredProjectId);
+  const offersNoProject = input.offersNoProject === true;
   const provider = providerFact(input);
   const model = provider.ready ? resolveModeModel(input.groups, input.preferredDefault) : undefined;
-  const facts = [provider, projectFact(project), modelFact(model)] as const;
+  const facts = [provider, projectFact(project, offersNoProject), modelFact(model)] as const;
   const ready = facts.every((fact) => fact.ready);
   return {
     mode: input.mode,
     facts,
     ready,
-    primary: primaryAction(provider.ready, project, model),
+    primary: primaryAction(provider.ready, project, offersNoProject, model),
     project,
     model,
   };

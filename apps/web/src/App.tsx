@@ -13718,7 +13718,18 @@ function LaunchedShell(
                 : { providerFolderScan: firstRunProviderFolderScan }),
               sessionImport: firstRunSessionImport,
               onCreateProject: (mode) => openProjectCreate(mode),
+              // Only once the host has answered: a folder still reads as needed
+              // while its settings or its Projects are unread, so a folder
+              // added earlier is never passed over for No project.
+              offersNoProject:
+                hostPlatform !== "win32" &&
+                projectController.status === "ready" &&
+                codeController.bootstrap?.settings.requireGitRepository === false,
               onStartThread: ({ mode, projectId, prompt }) => {
+                if (projectId === undefined) {
+                  openNewThreadIn(mode, undefined);
+                  return;
+                }
                 const project = firstRunProjects.find(
                   (candidate) => String(candidate.id) === String(projectId),
                 );
