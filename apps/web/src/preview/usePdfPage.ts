@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   MAX_PREVIEW_PDF_BASE64,
   type PreviewChunk,
   type PreviewManifest,
 } from "@octant/contracts/previews";
 import type { PdfPages } from "../composer/pdfDocument";
+import { restorePdfSelection, takePdfSelection } from "./pdfPageSelection";
 
 async function verifiedPdf(source: string, size: number, digest: string, signal: AbortSignal) {
   // PDF.js takes ownership of the buffer. Verify a fresh copy before giving it
@@ -26,35 +27,39 @@ async function verifiedPdf(source: string, size: number, digest: string, signal:
 }
 
 function usePdfPages(source: string | undefined, size: number, digest: string, count: number) {
-  const [pages, setPages] = useState<PdfPages | "loading">();
-  useLayoutEffect(() => {
-    if (!source) {
-      setPages(undefined);
-      return;
-    }
-    setPages("loading");
+  const request = useMemo(
+    () => (source ? { source, size, digest, count } : undefined),
+    [source, size, digest, count],
+  );
+  const [result, setResult] = useState<{ request: typeof request; pages?: PdfPages }>();
+  // Invalidate synchronously, but close after the drawing's layout cleanup
+  // has captured the selection and detached the old layer.
+  useEffect(() => {
+    setResult(undefined);
+    if (!request) return;
     const controller = new AbortController();
     let opened: PdfPages | undefined;
-    void verifiedPdf(source, size, digest, controller.signal)
+    void verifiedPdf(request.source, request.size, request.digest, controller.signal)
       .then((pdf) => {
-        if (!pdf || controller.signal.aborted || pdf.pageCount !== count) {
+        if (!pdf || controller.signal.aborted || pdf.pageCount !== request.count) {
           pdf?.close();
-          if (!controller.signal.aborted) setPages(undefined);
+          if (!controller.signal.aborted) setResult({ request });
           return;
         }
         opened = pdf;
-        setPages(pdf);
+        setResult({ request, pages: pdf });
       })
       .catch(() => {
         // A missing worker, bad payload or failed digest leaves the authorized text.
-        if (!controller.signal.aborted) setPages(undefined);
+        if (!controller.signal.aborted) setResult({ request });
       });
     return () => {
       controller.abort();
       opened?.close();
     };
-  }, [source, size, digest, count]);
-  return pages;
+  }, [request]);
+  if (!request) return;
+  return result?.request === request ? result.pages : "loading";
 }
 
 /** Only show a drawing for the same complete page list the person can quote. */
@@ -66,6 +71,9 @@ export function usePdfPage(
   zoom: number,
 ) {
   const first = chunks[0];
+  const targetId = manifest.target.targetId;
+  const objects = first?.payload.kind === "pdf" ? first.payload.pageObjectNumbers : undefined;
+  const pageObjectNumber = objects?.[page - 1];
   const version = manifest.sourceVersion;
   const count = chunks.length;
   const source =
@@ -74,6 +82,7 @@ export function usePdfPage(
     manifest.capabilities.canSelect &&
     manifest.capabilities.canZoom &&
     count <= 10_000 &&
+    objects?.length === count &&
     count === manifest.bounds.pages &&
     chunks.at(-1)?.isFinal &&
     first?.descriptor.kind === "pdf" &&
@@ -89,54 +98,93 @@ export function usePdfPage(
   const payload = chunks[page - 1]?.payload;
   const expectsText = payload?.kind === "pdf" && !!payload.pageText.trim();
   const sheet = useRef<HTMLDivElement>(null);
-  const [drawn, setDrawn] = useState(false);
+  const saved = useRef<ReturnType<typeof takePdfSelection>>(undefined);
+  const [view, setView] = useState<"text" | "drawing" | "drawn">("text");
+  useLayoutEffect(() => {
+    const owner = sheet.current?.ownerDocument;
+    if (view !== "drawing" || !owner || !saved.current) return;
+    const discard = () => {
+      saved.current = undefined;
+    };
+    const moved = () => {
+      if (owner.getSelection()?.rangeCount) discard();
+    };
+    owner.addEventListener("selectionchange", moved);
+    owner.addEventListener("focusin", discard, true);
+    owner.addEventListener("pointerdown", discard, true);
+    owner.addEventListener("keydown", discard, true);
+    return () => {
+      owner.removeEventListener("selectionchange", moved);
+      owner.removeEventListener("focusin", discard, true);
+      owner.removeEventListener("pointerdown", discard, true);
+      owner.removeEventListener("keydown", discard, true);
+    };
+  }, [view]);
   useLayoutEffect(() => {
     const frame = sheet.current;
-    // Leave only the prior sheet's dimensions while a replacement loads.
-    // Collapsing it to a line of text would lose the scroll position.
+    if (saved.current?.page !== page || saved.current.targetId !== targetId)
+      saved.current = undefined;
+    // Keep the prior geometry and zoom controls, with an explicit progress
+    // message until the next drawing is ready. On first open keep the text.
+    const pending = () => setView((previous) => (previous === "text" ? "text" : "drawing"));
+    pending();
     if (pages === "loading") return;
     const region = frame?.parentElement;
-    if (!frame || !region || !pages || typeof ResizeObserver === "undefined") {
-      setDrawn(false);
+    if (
+      !frame ||
+      !region ||
+      !pages ||
+      pageObjectNumber === undefined ||
+      typeof ResizeObserver === "undefined"
+    ) {
+      saved.current = undefined;
+      setView("text");
       return;
     }
     let width = 0;
     let drawing: ReturnType<PdfPages["draw"]> | undefined;
     let current = true;
+    const detach = () => {
+      const layer = frame.lastElementChild;
+      if (layer) saved.current = takePdfSelection(layer, page, targetId);
+      drawing?.cancel();
+      drawing = undefined;
+      frame.replaceChildren();
+    };
     const observer = new ResizeObserver(([entry]) => {
       const next = Math.round(((entry?.contentRect.width ?? 0) * zoom) / 100);
       if (!current || width === next) return;
       width = next;
-      drawing?.cancel();
-      drawing = undefined;
-      frame.replaceChildren();
+      detach();
+      pending();
       if (width <= 0) return;
       const canvas = document.createElement("canvas");
       canvas.setAttribute("aria-hidden", "true");
       const layer = document.createElement("div");
       layer.className = "preview-pdf__text";
-      const task = pages.draw(page, canvas, width, layer);
+      const task = pages.draw(page, canvas, width, { layer, pageObjectNumber });
       drawing = task;
       void task.done.then((result) => {
         if (!current || drawing !== task) return;
         if (result.status === "drawn" && (!expectsText || layer.textContent?.trim())) {
           frame.style.aspectRatio = String(result.aspect);
           frame.replaceChildren(canvas, layer);
-          setDrawn(true);
+          restorePdfSelection(layer, saved.current);
+          setView("drawn");
         } else {
           task.cancel();
           frame.style.removeProperty("aspect-ratio");
-          setDrawn(false);
+          setView("text");
         }
+        saved.current = undefined;
       });
     });
     observer.observe(region);
     return () => {
       current = false;
       observer.disconnect();
-      drawing?.cancel();
-      frame.replaceChildren();
+      detach();
     };
-  }, [page, pages, zoom, expectsText]);
-  return { sheet, drawn };
+  }, [page, pages, zoom, expectsText, pageObjectNumber, targetId]);
+  return { sheet, view };
 }

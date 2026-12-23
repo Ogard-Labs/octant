@@ -319,6 +319,8 @@ const PdfPayload = Schema.Struct({
       Schema.isPattern(/^[A-Za-z0-9+/]+={0,2}$/),
     ),
   ),
+  /** Generation-zero page objects in the order used for page quotes. Only with the source. */
+  pageObjectNumbers: Schema.optional(Schema.Array(PositiveInt).check(Schema.isMaxLength(10_000))),
   renderedRef: Schema.optional(NonEmptyTrimmedString),
 });
 

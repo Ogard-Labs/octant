@@ -79,6 +79,42 @@ describe("computePdfBounds", () => {
 });
 
 describe("producePdfChunks", () => {
+  it("keeps only host text when an incremental revision reverses the page order", () => {
+    const original = Buffer.from(buildPdfFixture([["First"], ["Second"]]));
+    const previous = /startxref\s+(\d+)/.exec(original.toString("latin1"))?.[1];
+    if (!previous) throw Error("Missing fixture cross-reference table");
+    const catalog = "8 0 obj\n<< /Type /Catalog /Pages 9 0 R >>\nendobj\n";
+    const tree = "9 0 obj\n<< /Type /Pages /Kids [5 0 R 3 0 R] /Count 2 >>\nendobj\n";
+    const xref = [
+      "xref",
+      "8 2",
+      original.length.toString().padStart(10, "0") + " 00000 n ",
+      (original.length + catalog.length).toString().padStart(10, "0") + " 00000 n ",
+      "trailer",
+      `<< /Size 10 /Root 8 0 R /Prev ${previous} >>`,
+      "startxref",
+      String(original.length + catalog.length + tree.length),
+      "%%EOF",
+      "",
+    ].join("\n");
+    const verifiedSource = Buffer.concat([original, Buffer.from(catalog + tree + xref)]);
+    writeFileSync(filePath, verifiedSource);
+    const chunks = [
+      ...producePdfChunks({
+        filePath,
+        targetId,
+        chunkId,
+        verifiedSource,
+        sourceVersion: versionOfFile(),
+        budget: { ...DEFAULT_PDF_BUDGET, maxRenderBytes: 1024 * 1024 },
+      }),
+    ];
+    expect(chunks.map(({ payload }) => payload)).toEqual([
+      { kind: "pdf", pageText: "First" },
+      { kind: "pdf", pageText: "Second" },
+    ]);
+  });
+
   it("emits one chunk per page with the page number and extracted text", () => {
     writeFileSync(filePath, buildPdfFixture([["Page one text"], ["Page two text"]]));
     const chunks = [

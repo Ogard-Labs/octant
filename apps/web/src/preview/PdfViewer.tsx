@@ -23,7 +23,7 @@ export function PdfViewer(props: {
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(100);
   const currentPage = Math.min(page, pageCount);
-  const { sheet, drawn } = usePdfPage(
+  const { sheet, view } = usePdfPage(
     props.manifest,
     props.chunks,
     display.enabled,
@@ -68,7 +68,7 @@ export function PdfViewer(props: {
     <section className="preview-viewer" aria-label="PDF preview">
       <PreviewFidelityNotice
         fidelity={
-          drawn
+          view !== "text"
             ? {
                 level: "limited",
                 notice: "Fonts and images may differ. Links, forms and scripts are disabled.",
@@ -91,7 +91,7 @@ export function PdfViewer(props: {
           label={`page ${currentPage}`}
           text={pageText}
         />
-        {drawn ? <PdfZoom zoom={zoom} resize={setZoom} /> : null}
+        {view !== "text" ? <PdfZoom zoom={zoom} resize={setZoom} /> : null}
         <nav className="preview-nav" aria-label="PDF page navigation">
           <OctantButton
             aria-label="Previous page"
@@ -118,20 +118,28 @@ export function PdfViewer(props: {
           </OctantButton>
         </nav>
       </div>
+      {view === "drawing" ? (
+        <div className="preview-pdf__progress">
+          <span role="status">Loading page {currentPage}…</span>
+        </div>
+      ) : null}
       <div className="preview-viewer__body">
         <div
           ref={pageRef}
           tabIndex={0}
           role="document"
-          aria-label={drawn ? `Page ${currentPage} of ${pageCount}` : `Page ${currentPage} text`}
+          aria-busy={view === "drawing"}
+          aria-label={
+            view !== "text" ? `Page ${currentPage} of ${pageCount}` : `Page ${currentPage} text`
+          }
           aria-keyshortcuts={
-            drawn
+            view !== "text"
               ? "ArrowLeft ArrowRight ArrowUp ArrowDown + - 0"
               : "ArrowLeft ArrowRight ArrowUp ArrowDown"
           }
           onKeyDown={(event) => {
             if (event.altKey || event.ctrlKey || event.metaKey) return;
-            if (drawn && ["+", "=", "-", "0"].includes(event.key)) {
+            if (view !== "text" && ["+", "=", "-", "0"].includes(event.key)) {
               event.preventDefault();
               setZoom(
                 event.key === "0"
@@ -153,10 +161,10 @@ export function PdfViewer(props: {
           <div
             ref={sheet}
             className="preview-pdf__sheet"
-            hidden={!drawn}
+            hidden={view === "text"}
             style={{ width: `${zoom}%` }}
           />
-          {drawn ? null : (
+          {view === "text" ? (
             <div className="preview-pdf__page">
               <span className="preview-pdf__page-number">Page {currentPage}</span>
               {pageText.length > 0 ? (
@@ -165,7 +173,7 @@ export function PdfViewer(props: {
                 <span className="preview-pdf__page--empty">No extractable text on this page.</span>
               )}
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </section>

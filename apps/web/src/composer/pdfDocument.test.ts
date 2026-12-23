@@ -72,6 +72,7 @@ describe("opening a PDF attachment", () => {
     const { openPdf } = await import("./pdfDocument");
     const page = {
       getViewport: ({ scale }: { scale: number }) => ({ width: 400 * scale, height: 400 * scale }),
+      cleanup: vi.fn(),
       render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
     };
     const load = async () => {
@@ -100,6 +101,76 @@ describe("opening a PDF attachment", () => {
     b.close();
   });
 
+  it.each([{ num: 5, gen: 0 }, { num: 3, gen: 1 }, null])(
+    "refuses a page with a different object identity (%j) before rendering",
+    async (ref) => {
+      const { openPdf } = await import("./pdfDocument");
+      const page = { ref, getViewport: vi.fn(), render: vi.fn(), cleanup: vi.fn() };
+      pdfjs.getDocument.mockReturnValueOnce(
+        task(Promise.resolve({ ...document(2), getPage: async () => page })),
+      );
+      const opened = await openPdf(new Uint8Array([1]));
+      if (opened.status !== "open") throw Error("Expected PDF");
+      const layer = Object.assign({} as HTMLElement, { replaceChildren: vi.fn() });
+      const drawing = opened.pages.draw(1, {} as HTMLCanvasElement, 400, {
+        layer,
+        pageObjectNumber: 3,
+      });
+      expect(await drawing.done).toEqual({ status: "failed" });
+      expect(page.getViewport).not.toHaveBeenCalled();
+      expect(page.render).not.toHaveBeenCalled();
+      expect(page.cleanup).toHaveBeenCalledOnce();
+      opened.pages.close();
+    },
+  );
+
+  it("releases each page's images and operators only after its last overlapping draw", async () => {
+    const { openPdf } = await import("./pdfDocument");
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    const third = Promise.withResolvers<void>();
+    const page = {
+      getViewport: () => ({ width: 400, height: 600 }),
+      render: vi
+        .fn()
+        .mockReturnValueOnce({
+          promise: first.promise,
+          cancel: () => first.reject(Error("cancelled")),
+        })
+        .mockReturnValueOnce({ promise: second.promise, cancel: vi.fn() })
+        .mockReturnValueOnce({
+          promise: third.promise,
+          cancel: () => third.reject(Error("cancelled")),
+        }),
+      cleanup: vi.fn(),
+    };
+    pdfjs.getDocument.mockReturnValueOnce(
+      task(Promise.resolve({ ...document(1), getPage: async () => page })),
+    );
+    const opened = await openPdf(new Uint8Array([1]));
+    if (opened.status !== "open") throw Error("Expected PDF");
+    const draw = () => opened.pages.draw(1, {} as HTMLCanvasElement, 400);
+    const old = draw();
+    const replacement = draw();
+    await Promise.resolve();
+    expect(page.render).toHaveBeenCalledTimes(2);
+    old.cancel();
+    expect(await old.done).toEqual({ status: "cancelled" });
+    expect(page.cleanup).not.toHaveBeenCalled();
+    second.resolve();
+    expect(await replacement.done).toMatchObject({ status: "drawn" });
+    expect(page.cleanup).toHaveBeenCalledOnce();
+    const next = draw();
+    await Promise.resolve();
+    replacement.cancel();
+    expect(page.cleanup).toHaveBeenCalledOnce();
+    next.cancel();
+    expect(await next.done).toEqual({ status: "cancelled" });
+    expect(page.cleanup).toHaveBeenCalledTimes(2);
+    opened.pages.close();
+    expect(page.cleanup).toHaveBeenCalledTimes(2);
+  });
+
   it("cancels a pending open without retiring the shared worker", async () => {
     const { openPdf } = await import("./pdfDocument");
     const pending = task(new Promise(() => undefined));
@@ -115,6 +186,8 @@ describe("opening a PDF attachment", () => {
   it("bounds the selectable text across streamed runs and releases a failed page", async () => {
     const { openPdf } = await import("./pdfDocument");
     const page = {
+      ref: { num: 3, gen: 0 },
+      cleanup: vi.fn(),
       getViewport: () => ({ width: 400, height: 600, userUnit: 1 }),
       render: () => ({ promise: Promise.resolve(), cancel: vi.fn() }),
       streamTextContent: () =>
@@ -136,7 +209,10 @@ describe("opening a PDF attachment", () => {
       style: { setProperty: vi.fn() },
       replaceChildren: vi.fn(),
     });
-    expect(await opened.pages.draw(1, canvas, 400, layer).done).toEqual({ status: "failed" });
+    expect(await opened.pages.draw(1, canvas, 400, { layer, pageObjectNumber: 3 }).done).toEqual({
+      status: "failed",
+    });
+    expect(page.cleanup).toHaveBeenCalledOnce();
     expect(canvas.width).toBe(0);
     expect(layer.replaceChildren).toHaveBeenCalledOnce();
     opened.pages.close();

@@ -126,7 +126,7 @@ export interface PdfPages {
     pageNumber: number,
     canvas: HTMLCanvasElement,
     cssWidth: number,
-    text?: HTMLElement,
+    selection?: { readonly layer: HTMLElement; readonly pageObjectNumber: number },
   ) => PdfDrawing;
   /** The page's words, for a screen reader; empty where it has none. */
   readonly text: (pageNumber: number) => Promise<string>;
@@ -222,21 +222,40 @@ function selectableText(page: PDFPageProxy, container: HTMLElement, scale: numbe
 function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
   let closed = false;
   const drawings = new Set<() => void>();
+  // PDF.js caches each page's operator list and decoded images beyond the
+  // lifetime of the canvas. A resize can overlap another draw of that proxy.
+  const users = new Map<PDFPageProxy, number>();
   return {
     pageCount: pdf.numPages,
-    draw(pageNumber, canvas, cssWidth, text) {
+    draw(pageNumber, canvas, cssWidth, selection) {
       const controller = new AbortController();
       const { signal } = controller;
       let rendering: RenderTask | undefined;
       let layer: TextLayer | undefined;
+      let active: PDFPageProxy | undefined;
       let pixels = 0;
+      function releasePage() {
+        rendering = undefined;
+        layer = undefined;
+        if (!active) return;
+        const page = active;
+        active = undefined;
+        const count = users.get(page) ?? 0;
+        if (count > 1) users.set(page, count - 1);
+        else {
+          users.delete(page);
+          // PDF.js defers cleanup if a cancelled operator stream is still draining.
+          page.cleanup();
+        }
+      }
       function cancel() {
         if (signal.aborted) return;
         controller.abort();
         drawings.delete(cancel);
         rendering?.cancel();
         layer?.cancel();
-        text?.replaceChildren();
+        releasePage();
+        selection?.layer.replaceChildren();
         if (pixels > 0) {
           canvas.width = canvas.height = 0;
           livePixels -= pixels;
@@ -247,6 +266,12 @@ function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
         if (closed) return { status: "cancelled" };
         const page = await pdf.getPage(pageNumber);
         if (signal.aborted) return { status: "cancelled" };
+        active = page;
+        users.set(page, (users.get(page) ?? 0) + 1);
+        // The host extracts and quotes only generation-zero page objects.
+        if (selection && (page.ref?.num !== selection.pageObjectNumber || page.ref.gen !== 0)) {
+          return { status: "failed" };
+        }
         const unit = page.getViewport({ scale: 1 });
         const ratio = Math.max(1, globalThis.devicePixelRatio || 1);
         const wanted = (cssWidth / unit.width) * ratio;
@@ -269,9 +294,10 @@ function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
         livePixels += pixels;
         canvas.width = width;
         canvas.height = height;
-        layer = text && selectableText(page, text, cssWidth / unit.width);
+        layer = selection && selectableText(page, selection.layer, cssWidth / unit.width);
         rendering = page.render({ canvas, viewport });
         await Promise.all([rendering.promise, layer?.render()]);
+        if (signal.aborted) return { status: "cancelled" };
         // These are the document's glyph metrics. Match each transparent
         // selection box to the corresponding run, independent of UI type size.
         if (layer) {
@@ -280,6 +306,7 @@ function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
               "calc(var(--font-height) * var(--total-scale-factor) * var(--min-font-size))";
           }
         }
+        releasePage();
         return { status: "drawn", aspect: unit.width / unit.height };
       })();
       const done = bounded(work, signal).then(

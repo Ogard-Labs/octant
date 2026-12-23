@@ -1812,12 +1812,18 @@ Opening a file creates no output, Canvas, conversion or external request.
 
 For a local PDF, use the [optional first-chunk source](host-reads-and-commands.md#local-pdf-pages)
 only after the page list is complete. Verify the file length, digest and
-page count before showing a drawing. Use the attachment reader's lazy
-PDF.js worker with no scripts, forms, interactive links or external reads.
+page count. Before drawing, match the page's object number and generation
+to the host's page in quote order. If the two readers disagree, keep the
+extracted text on screen so **Quote page** matches it. Use the attachment
+reader's lazy PDF.js worker with no scripts, forms, interactive links or
+external reads.
 Draw the current page only. Limit the selectable text layer to 256 KiB
 and 10,000 runs per page. Keep the authorized text view when the source
 is absent, the file is masked, a limit is reached or drawing fails.
 Cancel work and release the canvas and text layer when the view changes.
+During a redraw keep the page size and show progress. Restore a selection
+on the same page only if the text at both offsets still matches and the
+person has not changed focus or selection in the meantime.
 An access refusal clears both views.
 
 In Document beside an editable local Work or Code thread, **Quote** copies

@@ -40,6 +40,8 @@ export interface ProducePdfChunksInput {
 export interface ParsedPdf {
   /** Extracted text per page in page order. */
   readonly pages: readonly string[];
+  /** Omitted when the scan cannot establish a unique revision and catalog. */
+  readonly pageObjectNumbers?: readonly number[];
   /** True when the page or text ceiling truncated the parse. */
   readonly truncated: boolean;
 }
@@ -58,7 +60,7 @@ interface PdfObject {
  * scan is bounded by the input byte length and stops after a generous
  * object count to avoid pathological loops on malformed input.
  */
-function parsePdfObjects(bytes: Uint8Array): Map<number, PdfObject> {
+function parsePdfObjects(bytes: Uint8Array) {
   const objects = new Map<number, PdfObject>();
   // Operate on the raw byte buffer through a Latin-1 string view for
   // regex indexing; PDF structure is ASCII even when content streams are
@@ -68,6 +70,8 @@ function parsePdfObjects(bytes: Uint8Array): Map<number, PdfObject> {
   const re = /(\d+)\s+0\s+obj/g;
   let m: RegExpExecArray | null;
   let count = 0;
+  let catalogs = 0;
+  let revised = false;
   while ((m = re.exec(view)) !== null && count < 200_000) {
     const number = Number.parseInt(m[1] ?? "0", 10);
     const start = m.index + m[0].length;
@@ -94,10 +98,12 @@ function parsePdfObjects(bytes: Uint8Array): Map<number, PdfObject> {
         stream = Buffer.from(body.slice(dataStart, dataEnd), "latin1");
       }
     }
+    if (objects.has(number)) revised = true;
+    if (/\/Type\s*\/Catalog\b/.test(dict)) catalogs++;
     objects.set(number, { number, dict, stream });
     count += 1;
   }
-  return objects;
+  return { objects, unambiguous: !revised && catalogs === 1 };
 }
 
 /**
@@ -107,7 +113,8 @@ function parsePdfObjects(bytes: Uint8Array): Map<number, PdfObject> {
  * order when the tree is missing or unresolvable.
  */
 function resolvePageOrder(objects: Map<number, PdfObject>): number[] {
-  // Find the Catalog via the trailer `/Root N 0 R`.
+  // This scan does not follow a trailer's incremental cross-reference chain.
+  // Only the text fallback can use the first of several catalog candidates.
   const ordered: number[] = [];
   const visited = new Set<number>();
   let rootNumber: number | undefined;
@@ -368,7 +375,7 @@ export function parsePdf(
 ): ParsedPdf | undefined {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
   if (!view.startsWith("%PDF-")) return undefined;
-  const objects = parsePdfObjects(bytes);
+  const { objects, unambiguous } = parsePdfObjects(bytes);
   const pageOrder = resolvePageOrder(objects);
   if (pageOrder.length === 0) return undefined;
   const pages: string[] = [];
@@ -416,7 +423,13 @@ export function parsePdf(
     if (extracted.truncated) truncated = true;
     pages.push(extracted.text);
   }
-  return { pages, truncated };
+  return {
+    pages,
+    truncated,
+    ...(unambiguous && !truncated && pageOrder.every((n) => Number.isSafeInteger(n) && n > 0)
+      ? { pageObjectNumbers: pageOrder }
+      : {}),
+  };
 }
 
 /**
@@ -465,9 +478,13 @@ export function* producePdfChunks(input: ProducePdfChunksInput): Generator<Previ
   const renderCap = input.budget.maxRenderBytes;
   // Never displace the text fallback or send the source of a truncated preview.
   let sourceBase64: string | undefined;
-  if (input.verifiedSource && !parsed.truncated && renderCap !== undefined) {
+  const { pageObjectNumbers } = parsed;
+  if (input.verifiedSource && pageObjectNumbers && !parsed.truncated && renderCap !== undefined) {
     const encodedSize = 4 * Math.ceil(input.verifiedSource.byteLength / 3);
-    let remaining = Math.min(MAX_PREVIEW_PDF_BASE64, renderCap) - encodedSize;
+    let remaining =
+      Math.min(MAX_PREVIEW_PDF_BASE64, renderCap) -
+      encodedSize -
+      JSON.stringify(pageObjectNumbers).length;
     for (const text of parsed.pages) {
       if (remaining < 0) break;
       remaining -= Buffer.byteLength(text, "utf8");
@@ -507,7 +524,7 @@ export function* producePdfChunks(input: ProducePdfChunksInput): Generator<Previ
       payload: {
         kind: "pdf",
         pageText,
-        ...(pageIndex === 0 && sourceBase64 ? { sourceBase64 } : {}),
+        ...(pageIndex === 0 && sourceBase64 ? { sourceBase64, pageObjectNumbers } : {}),
       },
       isFinal,
     });

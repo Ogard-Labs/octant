@@ -16,19 +16,19 @@ const source = "%PDF-bounded";
 const threadId = decodeCodeThreadId("77777777-7777-4777-8777-777777777777");
 const checkoutId = decodeCodeCheckoutId("88888888-8888-4888-8888-888888888888");
 
-function fixture(mode: "code" | "work", bytes = source) {
+function fixture(mode: "code" | "work", bytes = source, versionBytes = bytes) {
   const base = buildManifest({ kind: "pdf", displayName: "brief.pdf", bounds: { pages: 2 } });
   const target = { ...base.target, ...(mode === "code" ? { boundCodeThreadId: threadId } : {}) };
   const sourceVersion = decodePreviewSourceVersion({
     ...base.sourceVersion,
-    contentSha256: createHash("sha256").update(source).digest("hex"),
-    byteSize: source.length,
+    contentSha256: createHash("sha256").update(versionBytes).digest("hex"),
+    byteSize: versionBytes.length,
   });
   const manifest = {
     ...base,
     target,
     sourceVersion,
-    byteSize: source.length,
+    byteSize: versionBytes.length,
     capabilities: { ...base.capabilities, canZoom: true },
   };
   const chunks = ["First", "Second"].map((pageText, sequence) => ({
@@ -36,7 +36,11 @@ function fixture(mode: "code" | "work", bytes = source) {
       kind: "pdf",
       sequence,
       descriptor: { kind: "pdf", page: sequence + 1 },
-      payload: { kind: "pdf", pageText, ...(sequence === 0 ? { sourceBase64: btoa(bytes) } : {}) },
+      payload: {
+        kind: "pdf",
+        pageText,
+        ...(sequence === 0 ? { sourceBase64: btoa(bytes), pageObjectNumbers: [3, 5] } : {}),
+      },
       isFinal: sequence === 1,
     }),
     sourceVersion,
@@ -80,13 +84,13 @@ function fixture(mode: "code" | "work", bytes = source) {
       client={client}
     />
   );
-  return { dock, tab, client, target, sourceVersion, append };
+  return { dock, tab, client, target, sourceVersion, append, manifest, chunks };
 }
 
 const cancel = vi.fn();
 const close = vi.fn();
-const draw = vi.fn<PdfPages["draw"]>((page, _canvas, _width, layer) => {
-  layer?.append("Selectable " + page);
+const draw = vi.fn<PdfPages["draw"]>((page, _canvas, _width, selection) => {
+  selection?.layer.append("Selectable " + page);
   return { done: Promise.resolve({ status: "drawn", aspect: 0.75 }), cancel };
 });
 const pages = { pageCount: 2, draw, close, text: vi.fn() };
@@ -125,12 +129,14 @@ it.each(["work", "code"] as const)(
     );
     expect(new TextDecoder().decode(vi.mocked(openPdf).mock.calls[0]?.[0])).toBe(source);
     expect(page).toHaveTextContent("Selectable 1");
+    expect(draw.mock.calls.at(-1)?.[3]?.pageObjectNumber).toBe(3);
     expect(view.container.querySelectorAll("canvas")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     expect(view.container.querySelector(".preview-pdf__sheet")).toHaveStyle({ width: "125%" });
     expect(draw.mock.calls.at(-1)?.[2]).toBe(500);
     fireEvent.keyDown(page, { key: "ArrowRight" });
     await screen.findByText("Selectable 2");
+    expect(draw.mock.calls.at(-1)?.[3]?.pageObjectNumber).toBe(5);
     expect(screen.getByRole("document", { name: "Page 2 of 2" })).toHaveFocus();
     expect(cancel).toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
@@ -172,7 +178,7 @@ it("omits the source request and removes an existing drawing immediately under f
 
 it("refuses a wrong digest even for a matching byte count", async () => {
   const digest = vi.spyOn(webcrypto.subtle, "digest");
-  const { tab } = fixture("code", "%PDF-mislead");
+  const { tab } = fixture("code", "%PDF-mislead", source);
   render(tab);
   await waitFor(() => expect(digest).toHaveBeenCalledOnce());
   await act(async () => {
@@ -182,6 +188,70 @@ it("refuses a wrong digest even for a matching byte count", async () => {
   expect(screen.getByRole("document")).toHaveTextContent("First");
   expect(openPdf).not.toHaveBeenCalled();
 });
+
+it("keeps the page size and shows progress through a slow redraw, then restores text on failure", async () => {
+  const { container } = render(fixture("work").tab);
+  const page = await screen.findByRole("document", { name: "Page 1 of 2" });
+  const sheet = container.querySelector(".preview-pdf__sheet");
+  const pending = Promise.withResolvers<PdfDrawOutcome>();
+  draw.mockReturnValueOnce({ done: pending.promise, cancel });
+  fireEvent.keyDown(page, { key: "ArrowRight" });
+  expect(page).toHaveAttribute("aria-busy", "true");
+  expect(screen.getByText("Loading page 2…")).toBeVisible();
+  expect(sheet).toHaveStyle({ aspectRatio: "0.75" });
+  expect(sheet).toBeVisible();
+  expect(container.querySelector("canvas")).toBeNull();
+  await act(async () => pending.resolve({ status: "failed" }));
+  expect(page).toHaveAttribute("aria-busy", "false");
+  expect(page).toHaveTextContent("Second");
+  expect(sheet).not.toBeVisible();
+});
+
+it.each(["unchanged", "changed", "moved", "cleared"] as const)(
+  "restores only matching, untouched selection endpoints after a PDF revision (%s)",
+  async (scenario) => {
+    const { dock, client } = fixture("work");
+    const { container } = render(dock());
+    const initial = (await screen.findByText("Selectable 1")).firstChild;
+    if (!(initial instanceof Text)) throw Error("Missing selectable text");
+    const selection = document.getSelection();
+    selection?.setBaseAndExtent(initial, 6, initial, 2);
+    expect(selection?.toString()).toBe("lect");
+    const { manifest, chunks } = fixture("work", "%PDF-revised");
+    client.open.mockResolvedValueOnce({ kind: "limited-fidelity", manifest });
+    client.readChunks.mockResolvedValueOnce({ kind: "chunks", chunks });
+    const pending = Promise.withResolvers<PdfDrawOutcome>();
+    draw.mockImplementationOnce((_page, _canvas, _width, selection) => {
+      const span = document.createElement("span");
+      span.textContent = scenario === "changed" ? "altered" : "ectable version two";
+      selection?.layer.append("Sel", span);
+      return { done: pending.promise, cancel };
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
+    await screen.findByText("Loading page 1…");
+    await waitFor(() => expect(draw).toHaveBeenCalledTimes(2));
+    expect(container.querySelector("canvas")).toBeNull();
+    expect(selection?.toString()).toBe("");
+    if (scenario === "moved" || scenario === "cleared") {
+      const title = container.querySelector(".preview-viewer__title")?.firstChild;
+      if (!(title instanceof Text)) throw Error("Missing title");
+      selection?.setBaseAndExtent(title, 0, title, 5);
+      if (scenario === "cleared") {
+        fireEvent(document, new Event("selectionchange"));
+        selection?.removeAllRanges();
+      }
+    }
+    await act(async () => pending.resolve({ status: "drawn", aspect: 0.75 }));
+    expect(screen.queryByText("Loading page 1…")).toBeNull();
+    if (scenario === "unchanged") {
+      expect(selection?.toString()).toBe("lect");
+      expect(selection?.anchorOffset).toBe(3);
+      expect(selection?.focusOffset).toBe(2);
+    } else {
+      expect(selection?.toString()).toBe(scenario === "moved" ? "brief" : "");
+    }
+  },
+);
 
 it("discards a late drawing in a full Code tab and falls back when the next page fails", async () => {
   const pending = Promise.withResolvers<PdfDrawOutcome>();

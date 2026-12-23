@@ -142,6 +142,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+.preview-pdf__progress {
+  position: relative;
+  flex: none;
+  height: 0;
+  top: var(--oct-space-4);
+  padding-inline: var(--oct-space-4);
+  color: var(--oct-muted);
+}
+
 .preview-pdf__sheet {
   position: relative;
   overflow: clip;

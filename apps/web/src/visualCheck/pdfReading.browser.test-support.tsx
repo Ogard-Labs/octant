@@ -10,16 +10,22 @@ import { bytesToBase64 } from "../preview/renderedFileKind";
 import { IconDefaults } from "../ui/IconDefaults";
 import { pdfFixture } from "./composerScenes";
 
-const bytes = pdfFixture();
-const hash = await crypto.subtle.digest("SHA-256", bytes);
 const base = buildManifest({ kind: "pdf", displayName: "Editor spec.pdf", bounds: { pages: 3 } });
-const sourceVersion = decodePreviewSourceVersion({
-  ...base.sourceVersion,
-  contentSha256: Array.from(new Uint8Array(hash), (byte) =>
-    byte.toString(16).padStart(2, "0"),
-  ).join(""),
-  byteSize: bytes.length,
-});
+async function version(bytes: Uint8Array<ArrayBuffer>) {
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  const sourceVersion = decodePreviewSourceVersion({
+    ...base.sourceVersion,
+    contentSha256: Array.from(new Uint8Array(hash), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join(""),
+    byteSize: bytes.length,
+  });
+  return { sourceVersion, sourceBase64: bytesToBase64(bytes) };
+}
+const bytes = pdfFixture();
+const original = await version(bytes);
+// A trailing newline changes the digest without changing the selected passage.
+const revised = await version(new Uint8Array([...bytes, 10]));
 const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
 const host = document.createElement("div");
 host.className = "visual-check";
@@ -38,15 +44,21 @@ declare global {
 // same three-page document as the attachment check. No host is needed.
 window.showPdf = (mode) => {
   const target = { ...base.target, ...(mode === "code" ? { boundCodeThreadId: threadId } : {}) };
-  const manifest = {
+  let current = original;
+  let opened = false;
+  const manifest = () => ({
     ...base,
     target,
-    sourceVersion,
-    byteSize: bytes.length,
+    sourceVersion: current.sourceVersion,
+    byteSize: current.sourceVersion.byteSize,
     capabilities: { ...base.capabilities, canZoom: true },
-  };
+  });
   const client: PreviewClient = {
-    open: async () => ({ kind: "limited-fidelity", manifest }),
+    open: async () => {
+      if (opened) current = revised;
+      opened = true;
+      return { kind: "limited-fidelity", manifest: manifest() };
+    },
     readChunks: async (_target, _version, _after, _signal, includePdfSource) => ({
       kind: "chunks",
       chunks: [
@@ -62,13 +74,15 @@ window.showPdf = (mode) => {
           payload: {
             kind: "pdf",
             pageText,
-            ...(includePdfSource && !sequence ? { sourceBase64: bytesToBase64(bytes) } : {}),
+            ...(includePdfSource && !sequence
+              ? { sourceBase64: current.sourceBase64, pageObjectNumbers: [4, 6, 8] }
+              : {}),
           },
         }),
-        sourceVersion,
+        sourceVersion: current.sourceVersion,
       })),
     }),
-    refresh: async () => ({ kind: "limited-fidelity", manifest }),
+    refresh: async () => ({ kind: "limited-fidelity", manifest: manifest() }),
     cancel: async () => ({ kind: "cancelled" }),
     handoff: async () => ({ kind: "unauthorized", targetId: target.targetId }),
   };

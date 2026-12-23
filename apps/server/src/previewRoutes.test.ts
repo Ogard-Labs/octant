@@ -279,6 +279,7 @@ describe("Preview routes", () => {
       kind: "pdf",
       pageText: "First",
       sourceBase64: source.toString("base64"),
+      pageObjectNumbers: [3, 5],
     });
     expect((await read({ ...include, afterSequence: 1 })).chunks[0].payload).toEqual({
       kind: "pdf",

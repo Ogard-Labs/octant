@@ -40,6 +40,13 @@ export async function verifyPdfReading(page: Page, artifacts: string) {
         "the editor spec",
       );
       await page.screenshot({ path: resolve(artifacts, `pdf-${mode}-${scheme}-selection.png`) });
+      const original = await line.elementHandle();
+      await probe.getByRole("button", { name: "Refresh preview" }).click();
+      await original.waitForElementState("hidden");
+      await line.waitFor();
+      expect(await page.evaluate(() => window.getSelection()?.toString())).toContain(
+        "the editor spec",
+      );
       await probe.getByRole("button", { name: "Zoom in" }).click();
       await expect
         .poll(() => sheet.evaluate((el) => el.getBoundingClientRect().width))
