@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { inflateSync } from "node:zlib";
 import { Schema } from "effect";
 import {
+  MAX_PREVIEW_PDF_BASE64,
   PreviewChunkSequence,
   decodePreviewChunk,
   type PreviewChunk,
@@ -32,11 +33,15 @@ export interface ProducePdfChunksInput {
   readonly budget: PdfChunkBudget;
   /** Pre-verified parsed document from a caller that already checked `sourceVersion`. */
   readonly parsed?: ParsedPdf;
+  /** Only the buffer already read and version-checked for this request. Never cached. */
+  readonly verifiedSource?: Buffer;
 }
 
 export interface ParsedPdf {
   /** Extracted text per page in page order. */
   readonly pages: readonly string[];
+  /** Omitted when the scan cannot establish a unique revision and catalog. */
+  readonly pageObjectNumbers?: readonly number[];
   /** True when the page or text ceiling truncated the parse. */
   readonly truncated: boolean;
 }
@@ -47,6 +52,23 @@ interface PdfObject {
   readonly stream: Uint8Array | undefined;
 }
 
+// The scan below cannot follow incremental or hybrid references into object
+// streams. A later page dictionary can point to entirely different content
+// without changing its page number or object number. Require one complete
+// revision with a classic cross-reference table before offering a drawing.
+function hasSinglePdfRevision(view: string, objectsEnd: number) {
+  const start = view.indexOf("startxref", objectsEnd);
+  if (start < 0 || view.indexOf("%%EOF", objectsEnd) < start) return false;
+  const footer = /^startxref\s+(\d+)\s+%%EOF\s*$/.exec(view.slice(start));
+  if (!footer) return false;
+  const offset = Number(footer[1]);
+  if (offset < objectsEnd || offset >= start || !view.startsWith("xref", offset)) return false;
+  const trailer = view.indexOf("trailer", offset + 4);
+  if (trailer < 0 || trailer >= start) return false;
+  // A name escape in the trailer can also spell /Prev or /XRefStm.
+  return !/\/(?:Prev|XRefStm)\b|#[\da-fA-F]{2}/.test(view.slice(trailer, start));
+}
+
 /**
  * Parse the cross-reference-free object table by scanning for
  * `N 0 obj ... endobj` markers. This avoids relying on the xref table,
@@ -55,7 +77,7 @@ interface PdfObject {
  * scan is bounded by the input byte length and stops after a generous
  * object count to avoid pathological loops on malformed input.
  */
-function parsePdfObjects(bytes: Uint8Array): Map<number, PdfObject> {
+function parsePdfObjects(bytes: Uint8Array) {
   const objects = new Map<number, PdfObject>();
   // Operate on the raw byte buffer through a Latin-1 string view for
   // regex indexing; PDF structure is ASCII even when content streams are
@@ -65,11 +87,18 @@ function parsePdfObjects(bytes: Uint8Array): Map<number, PdfObject> {
   const re = /(\d+)\s+0\s+obj/g;
   let m: RegExpExecArray | null;
   let count = 0;
+  let catalogs = 0;
+  let revised = false;
+  let objectsEnd = 0;
   while ((m = re.exec(view)) !== null && count < 200_000) {
     const number = Number.parseInt(m[1] ?? "0", 10);
     const start = m.index + m[0].length;
     const endIdx = view.indexOf("endobj", start);
     if (endIdx === -1) break;
+    // A footer between objects ends an earlier revision. The same words
+    // inside a page's content stream are ordinary document text.
+    if (/startxref|%%EOF/.test(view.slice(objectsEnd, m.index))) revised = true;
+    objectsEnd = endIdx + "endobj".length;
     const body = view.slice(start, endIdx);
     let dict = body;
     let stream: Uint8Array | undefined;
@@ -91,10 +120,15 @@ function parsePdfObjects(bytes: Uint8Array): Map<number, PdfObject> {
         stream = Buffer.from(body.slice(dataStart, dataEnd), "latin1");
       }
     }
+    if (objects.has(number) || /\/ObjStm\b/.test(dict)) revised = true;
+    if (/\/Type\s*\/Catalog\b/.test(dict)) catalogs++;
     objects.set(number, { number, dict, stream });
     count += 1;
   }
-  return objects;
+  return {
+    objects,
+    unambiguous: !revised && catalogs === 1 && hasSinglePdfRevision(view, objectsEnd),
+  };
 }
 
 /**
@@ -104,7 +138,8 @@ function parsePdfObjects(bytes: Uint8Array): Map<number, PdfObject> {
  * order when the tree is missing or unresolvable.
  */
 function resolvePageOrder(objects: Map<number, PdfObject>): number[] {
-  // Find the Catalog via the trailer `/Root N 0 R`.
+  // This scan does not follow a trailer's incremental cross-reference chain.
+  // Only the text fallback can use the first of several catalog candidates.
   const ordered: number[] = [];
   const visited = new Set<number>();
   let rootNumber: number | undefined;
@@ -365,7 +400,7 @@ export function parsePdf(
 ): ParsedPdf | undefined {
   const view = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
   if (!view.startsWith("%PDF-")) return undefined;
-  const objects = parsePdfObjects(bytes);
+  const { objects, unambiguous } = parsePdfObjects(bytes);
   const pageOrder = resolvePageOrder(objects);
   if (pageOrder.length === 0) return undefined;
   const pages: string[] = [];
@@ -413,7 +448,13 @@ export function parsePdf(
     if (extracted.truncated) truncated = true;
     pages.push(extracted.text);
   }
-  return { pages, truncated };
+  return {
+    pages,
+    truncated,
+    ...(unambiguous && !truncated && pageOrder.every((n) => Number.isSafeInteger(n) && n > 0)
+      ? { pageObjectNumbers: pageOrder }
+      : {}),
+  };
 }
 
 /**
@@ -460,6 +501,21 @@ export function* producePdfChunks(input: ProducePdfChunksInput): Generator<Previ
   }
 
   const renderCap = input.budget.maxRenderBytes;
+  // Never displace the text fallback or send the source of a truncated preview.
+  let sourceBase64: string | undefined;
+  const { pageObjectNumbers } = parsed;
+  if (input.verifiedSource && pageObjectNumbers && !parsed.truncated && renderCap !== undefined) {
+    const encodedSize = 4 * Math.ceil(input.verifiedSource.byteLength / 3);
+    let remaining =
+      Math.min(MAX_PREVIEW_PDF_BASE64, renderCap) -
+      encodedSize -
+      JSON.stringify(pageObjectNumbers).length;
+    for (const text of parsed.pages) {
+      if (remaining < 0) break;
+      remaining -= Buffer.byteLength(text, "utf8");
+    }
+    if (remaining >= 0) sourceBase64 = input.verifiedSource.toString("base64");
+  }
   let renderedBytes = 0;
   let sequence = 0;
   for (let pageIndex = 0; pageIndex < parsed.pages.length; pageIndex += 1) {
@@ -490,7 +546,11 @@ export function* producePdfChunks(input: ProducePdfChunksInput): Generator<Previ
       kind: "pdf",
       sequence: decodeSequence(sequence),
       descriptor: { kind: "pdf", page: pageNumber },
-      payload: { kind: "pdf", pageText },
+      payload: {
+        kind: "pdf",
+        pageText,
+        ...(pageIndex === 0 && sourceBase64 ? { sourceBase64, pageObjectNumbers } : {}),
+      },
       isFinal,
     });
     yield chunk;

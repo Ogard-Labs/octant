@@ -1626,7 +1626,15 @@ a canvas at the width it is shown, times the screen's pixel ratio, and
 drawn again when that width changes, while it is in or near the scrolling
 region's view and let go when it leaves, keeping its room so the scroll does not jump (holding every page
 once seen cost up to 64 MB a page), named "Page N of M", with the page's words
-beside it for a screen reader. The pages scroll in one focusable region named
+beside it for a screen reader. Each PDF canvas is limited to 16 million
+device pixels. A window shares 32 million pixels across all live PDF
+canvases, including [local file previews](workspace.md#panes-and-content-navigation).
+Count drawings in progress as well as finished pages and release the
+space on cancellation, failure or close. Release the page's decoded images
+and drawing instructions after the last overlapping draw finishes or is
+cancelled. Clear the document cache of images shared across pages once
+all draws and text reads are idle. Later reads wait for that cleanup and
+can redraw a previously visited page. The pages scroll in one focusable region named
 for the file and its page count. A PDF past 8 MiB (the host's file preview
 limit), one that asks for a password, and one that cannot be parsed each say
 so in a compact, left-aligned dialog with the filename and **Download**.

@@ -1,5 +1,5 @@
 import "../styles/project-conversation.css";
-import { isLocalDocumentPath, localDocumentBinding } from "./writtenDocuments";
+import { localDocumentBinding } from "./writtenDocuments";
 import {
   rememberProjectDestination,
   type CodeProjectDestination,
@@ -3320,16 +3320,21 @@ function renderNonCodeTab(
     );
   }
   if (tab.kind === "preview") {
-    const key =
-      tab.targetKind === "file" && isLocalDocumentPath(tab.displayName)
-        ? JSON.stringify([
-            tab.id,
+    // A file can be a PDF regardless of its name. Drop its contents before reauthorization.
+    const bindingKey =
+      tab.targetKind === "file"
+        ? JSON.stringify(
             localDocumentBinding(props.projects.find((project) => project.id === tab.projectId)),
-          ])
-        : tab.id;
+          )
+        : undefined;
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading preview" />}>
-        <PreviewWorkspaceTab key={key} tab={tab} client={props.previewClient} />
+        <PreviewWorkspaceTab
+          key={tab.id}
+          bindingKey={bindingKey}
+          tab={tab}
+          client={props.previewClient}
+        />
       </Suspense>
     );
   }
