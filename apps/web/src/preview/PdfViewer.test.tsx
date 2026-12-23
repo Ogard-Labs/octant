@@ -155,12 +155,14 @@ it.each(["work", "code"] as const)(
         source: expect.stringContaining(sourceVersion.contentSha256),
       }),
     );
+    expect(close).not.toHaveBeenCalled();
     client.refresh.mockResolvedValueOnce({ kind: "unauthorized", targetId: target.targetId });
     fireEvent.click(screen.getByRole("button", { name: "Quote page 2" }));
     expect(await screen.findByText(/do not have access/)).toBeVisible();
     expect(view.container.querySelector("canvas")).toBeNull();
     expect(append).toHaveBeenCalledOnce();
-    expect(close).toHaveBeenCalledOnce();
+    // React runs the PDF's cleanup effect after detaching the canvas.
+    await waitFor(() => expect(close).toHaveBeenCalledOnce());
   },
 );
 
