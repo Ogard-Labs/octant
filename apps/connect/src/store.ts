@@ -2,12 +2,13 @@ import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import type {
-  ConnectListedComputer,
-  ConnectPlatform,
-  ConnectRegistration,
-  ConnectRole,
-  ConnectSignInMethod,
+import {
+  CONNECT_PASSKEYS_MAX,
+  type ConnectListedComputer,
+  type ConnectPlatform,
+  type ConnectRegistration,
+  type ConnectRole,
+  type ConnectSignInMethod,
 } from "@octant/contracts/octant-connect";
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
 import type { UserProfile } from "@octant/contracts/user-profile";
@@ -15,6 +16,7 @@ import type { ConnectCircle } from "@octant/domain/octant-connect-circle";
 import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
 import type { Clock } from "./limits.ts";
+import type { NewPasskey, PasskeyAlgorithm } from "./webauthn.ts";
 
 const SCHEMA_VERSION = 1;
 const SERVER_CODE_LIFETIME_MS = 10 * 60 * 1000;
@@ -63,13 +65,21 @@ const TABLES = `
   CREATE TABLE IF NOT EXISTS server_codes (
     email TEXT PRIMARY KEY, digest TEXT NOT NULL, expires_at INTEGER NOT NULL
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS passkeys (
+    credential_id TEXT PRIMARY KEY, passkey_id TEXT NOT NULL UNIQUE,
+    account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+    public_key TEXT NOT NULL, algorithm INTEGER NOT NULL, backup_eligible INTEGER NOT NULL,
+    added_on TEXT NOT NULL, added_by TEXT NOT NULL, added_at INTEGER NOT NULL, last_used_at INTEGER
+  ) STRICT;
+  CREATE INDEX IF NOT EXISTS passkeys_by_account ON passkeys(account_id);
 `;
 
-/** What a restore brings back. Keys and codes are left out on purpose. */
+/** What a restore brings back. Keys, passkeys and codes are left out on purpose. */
 const RESTORED_TABLES = ["listed_addresses", "accounts", "provider_links", "profiles"] as const;
 /** A backup from before the circle has none; its computers put theirs back. */
 const RESTORED_IF_THERE = ["circles"] as const;
 const ALL_DATA_TABLES = [
+  "passkeys",
   "entries",
   "server_codes",
   ...RESTORED_IF_THERE,
@@ -100,6 +110,17 @@ export interface StoredProviderLink {
   readonly email: string;
   readonly name: string;
   readonly linkedAt: number;
+}
+
+export interface StoredPasskey extends NewPasskey {
+  readonly passkeyId: string;
+  readonly accountId: string;
+  readonly email: string;
+  /** The computer it was added on, as that one was called then, and the key it signs the list with. */
+  readonly addedOn: string;
+  readonly addedBy: string;
+  readonly addedAt: number;
+  readonly lastUsedAt: number | undefined;
 }
 
 interface EntryRow {
@@ -152,6 +173,42 @@ function entryOf(row: EntryRow): StoredEntry {
         : row.proven_identity !== null && row.proven_identity === row.identity_fingerprint
           ? row.proven_identity
           : undefined,
+  };
+}
+
+interface PasskeyRow {
+  readonly credential_id: string;
+  readonly passkey_id: string;
+  readonly account_id: string;
+  readonly email: string;
+  readonly public_key: string;
+  readonly algorithm: number;
+  readonly backup_eligible: number;
+  readonly added_on: string;
+  readonly added_by: string;
+  readonly added_at: number;
+  readonly last_used_at: number | null;
+}
+
+/** Only while the address may sign in, as an entry is. */
+const PASSKEY_COLUMNS = `passkeys.*, accounts.email AS email
+  FROM passkeys
+  JOIN accounts ON accounts.account_id = passkeys.account_id
+  JOIN listed_addresses ON listed_addresses.email = accounts.email`;
+
+function passkeyOf(row: PasskeyRow): StoredPasskey {
+  return {
+    passkeyId: row.passkey_id,
+    accountId: row.account_id,
+    email: row.email,
+    credentialId: row.credential_id,
+    publicKey: row.public_key,
+    algorithm: row.algorithm as PasskeyAlgorithm,
+    backupEligible: row.backup_eligible === 1,
+    addedOn: row.added_on,
+    addedBy: row.added_by,
+    addedAt: row.added_at,
+    lastUsedAt: row.last_used_at ?? undefined,
   };
 }
 
@@ -227,10 +284,18 @@ export class ConnectStore {
     );
   }
 
-  /** Takes an address off the list and signs its account out, so adding it again brings no key back. */
+  /**
+   * Takes an address off the list, signs its account out and forgets its
+   * passkeys, so adding it again brings no key back.
+   */
   removeAddress(email: string): boolean {
     return this.#db.transaction(() => {
       this.signOutAddress(email);
+      this.#db
+        .query(
+          "DELETE FROM passkeys WHERE account_id IN (SELECT account_id FROM accounts WHERE email = ?)",
+        )
+        .run(email);
       this.#db.query("DELETE FROM server_codes WHERE email = ?").run(email);
       return this.#db.query("DELETE FROM listed_addresses WHERE email = ?").run(email).changes > 0;
     })();
@@ -324,6 +389,85 @@ export class ConnectStore {
         .query("DELETE FROM provider_links WHERE account_id = ? AND link_id = ?")
         .run(accountId, linkId).changes > 0
     );
+  }
+
+  // Passkeys.
+
+  passkeys(accountId: string): ReadonlyArray<StoredPasskey> {
+    return this.#db
+      .query<PasskeyRow, [string]>(
+        `SELECT ${PASSKEY_COLUMNS} WHERE passkeys.account_id = ? ORDER BY passkeys.added_at`,
+      )
+      .all(accountId)
+      .map(passkeyOf);
+  }
+
+  passkeyByCredential(credentialId: string): StoredPasskey | undefined {
+    const row = this.#db
+      .query<PasskeyRow, [string]>(`SELECT ${PASSKEY_COLUMNS} WHERE passkeys.credential_id = ?`)
+      .get(credentialId);
+    return row === null ? undefined : passkeyOf(row);
+  }
+
+  /** Whether anybody here could sign in with one. */
+  anyPasskey(): boolean {
+    return this.#db.query("SELECT 1 FROM passkeys").get() !== null;
+  }
+
+  /** False when the account holds as many as it may, or the passkey is known already. */
+  addPasskey(
+    passkey: NewPasskey & Pick<StoredPasskey, "accountId" | "addedBy" | "addedOn">,
+  ): boolean {
+    return this.#db.transaction(() => {
+      if (this.passkeys(passkey.accountId).length >= CONNECT_PASSKEYS_MAX) return false;
+      return (
+        this.#db
+          .query(
+            `INSERT OR IGNORE INTO passkeys (credential_id, passkey_id, account_id, public_key,
+               algorithm, backup_eligible, added_on, added_by, added_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          )
+          .run(
+            passkey.credentialId,
+            randomUUID(),
+            passkey.accountId,
+            passkey.publicKey,
+            passkey.algorithm,
+            passkey.backupEligible ? 1 : 0,
+            passkey.addedOn,
+            passkey.addedBy,
+            this.#clock(),
+          ).changes > 0
+      );
+    })();
+  }
+
+  usedPasskey(credentialId: string): void {
+    this.#db
+      .query("UPDATE passkeys SET last_used_at = ? WHERE credential_id = ?")
+      .run(this.#clock(), credentialId);
+  }
+
+  removePasskey(accountId: string, passkeyId: string): boolean {
+    return (
+      this.#db
+        .query("DELETE FROM passkeys WHERE account_id = ? AND passkey_id = ?")
+        .run(accountId, passkeyId).changes > 0
+    );
+  }
+
+  /** Removes what these computers added, and answers how many that were. */
+  removePasskeysAddedBy(accountId: string, memberKeys: ReadonlyArray<string>): number {
+    return this.#db.transaction(() =>
+      memberKeys.reduce(
+        (removed, memberKey) =>
+          removed +
+          this.#db
+            .query("DELETE FROM passkeys WHERE account_id = ? AND added_by = ?")
+            .run(accountId, memberKey).changes,
+        0,
+      ),
+    )();
   }
 
   // Keys.
@@ -575,10 +719,26 @@ export class ConnectStore {
   // The circle, as the person's computers signed it.
 
   circle(accountId: string): ReadonlyArray<ConnectCircleEntry> {
+    return this.storedCircle(accountId)?.entries ?? [];
+  }
+
+  /** The circle and when it was last written; undefined when there never was one. */
+  storedCircle(
+    accountId: string,
+  ):
+    | { readonly entries: ReadonlyArray<ConnectCircleEntry>; readonly updatedAt: number }
+    | undefined {
     const row = this.#db
-      .query<{ entries: string }, [string]>("SELECT entries FROM circles WHERE account_id = ?")
+      .query<{ entries: string; updated_at: number }, [string]>(
+        "SELECT entries, updated_at FROM circles WHERE account_id = ?",
+      )
       .get(accountId);
-    return row === null ? [] : (JSON.parse(row.entries) as ReadonlyArray<ConnectCircleEntry>);
+    return row === null
+      ? undefined
+      : {
+          entries: JSON.parse(row.entries) as ReadonlyArray<ConnectCircleEntry>,
+          updatedAt: row.updated_at,
+        };
   }
 
   /** A circle by its id, whichever account holds it. */
@@ -632,8 +792,8 @@ export class ConnectStore {
 
   /**
    * Puts a backup's accounts, links, profiles, circles and address list in place of
-   * what is here, and brings no key back: everyone signs in again, so a
-   * device signed out since the backup stays out.
+   * what is here, and brings no key or passkey back: everyone signs in again,
+   * so a device signed out since the backup stays out.
    */
   restore(path: string): RestoreOutcome {
     if (!existsSync(path)) return { status: "refused", reason: "There is no such file." };

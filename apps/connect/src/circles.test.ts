@@ -13,6 +13,7 @@ import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { decodeStableHostId, type StableHostId } from "@octant/contracts/remote-access";
 import {
   type ConnectCircle,
+  type ConnectCircleCrypto,
   connectCircleEntryText,
   connectCircleLastText,
   connectComputerClaimText,
@@ -32,11 +33,16 @@ let now = Date.parse("2026-12-22T08:00:00.000Z");
 let folder = "";
 let store: ConnectStore | undefined;
 let told: string[] = [];
+/** The entries that signed in with a passkey or the server's code a short while ago. */
+let proven: ReadonlySet<string> = new Set();
+let mailed: string[] = [];
 
 afterEach(() => {
   store?.close();
   rmSync(folder, { recursive: true, force: true });
   told = [];
+  proven = new Set();
+  mailed = [];
 });
 
 function circles(): Circles {
@@ -44,7 +50,13 @@ function circles(): Circles {
   store = new ConnectStore(folder, () => now);
   store.addAddress(ME);
   store.addAddress("other@example.com");
-  return new Circles({ store, clock: () => now, changed: (account) => told.push(account) });
+  return new Circles({
+    store,
+    clock: () => now,
+    changed: (account) => told.push(account),
+    proves: (entryId) => proven.has(entryId),
+    passkeysRemoved: (email) => mailed.push(email),
+  });
 }
 
 interface Party {
@@ -93,12 +105,14 @@ function hostOf({ member }: Party): StableHostId {
 
 const at = () => decodeUtcTimestamp(new Date(now).toISOString());
 
+const CRYPTO: ConnectCircleCrypto = {
+  digest: (input) => ("text" in input ? sha256Hex(input.text) : keyFingerprint(input.key)),
+  holds: signatureHolds,
+};
+
 async function read(): Promise<ConnectCircle | undefined> {
   const accountId = told.at(-1) ?? "";
-  return readConnectCircle(store?.circle(accountId) ?? [], {
-    digest: (input) => ("text" in input ? sha256Hex(input.text) : keyFingerprint(input.key)),
-    holds: signatureHolds,
-  });
+  return readConnectCircle(store?.circle(accountId) ?? [], CRYPTO);
 }
 
 function entry(
@@ -119,14 +133,39 @@ function claim(asking: StoredEntry, by: TestKey, member: ConnectCircleMember) {
   return { member, signature: signText(by, text) };
 }
 
-async function begin(service: Circles, computer: Party): Promise<ConnectCircle> {
+/** Puts a list with this computer alone in place of whatever is there. */
+const startOver = (service: Circles, computer: Party) => {
   const first = entry(undefined, computer, { kind: "start", member: computer.member });
-  const write = { after: 0, entries: [first], startOver: true as const };
-  expect(await service.write(computer.entry, write)).toBeUndefined();
+  return service.write(computer.entry, { after: 0, entries: [first], startOver: true });
+};
+
+async function begin(service: Circles, computer: Party): Promise<ConnectCircle> {
+  expect(await startOver(service, computer)).toBeUndefined();
   const circle = await read();
   if (circle === undefined) throw new Error("It did not start.");
   return circle;
 }
+
+/** Adds one entry to the end of the list, as a computer or an app that leaves does. */
+async function add(
+  service: Circles,
+  circle: ConnectCircle,
+  signer: Party,
+  change: Parameters<typeof entry>[2],
+): Promise<ConnectCircle> {
+  const write = { after: circle.entries.length, entries: [entry(circle, signer, change)] };
+  expect(await service.write(signer.entry, write)).toBeUndefined();
+  const next = await read();
+  if (next === undefined) throw new Error("It does not hold.");
+  return next;
+}
+
+/** What this sign-in is told of the list. */
+const seen = (service: Circles, { entry: asking }: Party) => {
+  const state = service.state(asking.entryId);
+  if (state === undefined) throw new Error("Signed out.");
+  return state;
+};
 
 const ask = (service: Circles, { entry: asking, member }: Party) =>
   service.step(asking, {
@@ -141,8 +180,8 @@ function answered(circle: ConnectCircle, held: ConnectJoin, by: Party): ConnectJ
   return { ...answer, signature: signText(by.key, text) };
 }
 
-const only = (service: Circles, { entry: asking }: Party): ConnectJoin => {
-  const [held] = service.state(asking.accountId).joins;
+const only = (service: Circles, asking: Party): ConnectJoin => {
+  const [held] = seen(service, asking).joins;
   if (held === undefined) throw new Error("Nobody asks.");
   return held;
 };
@@ -165,15 +204,81 @@ describe("the circle an account's computers sign", () => {
     expect(told).toHaveLength(2);
   });
 
-  test("starts over only from the computer that then stands first", async () => {
+  test("starts over only from a computer that is then on it", async () => {
     const service = circles();
     const studio = party("desktop");
     const mini = party("computer");
-    const before = await begin(service, studio);
+    const phone = party("device");
+    proven = new Set([mini.entry.entryId, phone.entry.entryId]);
+    const { id } = await begin(service, studio);
     const foreign = entry(undefined, studio, { kind: "start", member: studio.member });
-    const startOver = { after: 0, entries: [foreign], startOver: true as const };
-    expect(await service.write(mini.entry, startOver)).toBe("invalid");
-    expect((await begin(service, mini)).id).not.toBe(before.id);
+    const write = { after: 0, entries: [foreign], startOver: true as const };
+    expect(await service.write(mini.entry, write)).toBe("invalid");
+    expect(await service.write(phone.entry, write)).toBe("not-allowed");
+    const own = entry(undefined, mini, { kind: "start", member: mini.member });
+    expect(await service.write(mini.entry, { ...write, after: 1, entries: [own] })).toBe("invalid");
+    expect((await read())?.id).toBe(id);
+  });
+
+  test("starts over while a listed computer is signed in only for whoever showed who they are", async () => {
+    const service = circles();
+    const studio = party("desktop");
+    const mini = party("computer");
+    const { id } = await begin(service, studio);
+    expect(await startOver(service, mini)).toBe("not-allowed");
+    expect((await read())?.id).toBe(id);
+    proven = new Set([mini.entry.entryId]);
+    expect((await begin(service, mini)).id).not.toBe(id);
+  });
+
+  test("starts over as before once no other listed computer has a sign-in left", async () => {
+    const service = circles();
+    const studio = party("desktop");
+    const attic = party("computer");
+    const { id } = await add(service, await begin(service, studio), studio, {
+      kind: "accept",
+      member: attic.member,
+    });
+    const mini = party("computer");
+    store?.signOut(studio.entry.accountId, studio.entry.entryId);
+    expect(await startOver(service, mini)).toBe("not-allowed");
+    // Of the two on the list, the one that asks does not stand in its own way.
+    now += 1;
+    expect((await begin(service, attic)).id).not.toBe(id);
+    store?.signOut(attic.entry.accountId, attic.entry.entryId);
+    await begin(service, mini);
+  });
+
+  test("a list nobody's computer is on is replaced only by a sign-in made after it", async () => {
+    const service = circles();
+    const studio = party("desktop");
+    const parked = party("computer");
+    const circle = await begin(service, studio);
+    now += 60_000;
+    await add(service, circle, studio, { kind: "remove", member: studio.key.fingerprint });
+    expect(await startOver(service, parked)).toBe("not-allowed");
+    now += 60_000;
+    await begin(service, party("computer"));
+  });
+
+  test("a computer puts back the list it is on, and nobody else's", async () => {
+    const service = circles();
+    const studio = party("desktop");
+    const attic = party("computer");
+    const mine = await add(service, await begin(service, studio), studio, {
+      kind: "accept",
+      member: attic.member,
+    });
+    const stranger = party("computer");
+    proven = new Set([stranger.entry.entryId]);
+    const theirs = await begin(service, stranger);
+    const write = { after: 0, entries: [...mine.entries], startOver: true as const };
+    expect(await service.write(stranger.entry, write)).toBe("invalid");
+    expect(await service.write(attic.entry, write)).toBe("not-allowed");
+    expect((await read())?.id).toBe(theirs.id);
+    proven = new Set([attic.entry.entryId]);
+    expect(await service.write(attic.entry, write)).toBeUndefined();
+    expect((await read())?.entries).toEqual(mine.entries);
   });
 
   test("is one account's alone, comes back from a backup and goes with the account", async () => {
@@ -181,13 +286,14 @@ describe("the circle an account's computers sign", () => {
     const studio = party("desktop");
     const other = party("device", "other@example.com");
     const circle = await begin(service, studio);
-    expect(service.state(other.entry.accountId).entries).toEqual([]);
+    expect(seen(service, other).entries).toEqual([]);
     const file = join(folder, "backup.sqlite");
     store?.backup(file);
     store?.deleteAccount(ME);
-    expect(service.state(studio.entry.accountId).entries).toEqual([]);
+    expect(service.state(studio.entry.entryId)).toBeUndefined();
+    expect(store?.circle(studio.entry.accountId)).toEqual([]);
     expect(store?.restore(file).status).toBe("restored");
-    expect(service.state(studio.entry.accountId).entries).toEqual([...circle.entries]);
+    expect(store?.circle(studio.entry.accountId)).toEqual(circle.entries);
   });
 });
 
@@ -202,7 +308,7 @@ describe("who an entry is", () => {
       name: "Studio",
       computer: { hostId: hostOf(studio), identityFingerprint: studio.key.fingerprint },
     });
-    expect(service.state(studio.entry.accountId).members).toEqual([
+    expect(seen(service, studio).members).toEqual([
       { entryId: studio.entry.entryId as never, key: studio.key.fingerprint },
     ]);
     expect(await ask(service, { ...other, entry: current(other), member: studio.member })).toBe(
@@ -218,8 +324,8 @@ describe("who an entry is", () => {
     await ask(service, phone);
     const { joinId } = only(service, phone);
     expect(await service.step(current(other), { kind: "decline", joinId })).toBe("not-allowed");
-    const startOver = entry(undefined, studio, { kind: "start", member: studio.member });
-    const write = { after: 0, entries: [startOver], startOver: true as const };
+    const theirs = entry(undefined, studio, { kind: "start", member: studio.member });
+    const write = { after: 0, entries: [theirs], startOver: true as const };
     expect(await service.write(current(other), write)).toBe("invalid");
     expect((await read())?.id).toBe(circle.id);
   });
@@ -231,13 +337,13 @@ describe("who an entry is", () => {
     expect(
       service.prove(again.entry, claim(again.entry, studio.key, studio.member)),
     ).toBeUndefined();
-    expect(service.state(studio.entry.accountId).members).toEqual([
+    expect(seen(service, studio).members).toEqual([
       { entryId: again.entry.entryId as never, key: studio.key.fingerprint },
     ]);
     expect(current(studio).memberKey).toBeUndefined();
     // Naming itself otherwise ends it.
     store?.updateEntry(again.entry.entryId, { name: "Studio", computer: null });
-    expect(service.state(studio.entry.accountId).members).toEqual([]);
+    expect(seen(service, studio).members).toEqual([]);
   });
 });
 
@@ -325,8 +431,50 @@ describe("leaving", () => {
     const out = entry(circle, stolen, { kind: "remove", member: mini.key.fingerprint });
     const forged = { after: 0, entries: [...before, out] };
     expect(await service.write(current(elsewhere), forged)).toBe("not-allowed");
-    expect(service.state(elsewhere.entry.accountId).entries).toEqual([]);
-    expect(service.state(studio.entry.accountId).entries).toEqual([...before, removed]);
+    expect(seen(service, elsewhere).entries).toEqual([]);
+    expect(seen(service, studio).entries).toEqual([...before, removed]);
+  });
+
+  test("a computer another one takes off loses the passkeys it added, and nobody else's go", async () => {
+    const service = circles();
+    const studio = party("desktop");
+    const mini = party("desktop");
+    const { accountId } = studio.entry;
+    const passkeyOf = ({ key }: Party) => {
+      const publicKey = testKey();
+      store?.addPasskey({
+        credentialId: publicKey.fingerprint,
+        publicKey: publicKey.spki,
+        algorithm: -7,
+        backupEligible: true,
+        accountId,
+        addedOn: "A computer",
+        addedBy: key.fingerprint,
+      });
+    };
+    const left = () => store?.passkeys(accountId).map(({ addedBy }) => addedBy);
+    const accept = { kind: "accept", member: mini.member } as const;
+    let circle = await add(service, await begin(service, studio), studio, accept);
+    passkeyOf(studio);
+    passkeyOf(mini);
+    // It signs itself out, and its person signs in again with what it added.
+    const off = { kind: "remove", member: mini.key.fingerprint } as const;
+    circle = await add(service, circle, mini, off);
+    expect(left()).toEqual([studio.key.fingerprint, mini.key.fingerprint]);
+    expect(mailed).toEqual([]);
+    circle = await add(service, circle, studio, accept);
+    circle = await add(service, circle, studio, off);
+    expect(left()).toEqual([studio.key.fingerprint]);
+    expect(mailed).toEqual([ME]);
+    // Signing out everywhere leaves the way back in.
+    circle = await add(service, circle, studio, accept);
+    passkeyOf(mini);
+    const all = entry(circle, studio, off);
+    const without = await readConnectCircle([...circle.entries, all], CRYPTO);
+    const last = entry(without, studio, { kind: "remove", member: studio.key.fingerprint });
+    const write = { after: circle.entries.length, entries: [all, last] };
+    expect(await service.write(studio.entry, write)).toBeUndefined();
+    expect(left()).toHaveLength(2);
   });
 });
 
@@ -361,7 +509,7 @@ describe("asking to be accepted", () => {
     expect(only(service, studio)).toMatchObject({ name: "device", nonce: NONCE, answer });
     const accept = entry(circle, studio, { kind: "accept", member: phone.member });
     expect(await service.write(studio.entry, { after: 1, entries: [accept] })).toBeUndefined();
-    const state = service.state(phone.entry.accountId);
+    const state = seen(service, phone);
     expect(state.joins).toEqual([]);
     expect(state.members).toEqual([
       { entryId: studio.entry.entryId as never, key: studio.key.fingerprint },
@@ -378,12 +526,38 @@ describe("asking to be accepted", () => {
     expect(await ask(service, { ...phone, member: studio.member })).toBe("invalid");
     await ask(service, phone);
     now += 31 * 60_000;
-    expect(service.state(phone.entry.accountId).joins).toEqual([]);
+    expect(seen(service, phone).joins).toEqual([]);
     await ask(service, phone);
     const decline = { kind: "decline", joinId: only(service, phone).joinId } as const;
     expect(await service.step(phone.entry, decline)).toBe("not-allowed");
     expect(await service.step(studio.entry, decline)).toBeUndefined();
     expect(store?.entry(phone.entry.entryId)).toBeUndefined();
-    expect(service.state(phone.entry.accountId).joins).toEqual([]);
+    expect(seen(service, studio).joins).toEqual([]);
+  });
+
+  test("tells one that waits of its own request alone, and everyone while no list is there", async () => {
+    const service = circles();
+    const phone = party("device");
+    const tablet = party("device");
+    await ask(service, phone);
+    await ask(service, tablet);
+    expect(service.standing(phone.entry)).toBe("no-list");
+    expect(seen(service, phone).joins).toHaveLength(2);
+    const studio = party("desktop");
+    const circle = await begin(service, studio);
+    await ask(service, phone);
+    await ask(service, tablet);
+    expect(service.standing(phone.entry)).toBe("waiting");
+    const own = { entryId: phone.entry.entryId as never, key: phone.key.fingerprint };
+    const waits = seen(service, phone);
+    expect(waits.joins.map(({ entryId }) => entryId)).toEqual([own.entryId]);
+    expect(waits.members).toEqual([own]);
+    // The list itself is whole: the phone checks all of it once it is in.
+    expect(waits.entries).toEqual([...circle.entries]);
+    expect(seen(service, studio).joins).toHaveLength(2);
+    expect(seen(service, studio).members).toHaveLength(3);
+    await add(service, circle, studio, { kind: "accept", member: phone.member });
+    expect(service.standing(phone.entry)).toBe("in");
+    expect(seen(service, phone).members).toHaveLength(3);
   });
 });

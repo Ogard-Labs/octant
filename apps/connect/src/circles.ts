@@ -18,10 +18,16 @@ import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   type ConnectCircle,
   type ConnectCircleCrypto,
+  connectCircleIsLive,
   connectCircleLastText,
   connectCircleUntil,
   connectComputerClaimText,
   connectJoinIsOpen,
+  type ConnectListStanding,
+  connectListStanding,
+  connectMayStartOver,
+  connectMemberLeft,
+  connectStoredMembers,
   readConnectCircle,
   readConnectJoin,
 } from "@octant/domain/octant-connect-circle";
@@ -49,6 +55,8 @@ export class Circles {
   readonly #store: ConnectStore;
   readonly #clock: Clock;
   readonly #changed: (accountId: string) => void;
+  readonly #proves: (entryId: string) => boolean;
+  readonly #passkeysRemoved: (email: string) => void;
   /** By the entry that asks, so each has one open. */
   readonly #joins = new Map<string, { readonly accountId: string; readonly join: ConnectJoin }>();
 
@@ -57,21 +65,47 @@ export class Circles {
     readonly clock: Clock;
     /** The account's computers are told to read the circle again. */
     readonly changed: (accountId: string) => void;
+    /** Whether a sign-in counts as the person themselves for now. */
+    readonly proves: (entryId: string) => boolean;
+    /** Passkeys went with the computer that added them, so their person is told. */
+    readonly passkeysRemoved: (email: string) => void;
   }) {
     this.#store = options.store;
     this.#clock = options.clock;
     this.#changed = options.changed;
+    this.#proves = options.proves;
+    this.#passkeysRemoved = options.passkeysRemoved;
   }
 
-  state(accountId: string): ConnectCircleState {
+  /** How a sign-in stands to the list as it is stored now. */
+  standing({ accountId, memberKey }: StoredEntry): ConnectListStanding {
+    return connectListStanding(
+      connectStoredMembers(this.#store.circle(accountId), keyFingerprint),
+      memberKey,
+    );
+  }
+
+  /**
+   * What one sign-in may see, by the entry as it is now; undefined once that
+   * ended. While it waits it hears of nobody else who is signed in or asks.
+   * The list is whole for everyone, since whoever is accepted checks all of it.
+   */
+  state(entryId: string): ConnectCircleState | undefined {
+    const asking = this.#store.entry(entryId);
+    if (asking === undefined) return undefined;
+    const { accountId } = asking;
+    const waits = this.standing(asking) === "waiting";
+    const sees = (other: string) => !waits || other === entryId;
     return {
       status: "ok",
       entries: [...this.#store.circle(accountId)],
-      joins: this.#open(accountId),
+      joins: this.#open(accountId).filter((join) => sees(join.entryId)),
       members: this.#store
         .entries(accountId)
-        .flatMap(({ entryId, memberKey }) =>
-          memberKey === undefined ? [] : [{ entryId: entryId as ConnectEntryId, key: memberKey }],
+        .flatMap((entry) =>
+          entry.memberKey === undefined || !sees(entry.entryId)
+            ? []
+            : [{ entryId: entry.entryId as ConnectEntryId, key: entry.memberKey }],
         ),
     };
   }
@@ -125,26 +159,60 @@ export class Circles {
       return "not-allowed";
     }
     const { accountId } = asking;
-    const held = this.#store.circle(accountId);
-    if (write.startOver === true) {
-      const first = write.entries[0];
-      // Its own computer starts it, so nobody is put at the head of a circle by another.
-      if (write.after !== 0 || first?.by !== asking.memberKey) return "invalid";
-    } else if (write.after !== held.length) {
-      return "circle-changed";
+    const stored = this.#store.storedCircle(accountId);
+    const held = stored?.entries ?? [];
+    const startOver = write.startOver === true;
+    if (startOver ? write.after !== 0 : write.after !== held.length) {
+      return startOver ? "invalid" : "circle-changed";
     }
-    const entries = [...(write.startOver === true ? [] : held), ...write.entries];
-    const circle = await readConnectCircle(entries, crypto);
+    const circle = await readConnectCircle([...(startOver ? [] : held), ...write.entries], crypto);
     if (circle === undefined) return "invalid";
+    const before = connectStoredMembers(held, keyFingerprint);
+    if (startOver) {
+      const own = asking.memberKey;
+      // It has to be a computer on that list itself, so nobody puts up one it could not go on from.
+      if (own === undefined || !isComputerOf(circle, asking)) return "invalid";
+      const may = connectMayStartOver({
+        stored: stored === undefined ? undefined : { members: before, at: stored.updatedAt },
+        own,
+        signedInAt: asking.signedInAt,
+        signedIn: new Set(
+          this.#store.entries(accountId).flatMap(({ memberKey }) => memberKey ?? []),
+        ),
+        proven: this.#proves(asking.entryId),
+      });
+      if (!may) return "not-allowed";
+    }
     const written = this.#store.writeCircle(accountId, held, circle);
     if (written !== "written") return written === "changed" ? "circle-changed" : "not-allowed";
     for (const [entryId, { accountId: owner, join }] of this.#joins) {
       if (owner !== accountId) continue;
       const isIn = circle.members.has(keyFingerprint(join.member.publicKey));
-      if (isIn || write.startOver === true) this.#joins.delete(entryId);
+      if (isIn || startOver) this.#joins.delete(entryId);
     }
+    if (!startOver) this.#removePasskeys(asking, before, circle);
     this.#changed(accountId);
     return undefined;
+  }
+
+  /**
+   * A computer that another one took off could have been in the wrong hands, so
+   * what it added to sign in with goes too. One that takes itself off leaves
+   * its passkeys, and so does signing out everywhere: the person signs in
+   * again with them.
+   */
+  #removePasskeys(
+    { accountId, email }: StoredEntry,
+    before: ReadonlyMap<string, ConnectCircleMember>,
+    circle: ConnectCircle,
+  ): void {
+    if (!connectCircleIsLive(circle)) return;
+    const takenOff = [...before].flatMap(([key, { role }]) =>
+      role === "computer" && !circle.members.has(key) && !connectMemberLeft(circle, key)
+        ? [key]
+        : [],
+    );
+    if (this.#store.removePasskeysAddedBy(accountId, takenOff) > 0) this.#passkeysRemoved(email);
   }
 
   async step(asking: StoredEntry, step: ConnectJoinStep): Promise<Outcome> {

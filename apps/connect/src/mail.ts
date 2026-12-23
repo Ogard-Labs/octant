@@ -192,7 +192,7 @@ export function codeMail(input: {
     text: [
       `Your code is ${input.code.slice(0, 4)} ${input.code.slice(4)}`,
       "",
-      `Type it in the Octant app that asked for it. It works once, for ten minutes.`,
+      "Type it in the Octant app that asked for it. It works once, for ten minutes. It is not the six digits a computer asks for.",
       "",
       `Asked for at ${time(input.at)}, for the Octant Connect at ${new URL(input.address).host}.`,
       "Give it to nobody. If you did not ask for it, someone else typed your address, and you can ignore this mail.",
@@ -214,7 +214,34 @@ export function signedInMail(input: {
     text: [
       `An app on ${input.platform} signed in at ${time(input.at)}, on the Octant Connect at ${new URL(input.address).host}.`,
       "",
-      "It opens none of your computers until you accept it on one of them. If this was not you, do not accept it. Sign it out under Settings, Octant Connect, and check who can read this mailbox.",
+      "It opens none of your computers until you accept it on one of them. If this was not you, choose Not mine when a computer asks, and check who can read this mailbox.",
+      "",
+    ].join("\r\n"),
+  };
+}
+
+const WAYS_IN = {
+  "passkey-added": "A passkey was added to your account",
+  "passkey-removed": "A passkey was removed from your account",
+  "provider-linked": "A sign-in provider was linked to your account",
+  "provider-unlinked": "A sign-in provider was unlinked from your account",
+} as const;
+export type WayInChange = keyof typeof WAYS_IN;
+
+/** Sent when a way to sign in changes. It names no computer, since somebody chose that name. */
+export function waysInMail(input: {
+  readonly to: string;
+  readonly what: WayInChange;
+  readonly address: string;
+  readonly at: number;
+}): Mail {
+  return {
+    to: input.to,
+    subject: "A way to sign in to your Octant Connect changed",
+    text: [
+      `${WAYS_IN[input.what]} at ${time(input.at)}, on the Octant Connect at ${new URL(input.address).host}.`,
+      "",
+      "It was done on one of the computers you have accepted. If it was not you, look under Settings, Octant Connect, on a computer you trust, and sign out any you do not know.",
       "",
     ].join("\r\n"),
   };
