@@ -46,7 +46,7 @@ describe("OctantStatusChip", () => {
     expect(base).not.toMatch(/box-shadow|outline/);
   });
 
-  it("inks the word only when the state passed or failed, and never in amber or blue", () => {
+  it("inks a word without a glyph only when the state passed or failed, never in amber or blue", () => {
     expect(rule(".octant-status-chip")).toMatch(/color:\s*var\(--oct-fg-2\);/);
     expect(rule('.octant-status-chip[data-tone="positive"]')).toMatch(
       /color:\s*var\(--oct-success-fg\);/,
@@ -63,6 +63,18 @@ describe("OctantStatusChip", () => {
       .map((match) => match[2] ?? "")
       .join("\n");
     expect(wordRules).not.toMatch(/warning|--oct-held|--oct-in-progress|accent/);
+  });
+
+  it("keeps the word neutral beside a glyph, which carries the colour", () => {
+    expect(rule(".octant-status-chip[data-tone]:has(> svg)")).toMatch(
+      /color:\s*var\(--oct-fg-2\);/,
+    );
+    expect(rule('.octant-status-chip[data-tone="positive"] > svg')).toMatch(
+      /color:\s*var\(--oct-success-fg\);/,
+    );
+    expect(rule('.octant-status-chip[data-tone="negative"] > svg')).toMatch(
+      /color:\s*var\(--oct-danger-fg\);/,
+    );
   });
 
   it("draws the glyph of a wait on the person in amber and of work under way in blue", () => {

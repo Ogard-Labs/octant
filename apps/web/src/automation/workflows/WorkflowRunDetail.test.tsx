@@ -38,6 +38,16 @@ function renderDetail(answer: WorkflowFoundRun, overrides: Partial<WorkflowRunDe
   return props;
 }
 
+/** The one step a run holds open: requested when the run started, and not settled. */
+const openStep = () => ({
+  seq: 2,
+  kind: "step",
+  form: "read",
+  name: "read the files",
+  attempts: 1,
+  requestedAt: "2026-12-14T10:00:00.000Z",
+});
+
 const buttonNames = (): ReadonlyArray<string> => {
   const group = screen.queryByRole("group", { name: "Run actions" });
   return group === null
@@ -49,19 +59,91 @@ const buttonNames = (): ReadonlyArray<string> => {
 
 describe("the workflow run detail", () => {
   it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS)(
-    "a %s pause shows its words and exactly the buttons the host admits",
+    "a %s pause is explained once, over exactly the buttons the host admits",
     (reason) => {
       const answer = workflowPausedRunFixture(reason);
       renderDetail(answer);
-      expect(screen.getByRole("heading", { name: /Paused/ }).textContent).toContain(
-        WORKFLOW_PAUSE_WORDS[reason].label,
-      );
-      expect(screen.getByText(WORKFLOW_PAUSE_WORDS[reason].explanation)).toBeTruthy();
+      const { heading, explanation } = WORKFLOW_PAUSE_WORDS[reason];
+      expect(screen.getAllByText(heading)).toEqual([
+        screen.getByRole("heading", { level: 3, name: heading }),
+      ]);
+      expect(
+        screen.getByText(
+          reason === "limit"
+            ? "The run reached the agent turns per run limit. Raise it to let the run go on."
+            : explanation,
+        ),
+      ).toBeTruthy();
       expect(buttonNames()).toEqual(
         (answer.run.admits ?? []).map((button) => WORKFLOW_BUTTON_WORDS[button].label),
       );
     },
   );
+
+  it("is headed by the run's own name, with its state beside it and its facts under it", () => {
+    renderDetail(
+      {
+        ...workflowRunFixture("running"),
+        run: workflowRunSummaryFixture({
+          label: { title: "Triage the inbox", subject: "https://example.com/acme/parser/issues/4" },
+        }),
+      },
+      { projectName: "Docs Project" },
+    );
+    const header = screen.getByRole("heading", { level: 2, name: "Triage the inbox" });
+    expect(header.parentElement).toHaveTextContent("Working");
+    const facts = screen.getByRole("article", { name: "Triage the inbox" });
+    expect(facts).toHaveTextContent(
+      "triage · Docs Project · acme/parser#4 · Started 2h ago · 2h so far",
+    );
+    expect(screen.getByRole("link", { name: "acme/parser#4" })).toHaveAttribute(
+      "href",
+      "https://example.com/acme/parser/issues/4",
+    );
+  });
+
+  it("drops a message that only repeats the pause, and keeps one that says more", () => {
+    const paused = workflowPausedRunFixture("step-failed");
+    const { unmount } = render(<WorkflowRunDetail {...baseProps(paused)} />);
+    expect(screen.queryByText("The step failed.")).toBeNull();
+    unmount();
+    const pause = paused.run.pause;
+    if (pause === undefined) throw new Error("Expected a paused run");
+    renderDetail({
+      ...paused,
+      run: { ...paused.run, pause: { ...pause, message: "The tests exited with code 2." } },
+    });
+    expect(screen.getByText("The tests exited with code 2.")).toBeInTheDocument();
+  });
+
+  it("keeps an empty console and the run's ids under Details, and shows lines it printed", () => {
+    const quiet = workflowRunFixture("running");
+    const { unmount } = render(<WorkflowRunDetail {...baseProps(quiet)} />);
+    const details = screen.getByText("Details").closest("details");
+    expect(details).not.toHaveAttribute("open");
+    expect(details).toHaveTextContent(quiet.run.revisionId);
+    expect(details).toHaveTextContent("Nothing printed since Octant last started.");
+    unmount();
+    renderDetail({ ...quiet, log: ["Read 4 issues"] });
+    expect(screen.getByRole("region", { name: "Console" }).closest("details")).toBeNull();
+    expect(screen.getByText("Read 4 issues")).toBeInTheDocument();
+  });
+
+  it("counts a step's attempts only from the second", () => {
+    const answer = workflowRunFixture("ended");
+    const [first] = answer.steps.items;
+    if (first === undefined) throw new Error("Expected a step");
+    renderDetail({
+      ...answer,
+      steps: { items: [first, { ...first, seq: 2, name: "send the reply", attempts: 2 }] },
+    });
+    const [once, twice] = within(screen.getByRole("region", { name: "Steps" })).getAllByRole(
+      "listitem",
+    );
+    expect(once).not.toHaveTextContent(/attempt/);
+    expect(once).toHaveTextContent("Finished");
+    expect(twice).toHaveTextContent("attempt 2");
+  });
 
   it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS)(
     "a %s pause fills one button, the first the pause offers, and never Stop run",
@@ -204,11 +286,18 @@ describe("the workflow run detail", () => {
     const { unmount } = render(
       <WorkflowRunDetail {...baseProps(workflowRunFixture("suspended"))} />,
     );
-    expect(screen.getByRole("heading", { name: "Suspended" })).toBeTruthy();
+    expect(screen.getByText("Suspended")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Workflows is off" })).toBeTruthy();
     expect(screen.getByText(WORKFLOW_PAUSE_WORDS["cut-off"].explanation)).toBeTruthy();
     unmount();
     render(<WorkflowRunDetail {...baseProps(workflowRunFixture("revoked"))} />);
-    expect(screen.getByRole("heading", { name: "Revoked" })).toBeTruthy();
+    expect(screen.getByText("Revoked")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Needs permission again" })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Its workflow was disabled after this run started, so nothing new starts in it. Reauthorize it to let it go on.",
+      ),
+    ).toBeTruthy();
     expect(buttonNames()).toEqual(["Reauthorize", "Stop run"]);
   });
 
@@ -272,7 +361,8 @@ describe("the workflow run detail", () => {
         },
       ],
     });
-    expect(screen.getByRole("heading", { name: /Waiting for a pull request/ })).toBeTruthy();
+    expect(screen.getByText("Waiting")).toBeTruthy();
+    expect(screen.getByText("for a pull request")).toBeTruthy();
     expect(screen.getByText(/checks to settle/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "octant/octant #12" }).getAttribute("href")).toBe(
       "https://git.example.org/octant/octant/pull/12",
@@ -295,13 +385,60 @@ describe("the workflow run detail", () => {
     const props = renderDetail(answer, {
       threadsAwaitingPerson: new Set(["work:thread-fixture-1"]),
     });
-    expect(screen.getAllByText("Needs you in its thread").length).toBeGreaterThan(0);
+    expect(screen.getByText("in its thread")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Steps" })).toHaveTextContent(
+      "Needs you in its thread",
+    );
     await user.click(screen.getByRole("button", { name: "Open thread" }));
     expect(props.onOpenThread).toHaveBeenCalledWith({
       mode: "work",
       threadId: "thread-fixture-1",
       title: "draft the reply",
     });
+  });
+
+  it.each([
+    ["is paused", workflowPausedRunFixture("cut-off").run, "Paused"],
+    ["is suspended", workflowRunFixture("suspended").run, "Suspended"],
+    ["is being stopped", { status: "cancelling" }, "Cancelling"],
+    ["waits for an answer", workflowRunFixture("needs-you").run, "Input"],
+    ["waits for a time", { waiting: { on: "time" } }, "Waiting"],
+    ["runs a command", { waiting: { on: "command" } }, "Working"],
+    ["has ended", { status: "ended", outcome: "stopped" }, "Not finished"],
+  ] as const)("a step without an outcome says so when its run %s", (_name, run, word) => {
+    renderDetail({
+      ...workflowRunFixture("running"),
+      run: workflowRunSummaryFixture(run),
+      steps: { items: [openStep()] },
+    });
+    expect(screen.getByText(`step · ${word}`)).toBeVisible();
+  });
+
+  it("a turn that runs on under a revoked run still says Working", () => {
+    renderDetail({
+      ...workflowRunFixture("waiting-turn"),
+      run: { ...workflowRunFixture("waiting-turn").run, overlay: "revoked" },
+    });
+    expect(screen.getByText("agent · Working")).toBeVisible();
+  });
+
+  it("a step its run ended on stops counting there", () => {
+    const ended = { status: "ended", outcome: "stopped" } as const;
+    const detail = (run: Partial<WorkflowFoundRun["run"]>) => (
+      <WorkflowRunDetail
+        {...baseProps({
+          ...workflowRunFixture("running"),
+          run: workflowRunSummaryFixture(run),
+          steps: { items: [openStep()] },
+        })}
+      />
+    );
+    const { rerender } = render(detail({ ...ended, endedAt: "2026-12-14T10:20:00.000Z" }));
+    const steps = () => within(screen.getByRole("region", { name: "Steps" }));
+    expect(steps().getByText("20m")).toBeVisible();
+    // An older host sends no end, so how long the step went on is not known.
+    rerender(detail(ended));
+    expect(steps().queryByText("2h")).toBeNull();
   });
 
   it("expanding a step loads it alone and shows its result as JSON", async () => {
@@ -428,51 +565,90 @@ describe("the workflow run detail", () => {
 });
 
 describe("the workflow run list", () => {
-  it("shows title, workflow, revision, Project, status, start, origin and agent turns", async () => {
+  const listProps = {
+    now: NOW,
+    hasMore: false,
+    threadsAwaitingPerson: none,
+    onSelect: vi.fn(),
+    onLoadMore: vi.fn(),
+  };
+
+  it("says what each run is, what it is about, where it stands, when it started and how long it took", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     render(
       <WorkflowRunList
+        {...listProps}
+        hasMore
+        onSelect={onSelect}
         runs={[
           workflowRunSummaryFixture({
-            label: { title: "Triage the inbox", subject: "https://example.com/issues/4" },
-            agentTurns: 3,
+            label: {
+              title: "Triage the inbox",
+              subject: "https://example.com/acme/parser/issues/4",
+            },
+            status: "ended",
+            outcome: "completed",
+            endedAt: "2026-12-14T10:05:00.000Z",
           }),
         ]}
-        projectNames={new Map([["1c7a4b63-6e1f-4d9f-8e6f-2a3b4c5d6e7f", "Docs Project"]])}
-        hasMore
-        threadsAwaitingPerson={none}
-        onSelect={onSelect}
-        onLoadMore={vi.fn()}
       />,
     );
     const row = screen.getByRole("button", { name: /Triage the inbox/ });
-    for (const text of [
-      "triage",
-      "3e9c6d85",
-      "Docs Project",
-      "Working",
-      "Person",
-      "3 agent turns",
-    ]) {
-      expect(row.textContent).toContain(text);
+    for (const text of ["triage · acme/parser#4", "Finished", "2h ago", "5m"]) {
+      expect(row).toHaveTextContent(text);
     }
-    expect(screen.getByRole("link", { name: /example.com\/issues\/4/ })).toBeTruthy();
+    expect(within(row).getByText("2h ago")).toHaveAttribute("title", expect.stringMatching(/2026/));
+    // Ids, hashes and what the person did themselves are not what a run is.
+    expect(row).not.toHaveTextContent(/3e9c6d85|5d6e|Person/);
+    expect(screen.getByRole("link", { name: "Open acme/parser#4" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show more" })).toBeTruthy();
     await user.click(row);
     expect(onSelect).toHaveBeenCalledWith("0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6e");
   });
 
+  it("tells runs without a title apart by the end of their id, and names a start that was not the person's", () => {
+    render(
+      <WorkflowRunList
+        {...listProps}
+        runs={[
+          workflowRunSummaryFixture(),
+          workflowRunSummaryFixture({
+            runId: "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f",
+            origin: "agent",
+          }),
+        ]}
+      />,
+    );
+    const [mine, agents] = screen.getAllByRole("listitem");
+    expect(mine).toHaveTextContent("#4c5d6e");
+    expect(mine).not.toHaveTextContent(/Started by/);
+    expect(agents).toHaveTextContent("#4c5d6f · Started by an agent");
+  });
+
+  it("says a duration is unknown when an ended run's host sent no end", () => {
+    render(
+      <WorkflowRunList
+        {...listProps}
+        runs={[workflowRunSummaryFixture({ status: "ended", outcome: "failed" })]}
+      />,
+    );
+    expect(screen.getByRole("listitem")).toHaveTextContent("Duration unknown");
+  });
+
   it("names what a waiting run waits for", () => {
     const state = (waiting: Parameters<typeof workflowRunState>[0]["waiting"]) =>
       workflowRunState(workflowRunSummaryFixture(waiting === undefined ? {} : { waiting }), none);
-    expect(state({ on: "question" })).toEqual(ASK_PRESENTATION["user-input"]);
-    expect(state({ on: "command" }).label).toBe("Running a command");
-    expect(state({ on: "signal" })).toMatchObject({
-      tone: "neutral",
-      label: "Waiting for a signal",
+    expect(state({ on: "question" })).toEqual({ state: ASK_PRESENTATION["user-input"] });
+    expect(state({ on: "command" })).toEqual({
+      state: RUN_STATUS_PRESENTATION.running,
+      note: "on a command",
     });
-    expect(state({ on: "child" }).label).toBe("Waiting for a child workflow");
+    expect(state({ on: "signal" })).toEqual({
+      state: RUN_STATUS_PRESENTATION.waiting,
+      note: "for a signal",
+    });
+    expect(state({ on: "child" }).note).toBe("for another workflow");
   });
 
   it("a Code step waiting on its thread reads as needing the person only when the pending request is a Code one", () => {
@@ -480,27 +656,32 @@ describe("the workflow run list", () => {
       waiting: { on: "turn", threadId: "code-thread-1", mode: "code" },
     });
     expect(workflowRunState(run, new Set(["code:code-thread-1"]))).toMatchObject({
-      tone: "held",
-      label: "Needs you in its thread",
+      state: { tone: "held", label: "Needs you" },
+      note: "in its thread",
     });
-    expect(workflowRunState(run, new Set(["work:code-thread-1"]))).toEqual(
-      RUN_STATUS_PRESENTATION.running,
-    );
+    expect(workflowRunState(run, new Set(["work:code-thread-1"]))).toEqual({
+      state: RUN_STATUS_PRESENTATION.running,
+    });
   });
 
   it("holds the person's amber for a run that goes on only when they say so", () => {
     const paused = workflowPausedRunFixture("step-failed").run;
     expect(workflowRunState(paused, none)).toMatchObject({
-      tone: "held",
-      glyph: "pause",
-      label: "Paused: Step failed",
+      state: { tone: "held", glyph: "pause", label: "Paused" },
+      note: "A step failed",
     });
     expect(
       workflowRunState(workflowRunSummaryFixture({ overlay: "suspended" }), none),
-    ).toMatchObject({ tone: "neutral", label: "Suspended" });
+    ).toMatchObject({ state: { tone: "neutral", label: "Suspended" }, note: "Workflows is off" });
+    expect(workflowRunState(workflowRunSummaryFixture({ overlay: "revoked" }), none)).toMatchObject(
+      {
+        state: { tone: "held", label: "Revoked" },
+        note: "Needs permission again",
+      },
+    );
     expect(
       workflowRunState(workflowRunSummaryFixture({ status: "ended", outcome: "completed" }), none),
-    ).toEqual(RUN_STATUS_PRESENTATION.completed);
+    ).toEqual({ state: RUN_STATUS_PRESENTATION.completed });
   });
 });
 

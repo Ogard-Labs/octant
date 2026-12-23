@@ -22,6 +22,15 @@
   margin: var(--oct-space-3) 0 var(--oct-space-4);
 }
 
+/* Folder and GitHub open at one width, so choosing a side moves nothing. */
+.project-dialog.project-dialog--create {
+  --octant-dialog-width: var(--oct-dialog-md);
+}
+
+.project-dialog__about {
+  margin: 0 0 var(--oct-space-2);
+}
+
 .project-dialog__source .segment {
   flex: 1 1 0;
 }
@@ -89,7 +98,7 @@
 }
 
 /* The Folder label's line: the label, then Add several folders… at its end,
-   a second way in that leaves the footer's leading edge to the reason Create
+   a second way in that leaves the footer's leading edge to the reason Add
    Project waits. */
 .project-dialog__folder-head {
   display: flex;

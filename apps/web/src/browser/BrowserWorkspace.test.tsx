@@ -4737,7 +4737,7 @@ describe("BrowserWorkspace", () => {
         expect(
           await screen.findByRole("combobox", { name: "Octant profile to import into" }),
         ).toBeVisible();
-        await user.click(screen.getByRole("button", { name: "Import" }));
+        await user.click(screen.getByRole("button", { name: "Import cookies" }));
 
         await waitFor(() =>
           expect(manageProfiles).toHaveBeenCalledWith({
@@ -4837,7 +4837,7 @@ describe("BrowserWorkspace", () => {
 
         // The dialog opens saying why nothing arrived, and how to allow it.
         expect(await screen.findByRole("button", { name: "Open System Settings" })).toBeVisible();
-        expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Import cookies" })).toBeNull();
       });
 
       it("offers no repeat of an import that took one website only", async () => {

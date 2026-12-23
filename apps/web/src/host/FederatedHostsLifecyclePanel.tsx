@@ -13,6 +13,7 @@ import type {
 } from "@octant/client-runtime/host-federation-lifecycle";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { OctantButton } from "../ui/base/OctantButton";
+import { RotateKeyConfirm } from "./deviceConfirms";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { SettingsSection } from "../settings/primitives";
@@ -164,7 +165,7 @@ export function FederatedHostsLifecyclePanel(
   const [busyHostId, setBusyHostId] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [asking, setAsking] = useState<{
-    readonly action: "revoke" | "remove";
+    readonly action: "rotate" | "revoke" | "remove";
     readonly hostId: string;
     readonly displayName: string;
   }>();
@@ -298,13 +299,21 @@ export function FederatedHostsLifecyclePanel(
                 {snapshot.actions.canRotateKey === true &&
                 props.lifecycle.rotateKey !== undefined ? (
                   <OctantButton
+                    aria-haspopup="dialog"
                     disabled={busy}
-                    onClick={() => void runAction(snapshot.hostId, "rotate")}
+                    onClick={(event) => {
+                      askOpener.current = event.currentTarget;
+                      setAsking({
+                        action: "rotate",
+                        hostId: snapshot.hostId,
+                        displayName: snapshot.displayName,
+                      });
+                    }}
                     size="sm"
                     type="button"
                     variant="secondary"
                   >
-                    Rotate key
+                    Rotate key…
                   </OctantButton>
                 ) : null}
                 {snapshot.actions.canRevoke ? (
@@ -343,7 +352,7 @@ export function FederatedHostsLifecyclePanel(
                     }}
                     size="sm"
                     type="button"
-                    variant="secondary"
+                    variant={keyMayStillWork(snapshot) ? "destructive" : "secondary"}
                   >
                     Remove
                   </OctantButton>
@@ -355,7 +364,17 @@ export function FederatedHostsLifecyclePanel(
       </ul>
       {props.children}
       <OctantDialogPresence>
-        {asking === undefined ? null : (
+        {asking === undefined ? null : asking.action === "rotate" ? (
+          <RotateKeyConfirm
+            computer={askingName}
+            onCancel={() => setAsking(undefined)}
+            onConfirm={() => {
+              setAsking(undefined);
+              void runAction(asking.hostId, "rotate");
+            }}
+            restoreFocus={askOpener}
+          />
+        ) : (
           <OctantConfirmDialog
             confirmLabel={asking.action === "revoke" ? "Revoke access" : "Remove computer"}
             destructive

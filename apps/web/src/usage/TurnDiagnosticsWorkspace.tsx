@@ -455,11 +455,8 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
       </p>
 
       {state.status === "failure" ? (
-        <OctantAlert tone="warning">
+        <OctantAlert onRetry={refresh} tone="danger">
           <p>{state.message}</p>
-          <OctantButton onClick={refresh} type="button">
-            Retry
-          </OctantButton>
         </OctantAlert>
       ) : null}
 

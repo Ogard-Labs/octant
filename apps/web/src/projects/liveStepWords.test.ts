@@ -43,9 +43,7 @@ describe("a working row's activity in plain words", () => {
     expect(liveStepWords({ kind: "tool", tool: "mcp__github__create_pull_request" })).toBe(
       "Using create pull request (github)",
     );
-    expect(liveStepWords({ kind: "waiting", reason: "approval" })).toBe("Waiting for approval");
-    expect(liveStepWords({ kind: "waiting", reason: "user-input" })).toBe(
-      "Waiting for your answer",
-    );
+    expect(liveStepWords({ kind: "waiting", reason: "approval" })).toBe("Permission");
+    expect(liveStepWords({ kind: "waiting", reason: "user-input" })).toBe("Input");
   });
 });

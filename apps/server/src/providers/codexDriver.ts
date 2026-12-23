@@ -1550,7 +1550,7 @@ export function codexExecutionSettings(
     // class the sandbox rules keep independent and the edit waiver keeps
     // prompting under both of these postures. `untrusted` asks for every command Codex does not itself know
     // to be read-only, and for every patch: a patch edit arrives as
-    // `file-change` (auto-accept edits answers those itself) and a command as
+    // `file-change` (Accept edits answers those itself) and a command as
     // `command`, which neither posture waives. What a command may touch once
     // approved is Octant's profile: the root, and nothing else under `HOME`.
     //
@@ -3697,7 +3697,7 @@ function makeConnection(
         state.executionPolicy === "auto-accept-edits" &&
         item.approval.kind === "file-change"
       ) {
-        // Auto-accept edits waives exactly the project-confined file writes
+        // Accept edits waives exactly the project-confined file writes
         // proven above; commands and permission grants still ask.
         respondInBackground(state, item.approval.providerRequestId, () => ({
           decision: "accept",

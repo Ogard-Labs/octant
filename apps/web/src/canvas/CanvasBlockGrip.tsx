@@ -13,7 +13,7 @@ import { GripVertical } from "../ui/icons";
 /**
  * A block's grip in the document's left margin while the person edits: drag
  * it to move the block, or open it for the same moves a step at a time, as a
- * Home tile's grip offers them to a keyboard or a person who would rather not
+ * Home section's grip offers them to a keyboard or a person who would rather not
  * drag.
  */
 export function CanvasBlockGrip(props: {

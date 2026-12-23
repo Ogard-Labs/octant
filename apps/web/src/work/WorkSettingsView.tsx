@@ -3,7 +3,7 @@ import {
   strictPreferenceValue,
 } from "../settings/StrictPreferenceControl";
 import type { AutoReviewer, ProviderRegistrySnapshot, WorkDefaultAccess } from "@octant/contracts";
-import { buildModelPickerGroups } from "@octant/domain";
+import { accessLevelName, buildModelPickerGroups } from "@octant/domain";
 import { useMemo, type ReactNode } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { SettingGroup, SettingRow, SettingsState } from "../settings/primitives";
@@ -25,6 +25,14 @@ const AUTO_REVIEWER_OPTIONS: ReadonlyArray<{
 }> = [
   { id: "provider", label: "Provider's own" },
   { id: "octant-shield", label: "Octant Shield" },
+];
+
+const ACCESS_ORDER: ReadonlyArray<WorkDefaultAccess> = [
+  "auto",
+  "ask-first",
+  "auto-accept-edits",
+  "plan",
+  "full-access",
 ];
 
 const ACCESS_NOTES: Readonly<Record<WorkDefaultAccess, string>> = {
@@ -140,11 +148,11 @@ export function WorkSettingsView(props: {
           }}
           value={[settings.defaultAccess]}
         >
-          <OctantToggleGroupItem value="auto">Auto</OctantToggleGroupItem>
-          <OctantToggleGroupItem value="ask-first">Ask first</OctantToggleGroupItem>
-          <OctantToggleGroupItem value="auto-accept-edits">Accept edits</OctantToggleGroupItem>
-          <OctantToggleGroupItem value="plan">Plan</OctantToggleGroupItem>
-          <OctantToggleGroupItem value="full-access">Full access</OctantToggleGroupItem>
+          {ACCESS_ORDER.map((access) => (
+            <OctantToggleGroupItem key={access} value={access}>
+              {accessLevelName(access)}
+            </OctantToggleGroupItem>
+          ))}
         </OctantToggleGroup>
         {warning.dialog}
       </SettingRow>

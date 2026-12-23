@@ -6,6 +6,7 @@ import {
   resolveSidebarThreadStatus,
   rollUpSidebarProjectStatus,
   sidebarThreadStatuses,
+  tallySidebarProjectStatus,
   SIDEBAR_THREAD_STATUS_LABEL,
   SIDEBAR_THREAD_STATUS_ORDER,
   type SidebarThreadStatusInput,
@@ -140,6 +141,27 @@ describe("rollUpSidebarProjectStatus", () => {
         thread({ unread: true }),
       ]),
     ).toEqual({ status: "working", count: 1 });
+  });
+});
+
+describe("tallySidebarProjectStatus", () => {
+  it("counts each thread once at its strongest status, the person's first, and leaves out the rest", () => {
+    expect(
+      tallySidebarProjectStatus([
+        thread(),
+        thread({ unread: true }),
+        thread({ working: true }),
+        thread({ working: true, unread: true }),
+        thread({ waiting: true }),
+        thread({ attention: true, unread: true }),
+      ]),
+    ).toEqual([
+      { status: "attention", count: 1 },
+      { status: "working", count: 2 },
+      { status: "unread", count: 1 },
+      { status: "waiting", count: 1 },
+    ]);
+    expect(tallySidebarProjectStatus([thread(), thread()])).toEqual([]);
   });
 });
 

@@ -54,8 +54,7 @@
    desktop size. In one column at 420px it ran past the 640px cap and
    scrolled even at 1440. The viewport clamp still narrows it. */
 .settings-form-dialog.agent-grant-dialog {
-  --octant-dialog-width: 560px;
-  width: min(var(--octant-dialog-width), calc(100vw - 2 * var(--oct-space-6)));
+  --octant-dialog-width: var(--oct-dialog-md);
 }
 
 .agent-grant-form__pair {

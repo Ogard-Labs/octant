@@ -14,7 +14,6 @@ import type {
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
-import type { OctantMode } from "@octant/contracts/modes";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
 import type { ImageGenerationProfileView } from "@octant/contracts";
 import { lazy, Suspense, type ReactNode } from "react";
@@ -40,10 +39,11 @@ import type { ThreadBoardProjectRef } from "../threadBoard/threadBoardGrouping";
 import type { BoardPendingRequestSource } from "../threadBoard/useBoardPendingRequests";
 import type { WorkThreadBoardProps, WorkThreadOpenTarget } from "../work/WorkThreadBoard";
 import type { ReviewPageProps } from "../review/ReviewPage";
+import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
 import type { TodosPageProps } from "../todos/TodosView";
 import type { ArchivedThreadEntry, ArchiveProject, ArchiveViewProps } from "./ArchiveView";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
-import { homeBoardOutline } from "../home/homeBoardOutline";
+import { homeOutline } from "../home/homeOutline";
 import type { HomePageContainerProps } from "../app/HomePageContainer";
 
 const HomePage = lazy(() =>
@@ -106,7 +106,6 @@ export interface WorkspaceRailLayersProps {
   readonly linearIssuesOpen: boolean;
   readonly linearClient: IntegrationClient;
   readonly onStartLinearThread?: (issue: LinearIssueThreadStart) => void;
-  readonly activeMode: OctantMode;
   readonly codeClient: CodeClient;
   /** Omitted if this host has disabled its existing Work threads. */
   readonly workBoard?: Pick<WorkThreadBoardProps, "loadBoard" | "unreadThreadIds">;
@@ -210,6 +209,11 @@ export interface WorkspaceRailLayersProps {
 }
 
 export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
+  const boards: ThreadBoardSource = {
+    loadCode: (query) => props.codeClient.queryBoard(query),
+    loadWork: props.workBoard?.loadBoard,
+    coordinators: props.codeBoardCoordinators,
+  };
   return (
     <>
       {props.railPlaceholder === undefined ? null : (
@@ -230,11 +234,9 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
       {props.homePage === undefined ? null : (
         <div className="inbox-layer">
           {/* Home's own outline while its page loads, not a generic one: the
-              title, date and tiles stand where the page puts them. */}
+              title, the composer and what waits stand where the page puts them. */}
           <Suspense
-            fallback={
-              <SurfaceLoading variant="board" {...homeBoardOutline(props.homePage.sources)} />
-            }
+            fallback={<SurfaceLoading variant="home" {...homeOutline(props.homePage.sources)} />}
           >
             <HomePage {...props.homePage} />
           </Suspense>
@@ -249,12 +251,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 ? {}
                 : { decisionAccess: props.decisionAccess })}
               {...(props.inboxDecisions === undefined ? {} : { decisions: props.inboxDecisions })}
-              finished={{
-                loadCode: (query) => props.codeClient.queryBoard(query),
-                loadWork: props.workBoard?.loadBoard,
-                coordinators: props.codeBoardCoordinators,
-                onMarkDone: props.onMarkThreadDone,
-              }}
+              finished={{ ...boards, onMarkDone: props.onMarkThreadDone }}
               onOpenThread={props.onOpenInboxThread}
               {...(props.loadAssignedGithubWork === undefined
                 ? {}
@@ -273,7 +270,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
       {props.todosPage === undefined ? null : (
         <div className="inbox-layer">
           <LazyRailSurface label="To-dos">
-            <TodosView {...props.todosPage} />
+            <TodosView {...props.todosPage} boards={boards} />
           </LazyRailSurface>
         </div>
       )}
@@ -284,7 +281,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           </LazyRailSurface>
         </div>
       )}
-      {props.linearIssuesOpen && props.activeMode === "code" ? (
+      {props.linearIssuesOpen ? (
         <div className="code-board-layer">
           <LazyRailSurface label="Linear">
             <LinearIssueBrowser
@@ -302,7 +299,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           </LazyRailSurface>
         </div>
       ) : null}
-      {props.codePullRequestsOpen && props.activeMode === "code" ? (
+      {props.codePullRequestsOpen ? (
         <div className="code-board-layer">
           <LazyRailSurface label="Pull requests">
             <CodeProjectPullRequests

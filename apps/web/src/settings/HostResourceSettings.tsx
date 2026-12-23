@@ -162,9 +162,8 @@ export function HostResourceSettings({
   };
   if (settings === undefined && !loading)
     return (
-      <OctantAlert tone="danger">
+      <OctantAlert onRetry={() => void load()} tone="danger">
         {error}
-        <OctantButton onClick={() => void load()}>Retry</OctantButton>
       </OctantAlert>
     );
   // While the limits load the section is drawn whole, its rows in place with

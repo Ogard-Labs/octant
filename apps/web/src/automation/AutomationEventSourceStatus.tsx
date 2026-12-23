@@ -7,6 +7,7 @@ import type {
 import { AUTOMATION_WEBHOOK_INTEGRATION_ID } from "@octant/contracts/automation";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { automationAuthoritySummary } from "./automationCenterModel";
@@ -21,6 +22,15 @@ function notRunSentence(count: number, integrationId: string): string {
     return `${count} ${count === 1 ? "delivery" : "deliveries"} did not start a run since this automation was armed: they did not match its conditions, were too old, repeated an earlier one, or folded into a later one.`;
   return `${count} ${count === 1 ? "event" : "events"} did not start a run since this automation was armed, because they did not match it.`;
 }
+
+/** What a source is doing, after its name: "Webhook: watching." */
+const SOURCE_PHASE_WORDS: Readonly<Record<AutomationEventSourceCheckpoint["phase"], string>> = {
+  arming: "noting what is there",
+  watching: "watching",
+  held: "held for your review",
+  unavailable: "unavailable",
+  "needs-rearm": "stopped until you re-arm it",
+};
 
 export function AutomationEventSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;
@@ -104,12 +114,15 @@ export function AutomationEventSourceStatus(props: {
     <section className="automation-detail__facts" aria-label="Event input status">
       <p>
         {automation.trigger.sourceLabel ?? "Integration events"}:{" "}
-        {automation.lifecycle === "enabled" ? (source?.phase ?? "arming") : "paused"}.
+        {automation.lifecycle === "enabled"
+          ? SOURCE_PHASE_WORDS[source?.phase ?? "arming"]
+          : "paused"}
+        .
       </p>
       <p>
         {automation.trigger.automaticStartLimit === undefined
-          ? "No limit on automatic starts."
-          : `${Math.max(0, automation.trigger.automaticStartLimit - (source?.automaticStarts ?? 0))} automatic runs remaining.`}
+          ? "No limit on runs."
+          : `Stops after ${String(automation.trigger.automaticStartLimit)} runs, with ${String(Math.max(0, automation.trigger.automaticStartLimit - (source?.automaticStarts ?? 0)))} left.`}
       </p>
       {props.notRun === undefined || props.notRun === 0 ? null : (
         <p>{notRunSentence(props.notRun, automation.trigger.integrationId)}</p>
@@ -123,7 +136,7 @@ export function AutomationEventSourceStatus(props: {
               : source.reason === "routine-output"
                 ? "Events may come from automation output and need review."
                 : source.reason === "automatic-start-limit"
-                  ? "The automatic allowance is used up."
+                  ? "It has started as many runs as you allowed. Re-arm it to start the count again."
                   : source.reason === "source-limit"
                     ? "Octant could not see everything from this source. Narrow it, or review and re-arm."
                     : source.reason === "events-lost"
@@ -181,9 +194,7 @@ export function AutomationEventSourceStatus(props: {
             label="Review event input"
             labelledBy={titleId}
           >
-            <h2 className="octant-dialog__title" id={titleId}>
-              Review event input
-            </h2>
+            <OctantDialogHeader title="Review event input" titleId={titleId} />
             <p>{review?.taskPrompt}</p>
             <p>{review?.deliveryTarget.summary}</p>
             {review.trigger.kind === "integration-event" &&
@@ -207,7 +218,7 @@ export function AutomationEventSourceStatus(props: {
                   "The automation changed. Close this review and refresh its current state."}
               </OctantAlert>
             )}
-            <div className="octant-dialog__actions">
+            <OctantDialogFooter>
               <OctantButton
                 type="button"
                 variant="outline"
@@ -223,7 +234,7 @@ export function AutomationEventSourceStatus(props: {
               >
                 Re-arm and skip held events
               </OctantButton>
-            </div>
+            </OctantDialogFooter>
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>

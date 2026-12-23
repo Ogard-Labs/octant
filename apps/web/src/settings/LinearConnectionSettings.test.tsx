@@ -208,7 +208,7 @@ describe("LinearConnectionSettings", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(executeAuthenticationCommand).not.toHaveBeenCalled();
     await user.click(opener);
-    await user.click(screen.getByRole("button", { name: "Confirm disconnect" }));
+    await user.click(screen.getByRole("button", { name: "Disconnect Linear" }));
     expect(executeAuthenticationCommand).toHaveBeenCalledWith({ kind: "logout" });
   });
 
@@ -429,7 +429,7 @@ describe("LinearConnectionSettings", () => {
     // Disconnect Company while keeping Personal connected.
     await user.click(screen.getByRole("button", { name: "Disconnect Company" }));
     expect(screen.getByRole("dialog", { name: "Disconnect Company?" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Confirm disconnect" }));
+    await user.click(screen.getByRole("button", { name: "Disconnect account" }));
     expect(executeAuthenticationCommand).toHaveBeenCalledWith({
       kind: "logout",
       accountRef: "acct-company",

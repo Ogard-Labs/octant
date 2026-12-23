@@ -1,4 +1,8 @@
-import { latestThreadRestChange, type ThreadRestUndoNotice } from "./threadRestRowActions";
+import {
+  latestThreadRestChange,
+  nextThreadRestChange,
+  type ThreadRestUndoNotice,
+} from "./threadRestRowActions";
 
 /**
  * The one Undo notice this window shows. A newer change replaces it; a slower
@@ -47,3 +51,12 @@ export const threadRestUndoStore = {
     return () => listeners.delete(listener);
   },
 };
+
+/**
+ * Offers Undo for a change this window has just made and can put back whole by
+ * itself, such as a reset of the person's own settings. A change the window
+ * cannot reverse is asked about first instead.
+ */
+export function offerUndo(notice: Omit<ThreadRestUndoNotice, "sequence">): void {
+  threadRestUndoStore.offer({ ...notice, sequence: nextThreadRestChange() });
+}

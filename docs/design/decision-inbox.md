@@ -6,11 +6,16 @@ across all threads, alongside other requests for attention.
 
 ## Finding a decision
 
-- Offer **Decisions** after Inbox in the sidebar and rail when an existing
-  Chat, Work or Code thread is active. It can move or be hidden. Both the
-  shortcut and the command palette open the thread's Decisions side panel
-  tool. Match the focused pane's computer, mode and thread. The panel never
-  opens by itself. Count individual due Open and Suggested cards here.
+- **Decisions** is a tool of the thread's side panel, never a place in the
+  sidebar or on the rail (maintainer decision, 2026-12-23). It stood after
+  Inbox while a thread was active, so every place under it moved as threads
+  opened and closed, and pressing it opened no page. While an existing Chat,
+  Work or Code thread holds due Open or Suggested cards, its pane's header
+  carries their number beside a question mark, just before Environment
+  ("Decisions, 2 waiting"), which opens the tool. The command palette and the panel's add menu open it
+  at any time. Match the focused pane's computer, mode and thread. The panel
+  never opens by itself. Count individual cards here. A saved sidebar
+  arrangement that names Decisions still loads, with that entry skipped.
 - **Inbox** gathers active requests across accessible Projects and modes.
   Group requests by Project alongside waiting threads. Show earlier
   unanswered decisions too. Match a request with its corresponding attention

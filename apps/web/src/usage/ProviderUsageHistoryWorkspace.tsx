@@ -169,6 +169,10 @@ export function ProviderUsageHistoryWorkspace(props: {
   // A period with nothing in it says so once. It led with a 36px
   // "Unavailable", a row of zero totals and an empty table under it.
   const nothingRecorded = data !== undefined && !busy && data.totals.requestCount === 0;
+  const emptyPeriodDetail =
+    data?.coverage.length === 0
+      ? "Usage shows here once a provider keeps a local history on this computer."
+      : "Try a longer period, or check the source coverage below.";
   // A read that failed with nothing to show says so once, in a notice where
   // the Overview would be: a hero "Unavailable", six "Unavailable" tiles and an
   // empty table under a loose grey line repeated the one fact seven times.
@@ -324,11 +328,7 @@ export function ProviderUsageHistoryWorkspace(props: {
             // In Settings an empty period is the one grey line of every empty
             // Settings group, where the Overview's figures would be.
             <SettingsSection ariaLabel="Usage overview" title="Overview">
-              <SettingsEmptyRow>
-                {(data?.coverage.length ?? 0) === 0
-                  ? "No usage in this period."
-                  : "No usage in this period. Try a longer period, or check the source coverage below."}
-              </SettingsEmptyRow>
+              <SettingsEmptyRow>No usage in this period. {emptyPeriodDetail}</SettingsEmptyRow>
             </SettingsSection>
           ) : (
             <HistoryBlock
@@ -345,9 +345,7 @@ export function ProviderUsageHistoryWorkspace(props: {
               {nothingRecorded ? (
                 <OctantEmpty
                   layout="line"
-                  {...((data?.coverage.length ?? 0) === 0
-                    ? {}
-                    : { detail: "Try a longer period, or check the source coverage below." })}
+                  detail={emptyPeriodDetail}
                   title="No usage in this period"
                   tone="page"
                 />

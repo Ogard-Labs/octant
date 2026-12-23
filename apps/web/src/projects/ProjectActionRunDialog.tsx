@@ -4,8 +4,10 @@ import {
   type ProjectTerminalCommand,
   type ProjectTerminalResult,
 } from "@octant/contracts";
-import { useEffect, useRef, useState } from "react";
+import { accessLevelName } from "@octant/domain/access-level-names";
+import { useEffect, useId, useRef, useState } from "react";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -25,6 +27,7 @@ export function ProjectActionRunDialog(props: {
   readonly onOpenTerminal?: (id: ReturnType<typeof decodeCodeTerminalId>) => void;
 }) {
   const [preview, setPreview] = useState<Preview>();
+  const titleId = useId();
   const [run, setRun] = useState<Run>();
   const [terminalId, setTerminalId] = useState(() => {
     try {
@@ -184,10 +187,11 @@ export function ProjectActionRunDialog(props: {
     <OctantDialog
       className="project-dialog project-action-run"
       label="Project action"
+      labelledBy={titleId}
       open={props.open}
       onClose={props.onClose}
     >
-      <h1>{action?.name ?? "Project action"}</h1>
+      <OctantDialogHeader title={action?.name ?? "Project action"} titleId={titleId} />
       {busy ? <p role="status">Checking action…</p> : null}
       {action === undefined ? null : (
         <>
@@ -208,7 +212,7 @@ export function ProjectActionRunDialog(props: {
                 Authority:{" "}
                 {action.server.taskExecutionPolicy === undefined
                   ? "Local person run"
-                  : `Thread policy ${action.server.taskExecutionPolicy}`}{" "}
+                  : `Thread at ${accessLevelName(action.server.taskExecutionPolicy)}`}{" "}
                 · No OS confinement on the server.
               </p>
             </>
@@ -232,7 +236,7 @@ export function ProjectActionRunDialog(props: {
           <pre className="project-action-run__output">{output || "No output yet"}</pre>
         </>
       )}
-      <div className="project-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton onClick={props.onClose} type="button" variant="outline">
           Close
         </OctantButton>
@@ -280,7 +284,7 @@ export function ProjectActionRunDialog(props: {
             )}
           </>
         )}
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

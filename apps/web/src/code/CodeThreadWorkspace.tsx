@@ -2751,17 +2751,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             null
           ) : !turnErrorCallout ? null : (
             <OctantAlert
-              action={
-                props.controller.conversationHistory === "unavailable" ? (
-                  <OctantButton
-                    onClick={props.controller.retry}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Retry
-                  </OctantButton>
-                ) : undefined
+              onRetry={
+                props.controller.conversationHistory === "unavailable"
+                  ? props.controller.retry
+                  : undefined
               }
               className="thread-column code-thread-workspace__callout"
               tone="warning"
@@ -3960,7 +3953,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       summary={request.summary}
                       {...(request.levelChange === undefined
                         ? {}
-                        : { levelChange: request.levelChange })}
+                        : {
+                            levelChange: {
+                              ...request.levelChange,
+                              reviewed: thread.autoApprove === true,
+                            },
+                          })}
                       reason={approvalReason(permissionModeOf(thread))}
                       {...gatedCall(
                         approvalCallPreview(props.controller.turnActivity, request.toolCallId),
@@ -4181,6 +4179,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 <CommandCredentialRequests
                   threadId={String(props.threadId)}
                   projectId={String(thread.projectId)}
+                  reviewed={thread.autoApprove === true}
                   serverUrl={props.serverUrl}
                   windowCapability={props.windowCapability}
                   {...(props.commandCredentialsClient === undefined

@@ -61,6 +61,7 @@ function page(props: {
         offered={[]}
         onOpenSettings={noop}
         onOpenThread={noop}
+        onStartThread={noop}
         platform={props.platform ?? "darwin"}
         projects={[{ projectId: PROJECT, name: "Docs Project", mode: "work" }]}
         settings={props.settings}
@@ -103,6 +104,7 @@ function center(): ReactNode {
           platform: "darwin",
           threadsAwaitingPerson: none,
           onOpenSettings: noop,
+          onStartThread: noop,
         }}
       />
     </div>

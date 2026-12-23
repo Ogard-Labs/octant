@@ -11,6 +11,7 @@ import {
 } from "@octant/contracts/thread-folders";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
@@ -80,14 +81,11 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
       onClose={props.onClose}
       open={props.open}
     >
-      <div className="thread-folder-dialog__header">
-        <h2 className="thread-folder-dialog__title" id={titleId}>
-          {heading}
-        </h2>
-        <p className="thread-folder-dialog__description">
-          Choose a name, semantic colour, and icon, emoji, or monogram.
-        </p>
-      </div>
+      <OctantDialogHeader
+        description="Choose a name, semantic colour, and icon, emoji, or monogram."
+        title={heading}
+        titleId={titleId}
+      />
       <form className="thread-folder-dialog__form" noValidate onSubmit={handleSubmit}>
         <div className="thread-folder-dialog__field">
           <label className="thread-folder-dialog__label" htmlFor={nameInputId}>
@@ -201,14 +199,14 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
           )}
         </div>
 
-        <div className="thread-folder-dialog__footer">
-          <OctantButton onClick={props.onClose} type="button" variant="secondary">
+        <OctantDialogFooter>
+          <OctantButton onClick={props.onClose} type="button" variant="outline">
             Cancel
           </OctantButton>
           <OctantButton disabled={trimmedName.length === 0} type="submit" variant="solid">
             {props.folder === undefined ? "Create folder" : "Save"}
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

@@ -129,7 +129,7 @@ const LABELS: Record<Exclude<FirstRunProviderState, "disabled">, string> = {
 };
 
 const OFF_LABELS: Record<FirstRunProviderInstallation, string> = {
-  installed: "Installed · off",
+  installed: "Installed",
   "not-installed": "Not installed",
   unknown: "Off",
 };
@@ -314,27 +314,26 @@ export function summarizeFirstRunReadiness(
         detail:
           progress === "scanning"
             ? `The search for installed providers is still running. Octant claims nothing about ${computer} until it finishes.`
-            : `The search for installed providers has not completed, so Octant cannot say whether one is installed. Check ${computer} again to finish it.`,
+            : `The search for installed providers has not completed, so Octant cannot say whether one is installed on ${computer}.`,
       };
     }
     return {
       ...base,
       overall: "none-configured",
-      headline: "No provider is configured",
+      headline: "No provider is set up yet",
       detail:
         detectedCount > 0
-          ? `Octant detected ${detectedCount} installed runtime${
+          ? `Octant found ${detectedCount} installed runtime${
               detectedCount === 1 ? "" : "s"
-            } on ${computer}. Choose Set up a provider to connect an account.`
-          : "Choose Set up a provider to connect an account and send a message.",
+            } on ${computer}.`
+          : `Octant looked on ${computer} and found none of the providers it supports.`,
     };
   }
   return {
     ...base,
     overall: "action-required",
     headline: "No provider is ready yet",
-    detail:
-      "Each configured provider needs attention. Check the list below to see what each provider needs.",
+    detail: "Each provider below says what it needs before it can answer.",
   };
 }
 

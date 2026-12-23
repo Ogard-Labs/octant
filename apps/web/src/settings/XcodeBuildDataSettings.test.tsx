@@ -53,7 +53,9 @@ describe("XcodeBuildDataSettings", () => {
     await user.click(screen.getByRole("button", { name: "Remove 1 whose project is gone" }));
     expect(removeXcodeBuildData).not.toHaveBeenCalled();
     await user.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove build data" }),
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Remove build folder",
+      }),
     );
     await waitFor(() => expect(removeXcodeBuildData).toHaveBeenCalledWith(["App-gone"]));
   });

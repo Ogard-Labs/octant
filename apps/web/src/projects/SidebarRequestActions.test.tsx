@@ -158,7 +158,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     vi.useRealTimers();
   });
 
-  it("keeps the computer on a Needs you row and puts the request and answers on its hover card", async () => {
+  it("leaves this computer off a Needs you row and puts the request and answers on its hover card", async () => {
     // A server Project means the list can hold threads from another computer,
     // so each row names its own.
     render(
@@ -183,7 +183,7 @@ describe("answering a Needs-you row from the sidebar", () => {
     await rowSays("Wants to set a repository secret");
     expect(within(row()).getByText("Permission")).toBeVisible();
     expect(row()).not.toHaveTextContent("Wants to set a repository secret");
-    expect(row()).toHaveTextContent("This computer");
+    expect(row()).not.toHaveTextContent("This computer");
     expect(answers()).toBeNull();
     const card = await openCard();
     expect(card).toHaveTextContent("Wants to set a repository secret");

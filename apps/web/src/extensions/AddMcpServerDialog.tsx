@@ -12,6 +12,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -53,9 +54,7 @@ export function AddMcpServerDialog(props: AddMcpServerDialogProps) {
       onClose={props.onClose}
       open={props.open}
     >
-      <h2 className="endpoint-add__title" id={titleId}>
-        Add an MCP server
-      </h2>
+      <OctantDialogHeader title="Add an MCP server" titleId={titleId} />
       <AddMcpServerForm
         client={props.client}
         onAdded={props.onAdded}

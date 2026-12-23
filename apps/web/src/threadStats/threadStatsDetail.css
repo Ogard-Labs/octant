@@ -1,5 +1,5 @@
 .octant-dialog__popup.thread-stats-dialog {
-  --octant-dialog-width: 28rem;
+  --octant-dialog-width: var(--oct-dialog-sm);
 
   display: flex;
   flex-direction: column;
@@ -24,18 +24,9 @@
 }
 
 .thread-stats-detail__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-}
-
-.thread-stats-detail__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
+  --octant-dialog-part-margin: 0px;
+  display: grid;
+  gap: var(--oct-space-1);
 }
 
 .thread-stats-detail__nav {

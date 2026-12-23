@@ -3,6 +3,7 @@ import { ListChecks } from "../ui/icons";
 import { useId, useState } from "react";
 import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { useThreadPlan } from "./ThreadPlanContext";
 import { ThreadPlanPanel } from "./ThreadPlanPanel";
 
@@ -39,9 +40,7 @@ export function ThreadPlanProposal() {
       onClose={() => setOpen(false)}
       open={open}
     >
-      <h2 className="octant-dialog__title" id={titleId}>
-        New plan
-      </h2>
+      <OctantDialogHeader title="New plan" titleId={titleId} />
       <ThreadPlanPanel onCancelProposal={() => setOpen(false)} />
     </OctantDialog>
   );

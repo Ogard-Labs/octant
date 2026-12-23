@@ -96,6 +96,32 @@ describe("ArchiveView", () => {
     expect(screen.queryByText("Nothing archived")).not.toBeInTheDocument();
   });
 
+  it("says when each thread was archived and finds one by its title or its Project", async () => {
+    const user = userEvent.setup();
+    render(
+      <ArchiveView
+        codeClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedCodeThread] })) }}
+        workClient={{ archivedThreads: vi.fn(async () => ({ threads: [archivedWorkThread] })) }}
+        onOpenThread={vi.fn()}
+        projects={[{ id: String(projectId), name: "Octant" }]}
+      />,
+    );
+    const code = await screen.findByRole("button", { name: /Archived implementation/ });
+    expect(code).toHaveTextContent(/Octant · Archived .+ ago/);
+    expect(code.querySelector("time")).toHaveAttribute("title", expect.stringMatching(/2026/));
+
+    const search = screen.getByRole("searchbox", { name: "Search archived threads" });
+    await user.type(search, "octa");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    await user.clear(search);
+    await user.type(search, "brief");
+    expect(screen.getByRole("listitem")).toHaveTextContent("Archived brief");
+    await user.type(search, " nothing");
+    expect(screen.getByText("No archived threads match the search.")).toBeVisible();
+    // The search stays, as the way out of its own result.
+    expect(search).toBeVisible();
+  });
+
   it("shows only the empty line while nothing is archived, with no filter to frame it", async () => {
     render(
       <ArchiveView
@@ -106,7 +132,11 @@ describe("ArchiveView", () => {
     );
 
     expect(await screen.findByText("Nothing archived")).toBeVisible();
+    expect(
+      screen.getByText(/Threads you archive are kept here.*Restore brings one back/),
+    ).toBeVisible();
     expect(screen.queryByLabelText("Filter archive by Project")).not.toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 
   it("holds the list's place in outline while the archive loads, with no filter yet", () => {

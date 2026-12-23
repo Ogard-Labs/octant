@@ -3959,7 +3959,7 @@ this is how it looks.
   remote, with a sentence saying the work then stays on this computer. While
   the summary turn runs, a status line reads "Asking the agent to
   summarize…" and the switch is disabled.
-- **Prepare to shut down.** One dialog, 640px wide and at most 80% of the
+- **Prepare to shut down.** One dialog, the medium width (560px) and at most 80% of the
   window's height, with its list scrolling between a fixed head and foot. It
   reads as a decision already made for the person, which they can glance at
   and confirm:

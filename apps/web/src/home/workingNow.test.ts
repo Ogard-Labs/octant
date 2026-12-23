@@ -185,9 +185,9 @@ describe("the work in progress a start screen lists", () => {
       ],
     });
     const byThread = new Map(rows.map((row) => [row.threadId, row] as const));
-    expect(byThread.get("a")).toMatchObject({ step: "Waiting for approval", stepKind: "status" });
+    expect(byThread.get("a")).toMatchObject({ step: "Permission", stepKind: "status" });
     expect(byThread.get("b")).toMatchObject({
-      step: "Waiting for your answer",
+      step: "Input",
       stepKind: "status",
     });
     expect(byThread.get("c")).toMatchObject({ step: "Web search", stepKind: "tool" });

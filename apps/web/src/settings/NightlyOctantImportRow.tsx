@@ -166,7 +166,7 @@ export function NightlyOctantImportRow(props: { readonly bridge: OctantHostBridg
       </SettingRow>
       {confirming ? (
         <OctantConfirmDialog
-          confirmLabel={importing ? "Importing…" : "Import"}
+          confirmLabel={importing ? "Importing…" : "Import from Octant"}
           details={
             <>
               <label>

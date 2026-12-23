@@ -22,6 +22,10 @@ const styles = join(process.cwd(), "src");
 const read = (name: string): string => readFileSync(join(styles, name), "utf8");
 const flatten = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
 
+/** The frame while only start screens are open: New thread's panes, or Home with nothing to list. */
+const START_SCREEN =
+  ".shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])";
+
 /** Every rule of every stylesheet the renderer ships, as its file, selector and body. */
 function everyRule(): ReadonlyArray<{
   readonly file: string;
@@ -356,22 +360,20 @@ describe("window glass", () => {
     expect(shell).not.toContain("--octant-veil-surface: var(--octant-window-surface);");
   });
 
-  it("gives Home tiles the shared depth without frosting them under Glass", () => {
+  it("draws Home's sections flat on the page, and every in-page card with the shared depth and no frost", () => {
     const shell = read("styles/shell.css").replace(/\s+/g, " ");
     const surface = read("styles/surface.css").replace(/\s+/g, " ");
     const root = read("styles.css");
-    const board = read("home/board/home-board.css");
-    // The shared recipe owns the shadow and leaves the tiles opaque.
-    for (const css of [shell, surface, root, board]) {
+    const sections = read("home/sections/home-sections.css");
+    // A section is a heading over divided rows. Only a request, which asks, is
+    // drawn as a card there, and that card has an edge and no shadow.
+    for (const css of [shell, surface, root, sections]) {
       expect(css).not.toContain("--octant-frost");
-      expect(css).not.toMatch(/\.home-tile[^{]*\{[^}]*backdrop-filter/);
-      for (const shadow of css.matchAll(/\.home-tile[^{]*\{[^}]*box-shadow:\s*([^;]+);/g)) {
-        expect(shadow[1]).toMatch(/^(none|var\(--octant-depth-shadow, none\))$/);
-      }
+      expect(css).not.toMatch(/\.home-section[^{]*\{[^}]*(?:backdrop-filter|box-shadow)/);
     }
-    // The tile is the one in-page card, whose edge is a hairline that takes
-    // no room and which draws no frost of its own.
-    expect(read("home/board/HomeTile.tsx")).toContain('className="home-tile octant-card"');
+    expect(read("home/sections/HomeSection.tsx")).not.toContain("octant-card");
+    // The one in-page card has a hairline edge that takes no room, and draws
+    // no frost of its own.
     const card = read("styles/components.css")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/\s+/g, " ");
@@ -384,16 +386,10 @@ describe("window glass", () => {
     // flat on the page.
     expect(shell).not.toContain("code-home__suggestions");
     expect(surface).toContain(".start-suggestions {");
-    // Transparent overview sections must not cast a second, square shadow
-    // around the decision card or a separate one behind each work list.
-    expect(surface).toMatch(/\.home-overview \.home-tile\[data-size\] \{[^}]*box-shadow: none/);
-    expect(surface).toMatch(
-      /\.home-overview > \.home-tile \.home-tile__slots \{[^}]*box-shadow: var\(--octant-depth-shadow/,
-    );
-    // Every tile on Home is the ordinary one in the markup.
+    // No part of Home takes the glass card in the markup.
     for (const component of [
-      "board/HomeBoard.tsx",
-      "board/HomeTile.tsx",
+      "sections/HomeSectionsView.tsx",
+      "sections/HomeSection.tsx",
       "HomePage.tsx",
       "CodeHomeActivity.tsx",
     ]) {
@@ -854,15 +850,17 @@ describe("window glass", () => {
 
   it("keeps a tool's pane solid wherever a ground is on, and clears only the stage", () => {
     const surface = read("styles/surface.css");
-    const start = ".shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]))";
     // The stage's own fill is the one thing a start screen clears.
-    expect(surface).toContain(`${start} > .workspace-layer::before {\n  background: transparent;`);
+    expect(flatten(surface)).toContain(
+      `${START_SCREEN} > .workspace-layer::before { background: transparent;`,
+    );
     // The dock and the bottom panel carry an opaque pane colour of their own,
     // beside a start screen and under a ground that runs behind everything.
-    const solid =
-      /\.shell--app-backdrop\.shell-frame :is\(\.right-utility-dock, \.bottom-utility-panel\),\s*\.shell-frame:has\(main\.workspace\[data-octant-start-only\]:not\(\[hidden\]\)\)\s*:is\(\.right-utility-dock, \.bottom-utility-panel\) \{([^}]*)\}/.exec(
-        surface,
-      )?.[1];
+    const solid = flatten(surface)
+      .split(
+        `.shell--app-backdrop.shell-frame :is(.right-utility-dock, .bottom-utility-panel), ${START_SCREEN} :is(.right-utility-dock, .bottom-utility-panel) {`,
+      )[1]
+      ?.split("}")[0];
     expect(solid).toBeDefined();
     expect(solid).toContain("--octant-panel-surface: var(--octant-panel-opaque);");
     expect(solid).toMatch(
@@ -879,10 +877,9 @@ describe("window glass", () => {
   });
 
   it("lays one solid fill under a lone tool beside a start screen", () => {
-    const rule =
-      /\.shell-frame:has\(main\.workspace\[data-octant-start-only\]:not\(\[hidden\]\)\)\s*\.right-utility-dock::before \{([^}]*)\}/.exec(
-        read("styles/surface.css"),
-      )?.[1];
+    const rule = flatten(read("styles/surface.css"))
+      .split(`${START_SCREEN} .right-utility-dock::before {`)[1]
+      ?.split("}")[0];
     expect(rule).toBeDefined();
     expect(rule).toMatch(/background: var\(--octant-pane-fill\);/);
     expect(rule).not.toMatch(/backdrop-filter/);
@@ -999,8 +996,8 @@ describe("window glass", () => {
     const surface = read("styles/surface.css");
     // One layer in the frame, shown only while a start screen is open, never a second copy.
     expect(surface).not.toContain('data-placement="sidebar"');
-    expect(surface).toMatch(
-      /\.shell-frame:has\(main\.workspace\[data-octant-start-only\]:not\(\[hidden\]\)\)\s*> \.app-backdrop\[data-placement="welcome"\] \{[^}]*display: block;/,
+    expect(flatten(surface)).toContain(
+      `${START_SCREEN} > .app-backdrop[data-placement="welcome"] { display: block;`,
     );
     expect(surface.match(/--oct-ground-under: var\(--octant-stage-left\);/g)).toHaveLength(1);
     expect(surface).toMatch(
@@ -1208,8 +1205,11 @@ describe("the ground behind a thread and Home", () => {
     expect(surface).toMatch(
       /\.shell--app-backdrop\.shell-frame \.primary-workspace-layer:has\( > :is\([^)]*\) \) \.workspace-pane \{ background: transparent; \}/,
     );
-    // Home is a page like the others: the layer's veil is its only fill.
-    expect(flat(read("home/board/home-board.css"))).not.toMatch(/\.home-page \{[^}]*background/);
+    // Home is a page like the others: the layer's veil is its only fill, and
+    // with nothing to list it has none, as a start screen has none.
+    expect(flat(read("home/sections/home-sections.css"))).not.toMatch(
+      /\.home-page \{[^}]*background/,
+    );
   });
 
   it("draws every pane's veil in the colour of what it lies on, the page's own or the coat's under Glass, at the reading keep", () => {
@@ -1222,7 +1222,7 @@ describe("the ground behind a thread and Home", () => {
     );
   });
 
-  it("lifts New thread's foot line off the ground with the question's glow, and gives none to Home's tiles, whose page hides the ground", () => {
+  it("lifts New thread's foot line off the ground with the question's glow, and gives none to Home's sections, whose page hides the ground", () => {
     const surface = flat(read("styles/surface.css"));
     const glowed =
       /\.shell--app-backdrop\.shell-frame :is\(([^)]*(?:\([^)]*\))?[^)]*)\) \{ text-shadow:/.exec(
@@ -1230,7 +1230,7 @@ describe("the ground behind a thread and Home", () => {
       )?.[1] ?? "";
     expect(glowed).toContain(".welcome__question");
     expect(glowed).toContain(".new-thread-foot");
-    expect(glowed).not.toContain(".home-tile");
+    expect(glowed).not.toContain(".home-section");
   });
 
   it("keeps the ground at its own strength behind a thread and a start screen under Glass, and steps it down only under a destination page", () => {
@@ -1254,6 +1254,8 @@ describe("the ground behind a thread and Home", () => {
     expect(opacity).toBe("0.12");
     expect(selector).toContain(".primary-workspace-layer > :is(");
     expect(selector).not.toContain(".workspace-pane");
+    // Home with nothing to list is a start screen as well.
+    expect(selector).toContain(":not(:has(.home-columns[data-quiet]))");
   });
 
   it("draws the Environment card as a float over the stage, never as a pane that lets the ground through", () => {

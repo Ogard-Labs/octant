@@ -235,18 +235,13 @@ function BoundHistory(props: GitHistoryPanelProps) {
           <p className="git-history__notice">Some repository refs are outside the history limit.</p>
         ) : null}
         {message === undefined ? null : (
-          <OctantAlert className="git-history__notice" tone="warning">
-            {message}{" "}
-            <OctantButton
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() =>
-                page?.nextCursor ? void loadMore() : setRefresh((value) => value + 1)
-              }
-            >
-              Retry
-            </OctantButton>
+          <OctantAlert
+            className="git-history__notice"
+            onRetry={() => (page?.nextCursor ? void loadMore() : setRefresh((value) => value + 1))}
+            retryDisabled={busy}
+            tone="danger"
+          >
+            {message}
           </OctantAlert>
         )}
         {page === undefined && busy ? (

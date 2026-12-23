@@ -85,9 +85,7 @@ describe("paired devices in a browser the host's own person paired", () => {
     const revokeAllDialog = await screen.findByRole("dialog", {
       name: "Revoke every paired device?",
     });
-    await user.click(
-      within(revokeAllDialog).getByRole("button", { name: "Revoke all, this browser included" }),
-    );
+    await user.click(within(revokeAllDialog).getByRole("button", { name: "Revoke all devices" }));
     expect(host.revokeAllDevices).toHaveBeenCalledTimes(1);
   });
 

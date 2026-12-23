@@ -12,7 +12,7 @@ import {
   permissionModeOf,
   threadAccessOf,
 } from "@octant/domain/guardrail-policy";
-import { isDraftSelectionSelectable } from "@octant/domain";
+import { accessLevelName, isDraftSelectionSelectable } from "@octant/domain";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
@@ -381,22 +381,15 @@ export function permissionModesAtOrBelow(
   );
 }
 
-const LEVEL_LABELS: Readonly<Record<string, string>> = {
-  plan: "Plan",
-  "approval-gated": "Ask first",
-  "auto-accept-edits": "Accept edits",
-  "full-access": "Full access",
-};
-
 /**
  * What a coordinator's start asked for, shown in its review so the person can
  * match it. The host refuses an approval above the requested level.
  */
 export function requestedWorkerOptions(options: {
   readonly modelId?: string | undefined;
-  readonly executionPolicy: string;
+  readonly executionPolicy: ProviderExecutionPolicy;
 }): string {
-  const level = LEVEL_LABELS[options.executionPolicy] ?? options.executionPolicy;
+  const level = accessLevelName(options.executionPolicy);
   const model = options.modelId === undefined ? "" : ` on ${options.modelId}`;
   return `The coordinator asked for this worker${model} at ${level} or lower.`;
 }

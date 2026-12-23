@@ -131,6 +131,27 @@ function renderInspector(
 }
 
 describe("ProjectMemoryInspector", () => {
+  it("says what memory is for, with Add memory alone, before the first entry", async () => {
+    const user = userEvent.setup();
+    const blank: ProjectMemoryView = { projectId: sourceProjectId, active: [], history: [] };
+    const { rerender, props } = renderInspector({ memory: blank });
+    expect(
+      screen.getByText("Facts and decisions agents should remember about this Project."),
+    ).toBeVisible();
+    // Zeros and a filter over nothing told a new Project nothing.
+    expect(screen.queryByLabelText("Filter memory by kind")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Active memory" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Audit history" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add memory" }));
+    expect(await screen.findByRole("dialog")).toBeVisible();
+
+    rerender(<ProjectMemoryInspector {...props} memory={{ ...blank, active: memory.active }} />);
+    expect(screen.getByLabelText("Filter memory by kind")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Active memory", hidden: true })).toBeInTheDocument();
+    // Nothing was superseded or retracted yet, so there is no history to show.
+    expect(screen.queryByRole("region", { name: "Audit history", hidden: true })).toBeNull();
+  });
+
   it("marks an entry an agent wrote with its thread and the person who approved it", () => {
     renderInspector({
       memory: {
@@ -350,7 +371,7 @@ describe("ProjectMemoryInspector", () => {
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Project memory is unavailable.");
-    await user.click(screen.getByRole("button", { name: "Retry memory" }));
+    await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(props.onRetry).toHaveBeenCalledWith(sourceProjectId);
 
     rerender(<ProjectMemoryInspector {...props} memory={memory} status="conflict-reload" />);

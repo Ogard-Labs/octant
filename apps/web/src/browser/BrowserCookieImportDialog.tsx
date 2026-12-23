@@ -8,7 +8,7 @@ import { browserProfileKey } from "@octant/domain";
 import { useEffect, useState } from "react";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { importBrowserCookies } from "./browserCookieImport";
@@ -208,10 +208,9 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
   }
 
   return (
-    <OctantConfirmDialog
-      cancelLabel={needsFullDiskAccess ? "Not now" : "Cancel"}
+    <OctantFormDialog
       confirmDisabled={needsFullDiskAccess ? openFullDiskAccessSettings === undefined : !ready}
-      confirmLabel={needsFullDiskAccess ? "Open System Settings" : "Import"}
+      confirmLabel={needsFullDiskAccess ? "Open System Settings" : "Import cookies"}
       details={
         sources.kind === "ready" && sources.sources.length > 0 ? (
           <div className="host-settings__controls">
@@ -320,6 +319,6 @@ export function BrowserCookieImportDialog(props: BrowserCookieImportDialogProps)
       title={`Import cookies into ${into.label}`}
     >
       {descriptionFor(chosen, needsFullDiskAccess)}
-    </OctantConfirmDialog>
+    </OctantFormDialog>
   );
 }

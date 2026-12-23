@@ -4,6 +4,7 @@ import {
   automationTotalsLine,
   compactSpan,
   nextRunCell,
+  routineStateCell,
   runStripCells,
   runStripSummary,
 } from "./automationTable";
@@ -59,39 +60,50 @@ describe("the next run cell", () => {
       NOW,
       { timeZone: "UTC" },
     );
-    expect(cell.state).toBe("Enabled");
-    expect(cell.time).toBe("Wed 09:55");
-    expect(cell.secondary).toBe("in 21h 55m");
+    expect(cell).toEqual({ time: "Wed 09:55", due: "in 21h 55m" });
   });
 
-  it("identifies a paused schedule separately from an enabled one with no due date", () => {
-    const cell = nextRunCell(
-      {
-        lifecycle: "paused",
-        trigger: weekly,
-        nextDueAt: null,
-        recentRuns: [{ lifecycle: "completed", at: at(50 * 24) }],
-      },
-      NOW,
-    );
-    expect(cell).toMatchObject({
-      state: "Paused",
-      secondary: "last 50d ago",
-      tone: "paused",
-      mark: { tone: "neutral", glyph: "pause" },
-    });
-    const unscheduled = nextRunCell(
-      { lifecycle: "enabled", trigger: weekly, nextDueAt: null },
-      NOW,
-    );
-    expect(unscheduled.state).toBe("Not scheduled");
-    expect(unscheduled.time).toBeUndefined();
+  it("has no time for a routine that is paused, unscheduled or waits for something else", () => {
+    const due = decodeUtcTimestamp("2026-11-18T09:55:00.000Z");
+    expect(
+      nextRunCell({ lifecycle: "paused", trigger: weekly, nextDueAt: due }, NOW),
+    ).toBeUndefined();
+    expect(
+      nextRunCell({ lifecycle: "enabled", trigger: weekly, nextDueAt: null }, NOW),
+    ).toBeUndefined();
+  });
+});
+
+describe("the state cell", () => {
+  it("says how the last run went and leaves on and off to the switch", () => {
+    const scheduled = {
+      trigger: weekly,
+      nextDueAt: decodeUtcTimestamp("2026-11-18T09:55:00.000Z"),
+    };
+    const ran = {
+      ...scheduled,
+      recentRuns: [
+        { lifecycle: "completed" as const, at: at(48) },
+        { lifecycle: "failed" as const, at: at(3) },
+      ],
+    };
+    const failed = { state: { label: "Failed", tone: "negative" }, note: "3h 0m ago" };
+    expect(routineStateCell({ ...ran, lifecycle: "enabled" }, NOW)).toMatchObject(failed);
+    expect(routineStateCell({ ...ran, lifecycle: "paused" }, NOW)).toMatchObject(failed);
+    expect(routineStateCell({ ...scheduled, lifecycle: "enabled" }, NOW)).toEqual({});
+    expect(routineStateCell({ ...scheduled, lifecycle: "paused" }, NOW)).toEqual({});
+  });
+
+  it("says what an enabled routine with no time waits for, or that it has no schedule", () => {
+    expect(
+      routineStateCell({ lifecycle: "enabled", trigger: weekly, nextDueAt: null }, NOW).state,
+    ).toMatchObject({ label: "Not scheduled", tone: "neutral" });
   });
 });
 
 describe("a finished one-time routine", () => {
-  it("says Done and when it last ran", () => {
-    const cell = nextRunCell(
+  it("says how its one run went and when", () => {
+    const cell = routineStateCell(
       {
         lifecycle: "enabled",
         trigger: { kind: "once", scheduledAt: at(72) } as never,
@@ -100,7 +112,7 @@ describe("a finished one-time routine", () => {
       },
       NOW,
     );
-    expect(cell).toEqual({ state: "Done", secondary: "last 3d ago", tone: "quiet" });
+    expect(cell).toMatchObject({ state: { label: "Finished" }, note: "3d ago" });
   });
 });
 

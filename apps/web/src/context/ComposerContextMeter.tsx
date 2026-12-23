@@ -248,6 +248,7 @@ export function ComposerContextMeter() {
           <OctantDialog
             className="context-inspector-dialog"
             label="Context inspector"
+            labelledBy="context-inspector-title"
             onClose={() => setInspecting(false)}
             open
           >

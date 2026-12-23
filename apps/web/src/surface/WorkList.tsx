@@ -40,11 +40,15 @@ export interface WorkListRowProps {
   /** Named on the meta line; leave it out where the list is of one repository. */
   readonly repository?: string;
   readonly author: string;
-  readonly updatedAt: string;
-  readonly number: number;
+  /** Absent where the tracker reports when an item was opened, or no date at all. */
+  readonly updatedAt?: string;
+  /** Shown as the age, and named Opened on hover, when there is no `updatedAt`. */
+  readonly openedAt?: string;
+  /** Absent where the tracker names an item by its own identifier, which `reference` carries. */
+  readonly number?: number;
   /**
    * How the number is written where `#12` would misname it: a GitLab merge
-   * request is `!12`.
+   * request is `!12`, a Linear issue `ENG-12`.
    */
   readonly reference?: string;
   /** At the trailing edge of the title line: what needs attention, if anything. */
@@ -71,7 +75,7 @@ export interface WorkListRowProps {
   readonly onSelect: (id: string) => void;
 }
 
-function formatUpdatedAt(value: string): string {
+function formatAt(value: string): string {
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? new Date(parsed).toLocaleString() : value;
 }
@@ -82,6 +86,7 @@ function formatUpdatedAt(value: string): string {
  */
 export const WorkListRow = memo(function WorkListRow(props: WorkListRowProps) {
   const { Icon } = props.state;
+  const at = props.updatedAt ?? props.openedAt;
   const forgeState = props.state.forgeState ?? props.state.tone;
   const selection =
     props.selection === "pressed"
@@ -114,17 +119,24 @@ export const WorkListRow = memo(function WorkListRow(props: WorkListRowProps) {
           <span className="work-list__meta-text">{props.repository}</span>
         )}
         <span className="work-list__meta-text">{props.author}</span>
-        <time
-          className="work-list__meta-text"
-          dateTime={props.updatedAt}
-          title={formatUpdatedAt(props.updatedAt)}
-        >
-          {compactRelativeTimeLabel(props.updatedAt)}
-        </time>
+        {at === undefined ? null : (
+          <time
+            className="work-list__meta-text"
+            dateTime={at}
+            title={props.updatedAt === undefined ? `Opened ${formatAt(at)}` : formatAt(at)}
+          >
+            {compactRelativeTimeLabel(at)}
+          </time>
+        )}
         {props.extras}
       </span>
-      <span className="work-list__number" data-forge-state={forgeState}>
-        {props.reference ?? `#${props.number}`}
+      {/* An identifier is a name, not a count of the state, so it keeps the
+          meta ink and the glyph alone carries the colour. */}
+      <span
+        className="work-list__number"
+        {...(props.number === undefined ? {} : { "data-forge-state": forgeState })}
+      >
+        {props.reference ?? (props.number === undefined ? null : `#${String(props.number)}`)}
       </span>
       {props.description === undefined ? null : (
         <span className="sr-only">{props.description}</span>

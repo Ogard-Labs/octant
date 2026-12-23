@@ -9,19 +9,13 @@
   display: flex;
   align-items: center;
 }
-.sidebar-drafts__head {
-  justify-content: space-between;
-  padding-inline: var(--oct-nav-inset) var(--oct-space-1);
-  min-height: var(--oct-nav-row-h);
-}
-.sidebar-drafts__head button[data-variant="bare"] {
+/* The groups' own heading, with New draft beside it. */
+.sidebar-drafts__head > h2 {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin-bottom: 0;
   padding: 0;
-  color: var(--octant-text-secondary);
-  gap: var(--oct-space-1);
-}
-.sidebar-drafts__head button span {
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--oct-weight-regular);
 }
 .sidebar-drafts__list {
   /* Stop on a complete two-line row, including its padding and button border. */

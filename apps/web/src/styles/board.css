@@ -101,7 +101,7 @@
    height, and each scrolls inside itself: capped at a height of their own they
    cut a card in half over a blank page. The foot of a lane fades while more
    cards lie below it, by a scroll timeline, and is clear once the lane fits or
-   stands at its end. A page too short for a readable lane (the Filters bar
+   stands at its end. A page too short for a readable lane (the filter bar
    open in a low window) scrolls instead. */
 @container thread-board (width >= max(640px, 42em + 48px)) {
   .code-board .code-board__body[data-grouping="status"][data-layout="columns"] {
@@ -519,7 +519,7 @@ ul.board-col-body {
 
 /* 20rem, as on the page tables, so the search ends at one x on Projects,
    Artifacts and the Board. It starts at its least width and grows, so on a
-   narrow page the search gives way before Refresh drops to a line alone. */
+   narrow page the search gives way before a button drops to a line alone. */
 .code-board .code-board__search {
   flex: 1 1 0px;
   min-width: min(100%, max(160px, 10em));
@@ -537,15 +537,6 @@ ul.board-col-body {
   gap: var(--oct-space-1);
   height: var(--oct-rail-button-h);
   padding: 0 12px;
-}
-
-.code-board__view-popover {
-  position: absolute;
-  top: calc(100% + var(--oct-space-1));
-  right: 0;
-  left: auto;
-  max-width: 100%;
-  z-index: 6;
 }
 
 /* The filters open as a bar under the toolbar and push the lanes down: as a
@@ -678,22 +669,11 @@ ul.board-col-body {
   padding: 0 var(--oct-space-2);
 }
 
-/* Every control on the Board toolbar is one 28px rail control: the Board
-   and Group segmented choices, the search, Filters, Refresh, and View. The
-   segmented track keeps a 2px inset around 24px items so it lands on the
-   same height as the buttons beside it. */
+/* Every control on the Board toolbar is one 28px rail control: the search,
+   Filter, a branch preview and View. */
 .code-board .surface-toolbar > button {
   height: var(--oct-rail-button-h);
   min-height: var(--oct-rail-button-h);
-}
-
-.code-board .surface-toolbar [data-slot="toggle-group"] {
-  padding: 2px;
-}
-
-.code-board .surface-toolbar [data-slot="toggle-group-item"] {
-  height: calc(var(--oct-rail-button-h) - 4px);
-  min-height: 0;
 }
 
 .code-board__card-details summary {
@@ -714,18 +694,15 @@ ul.board-col-body {
   background: var(--oct-wash-pressed);
 }
 
-/* One column of labels and one of choices, so both switches start at one x,
-   inside the popover's 12px inset; the checkbox spans both. */
+/* One column of labels and one of choices, so every switch starts at one x,
+   inside the popover's 12px inset. */
 .code-board__view-popover {
   display: grid;
   grid-template-columns: auto auto;
   align-items: center;
-  left: auto;
-  right: 0;
   /* As wide as its longest row, so "Group by" stays on one line. */
   width: max-content;
   min-width: 220px;
-  max-width: none;
   padding: var(--oct-space-3);
   gap: var(--oct-space-2) var(--oct-space-4);
 }
@@ -734,26 +711,12 @@ ul.board-col-body {
   display: contents;
 }
 
-.code-board__view-popover > :is(.code-board__layout, .code-board__grouping),
-.code-board__view-row > :is(.code-board__layout, .code-board__grouping) {
+.code-board__view-row > [data-slot="toggle-group"] {
   justify-self: start;
-}
-
-.code-board__view-popover > label {
-  grid-column: 1 / -1;
 }
 
 .code-board__view-label {
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-}
-
-.code-board__view-popover label {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: var(--oct-space-2);
-  color: var(--oct-fg);
   font-size: var(--oct-text-detail);
 }
 

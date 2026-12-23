@@ -94,11 +94,6 @@
   padding: 0;
 }
 
-/* A page with no repository yet: its one line, centred by the page. */
-.github-issue-browser__empty {
-  display: grid;
-}
-
 .github-issue-browser__list-body {
   display: grid;
   gap: var(--oct-space-2);

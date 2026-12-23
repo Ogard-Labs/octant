@@ -27,6 +27,7 @@ import {
   type ListSort,
   type ListStatusFilter,
 } from "@octant/client-runtime/list-arrangement";
+import { accessLevelReceiptName } from "@octant/domain/access-level-names";
 import {
   CalendarClock,
   Ellipsis,
@@ -43,6 +44,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
   automationTotalsLine,
   nextRunCell,
+  routineStateCell,
   runStripCells,
   runStripSummary,
 } from "./automationTable";
@@ -53,6 +55,7 @@ import { routineHasCompleted, routineScheduleLabel } from "./routinePresentation
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
+import { EmptyCell, LeadingMark, StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -439,9 +442,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
       }
     >
       {showingWorkflows && props.workflows !== undefined ? (
-        <Suspense
-          fallback={<OctantEmpty eyebrow="Workflows" state="loading" title="Loading workflows" />}
-        >
+        <Suspense fallback={<OctantEmpty state="loading" title="Loading workflows" />}>
           <WorkflowsView
             {...props.workflows}
             generateId={generateId}
@@ -746,13 +747,12 @@ function AutomationListBody(props: {
     }
   };
   if (controller.list.status === "loading") {
-    return <OctantEmpty eyebrow="Automations" state="loading" title="Loading automations" />;
+    return <OctantEmpty state="loading" title="Loading automations" />;
   }
   if (controller.list.status === "unavailable") {
     return (
       <OctantEmpty
         action={{ label: "Retry", onClick: controller.retryList }}
-        eyebrow="Automations"
         message={controller.list.message}
         role="alert"
         state="disconnected"
@@ -832,6 +832,7 @@ function AutomationListBody(props: {
               const rowId = `automation-row-${String(summary.id)}`;
               const cells = runStripCells(summary.recentRuns);
               const next = nextRunCell(summary, props.now, props.format);
+              const { state, note } = routineStateCell(summary, props.now);
               const projectName = props.projectNames.get(String(summary.projectId)) ?? "Project";
               const sentence =
                 summary.trigger.kind === "file-arrival"
@@ -858,11 +859,11 @@ function AutomationListBody(props: {
                     type="button"
                     variant="bare"
                   >
-                    <span className="automation-row__routine">
-                      <span aria-hidden="true" className="automation-row__kind">
+                    <span className="surface-table__lead">
+                      <LeadingMark>
                         <KindIcon size={16} />
-                      </span>
-                      <span className="automation-row__text">
+                      </LeadingMark>
+                      <span className="surface-table__text">
                         <span className="oct-row-label surface-table__label">
                           {summary.displayName}
                         </span>
@@ -881,11 +882,10 @@ function AutomationListBody(props: {
                     </span>
                     {cells.length === 0 ? (
                       <span className="oct-meta automation-row__no-runs" id={`${rowId}-runs`}>
+                        {/* A computer that sent no history has said nothing
+                            about the runs; "No runs yet" is only for none. */}
                         {summary.recentRuns === undefined ? (
-                          <>
-                            <span aria-hidden="true">Unavailable</span>
-                            <span className="sr-only">{runStripSummary(summary.recentRuns)}</span>
-                          </>
+                          <EmptyCell spoken={runStripSummary(summary.recentRuns)} />
                         ) : (
                           runStripSummary(summary.recentRuns)
                         )}
@@ -913,37 +913,34 @@ function AutomationListBody(props: {
                       </span>
                     )}
                     <span
-                      className="automation-row__next"
-                      data-scheduled={next.time !== undefined}
+                      className="surface-table__figure automation-row__next"
+                      data-scheduled={next !== undefined}
                       id={`${rowId}-next`}
                     >
-                      {next.time === undefined ? (
-                        <>
-                          <span aria-hidden="true" className="oct-meta">
-                            —
-                          </span>
-                          <span className="sr-only">No scheduled time</span>
-                        </>
+                      {next === undefined ? (
+                        <EmptyCell spoken="No scheduled time" />
                       ) : (
                         <>
                           <span>{next.time}</span>
-                          <span className="oct-meta">{next.secondary}</span>
+                          <span className="oct-meta">{next.due}</span>
                         </>
                       )}
                     </span>
-                    <span
-                      className="automation-row__state"
-                      data-tone={next.tone}
-                      id={`${rowId}-state`}
-                    >
-                      <span className="automation-row__state-label">
-                        {next.mark === undefined ? null : <StatusMark state={next.mark} />}
-                        {next.state}
+                    {state === undefined ? (
+                      <span
+                        className="surface-table__state automation-row__state"
+                        id={`${rowId}-state`}
+                      >
+                        <EmptyCell spoken="No result yet" />
                       </span>
-                      {next.time === undefined && next.secondary !== undefined ? (
-                        <span className="oct-meta">{next.secondary}</span>
-                      ) : null}
-                    </span>
+                    ) : (
+                      <StateCell
+                        className="automation-row__state"
+                        id={`${rowId}-state`}
+                        note={note}
+                        state={state}
+                      />
+                    )}
                   </OctantButton>
                   <span className="automation-row__toggle">
                     {/* Only a routine that is on or paused can be switched: a
@@ -1033,8 +1030,7 @@ function AutomationListBody(props: {
       <OctantDialogPresence>
         {archivingSummary !== undefined ? (
           <OctantConfirmDialog
-            cancelLabel="Keep automation"
-            confirmLabel="Archive"
+            confirmLabel="Archive automation"
             destructive
             onCancel={() => setArchivingSummary(undefined)}
             onConfirm={() => {
@@ -1167,13 +1163,12 @@ function AutomationDetail(props: {
   }, [props.narrow, detailReady]);
 
   if (controller.detail.status === "loading" || controller.detail.status === "idle") {
-    return <OctantEmpty eyebrow="Automations" state="loading" title="Loading automation" />;
+    return <OctantEmpty state="loading" title="Loading automation" />;
   }
   if (controller.detail.status === "unavailable") {
     return (
       <OctantEmpty
         action={{ label: "Retry", onClick: controller.retryDetail }}
-        eyebrow="Automations"
         message={controller.detail.message}
         role="alert"
         state="disconnected"
@@ -1446,7 +1441,7 @@ function AutomationDetail(props: {
         )}
         <div>
           <dt>Execution profile</dt>
-          <dd>{`${String(automation.executionProfile.modelId)} · ${automation.executionProfile.executionPolicy}`}</dd>
+          <dd>{`${String(automation.executionProfile.modelId)} · ${accessLevelReceiptName(automation.executionProfile.executionPolicy)}`}</dd>
         </div>
         <div>
           <dt>Delivery</dt>
@@ -1527,8 +1522,7 @@ function AutomationDetail(props: {
       <OctantDialogPresence>
         {confirmingArchive ? (
           <OctantConfirmDialog
-            cancelLabel="Keep automation"
-            confirmLabel="Archive"
+            confirmLabel="Archive automation"
             destructive
             onCancel={() => setConfirmingArchive(false)}
             onConfirm={() => {

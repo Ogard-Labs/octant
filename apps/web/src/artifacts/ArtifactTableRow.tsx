@@ -1,7 +1,7 @@
 import "../styles/surface-table.css";
 import { useId } from "react";
-import { artifactEditedAgo } from "@octant/domain";
 import { Link, Lock } from "../ui/icons";
+import { AgeCell } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
 import { KIND_LABEL } from "./ArtifactCard";
@@ -41,7 +41,6 @@ export function ArtifactTableHead() {
 export function ArtifactTableRow(props: ArtifactTableRowProps) {
   const { entry } = props;
   const rowId = useId();
-  const edited = artifactEditedAgo(String(entry.updatedAt), props.observedAt);
   return (
     <li className="surface-table__row artifact-table-row">
       <OctantButton
@@ -86,13 +85,15 @@ export function ArtifactTableRow(props: ArtifactTableRowProps) {
           </>
         )}
       </span>
-      <span className="artifact-table-row__edited" id={`${rowId}-edited`}>
-        {/* The column head already says Edited, so the cell drops the word
-            for the eye; a screen reader, which hears the cell as the row's
-            description, keeps the whole sentence. */}
-        <span aria-hidden="true">{editedCell(edited)}</span>
-        <span className="sr-only">{edited}</span>
-      </span>
+      <AgeCell
+        at={String(entry.updatedAt)}
+        className="artifact-table-row__edited"
+        id={`${rowId}-edited`}
+        now={Date.parse(props.observedAt)}
+        // The column head says Edited; a screen reader hears the cell as the
+        // row's description, so it hears the word there.
+        spoken="Edited"
+      />
       <span className="artifact-table-row__aside">
         <ArtifactSyncStatus
           {...(entry.syncStatus === undefined ? {} : { status: entry.syncStatus })}
@@ -127,10 +128,4 @@ export function ArtifactTableRow(props: ArtifactTableRowProps) {
       </span>
     </li>
   );
-}
-
-/** "Edited 3 hours ago" as the Edited column's cell: "3 hours ago". */
-function editedCell(sentence: string): string {
-  const rest = sentence.replace(/^Edited /, "");
-  return rest.charAt(0).toUpperCase() + rest.slice(1);
 }

@@ -14,14 +14,7 @@ import {
   THREAD_BOARD_GROUP_ORDER,
   type ThreadBoardGroup,
 } from "@octant/domain/thread-board-policy";
-import {
-  SlidersHorizontal,
-  GitBranch,
-  GitPullRequest,
-  Network,
-  Search,
-  ShieldAlert,
-} from "../ui/icons";
+import { GitBranch, GitPullRequest, Network, Search, ShieldAlert } from "../ui/icons";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ThreadBoardCardEyebrow,
@@ -56,10 +49,13 @@ import {
 import { WorkBoardCardView, type WorkThreadBoardProps } from "../work/WorkThreadBoard";
 import {
   ALL_BOARD_GROUPS,
-  BoardColumnMenu,
+  BOARD_GROUPINGS,
   BoardFiltersBar,
   BoardFiltersToggle,
   BoardGroupFilter,
+  BoardViewMenu,
+  boardColumnsChoice,
+  boardViewChoice,
   useBoardFiltersBar,
   useBoardRefresh,
   cardViewExtras,
@@ -90,7 +86,6 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import type { CodeBoardCoordinators } from "./codeBoardCoordinators";
 import { ThreadBoardPullRequestSummaries } from "../threadBoard/ThreadBoardPullRequestSummaries";
 import { WorkerMark } from "../projects/coordinatorMarks";
@@ -101,6 +96,10 @@ const GROUPING_STORAGE_KEY = "octant.code.board.grouping";
 const LAYOUT_STORAGE_KEY = "octant.code.board.layout";
 
 type CodeBoardLayout = "board" | "list";
+const BOARD_LAYOUTS: ReadonlyArray<{ readonly value: CodeBoardLayout; readonly label: string }> = [
+  { value: "board", label: "Board" },
+  { value: "list", label: "List" },
+];
 
 export interface CodeThreadOpenTarget {
   readonly threadId: CodeThreadId;
@@ -212,7 +211,6 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         : { ...pickedFilters, coordinatorThreadId: "" },
     [pickedFilters, filterableCoordinators],
   );
-  const [viewOpen, setViewOpen] = useState(false);
   const [allColumns, setAllColumns] = useState(false);
   const [layout, setLayout] = useState<CodeBoardLayout>(
     () =>
@@ -337,17 +335,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
       ariaLabel="Thread board"
       className="code-board"
       measure="wide"
-      header={
-        <SurfaceHeader
-          title="Board"
-          actions={
-            canSizeColumns ? (
-              <BoardColumnMenu allColumns={allColumns} onChange={setAllColumns} />
-            ) : null
-          }
-          refresh={refresh}
-        />
-      }
+      header={<SurfaceHeader title="Board" refresh={refresh} />}
     >
       <div aria-label="Board controls" className="surface-toolbar" role="group">
         <label className="surface-toolbar__search code-board__search">
@@ -375,56 +363,26 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             onOpenThread={props.onOpenThread}
           />
         )}
-        <div className="code-board__view-options">
-          <OctantPopover
-            className="code-board__view-popover"
-            onOpenChange={setViewOpen}
-            open={viewOpen}
-            title="View"
-            trigger={
-              <>
-                <SlidersHorizontal aria-hidden="true" size={16} />
-                <span>View</span>
-              </>
-            }
-            triggerClassName="code-board__view-toggle"
-            triggerLabel="View"
-            triggerVariant="ghost"
-          >
-            <div className="code-board__view-row">
-              <span className="code-board__view-label">Layout</span>
-              <OctantToggleGroup<CodeBoardLayout>
-                aria-label="Layout"
-                className="code-board__layout"
-                onValueChange={(value) => {
-                  const selected = value[0];
-                  if (selected !== "board" && selected !== "list") return;
-                  setLayout(selected);
-                  writeStoredValue(storage, LAYOUT_STORAGE_KEY, selected);
-                }}
-                value={[layout]}
-              >
-                <OctantToggleGroupItem value="board">Board</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="list">List</OctantToggleGroupItem>
-              </OctantToggleGroup>
-            </div>
-            <div className="code-board__view-row">
-              <span className="code-board__view-label">Group by</span>
-              <OctantToggleGroup<ThreadBoardGrouping>
-                aria-label="Group by"
-                className="code-board__grouping"
-                onValueChange={(value) => {
-                  const selected = value[0];
-                  if (selected === "status" || selected === "project") changeGrouping(selected);
-                }}
-                value={[grouping]}
-              >
-                <OctantToggleGroupItem value="status">Status</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="project">Project</OctantToggleGroupItem>
-              </OctantToggleGroup>
-            </div>
-          </OctantPopover>
-        </div>
+        <BoardViewMenu
+          choices={[
+            boardViewChoice({
+              label: "Layout",
+              value: layout,
+              options: BOARD_LAYOUTS,
+              onChange: (next) => {
+                setLayout(next);
+                writeStoredValue(storage, LAYOUT_STORAGE_KEY, next);
+              },
+            }),
+            boardViewChoice({
+              label: "Group by",
+              value: grouping,
+              options: BOARD_GROUPINGS,
+              onChange: changeGrouping,
+            }),
+            ...(canSizeColumns ? [boardColumnsChoice(allColumns, setAllColumns)] : []),
+          ]}
+        />
       </div>
 
       <BoardFiltersBar bar={filtersBar}>

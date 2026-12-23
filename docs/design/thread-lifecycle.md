@@ -572,7 +572,7 @@ revision. Forgetting retires the marker and leaves it readable.
   A paired device's Code operation is the person's, as a local window's is
   (maintainer decision, 2026-11-12): a fork, a conversation-only rewind, and a
   rewind that puts files back are all offered, and the device answers the
-  in-place restore approval the host asks under Ask first and Auto-accept
+  in-place restore approval the host asks under Ask first and Accept
   edits. Chat and Work have no files and say so. Nothing is offered while a
   turn starts, runs or waits, or while the host is stale; the host refuses the
   same cases itself. The removed message returns to the phone's composer above
@@ -687,7 +687,13 @@ when a person
 marks it Done (`confirm-work-thread-completion`, naming the thread's current
 title). Marking Work Done needs no confirmation, and Reopen
 (`reopen-work-thread`) undoes it in one click (maintainer request,
-2026-11-12). The mark needs no evidence text, and stale supporting
+2026-11-12). Until then a Work thread whose latest turn ran to its end is
+Finished, as a Code thread's is (maintainer decision, 2026-12-23): the host
+derives it as `waiting` with the reason `delivery-waiting`, which every list
+says as Finished, with Mark done. A thread that never ran a turn of its own (a
+fork's copied turns are its source's), whose latest turn failed, or that was
+stopped or cut off has brought nothing to an end and stays Paused. A
+coordinator delivers nothing and is never Finished. The mark needs no evidence text, and stale supporting
 evidence, a later rename, or an outstanding child run does not return the card
 to Waiting. Requiring fresh, matching evidence filled boards with Waiting cards
 for work the person had already finished. The host refuses the mark, in Work

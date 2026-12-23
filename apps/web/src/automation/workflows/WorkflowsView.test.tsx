@@ -8,7 +8,6 @@ import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-work
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, type Mock } from "vitest";
-import { formatAutomationInstant } from "../automationCenterModel";
 import { WorkflowsView, type WorkflowsViewProps } from "./WorkflowsView";
 import { WORKFLOW_BUTTON_WORDS } from "./workflowPresentation";
 import {
@@ -107,22 +106,49 @@ async function openRun(user: ReturnType<typeof userEvent.setup>) {
 describe("the Workflows page", () => {
   it("distinguishes runs of the same revision started in the same minute", async () => {
     const first = workflowRunSummaryFixture();
-    const second = workflowRunSummaryFixture({
-      runId: "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f",
-      label: { title: "Sort new reports" },
-    });
+    const second = workflowRunSummaryFixture({ runId: "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f" });
     renderView(fakeClient({ runs: async () => runsPage([first, second]) }), { narrow: true });
 
     const list = await screen.findByRole("list", { name: "Workflow runs" });
     for (const run of [first, second]) {
       const row = within(list).getByRole("button", { name: new RegExp(run.runId.slice(-6)) });
-      expect(within(row).getByText(formatAutomationInstant(run.startedAt))).toBeVisible();
+      expect(within(row).getByText("2h ago")).toBeVisible();
       expect(within(row).getAllByText(/triage/)).toHaveLength(1);
     }
-    expect(within(list).getByText("Sort new reports")).toBeVisible();
   });
 
-  it("returns to the workflow filter when a linked run is outside the list", async () => {
+  it("searches the runs by what their rows say", async () => {
+    const user = userEvent.setup();
+    const sorted = workflowRunSummaryFixture({
+      runId: "0b6f3a52-5d0e-4c8e-9d5e-1f2a3b4c5d6f",
+      label: { title: "Sort new reports", subject: "https://example.com/acme/parser/issues/4" },
+    });
+    renderView(fakeClient({ runs: async () => runsPage([workflowRunSummaryFixture(), sorted]) }));
+    const list = await screen.findByRole("list", { name: "Workflow runs" });
+    await user.type(screen.getByRole("searchbox", { name: "Search runs" }), "parser sort");
+    expect(within(list).getAllByRole("listitem")).toHaveLength(1);
+    expect(list).toHaveTextContent("Sort new reports");
+    await user.type(screen.getByRole("searchbox", { name: "Search runs" }), " nothing");
+    expect(screen.getByText("No matching runs")).toBeInTheDocument();
+  });
+
+  it("asks the host for one workflow's or one state's runs from the one Filter menu", async () => {
+    const user = userEvent.setup();
+    const client = fakeClient();
+    renderView(client);
+    await screen.findByRole("list", { name: "Workflow runs" });
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Paused" }));
+    await waitFor(() =>
+      expect(client.runs).toHaveBeenLastCalledWith(
+        expect.objectContaining({ projectId: PROJECT_ID, status: "paused" }),
+        expect.anything(),
+      ),
+    );
+    expect(await screen.findByRole("menuitem", { name: "Reset filters" })).toBeInTheDocument();
+  });
+
+  it("returns to the search field when a linked run is outside the list", async () => {
     const user = userEvent.setup();
     const runId = workflowRunSummaryFixture().runId;
     renderView(fakeClient({ runs: async () => runsPage([]) }), {
@@ -130,8 +156,9 @@ describe("the Workflows page", () => {
       focusRun: { projectId: PROJECT_ID, runId },
     });
     expect(await screen.findByRole("article")).toBeVisible();
+    expect(screen.queryByRole("searchbox")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Back to runs" }));
-    expect(screen.getByRole("combobox", { name: "Workflow" })).toHaveFocus();
+    expect(screen.getByRole("searchbox", { name: "Search runs" })).toHaveFocus();
   });
 
   it("keeps Back focused while a narrow run loads and returns to the run that opened it", async () => {
@@ -172,7 +199,7 @@ describe("the Workflows page", () => {
     expect(screen.getByRole("button", { name: "Back to runs" })).toHaveFocus();
     resize(false);
     expect(screen.getByRole("button", row)).toHaveFocus();
-    screen.getByRole("combobox", { name: "Workflow" }).focus();
+    screen.getByRole("searchbox", { name: "Search runs" }).focus();
     resize(true);
     expect(screen.getByRole("button", { name: "Back to runs" })).toHaveFocus();
     const project = screen.getByRole("combobox", { name: "Project" });
@@ -183,7 +210,7 @@ describe("the Workflows page", () => {
     expect(project).toHaveFocus();
   });
 
-  it("returns to the Workflow filter only when a refresh removes the focused run", async () => {
+  it("returns to the search field only when a refresh removes the focused run", async () => {
     vi.useFakeTimers();
     try {
       const client = fakeClient();
@@ -201,7 +228,7 @@ describe("the Workflows page", () => {
         await vi.advanceTimersByTimeAsync(5_000);
       });
       expect(screen.queryByRole("button", { name: /#4c5d6e/ })).toBeNull();
-      expect(screen.getByRole("combobox", { name: "Workflow" })).toHaveFocus();
+      expect(screen.getByRole("searchbox", { name: "Search runs" })).toHaveFocus();
     } finally {
       vi.useRealTimers();
     }
@@ -509,7 +536,7 @@ describe("the Workflows page", () => {
     const props = renderView(client, {
       settings: { workflowsEnabled: false, workflowAgentTurnsPerRunLimit: 50 },
     });
-    expect(await screen.findByText(/Workflows is off/)).toBeTruthy();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Workflows is off.");
     await user.click(screen.getByRole("button", { name: "Open Settings" }));
     expect(props.onOpenSettings).toHaveBeenCalledWith("workflows-switch");
     const list = await screen.findByRole("list", { name: "Workflow runs" });
@@ -518,7 +545,7 @@ describe("the Workflows page", () => {
     await user.click(screen.getByRole("tab", { name: "Definitions" }));
     const row = await screen.findByRole("listitem", { name: "triage" });
     await user.click(within(row).getByRole("button", { name: "Disable" }));
-    await user.click(await screen.findByRole("button", { name: "Disable", hidden: false }));
+    await user.click(await screen.findByRole("button", { name: "Disable workflow" }));
     await waitFor(() => expect(client.command).toHaveBeenCalled());
     expect(commandsOf(client)[0]).toMatchObject({
       kind: "disable",
@@ -543,6 +570,30 @@ describe("the Workflows page", () => {
     expect(screen.queryByRole("tab", { name: "Definitions" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open Settings" }));
     expect(props.onOpenSettings).toHaveBeenCalledWith("workflows-switch");
+  });
+
+  it("an empty page says where workflow files live and opens a thread that writes one", async () => {
+    const user = userEvent.setup();
+    const onStartThread = vi.fn();
+    const client = fakeClient({
+      runs: vi.fn(async () => runsPage([])),
+      definitions: vi.fn(async () => ({ status: "no-folder" as const })),
+    });
+    renderView(client, { onStartThread });
+    expect(await screen.findByText("No workflows yet")).toBeTruthy();
+    expect(screen.getByText(/\.octant\/workflows/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Describe a workflow" }));
+    expect(onStartThread).toHaveBeenLastCalledWith({
+      projectId: PROJECT_ID,
+      mode: "work",
+      prompt: expect.stringContaining("writing-workflows skill"),
+    });
+    const suggested = screen.getByRole("region", { name: "Suggested workflows" });
+    expect(within(suggested).getAllByRole("button")).toHaveLength(3);
+    await user.click(within(suggested).getByRole("button", { name: /Triage new issues/ }));
+    expect(onStartThread).toHaveBeenLastCalledWith(
+      expect.objectContaining({ prompt: expect.stringContaining("read each new issue") }),
+    );
   });
 
   it("says Workflows is not running yet when the host refuses with workflows-unavailable", async () => {

@@ -298,7 +298,7 @@ describe("SyncSettingsSection", () => {
     await user.click(await screen.findByRole("combobox", { name: "Store" }));
     await user.click(await screen.findByRole("option", { name: "None" }));
 
-    const dialog = await screen.findByRole("dialog", { name: "Choose no store?" });
+    const dialog = await screen.findByRole("dialog", { name: "Stop syncing?" });
     expect(dialog).toHaveTextContent(
       "Sync stops, and this bucket's saved access key and secret are removed from this computer.",
     );

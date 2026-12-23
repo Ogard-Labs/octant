@@ -2628,7 +2628,6 @@ describe("shared recipes against the global stylesheets", () => {
       "styles/components.css .octant-dialog__popup",
       'styles/shell.css .sidebar-navigation__thread[aria-current="page"]',
       'styles/sidebar-row-layout.css .sidebar-row-layout-preview__row[data-active="true"]',
-      "styles/surface.css .home-overview > .home-tile .home-tile__slots",
     ]);
   });
 
@@ -2648,7 +2647,6 @@ describe("shared recipes against the global stylesheets", () => {
     );
     // Each card wears the recipe in its markup ...
     for (const [file, mark] of [
-      ["home/board/HomeTile.tsx", 'className="home-tile octant-card"'],
       ["ui/base/OctantAlert.tsx", '"callout--row" : "octant-card"'],
       ["code/ProjectPullRequestPage.tsx", "code-pr-review__merge-confirmation octant-card"],
       ["code/ProjectPullRequestReviewPane.tsx", "code-pr-review__merge-confirmation octant-card"],
@@ -2658,7 +2656,6 @@ describe("shared recipes against the global stylesheets", () => {
     }
     // ... and its own rule lays it out without repainting it.
     for (const [file, selector] of [
-      ["styles/surface.css", ".home-tile"],
       ["styles/octant.css", ".callout"],
       ["code/project-pull-request-review.css", ".code-pr-review__merge-confirmation"],
       ["styles/environment.css", ".thread-move-frozen__surface"],

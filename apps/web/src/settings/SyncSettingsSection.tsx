@@ -451,7 +451,7 @@ function SyncStoreSections(
               });
             }}
             pending={busy}
-            title="Choose no store?"
+            title="Stop syncing?"
           >
             {view.store.kind === "s3"
               ? "Sync stops, and this bucket's saved access key and secret are removed from this computer. Nothing in the bucket is deleted."

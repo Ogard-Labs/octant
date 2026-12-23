@@ -115,7 +115,7 @@ describe("Decisions", () => {
     await user.click(screen.getByRole("button", { name: "Discard" }));
     const confirm = await screen.findByRole("dialog", { name: "Discard this decision?" });
     expect(client.resolveDecision).not.toHaveBeenCalled();
-    await user.click(within(confirm).getByRole("button", { name: "Discard" }));
+    await user.click(within(confirm).getByRole("button", { name: "Discard decision" }));
     expect(client.resolveDecision).toHaveBeenCalledWith({
       key: decision.deferralKey,
       threadId: decision.threadId,
@@ -354,7 +354,7 @@ describe("Decisions", () => {
     expect(suggested.queryByRole("textbox")).not.toBeInTheDocument();
     await user.click(suggested.getByRole("button", { name: "Discard" }));
     const confirm = await screen.findByRole("dialog", { name: "Discard this suggestion?" });
-    await user.click(within(confirm).getByRole("button", { name: "Discard" }));
+    await user.click(within(confirm).getByRole("button", { name: "Discard suggestion" }));
     expect(client.resolveDecision).toHaveBeenCalledWith({
       key: suggestion.deferralKey,
       threadId: suggestion.threadId,

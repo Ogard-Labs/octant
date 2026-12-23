@@ -2408,7 +2408,6 @@ function ProviderRemoval(props: {
       <OctantDialogPresence>
         {confirming ? (
           <OctantConfirmDialog
-            cancelLabel="Keep provider"
             confirmLabel="Remove provider"
             destructive
             onCancel={() => setConfirming(false)}

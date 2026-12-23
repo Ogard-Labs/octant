@@ -3,16 +3,10 @@
    edge; letting the stepper wrap instead dropped only the longest row's
    stepper under its label at 420px and the rows stopped lining up. */
 .coordinator-bounds-dialog {
+  --octant-dialog-part-margin: 0px;
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-3);
-}
-
-.coordinator-bounds-dialog__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
 }
 
 .coordinator-bounds-dialog .oct-row-detail {
@@ -30,13 +24,6 @@
    width of three digits between its two buttons. */
 .coordinator-bounds-dialog__row > .octant-number-stepper {
   width: calc(var(--oct-space-6) * 4);
-}
-
-.coordinator-bounds-dialog__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
 }
 
 /* What each number limits, under its name: the names alone ("Back-and-forths")

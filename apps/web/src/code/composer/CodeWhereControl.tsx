@@ -4,6 +4,7 @@ import { Check, ChevronDown, ChevronRight, GitBranch, Worktree } from "../../ui/
 import { createContext, useId, useRef, useState, type ReactNode } from "react";
 import { useComposerControl } from "../../composer/composerControl";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantDialogFooter, OctantDialogHeader } from "../../ui/base/OctantDialogParts";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantPopover } from "../../ui/base/OctantPopover";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../../ui/base/OctantRadioGroup";
@@ -70,6 +71,7 @@ const CHOICES: ReadonlyArray<{
  */
 export function CodeWhereControl(props: CodeWhereControlProps) {
   const [open, setOpen] = useState(props.startOpen === true);
+  const worktreeTitle = useId();
   const [dialog, setDialog] = useState<"worktree" | undefined>(undefined);
   const [subfolderOpen, setSubfolderOpen] = useState(false);
   const headingId = useId();
@@ -268,24 +270,30 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
       <OctantDialog
         className="code-where-dialog"
         label="Worktree options"
+        labelledBy={worktreeTitle}
         onClose={() => setDialog(undefined)}
         open={dialog === "worktree"}
         restoreFocus={chipButton}
       >
-        <h2 className="code-where-dialog__title">Worktree options</h2>
-        <p className="code-where-dialog__lead">
-          The new worktree gets its own branch, <code>{props.worktreeBranch}</code>, made from{" "}
-          {props.branch}.
-        </p>
+        <OctantDialogHeader
+          description={
+            <>
+              The new worktree gets its own branch, <code>{props.worktreeBranch}</code>, made from{" "}
+              {props.branch}.
+            </>
+          }
+          title="Worktree options"
+          titleId={worktreeTitle}
+        />
         <div className="code-where-dialog__body">
           {props.branchNameControl}
           {props.sourceControl}
         </div>
-        <div className="code-where-dialog__actions">
+        <OctantDialogFooter>
           <OctantButton onClick={() => setDialog(undefined)} type="button">
             Done
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </OctantDialog>
     </>
   );

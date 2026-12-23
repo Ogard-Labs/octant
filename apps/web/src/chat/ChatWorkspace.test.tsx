@@ -4660,7 +4660,7 @@ describe("ChatWorkspace", () => {
     await user.type(composer, "$review-in-parallel Review the migration plan.{Enter}");
 
     expect(
-      await screen.findByRole("dialog", { name: "Confirm parallel review" }),
+      await screen.findByRole("dialog", { name: "Start this parallel review?" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/review-in-parallel/)).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(

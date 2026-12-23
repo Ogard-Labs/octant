@@ -306,7 +306,7 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
       <OctantDialogPresence>
         {confirming === undefined ? null : (
           <OctantConfirmDialog
-            confirmLabel="Remove protection"
+            confirmLabel="Stop protecting"
             destructive
             onCancel={() => setConfirming(undefined)}
             onConfirm={() => {

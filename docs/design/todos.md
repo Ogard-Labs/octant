@@ -277,7 +277,7 @@ A to-do may be started again; each start adds a link.
   reads each linked thread's own navigation row, including an existing
   authorized read from a paired host, keyed by that host's id; the list host
   does not project another computer's thread state.
-- **Everywhere else.** The command palette offers New to-do and Open To-dos.
+- **Everywhere else.** The command palette offers New to-do, and To-dos under Go to.
   New to-do, also on Mod+Shift+L (Settings › Keybindings), opens quick
   add in a dialog over the current page, titled New to-do, with Cancel and
   Add in its footer 16px under the field, the space New plan keeps (at 24px
@@ -301,7 +301,15 @@ A to-do may be started again; each start adds a link.
   quick add the page shows the shared empty state centred, with the To-dos
   mark, "No to-dos yet", one sentence saying a to-do can be handed to an
   agent, and no button: the add field directly above is the way in, and a
-  second control for the same thing read as two ways to do it. The add field's **Add** is the page's solid button. When to-dos exist but the filters hide them, the
+  second control for the same thing read as two ways to do it. Under that line,
+  **Suggested** lists up to three to-dos made from what the Board already holds,
+  newest first: "Review pull request #12: …" for a thread's open pull request, and
+  "Continue: …" for a paused thread, at most two of the first while there is one
+  of the second. Each names its Project and why it is there, and its **Add**
+  puts it on the list as it stands. Nothing is added until then, no request is
+  made that the Board does not make, and a list the window may only read offers
+  none. The suggestions stay until the person leaves the page, so the second can
+  be added after the first, and focus returns to the add field. The add field's **Add** is the page's solid button. When to-dos exist but the filters hide them, the
   toolbar stays and one quiet line reads "No to-do matches these filters."
   (maintainer request, 2026-11-16).
 

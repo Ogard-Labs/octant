@@ -76,6 +76,7 @@ describe("GuidedTour", () => {
     resetGuidedTour();
   });
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -148,6 +149,34 @@ describe("GuidedTour", () => {
     // with the ring and kept 12px inside the window.
     expect(card.style.left).toBe("288px");
     expect(card.style.top).toBe("12px");
+  });
+
+  it("moves clear of a notice that arrives over the card, and back when it leaves", async () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(320);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(180);
+    const notice = (shown: boolean) => (
+      <>
+        <Window blocked={false} firstRunStatus="completed" />
+        <div className="toast-stack">
+          {shown ? <div className="toast" ref={placed(box(280, 8, 360, 90))} /> : null}
+        </div>
+      </>
+    );
+    const { rerender } = render(notice(false));
+    act(() => openGuidedTour());
+    const card = await screen.findByRole("dialog", { name: "Start work in a new thread" });
+    const spot = () => ({ left: parseFloat(card.style.left), top: parseFloat(card.style.top) });
+    const alone = spot();
+    expect(alone.top).toBeLessThan(98);
+
+    rerender(notice(true));
+    await vi.waitFor(() => {
+      const { left, top } = spot();
+      const clear = left >= 640 || left + 320 <= 280 || top >= 98 || top + 180 <= 8;
+      expect(clear).toBe(true);
+    });
+    rerender(notice(false));
+    await vi.waitFor(() => expect(spot()).toEqual(alone));
   });
 
   it("includes the Tools step when its buttons are drawn", async () => {

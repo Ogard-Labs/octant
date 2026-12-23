@@ -162,7 +162,7 @@ export function CompactSessionConfirm(props: {
   const destination = executorDestination(props.executor, props.names);
   return (
     <OctantConfirmDialog
-      confirmLabel="Compact"
+      confirmLabel="Compact session"
       onCancel={props.onCancel}
       onConfirm={props.onConfirm}
       pending={props.pending}

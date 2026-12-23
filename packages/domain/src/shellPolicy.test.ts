@@ -3018,6 +3018,22 @@ describe("home card activity preservation", () => {
     expect(replaceShellSettings(current, replacement).homeCards.board).toBeNull();
   });
 
+  it("keeps Home's sections when a client from before them saves, and takes Reset's null and an emptied Home as written", () => {
+    const sections: NonNullable<ShellSettings["homeCards"]["sections"]> = [
+      { id: "pull-requests", column: "main" },
+      { id: "usage", column: "side" },
+    ];
+    const stored = (homeCards: Partial<ShellSettings["homeCards"]>): ShellSettings => ({
+      ...defaultShellSettings(),
+      homeCards: { order: [], visibility: [], ...homeCards },
+    });
+    const saved = (homeCards: Partial<ShellSettings["homeCards"]>) =>
+      replaceShellSettings(stored({ sections }), stored(homeCards)).homeCards.sections;
+    expect(saved({ board })).toEqual(sections);
+    expect(saved({ sections: null })).toBeNull();
+    expect(saved({ sections: [] })).toEqual([]);
+  });
+
   it("keeps saved personal widgets when an older client replaces settings without customWidgets, and clears when empty array is written", () => {
     const customWidgets: NonNullable<ShellSettings["homeCards"]["customWidgets"]> = [
       {

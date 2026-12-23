@@ -11,7 +11,7 @@ import type { WorkingNowRow } from "./workingNow";
 /**
  * Rows for Home's lists, one builder per kind of source. A row says what a
  * person needs to place it: where it lives, its number, how old it is. It
- * never says what the tile already says ("Your pull request"), and it names
+ * never says what the heading already says ("Your pull request"), and it names
  * the author only when the author is someone else.
  */
 
@@ -56,7 +56,7 @@ export function pullRequestListRow(
       compactRelativeTimeLabel(row.updatedAt, now),
     ],
     at: row.updatedAt,
-    ...(status.tone === "neutral" ? {} : { trailing: status.word }),
+    ...(status.tone === "neutral" ? {} : { trailing: status.word, trailingGlyph: status.glyph }),
     onOpen,
   };
 }
@@ -69,10 +69,10 @@ export function workingNowListRow(
 ): HomeListRow {
   const since =
     row.startedAt !== undefined
-      ? `Working ${elapsedLabel(row.startedAt, now)}`
+      ? { shown: elapsedLabel(row.startedAt, now), spoken: "Working for" }
       : row.activeAt !== undefined
-        ? `Active ${compactRelativeTimeLabel(row.activeAt, now)}`
-        : "";
+        ? { shown: compactRelativeTimeLabel(row.activeAt, now), spoken: "Last active" }
+        : undefined;
   return {
     id: row.runId === undefined ? threadListId(row.threadId, row.mode) : `run:${row.runId}`,
     glyph: THREAD_STATUS_PRESENTATION.working.glyph,
@@ -80,7 +80,10 @@ export function workingNowListRow(
     label: THREAD_STATUS_PRESENTATION.working.label,
     title: row.title,
     project: row.project,
-    meta: [row.project?.name ?? "", row.step ?? "", row.host ?? "", since],
+    meta: [row.project?.name ?? "", row.step ?? "", row.host ?? ""],
+    ...(since === undefined
+      ? {}
+      : { since: { shown: since.shown, spoken: `${since.spoken} ${since.shown}` } }),
     onOpen,
   };
 }

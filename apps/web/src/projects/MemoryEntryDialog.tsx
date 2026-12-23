@@ -2,8 +2,8 @@ import "../styles/project-memory.css";
 import type { MemoryEntryId, MemoryKind } from "@octant/contracts/projects";
 import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { X } from "../ui/icons";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 
@@ -61,22 +61,7 @@ export function MemoryEntryDialog(props: MemoryEntryDialogProps) {
       open
       popupId="memory-entry-dialog"
     >
-      <div className="project-dialog__header">
-        <div>
-          <span>Approved context</span>
-          <h1 id={titleId}>{title}</h1>
-        </div>
-        <OctantButton
-          aria-label={`Close ${title}`}
-          disabled={props.busy}
-          onClick={requestClose}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </div>
+      <OctantDialogHeader title={title} titleId={titleId} />
       <p id={descriptionId}>
         {props.mode.kind === "create"
           ? "Choose exactly what this Project may remember. Nothing is guessed from conversations."
@@ -117,7 +102,7 @@ export function MemoryEntryDialog(props: MemoryEntryDialogProps) {
             value={value}
           />
         </label>
-        <div className="project-dialog__actions">
+        <OctantDialogFooter>
           <OctantButton
             disabled={props.busy}
             onClick={requestClose}
@@ -133,7 +118,7 @@ export function MemoryEntryDialog(props: MemoryEntryDialogProps) {
                 ? "Replace memory"
                 : "Confirm retraction"}
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

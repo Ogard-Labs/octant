@@ -974,7 +974,7 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
 /* Explore holds a row per direction and the shared footer, whose held
    reason, Cancel, and Explore stand on one line only at this width. */
 .octant-dialog__popup.design-studio-agent-dialog--explore {
-  --octant-dialog-width: 560px;
+  --octant-dialog-width: var(--oct-dialog-md);
 }
 
 /* A direction's name, its routing, and Remove on one line: the name keeps a

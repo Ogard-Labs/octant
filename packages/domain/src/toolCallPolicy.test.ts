@@ -538,7 +538,7 @@ describe("resolveToolCall fail-closed order", () => {
     }
   });
 
-  it("7b. auto-accept edits waives only project file writes", () => {
+  it("7b. Accept edits waives only project file writes", () => {
     const validation = (executionPolicy: "approval-gated" | "auto-accept-edits") =>
       resolveToolCall(
         baseInput({

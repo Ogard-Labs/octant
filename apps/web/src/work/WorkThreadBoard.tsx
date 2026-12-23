@@ -14,7 +14,7 @@ import {
   THREAD_BOARD_GROUP_ORDER,
   type ThreadBoardGroup,
 } from "@octant/domain/thread-board-policy";
-import { Folder, Search, SlidersHorizontal } from "../ui/icons";
+import { Folder, Search } from "../ui/icons";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ThreadBoardCardEyebrow,
@@ -36,10 +36,13 @@ import {
 } from "../threadBoard/threadBoardGrouping";
 import {
   ALL_BOARD_GROUPS,
-  BoardColumnMenu,
+  BOARD_GROUPINGS,
   BoardFiltersBar,
   BoardFiltersToggle,
   BoardGroupFilter,
+  BoardViewMenu,
+  boardColumnsChoice,
+  boardViewChoice,
   useBoardFiltersBar,
   useBoardRefresh,
   cardViewExtras,
@@ -66,9 +69,7 @@ import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
-import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   groupWorkBoardCards,
   type WorkBoardColumn,
@@ -130,7 +131,6 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
       "status",
   );
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
-  const [viewOpen, setViewOpen] = useState(false);
   const [allColumns, setAllColumns] = useState(false);
   const [board, setBoard] = useState<ThreadBoardState<WorkBoardView>>({ status: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
@@ -207,17 +207,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
       ariaLabel="Thread board"
       className="code-board"
       measure="wide"
-      header={
-        <SurfaceHeader
-          title="Board"
-          actions={
-            canSizeColumns ? (
-              <BoardColumnMenu allColumns={allColumns} onChange={setAllColumns} />
-            ) : null
-          }
-          refresh={refresh}
-        />
-      }
+      header={<SurfaceHeader title="Board" refresh={refresh} />}
     >
       <div aria-label="Board controls" className="surface-toolbar" role="group">
         <label className="surface-toolbar__search code-board__search">
@@ -236,35 +226,17 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
           <BoardFiltersToggle activeCount={activeAdvancedFilterCount} bar={filtersBar} />
         </div>
 
-        <div className="code-board__view-options">
-          <OctantPopover
-            className="code-board__view-popover"
-            onOpenChange={setViewOpen}
-            open={viewOpen}
-            title="View"
-            trigger={<SlidersHorizontal aria-hidden="true" size={16} />}
-            triggerClassName="code-board__view-toggle"
-            triggerLabel="View"
-            triggerTooltip="View"
-            triggerVariant="ghost-icon"
-          >
-            <div className="code-board__view-row">
-              <span className="code-board__view-label">Group by</span>
-              <OctantToggleGroup<WorkBoardGrouping>
-                aria-label="Group by"
-                className="code-board__grouping"
-                onValueChange={(value) => {
-                  const selected = value[0];
-                  if (selected === "status" || selected === "project") changeGrouping(selected);
-                }}
-                value={[grouping]}
-              >
-                <OctantToggleGroupItem value="status">Status</OctantToggleGroupItem>
-                <OctantToggleGroupItem value="project">Project</OctantToggleGroupItem>
-              </OctantToggleGroup>
-            </div>
-          </OctantPopover>
-        </div>
+        <BoardViewMenu
+          choices={[
+            boardViewChoice({
+              label: "Group by",
+              value: grouping,
+              options: BOARD_GROUPINGS,
+              onChange: changeGrouping,
+            }),
+            ...(canSizeColumns ? [boardColumnsChoice(allColumns, setAllColumns)] : []),
+          ]}
+        />
       </div>
 
       <BoardFiltersBar bar={filtersBar}>

@@ -3,6 +3,7 @@ import { Check, ChevronDown } from "../icons";
 import type { ComponentProps } from "react";
 import { fieldPaint } from "./field-paint";
 import { menuGroupLabel, menuRow } from "./menu-row";
+import { useFloat } from "./float";
 import { cn } from "./utils";
 
 export function Select(props: ComponentProps<typeof SelectPrimitive.Root>) {
@@ -48,6 +49,7 @@ export function SelectPopup({ className, ...props }: ComponentProps<typeof Selec
       )}
       data-slot="select-content"
       {...props}
+      {...useFloat(props.children)}
     />
   );
 }

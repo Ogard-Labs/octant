@@ -38,7 +38,9 @@ it.each(["browser", "desktop"])(
       );
       await user.click(screen.getByRole("button", { name: "Thread actions" }));
       await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
-      const dialog = await screen.findByRole("dialog", { name: "Export thread" });
+      const dialog = await screen.findByRole("dialog", {
+        name: "Download this thread as an archive?",
+      });
       expect(
         within(dialog).getByText(/3 KB archive includes the transcript and 1 video clip/i),
       ).toBeVisible();
@@ -87,7 +89,9 @@ describe("handing off a Chat thread from its actions menu", () => {
     render(<ChatThreadActionsMenu handOffClient={{ handOffThread }} view={projectView} />);
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Hand off…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Hand off this conversation" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Write a hand-off for this conversation?",
+    });
     expect(within(dialog).getByText(/writes a hand-off document/)).toBeVisible();
     expect(handOffThread).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -100,7 +104,9 @@ describe("handing off a Chat thread from its actions menu", () => {
     render(<ChatThreadActionsMenu handOffClient={{ handOffThread }} view={view} />);
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Hand off…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Hand off this conversation" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Write a hand-off for this conversation?",
+    });
     expect(within(dialog).getByText(/Move the conversation into a Project first/)).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Write hand-off" })).toBeDisabled();
   });
@@ -116,7 +122,9 @@ describe("handing off a Chat thread from its actions menu", () => {
     );
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Hand off…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Hand off this conversation" });
+    const dialog = await screen.findByRole("dialog", {
+      name: "Write a hand-off for this conversation?",
+    });
     const move = within(dialog).getByRole("button", { name: "Move to Project…" });
     await vi.waitFor(() => expect(move).toHaveFocus());
     // The way out and the one step that leads on: a hand-off that cannot be
@@ -176,7 +184,9 @@ describe("handing off a Chat thread from its actions menu", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Hand off…" }));
     await user.click(await screen.findByRole("button", { name: "Write hand-off" }));
     expect(await screen.findByText("Hand-off: Launch plan is open in the dock.")).toBeVisible();
-    expect(screen.queryByRole("dialog", { name: "Hand off this conversation" })).toBeNull();
+    expect(
+      screen.queryByRole("dialog", { name: "Write a hand-off for this conversation?" }),
+    ).toBeNull();
     expect(onHandedOff).toHaveBeenCalledWith(outcome);
   });
 

@@ -96,7 +96,7 @@ describe("phone owner recovery across roster changes", () => {
     mount([spoke]);
     await press("Refresh access levels");
     await press("Work thread: Work task");
-    expect(buttons("Plan (read only)")).toHaveLength(1);
+    expect(buttons("Plan")).toHaveLength(1);
     expect(buttons("Auto")).toHaveLength(1);
     await press("Auto");
     await press("Apply level");

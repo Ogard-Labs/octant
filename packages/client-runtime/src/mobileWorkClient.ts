@@ -1011,13 +1011,6 @@ async function sendWorkRequestCommand(
 /** One pending worker proposal from a Work coordinator, with the version a decision echoes. */
 export type MobileWorkCoordinatorProposal = WorkCoordinatorView["proposals"][number];
 
-export const WORK_COORDINATOR_LEVEL_LABELS: Readonly<Record<WorkCoordinatorWorkerLevel, string>> = {
-  "ask-first": "Ask first",
-  "auto-accept-edits": "Auto-accept edits",
-  auto: "Auto",
-  "full-access": "Full access",
-};
-
 export function mobileWorkCoordinatorProposalLevel(
   entry: MobileWorkCoordinatorProposal,
 ): WorkCoordinatorWorkerLevel {

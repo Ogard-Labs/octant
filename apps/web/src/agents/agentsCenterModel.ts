@@ -5,7 +5,11 @@ import type {
   OctantMode,
 } from "@octant/contracts";
 import type { AgentRunCenterQueryInput } from "@octant/client-runtime/agent-run-client";
-import { AGENT_RUN_DEPENDENCY_WAITING_REASON, isAgentRunActiveStatus } from "@octant/domain";
+import {
+  accessLevelReceiptName,
+  AGENT_RUN_DEPENDENCY_WAITING_REASON,
+  isAgentRunActiveStatus,
+} from "@octant/domain";
 
 export type AgentsCenterStatusFilter = AgentRunCenterStatusFilter;
 export type AgentsCenterModeFilter = AgentRunCenterQueryInput["mode"];
@@ -39,21 +43,14 @@ export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["autho
     ["filesystem", "shell", "git", "network", "tools", "subagents"] as const
   ).filter((key) => authority[key]);
   const capabilityText = capabilities.length === 0 ? "no capabilities" : capabilities.join(", ");
-  const executionPolicyLabels = {
-    plan: "Plan · read-only",
-    "approval-gated": "Ask for approvals",
-    "auto-accept-edits": "Auto-accept edits",
-    "full-access": "Full access",
-  } as const;
   const persistence =
     authority.permissionPersistence === "current-session" ? "this session only" : "Project default";
   // Only a helper started at Auto records a reviewer: Octant Shield answers
   // its prompts first. No other level records one.
-  const level =
-    authority.reviewer !== undefined && authority.executionPolicy === "approval-gated"
-      ? "Auto · Octant Shield reviews"
-      : executionPolicyLabels[authority.executionPolicy];
-  return `${level} · ${capabilityText} · ${persistence}`;
+  const reviewed =
+    authority.reviewer !== undefined && authority.executionPolicy === "approval-gated";
+  const level = accessLevelReceiptName(authority.executionPolicy, reviewed);
+  return `${level}${reviewed ? " · Octant Shield reviews" : ""} · ${capabilityText} · ${persistence}`;
 }
 
 export function agentRunWorkspaceLabel(kind: AgentRunCenterSummary["workspaceKind"]): string {

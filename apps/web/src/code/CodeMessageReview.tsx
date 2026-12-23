@@ -117,7 +117,11 @@ function Snapshot({
       ) : !partial && result.changedFiles.total === 0 && result.diff.text === "" ? (
         <OctantEmpty state="neutral" title="No changes since this message" />
       ) : (
-        <OctantEmpty state="warning" title="No changes available to display" />
+        <OctantEmpty
+          message="Files changed since this message, but the comparison could not be drawn."
+          state="warning"
+          title="Changes can't be shown"
+        />
       )}
     </>
   );

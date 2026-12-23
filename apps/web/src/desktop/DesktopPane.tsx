@@ -409,7 +409,7 @@ export function DesktopPane(props: {
       <OctantDialogPresence>
         {confirmRelease && selected !== undefined ? (
           <OctantConfirmDialog
-            confirmLabel="Release"
+            confirmLabel="Release desktop"
             destructive
             onCancel={() => setConfirmRelease(false)}
             onConfirm={() => void release(selected)}

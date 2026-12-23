@@ -18,6 +18,7 @@ import type {
   CredentialRequestCard,
   CredentialRequestFailure,
 } from "@octant/contracts/credential-request";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
@@ -235,6 +236,8 @@ export interface CommandCredentialCardsProps {
   readonly transport: MobileRemoteTransport;
   readonly projectId: string;
   readonly threadId: string;
+  /** The thread is at Auto: a reviewer answers its prompts. */
+  readonly reviewed?: boolean;
   readonly refreshIntervalMs?: number;
   /** Confirms approving a saved command run on this phone; uses device biometrics when absent. */
   readonly authenticator?: BiometricAuthenticator;
@@ -386,6 +389,7 @@ export function CommandCredentialCards(props: CommandCredentialCardsProps) {
             note={note}
             onAct={(kind) => void act(request.requestId, kind)}
             request={request}
+            reviewed={props.reviewed === true}
             stale={stale}
           />
         </AskSlot>
@@ -409,6 +413,7 @@ function PendingCommandCredentialCard(props: {
   readonly stale: boolean;
   readonly note: string | undefined;
   readonly onAct: (kind: "approve" | "deny" | "cancel") => void;
+  readonly reviewed: boolean;
 }) {
   const { request } = props;
   const { colors } = useTheme();
@@ -424,7 +429,7 @@ function PendingCommandCredentialCard(props: {
         ? "Strict: this executable stays confined under the thread's file and network rules, including at Full access."
         : request.executionPolicy === "full-access"
           ? "Full access: this executable receives the credentials on the host with ordinary Full access."
-          : `${request.executionPolicy === "approval-gated" ? "Ask for approvals" : "Auto-accept edits"}: this executable stays OS-confined under the thread's file and network rules.`;
+          : `${accessLevelName(request.executionPolicy, props.reviewed)}: this executable stays OS-confined under the thread's file and network rules.`;
 
   return (
     <AskCard testID="mobile-command-credential-card">

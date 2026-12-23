@@ -1,17 +1,16 @@
-import "../../styles/surface-table.css";
 import "../../styles/workflow-runs.css";
 import type { ScriptedWorkflowRouteRunSummary } from "@octant/contracts/scripted-workflow-routes";
 import type { RefCallback } from "react";
+import { AgeCell, EmptyCell, StateCell } from "../../surface/SurfaceTableCells";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantButton } from "../../ui/base/OctantButton";
-import { StatusMark } from "../../ui/StatusMark";
-import { formatAutomationInstant } from "../automationCenterModel";
-import { workflowRunLabel } from "./workflowRunLabel";
-import { workflowRunState } from "./workflowPresentation";
+import { OctantButton, octantButtonClassName } from "../../ui/base/OctantButton";
+import { ExternalLink } from "../../ui/icons";
+import { workflowRunLabel, workflowRunOrigin, workflowSubjectLabel } from "./workflowRunLabel";
+import { workflowRunDuration, workflowRunState } from "./workflowPresentation";
 
 export interface WorkflowRunListProps {
   readonly runs: ReadonlyArray<ScriptedWorkflowRouteRunSummary>;
-  readonly projectNames: ReadonlyMap<string, string>;
+  readonly now: number;
   readonly selectedRunId?: string;
   readonly hasMore: boolean;
   readonly threadsAwaitingPerson: ReadonlySet<string>;
@@ -26,40 +25,41 @@ export interface WorkflowRunListProps {
   readonly leftOut?: string | undefined;
 }
 
-const TRIGGER_WORDS = {
-  once: "One-time schedule",
-  interval: "Interval schedule",
-  "weekly-local": "Weekly schedule",
-  "file-arrival": "File arrival",
-  "integration-event": "Integration event",
-  "thread-finished": "Thread finished",
-} as const;
-
-const ORIGIN_WORDS: Readonly<Record<string, string>> = {
-  person: "Person",
-  agent: "Agent",
-  parent: "Parent workflow",
-};
+/**
+ * What a run is about, under its title: its workflow when the title is its
+ * own, its subject, and what started it when that was not the person. A run
+ * its script gave neither title nor subject says the end of its id, which is
+ * all that tells two of them apart.
+ */
+export function workflowRunFacts(run: ScriptedWorkflowRouteRunSummary): ReadonlyArray<string> {
+  const { title, subject } = workflowRunLabel(run);
+  const origin = workflowRunOrigin(run);
+  return [
+    ...(title === run.workflow ? [] : [run.workflow]),
+    ...(subject === undefined ? [] : [workflowSubjectLabel(subject)]),
+    ...(title === run.workflow && subject === undefined ? [`#${run.runId.slice(-6)}`] : []),
+    ...(origin === undefined ? [] : [origin]),
+  ];
+}
 
 /** The runs of the chosen Project, one table row each. */
 export function WorkflowRunList(props: WorkflowRunListProps) {
   return (
     <div className="workflow-runs">
-      <div aria-hidden="true" className="surface-table__head workflow-runs__head">
-        <span>Run</span>
-        <span>Status</span>
-        <span>Started</span>
-        <span>Origin</span>
-      </div>
+      {props.runs.length === 0 ? null : (
+        <div aria-hidden="true" className="surface-table__head workflow-runs__head">
+          <span>Run</span>
+          <span>State</span>
+          <span>Started</span>
+          <span>Duration</span>
+          <span />
+        </div>
+      )}
       <ul aria-label="Workflow runs" className="surface-table__rows">
         {props.runs.map((run) => {
           const { title, subject } = workflowRunLabel(run);
-          const projectName =
-            run.projectId === undefined ? undefined : props.projectNames.get(run.projectId);
-          const state = workflowRunState(run, props.threadsAwaitingPerson);
-          const origin = `${run.trigger === undefined ? (ORIGIN_WORDS[run.origin] ?? run.origin) : (run.triggerLabel ?? TRIGGER_WORDS[run.trigger])}${
-            run.by === undefined ? "" : " (agent)"
-          }`;
+          const { state, note } = workflowRunState(run, props.threadsAwaitingPerson);
+          const duration = workflowRunDuration(run, props.now);
           return (
             <li
               className="surface-table__row workflow-runs__row"
@@ -74,37 +74,30 @@ export function WorkflowRunList(props: WorkflowRunListProps) {
                 type="button"
                 variant="bare"
               >
-                <span className="workflow-runs__text">
+                <span className="surface-table__text">
                   <span className="oct-row-label surface-table__label">{title}</span>
                   <span className="oct-meta surface-table__meta">
-                    {[
-                      ...(title === run.workflow ? [] : [run.workflow]),
-                      run.revisionId.slice(0, 8),
-                      ...(projectName === undefined ? [] : [projectName]),
-                      ...(run.agentTurns === undefined
-                        ? []
-                        : [`${run.agentTurns} agent ${run.agentTurns === 1 ? "turn" : "turns"}`]),
-                    ].join(" · ")}
+                    {workflowRunFacts(run).join(" · ")}
                   </span>
                 </span>
-                <span className="workflow-runs__status">
-                  <StatusMark state={state} />
-                  <span>{state.label}</span>
+                <StateCell note={note} state={state} />
+                <AgeCell at={run.startedAt} className="workflow-runs__started" now={props.now} />
+                <span className="surface-table__figure workflow-runs__duration">
+                  {duration ?? <EmptyCell spoken="Duration unknown" />}
                 </span>
-                <span className="workflow-runs__started oct-meta">
-                  <time dateTime={run.startedAt}>{formatAutomationInstant(run.startedAt)}</time>
-                  <span title={run.runId}>#{run.runId.slice(-6)}</span>
-                </span>
-                <span className="workflow-runs__origin oct-meta">{origin}</span>
               </OctantButton>
-              {subject === undefined ? null : (
+              {subject === undefined ? (
+                <span />
+              ) : (
                 <a
-                  className="workflow-runs__subject oct-meta"
+                  aria-label={`Open ${workflowSubjectLabel(subject)}`}
+                  className={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
                   href={subject}
                   rel="noopener noreferrer"
                   target="_blank"
+                  title={`Open ${workflowSubjectLabel(subject)}`}
                 >
-                  {subject.replace(/^https?:\/\//, "")}
+                  <ExternalLink aria-hidden="true" size={16} />
                 </a>
               )}
             </li>

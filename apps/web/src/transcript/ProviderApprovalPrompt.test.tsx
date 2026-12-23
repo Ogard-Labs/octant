@@ -171,7 +171,32 @@ describe("provider approval prompt", () => {
     );
     await user.click(screen.getByRole("button", { name: "Keep planning" }));
     expect(onAnswer).toHaveBeenCalledWith("denied");
-    expect(screen.getByRole("button", { name: "Approve plan · Auto-accept edits" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approve plan · Accept edits" })).toBeTruthy();
+  });
+
+  it("names the level a plan returns to as the Access menu does, Auto where a reviewer stays on", () => {
+    const { rerender } = render(
+      <ProviderApprovalPrompt
+        levelChange={{ to: "approval-gated" }}
+        onAnswer={vi.fn()}
+        summary="Claude finished planning."
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Approve plan · Ask first" })).toBeVisible();
+    for (const levelChange of [
+      { to: "approval-gated" as const, reviewed: true },
+      { to: "auto" as const },
+    ]) {
+      rerender(
+        <ProviderApprovalPrompt
+          levelChange={levelChange}
+          onAnswer={vi.fn()}
+          summary="Claude finished planning."
+        />,
+      );
+      expect(screen.getByRole("button", { name: "Approve plan · Auto" })).toBeVisible();
+      expect(screen.getByText("This turn ends; the next one runs at Auto.")).toBeVisible();
+    }
   });
 
   it("offers a reason only where the ask says so", async () => {
@@ -353,7 +378,7 @@ describe("provider approval prompt", () => {
     ).toEqual([
       ["Keep planning", "way-out"],
       ["Request changes", "quiet"],
-      ["Approve plan · Auto-accept edits", "proceed"],
+      ["Approve plan · Accept edits", "proceed"],
     ]);
 
     await user.click(screen.getByRole("button", { name: "Request changes" }));

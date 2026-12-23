@@ -183,31 +183,6 @@
   grid-column: 1 / span 4;
 }
 
-.automation-row__routine {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-3);
-  min-width: 0;
-}
-
-.automation-row__kind {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 2rem;
-  height: 2rem;
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
-  color: var(--oct-muted);
-}
-
-.automation-row__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
 .automation-row__runs {
   display: flex;
   gap: var(--oct-space-1);
@@ -244,47 +219,30 @@
   white-space: nowrap;
 }
 
-.automation-row__next,
-.automation-row__state {
+.automation-row__next {
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-detail);
-  font-variant-numeric: tabular-nums;
 }
 
+/* What a routine waits for can name a computer, so it wraps. */
 .automation-row__state {
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.automation-row__state-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-/* Paused is a resting state, not a warning: the word in the meta ink beside
-   its neutral mark. In the warning hue it was the one
-   coloured word in a calm table (maintainer request, 2026-11-29). */
-.automation-row__state:is([data-tone="paused"], [data-tone="quiet"]) {
-  color: var(--oct-meta);
-}
-
-/* A paused or archived routine reads as resting: its tile and its runs step
+/* A paused or archived routine reads as resting: its mark and its runs step
    back, and its name takes the secondary ink. The switch stays at full
    strength because it is the way back. The name is an ink, not a fade: at 55%
    it read weaker than the schedule under it, and fading the two together took
    the schedule to 2.3:1 on a light page, under the 4.5:1 floor (seen
    2026-11-25). */
 .automation-row:is([data-lifecycle="paused"], [data-lifecycle="archived"])
-  :is(.automation-row__kind, .automation-row__runs) {
+  :is(.surface-table__mark, .automation-row__runs) {
   opacity: 0.55;
 }
 
 .automation-row:is([data-lifecycle="paused"], [data-lifecycle="archived"])
-  .automation-row__text
+  .surface-table__text
   > .surface-table__label {
   color: var(--oct-muted);
 }
@@ -360,7 +318,7 @@
   }
 
   .automation-table__compact,
-  .automation-row__kind {
+  .automation-row .surface-table__mark {
     display: none;
   }
 
@@ -379,7 +337,8 @@
 /* Describing an automation is a dialog: the shared inset and footer, a
    field wide enough for a sentence, then what Octant read from it. */
 .routine-composer {
-  --octant-dialog-width: 560px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
 
   display: flex;
   flex-direction: column;
@@ -820,7 +779,8 @@
 }
 
 .automation-file-source {
-  --octant-dialog-width: 560px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-3);
@@ -864,7 +824,7 @@
 }
 
 .automation-webhook-delivery {
-  --octant-dialog-width: 54rem;
+  --octant-dialog-width: var(--oct-dialog-lg);
   --octant-dialog-height: 52rem;
   overflow-wrap: anywhere;
 }

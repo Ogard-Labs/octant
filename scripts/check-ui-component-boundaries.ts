@@ -413,6 +413,201 @@ export function findRawInteractiveCollectionViolations(
   return violations;
 }
 
+/**
+ * The dialogs that draw no `OctantDialogHeader`, by file, with how many and
+ * why. Everything else with a title uses the shared one, so a title has one
+ * size and one place. A file that needs fewer must lower its count.
+ */
+export const DIALOG_HEADER_EXCEPTIONS: Readonly<
+  Record<string, { readonly count: number; readonly reason: string }>
+> = {
+  [`${WEB_SOURCE}/App.tsx`]: { count: 1, reason: "a paired computer's thread, whole page" },
+  [`${WEB_SOURCE}/artifacts/ArtifactLibrarySurface.tsx`]: {
+    count: 1,
+    reason: "the export panel inside draws it",
+  },
+  [`${WEB_SOURCE}/canvas/CanvasWorkspaceTab.tsx`]: {
+    count: 8,
+    reason: "each panel inside draws it",
+  },
+  [`${WEB_SOURCE}/canvas/blocks/DeckPlayer.tsx`]: { count: 1, reason: "a deck presented" },
+  [`${WEB_SOURCE}/canvas/blocks/DesignBlock.tsx`]: {
+    count: 3,
+    reason: "Design Studio twice and the design player, each with its own bar",
+  },
+  [`${WEB_SOURCE}/canvas/blocks/FlowBoard.tsx`]: { count: 1, reason: "a board at full size" },
+  [`${WEB_SOURCE}/code/CodeSearchDialog.tsx`]: { count: 1, reason: "a search field leads" },
+  [`${WEB_SOURCE}/code/plannerProposalReview.tsx`]: {
+    count: 1,
+    reason: "the composer inside draws the heading",
+  },
+  [`${WEB_SOURCE}/code/pullRequestMarkdown.tsx`]: { count: 2, reason: "a picture at full size" },
+  [`${WEB_SOURCE}/composer/AttachmentStrip.tsx`]: { count: 1, reason: "a picture at full size" },
+  [`${WEB_SOURCE}/composer/ImagePreviewDialog.tsx`]: {
+    count: 1,
+    reason: "one sentence when the picture's part does not load",
+  },
+  [`${WEB_SOURCE}/composer/ImagePreviewLightbox.tsx`]: {
+    count: 1,
+    reason: "a picture at full size",
+  },
+  [`${WEB_SOURCE}/context/ComposerContextMeter.tsx`]: {
+    count: 1,
+    reason: "the inspector inside draws it",
+  },
+  [`${WEB_SOURCE}/environment/CodeThreadEnvironment.tsx`]: {
+    count: 1,
+    reason: "the delivery panel inside draws it",
+  },
+  [`${WEB_SOURCE}/extensions/LibraryView.tsx`]: {
+    count: 1,
+    reason: "the item's mark stands beside its name",
+  },
+  [`${WEB_SOURCE}/onboarding/FirstRunOnboarding.tsx`]: {
+    count: 1,
+    reason: "each step's heading stands beside the list of steps",
+  },
+  [`${WEB_SOURCE}/palette/CommandPaletteDialog.tsx`]: { count: 1, reason: "a search field leads" },
+  [`${WEB_SOURCE}/projects/ProjectSidebarSection.tsx`]: {
+    count: 1,
+    reason: "drawn in the first load, which the shared header stays out of; same title class",
+  },
+  [`${WEB_SOURCE}/projects/ThreadSnoozeDialog.tsx`]: {
+    count: 1,
+    reason: "a way back stands before the title on the second step",
+  },
+  [`${WEB_SOURCE}/remote/RemoteArtifactLibraryDialog.tsx`]: {
+    count: 1,
+    reason: "a whole page with its own head",
+  },
+  [`${WEB_SOURCE}/remote/RemoteWorkspace.tsx`]: { count: 1, reason: "a canvas with its own bar" },
+  [`${WEB_SOURCE}/settings/WhatsNewAnnouncementDialog.tsx`]: {
+    count: 1,
+    reason: "a picture leads and the title stands under it",
+  },
+  [`${WEB_SOURCE}/shell/NewThreadProjectList.tsx`]: { count: 1, reason: "a search field leads" },
+  [`${WEB_SOURCE}/shell/SettingsView.tsx`]: {
+    count: 1,
+    reason: "the narrow window's drawer of sections",
+  },
+  [`${WEB_SOURCE}/shell/ThreadSearchOverlay.tsx`]: { count: 1, reason: "a search field leads" },
+};
+
+const DIALOG_OPEN = /<OctantDialog(?=[\s>])/g;
+const DIALOG_HEADER_OPEN = /<OctantDialogHeader(?=[\s>])/g;
+
+/** Feature source that ships, outside the shared parts, the gallery and the picture harness. */
+function isFeatureSource(file: string): boolean {
+  return (
+    file.startsWith(`${WEB_SOURCE}/`) &&
+    !file.startsWith(`${WEB_SOURCE}/ui/`) &&
+    !file.startsWith(`${WEB_SOURCE}/gallery/`) &&
+    !file.startsWith(`${WEB_SOURCE}/visualCheck/`) &&
+    !/\.test\.|\.test-support\.|Harness\.tsx$/.test(file)
+  );
+}
+
+export function findDialogHeaderViolations(
+  files: Readonly<Record<string, string>>,
+  exceptions: Readonly<Record<string, { readonly count: number }>> = DIALOG_HEADER_EXCEPTIONS,
+): ReadonlyArray<string> {
+  const violations: string[] = [];
+  const seen = new Set<string>();
+  for (const [file, source] of Object.entries(files).sort(([left], [right]) =>
+    left.localeCompare(right),
+  )) {
+    const normalized = file.split(sep).join("/");
+    if (!isFeatureSource(normalized)) continue;
+    const searchable = maskComments(source);
+    const bare =
+      [...searchable.matchAll(DIALOG_OPEN)].length -
+      [...searchable.matchAll(DIALOG_HEADER_OPEN)].length;
+    const recorded = exceptions[normalized]?.count ?? 0;
+    seen.add(normalized);
+    if (bare > recorded) {
+      violations.push(
+        `${normalized} draws ${String(bare)} dialog(s) without OctantDialogHeader, ${String(recorded)} recorded; give a dialog with a title the shared header, or record why it has none.`,
+      );
+    } else if (Math.max(0, bare) < recorded) {
+      violations.push(
+        `${normalized} records ${String(recorded)} dialog(s) without OctantDialogHeader and draws ${String(Math.max(0, bare))}; lower the record.`,
+      );
+    }
+  }
+  for (const file of Object.keys(exceptions).sort()) {
+    if (!seen.has(file)) violations.push(`${file} is recorded in the dialog list and is gone.`);
+  }
+  return violations;
+}
+
+const CONFIRM_DIALOG_OPEN = /<OctantConfirmDialog(?=[\s>])/g;
+/** GitHub's logout keeps an explicit second word (docs/design/settings.md). */
+const CONFIRM_LABEL_EXCEPTIONS = new Set([`${WEB_SOURCE}/settings/GitHubConnectionSettings.tsx`]);
+
+/** The value of one JSX prop inside an opening tag: a string, or the braces and what they hold. */
+function jsxPropValue(tag: string, name: string): string | undefined {
+  const at = new RegExp(`\\s${name}\\s*=\\s*`).exec(tag);
+  if (at === null) return undefined;
+  const start = at.index + at[0].length;
+  const first = tag[start];
+  if (first === '"' || first === "'") return tag.slice(start, tag.indexOf(first, start + 1) + 1);
+  let depth = 0;
+  for (let index = start; index < tag.length; index += 1) {
+    if (tag[index] === "{") depth += 1;
+    else if (tag[index] === "}") {
+      depth -= 1;
+      if (depth === 0) return tag.slice(start, index + 1);
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The answers of a confirm (DESIGN.md, "OctantConfirmDialog"). The title is
+ * held to a question by its type. The answer repeats the title's verb, so it
+ * never says "Confirm", and the way out is Cancel, except Keep changes beside
+ * Discard changes. A label worded outside the file is not read here.
+ */
+export function findConfirmAnswerViolations(
+  files: Readonly<Record<string, string>>,
+): ReadonlyArray<string> {
+  const violations: string[] = [];
+  for (const [file, source] of Object.entries(files).sort(([left], [right]) =>
+    left.localeCompare(right),
+  )) {
+    const normalized = file.split(sep).join("/");
+    if (!isFeatureSource(normalized)) continue;
+    const searchable = maskComments(source);
+    for (const match of searchable.matchAll(CONFIRM_DIALOG_OPEN)) {
+      const index = match.index ?? 0;
+      const tag = jsxOpeningTag(searchable, index, "OctantConfirmDialog");
+      if (tag === undefined) continue;
+      const line = source.slice(0, index).split("\n").length;
+      const words = (name: string) =>
+        [...(jsxPropValue(tag, name) ?? "").matchAll(/["'`]([^"'`]*)["'`]/g)].map(
+          ([, text]) => text ?? "",
+        );
+      const confirm = words("confirmLabel");
+      if (
+        confirm.some((text) => /^confirm\b/i.test(text)) &&
+        !CONFIRM_LABEL_EXCEPTIONS.has(normalized)
+      ) {
+        violations.push(
+          `${normalized}:${String(line)} answers a question with "Confirm"; repeat the title's verb and noun.`,
+        );
+      }
+      for (const text of words("cancelLabel")) {
+        if (text === "Cancel") continue;
+        if (text === "Keep changes" && confirm.includes("Discard changes")) continue;
+        violations.push(
+          `${normalized}:${String(line)} leaves a question with "${text}"; the way out is Cancel, or Keep changes beside Discard changes.`,
+        );
+      }
+    }
+  }
+  return violations;
+}
+
 async function sourceFiles(root: string): Promise<Readonly<Record<string, string>>> {
   const files: Record<string, string> = {};
   const visit = async (directory: string): Promise<void> => {
@@ -445,6 +640,10 @@ async function main(): Promise<void> {
     (finding) => finding.category !== "ordinary" && finding.category !== "recipe",
   );
   const collectionViolations = findRawInteractiveCollectionViolations(files);
+  const dialogViolations = [
+    ...findDialogHeaderViolations(files),
+    ...findConfirmAnswerViolations(files),
+  ];
   const violations = [
     ...importViolations,
     ...ordinary.map(
@@ -458,6 +657,7 @@ async function main(): Promise<void> {
         `${finding.file}:${String(finding.line)} renders raw role="${finding.role}" on <${finding.tag}>; use OctantAlert, OctantToast, OctantDialog, or OctantConfirmDialog, or record an exception.`,
     ),
     ...collectionViolations,
+    ...dialogViolations,
   ];
   if (violations.length > 0) {
     for (const violation of violations) console.error(violation);

@@ -1,6 +1,10 @@
 import type { AutomationRunLifecycle, AutomationSummary } from "@octant/contracts";
 import type { StatusPresentation, StatusTone } from "@octant/theme/status-presentation";
-import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
+import {
+  RUN_STATUS_PRESENTATION,
+  WORK_GROUP_PRESENTATION,
+  WORKER_STATE_PRESENTATION,
+} from "@octant/theme/work-presentation";
 import { AUTOMATION_RUN_PRESENTATION, type AutomationFormatOptions } from "./automationCenterModel";
 
 /** How many recent runs a row draws, oldest on the left. */
@@ -56,141 +60,136 @@ export function compactSpan(milliseconds: number): string {
 }
 
 export interface NextRunCell {
-  readonly state: string;
-  /** Only a scheduled run has a time. */
-  readonly time?: string;
-  /** The quiet second line: how far off, or how long since the last run. */
-  readonly secondary?: string;
-  readonly tone: "default" | "paused" | "quiet";
-  /** Drawn before the word when the schedule is stopped or waits on the person. */
-  readonly mark?: StatusPresentation;
+  /** "Wed 09:55". */
+  readonly time: string;
+  /** "in 21h 55m", or "due now". */
+  readonly due: string;
 }
 
-/** Keep the schedule separate from the reason a routine has no next time. */
+/** When a scheduled routine runs next; absent when it is off, waits for something else or has no time. */
 export function nextRunCell(
-  summary: Pick<
-    AutomationSummary,
-    "lifecycle" | "trigger" | "nextDueAt" | "recentRuns" | "latestRunLifecycle" | "finishWait"
-  >,
+  summary: Pick<AutomationSummary, "lifecycle" | "trigger" | "nextDueAt" | "finishWait">,
   now: string,
   options: AutomationFormatOptions = {},
-): NextRunCell {
-  const lastRunAt = summary.recentRuns?.at(-1)?.at;
-  const sinceSpan =
-    lastRunAt === undefined ? undefined : compactSpan(Date.parse(now) - Date.parse(lastRunAt));
-  const since =
-    sinceSpan === undefined
-      ? undefined
-      : sinceSpan === "now"
-        ? "last just now"
-        : `last ${sinceSpan} ago`;
-  if (summary.lifecycle === "paused") {
-    return {
-      state: WORK_GROUP_PRESENTATION.paused.label,
-      ...(since === undefined ? {} : { secondary: since }),
-      tone: "paused",
-      mark: WORK_GROUP_PRESENTATION.paused,
-    };
-  }
-  if (summary.lifecycle === "archived") {
-    return {
-      state: "Archived",
-      ...(since === undefined ? {} : { secondary: since }),
-      tone: "quiet",
-    };
-  }
-  if (summary.trigger.kind === "integration-event") {
-    return {
-      state: "On event",
-      ...(since === undefined ? {} : { secondary: since }),
-      tone: "default",
-    };
-  }
-  if (summary.trigger.kind === "file-arrival") {
-    return {
-      state: "On new files",
-      ...(since === undefined ? {} : { secondary: since }),
-      tone: "default",
-    };
-  }
-  if (summary.finishWait !== undefined) {
-    const remoteComputer =
-      summary.finishWait.targetMemberId === undefined
-        ? undefined
-        : (summary.finishWait.targetMemberName ??
-          String(summary.finishWait.targetMemberId).slice(0, 8));
-    const secondary = remoteComputer ?? since;
-    switch (summary.finishWait.state) {
-      case "armed":
-        return {
-          state:
-            remoteComputer === undefined ? "Waiting on thread" : `Waiting on ${remoteComputer}`,
-          ...(since === undefined ? {} : { secondary: since }),
-          tone: "default",
-        };
-      case "missed":
-        return {
-          state: "Missed",
-          secondary:
-            remoteComputer === undefined ? "needs decision" : `${remoteComputer} · needs decision`,
-          tone: "paused",
-          mark: WORK_GROUP_PRESENTATION["needs-you"],
-        };
-      case "unavailable":
-        return {
-          state: "Cannot be checked",
-          ...(secondary === undefined ? {} : { secondary }),
-          tone: "quiet",
-        };
-      case "expired":
-        return {
-          state: "Expired",
-          ...(secondary === undefined ? {} : { secondary }),
-          tone: "quiet",
-        };
-      case "fired":
-      case "cancelled":
-        if (summary.trigger.kind === "thread-finished") {
-          return {
-            state: summary.finishWait.state === "fired" ? "Done" : "Cancelled",
-            ...(since === undefined ? {} : { secondary: since }),
-            tone: "quiet",
-          };
-        }
-        break;
-    }
-  }
-  if (summary.trigger.kind === "thread-finished") {
-    const remoteComputer =
-      summary.trigger.targetMemberId === undefined
-        ? undefined
-        : (summary.trigger.targetMemberName ?? String(summary.trigger.targetMemberId).slice(0, 8));
-    return {
-      state: remoteComputer === undefined ? "Waiting on thread" : `Waiting on ${remoteComputer}`,
-      ...(since === undefined ? {} : { secondary: since }),
-      tone: "default",
-    };
-  }
-  if (summary.nextDueAt === null) {
-    return {
-      state: summary.trigger.kind === "once" ? "Done" : "Not scheduled",
-      ...(since === undefined ? {} : { secondary: since }),
-      tone: "quiet",
-    };
-  }
+): NextRunCell | undefined {
+  if (summary.lifecycle !== "enabled" || summary.nextDueAt === null) return undefined;
+  if (waitsForSomethingElse(summary)) return undefined;
   const due = Date.parse(summary.nextDueAt);
   const span = due - Date.parse(now);
   return {
-    state: "Enabled",
     time: new Intl.DateTimeFormat("en-GB", {
       ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
       weekday: "short",
       hour: "2-digit",
       minute: "2-digit",
     }).format(new Date(due)),
-    secondary: span <= 60_000 ? "due now" : `in ${compactSpan(span)}`,
-    tone: "default",
+    due: span <= 60_000 ? "due now" : `in ${compactSpan(span)}`,
   };
+}
+
+function waitsForSomethingElse(
+  summary: Pick<AutomationSummary, "trigger" | "finishWait">,
+): boolean {
+  if (
+    summary.trigger.kind === "integration-event" ||
+    summary.trigger.kind === "file-arrival" ||
+    summary.trigger.kind === "thread-finished"
+  ) {
+    return true;
+  }
+  const wait = summary.finishWait?.state;
+  return wait !== undefined && wait !== "fired" && wait !== "cancelled";
+}
+
+export interface RoutineStateCell {
+  /** Absent for a routine with nothing to say yet: it is on or off, and has not run. */
+  readonly state?: StatusPresentation;
+  /** The quiet second line: how long since the last run, or where it waits. */
+  readonly note?: string;
+}
+
+const NOT_SCHEDULED: StatusPresentation = {
+  ...RUN_STATUS_PRESENTATION.skipped,
+  label: "Not scheduled",
+};
+
+/**
+ * What a routine has to say beyond its switch: what it waits for, what stands
+ * in its way, or else how its last run went. On and off are the switch's to
+ * say, so the cell never repeats them.
+ */
+export function routineStateCell(
+  summary: Pick<
+    AutomationSummary,
+    "lifecycle" | "trigger" | "nextDueAt" | "recentRuns" | "latestRunLifecycle" | "finishWait"
+  >,
+  now: string,
+): RoutineStateCell {
+  const lastRun = summary.recentRuns?.at(-1);
+  const span =
+    lastRun === undefined ? undefined : compactSpan(Date.parse(now) - Date.parse(lastRun.at));
+  const age = span === undefined ? undefined : span === "now" ? "just now" : `${span} ago`;
+  const lastLifecycle = lastRun?.lifecycle ?? summary.latestRunLifecycle;
+  const result: RoutineStateCell =
+    lastLifecycle === undefined
+      ? {}
+      : {
+          state: AUTOMATION_RUN_PRESENTATION[lastLifecycle],
+          ...(age === undefined ? {} : { note: age }),
+        };
+  const says = (state: StatusPresentation, note?: string): RoutineStateCell => {
+    const second = note ?? (age === undefined ? undefined : `last run ${age}`);
+    return { state, ...(second === undefined ? {} : { note: second }) };
+  };
+  const waits = (label: string): StatusPresentation => ({
+    ...RUN_STATUS_PRESENTATION.waiting,
+    label,
+  });
+  if (summary.lifecycle === "paused") return result;
+  if (summary.lifecycle === "archived") {
+    return says({ ...WORKER_STATE_PRESENTATION["put-away"], label: "Archived" });
+  }
+  if (summary.trigger.kind === "integration-event") return says(waits("On event"));
+  if (summary.trigger.kind === "file-arrival") return says(waits("On new files"));
+  const { finishWait, trigger } = summary;
+  if (finishWait !== undefined) {
+    const computer =
+      finishWait.targetMemberId === undefined
+        ? undefined
+        : (finishWait.targetMemberName ?? String(finishWait.targetMemberId).slice(0, 8));
+    switch (finishWait.state) {
+      case "armed":
+        return says(waits(computer === undefined ? "Waiting on thread" : `Waiting on ${computer}`));
+      case "missed":
+        return says(
+          { ...WORK_GROUP_PRESENTATION["needs-you"], label: "Missed" },
+          computer === undefined ? "needs decision" : `${computer} · needs decision`,
+        );
+      case "unavailable":
+        return says({ ...NOT_SCHEDULED, label: "Cannot be checked" }, computer);
+      case "expired":
+        return says({ ...NOT_SCHEDULED, label: "Expired" }, computer);
+      case "fired":
+        if (trigger.kind === "thread-finished") {
+          return result.state === undefined ? says(RUN_STATUS_PRESENTATION.completed) : result;
+        }
+        break;
+      case "cancelled":
+        if (trigger.kind === "thread-finished") return says(RUN_STATUS_PRESENTATION.cancelled);
+        break;
+    }
+  }
+  if (trigger.kind === "thread-finished") {
+    const computer =
+      trigger.targetMemberId === undefined
+        ? undefined
+        : (trigger.targetMemberName ?? String(trigger.targetMemberId).slice(0, 8));
+    return says(waits(computer === undefined ? "Waiting on thread" : `Waiting on ${computer}`));
+  }
+  if (summary.nextDueAt === null && (trigger.kind !== "once" || result.state === undefined)) {
+    return says(NOT_SCHEDULED);
+  }
+  return result;
 }
 
 /** "25 of 100 enabled · 299 runs in 30 days · 49.8% succeeded". */

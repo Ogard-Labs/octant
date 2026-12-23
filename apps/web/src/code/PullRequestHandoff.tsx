@@ -16,10 +16,14 @@ import type {
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { type BabysitClient, targetFor } from "./BulkBabysitDialog";
-import { projectPullRequestKey, pullRequestRef } from "./projectPullRequestKey";
+import {
+  projectPullRequestKey,
+  pullRequestRef,
+  pullRequestReference,
+} from "./projectPullRequestKey";
 import {
   isMergeMethod,
   mergeOutcomeCopy,
@@ -59,7 +63,6 @@ function ReadyMerge({
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState("");
   const running = useRef(false);
-  const cancel = useRef<HTMLButtonElement>(null);
   const gitlab = row.forge === "gitlab";
   if (!client.mergeProjectPullRequest || (gitlab && !client.refreshProjectPullRequestDetail))
     return null;
@@ -161,49 +164,28 @@ function ReadyMerge({
       </OctantButton>
       {message && <p role="status">{message}</p>}
       {methods && (
-        <OctantDialog
-          open
-          initialFocus={cancel}
-          label={`Merge ${ref}`}
-          className="octant-confirmation"
-          onClose={() => {
-            if (!running.current) setMethods(undefined);
-          }}
+        <OctantConfirmDialog
+          confirmLabel={`Merge ${pullRequestReference(row)}`}
+          destructive
+          details={
+            <OctantSelectField
+              aria-label="Merge method"
+              value={method}
+              disabled={busy}
+              onValueChange={(value) => {
+                if (isMergeMethod(value)) setMethod(value);
+              }}
+              options={MERGE_METHODS.filter(({ id }) => methods.includes(id))}
+            />
+          }
+          onCancel={() => setMethods(undefined)}
+          onConfirm={() => void confirm()}
+          pending={busy}
+          title={`Merge ${ref}?`}
         >
-          <h2 className="octant-confirmation__title">Merge {ref}?</h2>
-          <p className="octant-confirmation__description">
-            Octant will check that commit <code>{headSha}</code> still meets the repository’s merge
-            requirements.
-          </p>
-          <OctantSelectField
-            aria-label="Merge method"
-            value={method}
-            disabled={busy}
-            onValueChange={(value) => {
-              if (isMergeMethod(value)) setMethod(value);
-            }}
-            options={MERGE_METHODS.filter(({ id }) => methods.includes(id))}
-          />
-          <div className="octant-dialog__actions">
-            <OctantButton
-              ref={cancel}
-              type="button"
-              disabled={busy}
-              variant="outline"
-              onClick={() => setMethods(undefined)}
-            >
-              Cancel
-            </OctantButton>
-            <OctantButton
-              type="button"
-              disabled={busy}
-              variant="destructive"
-              onClick={() => void confirm()}
-            >
-              Confirm merge
-            </OctantButton>
-          </div>
-        </OctantDialog>
+          Octant will check that commit <code>{headSha}</code> still meets the repository’s merge
+          requirements.
+        </OctantConfirmDialog>
       )}
     </>
   );

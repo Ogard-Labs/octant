@@ -10,7 +10,7 @@ import {
   hostProviderTurnRefusal,
   threadAccessOf,
 } from "@octant/domain/guardrail-policy";
-import { clampTurnAccessPosture, type PickerGroup } from "@octant/domain";
+import { accessLevelName, clampTurnAccessPosture, type PickerGroup } from "@octant/domain";
 import type { AutoReview } from "./autoReview";
 import {
   ChevronDown,
@@ -106,20 +106,24 @@ export const PERMISSION_MODE_OPTIONS: ReadonlyArray<{
   readonly label: string;
   readonly detail: string;
 }> = [
-  { id: "auto", label: "Auto", detail: PROVIDER_REVIEW_DETAIL },
-  { id: "ask-first", label: "Ask first", detail: "Asks before commands and edits" },
-  { id: "accept-edits", label: "Accept edits", detail: "Edits freely, asks before commands" },
-  { id: "plan", label: "Plan", detail: "Read-only: no commands or edits" },
-  { id: "full-access", label: "Full access", detail: "No sandbox or prompts, still recorded" },
+  { id: "auto", label: accessLevelName("auto"), detail: PROVIDER_REVIEW_DETAIL },
+  {
+    id: "ask-first",
+    label: accessLevelName("ask-first"),
+    detail: "Asks before commands and edits",
+  },
+  {
+    id: "accept-edits",
+    label: accessLevelName("accept-edits"),
+    detail: "Edits freely, asks before commands",
+  },
+  { id: "plan", label: accessLevelName("plan"), detail: "Read-only: no commands or edits" },
+  {
+    id: "full-access",
+    label: accessLevelName("full-access"),
+    detail: "No sandbox or prompts, still recorded",
+  },
 ];
-
-export const PERMISSION_MODE_LABEL: Readonly<Record<PermissionMode, string>> = {
-  auto: "Auto",
-  "ask-first": "Ask first",
-  "accept-edits": "Accept edits",
-  plan: "Plan",
-  "full-access": "Full access",
-};
 
 /** One semantic icon per mode, shared between the composer trigger and menu cards. */
 const PERMISSION_MODE_ICON: Readonly<Record<PermissionMode, IconComponent>> = {
@@ -343,7 +347,7 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
       : (snapshot.running ? snapshot.activeLegacyStrict : snapshot.legacyStrict) === true;
   const policySelected = snapshot?.strict === true && snapshot.policy !== undefined;
   const sandboxed = props.value === "full-access" && (effectiveStrict || policySelected);
-  const modeLabel = autoFallsBack ? "Ask first" : PERMISSION_MODE_LABEL[props.value];
+  const modeLabel = accessLevelName(autoFallsBack ? "ask-first" : props.value);
   const triggerLabel = effectiveStrict
     ? `${modeLabel} · ${legacyStrict ? "Legacy sandbox" : "Strict"}`
     : modeLabel;

@@ -1709,7 +1709,7 @@ describe("CodeTerminalPane running program", () => {
     await waitFor(() => expect(screen.getByTestId("tab-label")).toHaveTextContent("npm"));
 
     await chooseStop();
-    const dialog = await screen.findByRole("dialog", { name: "npm is still running" });
+    const dialog = await screen.findByRole("dialog", { name: "Stop terminal while npm runs?" });
     expect(within(dialog).getByText(/This stops npm/)).toBeVisible();
     expect(stopSent(live.client)).toBe(false);
 
@@ -1752,10 +1752,9 @@ describe("CodeTerminalPane running program", () => {
     fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Close split" }));
     fireEvent.click(
-      within(await screen.findByRole("dialog", { name: "vim is still running" })).getByRole(
-        "button",
-        { name: "Close and stop" },
-      ),
+      within(
+        await screen.findByRole("dialog", { name: "Close terminal while vim runs?" }),
+      ).getByRole("button", { name: "Close terminal" }),
     );
 
     await waitFor(() => expect(onCloseSplit).toHaveBeenCalledOnce());

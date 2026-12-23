@@ -39,6 +39,7 @@ import type {
 } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantFieldError } from "../ui/base/OctantField";
+import { DisableListenerConfirm } from "./deviceConfirms";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -710,7 +711,6 @@ export function RemoteAccess({
         <OctantDialogPresence>
           {revokingDevice !== undefined ? (
             <OctantConfirmDialog
-              cancelLabel="Keep device"
               confirmLabel="Revoke device"
               destructive
               onCancel={() => setRevokingDevice(undefined)}
@@ -729,7 +729,6 @@ export function RemoteAccess({
         <OctantDialogPresence>
           {activeDevices.length !== 0 && confirmRevokeAll ? (
             <OctantConfirmDialog
-              cancelLabel="Keep them"
               destructive
               confirmLabel="Revoke all devices"
               onCancel={() => setConfirmRevokeAll(false)}
@@ -982,7 +981,7 @@ export function RemoteAccess({
         <OctantDialogPresence>
           {confirming === undefined ? null : (
             <OctantConfirmDialog
-              confirmLabel={status?.enabled === true ? "Confirm move" : "Confirm enable"}
+              confirmLabel={status?.enabled === true ? "Move listener" : "Enable listener"}
               destructive={false}
               details={
                 <SettingsFactList
@@ -1019,7 +1018,11 @@ export function RemoteAccess({
               onConfirm={() => void applyListener(confirming)}
               pending={listenerBusy}
               restoreFocus={listenerOpener}
-              title={status?.enabled === true ? "Move remote listener?" : "Enable remote listener?"}
+              title={
+                status?.enabled === true
+                  ? "Move the remote listener?"
+                  : "Enable the remote listener?"
+              }
             >
               Other devices on this network will be able to reach this computer on each of its
               private addresses. Pairing still needs your approval here for every device.
@@ -1028,17 +1031,13 @@ export function RemoteAccess({
         </OctantDialogPresence>
         <OctantDialogPresence>
           {confirmingDisable ? (
-            <OctantConfirmDialog
-              confirmLabel="Disable listener"
-              destructive
+            <DisableListenerConfirm
               onCancel={() => setConfirmingDisable(false)}
               onConfirm={() => void disableListener()}
+              pairedDevices={activeDevices.length}
               pending={listenerBusy}
               restoreFocus={disableOpener}
-              title="Disable remote listener?"
-            >
-              {disableListenerCost(activeDevices.length)} Work on this computer goes on.
-            </OctantConfirmDialog>
+            />
           ) : null}
         </OctantDialogPresence>
         {listenerMessage === undefined ? null : (
@@ -1251,18 +1250,6 @@ export function RemoteAccess({
       </SettingsSection>
     ),
   });
-}
-
-/**
- * What turning the listener off costs the devices that connect through it.
- * With none read yet, or none paired, the sentence names no number.
- */
-function disableListenerCost(pairedDevices: number): string {
-  if (pairedDevices === 1) {
-    return "1 paired device stays paired but cannot reach this computer until you enable the listener again.";
-  }
-  const devices = pairedDevices === 0 ? "Paired devices" : `${pairedDevices} paired devices`;
-  return `${devices} stay paired but cannot reach this computer until you enable the listener again.`;
 }
 
 /** How often a shown pairing code re-reads the listener it names. */

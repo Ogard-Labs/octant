@@ -12,10 +12,9 @@ import {
   type OctantKeybindingActionId,
 } from "@octant/domain";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { offerUndo } from "../app/threadRestUndoStore";
 import { isApplePlatform, isDesktopApp } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
-import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantKbd } from "../ui/base/OctantKbd";
@@ -76,8 +75,19 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
   const [recordError, setRecordError] = useState<string>();
   const [draft, setDraft] = useState<string>();
   const [draftError, setDraftError] = useState<string>();
-  const [confirmResetAll, setConfirmResetAll] = useState(false);
-  const resetAllRef = useRef<HTMLButtonElement>(null);
+  // The window holds the whole document, so a reset is taken back, not asked about.
+  const resetAll = () => {
+    const before = controller.document;
+    controller.resetAll();
+    setDraft(undefined);
+    setDraftError(undefined);
+    if (before === "" || controller.documentError !== undefined) return;
+    offerUndo({
+      title: "Shortcuts reset",
+      detail: "Every shortcut is back on its default.",
+      undo: () => void controller.saveDocument(before),
+    });
+  };
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
 
@@ -332,12 +342,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                 )}
               </SettingRow>
               <div className="settings-view__actions">
-                <OctantButton
-                  onClick={() => setConfirmResetAll(true)}
-                  ref={resetAllRef}
-                  size="sm"
-                  variant="ghost"
-                >
+                <OctantButton onClick={resetAll} size="sm" variant="ghost">
                   Reset all to defaults
                 </OctantButton>
                 <OctantButton
@@ -358,26 +363,6 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
           </SettingsFold>
         </div>
       </SettingsSection>
-      <OctantDialogPresence>
-        {confirmResetAll ? (
-          <OctantConfirmDialog
-            cancelLabel="Keep shortcuts"
-            confirmLabel="Reset all"
-            destructive
-            onCancel={() => setConfirmResetAll(false)}
-            onConfirm={() => {
-              setConfirmResetAll(false);
-              controller.resetAll();
-              setDraft(undefined);
-              setDraftError(undefined);
-            }}
-            restoreFocus={resetAllRef}
-            title="Reset all keybindings to defaults?"
-          >
-            All custom keyboard shortcuts will be cleared and returned to their defaults.
-          </OctantConfirmDialog>
-        ) : null}
-      </OctantDialogPresence>
     </>
   );
 }

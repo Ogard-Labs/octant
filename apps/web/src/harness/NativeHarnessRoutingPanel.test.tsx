@@ -1077,7 +1077,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     });
 
     await user.click(await screen.findByRole("button", { name: "Suggest all" }));
-    const dialog = await screen.findByRole("dialog", { name: "Suggested models" });
+    const dialog = await screen.findByRole("dialog", { name: "Use these suggested models?" });
     const lines = within(dialog).getByRole("list", { name: "Suggested models" });
     expect(lines).toHaveTextContent(/Builder → Sonnet 5.5 \(Claude\)/);
     expect(lines).toHaveTextContent(/Hard problems → Opus 5.5 \(Claude\)/);
@@ -1088,7 +1088,9 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     expect(updateRouting).not.toHaveBeenCalled();
 
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("dialog", { name: "Suggested models" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("dialog", { name: "Use these suggested models?" }),
+    ).not.toBeInTheDocument();
     expect(updateRouting).not.toHaveBeenCalled();
   });
 
@@ -1114,7 +1116,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     renderPanel({ routing: async () => saved, updateRouting, fixtures: [claude, local] });
 
     await user.click(await screen.findByRole("button", { name: "Suggest all" }));
-    await user.click(await screen.findByRole("button", { name: "Use these" }));
+    await user.click(await screen.findByRole("button", { name: "Use these models" }));
 
     await waitFor(() => expect(updateRouting).toHaveBeenCalledOnce());
     const sent = updateRouting.mock.calls[0] as unknown as readonly [
@@ -1166,7 +1168,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     renderPanel({ routing: async () => settings(), fixtures: [local] });
 
     await user.click(await screen.findByRole("button", { name: "Suggest all" }));
-    const dialog = await screen.findByRole("dialog", { name: "Suggested models" });
+    const dialog = await screen.findByRole("dialog", { name: "Use these suggested models?" });
     expect(dialog).toHaveTextContent(/Sees images stays as it is/);
   });
 });

@@ -1,7 +1,7 @@
 import { decodeAggregateVersion } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { couldNotDo } from "../shell/windowNotice";
+import { couldNot } from "../shell/windowNotice";
 import type { ShellActions } from "./shellActions";
 import {
   markThreadDone,
@@ -95,7 +95,7 @@ describe("Undo after a sidebar state change", () => {
     shell.offered[0]?.undo();
     await vi.waitFor(() =>
       expect(shell.setWindowNotice).toHaveBeenCalledWith(
-        couldNotDo("This thread is waiting on you."),
+        couldNot("undo “Settled”", "This thread is waiting on you."),
       ),
     );
     // One reopen, refused in the host's own words: nothing is sent again.
@@ -158,7 +158,7 @@ describe("Undo after a sidebar state change", () => {
       shell.tryWorkRestCommand.mockResolvedValueOnce({ status: "refused", message });
       shell.offered[0]?.undo();
       await vi.waitFor(() =>
-        expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo(message)),
+        expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNot("undo “Settled”", message)),
       );
       await new Promise((resolve) => setTimeout(resolve, 0));
       // The settle, then the one reopen: a refused Undo is never sent again plain.
@@ -171,7 +171,9 @@ describe("Undo after a sidebar state change", () => {
     shell.completeCodeThread.mockResolvedValueOnce({ status: "refused", message: "Not done." });
     threadRestRowActions(shell).code.onCompleteThread?.(CODE_ID);
     await vi.waitFor(() =>
-      expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("Not done.")),
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(
+        couldNot("settle the thread", "Not done."),
+      ),
     );
     expect(shell.offered).toHaveLength(0);
   });
@@ -313,7 +315,7 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     shell.offered[0]?.undo();
     await vi.waitFor(() =>
-      expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("Stale.")),
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNot("undo “Reopened”", "Stale.")),
     );
     expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2);
     expect(
@@ -349,7 +351,9 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     shell.offered[0]?.undo();
     await vi.waitFor(() =>
-      expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("Not now.")),
+      expect(shell.setWindowNotice).toHaveBeenCalledWith(
+        couldNot("undo “Marked done”", "Not now."),
+      ),
     );
     expect(shell.completeCodeThread).not.toHaveBeenCalled();
   });
@@ -363,7 +367,7 @@ describe("Undo after a sidebar state change", () => {
     threadRestRowActions(shell).code.onPinThread?.(CODE_ID, true);
     await vi.waitFor(() =>
       expect(shell.setWindowNotice).toHaveBeenCalledWith(
-        couldNotDo("This thread changed in another window."),
+        couldNot("pin the thread", "This thread changed in another window."),
       ),
     );
     expect(shell.offered).toHaveLength(0);
@@ -404,7 +408,7 @@ describe("Undo after a sidebar state change", () => {
       shell.tryWorkRestCommand.mock.calls[1]?.[1](decodeAggregateVersion(33), {} as never),
     ).toMatchObject({ expectedVersion: 31, pinned: false });
     expect(shell.setWindowNotice).toHaveBeenCalledWith(
-      couldNotDo("Controller foundation: Access revoked."),
+      couldNot("undo “Pinned”", "Controller foundation: Access revoked."),
     );
   });
 
@@ -434,7 +438,7 @@ describe("Undo after a sidebar state change", () => {
     shell.offered[0]?.undo();
     await vi.waitFor(() =>
       expect(shell.setWindowNotice).toHaveBeenCalledWith(
-        couldNotDo("Reopened, but could not pin. Stale."),
+        couldNot("undo “Settled”", "Reopened, but could not pin. Stale."),
       ),
     );
     const sent = shell.tryWorkRestCommand.mock.calls
@@ -509,8 +513,8 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() =>
       expect(shell.setWindowNotice.mock.calls).toEqual(
         expect.arrayContaining([
-          [couldNotDo("Chat thread changed; reload and retry.")],
-          [couldNotDo("Work Project is unavailable for this window.")],
+          [couldNot("pin the thread", "Chat thread changed; reload and retry.")],
+          [couldNot("pin the thread", "Work Project is unavailable for this window.")],
         ]),
       ),
     );
@@ -638,7 +642,7 @@ describe("Undo after one change to several selected threads", () => {
     });
     await vi.waitFor(() =>
       expect(shell.setWindowNotice).toHaveBeenCalledWith(
-        couldNotDo("Thread 1: Not now. Thread 2: Not now."),
+        couldNot("settle 2 threads", "Thread 1: Not now. Thread 2: Not now."),
       ),
     );
     expect(shell.offered).toHaveLength(0);
@@ -670,7 +674,9 @@ describe("Mark done from a page that lists a finished thread", () => {
     await expect(markThreadDone(shell, { mode: "code", threadId: CODE_ID }, vi.fn())).resolves.toBe(
       false,
     );
-    expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("This thread is still working."));
+    expect(shell.setWindowNotice).toHaveBeenCalledWith(
+      couldNot("mark the thread done", "This thread is still working."),
+    );
     expect(shell.offered).toHaveLength(0);
   });
 });
@@ -745,7 +751,9 @@ describe("Archive and Restore", () => {
     await expect(
       restoreArchivedThread(shell, { mode: "chat", threadId: CHAT_ID, title: "Notes" }),
     ).resolves.toBe(false);
-    expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo("This thread is not archived."));
+    expect(shell.setWindowNotice).toHaveBeenCalledWith(
+      couldNot("restore the thread", "This thread is not archived."),
+    );
     expect(shell.offered).toHaveLength(0);
   });
 

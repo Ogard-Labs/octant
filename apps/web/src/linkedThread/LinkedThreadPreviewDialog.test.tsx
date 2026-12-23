@@ -142,7 +142,7 @@ describe("LinkedThreadPreviewDialog", () => {
         skillName="review-in-parallel"
       />,
     );
-    const dialog = screen.getByRole("dialog", { name: "Confirm parallel review" });
+    const dialog = screen.getByRole("dialog", { name: "Start this parallel review?" });
     expect(dialog).toBeInTheDocument();
     expect(dialog).toHaveAccessibleDescription(
       "Read-only plan authority applies to every peer thread. No approvals, credentials, or authority are transferred.",

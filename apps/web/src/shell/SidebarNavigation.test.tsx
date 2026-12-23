@@ -212,9 +212,8 @@ describe("SidebarNavigation", () => {
       />,
     );
     const row = screen.getByRole("button", { name: "Inbox, 3 waiting" });
-    // The row ends with the rail's dot, the same mark at every width.
-    expect(row.querySelector(".sidebar-item__dot")).not.toBeNull();
-    expect(row).not.toHaveTextContent("3");
+    // It ends with the number, as the other places' rows do.
+    expect(row.querySelector(".count")).toHaveTextContent("3");
     await user.click(row);
     expect(openInbox).toHaveBeenCalledTimes(1);
   });

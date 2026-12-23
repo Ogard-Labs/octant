@@ -279,9 +279,3 @@
 .gallery-page-table__open {
   grid-column: 1 / -1;
 }
-
-.gallery-page-table__name {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}

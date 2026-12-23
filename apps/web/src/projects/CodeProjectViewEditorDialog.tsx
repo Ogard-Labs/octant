@@ -6,10 +6,11 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
-import { ChevronDown, X } from "../ui/icons";
+import { ChevronDown } from "../ui/icons";
 import {
   ALL_CODE_PROJECTS_VIEW_NAME,
   CODE_PROJECT_VIEW_COLORS,
@@ -265,22 +266,7 @@ export default function CodeProjectViewEditorDialog(props: {
       popupId="code-project-view-dialog"
       {...(props.restoreFocus === undefined ? {} : { restoreFocus: props.restoreFocus })}
     >
-      <div className="project-dialog__header">
-        <div>
-          {props.scope === "all" ? null : <span>{props.scope === "code" ? "Code" : "Work"}</span>}
-          <h1 id={titleId}>{title}</h1>
-        </div>
-        <OctantButton
-          disabled={pending}
-          aria-label="Close project view"
-          onClick={props.onClose}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </div>
+      <OctantDialogHeader title={title} titleId={titleId} />
       <form noValidate onSubmit={submit}>
         {deleting ? (
           <div className="code-project-views__fields" ref={deleteDetailsRef}>
@@ -429,7 +415,7 @@ export default function CodeProjectViewEditorDialog(props: {
           </div>
         )}
         {deleting ? null : notice}
-        <div className="project-dialog__actions">
+        <OctantDialogFooter>
           <OctantButton
             ref={cancelRef}
             disabled={pending}
@@ -460,7 +446,7 @@ export default function CodeProjectViewEditorDialog(props: {
               </span>
             )}
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

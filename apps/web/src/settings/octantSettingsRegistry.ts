@@ -429,7 +429,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("sidebar-destinations"),
           label: "Sidebar destinations",
           scope: "app",
-          keywords: "sidebar destinations customize show hide rows menu reorder order",
+          keywords: "sidebar destinations customize show hide rows more menu reorder order",
         },
         {
           id: settingId("sidebar-more"),
@@ -442,7 +442,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Headings in the thread list",
           scope: "app",
           keywords:
-            "sidebar headings groups grouped sections needs you idle finished ready for review waiting flat list status",
+            "sidebar headings groups grouped sections pinned needs you working finished earlier fold flat list status",
         },
         {
           id: settingId("sidebar-collapsed"),

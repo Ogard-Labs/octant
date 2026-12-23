@@ -150,6 +150,7 @@ import { appendTranscript } from "../voice/appendTranscript";
 import { HostSelector } from "./HostSelector";
 import { ChatStarterIdeas } from "../chat/ChatStarterIdeas";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
+import { ComposerOnHomeContext } from "../home/homeComposerSlot";
 import type { OctantHostBridge } from "./hostBridge";
 import {
   serverCodeProjectFor,
@@ -1758,6 +1759,18 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
  * fields came before the box the person types the work into.
  */
 function CoordinatorDraftHeading(props: { readonly coordinator: CoordinatorDraft }) {
+  // Home's title already asks what to build, so there a coordinator is one line
+  // over the box.
+  if (useContext(ComposerOnHomeContext)) {
+    return (
+      <p className="oct-row-detail welcome__status">
+        New coordinator: one thread plans the work and hands it to workers.{" "}
+        <OctantButton onClick={props.coordinator.onCancel} type="button" variant="link">
+          Start an ordinary thread instead
+        </OctantButton>
+      </p>
+    );
+  }
   return (
     <>
       <Network aria-hidden="true" className="welcome__mark" size={20} />

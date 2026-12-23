@@ -166,7 +166,7 @@ export function ThreadSecretsSettings(props: {
       <OctantDialogPresence>
         {forgetting === undefined ? null : (
           <OctantConfirmDialog
-            confirmLabel="Forget"
+            confirmLabel="Forget secret"
             destructive
             onCancel={() => setForgetting(undefined)}
             onConfirm={() => {

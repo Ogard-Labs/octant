@@ -1,4 +1,6 @@
+import type { OctantMode } from "@octant/contracts/modes";
 import { createContext } from "react";
+import type { ThreadRestRow, ThreadRestRowActions } from "../app/threadRestRowActions";
 
 /**
  * The end of a focused draft pane's header, where the draft's Environment
@@ -19,3 +21,13 @@ export const DraftHeaderToolsContext = createContext<HTMLElement | null>(null);
  * the header, 36px of every Chat thread held for one button.
  */
 export const ThreadHeaderActionsContext = createContext<HTMLElement | null | undefined>(undefined);
+
+/** What a thread's own header menu needs to offer the row's Pin, Settle, Snooze and Archive. */
+export interface ThreadRestMenu {
+  readonly actions: Readonly<Record<OctantMode, ThreadRestRowActions>>;
+  /** The thread's row in this window's lists; undefined where it has none, such as a side chat. */
+  readonly row: (mode: OctantMode, threadId: string) => ThreadRestRow | undefined;
+}
+
+/** Provided where this window's own threads are drawn; absent in the paired web client. */
+export const ThreadRestMenuContext = createContext<ThreadRestMenu | undefined>(undefined);

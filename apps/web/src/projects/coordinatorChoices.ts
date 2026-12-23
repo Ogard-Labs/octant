@@ -8,6 +8,7 @@ import {
   type CoordinatorBounds,
   type CoordinatorWorkerLevel,
 } from "@octant/contracts";
+import { accessLevelName } from "@octant/domain/access-level-names";
 
 /**
  * The level a coordinator's workers start at, as the New coordinator draft
@@ -29,28 +30,21 @@ export const COORDINATOR_WORKER_LEVELS: ReadonlyArray<{
     menuLabel: "This thread's level or lower",
     summary: "Workers at this thread's level or lower",
   },
-  {
-    id: "approval-gated",
-    label: "Workers always start at Ask for approvals",
-    menuLabel: "Ask for approvals",
-    summary: "Workers always ask for approvals",
-    level: "approval-gated",
-  },
-  {
-    id: "auto-accept-edits",
-    label: "Workers always start at Auto-accept edits",
-    menuLabel: "Auto-accept edits",
-    summary: "Workers always auto-accept edits",
-    level: "auto-accept-edits",
-  },
-  {
-    id: "full-access",
-    label: "Workers always start at Full access",
-    menuLabel: "Full access",
-    summary: "Workers always at Full access",
-    level: "full-access",
-  },
+  fixedLevel("approval-gated", "Workers always ask first"),
+  fixedLevel("auto-accept-edits", "Workers accept edits on their own"),
+  fixedLevel("full-access", "Workers always at Full access"),
 ];
+
+function fixedLevel(level: CoordinatorWorkerLevel, summary: string) {
+  const menuLabel = accessLevelName(level);
+  return {
+    id: level,
+    label: `Workers always start at ${menuLabel}`,
+    menuLabel,
+    summary,
+    level,
+  };
+}
 
 /**
  * A coordinator's three bounds, with the default and the most a person may

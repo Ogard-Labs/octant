@@ -166,6 +166,13 @@ async function openHandoff(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Continue" }));
 }
 
+const offInstance: ProviderInstance = {
+  ...instance,
+  id: "22222222-2222-4222-8222-222222222222" as ProviderInstanceId,
+  displayName: "Spare Ollama",
+  enabled: false,
+};
+
 function readyHandoff(): Partial<FirstRunOnboardingProps> {
   return {
     codeModelGroups: groupsFor([readyModel()]),
@@ -173,7 +180,7 @@ function readyHandoff(): Partial<FirstRunOnboardingProps> {
     projects: [codeProject],
     readiness: summarizeFirstRunReadiness({
       providerStatus: "ready",
-      instances: [instance],
+      instances: [instance, offInstance],
       observedByInstance: new Map([[instanceId, readyObserved()]]),
       discovery: searchedThisMac,
     }),
@@ -205,7 +212,7 @@ describe("FirstRunOnboarding", () => {
     const user = userEvent.setup();
     const pending = Promise.withResolvers<boolean>();
     const view = mount({ ...readyHandoff(), onSetProviderEnabled: () => pending.promise });
-    await user.click(screen.getByRole("switch", { name: /^Enable Ollama,/ }));
+    await user.click(screen.getByRole("button", { name: "Turn on Spare Ollama" }));
     await openHandoff(user);
     await user.click(screen.getByText("Choose a first message"));
     const task = screen.getByRole("button", { name: "Map the codebase" });
@@ -787,7 +794,16 @@ describe("FirstRunOnboarding", () => {
     const props = mount();
     expect(screen.getByText("Step 1 of 4")).toBeVisible();
     expect(screen.queryByRole("button", { name: /^Model / })).toBeNull();
-    expect(screen.getByText(/Skip setup to write a draft/)).toBeVisible();
+    expect(screen.getByText(/One is enough/)).toBeVisible();
+    // Setting a provider up leads until one is ready; then Continue does.
+    expect(screen.getByRole("button", { name: "Set up a provider" })).toHaveAttribute(
+      "data-variant",
+      "default",
+    );
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveAttribute(
+      "data-variant",
+      "outline",
+    );
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(railStep("Project")).toHaveAttribute("aria-current", "step");
     await user.click(screen.getByRole("button", { name: "Continue" }));
@@ -838,7 +854,7 @@ describe("FirstRunOnboarding", () => {
     expect(props.onStartThread).toHaveBeenCalledWith({ mode: "code", projectId: codeProjectId });
   });
 
-  it("waits for a provider switch to land before recording completion", async () => {
+  it("waits for turning a provider on to land before recording completion", async () => {
     const user = userEvent.setup();
     let acceptEnable!: (accepted: boolean) => void;
     const onSetProviderEnabled = vi.fn(
@@ -849,11 +865,8 @@ describe("FirstRunOnboarding", () => {
     );
     const props = mount({ ...readyHandoff(), onSetProviderEnabled });
 
-    // The discovered provider is on, so this switch turns it off; the wizard
-    // waits on the write either way, and asserting the direction keeps the
-    // fixture from drifting out from under the test.
-    await user.click(screen.getByRole("switch", { name: /^Enable Ollama,/ }));
-    expect(onSetProviderEnabled).toHaveBeenCalledWith(instanceId, false);
+    await user.click(screen.getByRole("button", { name: "Turn on Spare Ollama" }));
+    expect(onSetProviderEnabled).toHaveBeenCalledWith(offInstance.id, true);
 
     await openHandoff(user);
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
@@ -958,7 +971,7 @@ describe("FirstRunOnboarding", () => {
     const onSelectModel = vi.fn(async () => false);
     const props = mount({ ...readyHandoff(), onSelectModel, onSetProviderEnabled });
 
-    await user.click(screen.getByRole("switch", { name: /^Enable Ollama,/ }));
+    await user.click(screen.getByRole("button", { name: "Turn on Spare Ollama" }));
     await openHandoff(user);
     await user.click(screen.getByRole("button", { name: "Start a thread" }));
 
@@ -1341,6 +1354,8 @@ describe("FirstRunOnboarding", () => {
     await openHandoff(user);
 
     expect(screen.getByText("No provider is ready yet")).toBeVisible();
+    expect(screen.getByText(/Your first thread needs these/)).toBeVisible();
+    expect(screen.queryByText(/Skip setup to/)).toBeNull();
     expect(screen.getByText("No folder selected yet.")).toBeVisible();
     expect(screen.getByText("No model available for this thread yet.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Set up a provider" })).toBeVisible();

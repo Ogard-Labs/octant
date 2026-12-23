@@ -14,7 +14,9 @@ import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import { SubagentStatusIcon } from "../agents/subagentStatus";
 import { ProjectNamed } from "../projects/ProjectMark";
 import type { ThreadBoardPullRequestSummary } from "@octant/contracts";
+import { DisableListenerConfirm } from "../host/deviceConfirms";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type { RunningThreadFact } from "./dockThreadOverviewModel";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
@@ -360,12 +362,13 @@ function TaskRow(props: { readonly task: DockThreadBackgroundTask; readonly runn
 }
 
 /**
- * The listener's state as a switch. On turns it off through the host's own
- * administration; off sends the person to Settings, where the address and
+ * The listener's state as a switch. On asks, as Settings does, and turns it off
+ * through the host's own administration; off sends the person to Settings, where the address and
  * certificate it needs are chosen and confirmed.
  */
 function RemoteAccessRow(props: { readonly remoteAccess: DockRemoteAccess }) {
   const { remoteAccess } = props;
+  const [asking, setAsking] = useState(false);
   return (
     <div className="dock-card__row" data-row="remote-access">
       <Radio aria-hidden="true" className="dock-card__icon" size={16} />
@@ -377,10 +380,21 @@ function RemoteAccessRow(props: { readonly remoteAccess: DockRemoteAccess }) {
           label="Remote access"
           onCheckedChange={(checked) => {
             if (checked) remoteAccess.onOpenSettings();
-            else remoteAccess.onDisable();
+            else setAsking(true);
           }}
         />
       </span>
+      <OctantDialogPresence>
+        {asking ? (
+          <DisableListenerConfirm
+            onCancel={() => setAsking(false)}
+            onConfirm={() => {
+              setAsking(false);
+              remoteAccess.onDisable();
+            }}
+          />
+        ) : null}
+      </OctantDialogPresence>
     </div>
   );
 }

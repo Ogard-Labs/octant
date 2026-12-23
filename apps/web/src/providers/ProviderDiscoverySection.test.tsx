@@ -186,7 +186,7 @@ describe("ProviderDiscoverySection", () => {
   it("shows failed status with retry", () => {
     const failedSnapshot = { ...baseSnapshot, status: "failed" as const, candidates: [] };
     render(<ProviderDiscoverySection {...defaultProps} snapshot={failedSnapshot} />);
-    expect(screen.getByText(/Discovery scan failed/)).toBeDefined();
+    expect(screen.getByText("Couldn't look for installed providers.")).toBeDefined();
   });
 
   it("surfaces controller failures with a retry action", () => {
@@ -200,7 +200,7 @@ describe("ProviderDiscoverySection", () => {
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent("Provider inventory refresh failed.");
-    fireEvent.click(screen.getByRole("button", { name: "Retry provider discovery" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(onScan).toHaveBeenCalledOnce();
   });
 });

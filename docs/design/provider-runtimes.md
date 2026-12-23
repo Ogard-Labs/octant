@@ -1737,7 +1737,7 @@ never installs or updates anything.
 When Claude Code, Codex or Google Antigravity is missing, Octant offers **Install** where
 the person would otherwise be told to install it from its maker: the
 runtime's setup step in the provider catalog, and its "Not installed" row in
-first run. Discovery still never installs anything; only that click does.
+first run, which is there before the host holds an account for it. Discovery still never installs anything; only that click does.
 
 - **What runs.** The maker's own installer script: `https://claude.ai/install.sh`
   for Claude Code, `https://chatgpt.com/codex/install.sh` for Codex and
@@ -1757,7 +1757,9 @@ Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
 - **What Octant can and cannot check.** Octant cannot check the script,
   and says so before the click: "Downloads Claude Code's installer from
   claude.ai and runs it on this computer as you, then switches Claude Code
-  on. Octant cannot check the installer." The Claude Code and Codex scripts check the SHA-256 of
+  on. Octant cannot check the installer." First run says that once for its list
+  and names each maker's site on the row
+  ([Start screen: First run](start-screen.md#first-run)). The Claude Code and Codex scripts check the SHA-256 of
   the release it downloads against its maker's published checksums (read
   2026-12-09).
 - **How it runs.** Like the runtime's own updater, the installer runs

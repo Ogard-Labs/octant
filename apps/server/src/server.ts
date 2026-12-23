@@ -3008,6 +3008,7 @@ export function startOctantServer(
       routeCodeService,
       windowAuthorityStore,
       workArtifactProjection,
+      workCoordinatorProjection,
       workCoordinatorService,
       workflowService,
       workProjectStatusReader,

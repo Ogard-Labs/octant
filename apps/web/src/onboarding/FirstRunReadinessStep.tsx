@@ -115,7 +115,7 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
       <p className="first-run__intro">
         {props.handoff.ready
           ? "Start with a draft. Nothing is sent until you press Send."
-          : "Skip setup to write a draft. You can finish setup before sending."}
+          : "Your first thread needs these to get an answer. You can also set them up later."}
       </p>
 
       {/* One row style for the whole step, the Settings group's: a title, one

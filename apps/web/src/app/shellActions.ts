@@ -351,8 +351,10 @@ export type ShellActions = {
   readonly retryProjects: () => void;
   readonly retryWork: () => void;
   readonly revealBrowserActivity: ShellController["revealBrowserActivity"];
+  /** `act` names the change in the notice a refusal shows: "Couldn't wake the thread". */
   readonly runWorkRestCommand: (
     threadId: string,
+    act: string,
     command: (expectedVersion: WorkThread["version"]) => WorkThreadCommand,
   ) => Promise<void>;
   readonly searchEveryThread: (query: string) => void;

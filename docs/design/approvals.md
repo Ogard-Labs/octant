@@ -883,7 +883,14 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   posture the host stores (`executionPolicy` and `autoApprove`), and the
   guardrail level is derived from that posture by `resolveGuardrail` in
   `packages/domain/src/guardrailPolicy.ts`, never stored beside it, so
-  journals from before the levels replay onto them unchanged. The levels,
+  journals from before the levels replay onto them unchanged. The Access menu's
+  names are the only names a level has (maintainer decision, 2026-12-23): every
+  client, card, summary and refusal takes them from `accessLevelName` in
+  `packages/domain/src/accessLevelNames.ts`, which reads the approval-gated
+  posture as Ask first, or as Auto where the thread keeps its reviewer. A
+  receipt of what a run was granted adds what Plan allows ("Plan · read-only"),
+  a provider's own option keeps the label it was sent with, and
+  `bun run style:check` refuses a retired name in shipped code. The levels,
   top to bottom, are Guarded (Ask first, Accept edits), Reviewed
   (Auto), and Full access; Plan is a read-only overlay:
 

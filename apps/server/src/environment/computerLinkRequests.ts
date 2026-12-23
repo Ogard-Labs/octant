@@ -18,6 +18,7 @@ import {
   type ComputerLinkAnswer,
   type PendingComputerLinkRequest,
 } from "@octant/contracts/thread-move-requests";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { Option, Schema } from "effect";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import type { HubService } from "../hub/hubService";
@@ -316,14 +317,6 @@ function keyOf(thread: MovedThreadReference): string {
   return `${thread.mode}:${thread.threadId}`;
 }
 
-const LEVEL_NAMES: Readonly<Record<WorkAccess, string>> = {
-  plan: "Plan",
-  "ask-first": "Ask first",
-  "auto-accept-edits": "Accept edits",
-  auto: "Auto",
-  "full-access": "Full access",
-};
-
 /**
  * The turn that tells the agent what the person answered. A linked
  * computer's name is that computer's own text, so it follows framed as data.
@@ -340,7 +333,7 @@ export function answerPrompt(input: {
     return "The person tried to link the computer you asked for, and it did not link. Nothing was linked.";
   }
   const level =
-    input.level === undefined ? "" : ` Its agents may act here at ${LEVEL_NAMES[input.level]}.`;
+    input.level === undefined ? "" : ` Its agents may act here at ${accessLevelName(input.level)}.`;
   const name = frameExternalContentForModel({
     origin: "tool-result",
     sourceLabel: "linked-computer-name",

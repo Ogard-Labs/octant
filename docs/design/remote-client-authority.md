@@ -1124,7 +1124,7 @@
       (non-extractable, as for any browser). It shows the comparison code, and
       on approval records the computer in its own host registry with the pinned
       trust. The federation lifecycle then connects it like any other host, so
-      it appears in the Environments filter and the start screen, and its
+      it appears in the Computer filter and the start screen, and its
       Running services card offers Open (below). There is no per-computer
       window and no session partition for one: an earlier version opened the
       other computer's own pairing page in a window of its own, which left the

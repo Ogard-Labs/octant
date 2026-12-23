@@ -231,7 +231,6 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
       <OctantDialogPresence>
         {confirmingRotate && ready ? (
           <OctantConfirmDialog
-            cancelLabel="Keep current key"
             confirmLabel="Rotate key"
             destructive
             onCancel={() => setConfirmingRotate(false)}
@@ -249,19 +248,18 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
               );
             }}
             restoreFocus={rotateButtonRef}
-            title="Confirm device key rotation"
+            title="Rotate this browser's device key?"
           >
-            Replace this browser&apos;s device key? The current key stops working immediately and
-            cannot be restored. Use this if the current key may be compromised. Only this browser is
-            affected. It stays paired, but this session ends and you must reconnect.
+            The current key stops working immediately and cannot be restored. Use this if the
+            current key may be compromised. Only this browser is affected. It stays paired, but this
+            session ends and you must reconnect.
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>
       <OctantDialogPresence>
         {confirmingRevoke && ready ? (
           <OctantConfirmDialog
-            cancelLabel="Keep this device"
-            confirmLabel="Revoke this device"
+            confirmLabel="Revoke device"
             destructive
             onCancel={() => setConfirmingRevoke(false)}
             onConfirm={() => {

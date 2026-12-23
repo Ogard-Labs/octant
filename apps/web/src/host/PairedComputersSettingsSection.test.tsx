@@ -174,7 +174,7 @@ function renderSection(
 }
 
 describe("pairing this desktop app with another computer", () => {
-  it("claims the ticket main handed back, and the computer joins the Environments filter once approved", async () => {
+  it("claims the ticket main handed back, and the computer joins the Computer filter once approved", async () => {
     const { stack } = federationStack();
     await stack.lifecycle.sync();
     const listPairedComputers = vi
@@ -531,7 +531,7 @@ describe("forgetting a paired computer", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Forget Studio Mac" }));
     expect(screen.getByRole("dialog", { name: "Forget Studio Mac?" })).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(bridge.forgetPairedComputer).not.toHaveBeenCalled();
     expect(await stack.registry.get(HOST_ID)).toBeDefined();

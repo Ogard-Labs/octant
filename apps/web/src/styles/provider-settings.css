@@ -471,17 +471,11 @@
 }
 
 .endpoint-add {
-  --octant-dialog-width: 640px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   --octant-dialog-height: 760px;
   display: grid;
   gap: var(--oct-space-3);
-}
-
-.endpoint-add__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
 }
 
 .endpoint-add__result {

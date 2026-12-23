@@ -7,9 +7,9 @@ import {
   type BusyTerminalAction,
 } from "./busyTerminalPrompt";
 
-const CONFIRM_LABELS: Readonly<Record<BusyTerminalAction, string>> = {
+const ACTION_LABELS: Readonly<Record<BusyTerminalAction, string>> = {
   stop: "Stop terminal",
-  close: "Close and stop",
+  close: "Close terminal",
   restart: "Restart terminal",
 };
 
@@ -22,11 +22,11 @@ export function BusyTerminalDialog(props: {
 }) {
   return (
     <OctantConfirmDialog
-      confirmLabel={CONFIRM_LABELS[props.action]}
+      confirmLabel={ACTION_LABELS[props.action]}
       destructive
       onCancel={props.onCancel}
       onConfirm={props.onConfirm}
-      title={`${props.program} is still running`}
+      title={`${ACTION_LABELS[props.action]} while ${props.program} runs?`}
     >
       {props.action === "restart"
         ? `Restarting the terminal stops ${props.program} and anything else running in it.`

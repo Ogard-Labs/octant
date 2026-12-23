@@ -75,6 +75,7 @@ import type {
   WorkspaceSurfaceDescriptor,
   WorkspaceTab,
 } from "@octant/contracts/shell";
+import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { decodeWorkMutationRequestId } from "@octant/contracts";
 import type {
   CodeOperationId,
@@ -110,6 +111,7 @@ import type {
 } from "@octant/contracts/canvasContext";
 import { OctantButton } from "../ui/base/OctantButton";
 import { DocumentPaneActive } from "../preview/documentComposer";
+import { ComposerOnHomeContext, useHomeComposerSlot } from "../home/homeComposerSlot";
 import { ComposerContextMeterGate } from "../context/composerContextMeterScope";
 import { SplitWorkspace, type PaneFacts, type SplitWorkspaceProps } from "./SplitWorkspace";
 import type { ExtraFolderChange, ProjectChange } from "../projects/useProjectController";
@@ -922,6 +924,8 @@ export interface WorkspaceViewProps {
   readonly codeHome?: DraftThreadWorkspaceProps["codeHome"];
   /** The counts and the way Home that New thread's foot line shows. */
   readonly newThreadFoot?: NewThreadFootProps;
+  /** Opens New thread from Home, where the start itself does not fit in Home's composer. */
+  readonly onOpenNewThread?: () => void;
   readonly draftCodeExecute?: (
     command: import("@octant/contracts/code").CodeCommand,
     signal?: AbortSignal,
@@ -1113,6 +1117,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
 
   const activePaneId = props.workspace.activePaneIds[props.mode];
   const activeSurface = findPaneInLayout(props.layout, activePaneId)?.surface;
+  const homeSlot = useHomeComposerSlot();
   // The offer stands beside a composer when the active pane has one; a Browser
   // or Canvas tab, or no pane at all, has none, and it is a notice in the
   // window's stack instead.
@@ -1304,13 +1309,15 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                                         {onWelcomeGround(
                                           surface,
                                           props.welcomeGround === true,
-                                          renderTab(
-                                            surface,
-                                            props,
-                                            paneId,
-                                            canvasContext,
-                                            newTaskDrafts,
-                                          ),
+                                          homeSlot !== null && startsNewThread(surface, props.mode)
+                                            ? null
+                                            : renderTab(
+                                                surface,
+                                                props,
+                                                paneId,
+                                                canvasContext,
+                                                newTaskDrafts,
+                                              ),
                                         )}
                                       </DocumentPaneActive>
                                     </TerminalTabCloseContext>
@@ -1349,11 +1356,70 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                 showSinglePaneHeader={singlePaneSurfaceNeedsHeader(activeSurface)}
               />
             </main>
+            {homeSlot === null
+              ? null
+              : createPortal(
+                  <ComposerOnHomeContext.Provider value>
+                    <ComposerContextMeterGate enabled={false}>
+                      {renderNonCodeTab(
+                        activeSurface !== undefined && startsNewThread(activeSurface, props.mode)
+                          ? activeSurface
+                          : newThreadTab(props, props.mode, HOME_DRAFT_TAB_ID),
+                        props,
+                        activePaneId,
+                        canvasContext,
+                        props.onOpenProviderSettings ?? props.onOpenSettings,
+                        newTaskDrafts,
+                        "home",
+                      )}
+                    </ComposerContextMeterGate>
+                  </ComposerOnHomeContext.Provider>,
+                  homeSlot,
+                )}
           </TabActivationProvider>
         </ContinuityScreenContext.Provider>
       </WorkspaceViewStateContext.Provider>
     </TranscriptFindSeedContext>
   );
+}
+
+/** Home's composer over a pane that holds a thread or a tool: a New thread of its own. */
+const HOME_DRAFT_TAB_ID = decodeWorkspaceTabId("4f6d6a1e-0b52-4c0e-9a55-3d1c7d2e8a10");
+
+/**
+ * Whether a surface is this mode's New thread, whose one draft Home's composer
+ * holds while Home is open: the pane under the page then draws none, so two
+ * composers never write one draft. Chat's welcome keeps a draft of its own.
+ */
+function startsNewThread(surface: WorkspaceTab, mode: OctantMode): boolean {
+  return (
+    (surface.kind === "draft-thread" || (surface.kind === "welcome" && mode !== "chat")) &&
+    surface.mode === mode
+  );
+}
+
+/** New thread in a mode, in the Project its draft was started in, else the window's own. */
+function newThreadTab(
+  props: Pick<WorkspaceViewProps, "draftProjectSelection" | "projects" | "workspace">,
+  mode: OctantMode,
+  id: WorkspaceTab["id"],
+): Extract<WorkspaceTab, { readonly kind: "draft-thread" }> {
+  const contextProjectId = props.workspace.contextByMode[mode].projectId;
+  const contextProject =
+    contextProjectId === undefined
+      ? undefined
+      : props.projects.find((candidate) => String(candidate.id) === String(contextProjectId));
+  const projectId =
+    props.draftProjectSelection?.[mode] ??
+    (isScratchProject(contextProject) ? undefined : contextProjectId) ??
+    undefined;
+  return {
+    kind: "draft-thread",
+    id,
+    mode,
+    title: "New thread",
+    ...(projectId === undefined ? {} : { projectId }),
+  };
 }
 
 /**
@@ -2643,41 +2709,30 @@ function renderNonCodeTab(
   },
   openProviderSettings: (() => void) | undefined,
   drafts: NewTaskDrafts | undefined,
+  /** Where New thread's composer stands: in its own pane, or on Home over the pane. */
+  place: "pane" | "home" = "pane",
 ): React.ReactNode {
   // Code's and Work's welcome tab is only a routing placeholder. Keep one
   // start surface so a split or restored fallback never sends the reader
   // through a second "Start a thread" screen before reaching the real
   // composer; Chat's own welcome (below) is the same column.
   if (tab.kind === "welcome" && (tab.mode === "code" || tab.mode === "work")) {
-    const mode = tab.mode;
-    const contextProjectId = props.workspace.contextByMode[mode].projectId;
-    const contextProject =
-      contextProjectId === undefined
-        ? undefined
-        : props.projects.find((candidate) => String(candidate.id) === String(contextProjectId));
-    const projectId =
-      props.draftProjectSelection?.[mode] ??
-      (isScratchProject(contextProject) ? undefined : contextProjectId) ??
-      undefined;
     return renderNonCodeTab(
-      {
-        kind: "draft-thread",
-        id: tab.id,
-        mode,
-        title: "New thread",
-        ...(projectId === undefined ? {} : { projectId }),
-      },
+      newThreadTab(props, tab.mode, tab.id),
       props,
       paneId,
       canvasContext,
       openProviderSettings,
       drafts,
+      place,
     );
   }
   if (tab.kind === "draft-thread") {
     const pairedComputerStart =
       tab.mode === "code" ? props.renderPairedComputerCodeStart?.() : undefined;
-    if (pairedComputerStart !== undefined) return pairedComputerStart;
+    if (pairedComputerStart !== undefined) {
+      return place === "home" ? <PairedStartOnHome {...props} /> : pairedComputerStart;
+    }
     const rawDraftProjectId = tab.projectId ?? props.draftProjectSelection?.[tab.mode];
     const draftProject =
       rawDraftProjectId === undefined
@@ -2707,7 +2762,7 @@ function renderNonCodeTab(
       saveActive: paneIsActive(props, paneId) ? drafts?.saveActive : undefined,
       onDiscard: () => {
         discardNewThreadDraft(drafts, tab.mode);
-        void props.onClosePane(paneId);
+        if (place === "pane") void props.onClosePane(paneId);
       },
       ...(restore === undefined || restore.entry.source.mode !== tab.mode ? {} : { restore }),
     };
@@ -2716,7 +2771,7 @@ function renderNonCodeTab(
         <DraftThreadWorkspace
           key={`${String(paneId)}:${tab.mode}:${String(props.draftResetRevisions?.[draftScope] ?? 0)}`}
           mode={tab.mode}
-          focused={paneIsActive(props, paneId)}
+          focused={place === "pane" && paneIsActive(props, paneId)}
           {...(props.onChangeCodeNewThreadWorkspace === undefined
             ? {}
             : { onChangeCodeNewThreadWorkspace: props.onChangeCodeNewThreadWorkspace })}
@@ -2761,8 +2816,12 @@ function renderNonCodeTab(
           {...(props.linearPluginEnabled === undefined
             ? {}
             : { linearPluginEnabled: props.linearPluginEnabled })}
-          {...(props.codeHome === undefined ? {} : { codeHome: props.codeHome })}
-          {...(props.draftPendingPrompt === undefined
+          // Work handed over from a row is for the pane's composer: Home closes as
+          // it arrives, and the composer leaving with it took the words along.
+          {...(props.codeHome === undefined || place === "home"
+            ? {}
+            : { codeHome: props.codeHome })}
+          {...(props.draftPendingPrompt === undefined || place === "home"
             ? {}
             : { pendingPrompt: props.draftPendingPrompt })}
           {...(props.draftTodoSource?.draft === `${String(paneId)}:${String(tab.id)}`
@@ -2771,7 +2830,9 @@ function renderNonCodeTab(
           {...(props.onDraftPendingPromptConsumed === undefined
             ? {}
             : { onPendingPromptConsumed: props.onDraftPendingPromptConsumed })}
-          {...(props.newThreadFoot === undefined ? {} : { foot: props.newThreadFoot })}
+          {...(props.newThreadFoot === undefined || place === "home"
+            ? {}
+            : { foot: props.newThreadFoot })}
           {...(draftProjectId === undefined ? {} : { projectId: draftProjectId })}
           {...(props.onDraftSelectProject === undefined
             ? {}
@@ -2898,8 +2959,11 @@ function renderNonCodeTab(
             ? {}
             : { onEnsureDefaultProject: props.onEnsureDefaultProject })}
           // Closing the draft keeps its words in the window's Drafts until
-          // they are sent or discarded.
-          onCancel={() => void props.onClosePane(paneId)}
+          // they are sent or discarded. On Home there is no draft to close:
+          // the pane under the page is not Home's.
+          onCancel={() => {
+            if (place === "pane") void props.onClosePane(paneId);
+          }}
           {...(props.onDraftCreating === undefined ? {} : { creating: props.onDraftCreating })}
           {...(props.onDraftError === undefined ? {} : { errorMessage: props.onDraftError })}
           {...(props.onDraftPendingMessage === undefined
@@ -4129,6 +4193,29 @@ function threadMoveEnvironmentFor(
     isThisComputer,
     ...(hub === undefined ? {} : { hubRequest: hub.hubAdministrationRequest }),
   };
+}
+
+/**
+ * Home while new Code threads start on a paired computer. That start is a
+ * screen of its own, with the computer's Projects and threads, so Home names
+ * the computer and opens it rather than showing a composer that starts here.
+ */
+function PairedStartOnHome(
+  props: Pick<WorkspaceViewProps, "hosts" | "onOpenNewThread" | "selectedCreateHostId">,
+) {
+  const computer = props.hosts?.find(
+    (host) => String(host.hostId) === String(props.selectedCreateHostId),
+  )?.displayName;
+  return (
+    <p className="home-composer__elsewhere">
+      <span>{`New Code threads start on ${computer ?? "another computer"}.`}</span>
+      {props.onOpenNewThread === undefined ? null : (
+        <OctantButton onClick={props.onOpenNewThread} type="button" variant="outline">
+          New thread
+        </OctantButton>
+      )}
+    </p>
+  );
 }
 
 /** The scope a New thread draft keeps its words under, and what its composer does beyond any new-task composer's. */

@@ -100,8 +100,8 @@ function cardFor(title: string): HTMLElement {
 
 async function showAllColumns(): Promise<void> {
   const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: /Focus/ }));
-  await user.click(await screen.findByRole("menuitemradio", { name: "All columns" }));
+  await user.click(screen.getByRole("button", { name: "View" }));
+  await user.click(await screen.findByRole("button", { name: "All columns" }));
 }
 
 function memoryStorage() {
@@ -415,7 +415,7 @@ describe("WorkThreadBoard", () => {
     expect(loadBoard).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps focus inside Filters when resetting a search disables Reset filters", async () => {
+  it("keeps focus inside the filter bar when resetting a search disables Reset filters", async () => {
     const user = userEvent.setup();
     render(
       <WorkThreadBoard
@@ -426,8 +426,8 @@ describe("WorkThreadBoard", () => {
     );
     const search = screen.getByRole("searchbox", { name: "Search threads" });
     await user.type(search, "parser");
-    await user.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("group", { name: "Filters" });
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const panel = await screen.findByRole("group", { name: "Filter" });
     const reset = within(panel).getByRole("button", { name: "Reset filters" });
     reset.focus();
     await user.keyboard("{Enter}");

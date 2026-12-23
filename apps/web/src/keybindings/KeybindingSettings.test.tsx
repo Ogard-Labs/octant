@@ -2,6 +2,7 @@ import { fireEvent, render, renderHook, screen, within, act } from "@testing-lib
 import { OCTANT_KEYBINDING_ACTIONS } from "@octant/domain";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { threadRestUndoStore } from "../app/threadRestUndoStore";
 import { KeybindingSettings } from "./KeybindingSettings";
 import { createKeybindingStore, useKeybindings, type KeybindingStore } from "./useKeybindings";
 
@@ -358,18 +359,26 @@ describe("KeybindingSettings", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("puts every action back on its default", async () => {
+  it("puts every action back on its default at once, and takes it back with Undo", async () => {
     const user = userEvent.setup();
     const store = memoryStore('{"zen-mode":"Mod+Alt+J"}');
-    const { hook } = renderSettings(store);
+    const { hook, rerender } = renderSettings(store);
 
     await user.click(screen.getByRole("button", { name: "Reset all to defaults" }));
-    const confirmDialog = await screen.findByRole("dialog", {
-      name: "Reset all keybindings to defaults?",
-    });
-    await user.click(within(confirmDialog).getByRole("button", { name: "Reset all" }));
-
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(hook.result.current.document).toBe("");
+
+    const offered = threadRestUndoStore.current();
+    expect(offered?.title).toBe("Shortcuts reset");
+    act(() => offered?.undo());
+    expect(hook.result.current.document).toBe('{"zen-mode":"Mod+Alt+J"}');
+    threadRestUndoStore.dismiss();
+
+    // Nothing of the person's is left to put back, so nothing is offered.
+    act(() => hook.result.current.resetAll());
+    rerender();
+    await user.click(screen.getByRole("button", { name: "Reset all to defaults" }));
+    expect(threadRestUndoStore.current()).toBeUndefined();
   });
 });
 

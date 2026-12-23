@@ -89,12 +89,13 @@ import {
 } from "./SidebarThreadRowContent";
 import {
   NO_THREAD_ROW_STATE,
-  sidebarThreadStatusIcon,
   threadRowState,
   threadRowTime,
   threadStatusCount,
 } from "./threadRowState";
 import { useThreadRowEnvironment, useWorkingRowLine } from "./useWorkingRowLine";
+import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
+import { StatusMark } from "../ui/StatusMark";
 import { ThreadRenameField } from "./ThreadRenameField";
 import {
   ThreadCoordinatorMenuItems,
@@ -537,7 +538,7 @@ export function hasInlineActions(actions: ThreadRowActions | undefined): boolean
 }
 
 /**
- * Fork mark on a thread row. It sits beside the status dot as its own control
+ * Fork mark on a thread row. It sits at the row's end as its own control
  * so activating it cannot be mistaken for selecting the row, and so a nested
  * button never lands inside the row's own button.
  */
@@ -792,7 +793,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    sidebarRowShowsComputer(rowLayout.feed === true, environment);
+    sidebarRowShowsComputer(environment);
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =
@@ -1678,21 +1679,12 @@ export function CoordinatorWorkerCounts(props: {
     .join(", ")}`;
   return (
     <span aria-label={label} className="project-coordinator__counts" role="img" title={label}>
-      {reported.map((status) => {
-        const Icon = sidebarThreadStatusIcon(status);
-        return (
-          <span className="project-coordinator__count" key={status}>
-            <span
-              aria-hidden="true"
-              className="sidebar-navigation__thread-status"
-              data-activity={status}
-            >
-              {Icon === undefined ? null : <Icon aria-hidden="true" size={16} />}
-            </span>
-            <span aria-hidden="true">{counts[status]}</span>
-          </span>
-        );
-      })}
+      {reported.map((status) => (
+        <span className="project-coordinator__count" key={status}>
+          <StatusMark state={THREAD_STATUS_PRESENTATION[status]} />
+          <span aria-hidden="true">{counts[status]}</span>
+        </span>
+      ))}
     </span>
   );
 }

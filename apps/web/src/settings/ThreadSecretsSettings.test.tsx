@@ -67,7 +67,7 @@ describe("secrets in Settings", () => {
     expect(sent).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Forget NPM_TOKEN" }));
     await userEvent.click(
-      within(await screen.findByRole("dialog")).getByRole("button", { name: "Forget" }),
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Forget secret" }),
     );
     expect(await screen.findByText("Octant remembers no secret.")).toBeInTheDocument();
     expect(sent).toEqual([{ kind: "forget", id: REMEMBERED }]);

@@ -13,6 +13,7 @@ import {
 } from "@octant/contracts/shell";
 import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
 import { decodeCodeBoardView } from "@octant/contracts";
+import { useState } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { WindowNoticeStackContext } from "./windowNotice";
@@ -30,6 +31,8 @@ import type { ThreadBrowserPages } from "./threadBrowserPages";
 import "../threadActivity/ThreadBrowserCards";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
+import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
+import { setHomeComposerSlot } from "../home/homeComposerSlot";
 import { createCodeThreadControllers } from "../code/codeThreadControllers";
 import { runningProgramOf } from "../code/terminalRunningPrograms";
 import { publishRunningProgram } from "../code/terminalShellPrograms";
@@ -580,6 +583,143 @@ describe("WorkspaceView New thread", () => {
     expect(document.querySelector('[aria-label="Suggested prompts"]')).toBe(prompts);
     expect(prompts).toHaveAttribute("data-away", "true");
     expect(within(prompts).getAllByRole("button", { hidden: true })).toHaveLength(4);
+  });
+});
+
+describe("WorkspaceView's composer on Home", () => {
+  /** Home over the workspace, giving the composer its place while it is open. */
+  function OverHome(props: { readonly view: WorkspaceViewProps; readonly home: boolean }) {
+    return (
+      <>
+        <WorkspaceView {...props.view} />
+        {props.home ? <div data-testid="home-place" ref={setHomeComposerSlot} /> : null}
+      </>
+    );
+  }
+  const newThread = {
+    kind: "draft-thread",
+    id: decodeWorkspaceTabId(ids.tab),
+    mode: "code",
+    title: "New Code thread",
+  } as WorkspaceTab;
+
+  it("is New thread's own one, so a draft typed on either is there on the other", async () => {
+    const user = userEvent.setup();
+    const drafts = createNewTaskDrafts();
+    const view = propsFor(newThread);
+    const page = (home: boolean) => (
+      <NewTaskDraftsContext.Provider value={drafts}>
+        <OverHome home={home} view={view} />
+      </NewTaskDraftsContext.Provider>
+    );
+    const { rerender } = render(page(false));
+    await user.type(await screen.findByRole("textbox", { name: "First message" }), "Fix the ");
+
+    rerender(page(true));
+    const place = screen.getByTestId("home-place");
+    const onHome = await within(place).findByRole("textbox", { name: "First message" });
+    expect(onHome).toHaveValue("Fix the ");
+    // The pane under the page gives its composer up, so two never write one draft.
+    expect(screen.getAllByRole("textbox", { name: "First message" })).toHaveLength(1);
+    // Home's title asks the question and its sections say the rest.
+    expect(within(place).queryByText(WELCOME_QUESTION)).toBeNull();
+    expect(within(place).queryByRole("group", { name: "Suggested prompts" })).toBeNull();
+    await user.type(onHome, "build");
+
+    rerender(page(false));
+    expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue(
+      "Fix the build",
+    );
+  });
+
+  it("leaves the work a row hands over to New thread, which opens as Home closes", async () => {
+    const issue = {
+      owner: "octant",
+      name: "octant",
+      number: 42,
+      title: "Fix the flaky login test",
+    } as NonNullable<NonNullable<WorkspaceViewProps["codeHome"]>["pendingIssue"]>;
+    function Window(props: { readonly home: boolean }) {
+      const [pendingIssue, setPendingIssue] = useState<typeof issue>();
+      const [opened, setOpened] = useState(props.home);
+      return (
+        <>
+          <OverHome
+            home={opened}
+            view={{
+              ...propsFor(newThread),
+              codeHome: {
+                ...(pendingIssue === undefined ? {} : { pendingIssue }),
+                onPendingIssueConsumed: () => setPendingIssue(undefined),
+              },
+            }}
+          />
+          <button
+            onClick={() => {
+              setOpened(false);
+              setPendingIssue(issue);
+            }}
+            type="button"
+          >
+            Start from the issue
+          </button>
+        </>
+      );
+    }
+    render(
+      <NewTaskDraftsContext.Provider value={createNewTaskDrafts()}>
+        <Window home />
+      </NewTaskDraftsContext.Provider>,
+    );
+    await within(screen.getByTestId("home-place")).findByRole("textbox", { name: "First message" });
+    await userEvent.click(screen.getByRole("button", { name: "Start from the issue" }));
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
+        "Work on octant/octant#42: Fix the flaky login test",
+      ),
+    );
+  });
+
+  it("stands on Home over a pane with something else in it, and Escape leaves that pane open", async () => {
+    const user = userEvent.setup();
+    const onClosePane = vi.fn();
+    render(
+      <NewTaskDraftsContext.Provider value={createNewTaskDrafts()}>
+        <OverHome
+          home
+          view={{ ...propsFor(codeTab("code-overview", "Open thread")), onClosePane }}
+        />
+      </NewTaskDraftsContext.Provider>,
+    );
+    const place = screen.getByTestId("home-place");
+    await user.type(
+      await within(place).findByRole("textbox", { name: "First message" }),
+      "Plan it",
+    );
+    await user.keyboard("{Escape}");
+    expect(onClosePane).not.toHaveBeenCalled();
+    expect(within(place).getByRole("textbox", { name: "First message" })).toHaveValue("Plan it");
+  });
+
+  it("says where new Code threads start when that is a paired computer, with the way there", async () => {
+    const user = userEvent.setup();
+    const onOpenNewThread = vi.fn();
+    render(
+      <OverHome
+        home
+        view={{
+          ...propsFor(newThread),
+          hosts: [{ hostId: "devbox", displayName: "Devbox" }] as never,
+          onOpenNewThread,
+          renderPairedComputerCodeStart: () => <p>Devbox's own start</p>,
+          selectedCreateHostId: "devbox" as never,
+        }}
+      />,
+    );
+    const place = screen.getByTestId("home-place");
+    expect(await within(place).findByText("New Code threads start on Devbox.")).toBeVisible();
+    await user.click(within(place).getByRole("button", { name: "New thread" }));
+    expect(onOpenNewThread).toHaveBeenCalledOnce();
   });
 });
 

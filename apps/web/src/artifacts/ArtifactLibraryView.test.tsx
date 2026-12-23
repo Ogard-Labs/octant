@@ -391,11 +391,12 @@ describe("choosing how the page reads", () => {
     expect(cells.getByText(/Storefront/)).toBeInTheDocument();
     expect(cells.getByText("Launch")).toBeInTheDocument();
     expect(cells.getByText("Shared")).toBeInTheDocument();
-    expect(cells.getByText("Edited 3 hours ago")).toBeInTheDocument();
-    // Under the Edited head the cell does not say the word again.
-    expect(cells.getByText("3 hours ago")).toHaveAttribute("aria-hidden", "true");
+    // Under the Edited head the cell does not say the word again for the eye,
+    // and the exact time is on hover.
+    expect(cells.getByText("3h ago").tagName).toBe("TIME");
+    expect(cells.getByText("3h ago")).toHaveAttribute("title");
     expect(screen.getByRole("button", { name: "Launch plan" })).toHaveAccessibleDescription(
-      /Storefront.*Shared/,
+      /Storefront.*Shared.*Edited 3h ago/,
     );
   });
 

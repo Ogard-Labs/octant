@@ -81,6 +81,51 @@ describe("the coordinator's Playbooks panel", () => {
     });
   });
 
+  it("asks before it stops a run or deletes a playbook, and says what goes", async () => {
+    const user = userEvent.setup();
+    const execute = vi.fn(async () => ({ status: "ok" as const }));
+    const saved = {
+      id: "66666666-6666-4666-8666-666666666666" as never,
+      name: "Release",
+      steps: view().runs[0]?.steps ?? [],
+    } as unknown as PlaybooksView["playbooks"][number];
+    const client = {
+      read: vi.fn(async () => ({ ...view(), playbooks: [saved] })),
+      execute,
+    };
+    render(
+      <CoordinatorPlaybooksPanel
+        client={client}
+        coordinatorThreadId={THREAD}
+        onClose={() => undefined}
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="cap"
+      />,
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Stop run…" }));
+    const stop = await screen.findByRole("dialog", { name: "Stop Fix the build?" });
+    expect(stop).toHaveTextContent("none of its later steps start");
+    await user.click(within(stop).getByRole("button", { name: "Cancel" }));
+    expect(execute).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Stop run…" }));
+    await user.click(await screen.findByRole("button", { name: "Stop run" }));
+    expect(execute).toHaveBeenCalledWith({
+      kind: "stop-playbook-run",
+      threadId: THREAD,
+      playbookRunId: RUN,
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Delete Release" }));
+    const remove = await screen.findByRole("dialog", { name: "Delete Release?" });
+    await user.click(within(remove).getByRole("button", { name: "Delete playbook" }));
+    expect(execute).toHaveBeenLastCalledWith({
+      kind: "delete-playbook",
+      threadId: THREAD,
+      name: "Release",
+    });
+  });
+
   it("shows the host's reason for a refusal and clears it once the playbooks load", async () => {
     const user = userEvent.setup();
     const read = vi

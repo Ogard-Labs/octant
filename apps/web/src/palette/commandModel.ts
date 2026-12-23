@@ -17,6 +17,8 @@ export type OctantCommandGroup =
   | "Connectors"
   | "Modes"
   | "Go to"
+  | "Recent threads"
+  | "This thread"
   | "Threads"
   | "Projects"
   | "Actions"
@@ -55,8 +57,10 @@ export interface OctantCommand {
   readonly group: OctantCommandGroup;
   /** Words shown beside the title. State is always spelled out, never coloured. */
   readonly detail?: string;
-  /** The Project `detail` names, which stands behind that Project's mark. */
-  readonly projectId?: string;
+  /** The Project whose mark stands before the title, on a thread's or a Project's own row. */
+  readonly mark?: { readonly name: string; readonly projectId?: string };
+  /** How long ago a thread last moved, at its row's end where other rows have their keys. */
+  readonly age?: string;
   readonly keywords?: ReadonlyArray<string>;
   readonly action: OctantCommandAction;
 }

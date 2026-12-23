@@ -80,7 +80,6 @@ import type { BrowserToolApproval } from "@octant/contracts/browser-automation-r
 import { workAccessOfMode, workModeOf } from "./workPermissionModes";
 import { ThreadGuardrailLevel } from "../code/GuardrailLevelIndicator";
 import {
-  PERMISSION_MODE_LABEL,
   PermissionModePicker,
   threadKeepsFullAccessSandbox,
   threadProviderDriverKind,
@@ -94,7 +93,6 @@ import {
   prependEarlierTurns,
   refreshNewestTurns,
   startedConversationPickerGroups,
-  workThreadAccessOf,
   type PickerGroup,
   resolveStrict,
   showsStrictNotice,
@@ -3703,8 +3701,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             ? {}
             : {
                 levelChange: {
-                  to: workThreadAccessOf(levelChange.to).executionPolicy,
-                  toLabel: PERMISSION_MODE_LABEL[workModeOf(levelChange.to)],
+                  to: levelChange.to,
                   ...(levelChange.plan === undefined ? {} : { plan: levelChange.plan }),
                 },
               })}

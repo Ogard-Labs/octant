@@ -7,12 +7,12 @@ import {
 import { render, renderHook, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { codeShellBootstrap, settingsPastFirstRun } from "../App.test-fixtures";
-import { HomeBoard } from "../home/board/HomeBoard";
-import { turnsReport } from "../home/board/HomeBoard.test-fixtures";
+import { HomeSectionsView } from "../home/sections/HomeSectionsView";
+import { todayAt, turnsReport } from "../home/sections/HomeSectionsView.test-fixtures";
 import { pullRequestCardCapability } from "../home/pullRequests";
 import { workApproval } from "../palette/pendingRequests.test-fixtures";
 import type { SharedPendingRequestRead } from "../pendingRequests/usePendingRequests";
-import { useHomeBoardSources, type HomeStartInput } from "./homeStart";
+import { useHomeReadSources, type HomeStartInput } from "./homeStart";
 
 const settings = settingsPastFirstRun();
 const workspace = codeShellBootstrap().workspace;
@@ -26,6 +26,11 @@ const stubClient = {} as never;
 const openNothing = () => undefined;
 const hostResourceClient = { read: async () => ({ status: "refused" as const }) } as never;
 const loadHomePullRequests = (async () => undefined) as never;
+const unreadBoard: HomeStartInput["board"] = {
+  status: "loading",
+  entries: [],
+  reread: openNothing,
+};
 const nothingWaiting: SharedPendingRequestRead = {
   read: {
     status: "ready",
@@ -45,6 +50,10 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     activeMode: "code",
     threadBoardAvailable: true,
     activePaneId: undefined,
+    board: unreadBoard,
+    boardCoordinators: undefined,
+    onOpenBoardEntry: openNothing,
+    sidebarListsThreads: false,
     agentRunClient: undefined as never,
     browserAutomationClient: undefined,
     chatClient: stubClient,
@@ -97,7 +106,7 @@ const devbox = {
   actions: {},
 } as never;
 
-describe("Home's board sources", () => {
+describe("Home's sources", () => {
   it.each(["chat", "work", "code"] as const)(
     "opens the shared Board from Home over a %s thread unless the plugin is off",
     (activeMode) => {
@@ -106,7 +115,7 @@ describe("Home's board sources", () => {
       const actions = { openThreadBoard, openSidebarList, closeWorkspaceReaders: vi.fn() };
       const { result, rerender } = renderHook(
         (threadBoardAvailable: boolean) =>
-          useHomeBoardSources({
+          useHomeReadSources({
             ...input(none),
             activeMode,
             threadBoardAvailable,
@@ -127,7 +136,7 @@ describe("Home's board sources", () => {
   it("keeps its identity across renders that change nothing", () => {
     const { result, rerender } = renderHook(
       ({ snapshots }: { readonly snapshots: HomeStartInput["computerSnapshots"] }) =>
-        useHomeBoardSources(input(snapshots)),
+        useHomeReadSources(input(snapshots)),
       { initialProps: { snapshots: none } },
     );
     const first = result.current;
@@ -139,7 +148,7 @@ describe("Home's board sources", () => {
   it("re-derives the computers Home lists when a paired computer joins, with no other input changing", () => {
     const { result, rerender } = renderHook(
       ({ snapshots }: { readonly snapshots: HomeStartInput["computerSnapshots"] }) =>
-        useHomeBoardSources(input(snapshots)),
+        useHomeReadSources(input(snapshots)),
       { initialProps: { snapshots: [] as HomeStartInput["computerSnapshots"] } },
     );
     const before = result.current;
@@ -164,7 +173,7 @@ describe("Home's board sources", () => {
       refresh: vi.fn(),
     };
     const sources = renderHook(() =>
-      useHomeBoardSources({
+      useHomeReadSources({
         ...input(none),
         activeMode: "work",
         pendingRequestClient: { list },
@@ -174,11 +183,11 @@ describe("Home's board sources", () => {
     ).result.current;
     if (sources === undefined) throw new Error("Home had no sources.");
     render(
-      <HomeBoard
+      <HomeSectionsView
         counts={{ needYou: 1, working: 0 }}
         generation={0}
-        placements={[{ id: "needs-you", size: "wide" }]}
-        pullRequestsPart={false}
+        onRefresh={openNothing}
+        sections={[{ id: "needs-you", column: "main" }]}
         sources={sources}
       />,
     );
@@ -190,41 +199,43 @@ describe("Home's board sources", () => {
   });
 
   it("reads today's turns once while Home's sources are rebuilt around the same usage client", async () => {
-    const diagnostics = vi.fn(async () => turnsReport([]));
+    const diagnostics = vi.fn(async () =>
+      turnsReport([{ at: todayAt(0), stopReason: "end-of-turn" }]),
+    );
     const usageClient = { diagnostics } as never;
     const { result, rerender } = renderHook(
       ({ feedRevision }: { readonly feedRevision: number }) =>
-        useHomeBoardSources({ ...input(none), feedRevision, usageClient }),
+        useHomeReadSources({ ...input(none), feedRevision, usageClient }),
       { initialProps: { feedRevision: 0 } },
     );
-    const board = (sources: ReturnType<typeof useHomeBoardSources>) => {
+    const page = (sources: ReturnType<typeof useHomeReadSources>) => {
       if (sources === undefined) throw new Error("Home had no sources.");
       return (
-        <HomeBoard
+        <HomeSectionsView
           counts={{ needYou: 0, working: 0 }}
           generation={0}
-          placements={[{ id: "today", size: "wide" }]}
-          pullRequestsPart={false}
+          onRefresh={openNothing}
+          sections={[{ id: "activity", column: "side" }]}
           sources={sources}
         />
       );
     };
-    const view = render(board(result.current));
+    const view = render(page(result.current));
     const today = await screen.findByRole("region", { name: "Today" });
-    expect(await within(today).findByText("No turns yet today.")).toBeVisible();
+    expect(within(today).getByRole("listitem")).toHaveTextContent("1 turn today");
 
     // A run's progress rebuilds the sources; the turns have not changed.
     const before = result.current;
     rerender({ feedRevision: 1 });
     expect(result.current).not.toBe(before);
-    view.rerender(board(result.current));
+    view.rerender(page(result.current));
 
     expect(diagnostics).toHaveBeenCalledTimes(1);
   });
 
   it("waits for GitHub's answer before saying whether pull requests can be read, in any mode", () => {
     const sources = (overrides: Partial<HomeStartInput>) =>
-      renderHook(() => useHomeBoardSources({ ...input(none), ...overrides })).result.current
+      renderHook(() => useHomeReadSources({ ...input(none), ...overrides })).result.current
         ?.pullRequests.availability;
     expect(sources({ githubPullRequestCapability: undefined })).toEqual({ status: "loading" });
     expect(
@@ -243,7 +254,7 @@ describe("Home's board sources", () => {
     const openSettings = vi.fn();
     const start = input(none);
     const sources = renderHook(() =>
-      useHomeBoardSources({
+      useHomeReadSources({
         ...start,
         actions: { ...start.actions, openSettings },
         githubPullRequestCapability: pullRequestCardCapability({
@@ -253,15 +264,15 @@ describe("Home's board sources", () => {
       }),
     ).result.current;
     if (sources === undefined) throw new Error("Home had no sources.");
-    const board = render(
-      <HomeBoard
-        counts={{ needYou: 0, working: 0 }}
+    const page = render(
+      <HomeSectionsView
+        counts={{ needYou: 1, working: 0 }}
         generation={0}
-        placements={[
-          { id: "pull-requests", size: "wide" },
-          { id: "ci-failures", size: "wide" },
+        onRefresh={openNothing}
+        sections={[
+          { id: "pull-requests", column: "main" },
+          { id: "ci-failures", column: "main" },
         ]}
-        pullRequestsPart
         sources={sources}
       />,
     );
@@ -273,12 +284,12 @@ describe("Home's board sources", () => {
       section: "github",
       setting: "github-connection",
     });
-    board.rerender(
-      <HomeBoard
-        counts={{ needYou: 0, working: 0 }}
+    page.rerender(
+      <HomeSectionsView
+        counts={{ needYou: 1, working: 0 }}
         generation={0}
-        placements={[{ id: "ci-failures", size: "wide" }]}
-        pullRequestsPart
+        onRefresh={openNothing}
+        sections={[{ id: "ci-failures", column: "main" }]}
         sources={sources}
       />,
     );
@@ -298,7 +309,7 @@ describe("Home's board sources", () => {
       capabilities: [],
     };
     const built = renderHook(() =>
-      useHomeBoardSources({
+      useHomeReadSources({
         ...input(none),
         actions: { openProjectCreate } as never,
         githubClient: { readCatalogue: vi.fn() } as never,
@@ -346,7 +357,7 @@ describe("Home's board sources", () => {
     const openProject = vi.fn(async () => undefined);
     const readBranchesToPush = vi.fn();
     const built = renderHook(() =>
-      useHomeBoardSources({
+      useHomeReadSources({
         ...input(none),
         actions: { closeWorkspaceReaders, openCodeSurface, openProject } as never,
         codeClient: { readBranchesToPush } as never,
@@ -393,7 +404,7 @@ describe("Home's board sources", () => {
 
     // Remote host marks Branches with work to push unavailable.
     const remoteBuilt = renderHook(() =>
-      useHomeBoardSources({
+      useHomeReadSources({
         ...input(none),
         codeClient: { readBranchesToPush } as never,
         workingNowHost: "Studio Mac",
@@ -412,7 +423,7 @@ describe("Home's board sources", () => {
     const projectId = decodeProjectId("10000000-0000-4000-8000-000000000031");
     const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000031");
     const built = renderHook(() =>
-      useHomeBoardSources({
+      useHomeReadSources({
         ...input(none),
         activeMode: "chat",
         activeProjectId: projectId,
@@ -453,7 +464,7 @@ describe("Home's board sources", () => {
     const selectChatThread = vi.fn();
     const selectWorkThread = vi.fn();
     const built = renderHook(() =>
-      useHomeBoardSources({
+      useHomeReadSources({
         ...input(none),
         activeMode: "code",
         actions: { closeWorkspaceReaders: vi.fn(), selectChatThread, selectWorkThread } as never,
@@ -510,7 +521,7 @@ it.each(["work", "code"] as const)(
     const openThreadRecord = vi.fn();
     const closeWorkspaceReaders = vi.fn();
     const source = renderHook(() =>
-      useHomeBoardSources({
+      useHomeReadSources({
         ...input(none),
         isDesktop: true,
         windowCapability: "local",

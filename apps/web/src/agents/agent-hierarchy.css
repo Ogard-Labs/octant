@@ -974,20 +974,11 @@
 }
 
 .agents-network-access__dialog {
-  width: min(560px, calc(100vw - 32px));
+  --octant-dialog-width: var(--oct-dialog-md);
 }
 
 .agents-network-access__dialog .native-harness-card {
   margin: 0;
   border: 0;
   padding: 0;
-}
-
-/* In the dialog the card's heading is the dialog's title, so it takes the
-   title role: at the card's meta size the dialog had no title to read. */
-.agents-network-access__dialog .native-harness-card__head h3 {
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-  line-height: 1.35;
 }

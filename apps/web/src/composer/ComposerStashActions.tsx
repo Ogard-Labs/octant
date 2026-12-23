@@ -194,7 +194,7 @@ function BoundComposerStashActions(
       )}
       {confirmingDiscard ? (
         <OctantConfirmDialog
-          confirmLabel="Discard"
+          confirmLabel="Discard draft"
           destructive
           onCancel={() => setConfirmingDiscard(false)}
           onConfirm={() => {

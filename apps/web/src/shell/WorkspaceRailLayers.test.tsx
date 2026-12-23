@@ -501,8 +501,32 @@ describe("WorkspaceRailLayers", () => {
     await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
     expect(await screen.findByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
     expect(screen.queryByRole("group", { name: "Workspace mode" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Pull requests" })).not.toBeInTheDocument();
     await user.click(await boardButton());
     expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
+  });
+
+  it("opens Pull requests from a Chat thread, the same page it is from a Code one", async () => {
+    const user = userEvent.setup();
+    const codeApi = codes();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codeApi}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
+    expect(await screen.findByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
+    await user.click(await sidebar.findByRole("button", { name: "Pull requests" }));
+    expect(await screen.findByRole("region", { name: "Pull requests" })).toBeVisible();
+    await waitFor(() => {
+      expect(codeApi.queryProjectPullRequests).toHaveBeenCalledWith({ version: 1 });
+    });
   });
 });

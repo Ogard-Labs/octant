@@ -81,6 +81,18 @@ describe("ProjectsDirectory", () => {
     expect(screen.getByTitle("/Volumes/Data/Builds/run-1/qa/moved")).toBeInTheDocument();
   });
 
+  it("says what a Project is and offers to add one when there is none", () => {
+    render(<ProjectsDirectory onAddProject={vi.fn()} onOpenProject={vi.fn()} projects={[]} />);
+
+    expect(screen.getByText("No Projects yet")).toBeVisible();
+    expect(
+      screen.getByText(
+        "A Project keeps a folder, its threads and what agents should remember about it together.",
+      ),
+    ).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Add Project" })).not.toHaveLength(0);
+  });
+
   it("draws no Back, since the rail opens it", () => {
     render(<ProjectsDirectory onOpenProject={vi.fn()} projects={[]} />);
 

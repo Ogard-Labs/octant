@@ -76,7 +76,7 @@ function foundRun(
           form: "read",
           name: "read the files",
           attempts: 1,
-          outcome: "succeeded",
+          outcome: "done",
           requestedAt: STARTED_AT,
           settledAt: "2026-12-14T10:01:00.000Z",
         },

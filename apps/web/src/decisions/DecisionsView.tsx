@@ -367,7 +367,8 @@ function SourceActions(
           {discarding ? (
             <OctantConfirmDialog
               title={suggestion ? "Discard this suggestion?" : "Discard this decision?"}
-              confirmLabel="Discard"
+              confirmLabel={suggestion ? "Discard suggestion" : "Discard decision"}
+              destructive
               onCancel={() => setDiscarding(false)}
               onConfirm={() => {
                 setDiscarding(false);

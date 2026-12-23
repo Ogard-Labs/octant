@@ -15,11 +15,20 @@ import {
   todosInOrder,
   type TodoRecord,
 } from "@octant/domain/todo-policy";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import {
+  boardFixtureProject,
+  boardSource,
+  codeBoardCard,
+  openPullRequest,
+  workBoardCard,
+} from "../threadBoard/boardCards.test-fixtures";
+import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
+import { TodoSuggestions } from "./TodoSuggestions";
 import { TodosView, type TodoStartProps } from "./TodosView";
-import { useTodoList } from "./useTodoList";
+import { useTodoList, type TodoChangeOutcome } from "./useTodoList";
 
 const HOST = decodeStableHostId("11111111-1111-4111-8111-111111111111");
 const WEB = decodeProjectId("00000000-0000-4000-8000-0000000000a1");
@@ -244,6 +253,117 @@ describe("the To-dos page", () => {
     await screen.findByText("Second");
     expect(host.view().todos.map((todo) => todo.title)).toEqual(["Second", "First", "Third"]);
     expect(rowTitles()).toEqual(["Second", "First", "Third"]);
+  });
+});
+
+const PAUSED = { status: "waiting", statusReason: "interrupted", deliverySatisfaction: "pending" };
+
+describe("what an empty list suggests", () => {
+  function SuggestingPage(props: {
+    readonly client: TodoClient;
+    readonly boards: ThreadBoardSource;
+    readonly readOnly?: boolean;
+  }) {
+    const list = useTodoList(props.client);
+    return (
+      <TodosView
+        boards={props.boards}
+        list={list}
+        projects={[{ id: decodeProjectId(boardFixtureProject), name: "Octant web" }]}
+        readOnly={props.readOnly === true}
+      />
+    );
+  }
+  const suggested = async () =>
+    within(await screen.findByRole("region", { name: "Suggested to-dos" }))
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label"));
+
+  it("offers three at most, from open pull requests and paused threads, newest first", async () => {
+    const boards = boardSource(
+      [
+        codeBoardCard("01", "Login flow", {
+          pullRequestSummaries: {
+            items: [openPullRequest(12, "Fix the login flow")],
+            hiddenCount: 0,
+          },
+          lastMeaningfulActivityAt: "2026-07-22T12:00:00.000Z",
+        }),
+        codeBoardCard("02", "Parser", {
+          ...PAUSED,
+          pullRequestSummaries: { items: [openPullRequest(9, "Faster parser")], hiddenCount: 0 },
+          lastMeaningfulActivityAt: "2026-07-22T11:00:00.000Z",
+        }),
+        codeBoardCard("03", "Docs", {
+          pullRequestSummaries: { items: [openPullRequest(7, "Write the docs")], hiddenCount: 0 },
+        }),
+        // Finished and waiting on an answer are not left lying: neither is offered.
+        codeBoardCard("04", "Finished thread"),
+        codeBoardCard("05", "Asks a question", { statusReason: "awaiting-input" }),
+      ],
+      [workBoardCard("06", "Quarterly brief", PAUSED)],
+    );
+    render(<SuggestingPage boards={boards} client={fakeHost().client} />);
+
+    expect(await suggested()).toEqual([
+      "Add Review pull request #12: Fix the login flow",
+      "Add Review pull request #9: Faster parser",
+      "Add Continue: Quarterly brief",
+    ]);
+    expect(screen.getByText("No to-dos yet")).toBeVisible();
+  });
+
+  it("adds one in its Project and keeps the others within reach", async () => {
+    const user = userEvent.setup();
+    const host = fakeHost();
+    const boards = boardSource(
+      [codeBoardCard("01", "Parser", PAUSED)],
+      [workBoardCard("06", "Quarterly brief", PAUSED)],
+    );
+    render(<SuggestingPage boards={boards} client={host.client} />);
+
+    await user.click(await screen.findByRole("button", { name: "Add Continue: Parser" }));
+    expect(await screen.findByRole("checkbox", { name: "Continue: Parser" })).toBeVisible();
+    expect(host.view().todos[0]?.projects.map((project) => project.name)).toEqual(["Octant web"]);
+    expect(await suggested()).toEqual(["Add Continue: Quarterly brief"]);
+    expect(screen.getByRole("textbox", { name: "New to-do" })).toHaveFocus();
+  });
+
+  it("holds every Add while one is being saved, so a second press is never lost", async () => {
+    const user = userEvent.setup();
+    const saved = Promise.withResolvers<TodoChangeOutcome>();
+    render(
+      <TodoSuggestions
+        onAdd={() => saved.promise}
+        onAdded={vi.fn()}
+        projects={[]}
+        suggestions={["Parser", "Quarterly brief"].map((title) => ({
+          key: title,
+          title,
+          reason: "Paused thread",
+          projectId: boardFixtureProject,
+        }))}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Add Parser" }));
+    expect(screen.getByRole("button", { name: "Add Quarterly brief" })).toBeDisabled();
+    saved.resolve({ status: "saved" });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Add Quarterly brief" })).toBeEnabled(),
+    );
+  });
+
+  it("suggests nothing over a list that holds a to-do, or while its host is away", async () => {
+    const host = fakeHost();
+    const boards = boardSource([codeBoardCard("01", "Parser", PAUSED)]);
+    const away = render(<SuggestingPage boards={boards} client={host.client} readOnly />);
+    await screen.findByText("No to-dos yet");
+    away.unmount();
+    host.apply({ kind: "add-todo", todoId: crypto.randomUUID(), title: "Book the venue" });
+    render(<SuggestingPage boards={boards} client={host.client} />);
+    await screen.findByRole("checkbox", { name: "Book the venue" });
+    expect(boards.loadCode).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Suggested to-dos" })).toBeNull();
   });
 });
 

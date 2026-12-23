@@ -92,11 +92,11 @@ interface Ground {
   /** A Tint the person set; absent, the Glass level's own coat. */
   readonly tint?: number;
   /**
-   * What the workspace column shows: the start screen, a destination page, or
-   * a thread with the Environment section open beside it.
+   * What the workspace column shows: the start screen, a destination page, a
+   * quiet Home, or a thread with the Environment section open beside it.
    */
-  readonly column: "start" | "page" | "thread";
-  /** The column shows Home's board of tiles in place of New thread. */
+  readonly column: "start" | "page" | "home" | "thread";
+  /** The column shows Home's sections in place of New thread. */
   readonly cards?: boolean;
   /** A thread's Environment section is open beside it. */
   readonly environment?: boolean;
@@ -310,9 +310,16 @@ const GROUNDS: ReadonlyArray<Ground> = [
     column: "thread",
     modelPicker: true,
   },
-  // Home's tiles under Glass: the ordinary card colour and hairline, flat on
-  // the page, over the field of characters, over a photo at the thinnest
-  // coat, and with no ground.
+  // Home with nothing to list: the ground stands behind the lower part of the
+  // page, and the plan's limits lie on a soft wash of the page over it.
+  {
+    id: "ground-characters-quiet-home",
+    background: { kind: "characters", ...welcome },
+    glass: "off",
+    column: "home",
+  },
+  // Home's sections under Glass: rows and hairlines, flat on the page, over the
+  // field of characters, over a photo at the thinnest coat, and with no ground.
   {
     id: "cards-ground-characters-strong",
     background: { kind: "characters", ...welcome },
@@ -494,6 +501,7 @@ function Column(props: {
   readonly ground: Ground;
   readonly resolved: ResolvedAppBackground;
   readonly start: ReactNode;
+  readonly home: ReactNode;
   readonly thread: ReactNode;
   readonly environment: ReactNode;
 }) {
@@ -524,17 +532,18 @@ function Column(props: {
     );
   }
   const onStage = props.resolved.kind !== "none" && props.resolved.scope === "welcome";
-  const page = props.ground.column === "page";
+  const { column } = props.ground;
   return (
     <div className="primary-workspace-layer">
-      {page ? (
+      {column === "page" ? (
         <div className="agents-center-layer">
           <AgentsCenter client={agentRunClient()} />
         </div>
       ) : null}
+      {column === "home" ? <div className="inbox-layer">{props.home}</div> : null}
       <main
         className="workspace"
-        hidden={page}
+        hidden={column !== "start"}
         {...(onStage ? { "data-octant-start-only": "true" } : {})}
       >
         <div className="workspace-root">
@@ -565,6 +574,7 @@ function Column(props: {
 function GroundScene(props: {
   readonly ground: Ground;
   readonly start: ReactNode;
+  readonly home: ReactNode;
   readonly thread: ReactNode;
   readonly environment: ReactNode;
 }) {
@@ -600,6 +610,7 @@ function GroundScene(props: {
             ground={props.ground}
             resolved={resolved}
             start={props.start}
+            home={props.home}
             environment={props.environment}
             thread={props.thread}
           />
@@ -621,6 +632,7 @@ export interface GroundRenderer {
 /** What a ground scene draws in its workspace column, by what the column shows. */
 export interface GroundColumns {
   readonly start: (options: { readonly cards: boolean }) => ReactNode;
+  readonly home: () => ReactNode;
   readonly thread: (options: { readonly modelPicker: boolean }) => ReactNode;
   readonly environment: () => ReactNode;
 }
@@ -633,7 +645,12 @@ export function groundRenderers(columns: GroundColumns): ReadonlyArray<GroundRen
       <GroundScene
         environment={ground.environment === true ? columns.environment() : null}
         ground={ground}
-        start={ground.column === "thread" ? null : columns.start({ cards: ground.cards === true })}
+        home={ground.column === "home" ? columns.home() : null}
+        start={
+          ground.column === "start" || ground.column === "page"
+            ? columns.start({ cards: ground.cards === true })
+            : null
+        }
         thread={
           ground.column === "thread"
             ? columns.thread({ modelPicker: ground.modelPicker === true })
@@ -650,9 +667,10 @@ export function groundRenderers(columns: GroundColumns): ReadonlyArray<GroundRen
         ground,
         resolvedGround(ground, window.matchMedia("(prefers-reduced-motion: reduce)").matches),
       );
-      // The tiles read their rows after the first frames.
+      if (ground.column === "home") await drawn(".home-columns[data-quiet]");
+      // The sections read their rows after the first frames.
       if (ground.cards === true) {
-        await drawn('.home-tile[data-widget="ci-failures"][data-state="ready"]');
+        await drawn('.home-section[data-widget="ci-failures"][data-state="ready"]');
       }
     },
   }));

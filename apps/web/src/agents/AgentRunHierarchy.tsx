@@ -362,7 +362,6 @@ export function AgentRunHierarchy(props: {
     return (
       <OctantEmpty
         action={{ label: "Retry", onClick: () => void refresh() }}
-        eyebrow="Agents"
         message={errorMessage ?? "Agents could not be loaded."}
         role="alert"
         state="warning"

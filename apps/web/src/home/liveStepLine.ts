@@ -1,6 +1,10 @@
 import type { ThreadLiveStep } from "@octant/contracts";
+import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
 
-/** A running turn's own step, in words a row can show. */
+/**
+ * A running turn's own step, in words a row can show. A turn that asks the
+ * person says what it asks for in the shared table's word: Input or Permission.
+ */
 export function liveStepLine(step: ThreadLiveStep): {
   readonly text: string;
   readonly kind: "tool" | "status";
@@ -8,7 +12,7 @@ export function liveStepLine(step: ThreadLiveStep): {
   if (step.kind === "waiting") {
     return {
       kind: "status",
-      text: step.reason === "approval" ? "Waiting for approval" : "Waiting for your answer",
+      text: ASK_PRESENTATION[step.reason === "approval" ? "approval" : "user-input"].label,
     };
   }
   return {

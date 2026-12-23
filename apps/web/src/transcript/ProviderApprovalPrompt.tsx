@@ -1,11 +1,12 @@
 import {
   MAX_THREAD_MESSAGE_QUEUE_PROMPT_CHARACTERS,
   type ProviderExecutionPolicy,
+  type WorkAccess,
 } from "@octant/contracts";
 import { useEffect, useId, useRef, useState } from "react";
-import { EXECUTION_POLICY_LABEL } from "../shell/shellCommandWiring";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import type { ToolKind } from "@octant/domain/tool-kinds";
 import "./provider-level-change.css";
 
@@ -50,10 +51,10 @@ export interface ProviderApprovalPromptProps {
 }
 
 interface LevelChange {
-  readonly to: ProviderExecutionPolicy;
+  readonly to: ProviderExecutionPolicy | WorkAccess;
   readonly plan?: string;
-  /** The level's name in the thread's own picker words; absent names the posture. */
-  readonly toLabel?: string;
+  /** The thread keeps its reviewer, so an approval-gated level is Auto. */
+  readonly reviewed?: boolean;
 }
 
 function useApprovalAction() {
@@ -254,7 +255,7 @@ function LevelChangePrompt(props: {
     if (requestingChanges) feedbackField.current?.focus();
   }, [requestingChanges]);
   const entering = props.levelChange.to === "plan";
-  const level = props.levelChange.toLabel ?? EXECUTION_POLICY_LABEL[props.levelChange.to];
+  const level = accessLevelName(props.levelChange.to, props.levelChange.reviewed);
   const declineWithReason = entering ? undefined : props.declineWithReason;
   const planView =
     props.levelChange.plan === undefined ? null : (

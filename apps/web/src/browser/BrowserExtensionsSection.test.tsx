@@ -66,7 +66,7 @@ describe("BrowserExtensionsSection", () => {
     expect(within(dialog).getByText("Read and change https://example.com/*")).toBeInTheDocument();
     expect(api.manageExtensions).toHaveBeenCalledTimes(1);
 
-    await user.click(within(dialog).getByRole("button", { name: "Enable" }));
+    await user.click(within(dialog).getByRole("button", { name: "Enable extension" }));
 
     await waitFor(() =>
       expect(api.manageExtensions).toHaveBeenCalledWith({
@@ -129,7 +129,7 @@ describe("BrowserExtensionsSection", () => {
 
     await user.click(screen.getByRole("button", { name: "Remove Reading tool" }));
     expect(api.manageExtensions).toHaveBeenCalledTimes(1);
-    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    await user.click(await screen.findByRole("button", { name: "Remove extension" }));
 
     await waitFor(() =>
       expect(api.manageExtensions).toHaveBeenCalledWith({
@@ -277,7 +277,7 @@ describe("importing an extension from another browser", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByText(/Legacy blocker/);
 
-    await user.click(within(dialog).getByRole("button", { name: "Import" }));
+    await user.click(within(dialog).getByRole("button", { name: "Import extension" }));
 
     await waitFor(() =>
       expect(api.manageExtensions).toHaveBeenCalledWith({

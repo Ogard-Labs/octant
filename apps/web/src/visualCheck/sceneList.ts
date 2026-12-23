@@ -253,7 +253,9 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: ".composer-model-picker__trigger",
     tolerance: GROUND_TOLERANCE,
   },
-  // Home's tiles over a ground: flat on the page with their hairline.
+  // A quiet Home, which is open to the ground as a start screen is.
+  { id: "ground-characters-quiet-home", tolerance: GROUND_TOLERANCE },
+  // Home's sections over a ground: flat on the page with their hairlines.
   { id: "cards-ground-characters-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
@@ -346,21 +348,23 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // The shared control recipes together, with the pointer on the button whose
   // tooltip wraps.
   { id: "control-recipes", hover: "button[data-recipe='wrapped-tooltip']" },
-  // Home's board holding the gallery's widgets: CI failures with its rows, the
-  // others answered or saying in one sentence why they cannot read here.
+  // Home's sections from the gallery: CI failures, Computers and Open issues.
   { id: "home-cards", narrow: true },
-  // Home's board holding Your repositories, Branches with work to push,
-  // Routines due today, and Pinned threads, all answered.
+  // More of the gallery's widgets: Your repositories, Branches with work to
+  // push, Routines due today and Pinned threads, all answered.
   { id: "home-more-widgets", narrow: true },
-  // Home places decisions above work and summaries.
+  // Home with work on it: the composer, what needs the person, what works and
+  // what finished, with the plan's limits and the week's numbers beside them.
   { id: "home-page", narrow: true },
-  // Home while its page's code loads: the board's outline at the stored sizes.
+  // Home while its page's code loads: the composer's box, and a place held
+  // only for what the window counts.
   { id: "home-board-outline", narrow: true },
-  // Each empty Home section keeps its heading and one sentence.
+  // Home with nothing waiting, working or finished: the question and the composer.
   { id: "home-empty", narrow: true },
-  // Home arranged: each tile's grip, sizes and Remove, and Add at the end.
+  // Home while the person arranges it: the same page, with a grip and Hide on
+  // each section and the empty ones saying what they would hold.
   { id: "home-customize", narrow: true, open: "button[aria-label='Customize Home']" },
-  // The widget gallery: Octant's widgets, those plugins offer, search.
+  // The widget gallery: what Home does not show first, a line for each, search.
   { id: "home-widget-gallery" },
   { id: "terminal-pane", narrow: true },
   {

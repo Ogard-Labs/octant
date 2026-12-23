@@ -350,12 +350,7 @@ describe("the destination, sidebar and dock commands", () => {
     );
     const titles = commands.map((command) => command.title);
     expect(titles).toEqual(
-      expect.arrayContaining([
-        "Go to Inbox",
-        "Appearance",
-        "Show or hide the sidebar",
-        "Open Files",
-      ]),
+      expect.arrayContaining(["Inbox", "Appearance", "Show or hide the sidebar", "Open Files"]),
     );
     // A Settings page is named once under its group, not "Settings: Appearance".
     expect(commands.find((command) => command.title === "Appearance")?.group).toBe("Settings");
@@ -378,7 +373,7 @@ describe("the destination, sidebar and dock commands", () => {
           alsoFoundAs: page.alsoFoundAs,
           onOpen: vi.fn(),
         })),
-        onOpenTodos: vi.fn(),
+        destinations: [{ id: "todos", label: "To-dos", onOpen: vi.fn() }],
       }),
     );
     const found = (query: string) =>
@@ -406,7 +401,7 @@ describe("the destination, sidebar and dock commands", () => {
     // The old page's name ranks as a title, so it is not pushed behind every
     // command that merely mentions the word: beside the To-dos page's own
     // command, the Settings page is still among the title matches.
-    expect(found("to-dos").slice(0, 2).toSorted()).toEqual(["Data & storage", "Open To-dos"]);
+    expect(found("to-dos").slice(0, 2).toSorted()).toEqual(["Data & storage", "To-dos"]);
   });
 
   it("offers no Settings page for an integration that is switched off", () => {

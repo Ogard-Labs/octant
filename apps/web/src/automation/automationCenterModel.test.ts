@@ -105,6 +105,30 @@ describe("automationCenterModel labels", () => {
     ).toBe("Weekly on Mon, Wed at 09:30 (Europe/Oslo)");
   });
 
+  it("says what starts an event or file automation, and when it stops, in one sentence", () => {
+    const event = {
+      kind: "integration-event",
+      integrationId: "webhook",
+      sourceId: "deliveries",
+      sourceLabel: "Webhook",
+      filters: {},
+      pollMinutes: 5,
+    };
+    expect(automationTriggerSummary({ ...event, automaticStartLimit: 8 } as never)).toBe(
+      "Starts from Webhook, checked every 5 minutes, and stops after 8 runs",
+    );
+    expect(automationTriggerSummary({ ...event, pollMinutes: 1 } as never)).toBe(
+      "Starts from Webhook, checked every minute, with no limit on runs",
+    );
+    expect(
+      automationTriggerSummary({
+        kind: "file-arrival",
+        directory: "Inbox",
+        automaticStartLimit: 1,
+      } as never),
+    ).toBe("Starts from new files in Inbox and stops after 1 run");
+  });
+
   it("names typed block reasons as recoverable plain text", () => {
     expect(automationBlockReasonLabel("missed-run-cap-exceeded")).toBe(
       "Paused automatically: too many missed runs. Resume after reviewing the schedule.",
@@ -119,7 +143,7 @@ describe("automationCenterModel labels", () => {
 
   it("summarizes effective authority as named text without secrets", () => {
     const summary = automationAuthoritySummary(definition.authorityProfile);
-    expect(summary).toBe("Ask for approvals · filesystem, shell, git, tools · this session only");
+    expect(summary).toBe("Ask first · filesystem, shell, git, tools · this session only");
     expect(summary).not.toContain("digest");
   });
 });

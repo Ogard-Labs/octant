@@ -3,7 +3,10 @@ import { Inbox, Play, Settings as SettingsIcon, Terminal } from "../ui/icons";
 import { useState } from "react";
 import { SettingGroup, SettingRow, SettingsPageScope } from "../settings/primitives";
 import { IconButton } from "../shell/IconButton";
+import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
+import { ProjectMark } from "../projects/ProjectMark";
 import { SidebarThreadRowContent } from "../projects/SidebarThreadRowContent";
+import { AgeCell, LeadingMark, StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import {
@@ -109,20 +112,29 @@ function SettingsGroup() {
   );
 }
 
+const PAGE_TABLE_NOW = Date.parse("2026-12-01T12:00:00.000Z");
+
 /**
  * The page table as Agents, Artifacts and Automations draw it: the page names
- * its columns, and the head, the rail, the hover and the open button are the
- * table's (styles/surface-table.css).
+ * its columns, and the head, the rows, the hover, the open button and the
+ * shared cells are the table's (styles/surface-table.css).
  */
 function PageTable() {
   const rows = [
-    ["Summarize the design", "Design chat · Chat · No Project", "Working", "20m ago"],
-    ["Compare the two pricing pages", "Pricing review · Chat · Storefront", "Finished", "1h ago"],
+    ["Summarize the design", "Design chat · Chat · Atlas", "Atlas", "running", 20],
+    [
+      "Compare the two pricing pages",
+      "Pricing review · Chat · Storefront",
+      "Storefront",
+      "completed",
+      60,
+    ],
     [
       "List the open accessibility issues",
       "Release checklist · Code · Octant",
-      "Failed",
-      "18h ago",
+      "Octant",
+      "failed",
+      1080,
     ],
   ] as const;
   return (
@@ -133,19 +145,27 @@ function PageTable() {
         <span>Started</span>
       </div>
       <ul aria-label="Agent runs" className="surface-table__rows">
-        {rows.map(([name, where, status, started]) => (
+        {rows.map(([name, where, project, status, minutesAgo]) => (
           <li className="surface-table__row" key={name}>
             <OctantButton
               className="surface-table__open surface-table__open--cells surface-table__open--top gallery-page-table__open"
               type="button"
               variant="bare"
             >
-              <span className="gallery-page-table__name">
-                <span className="oct-row-label surface-table__label">{name}</span>
-                <span className="oct-meta surface-table__meta">{where}</span>
+              <span className="surface-table__lead">
+                <LeadingMark>
+                  <ProjectMark name={project} projectId={project} size={20} />
+                </LeadingMark>
+                <span className="surface-table__text">
+                  <span className="oct-row-label surface-table__label">{name}</span>
+                  <span className="oct-meta surface-table__meta">{where}</span>
+                </span>
               </span>
-              <span className="oct-row-detail">{status}</span>
-              <span className="oct-row-detail">{started}</span>
+              <StateCell state={RUN_STATUS_PRESENTATION[status]} />
+              <AgeCell
+                at={new Date(PAGE_TABLE_NOW - minutesAgo * 60_000).toISOString()}
+                now={PAGE_TABLE_NOW}
+              />
             </OctantButton>
           </li>
         ))}
@@ -179,7 +199,7 @@ export function PatternSections() {
       <Specimen
         adapters={["OctantButton"]}
         props={`.surface-table__head + ul.surface-table__rows > li.surface-table__row > OctantButton.surface-table__open.surface-table__open--cells; --surface-table-columns on the page`}
-        note="the page table: a head naming the columns once, hairline rows on its columns, the Row label over a Meta line"
+        note="the page table: a head naming the columns once, hairline rows on its columns, a leading mark, the Row label over a Meta line, and the shared state and age cells"
         wide
       >
         <PageTable />

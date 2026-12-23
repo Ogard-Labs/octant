@@ -31,15 +31,11 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useDebouncedValue } from "../lib/useDebouncedValue";
 import { failureMessage } from "../lib/failureMessage";
-import {
-  absoluteTimeFormatter,
-  compactRelativeTimeLabel,
-  relativeTimeLabel,
-} from "../lib/relativeTime";
+import { relativeTimeLabel } from "../lib/relativeTime";
 import { Markdown } from "../markdown/Markdown";
 import { linearAccountDisplayLabel, readyLinearAccounts } from "./linearIssuesReadAvailable";
 import { SurfaceHead, SurfaceHeader } from "../surface/SurfaceHeader";
-import { WorkList, type WorkListState } from "../surface/WorkList";
+import { WorkList, WorkListRow, type WorkListState } from "../surface/WorkList";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -476,10 +472,20 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
               <WorkList ariaLabel="Linear issues">
                 {page.rows.map((row) => (
                   <li key={row.id}>
-                    <LinearIssueListRow
-                      onSelect={() => void openIssue(row.id)}
-                      row={row}
+                    <WorkListRow
+                      author={row.assignee ?? "Unassigned"}
+                      // The state's name as a quiet chip on the meta line: the
+                      // glyph alone carries its colour, where a purple check
+                      // beside a green chip gave Done two.
+                      extras={<OctantStatusChip tone="neutral">{row.state.name}</OctantStatusChip>}
+                      id={row.id}
+                      onSelect={(id) => void openIssue(id)}
+                      reference={row.identifier}
                       selected={selectedId === row.id}
+                      selection="current"
+                      state={linearStateGlyph(row.state)}
+                      title={row.title}
+                      {...(row.createdAt === undefined ? {} : { openedAt: row.createdAt })}
                     />
                   </li>
                 ))}
@@ -607,63 +613,6 @@ function linearStateGlyph(state: LinearIssueRow["state"]): WorkListState {
   return { label: state.name, tone: forge === "open" ? "open" : "unknown", Icon };
 }
 
-/**
- * The shared work-list row, drawn here because a Linear issue has an
- * identifier instead of a number and may carry no date.
- */
-function LinearIssueListRow(props: {
-  readonly row: LinearIssueRow;
-  readonly selected: boolean;
-  readonly onSelect: () => void;
-}) {
-  const { row } = props;
-  const state = linearStateGlyph(row.state);
-  const { Icon } = state;
-  const forgeState = state.forgeState ?? state.tone;
-  return (
-    <OctantButton
-      aria-current={props.selected ? "true" : undefined}
-      className="work-list__row"
-      onClick={props.onSelect}
-      type="button"
-      variant="bare"
-    >
-      <span
-        aria-label={state.label}
-        className="work-list__state"
-        data-forge-state={forgeState}
-        data-pr-state={state.tone}
-        data-state={state.tone}
-        role="img"
-      >
-        <Icon aria-hidden="true" size={16} />
-      </span>
-      <span className="work-list__title" title={row.title}>
-        {row.title}
-      </span>
-      {/* The state is its own chip, quiet: the glyph alone carries the
-          workflow type's colour, where a purple check beside a green chip gave
-          Done two. The identifier keeps one ink whatever the state. */}
-      <span className="work-list__status-cell">
-        <OctantStatusChip tone="neutral">{row.state.name}</OctantStatusChip>
-      </span>
-      <span className="work-list__meta">
-        <span className="work-list__meta-text">{row.assignee ?? "Unassigned"}</span>
-        {row.createdAt === undefined ? null : (
-          <time
-            className="work-list__meta-text"
-            dateTime={row.createdAt}
-            title={`Opened ${absoluteTimeFormatter.format(new Date(row.createdAt))}`}
-          >
-            {compactRelativeTimeLabel(row.createdAt)}
-          </time>
-        )}
-      </span>
-      <span className="work-list__number">{row.identifier}</span>
-    </OctantButton>
-  );
-}
-
 function IssueDetail(props: {
   readonly detail: LinearIssueDetail;
   readonly onStartThread?: () => void;
@@ -688,9 +637,7 @@ function IssueDetail(props: {
               <OctantButton
                 className="github-issue-browser__start"
                 onClick={props.onStartThread}
-                size="sm"
                 type="button"
-                variant="ghost"
               >
                 <SquarePen aria-hidden="true" size={16} />
                 Start a thread

@@ -1,5 +1,6 @@
 import type { WhatsNewController } from "../settings/useWhatsNewAfterUpdate";
-import { couldNotDo, LazyPartBoundary } from "../shell/windowNotice";
+import { couldNot, LazyPartBoundary } from "../shell/windowNotice";
+import { computerGroupId } from "../shell/sidebarFolds";
 import type { ContextHealth } from "@octant/contracts/context";
 import type { OctantMode } from "@octant/contracts/modes";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
@@ -32,8 +33,12 @@ import type {
 import { deliverComposerThreadDrop } from "../chat/composerThreadDrop";
 import { projectViewEnvironmentOptionsFromHosts } from "../code/codeProjectViewModel";
 import type { CodeControllerStatus, CodeReadCursorStore } from "../code/useCodeController";
-import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
-import { threadRestRowActions } from "./threadRestRowActions";
+import {
+  codeThreadCoordinatorActions,
+  RESTART_ACT,
+  WAKE_ACT,
+} from "./codeThreadCoordinatorActions";
+import { AUTO_SETTLE_ACT, threadRestRowActions } from "./threadRestRowActions";
 import { sidebarThreadKey } from "../projects/projectThreadGrouping";
 import { sidebarProjects, sidebarSearchRows, sidebarThreads } from "./sidebarThreads";
 import {
@@ -52,7 +57,6 @@ import {
 import { ProjectThreadStatus, type ProjectThreadSource } from "../projects/ProjectThreadList";
 import { isScratchProject } from "../projects/scratchProject";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
-import { ServerProjectsSidebarGroup } from "../projects/ServerProjectsSidebarGroup";
 import type { FederatedReadItem } from "@octant/client-runtime/host-federation-merged-reads";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import type { ThreadRowActions } from "../projects/ThreadRowMenu";
@@ -78,7 +82,7 @@ import { resolveRailPins } from "../shell/SidebarRail";
 import { useRailPinSetter } from "../shell/useRailPinSetter";
 import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import {
-  prepareThreadLink,
+  prepareThreadSnapshot,
   exportThreadBundle,
   type resolveThreadExportClient,
 } from "../thread/threadExport";
@@ -93,6 +97,8 @@ import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import type { ShellActions, ThreadMoveRequest } from "./shellActions";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 
+const NO_TRACE_ACT = "leave the thread out of memory";
+
 // The steps and their stylesheet load with the question, not with the window.
 const ShareAsLinkSteps = lazy(() =>
   import("../chat/ShareAsLinkSteps").then(({ ShareAsLinkSteps }) => ({
@@ -103,6 +109,12 @@ const ShareAsLinkSteps = lazy(() =>
 const ThreadHandOffDialog = lazy(() =>
   import("../thread/ThreadHandOffDialog").then(({ ThreadHandOffDialog }) => ({
     default: ThreadHandOffDialog,
+  })),
+);
+// The groups on other computers load where there is one to show.
+const ServerProjectsSidebarGroup = lazy(() =>
+  import("../projects/ServerProjectsSidebarGroup").then((module) => ({
+    default: module.ServerProjectsSidebarGroup,
   })),
 );
 const PairedComputersSidebarGroup = lazy(() =>
@@ -152,7 +164,6 @@ export interface SidebarContainerProps {
     | "openHome"
     | "openImageLibrary"
     | "openInbox"
-    | "openDecisions"
     | "openLinearIssues"
     | "openNavigator"
     | "openProjectContextHealth"
@@ -240,7 +251,6 @@ export interface SidebarContainerProps {
   readonly hosts: Parameters<typeof projectViewEnvironmentOptionsFromHosts>[0];
   readonly imageLibraryAvailable: boolean;
   readonly inboxCount: number;
-  readonly decisionCount?: number;
   readonly todosCount: number;
   readonly linearIssuesRead: boolean;
   readonly navigation: ShellNavigationModel;
@@ -392,8 +402,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       openLinearIssues: actions.openLinearIssues,
     };
     const resolved: Record<string, () => void> = {};
+    // Every contributed place, whichever kind of thread is in front, so the
+    // rail stays as it is when a Chat or Work thread opens.
     for (const contribution of resolveSidebarDestinationContributions(
-      activeMode === "chat" ? "code" : activeMode,
+      "code",
       firstPartyPluginsEffective,
     )) {
       if (contribution.entryPoint === undefined) continue;
@@ -403,7 +415,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       resolved[contribution.destinationId] = () => result.action(context);
     }
     return resolved;
-  }, [actions, activeMode, firstPartyPluginsEffective, linearIssuesRead]);
+  }, [actions, firstPartyPluginsEffective, linearIssuesRead]);
 
   // What a thread row offers on right-click, per mode. Export and Hand off
   // appear only where this window resolved a client for them, the same test
@@ -425,11 +437,15 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           detail: `Exporting ${title}…`,
         });
         void exportThreadBundle(client, { mode, threadId, title }).then((result) => {
-          if (typeof result === "string")
-            actions.setWindowNotice({ title: "Thread export", detail: result });
-          else {
+          if (result.kind === "archive-ready") {
             actions.setWindowNotice(undefined);
             setArchive(result);
+          } else {
+            actions.setWindowNotice(
+              result.kind === "saved"
+                ? { title: "Thread exported", detail: result.message, tone: "success" }
+                : couldNot("export the thread", result.message),
+            );
           }
         });
       };
@@ -452,9 +468,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     // Settle, reopen, snooze, wake, pin and Mark done are shared with the
     // command palette and with rows dragged within the sidebar.
     const rest = threadRestRowActions(actions);
-    const noteChatThreadRest = (outcome: ChatThreadRestOutcome): void => {
-      if (outcome.status === "refused") actions.setWindowNotice(couldNotDo(outcome.message));
-    };
+    const noteChatThreadRest =
+      (act: string) =>
+      (outcome: ChatThreadRestOutcome): void => {
+        if (outcome.status === "refused") actions.setWindowNotice(couldNot(act, outcome.message));
+      };
     const leaveNoTraceFromRow = (mode: OctantMode): Pick<ThreadRowActions, "onLeaveNoTrace"> => {
       const client = personMemoryClient;
       if (client === undefined) return {};
@@ -488,9 +506,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                         onSelect: () => void actions.openSettings({ section: "memory" }),
                       },
                     }
-                  : couldNotDo(result.message),
+                  : couldNot(NO_TRACE_ACT, result.message),
               ),
-            () => actions.setWindowNotice(couldNotDo("Memory could not be changed.")),
+            () => actions.setWindowNotice(couldNot(NO_TRACE_ACT, "This computer did not answer.")),
           );
         },
       };
@@ -562,11 +580,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onSetAutoSettle: (threadId, autoSettle) =>
         void actions
           .setChatThreadAutoSettle(decodeChatThreadId(threadId), autoSettle)
-          .then(noteChatThreadRest),
+          .then(noteChatThreadRest(AUTO_SETTLE_ACT)),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
         void actions
           .setChatThreadRestartContinuation(decodeChatThreadId(threadId), continueAfterRestart)
-          .then(noteChatThreadRest),
+          .then(noteChatThreadRest(RESTART_ACT)),
       onMarkThreadRead: (threadId) => actions.markChatThreadRead(decodeChatThreadId(threadId)),
       onMarkThreadUnread: (threadId) => chatReadCursorStore.unmark(decodeChatThreadId(threadId)),
       onPinInPane: actions.pinChatThreadInPane,
@@ -584,28 +602,28 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       ...(handOffWorkThread === undefined ? {} : { onHandOffThread: handOffWorkThread }),
       ...rest.work,
       onSetAutoSettle: (threadId, autoSettle) =>
-        void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
+        void actions.runWorkRestCommand(threadId, AUTO_SETTLE_ACT, (expectedVersion) => ({
           kind: "set-work-thread-auto-settle",
           threadId: decodeWorkThreadId(threadId),
           expectedVersion,
           autoSettle,
         })),
       onSetRestartContinuation: (threadId, continueAfterRestart) =>
-        void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
+        void actions.runWorkRestCommand(threadId, RESTART_ACT, (expectedVersion) => ({
           kind: "set-work-thread-restart-continuation",
           threadId: decodeWorkThreadId(threadId),
           expectedVersion,
           continueAfterRestart,
         })),
       onSetMessageWake: (threadId, wake) =>
-        void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
+        void actions.runWorkRestCommand(threadId, WAKE_ACT, (expectedVersion) => ({
           kind: "set-work-thread-message-wake",
           threadId: decodeWorkThreadId(threadId),
           expectedVersion,
           wake,
         })),
       onSetCoordinatorWake: (threadId, wake) =>
-        void actions.runWorkRestCommand(threadId, (expectedVersion) => ({
+        void actions.runWorkRestCommand(threadId, WAKE_ACT, (expectedVersion) => ({
           kind: "set-work-thread-coordinator-wake",
           threadId: decodeWorkThreadId(threadId),
           expectedVersion,
@@ -827,24 +845,59 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     const { mode, threadId } = sharing;
     setSharing(undefined);
     actions.setWindowNotice({
-      title: "Share as link",
-      detail: "Preparing a private snapshot…",
+      title: "Making a private copy",
+      detail: "It opens as a Canvas when it is ready.",
     });
-    void prepareThreadLink(prepare, mode, threadId, (card) => {
+    void prepareThreadSnapshot(prepare, mode, threadId, (card) => {
       void actions.openCanvas({
         mode,
         canvasId: card.canvasId,
         title: card.title,
         projectId: card.scope.workspace.projectId,
       });
-    }).then((detail) => actions.setWindowNotice({ title: "Share as link", detail }));
+    }).then((outcome) =>
+      actions.setWindowNotice(
+        outcome.kind === "prepared"
+          ? {
+              title: "Private copy saved",
+              detail: "Review the text before you share it. Nothing was published.",
+              tone: "success",
+            }
+          : couldNot("make the private copy", outcome.message),
+      ),
+    );
   };
+
+  // The groups on other computers stand under this computer's list and fold
+  // with it; a window that shows no local list keeps them on their own.
+  const listShown = showLocal && projectStatus !== "loading" && projectStatus !== "disconnected";
+  const pairedShown =
+    (searchScope === undefined || !showLocal) &&
+    (!showLocal || !props.coordinatorFilter) &&
+    onOpenPairedComputerThread !== undefined
+      ? (pairedComputerThreads ?? []).filter((item) =>
+          isEnvironmentSelected(environmentSelection, String(item.ref.hostId)),
+        )
+      : [];
+  const pairedComputers =
+    pairedShown.length === 0 || onOpenPairedComputerThread === undefined ? null : (
+      <LazyPartBoundary what="threads on your other computers">
+        <Suspense fallback={null}>
+          <PairedComputersSidebarGroup
+            onOpenThread={onOpenPairedComputerThread}
+            selection={environmentSelection}
+            threads={pairedShown}
+          />
+        </Suspense>
+      </LazyPartBoundary>
+    );
+  const serverProjects = searchScope === undefined ? rows.serverProjects : [];
 
   return (
     <>
       {sharing === undefined ? null : (
         <OctantConfirmDialog
-          title="Share as link"
+          title="Make a private copy to share?"
           confirmLabel="Make a private copy"
           details={
             <Suspense fallback={null}>
@@ -868,7 +921,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             onHandedOff={(outcome) => {
               setHandingOff(undefined);
               actions.setWindowNotice({
-                title: "Hand-off document",
+                title: "Hand-off written",
                 detail: threadHandOffMessage(outcome),
                 tone: "success",
               });
@@ -925,18 +978,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
               chatNavigation: {
                 actions: {
                   "new-chat": actions.startNewThread,
-                  ...(pluginSidebarDestinationActions["thread-board"] === undefined
-                    ? {}
-                    : { "thread-board": pluginSidebarDestinationActions["thread-board"] }),
                   inbox: openInbox,
-                  ...(props.decisionCount === undefined
-                    ? {}
-                    : { decisions: actions.openDecisions }),
                   todos: openTodos,
                   agents: openAgentsCenter,
                   "artifact-library": openArtifactLibrary,
                   "image-library": openImageLibrary,
                   projects: openProjects,
+                  ...pluginSidebarDestinationActions,
                 },
               },
             }
@@ -947,9 +995,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 actions: {
                   "new-code-thread": actions.startNewThread,
                   inbox: openInbox,
-                  ...(props.decisionCount === undefined
-                    ? {}
-                    : { decisions: actions.openDecisions }),
                   todos: openTodos,
                   agents: openAgentsCenter,
                   automations: openAutomationCenter,
@@ -967,9 +1012,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 actions: {
                   "new-work-thread": actions.startNewThread,
                   inbox: openInbox,
-                  ...(props.decisionCount === undefined
-                    ? {}
-                    : { decisions: actions.openDecisions }),
                   todos: openTodos,
                   agents: openAgentsCenter,
                   automations: openAutomationCenter,
@@ -992,7 +1034,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onRetryChat={retryChat}
         {...(githubIssuesReadAvailable ? { githubIssuesReadAvailable: true } : {})}
         inboxCount={inboxCount}
-        {...(props.decisionCount === undefined ? {} : { decisionCount: props.decisionCount })}
         todosCount={todosCount}
         {...(sidebarRail || sidebarRailBeside
           ? {
@@ -1069,7 +1110,43 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       active: props.coordinatorFilter,
                       onChange: actions.setCoordinatorFilter,
                     }}
-                    statusHeadings={settings.sidebarListHeadings === true}
+                    statusHeadings={settings.sidebarListHeadings !== false}
+                    groupsBelow={{
+                      ids: [
+                        ...serverProjects
+                          .map((project) => String(project.projectId))
+                          .filter((id) => rows.remote.some((thread) => thread.projectId === id)),
+                        ...new Set(
+                          pairedShown.map((item) => computerGroupId(String(item.ref.hostId))),
+                        ),
+                      ],
+                      content: (
+                        <>
+                          {serverProjects.length === 0 ? null : (
+                            <LazyPartBoundary what="Projects on your servers">
+                              <Suspense fallback={null}>
+                                <ServerProjectsSidebarGroup
+                                  actions={rowActions}
+                                  {...(activeProjectId === undefined ? {} : { activeProjectId })}
+                                  {...(openThreadKey === undefined
+                                    ? {}
+                                    : { activeThreadId: openThreadKey })}
+                                  {...(openThreadKeys === undefined
+                                    ? {}
+                                    : { openThreadIds: openThreadKeys })}
+                                  onOpenProject={(projectId) => void openDraftInProject(projectId)}
+                                  onSelectThread={selectThread}
+                                  onRenameThread={renameCodeThread}
+                                  projects={serverProjects}
+                                  threads={rows.remote}
+                                />
+                              </Suspense>
+                            </LazyPartBoundary>
+                          )}
+                          {pairedComputers}
+                        </>
+                      ),
+                    }}
                     {...(threadFolders === undefined ? {} : { threadFolders })}
                     projectViewsMode="all"
                     projectViewSwitcherPresentation={settings.projectViewSwitcherPresentation}
@@ -1140,37 +1217,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     threadsPending={readyModes.length !== modes.length}
                     threadNotices={<ProjectThreadStatus sources={pendingThreadSources} />}
                   />
-                  {searchScope === undefined ? (
-                    <ServerProjectsSidebarGroup
-                      actions={rowActions}
-                      {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                      {...(openThreadKey === undefined ? {} : { activeThreadId: openThreadKey })}
-                      {...(openThreadKeys === undefined ? {} : { openThreadIds: openThreadKeys })}
-                      onOpenProject={(projectId) => void openDraftInProject(projectId)}
-                      onSelectThread={selectThread}
-                      onRenameThread={renameCodeThread}
-                      projects={rows.serverProjects}
-                      threads={rows.remote}
-                    />
-                  ) : null}
                 </SidebarRowPropertiesContext.Provider>
               </SidebarRowLayoutContext.Provider>
             )}
-            {(searchScope === undefined || !showLocal) &&
-            (!showLocal || !props.coordinatorFilter) &&
-            pairedComputerThreads !== undefined &&
-            pairedComputerThreads.length > 0 &&
-            onOpenPairedComputerThread !== undefined ? (
-              <LazyPartBoundary what="threads on your other computers">
-                <Suspense fallback={null}>
-                  <PairedComputersSidebarGroup
-                    onOpenThread={onOpenPairedComputerThread}
-                    selection={environmentSelection}
-                    threads={pairedComputerThreads}
-                  />
-                </Suspense>
-              </LazyPartBoundary>
-            ) : null}
+            {listShown ? null : pairedComputers}
           </>
         }
       />

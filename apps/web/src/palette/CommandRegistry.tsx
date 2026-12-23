@@ -1,6 +1,8 @@
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
 import { createContext, useContext, useMemo, useRef, type ReactNode } from "react";
+import type { OctantMode } from "@octant/contracts/modes";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
+import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { CommandThread } from "./buildOctantCommands";
 import type { OctantCommand } from "./commandModel";
 import type {
@@ -63,6 +65,27 @@ function sameCommandList(
   return true;
 }
 
+/** A thread as its sidebar row holds it, with the mode that owns it. */
+export type PaletteThread = ChatThreadNavigationItem & { readonly mode: OctantMode };
+
+/**
+ * The window's threads as the palette lists them. They are read when it
+ * opens and are not in the published commands: a thread's state and age change
+ * with every turn, and each change would redraw every composer that offers
+ * commands.
+ */
+export interface PaletteThreads {
+  readonly read: () => ReadonlyArray<PaletteThread>;
+  /** The thread on screen, which an empty search does not offer as a recent one. */
+  readonly frontThreadId?: string | undefined;
+  readonly projectNames: ReadonlyMap<string, string>;
+  readonly onOpenThread: (thread: CommandThread) => void;
+}
+
+const PaletteThreadsContext = createContext<{ readonly current: PaletteThreads | undefined }>({
+  current: undefined,
+});
+
 /**
  * Publishes the host-derived command list to every surface that offers
  * commands. Keeps the published array reference stable while command metadata
@@ -71,8 +94,12 @@ function sameCommandList(
  */
 export function OctantCommandProvider(props: {
   readonly commands: ReadonlyArray<OctantCommand>;
+  /** Left out where the window lists no threads; the palette then shows the commands alone. */
+  readonly threads?: PaletteThreads | undefined;
   readonly children: ReactNode;
 }) {
+  const threads = useRef(props.threads);
+  threads.current = props.threads;
   const latestCommandsRef = useRef(props.commands);
   latestCommandsRef.current = props.commands;
   const stableRef = useRef<ReadonlyArray<OctantCommand>>(NO_COMMANDS);
@@ -97,9 +124,16 @@ export function OctantCommandProvider(props: {
   }
   return (
     <OctantCommandContext.Provider value={stableRef.current}>
-      {props.children}
+      <PaletteThreadsContext.Provider value={threads}>
+        {props.children}
+      </PaletteThreadsContext.Provider>
     </OctantCommandContext.Provider>
   );
+}
+
+/** The window's threads, for the palette to read as it opens. */
+export function usePaletteThreads(): PaletteThreads | undefined {
+  return useContext(PaletteThreadsContext).current;
 }
 
 /**

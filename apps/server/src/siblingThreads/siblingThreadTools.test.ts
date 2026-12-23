@@ -1706,7 +1706,7 @@ describe("acting on another computer's threads", () => {
       workspaceStrategy: { type: "worktree", branch: "feat/helper" },
     });
     expect(summaries.at(-1)).toBe(
-      `Start 1 thread(s) in Project ${String(projectA)} on another computer?\n- "Helper" at auto-accept-edits or lower [workspace: worktree:feat/helper]: Run it.`,
+      `Start 1 thread(s) in Project ${String(projectA)} on another computer?\n- "Helper" at Accept edits or lower [workspace: worktree:feat/helper]: Run it.`,
     );
     h.asked.splice(1);
 

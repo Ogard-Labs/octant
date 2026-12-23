@@ -7,12 +7,13 @@ import type {
 } from "@octant/contracts/folder-browse";
 import type { HostId } from "@octant/contracts/host";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
-import { ChevronRight, FolderOpen, GitBranch, House, Search, X } from "../ui/icons";
+import { ChevronRight, FolderOpen, GitBranch, House, Search } from "../ui/icons";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -27,19 +28,24 @@ export interface FolderPickerProps {
   readonly client: Pick<FolderBrowseClient, "browse"> & Partial<Pick<FolderBrowseClient, "select">>;
   readonly mode: FolderBrowseMode;
   readonly hostId: string;
-  /** Needed only to bind a Project root; a candidate picker omits it. */
+  /**
+   * Needed only to bind a Project root; a candidate picker omits it. The picker
+   * waits for what it returns before it can be used again.
+   */
   readonly onSelect?: (
     receiptId: string,
     displayName: string,
     selection?: { readonly initializeGit?: boolean },
-  ) => void;
+  ) => void | Promise<void>;
+  /** Why the caller could not use the folder, while this picker is still open. */
+  readonly failure?: string | undefined;
   /**
    * Report the chosen candidate to the caller instead of binding it as a
    * Project root — for a choice that is not a binding, like an export folder.
    */
   readonly onSelectCandidate?: (candidate: FolderCandidate) => void;
   readonly onCancel: () => void;
-  /** Overrides the mode-derived title, e.g. when browsing for a clone destination. */
+  /** What the folder is for, where the button that opened this does not say it. */
   readonly title?: string;
   readonly hint?: string;
   /** Defaults to on for Code; the clone destination browser has no Git checkbox. */
@@ -62,6 +68,8 @@ export interface FolderPickerProps {
 
 type PickerStatus = "loading" | "ready" | "error";
 
+const COULD_NOT_CHOOSE = "Couldn't choose this folder.";
+
 /**
  * Host folder browser for Code/Work Project binding. Any directory can be
  * selected in either mode; Git status is shown as information only.
@@ -72,6 +80,7 @@ export function FolderPicker(props: FolderPickerProps) {
   const [status, setStatus] = useState<PickerStatus>("loading");
   const [result, setResult] = useState<FolderBrowseResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string>();
+  const failure = errorMessage ?? props.failure;
   const [searchInput, setSearchInput] = useState("");
   const [searching, setSearching] = useState(false);
   const [selecting, setSelecting] = useState(false);
@@ -108,7 +117,7 @@ export function FolderPicker(props: FolderPickerProps) {
         setStatus("ready");
       } catch (error) {
         if (!mounted.current) return;
-        const message = error instanceof Error ? error.message : "Cannot browse folders.";
+        const message = error instanceof Error ? error.message : "Couldn't load the folders.";
         setErrorMessage(message);
         setStatus("error");
       }
@@ -163,16 +172,15 @@ export function FolderPicker(props: FolderPickerProps) {
         mode: props.mode,
         candidateId: candidate.candidateId as FolderCandidateId,
       });
-      props.onSelect?.(
+      await props.onSelect?.(
         selection.receiptId,
         selection.displayName,
         props.mode === "code" ? { initializeGit } : undefined,
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Cannot select folder.";
-      setErrorMessage(message);
-      setSelecting(false);
+      setErrorMessage(error instanceof Error ? error.message : COULD_NOT_CHOOSE);
     }
+    if (mounted.current) setSelecting(false);
   }
 
   function toggleTicked(candidate: FolderCandidate, tick: boolean) {
@@ -220,7 +228,7 @@ export function FolderPicker(props: FolderPickerProps) {
         chosen.push({
           status: "refused",
           displayName: candidate.displayName,
-          message: error instanceof Error ? error.message : "Cannot select folder.",
+          message: error instanceof Error ? error.message : COULD_NOT_CHOOSE,
         });
       }
     }
@@ -246,7 +254,7 @@ export function FolderPicker(props: FolderPickerProps) {
   }
 
   const several = props.several;
-  const title = props.title ?? (props.mode === "work" ? "Add Work folder" : "Add Code folder");
+  const title = props.title ?? "Choose folder";
   const hint =
     props.hint ??
     (several !== undefined
@@ -271,22 +279,7 @@ export function FolderPicker(props: FolderPickerProps) {
       onClose={requestClose}
       open
     >
-      <div className="folder-picker__header">
-        <div>
-          {props.showMode === false ? null : <span>{props.mode === "code" ? "Code" : "Work"}</span>}
-          <h2 id={titleId}>{title}</h2>
-        </div>
-        <OctantButton
-          aria-label="Cancel"
-          disabled={selecting}
-          onClick={requestClose}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </div>
+      <OctantDialogHeader title={title} titleId={titleId} />
       <p className="folder-picker__hint" id={hintId}>
         {hint}
       </p>
@@ -360,19 +353,16 @@ export function FolderPicker(props: FolderPickerProps) {
             Loading…
           </p>
         ) : status === "error" ? (
-          <div className="folder-picker__status folder-picker__status--error">
-            <p>{errorMessage}</p>
-            <OctantButton
-              onClick={() => {
-                const last = lastRequestRef.current;
-                void load(last.parentCandidateId, last.search);
-              }}
-              type="button"
-              variant="outline"
-            >
-              Retry
-            </OctantButton>
-          </div>
+          <OctantAlert
+            layout="row"
+            onRetry={() => {
+              const last = lastRequestRef.current;
+              void load(last.parentCandidateId, last.search);
+            }}
+            tone="danger"
+          >
+            {errorMessage}
+          </OctantAlert>
         ) : result !== null && result.candidates.length === 0 ? (
           <p className="folder-picker__status">No folders found.</p>
         ) : result !== null ? (
@@ -438,10 +428,8 @@ export function FolderPicker(props: FolderPickerProps) {
           ))
         ) : null}
       </OctantListbox>
-      {errorMessage === undefined || status === "error" ? null : (
-        <OctantAlert className="folder-picker__error" tone="danger">
-          {errorMessage}
-        </OctantAlert>
+      {failure === undefined || status === "error" ? null : (
+        <OctantAlert tone="danger">{failure}</OctantAlert>
       )}
       {props.mode === "code" && props.showGitInit !== false && several === undefined ? (
         <label className="folder-picker__git-init" htmlFor="folder-picker-initialize-git">
@@ -454,14 +442,8 @@ export function FolderPicker(props: FolderPickerProps) {
           <span>Initialize as a Git repository when needed</span>
         </label>
       ) : null}
-      <div className="folder-picker__actions">
-        <OctantButton
-          className="project-button project-button--quiet"
-          disabled={selecting}
-          onClick={requestClose}
-          type="button"
-          variant="secondary"
-        >
+      <OctantDialogFooter>
+        <OctantButton disabled={selecting} onClick={requestClose} type="button" variant="outline">
           Cancel
         </OctantButton>
         {several !== undefined ? (
@@ -487,7 +469,7 @@ export function FolderPicker(props: FolderPickerProps) {
             Select this folder
           </OctantButton>
         ) : null}
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

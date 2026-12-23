@@ -13,7 +13,7 @@ import {
   type PickerGroup,
 } from "@octant/domain";
 import { findSupportedReasoningOption } from "../providers/ComposerModelPicker";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
 type SuiteChoices = ReadonlyArray<{ readonly id: BenchmarkSuiteId; readonly label: string }>;
@@ -86,7 +86,7 @@ export function BenchmarkRoleSuggestion(props: {
   const usable = picks.some((pick) => pick.models.length > 0);
   const single = props.roles.length === 1 ? props.roles[0] : undefined;
   return (
-    <OctantConfirmDialog
+    <OctantFormDialog
       title={
         single === undefined
           ? "Suggestions from my benchmarks"
@@ -166,7 +166,7 @@ export function BenchmarkRoleSuggestion(props: {
       {single === undefined
         ? "Accepting replaces each listed role’s models in the order shown."
         : "Accepting replaces this role’s candidates in the order shown."}
-    </OctantConfirmDialog>
+    </OctantFormDialog>
   );
 }
 

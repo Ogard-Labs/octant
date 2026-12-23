@@ -3379,7 +3379,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-destinations") ? (
             <SettingRow
-              description="Choose which destinations the sidebar shows, and their order."
+              description="Drag a destination to move it, or use its menu."
               focused={focusedSetting === settingId("sidebar-destinations")}
               label="Sidebar destinations"
               scope="app"
@@ -3387,13 +3387,14 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
             >
               <SidebarDestinationSettings
                 customization={props.settings.sidebarDestinations}
+                moreEnabled={props.settings.sidebarMoreEnabled}
                 onChange={(sidebarDestinations) => props.onSettingsChange({ sidebarDestinations })}
               />
             </SettingRow>
           ) : null}
           {isAvailable("sidebar-more") ? (
             <SettingRow
-              description="Put menu-only destinations and Customize sidebar under a More row."
+              description="Keep the destinations you use less, and Customize sidebar, under a More row."
               more="Off keeps them in the account menu."
               focused={focusedSetting === settingId("sidebar-more")}
               label="More row in the sidebar"
@@ -3412,7 +3413,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-list-headings") ? (
             <SettingRow
-              description="Group the Status list under headings such as Needs you and Idle."
+              description="Group threads under Pinned, Needs you, Working, Finished and Earlier."
               more="Off lists every thread in one run: what waits on you first, then the rest by activity."
               focused={focusedSetting === settingId("sidebar-list-headings")}
               label="Headings in the thread list"
@@ -3420,7 +3421,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               settingId="sidebar-list-headings"
             >
               <OctantSwitch
-                checked={props.settings.sidebarListHeadings === true}
+                checked={props.settings.sidebarListHeadings !== false}
                 describedBy="sidebar-list-headings-description"
                 label="Headings in the thread list"
                 onCheckedChange={(checked) =>

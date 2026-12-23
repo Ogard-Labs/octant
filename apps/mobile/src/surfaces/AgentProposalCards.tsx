@@ -11,8 +11,8 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { ProjectMemoryProposal } from "@octant/contracts";
-import type { AutomationRunLevel, RoutineAgentRequest } from "@octant/contracts/automation";
-import { routineScheduleLabel } from "@octant/domain";
+import type { RoutineAgentRequest } from "@octant/contracts/automation";
+import { accessLevelPhrase, routineScheduleLabel } from "@octant/domain";
 import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
@@ -405,7 +405,7 @@ function routineWords(request: RoutineAgentRequest): {
     request.mode === "chat"
       ? ""
       : request.runLevel !== undefined
-        ? `, ${runLevelPhrase(request.runLevel)}`
+        ? `, ${accessLevelPhrase(request.runLevel)}`
         : inThisThread
           ? ", at this thread's level when it runs"
           : ", asking first";
@@ -430,20 +430,6 @@ function routineWords(request: RoutineAgentRequest): {
     allowLabel: followUp ? "Schedule follow-up" : "Create automation",
     denyLabel: "Decline",
   };
-}
-
-/** How a card names the level each run of an automation takes. */
-function runLevelPhrase(level: AutomationRunLevel): string {
-  switch (level) {
-    case "ask-first":
-      return "asking first";
-    case "auto-accept-edits":
-      return "accepting edits";
-    case "auto":
-      return "at Auto";
-    case "full-access":
-      return "at Full access";
-  }
 }
 
 /** The zone a clock time is read in, as people see it ("CET", "GMT+1"). */

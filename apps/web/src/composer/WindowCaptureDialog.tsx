@@ -7,6 +7,7 @@ import type {
 import { useEffect, useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import "./window-capture.css";
 
 /** The host calls the composer's window capture needs; all three exist together or not at all. */
@@ -163,9 +164,7 @@ export function WindowCaptureDialog(props: WindowCaptureDialogProps) {
         if (phase.kind !== "capturing" && phase.kind !== "asking") close();
       }}
     >
-      <h2 className="octant-confirmation__title" id={titleId}>
-        {heading}
-      </h2>
+      <OctantDialogHeader title={heading} titleId={titleId} />
       <p className="octant-confirmation__description" id={descriptionId}>
         {descriptionFor(phase)}
       </p>
@@ -186,7 +185,7 @@ export function WindowCaptureDialog(props: WindowCaptureDialogProps) {
           ))}
         </ul>
       ) : null}
-      <div className="octant-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton
           disabled={phase.kind === "capturing" || phase.kind === "asking"}
           onClick={close}
@@ -201,7 +200,7 @@ export function WindowCaptureDialog(props: WindowCaptureDialogProps) {
             {phase.access === "not-determined" ? "Continue" : "Open System Settings"}
           </OctantButton>
         ) : null}
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

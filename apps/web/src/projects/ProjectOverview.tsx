@@ -716,17 +716,9 @@ export function ProjectOverview(props: ProjectOverviewProps) {
               {props.workOverview}
               {props.workPromotion}
             </div>
-          ) : props.project.type === "work" && props.workPromotion !== undefined ? (
+          ) : props.project.type === "work" ? (
             props.workPromotion
-          ) : (
-            <section className="project-overview__prompt">
-              <span aria-hidden="true" className="project-overview__prompt-mark">
-                ○
-              </span>
-              <h2>Project workspace</h2>
-              <p>Project controls and approved context are ready.</p>
-            </section>
-          )}
+          ) : null}
         </div>
         {/*
           The things people use most (Memory, then Instructions under its own
@@ -1146,6 +1138,13 @@ function useSettingToggleFeedback() {
   return { pending, failed, run };
 }
 
+/** Says which setting the host did not take. The switch beside it is how to try again. */
+function SettingFailure(props: { readonly failed: boolean; readonly setting: string }) {
+  return props.failed ? (
+    <OctantAlert tone="danger">Couldn't change {props.setting}.</OctantAlert>
+  ) : null;
+}
+
 function WorkStatusFileSetting(props: {
   readonly disabled: boolean;
   readonly enabled: boolean;
@@ -1173,7 +1172,7 @@ function WorkStatusFileSetting(props: {
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="“Status file”" />
     </section>
   );
 }
@@ -1213,7 +1212,7 @@ function CrossProjectThreadReadsSetting(props: {
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="“Agents from other Projects”" />
     </section>
   );
 }
@@ -1248,7 +1247,7 @@ function AgentMemoryWritesSetting(props: {
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="“Agent memory writes”" />
     </section>
   );
 }
@@ -1288,7 +1287,7 @@ function OwnToolchainSetting(props: {
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="“Language services toolchain”" />
     </section>
   );
 }
@@ -1341,7 +1340,7 @@ function LinkedIssueSettings(props: {
           onCheckedChange={(enabled) => change({ agentsMayUpdateIssues: enabled })}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="the linked issue settings" />
     </section>
   );
 }
@@ -1376,7 +1375,7 @@ function DeveloperToolsSetting(props: {
           onCheckedChange={(enabled) => run(() => props.onChange(enabled))}
         />
       </div>
-      {failed ? <OctantAlert tone="warning">Could not update this setting.</OctantAlert> : null}
+      <SettingFailure failed={failed} setting="“Developer tools”" />
     </section>
   );
 }

@@ -806,7 +806,8 @@ never starts work the coordinator's agent did not start.
 - **The person's side.** **Coordinator → Playbooks** in the
   pane header ([Workspace: Coordinators](workspace.md#coordinators))
   shows each live run and the Project's playbooks, and the person stops a
-  run, answers or withdraws a waiting step, and deletes a playbook there; the
+  run, answers or withdraws a waiting step, and deletes a playbook there, and
+  stopping and deleting each ask first; the
   three limits sit in Settings › Agents & coordinators. Its routes (`/api/playbooks`)
   take only a session acting as the person: a local window, which reads only
   the runs of a thread in a Project it holds, or a device the host's person

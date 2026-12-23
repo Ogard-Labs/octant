@@ -21,8 +21,9 @@ import { useCallback, useId, useMemo, useState } from "react";
 import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { AgentMessagingFactsRow } from "./AgentMessagingFactsRow";
 import { InfoTip } from "../shell/PaneBar";
-import { ProjectNamed } from "../projects/ProjectMark";
+import { ProjectMark, ProjectNamed } from "../projects/ProjectMark";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { AgeCell, EmptyCell, LeadingMark, StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import {
@@ -34,7 +35,6 @@ import {
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   agentRunAcknowledgementLabel,
@@ -53,7 +53,7 @@ import {
   type AgentsCenterController,
   type AgentsListQuestion,
 } from "./useAgentsCenterController";
-import { runTimeCell, startedCell, usageCell } from "./agentsTable";
+import { runTimeCell, usageCell } from "./agentsTable";
 import { FollowUpControl } from "./FollowUpControl";
 import { AgentsCenterGraph } from "./AgentsCenterGraph";
 
@@ -426,13 +426,12 @@ function AgentsCenterListBody(props: {
   // its own and drift apart by a few milliseconds.
   const now = useMemo(() => new Date().toISOString(), [controller.visibleItems]);
   if (controller.list.status === "loading") {
-    return <OctantEmpty eyebrow="Agents" state="loading" title="Loading agents" />;
+    return <OctantEmpty state="loading" title="Loading agents" />;
   }
   if (controller.list.status === "unavailable") {
     return (
       <OctantEmpty
         action={{ label: "Retry", onClick: controller.retryList }}
-        eyebrow="Agents"
         message={controller.list.message}
         role="alert"
         state="disconnected"
@@ -555,48 +554,42 @@ function AgentsCenterListBody(props: {
                 type="button"
                 variant="bare"
               >
-                <span className="agents-center-row__agent">
-                  <span className="oct-row-label surface-table__label">{summary.task}</span>
-                  <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
-                    {`${summary.parentThreadTitle} · `}
-                    {sharedContext !== undefined ? null : (
-                      <>
-                        {`${context.mode} · `}
-                        <ProjectNamed {...context.project} />
-                        {" · "}
-                      </>
-                    )}
-                    <span className="agents-center-row__provider">
-                      <RanOn providerLabels={props.providerLabels} route={summary.route} />
+                <span className="surface-table__lead">
+                  <LeadingMark>
+                    <ProjectMark {...context.project} size={20} />
+                  </LeadingMark>
+                  <span className="surface-table__text">
+                    <span className="oct-row-label surface-table__label">{summary.task}</span>
+                    <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
+                      {`${summary.parentThreadTitle} · `}
+                      {sharedContext !== undefined
+                        ? null
+                        : `${context.mode} · ${context.project.name} · `}
+                      <span className="agents-center-row__provider">
+                        <RanOn providerLabels={props.providerLabels} route={summary.route} />
+                      </span>
                     </span>
                   </span>
                 </span>
-                <span className="agents-center-row__status" id={`${rowId}-state`}>
-                  <OctantStatusChip
-                    className="agents-center-row__state"
-                    data-lifecycle={summary.lifecycleStatus}
-                    glyph={RUN_STATUS_PRESENTATION[summary.lifecycleStatus].glyph}
-                    tone={RUN_STATUS_PRESENTATION[summary.lifecycleStatus].tone}
-                  >
-                    {RUN_STATUS_PRESENTATION[summary.lifecycleStatus].label}
-                  </OctantStatusChip>
-                  <span className="agents-center-row__quiet">
-                    {needsAcknowledgement ? "Needs acknowledgement" : ""}
-                  </span>
+                <StateCell
+                  id={`${rowId}-state`}
+                  state={RUN_STATUS_PRESENTATION[summary.lifecycleStatus]}
+                  {...(needsAcknowledgement ? { note: "Needs acknowledgement" } : {})}
+                />
+                <AgeCell at={summary.createdAt} id={`${rowId}-started`} now={Date.parse(now)} />
+                <span className="surface-table__figure" id={`${rowId}-time`}>
+                  {runTime === "" ? <EmptyCell spoken="No run time" /> : runTime}
                 </span>
-                <span className="agents-center-row__figure" id={`${rowId}-started`}>
-                  {startedCell(summary.createdAt, now)}
-                </span>
-                <span className="agents-center-row__figure" id={`${rowId}-time`}>
-                  {runTime === "" ? <EmptyFigure spoken="No run time" /> : runTime}
-                </span>
-                <span className="agents-center-row__figure" id={`${rowId}-usage`}>
+                <span
+                  className="surface-table__figure agents-center-row__usage"
+                  id={`${rowId}-usage`}
+                >
                   {usage.primary === "" ? (
-                    <EmptyFigure spoken="No usage reported" />
+                    <EmptyCell spoken="No usage reported" />
                   ) : (
                     <>
                       <span>{usage.primary}</span>
-                      <span className="agents-center-row__quiet">{usage.secondary}</span>
+                      <span className="oct-meta surface-table__meta">{usage.secondary}</span>
                     </>
                   )}
                 </span>
@@ -656,22 +649,6 @@ function agentRunProject(
   return { projectId, name: names.get(projectId) ?? "Project" };
 }
 
-/**
- * A cell with nothing to report: a dash in the meta ink, so the column reads
- * as answered. Blank cells left two of five columns empty on most rows and
- * the table looked unfinished (maintainer request, 2026-11-29).
- */
-function EmptyFigure(props: { readonly spoken: string }) {
-  return (
-    <>
-      <span aria-hidden="true" className="agents-center-row__quiet">
-        —
-      </span>
-      <span className="sr-only">{props.spoken}</span>
-    </>
-  );
-}
-
 function AgentsCenterDetail(props: {
   readonly summary: AgentRunCenterSummary;
   readonly controller: AgentsCenterController;
@@ -709,9 +686,7 @@ function AgentsCenterDetail(props: {
       </header>
 
       <p className="agents-center-detail__state">
-        <span data-lifecycle={props.summary.lifecycleStatus}>
-          {RUN_STATUS_PRESENTATION[props.summary.lifecycleStatus].label}
-        </span>
+        <StateCell state={RUN_STATUS_PRESENTATION[props.summary.lifecycleStatus]} />
         <span>{agentRunAcknowledgementLabel(props.summary.resultAcknowledgement)}</span>
         <span>{agentRunUsageQualityLabel(props.summary.usageQuality)}</span>
       </p>

@@ -1021,7 +1021,7 @@ export const ExtensionComponent = Schema.Struct({
   theme: Schema.optional(ExtensionThemeDeclaration),
   /** Present exactly when `kind` is `ground`: character-field values as data, never code. */
   ground: Schema.optional(ExtensionGroundDeclaration),
-  /** Present exactly when `kind` is `home-widget`: what a Home tile shows, as data, never code. */
+  /** Present exactly when `kind` is `home-widget`: what a section of Home shows, as data, never code. */
   homeWidget: Schema.optional(ExtensionHomeWidgetDeclaration),
   /** Present only on a `provider-driver` that generates media: its models and prices, as data. */
   mediaGeneration: Schema.optional(ExtensionMediaGenerationDeclaration),

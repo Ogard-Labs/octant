@@ -368,13 +368,13 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
             pending={busy}
             title={
               asking.count === 1
-                ? "1 commit exists only on this branch"
-                : `${String(asking.count)} commits exist only on this branch`
+                ? "Remove this worktree and keep its 1 commit on the branch?"
+                : `Remove this worktree and keep its ${String(asking.count)} commits on the branch?`
             }
           >
-            {asking.count === 1 ? "It is" : "They are"} not pushed or merged anywhere. The branch{" "}
-            {asking.target.worktree.branch} stays, so {asking.count === 1 ? "it is" : "they are"}{" "}
-            kept on it:{" "}
+            {asking.count === 1 ? "The commit is" : "The commits are"} not pushed or merged
+            anywhere. The branch {asking.target.worktree.branch} stays, so{" "}
+            {asking.count === 1 ? "it is" : "they are"} kept on it:{" "}
             {asking.commits
               .slice(0, 10)
               .map((commit) => `${commit.hash.slice(0, 8)} ${commit.subject}`)
@@ -383,7 +383,7 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
           </OctantConfirmDialog>
         ) : (
           <OctantConfirmDialog
-            confirmLabel="Remove anyway"
+            confirmLabel="Remove worktree"
             destructive
             onCancel={() => setAsking(undefined)}
             onConfirm={() => {
@@ -392,9 +392,10 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
               void remove(target, confirmedCommits, true);
             }}
             pending={busy}
-            title="This worktree was used in the last 15 minutes"
+            title="Remove a worktree in recent use?"
           >
-            Another program or agent may be working in {asking.target.worktree.path} right now.
+            It was used in the last 15 minutes. Another program or agent may be working in{" "}
+            {asking.target.worktree.path} right now.
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>

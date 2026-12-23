@@ -185,7 +185,7 @@ describe("thread rest from the sidebar", () => {
     expect(codeApi.execute).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "snooze-code-thread" }),
     );
-    await userEvent.keyboard("{Control>}k{/Control}");
+    await userEvent.keyboard("{Control>}k{/Control}snooze");
     await userEvent.click(await screen.findByRole("option", { name: /^Snooze · In 1 hour/ }));
 
     await waitFor(() =>
@@ -228,7 +228,7 @@ describe("thread rest from the sidebar", () => {
     // below proves by the thread it reaches.
     const pin = await screen.findByRole("option", { name: /^Pin$/ });
     expect(screen.getByRole("option", { name: /^Settle$/ })).toBeVisible();
-    expect(screen.getByRole("option", { name: /^Snooze · In 1 hour/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /^Snooze · Custom…/ })).toBeVisible();
     await user.click(pin);
     await waitFor(() =>
       expect(codeApi.execute).toHaveBeenCalledWith(
@@ -249,9 +249,10 @@ describe("thread rest from the sidebar", () => {
     await act(() => vi.dynamicImportSettled());
     await screen.findByRole("region", { name: "New thread" });
     await userEvent.keyboard("{Control>}k{/Control}");
-    await screen.findByRole("combobox", { name: "Search commands" });
+    await screen.findByRole("combobox", { name: "Search threads, Projects and commands" });
 
-    expect(screen.getByRole("option", { name: /^New thread/ })).toBeVisible();
+    expect(screen.getByRole("option", { name: /^Home/ })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "This thread" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /^Snooze · / })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /^Settle/ })).not.toBeInTheDocument();
   });
@@ -284,9 +285,10 @@ describe("thread rest from the sidebar", () => {
       }),
     );
 
-    const shelf = (await screen.findByText("Snoozed")).closest("details");
-    expect(shelf).toHaveAttribute("data-shelf", "snoozed");
-    expect(within(shelf!).getByRole("button", { name: /Controller foundation/ })).toBeVisible();
+    const shelf = within(await screen.findByRole("region", { name: "Snoozed" }));
+    expect(shelf.getByRole("button", { name: "Snoozed 1" })).toBeVisible();
+    // The shelf starts folded, and still shows the thread the window has open.
+    expect(shelf.getByRole("button", { name: /Controller foundation/ })).toBeVisible();
   });
 
   it("says why the host refused to snooze a Chat thread from its sidebar row", async () => {

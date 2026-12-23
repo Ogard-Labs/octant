@@ -10,7 +10,7 @@ import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { useContext, useMemo, useState } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
-import { ProjectNamed } from "../projects/ProjectMark";
+import { ProjectMark, ProjectNamed } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
 import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
 import {
@@ -218,8 +218,10 @@ function ActiveWorkSection(props: {
 
 /**
  * One row of active work, as the overview and Navigator's digest both show it.
- * Under a group's heading the heading carries the mark, and the row keeps its
- * column so the titles stand under the group's name.
+ * Under a group's heading the heading says the state, so the row leads with its
+ * Project's mark; a list with no headings leads with the state's mark. Only
+ * work on another computer names its computer: naming this one on every row
+ * made it look like one more place to go.
  */
 export function ActiveWorkRowItem(props: {
   readonly host: ActiveWorkHost;
@@ -236,7 +238,8 @@ export function ActiveWorkRowItem(props: {
   const place = [
     KIND_LABEL[row.kind],
     row.parentTitle === undefined ? undefined : `For ${row.parentTitle}`,
-    host.name,
+    // A row nothing opens already says which computer to open it on.
+    host.hostId === String(LOCAL_HOST_ID) || props.onOpen === undefined ? undefined : host.name,
   ].filter((fact) => fact !== undefined);
   const details = [
     row.repository,
@@ -261,7 +264,7 @@ export function ActiveWorkRowItem(props: {
           still={row.board.reason !== "executing"}
         />
       ) : (
-        <span aria-hidden="true" />
+        <ProjectMark name={row.projectName ?? ""} projectId={row.projectId} size={16} />
       )}
       <span className="active-work__title">{row.title ?? "Agent"}</span>
       <span className="active-work__reason oct-meta">
@@ -269,14 +272,15 @@ export function ActiveWorkRowItem(props: {
       </span>
       <span className="active-work__facts oct-meta">
         <span className="active-work__facts-text">
-          {place.join(" · ")}
-          {row.projectName === undefined ? null : (
+          {props.marked === true && row.projectName !== undefined ? (
             <>
-              {" · "}
+              {place.map((fact) => `${fact} · `).join("")}
               <ProjectNamed name={row.projectName} projectId={row.projectId} />
+              {details.map((fact) => ` · ${fact}`).join("")}
             </>
+          ) : (
+            [...place, ...project, ...details].join(" · ")
           )}
-          {details.map((fact) => ` · ${fact}`).join("")}
         </span>
         <time dateTime={at} title={absoluteTimeFormatter.format(new Date(at))}>
           {threadRowShortAge(at, props.now)}

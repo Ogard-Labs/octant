@@ -155,7 +155,7 @@ export function XcodeBuildDataSettings(props: XcodeBuildDataSettingsProps) {
       {body}
       {confirming === undefined ? null : (
         <OctantConfirmDialog
-          confirmLabel="Remove build data"
+          confirmLabel={confirming.length === 1 ? "Remove build folder" : "Remove build folders"}
           destructive
           onCancel={() => setConfirming(undefined)}
           onConfirm={() => {

@@ -28,7 +28,7 @@ export function ArchiveDialog({
   }
   return (
     <OctantConfirmDialog
-      title="Export thread"
+      title="Download this thread as an archive?"
       confirmLabel="Download archive"
       onCancel={onClose}
       onConfirm={() => void confirm()}

@@ -8,7 +8,7 @@ import type {
 import { useEffect, useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 
 export const FOLDER_TARGET = "folder-on-this-mac";
 export const FORMAT_LABEL: Record<CanvasExportFormat, string> = {
@@ -187,9 +187,10 @@ export function CanvasExportRecovery(
       : `Check ${lost.destinationLabel} before exporting again.`;
   return (
     <div className="canvas-export" data-testid="canvas-export-panel">
-      <h2 className="canvas-export__title" id="canvas-export-title">
-        {props.scope === "folder" ? "Save a copy" : "Export"}
-      </h2>
+      <OctantDialogHeader
+        title={props.scope === "folder" ? "Save a copy" : "Export"}
+        titleId="canvas-export-title"
+      />
       <p
         className="canvas-export__note"
         id="canvas-export-description"

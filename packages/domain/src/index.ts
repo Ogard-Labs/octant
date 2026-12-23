@@ -30,6 +30,7 @@ export * from "./chatProviderFallbackPolicy";
 export * from "./chatMessageParts";
 export * from "./codePolicy";
 export * from "./guardrailPolicy";
+export * from "./accessLevelNames";
 export * from "./secretGuardPolicy";
 export * from "./strictNoticePolicy";
 export * from "./turnLoopPolicy";
@@ -357,4 +358,5 @@ export * from "./subagentModelTag";
 
 export * from "./repoLessonPolicy";
 export * from "./threadFolderPolicy";
+export * from "./homeArrangementPolicy";
 export * from "./sshHostSessionPolicy";

@@ -83,6 +83,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".thread-activity-pip__pulse",
   ".code-project-views__color-dot",
   ".code-project-views__filter-dot",
+  // The state a group of the sidebar's list is in, before its heading's words.
+  ".sidebar-fold__dot::before",
   ".code-overview__lifecycle-mark",
   ".code-debug-breakpoint::before, .code-debug-breakpoint-unresolved::before",
   ".project-overview[data-project-type] .project-overview__availability-dot",

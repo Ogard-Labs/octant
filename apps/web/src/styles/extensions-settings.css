@@ -1074,7 +1074,8 @@
 
 /* Make this an Octant computer: the facts stated before anything runs, then each step. */
 .member-install__dialog {
-  --octant-dialog-width: 560px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   display: grid;
   gap: var(--oct-space-3);
 }
@@ -1158,13 +1159,6 @@
   grid-column: 1 / -1;
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
-}
-
-.member-install__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
 }
 
 /* Update: how running turns stop before the swap, one of two. */

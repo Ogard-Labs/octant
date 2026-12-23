@@ -5,6 +5,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatClockTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import type { useThreadStatsScope } from "./threadStatsScope";
 import "./threadStatsDetail.css";
@@ -33,9 +34,7 @@ export function ThreadStatsDetail(props: {
     >
       <div className="thread-stats-detail" data-testid="thread-stats-detail">
         <header className="thread-stats-detail__header">
-          <h2 className="thread-stats-detail__title" id={titleId}>
-            Turn details
-          </h2>
+          <OctantDialogHeader onClose={props.onClose} title="Turn details" titleId={titleId} />
           {turn === undefined ? null : (
             <div className="thread-stats-detail__nav">
               {turns.length > 1 ? (

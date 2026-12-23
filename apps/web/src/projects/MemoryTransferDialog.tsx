@@ -1,8 +1,8 @@
 import type { ActiveMemoryEntry, ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
-import { X } from "../ui/icons";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 
 export interface MemoryTransferDialogProps {
@@ -42,22 +42,7 @@ export function MemoryTransferDialog(props: MemoryTransferDialogProps) {
       open
       popupId="memory-transfer-dialog"
     >
-      <div className="project-dialog__header">
-        <div>
-          <span>Independent copy</span>
-          <h1 id={titleId}>Transfer Project memory</h1>
-        </div>
-        <OctantButton
-          aria-label="Close Transfer Project memory"
-          disabled={props.busy}
-          onClick={requestClose}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </div>
+      <OctantDialogHeader title="Transfer Project memory" titleId={titleId} />
       <p id={descriptionId}>
         The destination gets the selected content and a fixed record of where it came from. Later
         source changes do not alter it.
@@ -81,7 +66,7 @@ export function MemoryTransferDialog(props: MemoryTransferDialogProps) {
         {props.destinations.length === 0 ? (
           <p className="project-dialog__status">No other active Projects can receive this entry.</p>
         ) : null}
-        <div className="project-dialog__actions">
+        <OctantDialogFooter>
           <OctantButton
             disabled={props.busy}
             onClick={requestClose}
@@ -93,7 +78,7 @@ export function MemoryTransferDialog(props: MemoryTransferDialogProps) {
           <OctantButton disabled={props.busy || destination === ""} type="submit">
             Transfer memory
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

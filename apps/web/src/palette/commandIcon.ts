@@ -37,6 +37,7 @@ function destinationIcon(id: string): IconComponent | undefined {
   // Design Studio is not on the rail; it takes the palette that names design
   // elsewhere, so no row in Go to stands without a glyph.
   if (id === "design-studio") return Palette;
+  if (id === "decisions") return dockIcon(id);
   // The other destinations use the rail's own ids.
   return navigationIcon(id as SidebarNavigationDescriptorId);
 }
@@ -72,15 +73,16 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
       return command.group === "Connectors" ? Plug : Puzzle;
     case "project-action":
       return Play;
-    case "project":
-      return Folders;
     case "needs-you":
       return BellRing;
     case "workspace":
       if (first === "toggle-sidebar") return PanelLeft;
-      if (first === "todos" || first === "new-todo") return SquareCheck;
+      if (first === "new-todo") return SquareCheck;
       if (first === "navigator") return BotSparkle;
       return undefined;
+    case "project":
+      // A Project's own row stands behind its mark; these add one.
+      return Folders;
     case "thread":
       if (first === "new") return SquarePen;
       if (first === "search") return Search;

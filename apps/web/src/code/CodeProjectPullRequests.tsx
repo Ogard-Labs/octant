@@ -967,39 +967,43 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             title="No pull-request source for this Project"
           />
         ) : (
-          <OctantEmpty
-            layout="line"
-            detail="Add a Code Project to see pull requests here."
-            icon={<GitPullRequest size={20} />}
-            title="No Code Projects yet"
-          />
+          <div className="surface-page-empty">
+            <OctantEmpty
+              layout="line"
+              detail="Add a Code Project to see pull requests here."
+              icon={<GitPullRequest size={20} />}
+              title="No Code Projects yet"
+            />
+          </div>
         )
       ) : !onGitHub && signedOutGitlab.size > 0 ? null : !onGitHub ? (
-        <OctantEmpty
-          layout="line"
-          action={
-            // The one action of an empty state: the size every page and
-            // tool gives it, from the shared rule. On the page it stood at 24px.
-            <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
-              Check again
-            </OctantButton>
-          }
-          detail={
-            gitlabShown
-              ? "Pull requests show up here once a Project's Git remote points at GitHub or GitLab. Add one, then check again."
-              : "Pull requests show up here once a Project's Git remote points at GitHub. Add one, then check again."
-          }
-          icon={<GitPullRequest size={dock ? 16 : 20} />}
-          title={
-            gitlabShown
-              ? dock
-                ? "This Project isn't on GitHub or GitLab"
-                : "None of your Code Projects is on GitHub or GitLab"
-              : dock
-                ? "This Project isn't on GitHub"
-                : "None of your Code Projects is on GitHub"
-          }
-        />
+        <EmptyPlace dock={dock}>
+          <OctantEmpty
+            layout="line"
+            action={
+              // The one action of an empty state: the size every page and
+              // tool gives it, from the shared rule. On the page it stood at 24px.
+              <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
+                Check again
+              </OctantButton>
+            }
+            detail={
+              gitlabShown
+                ? "Pull requests show up here once a Project's Git remote points at GitHub or GitLab. Add one, then check again."
+                : "Pull requests show up here once a Project's Git remote points at GitHub. Add one, then check again."
+            }
+            icon={<GitPullRequest size={dock ? 16 : 20} />}
+            title={
+              gitlabShown
+                ? dock
+                  ? "This Project isn't on GitHub or GitLab"
+                  : "None of your Code Projects is on GitHub or GitLab"
+                : dock
+                  ? "This Project isn't on GitHub"
+                  : "None of your Code Projects is on GitHub"
+            }
+          />
+        </EmptyPlace>
       ) : null}
       {view !== undefined && hasProjects && !onGitHub ? gitlabSignIns : null}
       {view !== undefined && hasProjects && !onGitHub && workspace.status === "error" ? (
@@ -1011,20 +1015,22 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       {view === undefined || !ready ? null : firstLoad ? (
         <>
           {gitlabSignIns}
-          <OctantEmpty
-            layout="line"
-            action={
-              <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
-                {workspace.status === "refreshing" ? "Refreshing…" : "Refresh"}
-              </OctantButton>
-            }
-            icon={<GitPullRequest size={20} />}
-            title={
-              workspace.status === "refreshing"
-                ? "Loading pull requests"
-                : "Pull requests have not been checked yet"
-            }
-          />
+          <div className="surface-page-empty">
+            <OctantEmpty
+              layout="line"
+              action={
+                <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
+                  {workspace.status === "refreshing" ? "Refreshing…" : "Refresh"}
+                </OctantButton>
+              }
+              icon={<GitPullRequest size={20} />}
+              title={
+                workspace.status === "refreshing"
+                  ? "Loading pull requests"
+                  : "Pull requests have not been checked yet"
+              }
+            />
+          </div>
         </>
       ) : (
         <>
@@ -2413,6 +2419,11 @@ export function projectEmptyCopy(freshness: CodeProjectPullRequestFreshness): st
   }
   if (freshness.status === "stale") return "No cached pull requests for this Project.";
   return "No open or draft pull requests.";
+}
+
+/** On the page, the box every page's empty state stands in; a pane centres its own. */
+function EmptyPlace(props: { readonly dock: boolean; readonly children: ReactNode }) {
+  return props.dock ? props.children : <div className="surface-page-empty">{props.children}</div>;
 }
 
 /** The one sentence a list with nothing in it says about what will fill it. */

@@ -13,7 +13,7 @@ export type OctantStatusChipProps = Omit<ComponentProps<"span">, "children"> & {
 /**
  * The one status chip: a state's optional glyph and its word on a quiet fill.
  * Its look lives once in components.css (`.octant-status-chip`). Before it the
- * pull-request list, Home's tiles, a pane's header and the Agents table each
+ * pull-request list, Home, a pane's header and the Agents table each
  * drew their own pill, one of them amber, so one state looked four ways.
  */
 export function OctantStatusChip({

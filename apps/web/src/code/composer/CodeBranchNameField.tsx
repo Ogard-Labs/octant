@@ -90,7 +90,7 @@ export function CodeBranchNameField(props: CodeBranchNameFieldProps) {
           >
             {props.suggestion === "asking" ? "Asking…" : "Suggest name"}
           </OctantButton>
-          <p className="code-where-dialog__lead" id={hintId}>
+          <p className="code-where-dialog__note" id={hintId}>
             {props.semanticNaming === true && !props.chosen ? (
               <>
                 Semantic prefix (model) is on: sending asks your configured title model (or{" "}
@@ -111,18 +111,18 @@ export function CodeBranchNameField(props: CodeBranchNameFieldProps) {
         </div>
       )}
       {props.onSuggest === undefined && props.semanticNaming === true && !props.chosen ? (
-        <p className="code-where-dialog__lead">
+        <p className="code-where-dialog__note">
           Semantic prefix (model) is on: a model chooses a prefix such as feat/ or fix/ when you
           send.
         </p>
       ) : null}
       {status === undefined ? null : (
-        <p aria-live="polite" className="code-where-dialog__lead">
+        <p aria-live="polite" className="code-where-dialog__note">
           {status}
         </p>
       )}
       {props.chosen ? (
-        <p className="code-where-dialog__lead">Clear the field to return to the derived name.</p>
+        <p className="code-where-dialog__note">Clear the field to return to the derived name.</p>
       ) : null}
     </div>
   );

@@ -480,7 +480,7 @@ describe("CodeProjectPullRequests", () => {
     const dialog = within(screen.getByRole("dialog"));
     expect(dialog.getByText(heads[1]!)).toBeVisible();
     expect(merge).not.toHaveBeenCalled();
-    await user.click(dialog.getByRole("button", { name: "Confirm merge" }));
+    await user.click(dialog.getByRole("button", { name: "Merge #13" }));
     expect(merge).toHaveBeenCalledExactlyOnceWith({
       projectId: projectA,
       repositoryOwner: "octant",
@@ -501,9 +501,7 @@ describe("CodeProjectPullRequests", () => {
     expect(merge).toHaveBeenCalledTimes(1);
     merge.mockResolvedValue({ status: "merged", number: 14 });
     await user.click(screen.getByRole("button", { name: "Merge octant/octant#14" }));
-    await user.click(
-      within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm merge" }),
-    );
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Merge #14" }));
     expect(await screen.findByText(/Merged octant\/octant#14/)).toBeVisible();
     query.mockResolvedValue({ rows: [] });
     fireEvent(document, new Event("visibilitychange"));
@@ -2967,7 +2965,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     const dialog = within(await screen.findByRole("dialog"));
     expect(dialog.getByText(sha)).toBeVisible();
     expect(merge).not.toHaveBeenCalled();
-    await user.click(dialog.getByRole("button", { name: "Confirm merge" }));
+    await user.click(dialog.getByRole("button", { name: "Merge !12" }));
     expect(merge).toHaveBeenCalledExactlyOnceWith({
       ...gitlabTarget,
       method: "merge",

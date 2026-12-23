@@ -393,7 +393,7 @@ describe("activity view preference", () => {
 });
 
 describe("buildSidebarStatusView", () => {
-  it("keeps a pinned thread when a different kind has the same ID on the working shelf", () => {
+  it("keeps a pinned thread when a different kind has the same ID under Working", () => {
     const view = buildSidebarStatusView({
       projects: [],
       threads: [
@@ -401,11 +401,15 @@ describe("buildSidebarStatusView", () => {
         thread({ mode: "code", threadId: "shared", title: "Pinned", pinned: true }),
       ],
     });
-    expect(view.working.map((row) => row.mode)).toEqual(["work"]);
-    expect(view.groups.flatMap((group) => group.threads.map((row) => row.mode))).toEqual(["code"]);
+    expect(view.groups.map((group) => [group.label, group.threads.map((row) => row.mode)])).toEqual(
+      [
+        ["Pinned", ["code"]],
+        ["Working", ["work"]],
+      ],
+    );
   });
 
-  it("groups threads by what they need, pinned first, and lists running turns at the foot", () => {
+  it("groups threads by their state, pinned first: Needs you, Working, Finished, then Earlier for the rest", () => {
     const view = buildSidebarStatusView({
       projects: [{ id: projectId, name: "Octant" }],
       threads: [
@@ -444,12 +448,11 @@ describe("buildSidebarStatusView", () => {
     ).toEqual([
       ["Pinned", ["pinned"]],
       ["Needs you", ["asks"]],
+      ["Working", ["working"]],
       ["Finished", ["review", "watched-unread"]],
-      ["Waiting", ["watching"]],
-      ["Idle", ["idle-new", "idle-old"]],
+      ["Earlier", ["idle-new", "idle-old", "watching"]],
     ]);
-    // A thread waiting on an approval needs you, so it is not listed as working.
-    expect(view.working.map((row) => row.threadId)).toEqual(["working"]);
+    expect(view.groups.every((group) => group.unheaded === undefined)).toBe(true);
     const flat = flattenSidebarStatusView(view);
     expect(flat.working.map((row) => row.threadId)).toEqual(["working", "watching"]);
     expect(
@@ -460,7 +463,19 @@ describe("buildSidebarStatusView", () => {
     ]);
   });
 
-  it("keeps a coordinator with the pins and its worker under its own heading", () => {
+  it("draws no Earlier caption over a list with nothing in any state, pinned threads aside", () => {
+    const idle = thread({ threadId: "idle", title: "Idle" });
+    const view = (threads: ReadonlyArray<ChatThreadNavigationItem>) =>
+      buildSidebarStatusView({ projects: [], threads }).groups;
+    expect(view([idle])).toMatchObject([{ label: "Threads", unheaded: true }]);
+    expect(view([])).toEqual([]);
+    // Any state above it, and the rest is named again.
+    expect(
+      view([idle, thread({ threadId: "review", title: "Finished", unread: true })]).at(-1),
+    ).toEqual(expect.not.objectContaining({ unheaded: true }));
+  });
+
+  it("keeps a coordinator with the pins and its worker under Working", () => {
     const view = buildSidebarStatusView({
       projects: [{ id: projectId, name: "Octant" }],
       threads: [
@@ -476,8 +491,11 @@ describe("buildSidebarStatusView", () => {
     });
     expect(
       view.groups.map((group) => [group.label, group.threads.map((row) => row.threadId)]),
-    ).toEqual([["Pinned", ["coordinator"]]]);
-    expect(view.working[0]?.coordinatorTitle).toBe("Backlog");
+    ).toEqual([
+      ["Pinned", ["coordinator"]],
+      ["Working", ["worker"]],
+    ]);
+    expect(view.groups[1]?.threads[0]?.coordinatorTitle).toBe("Backlog");
   });
 });
 

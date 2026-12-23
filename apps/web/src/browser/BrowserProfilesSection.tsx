@@ -11,6 +11,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { BrowserCookieImportDialog } from "./BrowserCookieImportDialog";
 import { formatProfileSize } from "./browserProfileCopy";
@@ -211,7 +212,7 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
         </div>
         <OctantDialogPresence>
           {newName === undefined ? null : (
-            <OctantConfirmDialog
+            <OctantFormDialog
               title="New account profile"
               confirmLabel="Create profile"
               confirmDisabled={newName.trim().length === 0 || newName.trim().length > 80}
@@ -237,7 +238,7 @@ export function BrowserProfilesSection(props: BrowserProfilesSectionProps) {
             >
               This profile keeps its own sign-ins on this computer. It is not exported or synced.
               Select it explicitly before using it in a thread.
-            </OctantConfirmDialog>
+            </OctantFormDialog>
           )}
         </OctantDialogPresence>
         {notice === undefined ? null : <SettingsState kind="empty">{notice}</SettingsState>}

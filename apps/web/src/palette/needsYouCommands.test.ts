@@ -303,13 +303,13 @@ describe("the Needs you commands", () => {
     const others: ReadonlyArray<OctantCommand> = [
       {
         id: "destination:inbox",
-        title: "Go to Inbox",
+        title: "Inbox",
         group: "Go to",
         action: { kind: "run", run: vi.fn() },
       },
       {
         id: "thread:code:1",
-        title: "Open Fix the parser",
+        title: "Fix the parser",
         group: "Threads",
         action: { kind: "run", run: vi.fn() },
       },

@@ -168,7 +168,13 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
   Pick<WorkFilesWiring, "workResearchProjection"> &
   Pick<ContextWiring, "windowCanOpenThread"> &
   Pick<AgentRunsWiring, "agentRunOrchestration" | "finishedReceipts"> &
-  Pick<FoundationsWiring, "workArtifactProjection" | "workThreadProjection" | "workTurnProjection">;
+  Pick<
+    FoundationsWiring,
+    | "workArtifactProjection"
+    | "workCoordinatorProjection"
+    | "workThreadProjection"
+    | "workTurnProjection"
+  >;
 
 export function wireWorkRequests(deps: WorkRequestsDependencies) {
   const {
@@ -203,6 +209,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     routeCodeService,
     windowAuthorityStore,
     workArtifactProjection,
+    workCoordinatorProjection,
     workCoordinatorService,
     workflowService,
     scriptedWorkflowQuestions,
@@ -645,6 +652,13 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
             workTurnDecision(thread, workTurnProjection.listForThread(threadId)) !== undefined,
         };
   };
+  const isWorkCoordinator = (thread: WorkThread): boolean => {
+    const designation = workCoordinatorProjection.readDesignation(thread.projectId);
+    return (
+      designation?.kind === "designated" &&
+      String(designation.coordinatorThreadId) === String(thread.id)
+    );
+  };
   const workBoardThread = (
     thread: WorkThread,
     project: ProjectSummary | undefined,
@@ -660,6 +674,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         (currentRevisionId !== undefined &&
           String(currentRevisionId) === String(thread.bindingRevisionId)),
       followUp,
+      withoutDelivery: isWorkCoordinator(thread),
     };
   };
   const workActiveWorkForWindow = async (windowId: WindowId) => {

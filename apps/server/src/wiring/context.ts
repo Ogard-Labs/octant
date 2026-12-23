@@ -3,7 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
 import { appToolLevelForThread } from "../providers/providerNativeSetup";
-import { browserAgentAvailability, browserToolTransport } from "@octant/domain";
+import { accessLevelName, browserAgentAvailability, browserToolTransport } from "@octant/domain";
 import {
   createBrowserAppManagedTools,
   BROWSER_TOOL_NAME,
@@ -900,14 +900,10 @@ export function wireContext(deps: ContextDependencies) {
     const settings = persistence.readShellSettings()?.settings ?? defaultShellSettings();
     const digest = (value: unknown) =>
       createHash("sha256").update(JSON.stringify(value)).digest("hex");
-    const accessLabel =
-      policy === "full-access"
-        ? "Full access"
-        : policy === "auto-accept-edits"
-          ? "Accept edits"
-          : code?.autoApprove === true || work?.access === "auto"
-            ? "Auto"
-            : "Ask first";
+    const accessLabel = accessLevelName(
+      policy,
+      code?.autoApprove === true || work?.access === "auto",
+    );
     const profileLabel =
       profile === "private"
         ? "Private"

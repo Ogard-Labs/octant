@@ -1,4 +1,4 @@
-import type { MovedThreadReference, WorkAccess } from "@octant/contracts";
+import type { MovedThreadReference } from "@octant/contracts";
 import {
   createThreadMoveRequestClient,
   type ThreadMoveRequestClient,
@@ -8,17 +8,10 @@ import type {
   ThreadMoveRequestCommand,
   ThreadMoveRequestsRead,
 } from "@octant/contracts/thread-move-requests";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../../polling/documentVisibility";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../../ui/base/OctantApprovalCard";
-
-const LEVEL: Readonly<Record<WorkAccess, string>> = {
-  plan: "Plan",
-  "ask-first": "Ask first",
-  "auto-accept-edits": "Accept edits",
-  auto: "Auto",
-  "full-access": "Full access",
-};
 
 /**
  * A thread's computer-link card above its composer: the agent's request to
@@ -189,7 +182,7 @@ export function ThreadMoveRequestCards(props: {
  */
 function linkDetail(link: PendingComputerLinkRequest): string {
   const where = link.address === undefined ? "" : ` The agent says it is at ${link.address}.`;
-  const level = link.level === undefined ? "" : ` It suggests ${LEVEL[link.level]}.`;
+  const level = link.level === undefined ? "" : ` It suggests ${accessLevelName(link.level)}.`;
   const next =
     link.joined.length === 0
       ? link.memberName

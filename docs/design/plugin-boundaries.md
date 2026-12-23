@@ -48,7 +48,7 @@ and the marketplace and plugin registry are no longer extraction candidates.
 | Pull request reviewers and guide writers                                                                                                                                                                                                       | Code-only plugin seams (`pull-request-reviewer`, `pull-request-guide-writer`); host owns Plan read-only turns, head-staleness, findings/guides, spend ceilings, and opt-ins                                                                                                                                                                                               |
 | Forge adapters                                                                                                                                                                                                                                 | Public `forge-adapter` seam registered through the integration host port; the host routes by forge host and keeps authority, merge rules, the journal, watches and spend; GitHub is a host-private bridge over `gh`                                                                                                                                                       |
 | Canvas, preview viewers, backgrounds, theme presets                                                                                                                                                                                            | Core; scoped artifact contracts, registered viewers, and appearance contributions                                                                                                                                                                                                                                                                                         |
-| Home widgets                                                                                                                                                                                                                                   | Core board; a plugin adds widgets as data-only `home-widget` components, and the reads, the pieces, every control and each read's availability stay host-owned                                                                                                                                                                                                            |
+| Home widgets                                                                                                                                                                                                                                   | Core page; a plugin adds widgets as data-only `home-widget` components, and the reads, the pieces, every control and each read's availability stay host-owned                                                                                                                                                                                                             |
 | Usage, diagnostics, Navigator, automations UI                                                                                                                                                                                                  | Core; underlying authority stays in the host                                                                                                                                                                                                                                                                                                                              |
 | Project memory and its agent tool                                                                                                                                                                                                              | Core; the journal, the person's confirmation, and purge stay host-owned                                                                                                                                                                                                                                                                                                   |
 | Host media tools (`octant_look`, `octant_narrate`, `octant_transcribe`, `octant_create_image`, `octant_create_video`) and third-party `media-tool` packages                                                                                    | Public media tool port (`@octant/plugin-api/media-tools` and `@octant/plugin-host/media-tools`); third-party packages run in confined out-of-process workers over `MediaToolHostPort`, while path confinement, raw media bytes, credentials/routing, paid service offers, concurrency gates, spend ceilings, outside-content tainting, and live admission stay host-owned |
@@ -152,23 +152,26 @@ menu and leaves a copy already picked as it is. _Rationale:_ a saved reference
 would dangle, and a theme declaration that also carried a ground would tie a
 field to a set of colours.
 
-**Home widgets as plugin contributions** (maintainer decisions, 2026-12-04; built). A plugin may offer widgets for Home's board
+**Home widgets as plugin contributions** (maintainer decisions, 2026-12-04; built). A plugin may offer widgets for Home
 as data only: a component of kind `home-widget` whose `homeWidget` field names
 a glyph from the host's icons, the sizes the widget can take (Small, Wide,
-Large) and the one it starts at, one read from the closed list Octant owns, and the host-drawn piece
-that read fills: a `list` of its rows, one to four `figures`, or one `chart`
+Large) and the one it starts at, one read from the closed list Octant owns, and
+the host-drawn piece that read fills: a `list` of its rows, one to four `figures`, or one `chart`
 series. The vocabulary lives in `@octant/contracts/home-widgets`, and
 `HOME_WIDGET_READ_SHAPES` there says which pieces, figures, series and sizes
 each read can fill. A declaration that asks for anything else, a starting size
 outside its own sizes, or a field the schema does not name (markup, text, an
 address, an action) is refused at decode, and like a ground the component
 declares no capability, entry point, configuration or content reference. The
-name in the tile's head is the component's own. A widget names a read and never
+name in the section's heading is the component's own. Home draws every widget as
+a section of its page and gives it the room its content takes, so it no longer
+reads the sizes; they stay in the vocabulary, required and checked, so a package
+that is already installed still decodes (maintainer decision, 2026-12-23). A widget names a read and never
 fetches, so it adds no request, event or polling, and a read's availability
 (GitHub off, no desktop app) is decided by the read whichever widget declares
 it. A widget that declares `waiting-requests`, `local-servers` or `handovers`
 gets the host's own answer, Stop and Continue controls, with its plugin named
-in the tile's head and its read stated when the person trusts the plugin.
+in the section's heading and its read stated when the person trusts the plugin.
 `@octant/plugin-host/home-widgets` lists the widgets of effective components
 only, under a host-assigned id (`plugin:<packageId>:<componentId>`), and the
 renderer reads them in the same extension snapshot request as the grounds,
@@ -183,7 +186,7 @@ it, so the widgets load with the page that shows them. _Rationale:_ a widget
 that drew itself would need plugin code in the renderer; a closed list of reads
 keeps Home on the sources Octant already reads, and one schema for Octant's
 widgets and a plugin's keeps any first-party privilege visible in the schema
-rather than in the board.
+rather than in the page.
 
 The first-party manifests have one definition,
 `@octant/plugin-host/first-party-plugins`, which the server and the renderer

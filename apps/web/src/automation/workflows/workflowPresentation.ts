@@ -2,6 +2,7 @@ import type { ScriptedWorkflowPauseReason } from "@octant/contracts/scripted-wor
 import type {
   ScriptedWorkflowRouteButton,
   ScriptedWorkflowRouteRunSummary,
+  ScriptedWorkflowRouteStepSummary,
 } from "@octant/contracts/scripted-workflow-routes";
 import { ASK_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
@@ -18,73 +19,140 @@ export function isRecord(value: unknown): value is Readonly<Record<string, unkno
  * admits; this file only names them.
  */
 
+/** Every pause reads under one of these; the sentence below says exactly what happened. */
+const PAUSE_HEADINGS = {
+  answer: "Needs your answer",
+  permission: "Needs permission again",
+  limit: "Hit a limit",
+  interrupted: "Interrupted",
+  failed: "A step failed",
+} as const;
+
 export const WORKFLOW_PAUSE_WORDS: Readonly<
-  Record<ScriptedWorkflowPauseReason, { readonly label: string; readonly explanation: string }>
+  Record<ScriptedWorkflowPauseReason, { readonly heading: string; readonly explanation: string }>
 > = {
   "step-failed": {
-    label: "Step failed",
-    explanation: "A step failed. Retry starts it over, or stop the run.",
+    heading: PAUSE_HEADINGS.failed,
+    explanation: "Retry starts the step over, or stop the run.",
+  },
+  "turn-refused": {
+    heading: PAUSE_HEADINGS.failed,
+    explanation: "The provider refused the turn.",
   },
   "unknown-outcome": {
-    label: "Outcome unknown",
+    heading: PAUSE_HEADINGS.answer,
     explanation:
       "Octant lost track of a step and cannot tell whether it ran. Check its effects before you run it again.",
   },
-  "cut-off": {
-    label: "Cut off",
-    explanation: "Octant stopped while a turn was running, so the turn was cut off.",
-  },
-  "usage-limited": {
-    label: "Usage limit",
-    explanation: "A turn stopped because the plan's usage limit was reached.",
-  },
-  diverged: {
-    label: "Run no longer matches its file",
-    explanation:
-      "The workflow no longer does what its history recorded, so the run cannot go on. Stop it and start a new one.",
-  },
-  "authority-changed": {
-    label: "Authority changed",
-    explanation:
-      "What this run may do changed after you approved it. Continue under the new rules, or reauthorize it.",
-  },
   "thread-changed": {
-    label: "Thread changed",
+    heading: PAUSE_HEADINGS.answer,
     explanation: "A thread this run works in was changed by someone else.",
   },
   "plan-mode": {
-    label: "Thread in plan mode",
+    heading: PAUSE_HEADINGS.answer,
     explanation: "A thread this run works in is in plan mode, so it cannot act.",
   },
+  "authority-changed": {
+    heading: PAUSE_HEADINGS.permission,
+    explanation:
+      "What this run may do changed after you approved it. Continue under the new rules, or reauthorize it.",
+  },
+  "usage-limited": {
+    heading: PAUSE_HEADINGS.limit,
+    explanation: "A turn stopped because the plan's usage limit was reached.",
+  },
   "spend-ceiling": {
-    label: "Spend ceiling reached",
+    heading: PAUSE_HEADINGS.limit,
     explanation: "The run reached the spend ceiling you set.",
   },
   limit: {
-    label: "Run limit reached",
+    heading: PAUSE_HEADINGS.limit,
     explanation: "The run reached one of the limits in Settings.",
   },
+  "cut-off": {
+    heading: PAUSE_HEADINGS.interrupted,
+    explanation: "Octant stopped while a turn was running, so the turn was cut off.",
+  },
+  diverged: {
+    heading: PAUSE_HEADINGS.interrupted,
+    explanation:
+      "The workflow no longer does what its history recorded, so the run cannot go on. Stop it and start a new one.",
+  },
   "harness-paused": {
-    label: "Agent paused",
+    heading: PAUSE_HEADINGS.interrupted,
     explanation: "The agent this run uses is paused.",
   },
-  "turn-refused": {
-    label: "Turn refused",
-    explanation: "The provider refused the turn.",
-  },
   "checkout-pending": {
-    label: "Checkout pending",
+    heading: PAUSE_HEADINGS.interrupted,
     explanation: "A checkout this run needs is not ready yet.",
   },
   "continuation-superseded": {
-    label: "Continuation replaced",
+    heading: PAUSE_HEADINGS.interrupted,
     explanation: "Something else took over the turn this run was going to continue.",
   },
   "worker-failed": {
-    label: "Worker failed",
+    heading: PAUSE_HEADINGS.interrupted,
     explanation: "The program that runs this workflow stopped unexpectedly.",
   },
 };
+
+const OVERLAY_HEADINGS = {
+  revoked: PAUSE_HEADINGS.permission,
+  suspended: "Workflows is off",
+} as const;
+
+/**
+ * Why a run stands still whatever its own pause says: its workflow was
+ * disabled, or Workflows is off. A child revoked only through the run that
+ * started it cannot be reauthorized itself, so the host offers no such button.
+ */
+export function workflowOverlayWords(
+  run: Pick<ScriptedWorkflowRouteRunSummary, "overlay" | "admits">,
+): { readonly heading: string; readonly explanation: string } | undefined {
+  switch (run.overlay) {
+    case "none":
+      return undefined;
+    case "revoked":
+      return {
+        heading: OVERLAY_HEADINGS.revoked,
+        explanation: `Its workflow was disabled after this run started, so nothing new starts in it. ${
+          run.admits?.includes("reauthorize") === true
+            ? "Reauthorize it to let it go on."
+            : "Reauthorize the run that started it to let this one go on."
+        }`,
+      };
+    case "suspended":
+      return {
+        heading: OVERLAY_HEADINGS.suspended,
+        explanation: "The run goes on when you turn Workflows on again in Settings.",
+      };
+  }
+}
+
+/**
+ * What the host added to a pause, when it says more than the explanation above
+ * it does. "The step failed." under "A step failed" said one thing twice.
+ */
+export function workflowPauseMessage(
+  pause: NonNullable<ScriptedWorkflowRouteRunSummary["pause"]>,
+): string | undefined {
+  const { message, reason } = pause;
+  if (message === undefined || reason === "limit") return undefined;
+  const { heading, explanation } = WORKFLOW_PAUSE_WORDS[reason];
+  const said = significantWords(`${heading} ${explanation}`);
+  return [...significantWords(message)].every((word) => said.has(word)) ? undefined : message;
+}
+
+const FILLER = new Set(["the", "a", "an", "is", "was", "were", "it", "its", "this", "that", "s"]);
+
+function significantWords(text: string): ReadonlySet<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((word) => word !== "" && !FILLER.has(word)),
+  );
+}
 
 export const WORKFLOW_BUTTON_WORDS: Readonly<
   Record<ScriptedWorkflowRouteButton, { readonly label: string; readonly effect: string }>
@@ -139,11 +207,19 @@ export function workflowButtonNote(
   return undefined;
 }
 
+const NEEDS_YOU = WORK_GROUP_PRESENTATION["needs-you"];
+
 /** What a run or a step says while the thread it works in asks the person something. */
 export const WORKFLOW_THREAD_ASKS: StatusPresentation = {
-  ...WORK_GROUP_PRESENTATION["needs-you"],
-  label: "Needs you in its thread",
+  ...NEEDS_YOU,
+  label: `${NEEDS_YOU.label} in its thread`,
 };
+
+/** Where a run stands: its state from the shared table, and beside it what it is held on. */
+export interface WorkflowRunStanding {
+  readonly state: StatusPresentation;
+  readonly note?: string;
+}
 
 const ENDED_RUN: Readonly<Record<string, StatusPresentation>> = {
   completed: RUN_STATUS_PRESENTATION.completed,
@@ -156,90 +232,164 @@ const ENDED_RUN: Readonly<Record<string, StatusPresentation>> = {
 function waitingRunState(
   waiting: NonNullable<ScriptedWorkflowRouteRunSummary["waiting"]>,
   threadsAwaitingPerson: ReadonlySet<string>,
-): StatusPresentation {
-  const waitsFor = (label: string): StatusPresentation => ({
-    ...RUN_STATUS_PRESENTATION.waiting,
-    label,
+): WorkflowRunStanding {
+  const waits = (note: string): WorkflowRunStanding => ({
+    state: RUN_STATUS_PRESENTATION.waiting,
+    note,
   });
   switch (waiting.on) {
     case "time":
-      return waitsFor(
+      return waits(
         waiting.until === undefined
-          ? "Waiting for a time"
-          : `Waiting until ${formatAutomationInstant(waiting.until)}`,
+          ? "for a time"
+          : `until ${formatAutomationInstant(waiting.until)}`,
       );
     case "signal":
-      return waitsFor("Waiting for a signal");
+      return waits("for a signal");
     case "thread":
-      return waitsFor("Waiting for a thread");
+      return waits("for a thread");
     case "pull-request":
-      return waitsFor("Waiting for a pull request");
+      return waits("for a pull request");
     case "child":
-      return waitsFor("Waiting for a child workflow");
+      return waits("for another workflow");
     case "command":
-      return { ...RUN_STATUS_PRESENTATION.running, label: "Running a command" };
+      return { state: RUN_STATUS_PRESENTATION.running, note: "on a command" };
     case "question":
-      return ASK_PRESENTATION["user-input"];
+      return { state: ASK_PRESENTATION["user-input"] };
     case "evidence":
-      return waitsFor(
+      return waits(
         waiting.since === undefined
-          ? "Checking on its turn"
-          : `Checking on its turn since ${formatAutomationInstant(waiting.since)}`,
+          ? "while it checks on its turn"
+          : `while it checks on its turn, since ${formatAutomationInstant(waiting.since)}`,
       );
     case "turn":
       return waiting.threadId !== undefined &&
         threadsAwaitingPerson.has(`${waiting.mode ?? "work"}:${waiting.threadId}`)
-        ? WORKFLOW_THREAD_ASKS
-        : RUN_STATUS_PRESENTATION.running;
+        ? { state: NEEDS_YOU, note: "in its thread" }
+        : { state: RUN_STATUS_PRESENTATION.running };
   }
 }
 
 /**
- * Where a run stands, from the shared state table: its mark, its tone and the
- * word, which adds what a waiting or paused run is held on.
+ * Where a run stands, from the shared state table: its mark, its tone and its
+ * word, and in the note what a waiting or paused run is held on.
  */
 export function workflowRunState(
   run: ScriptedWorkflowRouteRunSummary,
   threadsAwaitingPerson: ReadonlySet<string>,
-): StatusPresentation {
+): WorkflowRunStanding {
   // A revoked run goes on only once the person reauthorizes it; a suspended
   // one goes on when Workflows is on again.
-  if (run.overlay === "revoked") return { ...RUN_STATUS_PRESENTATION.held, label: "Revoked" };
-  if (run.overlay === "suspended") return { ...RUN_STATUS_PRESENTATION.paused, label: "Suspended" };
+  if (run.overlay === "revoked") {
+    return {
+      state: { ...RUN_STATUS_PRESENTATION.held, label: "Revoked" },
+      note: OVERLAY_HEADINGS.revoked,
+    };
+  }
+  if (run.overlay === "suspended") {
+    return {
+      state: { ...RUN_STATUS_PRESENTATION.paused, label: "Suspended" },
+      note: OVERLAY_HEADINGS.suspended,
+    };
+  }
   switch (run.status) {
     case "queued":
-      return RUN_STATUS_PRESENTATION.queued;
+      return { state: RUN_STATUS_PRESENTATION.queued };
     case "running":
       return run.waiting === undefined
-        ? RUN_STATUS_PRESENTATION.running
+        ? { state: RUN_STATUS_PRESENTATION.running }
         : waitingRunState(run.waiting, threadsAwaitingPerson);
     case "paused": {
       const { pause } = run;
-      if (pause === undefined) return RUN_STATUS_PRESENTATION.held;
-      return {
-        // A run the host continues by itself waits for its time, not for the person.
-        ...(pause.scheduledAt === undefined
-          ? RUN_STATUS_PRESENTATION.held
-          : RUN_STATUS_PRESENTATION.paused),
-        label: `Paused: ${WORKFLOW_PAUSE_WORDS[pause.reason].label}`,
-      };
+      if (pause === undefined) return { state: RUN_STATUS_PRESENTATION.held };
+      // A run the host continues by itself waits for its time, not for the person.
+      return pause.scheduledAt === undefined
+        ? {
+            state: RUN_STATUS_PRESENTATION.held,
+            note: WORKFLOW_PAUSE_WORDS[pause.reason].heading,
+          }
+        : {
+            state: RUN_STATUS_PRESENTATION.paused,
+            note: `until ${formatAutomationInstant(pause.scheduledAt)}`,
+          };
     }
     case "cancelling":
-      return { ...RUN_STATUS_PRESENTATION.cancelled, label: "Cancelling" };
+      return { state: { ...RUN_STATUS_PRESENTATION.cancelled, label: "Cancelling" } };
     case "ended":
-      return ENDED_RUN[run.outcome ?? ""] ?? { ...RUN_STATUS_PRESENTATION.stopped, label: "Ended" };
+      return {
+        state: ENDED_RUN[run.outcome ?? ""] ?? {
+          ...RUN_STATUS_PRESENTATION.stopped,
+          label: "Ended",
+        },
+      };
   }
 }
 
+/**
+ * How a step ended, or where it stands, in the same marks and words as a run.
+ * A run takes one step at a time, so its open step stands where the run does.
+ */
+export function workflowStepState(
+  step: Pick<ScriptedWorkflowRouteStepSummary, "agent" | "outcome">,
+  run: ScriptedWorkflowRouteRunSummary,
+  threadsAwaitingPerson: ReadonlySet<string>,
+): StatusPresentation {
+  switch (step.outcome) {
+    case undefined: {
+      if (run.status === "ended") {
+        return { ...RUN_STATUS_PRESENTATION.stopped, label: "Not finished" };
+      }
+      const turnRuns = step.agent?.position === "running";
+      const thread = step.agent?.thread;
+      if (
+        turnRuns &&
+        thread !== undefined &&
+        threadsAwaitingPerson.has(`${thread.mode}:${thread.threadId}`)
+      ) {
+        return WORKFLOW_THREAD_ASKS;
+      }
+      // Revoked or suspended, a run starts nothing new, and a turn it already
+      // started goes on.
+      if (turnRuns && run.status === "running" && run.overlay !== "none") {
+        return RUN_STATUS_PRESENTATION.running;
+      }
+      return workflowRunState(run, threadsAwaitingPerson).state;
+    }
+    case "done":
+      return RUN_STATUS_PRESENTATION.completed;
+    case "failed":
+      return RUN_STATUS_PRESENTATION.failed;
+    case "timed-out":
+      return { ...RUN_STATUS_PRESENTATION.failed, label: "Timed out" };
+    case "cancelled":
+      return RUN_STATUS_PRESENTATION.cancelled;
+    case "unknown":
+      return { ...RUN_STATUS_PRESENTATION.held, label: "Outcome unknown" };
+    default:
+      // An outcome a newer host added: said as it says it, claiming nothing.
+      return { ...RUN_STATUS_PRESENTATION.stopped, label: step.outcome };
+  }
+}
+
+/** How long a run took, or has been going; absent for an ended run of a host that sends no end. */
+export function workflowRunDuration(
+  run: Pick<ScriptedWorkflowRouteRunSummary, "startedAt" | "endedAt" | "status">,
+  now: number,
+): string | undefined {
+  if (run.endedAt !== undefined) return elapsedLabel(run.startedAt, Date.parse(run.endedAt));
+  return run.status === "ended" ? undefined : elapsedLabel(run.startedAt, now);
+}
+
+/** How long a step took, or has been going; one its run ended on stops there. */
 export function workflowStepDuration(
-  step: { readonly requestedAt?: string | undefined; readonly settledAt?: string | undefined },
+  step: Pick<ScriptedWorkflowRouteStepSummary, "requestedAt" | "settledAt">,
+  run: Pick<ScriptedWorkflowRouteRunSummary, "endedAt" | "status">,
   now: number,
 ): string | undefined {
   if (step.requestedAt === undefined) return undefined;
-  return elapsedLabel(
-    step.requestedAt,
-    step.settledAt === undefined ? now : Date.parse(step.settledAt),
-  );
+  const end = step.settledAt ?? run.endedAt;
+  if (end !== undefined) return elapsedLabel(step.requestedAt, Date.parse(end));
+  return run.status === "ended" ? undefined : elapsedLabel(step.requestedAt, now);
 }
 
 /** The words for a refusal of a command, from the host's reason. */

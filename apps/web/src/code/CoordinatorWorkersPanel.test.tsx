@@ -158,7 +158,7 @@ describe("the coordinator's Workers panel", () => {
     // The dialog loads on first open; on a loaded Mac that import took longer
     // than findByRole's default second (2026-12-14).
     const dialog = await screen.findByRole("dialog", { name: "Playbooks" }, { timeout: 10_000 });
-    await user.click(within(dialog).getByRole("button", { name: "Close playbooks" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog", { name: "Playbooks" })).toBeNull();
     await waitFor(() => expect(trigger).toHaveFocus());
     vi.unstubAllGlobals();

@@ -283,11 +283,8 @@ function RecordedUsageWorkspace(
         {controller.status === "unauthorized" ||
         controller.status === "unavailable" ||
         controller.status === "failure" ? (
-          <OctantAlert tone="warning">
+          <OctantAlert onRetry={controller.reload} tone="danger">
             <p>{controller.errorMessage ?? "The usage dashboard could not be loaded."}</p>
-            <OctantButton onClick={controller.reload} type="button">
-              Retry
-            </OctantButton>
           </OctantAlert>
         ) : null}
 

@@ -75,6 +75,10 @@
   /* First paint mirrors workspaceSurfaces and paintedRoles until the active
      theme is applied. */
   --octant-float: color-mix(in srgb, var(--octant-workspace-base) 96%, #ffffff);
+  /* A float opened from inside another: a step lighter, since both share one
+     fill. In light the float is already white, so there the strong hairline
+     alone parts them. */
+  --octant-float-over: color-mix(in srgb, var(--octant-float) 95%, #ffffff);
   --octant-bevel: rgb(255 255 255 / 8%);
   --octant-bevel-strong: rgb(255 255 255 / 13%);
   /* What sits on a floating surface steps up from that surface: the page's
@@ -1142,13 +1146,13 @@ strong {
 .activity-nav__group:has(> h2) + .activity-nav__group:not(:has(> h2)) {
   margin-top: var(--oct-space-1);
 }
-/* A group heading is a navigation group label (`oct-nav-group`). */
+/* A group heading is a navigation group label (`oct-nav-group`), and the whole
+   of it folds the group: the inset is the button's, so the press reaches both
+   edges. */
 .activity-nav__group > h2 {
+  min-height: 0;
   margin-bottom: 0;
-}
-
-.activity-nav__group > .sidebar-section {
-  color: var(--oct-meta);
+  padding: 0;
 }
 
 /* A group heading stands 12px clear of the rows above it: the list's gap,
@@ -1163,68 +1167,108 @@ strong {
   gap: var(--oct-space-1);
 }
 
-/* The fold is the group's own heading made pressable: label on the left,
-   count and disclosure chevron paired cleanly on the right. */
-.activity-nav__fold {
-  /* The recipe's default size still brings a control's height and side
-     padding, which set the word 10px to the right of the group labels above
-     it. */
-  height: auto;
-  min-height: 0;
-  /* Both margins take the recipe's 1px transparent border back, so the word
-     starts on the icon column and the count/chevron end on the right edge. */
-  width: calc(100% + 2px);
-  gap: var(--oct-space-1);
-  margin-inline: -1px;
-  padding: 0;
+/* A folded group with nothing open in it is its heading alone. */
+.activity-nav__group > :empty {
+  display: none;
+}
+
+/* The shelves after the list keep the list's own 12px between groups. */
+.activity-nav__group[data-shelf],
+.activity-nav__group[data-group="archived-projects"] {
+  margin-top: var(--oct-space-3);
+}
+
+/* What folds a group: its heading, or a Project's own row. The label on the
+   left, the count and one chevron on the right, always drawn. */
+.sidebar-fold {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 24px;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 0 var(--oct-nav-inset);
+  /* No edge of its own: its words start where the rows under it do. */
+  border: 0;
+  border-radius: var(--oct-radius-sm);
+  color: inherit;
   font: inherit;
+  letter-spacing: normal;
+  text-align: start;
+  cursor: default;
 }
 
-/* The button paints its own ink, so the heading's muted ink is set on the
-   word. */
-.activity-nav__fold > span:first-child {
-  color: var(--oct-meta);
+/* The state's ink on a dot: the heading's own words stay in the quiet ink of
+   every other heading. A border rather than a fill, so forced colours keep it. */
+.sidebar-fold__dot::before {
+  border: 4px solid;
+  border-radius: var(--oct-radius-pill);
+  margin: auto;
+  content: "";
 }
 
-.activity-nav__fold > svg {
-  width: var(--oct-icon-xs);
-  height: var(--oct-icon-xs);
-  color: var(--oct-meta);
-  opacity: 0.65;
+.sidebar-fold > .sidebar-fold__dot {
+  width: 8px;
+  margin-inline-end: var(--oct-space-2);
 }
 
-/* A caption that folds its group is a control of the app, not a link in a
-   page. The link recipe underlines on hover, which drew a line under "Idle" and
-   its count and made the list read as a web page (maintainer, 2026-12-03). It
-   answers with its ink. */
-.activity-nav__fold:hover {
-  text-decoration: none;
-}
-
-.activity-nav__fold:hover > :is(span:first-child, svg) {
-  color: var(--oct-fg);
-  opacity: 1;
-}
-
-.activity-nav__fold-count {
+.sidebar-fold__count {
   margin-inline-start: auto;
+  padding-inline-start: var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-text-2xs);
   font-weight: var(--oct-weight-regular);
-  letter-spacing: normal;
   font-variant-numeric: tabular-nums;
 }
 
-.activity-nav__fold > svg {
+/* A folded heading's marks stand before its count, as a folded Project's do. */
+.sidebar-fold__label ~ .project-row__marks {
+  margin-inline-start: auto;
+  padding-inline: var(--oct-space-2) 0;
+}
+
+.project-row__marks + .sidebar-fold__count {
+  margin-inline-start: 0;
+}
+
+.sidebar-fold > .sidebar-fold__chevron {
+  flex: none;
+  width: var(--oct-icon-xs);
+  height: var(--oct-icon-xs);
+  margin-inline-start: var(--oct-space-1);
+  color: var(--oct-meta);
   transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
-.activity-nav__fold[aria-expanded="true"] > svg {
+/* With no count before it the chevron keeps the row's end. */
+.sidebar-fold > :not(.sidebar-fold__count) + .sidebar-fold__chevron {
+  margin-inline-start: auto;
+}
+
+.sidebar-fold[aria-expanded="true"] > .sidebar-fold__chevron {
   transform: rotate(90deg);
 }
 
+/* A caption that folds its group is a control of the app, not a link in a
+   page: it answers with its ink and is never underlined (maintainer,
+   2026-12-03). */
+.sidebar-fold:hover {
+  text-decoration: none;
+}
+
+.sidebar-fold:hover > :is(.sidebar-fold__label, .sidebar-fold__count, .sidebar-fold__chevron) {
+  color: var(--oct-fg);
+}
+
+@media (pointer: coarse), (max-width: 560px) {
+  .sidebar-fold {
+    min-height: 44px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .activity-nav__fold > svg {
+  .sidebar-fold > .sidebar-fold__chevron {
     transition: none;
   }
 }
@@ -2579,7 +2623,8 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
 }
 
 .folder-picker {
-  --octant-dialog-width: 520px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   --octant-dialog-height: min(720px, 84vh);
 
   display: flex;
@@ -2587,7 +2632,6 @@ html:not([data-octant-reduced-transparency="true"]) .shell--material-translucent
   flex-direction: column;
   gap: 12px;
   overflow: hidden;
-  padding: 20px;
 }
 
 .thread-environment-dock .local-servers {

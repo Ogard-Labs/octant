@@ -1,73 +1,18 @@
-import {
-  decodeCodeBoardCard,
-  decodeCodeBoardView,
-  type CodeBoardCard,
-} from "@octant/contracts/code-operations";
-import {
-  decodeWorkBoardCard,
-  decodeWorkBoardView,
-  type WorkBoardCard,
-} from "@octant/contracts/work-board";
+import { decodeCodeBoardView, type CodeBoardCard } from "@octant/contracts/code-operations";
+import type { WorkBoardCard } from "@octant/contracts/work-board";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import {
+  boardFixtureAt as generatedAt,
+  boardFixtureId as id,
+  boardSource,
+  codeBoardCard as code,
+  workBoardCard as work,
+} from "../threadBoard/boardCards.test-fixtures";
 import type { MarkThreadDone } from "../threadBoard/MarkDone";
 import type { InboxFinishedSource } from "./InboxFinished";
 import { InboxView, type InboxViewProps } from "./InboxView";
-
-const id = (tail: string) => `00000000-0000-4000-8000-0000000071${tail}`;
-const project = id("a1");
-const generatedAt = "2026-07-22T10:00:00.000Z";
-
-const shared = {
-  projectId: project,
-  status: "waiting",
-  statusReason: "delivery-waiting",
-  deliverySatisfaction: "waiting",
-  providerInstanceId: id("fe"),
-  modelId: "model-a",
-  executing: false,
-  pullRequestSummaries: { items: [], hiddenCount: 0 },
-  recovery: { kind: "ok" },
-  followUp: false,
-  lastMeaningfulActivityAt: generatedAt,
-};
-
-function code(tail: string, title: string, overrides: Record<string, unknown> = {}): CodeBoardCard {
-  return decodeCodeBoardCard({
-    ...shared,
-    threadId: id(tail),
-    title,
-    checkoutId: id("c1"),
-    checkoutKind: "managed-worktree",
-    outcomeKind: "opened-pr",
-    worktree: { kind: "unavailable", checkoutId: id("c1") },
-    changedFiles: { kind: "unavailable" },
-    linkedPullRequest: { kind: "none", freshness: "fresh" },
-    checks: { freshness: "fresh", state: "unknown" },
-    reviewState: { freshness: "fresh", state: "unknown" },
-    childAgents: { active: 0, completed: 0, failed: 0, unacknowledgedResults: 0 },
-    planProgress: { kind: "none" },
-    githubFreshness: "fresh",
-    ...overrides,
-  });
-}
-
-function work(tail: string, title: string): WorkBoardCard {
-  return decodeWorkBoardCard({
-    ...shared,
-    threadId: id(tail),
-    title,
-    deliveryTarget: title,
-    binding: { kind: "bound", workingDirectory: "." },
-    activeRequest: { kind: "none" },
-    artifacts: { count: 0 },
-    citations: { count: 0, staleCount: 0 },
-    goal: { kind: "none" },
-    childRuns: { active: 0, completed: 0, failed: 0, unacknowledgedResults: 0 },
-    staleEvidence: false,
-  });
-}
 
 function finished(
   codeCards: readonly CodeBoardCard[],
@@ -75,12 +20,7 @@ function finished(
   onMarkDone?: MarkThreadDone,
 ) {
   return {
-    loadCode: vi.fn(async (query) =>
-      decodeCodeBoardView({ version: 1, query, cards: codeCards, generatedAt }),
-    ),
-    loadWork: vi.fn(async (query) =>
-      decodeWorkBoardView({ version: 1, query, cards: workCards, generatedAt }),
-    ),
+    ...boardSource(codeCards, workCards),
     ...(onMarkDone === undefined ? {} : { onMarkDone }),
   } satisfies InboxFinishedSource;
 }

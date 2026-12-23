@@ -545,9 +545,15 @@ describe("CodeThreadBoard", () => {
     );
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /Focus/ }));
-    expect(await screen.findByRole("menuitemradio", { name: "Focus" })).toBeChecked();
-    await user.click(screen.getByRole("menuitemradio", { name: "All columns" }));
+    // The page head holds the title and its Refresh; how the lanes are drawn is View's.
+    expect(document.querySelectorAll(".surface-header button")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "View" }));
+    const columns = await screen.findByRole("group", { name: "Columns" });
+    expect(within(columns).getByRole("button", { name: "Focus" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(within(columns).getByRole("button", { name: "All columns" }));
     expect(lanes()).toEqual([
       "Needs you (0)",
       "Working (0)",
@@ -699,6 +705,8 @@ describe("CodeThreadBoard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Project" }));
 
     expect(await screen.findByRole("region", { name: "Project A (1)" })).toBeVisible();
+    // Only status lanes can be empty, so only they have the Columns choice.
+    expect(screen.queryByRole("group", { name: "Columns" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Project B (1)" })).toBeVisible();
     // Project grouping: no column states the status, so every card shows it as
     // a visible chip rather than a colored dot alone.
@@ -728,7 +736,7 @@ describe("CodeThreadBoard", () => {
     expect(loadBoard).toHaveBeenLastCalledWith({ version: 1 });
     expect(screen.queryByRole("checkbox", { name: "Paused" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
 
     // Unchecking Paused leaves an explicit, summarized status filter.
     fireEvent.click(await screen.findByRole("checkbox", { name: "Paused" }));
@@ -753,22 +761,22 @@ describe("CodeThreadBoard", () => {
     const summary = () => document.querySelector(".board-empty-summary")?.textContent;
     expect(summary()).toBe("Empty Working · Finished · Waiting · Paused · Done");
 
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     fireEvent.click(await screen.findByRole("checkbox", { name: "Paused" }));
     await waitFor(() => expect(summary()).toBe("Empty Working · Finished · Waiting · Done"));
   });
 
-  it("keeps advanced filters in a Filters bar above the lanes and summarizes active choices", async () => {
+  it("keeps advanced filters in a bar above the lanes and summarizes active choices", async () => {
     const loadBoard = vi.fn(async () => view([card({ id: "01", status: "ready" })]));
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
     await screen.findByText("Thread 01");
-    expect(screen.queryByRole("group", { name: "Filters" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Filter" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Pull request" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("group", { name: "Filters" });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const panel = await screen.findByRole("group", { name: "Filter" });
     expect(within(panel).getByRole("checkbox", { name: "Needs you" })).toBeChecked();
     const user = userEvent.setup();
     await user.click(within(panel).getByRole("combobox", { name: "Project" }));
@@ -783,7 +791,7 @@ describe("CodeThreadBoard", () => {
         pullRequest: "open",
       }),
     );
-    expect(screen.getByRole("button", { name: "Filters, 2 active" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Filter, 2 active" })).toBeVisible();
     const activeFilters = screen.getByRole("status", { name: "Active filters" });
     expect(within(activeFilters).getByText("Project B")).toBeVisible();
     expect(within(activeFilters).getByText("Open PR")).toBeVisible();
@@ -794,15 +802,15 @@ describe("CodeThreadBoard", () => {
     expect(reset).toBeDisabled();
     expect(within(panel).getByRole("checkbox", { name: "Needs you" })).toHaveFocus();
     await waitFor(() => expect(loadBoard).toHaveBeenLastCalledWith({ version: 1 }));
-    expect(screen.getByRole("button", { name: "Filters" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Filter" })).toBeVisible();
 
     fireEvent.keyDown(within(panel).getByRole("checkbox", { name: "Needs you" }), {
       key: "Escape",
     });
-    expect(screen.queryByRole("group", { name: "Filters" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Filter" })).not.toBeInTheDocument();
     // Escape closes the bar the person was in, so focus goes back to the
     // control that opened it rather than falling to the document body.
-    expect(screen.getByRole("button", { name: "Filters" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Filter" })).toHaveFocus();
   });
 
   it("shows a typed search term as typed in the active filters, not as an uppercase label", async () => {
@@ -824,7 +832,7 @@ describe("CodeThreadBoard", () => {
     expect(searchTag).toHaveClass("tag", "tag-value");
 
     // Fixed-vocabulary filter labels stay plain tags and keep the label look.
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
     const user = userEvent.setup();
     await user.click(await screen.findByRole("combobox", { name: "Pull request" }));
     await user.click(await screen.findByRole("option", { name: "Open" }));
@@ -973,8 +981,8 @@ describe("CodeThreadBoard", () => {
     );
     await screen.findByText("Ordinary thread");
     expect(screen.queryByText("Fix the flaky test")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("group", { name: "Filters" });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const panel = await screen.findByRole("group", { name: "Filter" });
     expect(within(panel).queryByRole("combobox", { name: "Coordinator" })).toBeNull();
   });
 
@@ -1008,7 +1016,7 @@ describe("CodeThreadBoard", () => {
     ).toBeVisible();
   });
 
-  it("filters the board to one coordinator's workers from the Filters bar", async () => {
+  it("filters the board to one coordinator's workers from the filter bar", async () => {
     const loadBoard = vi.fn(async (_query: CodeBoardQuery) =>
       view([card({ id: "02", status: "ready", coordinatorThreadId: COORDINATOR_ID })]),
     );
@@ -1021,8 +1029,8 @@ describe("CodeThreadBoard", () => {
       />,
     );
     await screen.findByText("Thread 02");
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("group", { name: "Filters" });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const panel = await screen.findByRole("group", { name: "Filter" });
     const user = userEvent.setup();
     await user.click(within(panel).getByRole("combobox", { name: "Coordinator" }));
     await user.click(await screen.findByRole("option", { name: "Backlog coordinator" }));
@@ -1045,8 +1053,8 @@ describe("CodeThreadBoard", () => {
       />,
     );
     await screen.findByText("Thread 01");
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    const panel = await screen.findByRole("group", { name: "Filters" });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    const panel = await screen.findByRole("group", { name: "Filter" });
     expect(within(panel).queryByRole("combobox", { name: "Coordinator" })).toBeNull();
   });
 
@@ -1117,8 +1125,8 @@ describe("CodeThreadBoard", () => {
     expect(working.querySelector(".status-mark svg.octant-spinner")).not.toBeNull();
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /Focus/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "All columns" }));
+    await user.click(screen.getByRole("button", { name: "View" }));
+    await user.click(await screen.findByRole("button", { name: "All columns" }));
     const needsYou = screen.getByRole("region", { name: "Needs you (0)" });
     expect(mark(needsYou)).toHaveAttribute("data-tone", "held");
     expect(needsYou.querySelector("svg.octant-icon-circle-help")).not.toBeNull();
@@ -1516,8 +1524,8 @@ describe("CodeThreadBoard", () => {
 
     const paused = await screen.findByRole("region", { name: "Paused (1)" });
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /Focus/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "All columns" }));
+    await user.click(screen.getByRole("button", { name: "View" }));
+    await user.click(await screen.findByRole("button", { name: "All columns" }));
     const waiting = screen.getByRole("region", { name: "Waiting (0)" });
     expect(paused.className).toContain("board-col");
     expect(waiting.className).toContain("board-col");

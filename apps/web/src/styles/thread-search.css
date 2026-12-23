@@ -6,7 +6,7 @@
  */
 .thread-search {
   /* The shared popup caps a width set here at its 420px default. */
-  --octant-dialog-width: 520px;
+  --octant-dialog-width: var(--oct-dialog-md);
   --octant-dialog-height: 680px;
   display: flex;
   flex-direction: column;

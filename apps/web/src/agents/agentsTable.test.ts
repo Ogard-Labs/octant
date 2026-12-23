@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { runTimeCell, startedCell, usageCell } from "./agentsTable";
+import { runTimeCell, usageCell } from "./agentsTable";
 
 const now = "2026-08-01T12:00:00.000Z";
 
@@ -23,14 +23,6 @@ describe("agent table cells", () => {
     const base = { createdAt: "2026-08-01T11:59:00.000Z", updatedAt: "2026-08-01T11:59:00.000Z" };
     expect(runTimeCell({ ...base, lifecycleStatus: "queued" }, now)).toBe("");
     expect(runTimeCell({ ...base, lifecycleStatus: "starting" }, now)).toBe("");
-  });
-
-  it("says when a run started in the short ages the rest of the app uses", () => {
-    expect(startedCell("2026-08-01T11:48:00.000Z", now)).toBe("12m ago");
-    expect(startedCell("2026-08-01T11:59:50.000Z", now)).toBe("just now");
-    // A whole hour read "18h 0m ago" beside "2h ago" on a board card.
-    expect(startedCell("2026-07-31T18:00:00.000Z", now)).toBe("18h ago");
-    expect(startedCell("2026-07-30T03:00:00.000Z", now)).toBe("2d ago");
   });
 
   it("shows usage only when a provider reported it, and an estimate as a word", () => {

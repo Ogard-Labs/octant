@@ -531,7 +531,7 @@ describe("WindowChrome", () => {
     // 44px touch target on coarse pointers and narrow viewports.
     const projectRow = cssRule(".project-row");
     expect(projectRow).toContain("min-height: 28px;");
-    const projectSelect = cssRule(".project-row__select");
+    const projectSelect = cssRule(".project-row > .project-row__select");
     expect(projectSelect).toContain("min-height: 28px;");
     const touchFolderRules = atRuleBlock(
       "@media (pointer: coarse), (max-width: 560px)",
@@ -665,13 +665,13 @@ describe("WindowChrome", () => {
     // A dialog may ask for more room, but the default stays confirm-sized and
     // the viewport clamp applies whatever it asks for.
     expect(cssRule(".octant-dialog__popup")).toContain(
-      "width: min(var(--octant-dialog-width, 420px), calc(100vw - 48px))",
+      "width: min(var(--octant-dialog-width, var(--oct-dialog-sm)), calc(100vw - 48px))",
     );
     // The shared dialog recipe caps every popup at max-w-lg, so a width alone
     // is a request the recipe overrules. Both properties, or a dialog that asks
     // to be wide silently is not.
     expect(cssRule(".octant-dialog__popup")).toContain(
-      "max-width: min(var(--octant-dialog-width, 420px), calc(100vw - 48px))",
+      "max-width: min(var(--octant-dialog-width, var(--oct-dialog-sm)), calc(100vw - 48px))",
     );
     // The dialog's paint (fill, corner, shadow) is the shared float rule in
     // components.css; sizing is all this rule keeps.
@@ -684,7 +684,7 @@ describe("WindowChrome", () => {
     // answers were cut off at the trailing edge.
     expect(cssRule(".project-dialog")).not.toContain("--octant-dialog-width");
     expect(cssRule(".project-dialog")).toContain("padding: var(--oct-space-4)");
-    expect(cssRule(".project-dialog h1")).toContain("font-size: var(--oct-text-lg)");
+    expect(cssRule(".octant-dialog__title")).toContain("font-size: var(--oct-text-lg)");
   });
 
   it("gives every popup one lit edge and the floating fill", () => {
@@ -843,8 +843,11 @@ describe("WindowChrome", () => {
     expect(coarse).toMatch(
       /:focus-within\s*>\s*\.sidebar-navigation__thread\s*\{\s*padding-inline-end: 32px;/,
     );
-    // The fork mark stands left of the status, which stands left of that action.
-    expect(coarse).toMatch(/\.sidebar-navigation__thread-lineage \{\s*right: 50px;/);
+    // The fork mark stands left of that action, in the room the row keeps for both.
+    expect(coarse).toMatch(/\.sidebar-navigation__thread-lineage \{\s*right: 32px;/);
+    expect(coarse).toMatch(
+      /thread-lineage\s*\)\s*>\s*\.sidebar-navigation__thread\s*\{\s*padding-inline-end: 56px;/,
+    );
   });
 
   it("lets the native window glass through the window's two grounds under an integrated titlebar", () => {

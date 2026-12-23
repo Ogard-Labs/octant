@@ -253,7 +253,7 @@ export function SavedDraftsDialog(props: {
       {removing && (
         <OctantConfirmDialog
           title="Delete this saved draft?"
-          confirmLabel="Delete"
+          confirmLabel="Delete draft"
           destructive
           onCancel={() => setRemoving(undefined)}
           onConfirm={() => {

@@ -32,7 +32,8 @@ export type StylesheetRule =
   | "control-height-scale"
   | "undefined-token"
   | "spring-scope"
-  | "float-blur";
+  | "float-blur"
+  | "dialog-width";
 
 export interface StylesheetFinding {
   readonly rule: StylesheetRule;
@@ -480,6 +481,59 @@ const FLOAT_BLUR_SUBJECT =
   /\[data-slot=["'](?:dropdown-menu|context-menu|popover|select|combobox)-content["']\]|\.(?:workspace-disclosure|octant-dialog__popup|octant-sheet__popup|project-dialog|folder-picker|octant-preview-card|guided-tour__card|thread-info__panel|palette|toast)(?![\w-])/;
 const FLOAT_BLUR = /^(?:var\(\s*--octant-float-blur\s*\)|none)$/;
 
+// A dialog is as wide as one of three tokens (DESIGN.md, "OctantDialog"). Twenty
+// widths a few pixels apart made each dialog look like it came from another
+// app, so a new width is a new reason, and it is written down here.
+const DIALOG_WIDTH_TOKEN = /^var\(\s*--oct-dialog-(?:sm|md|lg)\s*\)$/;
+/** The dialogs with a width of their own, by the class that sets it, and why. */
+export const DIALOG_WIDTH_EXCEPTIONS: ReadonlyMap<string, string> = new Map([
+  [".thread-snooze", "a short list of times beside the row it belongs to"],
+  [".sidebar-row-layout-dialog", "its rows wrap at the same chip as on the Sidebar settings page"],
+  [".attachment-file-dialog--pdf", "a PDF page at its reading size"],
+  [".pr-lightbox", "a picture as large as the window allows"],
+  [".canvas-deck-player", "a deck presented over the whole window"],
+  [".canvas-design-player", "a design played over the whole window"],
+  [".image-preview-dialog", "a picture as large as the window allows"],
+  [".design-studio-dialog", "a workspace of its own over the window"],
+  [".settings-view__drawer", "the narrow window's list of sections, a drawer"],
+]);
+/** A dialog's own class: the popup's, or one a dialog family names itself by. */
+const DIALOG_CLASS = /\.octant-dialog__popup(?![\w-])|\.[a-z][\w-]*-dialog(?![\w-])/;
+
+function selectorCompounds(selector: string): ReadonlyArray<string> {
+  return selector.split(",").map(
+    (part) =>
+      part
+        .trim()
+        .split(/[\s>+~]+/)
+        .pop() ?? "",
+  );
+}
+
+function hasOwnDialogWidth(compound: string): boolean {
+  return [...compound.matchAll(/\.[a-z][\w-]*/g)].some(([name]) =>
+    DIALOG_WIDTH_EXCEPTIONS.has(name),
+  );
+}
+
+function dialogWidthProblem(value: string, selector: string): string | undefined {
+  if (DIALOG_WIDTH_TOKEN.test(value.trim())) return undefined;
+  return selectorCompounds(selector).every(hasOwnDialogWidth)
+    ? undefined
+    : `--octant-dialog-width ${value} on ${selector} is not --oct-dialog-sm, --oct-dialog-md or --oct-dialog-lg`;
+}
+
+/** A width set past the variable: the shared popup's cap beats it, or it beats the three widths. */
+function dialogFrameProblem(property: string, value: string, selector: string): string | undefined {
+  if (!/\d(?:px|rem|em|vw)\b/.test(value) || value.includes("--octant-dialog-width")) {
+    return undefined;
+  }
+  const subjects = selectorCompounds(selector).filter((compound) => DIALOG_CLASS.test(compound));
+  return subjects.every(hasOwnDialogWidth)
+    ? undefined
+    : `${property} ${value} on ${selector} sets a dialog's width past --octant-dialog-width`;
+}
+
 /** Every selector of the rule ends on one of the spring's three surfaces. */
 function isSpringSubject(header: string): boolean {
   return header.split(",").every((selector) => {
@@ -719,6 +773,14 @@ export function findStylesheetFindings(
       ) {
         push("float-blur", `${property} ${value} on a floating surface is not --octant-float-blur`);
       }
+      if (name === "--octant-dialog-width") {
+        const problem = dialogWidthProblem(value, resolvedSelector(headers));
+        if (problem !== undefined) push("dialog-width", problem);
+      }
+      if (name === "width" || name === "max-width") {
+        const problem = dialogFrameProblem(property, value, resolvedSelector(headers));
+        if (problem !== undefined) push("dialog-width", problem);
+      }
       if (!isToken && !exempt && SPACING_PROPERTY.test(name) && !spacingOnScale(value)) {
         push("spacing-scale", `${property} ${value} is off the 4px spacing scale`);
       }
@@ -854,6 +916,7 @@ export function countFindings(
     "undefined-token": {},
     "spring-scope": {},
     "float-blur": {},
+    "dialog-width": {},
   };
   for (const finding of findings) {
     const byFile = counts[finding.rule];
@@ -889,7 +952,13 @@ export function compareWithBaseline(
   const counts = countFindings(findings);
   const problems: BaselineProblem[] = [];
   // Never baselined: the renderer holds none of these, so one is always new.
-  for (const rule of ["color-literal", "undefined-token", "spring-scope", "float-blur"] as const) {
+  for (const rule of [
+    "color-literal",
+    "undefined-token",
+    "spring-scope",
+    "float-blur",
+    "dialog-width",
+  ] as const) {
     for (const file of Object.keys(counts[rule]).sort()) {
       const current = counts[rule][file] ?? 0;
       problems.push({ kind: "exceeded", rule, file, recorded: 0, current });

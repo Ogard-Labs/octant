@@ -55,7 +55,7 @@ describe("BrowserFlowsSection", () => {
 
     await user.click(screen.getByRole("button", { name: "Delete flow Scroll" }));
     expect(manageFlows).toHaveBeenCalledTimes(1);
-    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    await user.click(await screen.findByRole("button", { name: "Delete flow" }));
 
     await waitFor(() =>
       expect(manageFlows).toHaveBeenCalledWith({ kind: "delete", projectId, name: "Scroll" }),
@@ -103,7 +103,7 @@ describe("BrowserFlowsSection", () => {
     );
     render(<BrowserFlowsSection client={{ manageFlows }} />);
     await user.click(await screen.findByRole("button", { name: "Delete flow Scroll" }));
-    await user.click(await screen.findByRole("button", { name: "Delete" }));
+    await user.click(await screen.findByRole("button", { name: "Delete flow" }));
     expect(await screen.findByText("That flow no longer exists.")).toBeInTheDocument();
   });
 });

@@ -22,6 +22,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { MemberBuildDownloadStatus } from "./MemberBuildDownloadStatus";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
@@ -188,11 +189,11 @@ function Refusal(props: { readonly message: string; readonly onClose: () => void
   return (
     <>
       <OctantAlert tone="danger">{props.message}</OctantAlert>
-      <div className="member-install__actions">
+      <OctantDialogFooter>
         <OctantButton onClick={props.onClose} type="button" variant="outline">
           Close
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </>
   );
 }
@@ -285,9 +286,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
       onClose={props.onClose}
       open
     >
-      <h2 className="octant-dialog__title" id={titleId}>
-        Update Octant on {server.alias}
-      </h2>
+      <OctantDialogHeader title={`Update Octant on ${server.alias}`} titleId={titleId} />
       {state.kind === "reading" ? (
         <p className="member-install__note" role="status">
           Reading {server.alias} over SSH…
@@ -301,11 +300,11 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
             key={state.download.downloadId}
             onReady={readAgain}
           />
-          <div className="member-install__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               Close
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </>
       ) : null}
       {state.kind === "refused" ? (
@@ -386,7 +385,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
             </dd>
           </dl>
           <StepList labels={labels} steps={MEMBER_UPDATE_STEPS.map((step) => ({ step }))} />
-          <div className="member-install__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               Cancel
             </OctantButton>
@@ -397,7 +396,7 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
             >
               Update to {state.plan.toVersion}
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </>
       ) : null}
       {state.kind === "progress" ? (
@@ -420,11 +419,11 @@ export function MemberUpdateSheet(props: MemberSheetProps) {
               <p className="member-install__note">Nothing ran after the step that failed.</p>
             ) : null}
           </div>
-          <div className="member-install__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               {state.progress.state === "running" ? "Hide" : "Close"}
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </>
       ) : null}
     </OctantDialog>
@@ -497,9 +496,7 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
       onClose={props.onClose}
       open
     >
-      <h2 className="octant-dialog__title" id={titleId}>
-        Remove Octant from {server.alias}
-      </h2>
+      <OctantDialogHeader title={`Remove Octant from ${server.alias}`} titleId={titleId} />
       {state.kind === "reading" ? (
         <p className="member-install__note" role="status">
           Reading {server.alias} over SSH…
@@ -577,7 +574,7 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
               step: state.plan.direct && step === "leave" ? ("identify" as const) : step,
             }))}
           />
-          <div className="member-install__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               Cancel
             </OctantButton>
@@ -589,7 +586,7 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
             >
               {deleteData ? "Remove Octant and its data" : "Remove Octant"}
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </>
       ) : null}
       {state.kind === "progress" ? (
@@ -608,11 +605,11 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
               <p className="member-install__note">Nothing ran after the step that failed.</p>
             ) : null}
           </div>
-          <div className="member-install__actions">
+          <OctantDialogFooter>
             <OctantButton onClick={props.onClose} type="button" variant="outline">
               {state.progress.state === "running" ? "Hide" : "Close"}
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </>
       ) : null}
     </OctantDialog>

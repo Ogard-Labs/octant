@@ -1,9 +1,10 @@
 import "../styles/board.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ThreadBoardPullRequestIdentity } from "@octant/contracts";
-import { Check, ChevronDown, Filter, LayoutGrid } from "../ui/icons";
-import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
-import { OctantMenu } from "../ui/base/OctantMenu";
+import { Check, Filter, SlidersHorizontal } from "../ui/icons";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantPopover } from "../ui/base/OctantPopover";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   useEffect,
   useId,
@@ -26,31 +27,100 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { useHeldBoardPlacement } from "./useHeldBoardPlacement";
 import { ThreadBoardCardSlots } from "./ThreadBoardCardSlots";
 import { ThreadGroupHeading } from "./ThreadGroupHeading";
+import type { ThreadBoardGrouping } from "./threadBoardGrouping";
 
-export function BoardColumnMenu(props: {
-  readonly allColumns: boolean;
-  readonly onChange: (allColumns: boolean) => void;
-}) {
-  const label = props.allColumns ? "All columns" : "Focus";
+/** One choice in a board's View: its name and what it can be. */
+export interface BoardViewChoice {
+  readonly label: string;
+  readonly value: string;
+  readonly options: ReadonlyArray<{ readonly value: string; readonly label: string }>;
+  readonly onChange: (value: string) => void;
+}
+
+export const BOARD_GROUPINGS: ReadonlyArray<{
+  readonly value: ThreadBoardGrouping;
+  readonly label: string;
+}> = [
+  { value: "status", label: "Status" },
+  { value: "project", label: "Project" },
+];
+
+/** A choice over a fixed set, so what the control sends back is one of it. */
+export function boardViewChoice<TValue extends string>(input: {
+  readonly label: string;
+  readonly value: TValue;
+  readonly options: ReadonlyArray<{ readonly value: TValue; readonly label: string }>;
+  readonly onChange: (value: TValue) => void;
+}): BoardViewChoice {
+  return {
+    ...input,
+    onChange: (value) => {
+      const picked = input.options.find((option) => option.value === value);
+      if (picked !== undefined) input.onChange(picked.value);
+    },
+  };
+}
+
+/**
+ * Which lanes a status board draws: Focus leaves the empty ones out, All
+ * columns draws every one. No such choice under Project grouping or in the
+ * List layout, which have no status lanes.
+ */
+export function boardColumnsChoice(
+  allColumns: boolean,
+  onChange: (allColumns: boolean) => void,
+): BoardViewChoice {
+  return boardViewChoice({
+    label: "Columns",
+    value: allColumns ? "all" : "focus",
+    options: [
+      { value: "focus", label: "Focus" },
+      { value: "all", label: "All columns" },
+    ],
+    onChange: (value) => onChange(value === "all"),
+  });
+}
+
+/** Everything about how a board is laid out, behind one named button on its toolbar. */
+export function BoardViewMenu(props: { readonly choices: ReadonlyArray<BoardViewChoice> }) {
+  const [open, setOpen] = useState(false);
   return (
-    <OctantMenu
-      align="end"
-      items={[
-        { label: "Focus", value: "focus" },
-        { label: "All columns", value: "all" },
-      ]}
-      onValueChange={(value) => props.onChange(value === "all")}
-      trigger={
-        <>
-          <LayoutGrid aria-hidden="true" size={16} />
-          {label}
-          <ChevronDown aria-hidden="true" size={16} />
-        </>
-      }
-      triggerClassName={octantButtonClassName({ variant: "secondary" })}
-      triggerLabel={`Board columns, ${label}`}
-      value={props.allColumns ? "all" : "focus"}
-    />
+    <div className="code-board__view-options">
+      <OctantPopover
+        className="code-board__view-popover"
+        onOpenChange={setOpen}
+        open={open}
+        title="View"
+        trigger={
+          <>
+            <SlidersHorizontal aria-hidden="true" size={16} />
+            <span>View</span>
+          </>
+        }
+        triggerClassName="code-board__view-toggle"
+        triggerLabel="View"
+        triggerVariant="ghost"
+      >
+        {props.choices.map((choice) => (
+          <div className="code-board__view-row" key={choice.label}>
+            <span className="code-board__view-label">{choice.label}</span>
+            <OctantToggleGroup<string>
+              aria-label={choice.label}
+              onValueChange={([value]) => {
+                if (value !== undefined) choice.onChange(value);
+              }}
+              value={[choice.value]}
+            >
+              {choice.options.map((option) => (
+                <OctantToggleGroupItem key={option.value} value={option.value}>
+                  {option.label}
+                </OctantToggleGroupItem>
+              ))}
+            </OctantToggleGroup>
+          </div>
+        ))}
+      </OctantPopover>
+    </div>
   );
 }
 
@@ -68,7 +138,7 @@ export function useBoardRefresh(
   };
 }
 
-/** Whether a board's Filters bar is open, and what its toggle and first chip need. */
+/** Whether a board's filter bar is open, and what its toggle and first chip need. */
 export interface BoardFiltersBarState {
   readonly open: boolean;
   readonly setOpen: (open: boolean) => void;
@@ -97,7 +167,7 @@ export function BoardFiltersToggle(props: {
     <OctantButton
       aria-controls={props.bar.open ? props.bar.id : undefined}
       aria-expanded={props.bar.open}
-      aria-label={props.activeCount === 0 ? "Filters" : `Filters, ${props.activeCount} active`}
+      aria-label={props.activeCount === 0 ? "Filter" : `Filter, ${props.activeCount} active`}
       className="code-board__filters-toggle"
       onClick={() => props.bar.setOpen(!props.bar.open)}
       ref={props.bar.toggleRef}
@@ -105,7 +175,7 @@ export function BoardFiltersToggle(props: {
       variant="ghost"
     >
       <Filter aria-hidden="true" size={16} />
-      <span>Filters</span>
+      <span>Filter</span>
     </OctantButton>
   );
 }
@@ -113,7 +183,7 @@ export function BoardFiltersToggle(props: {
 /**
  * The filters as a bar under the toolbar that pushes the lanes down. As a
  * popover it opened over the first lanes and covered their cards. Escape
- * closes it and puts focus back on Filters.
+ * closes it and puts focus back on Filter.
  */
 export function BoardFiltersBar(props: {
   readonly bar: BoardFiltersBarState;
@@ -122,7 +192,7 @@ export function BoardFiltersBar(props: {
   if (!props.bar.open) return null;
   return (
     <div
-      aria-label="Filters"
+      aria-label="Filter"
       className="code-board__filters-bar"
       id={props.bar.id}
       onKeyDown={(event) => {

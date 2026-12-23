@@ -8,7 +8,7 @@ import {
   guardrailScopeOf,
   type GuardrailLevelScope,
 } from "@octant/domain/guardrail-policy";
-import { PERMISSION_MODE_LABEL } from "./PermissionModePicker";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { TaskAccessDetails, useTaskAccessFacts } from "./TaskAccessDetails";
 
 /**
@@ -133,7 +133,7 @@ export function GuardrailLevelIndicator(props: {
   readonly scopeText?: string | undefined;
   readonly selectedOnly?: boolean;
 }) {
-  const label = PERMISSION_MODE_LABEL[props.mode];
+  const label = accessLevelName(props.mode);
   return (
     <p className="guardrail-level" data-mode={props.mode}>
       <span className="guardrail-level__mode">

@@ -89,6 +89,8 @@ export interface PendingRequestRowProps {
   readonly embedded?: boolean;
   /** Home slot, Board disclosure, or a choice confirmed with Reply in Inbox and Decisions. */
   readonly presentation?: "slot" | "board" | "inbox" | "decisions";
+  /** What a slot draws as the thread's mark in place of its provider's: its Project's, on Home. */
+  readonly slotMark?: ReactNode;
   /** Another choice is open in the Inbox. Keep this request's draft while folded. */
   readonly onShowChoices?: (() => void) | undefined;
   /** The Decisions view can go to the original turn and close just its decision. */
@@ -373,7 +375,16 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           : (props.outcome ?? NO_LONGER_WAITING);
     const asked = deferred
       ? `Deferred until ${new Date(request.deferredUntil ?? "").toLocaleString()}`
-      : [props.projectName, request.text].filter((part) => part !== undefined).join(" · ");
+      : [
+          props.projectName,
+          request.text,
+          // A worker's own mark says it where the Project's does not stand in its place.
+          props.slotMark === undefined || props.coordinatorTitle === undefined
+            ? undefined
+            : `Worker of ${props.coordinatorTitle}`,
+        ]
+          .filter((part) => part !== undefined)
+          .join(" · ");
     return (
       <PendingRequestSlot
         answers={
@@ -393,7 +404,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         label={groupLabel}
         line={notice ?? settledLine ?? asked}
         lineIsStatus={notice !== undefined || settledLine !== undefined}
-        mark={mark}
+        mark={props.slotMark ?? mark}
         onOpenThread={() => props.onOpenThread(request)}
         title={threadLabel}
       />
@@ -673,7 +684,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       {snoozeUntil && open && !deferred ? (
         <OctantConfirmDialog
           title="Snooze and discard your draft?"
-          confirmLabel="Snooze"
+          confirmLabel="Snooze and discard"
           onCancel={() => setSnoozeUntil(undefined)}
           onConfirm={() => {
             setSnoozeUntil(undefined);
@@ -888,7 +899,10 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                   {replyAction}
                 </div>
               ) : confirmChoice ? (
-                <span aria-hidden="true" className="pending-request__rule" />
+                <>
+                  {replyAction}
+                  <span aria-hidden="true" className="pending-request__rule" />
+                </>
               ) : null}
               {hasDetails ? (
                 <OctantButton
@@ -932,7 +946,6 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                   {confirmChoice ? "Open thread" : "Reply…"}
                 </OctantButton>
               )}
-              {customAnswer ? null : replyAction}
             </>
           )}
         </div>

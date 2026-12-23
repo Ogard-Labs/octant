@@ -679,7 +679,7 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("button", { name: "Thread list view" })).not.toBeInTheDocument();
   });
 
-  it("draws no tiles over the list, whatever an older store says, and keeps Inbox and Board as rows with the rail's dot", () => {
+  it("draws no tiles over the list, whatever an older store says, and keeps Inbox and Board as rows", () => {
     // The default settings still carry the stored switch the tiles once read
     // (on), so this is the store of an install that had them.
     const actions = { "new-code-thread": vi.fn(), inbox: vi.fn(), "thread-board": vi.fn() };
@@ -700,9 +700,7 @@ describe("ShellSidebar", () => {
     expect(container.querySelector("[data-tile]")).toBeNull();
     const inbox = screen.getByRole("button", { name: "Inbox, 3 waiting" });
     expect(inbox).toBeVisible();
-    // The rail's dot, not a number: the number is in the row's name.
-    expect(inbox.querySelector(".sidebar-item__dot")).not.toBeNull();
-    expect(inbox.querySelector(".count")).toBeNull();
+    expect(inbox.querySelector(".count")).toHaveTextContent("3");
     expect(screen.getByRole("button", { name: "Board" })).toBeVisible();
   });
 
@@ -1601,6 +1599,43 @@ describe("ShellSidebar", () => {
     render(<ShellSidebar {...common} rail={{ projects: [] }} />);
     const collapsed = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
     expect(within(collapsed).getByRole("button", { name: "Harbor" })).toBeInTheDocument();
+  });
+
+  it("keeps the rail's places where they are whichever kind of thread is in front", () => {
+    const actions = {
+      inbox: vi.fn(),
+      "thread-board": vi.fn(),
+      "pull-requests": vi.fn(),
+      "github-issues": vi.fn(),
+      "linear-issues": vi.fn(),
+      projects: vi.fn(),
+    };
+    const railIn = (mode: "chat" | "work" | "code") => {
+      const { unmount } = render(
+        <ShellSidebar
+          {...(mode === "chat" ? { chatNavigation: { actions } } : {})}
+          {...(mode === "work" ? { workNavigation: { actions } } : {})}
+          {...(mode === "code" ? { codeNavigation: { actions } } : {})}
+          githubIssuesReadAvailable
+          onAddFolder={vi.fn()}
+          onOpenNavigator={vi.fn()}
+          onOpenSettings={vi.fn()}
+          projectSection={null}
+          railBeside
+          settings={defaultShellSettings()}
+          workspace={{ ...defaultWindowWorkspace(windowId), activeMode: mode }}
+        />,
+      );
+      const places = within(screen.getByRole("complementary", { name: "Destinations" }))
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label"));
+      unmount();
+      return places;
+    };
+    const onCode = railIn("code");
+    expect(onCode).toEqual(expect.arrayContaining(["Pull requests", "Issues", "Linear"]));
+    expect(railIn("chat")).toEqual(onCode);
+    expect(railIn("work")).toEqual(onCode);
   });
 
   it("renders the rows in the customized order", () => {

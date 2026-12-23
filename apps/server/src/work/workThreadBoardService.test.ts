@@ -1,4 +1,5 @@
 import {
+  WORK_TURN_CAPABILITIES,
   decodeWorkBoardQuery,
   decodeWorkBoardView,
   decodeWorkThread,
@@ -9,6 +10,7 @@ import {
   type WorkThread,
   type WorkTurnState,
 } from "@octant/contracts";
+import { threadBoardGroup } from "@octant/domain/thread-board-policy";
 import { describe, expect, it, vi } from "vitest";
 import {
   boardRuntimeActivityFromTurnsAndSignals,
@@ -17,6 +19,7 @@ import {
   type WorkBoardRuntimeActivity,
   type WorkBoardThread,
 } from "./workThreadBoardService";
+import { WorkTurnProjection, hydrateWorkTurnProjectionFromJournal } from "./workTurnProjection";
 
 const now = "2026-07-22T10:00:00.000Z";
 
@@ -77,6 +80,9 @@ function boardThread(
     projectProjectionPresent: overrides.projectProjectionPresent ?? true,
     bindingRevisionCurrent: overrides.bindingRevisionCurrent ?? true,
     followUp: overrides.followUp ?? false,
+    ...(overrides.withoutDelivery === undefined
+      ? {}
+      : { withoutDelivery: overrides.withoutDelivery }),
   };
 }
 
@@ -220,15 +226,39 @@ describe("WorkThreadBoardService derivation", () => {
     expect(cardFor(view.cards, ids.done).status).toBe("done");
   });
 
-  it("does not treat a completed model turn as Done when the delivery target is unmet", async () => {
+  it("files a thread whose turn ended as finished and not marked done, and never as Done", async () => {
     const board = service({
       threads: [boardThread({ thread: thread({ id: ids.ready }) })],
-      runtime: () => idleRuntime(),
+      runtime: () => ({ ...idleRuntime(), latestTurnEnded: true }),
     });
     const view = await board.query(decodeWorkBoardQuery({ version: 1 }));
     const card = cardFor(view.cards, ids.ready);
-    expect(card.status).toBe("ready");
-    expect(card.deliverySatisfaction).not.toBe("done");
+    expect(card).toMatchObject({
+      status: "waiting",
+      statusReason: "delivery-waiting",
+      deliverySatisfaction: "waiting",
+    });
+    expect(threadBoardGroup({ status: card.status, reason: card.statusReason })).toBe("finished");
+    expect(decodeWorkBoardView(view)).toEqual(view);
+  });
+
+  it("leaves a thread that never ran paused, and a coordinator whose turn ended", async () => {
+    const board = service({
+      threads: [
+        boardThread({ thread: thread({ id: ids.ready }) }),
+        boardThread({ thread: thread({ id: ids.waiting }), withoutDelivery: true }),
+      ],
+      runtime: (threadId) =>
+        threadId === ids.waiting ? { ...idleRuntime(), latestTurnEnded: true } : idleRuntime(),
+    });
+    const view = await board.query(decodeWorkBoardQuery({ version: 1 }));
+    for (const id of [ids.ready, ids.waiting]) {
+      expect(cardFor(view.cards, id)).toMatchObject({
+        status: "ready",
+        statusReason: "idle-unmet-delivery",
+        deliverySatisfaction: "pending",
+      });
+    }
   });
 
   it("keeps a card's activity when a pin or an Undo of a Settle stamped the thread", async () => {
@@ -418,6 +448,112 @@ describe("WorkThreadBoardService filters", () => {
     });
     const only = await board.query(decodeWorkBoardQuery({ version: 1, pendingRequest: "only" }));
     expect(only.cards.map((card) => card.threadId)).toEqual([ids.waiting]);
+  });
+});
+
+describe("a Work thread at rest, read from its journal", () => {
+  const turnEvents = (last: Record<string, unknown> | undefined, accepted = {}) => {
+    const turnId = "00000000-0000-4000-8000-000000007021";
+    const requestId = "00000000-0000-4000-8000-000000007022";
+    return [
+      {
+        kind: "turn-accepted",
+        requestId,
+        threadId: ids.ready,
+        turnId,
+        projectId: ids.projectA,
+        authority: {
+          hostId: "local",
+          projectId: ids.projectA,
+          bindingRevisionId: "00000000-0000-4000-8000-000000007023",
+          workingDirectory: ".",
+          confinementPosture: "project-root-confined",
+          providerInstanceId: ids.providerA,
+          modelId: "model-a",
+        },
+        prompt: "Draft the brief",
+        capabilities: WORK_TURN_CAPABILITIES,
+        acceptedAt: now,
+        ...accepted,
+      },
+      ...(last === undefined
+        ? []
+        : [
+            {
+              kind: "turn-updated",
+              requestId,
+              threadId: ids.ready,
+              turnId,
+              updatedAt: now,
+              ...last,
+            },
+          ]),
+    ].map((payload, index) => ({
+      globalSequence: index + 1,
+      aggregateType: "work-turn",
+      eventName: index === 0 ? "work.turn-accepted@1" : "work.turn-updated@1",
+      eventVersion: 1,
+      payload,
+    }));
+  };
+  const groupOf = async (events: ReturnType<typeof turnEvents>) => {
+    const projection = new WorkTurnProjection();
+    expect(
+      hydrateWorkTurnProjectionFromJournal({
+        replay: (cursor) =>
+          events.filter(
+            (row) =>
+              row.globalSequence > cursor.afterSequence &&
+              (cursor.aggregateType === undefined || row.aggregateType === cursor.aggregateType),
+          ),
+        projection,
+      }),
+    ).toBe("ok");
+    const view = await service({
+      threads: [boardThread({ thread: thread({ id: ids.ready }) })],
+      runtime: (threadId) =>
+        boardRuntimeActivityFromTurnsAndSignals({
+          turns: projection.listForThread(threadId),
+          pendingRequest: false,
+          childActive: 0,
+          childWaiting: 0,
+        }),
+    }).query(decodeWorkBoardQuery({ version: 1 }));
+    const card = cardFor(view.cards, ids.ready);
+    return threadBoardGroup({ status: card.status, reason: card.statusReason });
+  };
+  const failure = (category: string) => ({
+    status: "failed",
+    failure: { category, message: "The turn did not finish." },
+  });
+
+  it("is finished after a replay once its turn ended, and working until then", async () => {
+    expect(await groupOf(turnEvents(undefined))).toBe("working");
+    expect(await groupOf(turnEvents({ status: "completed", response: "Here is the brief." }))).toBe(
+      "finished",
+    );
+  });
+
+  it("is paused when its turn failed, was stopped or was cut off", async () => {
+    expect(await groupOf(turnEvents(failure("failed")))).toBe("paused");
+    expect(await groupOf(turnEvents(failure("interrupted")))).toBe("paused");
+    expect(await groupOf(turnEvents({ status: "cancelled" }))).toBe("paused");
+  });
+
+  it("is paused while a fork holds only the turns it copied", async () => {
+    expect(
+      await groupOf(
+        turnEvents(
+          { status: "completed", response: "Here is the brief." },
+          {
+            carriedFrom: {
+              threadId: ids.waiting,
+              requestId: "00000000-0000-4000-8000-000000007024",
+            },
+          },
+        ),
+      ),
+    ).toBe("paused");
   });
 });
 

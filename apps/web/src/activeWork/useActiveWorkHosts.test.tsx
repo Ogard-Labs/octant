@@ -59,7 +59,7 @@ it("lists this computer and each paired one over its own session, and gives none
   expect(result.current[1]?.client).toBe(before);
 });
 
-it("lists only the computers the Environments filter selects", () => {
+it("lists only the computers the Computer filter selects", () => {
   const { result } = renderHook(() =>
     useActiveWorkHosts({
       localName: "Studio",

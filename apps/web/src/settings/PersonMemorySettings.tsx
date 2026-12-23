@@ -468,7 +468,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
               onClick={() => setConfirmingForget(true)}
               size="sm"
               type="button"
-              variant="secondary"
+              variant="destructive"
             >
               Forget everything
             </OctantButton>

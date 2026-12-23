@@ -36,7 +36,7 @@ const PINNABLE_CANVAS_BLOCK_KINDS: ReadonlySet<CanvasBlock["kind"]> = new Set<Ca
   "mindmap",
 ]);
 
-/** Whether a Canvas block can be pinned read-only onto the Home board. */
+/** Whether a Canvas block can be pinned read-only onto Home. */
 export function isHomePinnableCanvasBlock(block: CanvasBlock): boolean {
   return PINNABLE_CANVAS_BLOCK_KINDS.has(block.kind);
 }

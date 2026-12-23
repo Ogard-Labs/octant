@@ -171,7 +171,7 @@ describe("selected hunks in current Review", () => {
     fireEvent.click(await compare());
     fireEvent.click(screen.getByRole("button", { name: "Reverse selected hunks…" }));
     expect(screen.getByRole("dialog", { name: "Reverse selected hunks?" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Keep changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(h.executeOperation).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("checkbox")).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Reverse selected hunks…" }));

@@ -35,7 +35,6 @@ export type SidebarNavigationDescriptorId =
   | "image-library"
   | "plugins"
   | "inbox"
-  | "decisions"
   | "todos"
   | "thread-board"
   | "pull-requests"
@@ -65,7 +64,6 @@ export interface SidebarNavigationInput {
    * still needs the user who is working in another.
    */
   readonly inbox: NavigationAvailability;
-  readonly decisions?: NavigationAvailability;
   /** The person's own to-do list, read from this host; every mode shows it. Absent is unavailable. */
   readonly todos?: NavigationAvailability;
   readonly projects: NavigationAvailability;
@@ -450,7 +448,6 @@ const descriptors = {
   "new-work-thread": { id: "new-work-thread", label: "New thread" },
   "new-code-thread": { id: "new-code-thread", label: "New thread" },
   inbox: { id: "inbox", label: "Inbox" },
-  decisions: { id: "decisions", label: "Decisions" },
   todos: { id: "todos", label: "To-dos" },
   automations: { id: "automations", label: "Automations" },
   agents: { id: "agents", label: "Agents" },
@@ -464,41 +461,33 @@ const descriptors = {
   projects: { id: "projects", label: "Projects" },
 } as const satisfies Record<SidebarNavigationDescriptorId, SidebarNavigationDescriptor>;
 
+/** The new-thread row of the mode in front: the one row that differs between modes. */
+function newThreadRowId(activeMode: OctantMode): SidebarNavigationDescriptorId {
+  return activeMode === "chat"
+    ? "new-chat"
+    : activeMode === "work"
+      ? "new-work-thread"
+      : "new-code-thread";
+}
+
+/**
+ * The places are the same whichever kind of thread is in front, so opening a
+ * Chat or Work thread moves nothing on the rail (maintainer decision,
+ * 2026-12-23). The delivery pages read this host's Projects, never the thread.
+ */
 export function buildSidebarNavigation(
   input: SidebarNavigationInput,
 ): ReadonlyArray<SidebarNavigationDescriptor> {
-  switch (input.activeMode) {
-    case "chat":
-      return [
-        ...(input.createThread === "available" ? [descriptors["new-chat"]] : []),
-        ...(input.inbox === "available" ? [descriptors.inbox] : []),
-        ...(input.decisions === "available" ? [descriptors.decisions] : []),
-        ...(input.todos === "available" ? [descriptors.todos] : []),
-        ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
-        ...(input.projects === "available" ? [descriptors.projects] : []),
-      ];
-    case "work":
-      return [
-        ...(input.createThread === "available" ? [descriptors["new-work-thread"]] : []),
-        ...(input.inbox === "available" ? [descriptors.inbox] : []),
-        ...(input.decisions === "available" ? [descriptors.decisions] : []),
-        ...(input.todos === "available" ? [descriptors.todos] : []),
-        ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
-        ...(input.projects === "available" ? [descriptors.projects] : []),
-      ];
-    case "code":
-      return [
-        ...(input.createThread === "available" ? [descriptors["new-code-thread"]] : []),
-        ...(input.inbox === "available" ? [descriptors.inbox] : []),
-        ...(input.decisions === "available" ? [descriptors.decisions] : []),
-        ...(input.todos === "available" ? [descriptors.todos] : []),
-        ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
-        ...(input.githubIssues === "available" ? [descriptors["github-issues"]] : []),
-        ...(input.pullRequests === "available" ? [descriptors["pull-requests"]] : []),
-        ...(input.linearIssues === "available" ? [descriptors["linear-issues"]] : []),
-        ...(input.projects === "available" ? [descriptors.projects] : []),
-      ];
-  }
+  return [
+    ...(input.createThread === "available" ? [descriptors[newThreadRowId(input.activeMode)]] : []),
+    ...(input.inbox === "available" ? [descriptors.inbox] : []),
+    ...(input.todos === "available" ? [descriptors.todos] : []),
+    ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
+    ...(input.githubIssues === "available" ? [descriptors["github-issues"]] : []),
+    ...(input.pullRequests === "available" ? [descriptors["pull-requests"]] : []),
+    ...(input.linearIssues === "available" ? [descriptors["linear-issues"]] : []),
+    ...(input.projects === "available" ? [descriptors.projects] : []),
+  ];
 }
 
 /**
@@ -545,7 +534,6 @@ export interface SidebarDestination {
 export const SIDEBAR_DESTINATIONS: ReadonlyArray<SidebarDestination> = [
   { id: "new-thread", label: "New thread", placement: "primary" },
   { id: "inbox", label: "Inbox", placement: "primary" },
-  { id: "decisions", label: "Decisions", placement: "primary" },
   { id: "todos", label: "To-dos", placement: "primary" },
   { id: "board", label: "Board", placement: "primary" },
   { id: "github-issues", label: "Issues", placement: "primary" },
@@ -557,17 +545,6 @@ export const SIDEBAR_DESTINATIONS: ReadonlyArray<SidebarDestination> = [
   { id: "artifact-library", label: "Artifacts", placement: "menu" },
   { id: "plugins", label: "Plugins", placement: "menu" },
 ];
-
-/**
- * Whether Settings offers a destination for arranging. Plugins has no place on
- * the rail or in its menus any more: it only opened a Settings page, which the
- * command palette still does. Its id stays in the list so a customization
- * stored before then keeps its order; listed in Settings, its row changed
- * nothing in the sidebar.
- */
-export function sidebarDestinationArrangeable(id: SidebarDestinationId): boolean {
-  return id !== "plugins";
-}
 
 /**
  * Effective placement a reader of the sidebar sees. "Menu" is the untouched
@@ -618,74 +595,6 @@ export function sidebarDestinationVisibility(
   return defaultPlacement(id) === "menu" ? "menu" : "shown";
 }
 
-/**
- * Records only deviations from the untouched shell: a primary destination is
- * shown until hidden, and a workspace destination is in the menu until
- * promoted. Returning to the default removes the stored entry entirely, and
- * an always-shown destination keeps no entry at all.
- */
-export function setSidebarDestinationVisibility(
-  customization: SidebarDestinationCustomization,
-  id: SidebarDestinationId,
-  visibility: SidebarDestinationPlacementVisibility,
-): SidebarDestinationCustomization {
-  const rest = customization.visibility.filter(
-    (entry) => entry.id !== id && !sidebarDestinationAlwaysShown(entry.id),
-  );
-  const defaultVisibility = defaultPlacement(id) === "menu" ? "menu" : "shown";
-  if (
-    visibility === defaultVisibility ||
-    visibility === "menu" ||
-    sidebarDestinationAlwaysShown(id)
-  ) {
-    return { ...customization, visibility: rest };
-  }
-  return { ...customization, visibility: [...rest, { id, visibility }] };
-}
-
-/**
- * Swaps a destination past its neighbour in the effective order and persists
- * the whole order, so the move stays put even as destinations gain defaults.
- */
-export function moveSidebarDestination(
-  customization: SidebarDestinationCustomization,
-  id: SidebarDestinationId,
-  direction: "up" | "down",
-): SidebarDestinationCustomization {
-  const order = sidebarDestinationOrder(customization).map((destination) => destination.id);
-  const index = order.indexOf(id);
-  const target = direction === "up" ? index - 1 : index + 1;
-  if (index === -1 || target < 0 || target >= order.length) return customization;
-  const current = order[index];
-  const neighbour = order[target];
-  if (current === undefined || neighbour === undefined) return customization;
-  const swapped = [...order];
-  swapped[index] = neighbour;
-  swapped[target] = current;
-  return {
-    order: trimCanonicalSuffix(swapped),
-    visibility: customization.visibility.filter(
-      (entry) => !sidebarDestinationAlwaysShown(entry.id),
-    ),
-  };
-}
-
-/**
- * A trailing stretch already in canonical order says nothing the shell does
- * not know, so it is left unstored: the record keeps only the prefix that
- * actually carries the person's arrangement.
- */
-function trimCanonicalSuffix(order: ReadonlyArray<SidebarDestinationId>): SidebarDestinationId[] {
-  const trimmed = [...order];
-  while (
-    trimmed.length > 0 &&
-    trimmed[trimmed.length - 1] === SIDEBAR_DESTINATIONS[trimmed.length - 1]?.id
-  ) {
-    trimmed.pop();
-  }
-  return trimmed;
-}
-
 export interface SidebarDestinationLayout {
   readonly rows: ReadonlyArray<SidebarNavigationDescriptorId>;
   readonly menu: ReadonlyArray<
@@ -704,18 +613,18 @@ export interface SidebarDestinationLayout {
 function destinationRowId(
   id: SidebarDestinationId,
   activeMode: OctantMode,
-): SidebarNavigationDescriptorId {
+): SidebarNavigationDescriptorId | undefined {
   switch (id) {
     case "new-thread":
-      return activeMode === "chat"
-        ? "new-chat"
-        : activeMode === "work"
-          ? "new-work-thread"
-          : "new-code-thread";
+      return newThreadRowId(activeMode);
     case "inbox":
       return "inbox";
+    // The active thread's side panel and never a place of its own: on the rail
+    // it came and went with the thread and moved every icon under it
+    // (maintainer decision, 2026-12-23). A layout saved before then may still
+    // name it.
     case "decisions":
-      return "decisions";
+      return undefined;
     case "todos":
       return "todos";
     case "board":
@@ -799,7 +708,7 @@ export function layoutSidebarDestinations({
       continue;
     }
     const rowId = destinationRowId(destination.id, activeMode);
-    if (availableRows.has(rowId)) rows.push(rowId);
+    if (rowId !== undefined && availableRows.has(rowId)) rows.push(rowId);
   }
   return { rows, menu, more };
 }

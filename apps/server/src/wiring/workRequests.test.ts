@@ -284,6 +284,7 @@ describe("wireWorkRequests service offers", () => {
             workResearchProjection: { snapshot: () => new Map() },
             finishedReceipts: { boardMark: () => undefined },
             workArtifactProjection: { snapshot: () => new Map() },
+            workCoordinatorProjection: { readDesignation: () => undefined },
             workThreadProjection: { read: () => undefined, list: emptyList },
             workTurnProjection: { listForThread: emptyList },
           } as unknown as WorkRequestsDependencies);
@@ -400,6 +401,7 @@ describe("wireWorkRequests active work", () => {
           const persistence = yield* Persistence;
           const now = new Date().toISOString();
           const projectId = decodeProjectId(randomUUID());
+          const directedProjectId = decodeProjectId(randomUUID());
           const bindingRevisionId = randomUUID();
           const thread = (title: string, extra: Record<string, unknown> = {}) =>
             decodeWorkThread({
@@ -418,6 +420,8 @@ describe("wireWorkRequests active work", () => {
             });
           const threads = [
             thread("Idle"),
+            thread("Ended"),
+            thread("Directing", { projectId: directedProjectId }),
             thread("Running"),
             thread("Asking"),
             thread("Stopped"),
@@ -456,7 +460,10 @@ describe("wireWorkRequests active work", () => {
             projectService: {
               onWorkProjectArchived: () => () => undefined,
               bootstrap: async () => ({
-                active: [{ id: projectId, type: "work", name: "Reports", bindingRevisionId }],
+                active: [
+                  { id: projectId, type: "work", name: "Reports", bindingRevisionId },
+                  { id: directedProjectId, type: "work", name: "Directed", bindingRevisionId },
+                ],
               }),
             },
             workProjectStatusReader: { hasDueItems: async () => false },
@@ -467,6 +474,13 @@ describe("wireWorkRequests active work", () => {
                   id: projectId,
                   type: "work",
                   name: "Reports",
+                  lifecycle: "active",
+                  bindingRevisionId,
+                },
+                {
+                  id: directedProjectId,
+                  type: "work",
+                  name: "Directed",
                   lifecycle: "active",
                   bindingRevisionId,
                 },
@@ -481,6 +495,9 @@ describe("wireWorkRequests active work", () => {
               executing: titleOf(threadId) === "Running",
               awaitingInput: titleOf(threadId) === "Asking",
               interrupted: titleOf(threadId) === "Stopped",
+              ...(["Ended", "Directing"].includes(titleOf(threadId) ?? "")
+                ? { latestTurnEnded: true }
+                : {}),
             }),
             workflowService: {},
             workThreadService: {},
@@ -491,6 +508,15 @@ describe("wireWorkRequests active work", () => {
             workResearchProjection: { snapshot: () => new Map() },
             finishedReceipts: { boardMark: () => undefined },
             workArtifactProjection: { snapshot: () => new Map() },
+            workCoordinatorProjection: {
+              readDesignation: (project: unknown) =>
+                String(project) === String(directedProjectId)
+                  ? {
+                      kind: "designated",
+                      coordinatorThreadId: threads.find((entry) => entry.title === "Directing")?.id,
+                    }
+                  : undefined,
+            },
             workThreadProjection: { read: () => undefined, list: emptyList },
             workTurnProjection: {
               listForThread: (threadId: unknown) =>
@@ -534,15 +560,22 @@ describe("wireWorkRequests active work", () => {
           );
           expect(answer.rows.map((row) => row.title).toSorted()).toEqual([
             "Asking",
+            "Directing",
+            "Ended",
             "Idle",
             "Rebound",
             "Running",
             "Stopped",
           ]);
           expect(answer.rows[0]?.projectName).toBe("Reports");
+          // A turn that ended waits on the person's mark; a coordinator has nothing to mark.
+          expect(answer.rows.find((row) => row.title === "Ended")?.board).toEqual({
+            status: "waiting",
+            reason: "delivery-waiting",
+          });
           const ready = answer.rows.filter((row) => row.board.status === "ready");
-          expect(ready.map((row) => row.title)).toEqual(["Idle"]);
-          expect(ready[0]?.updatedAt).toBe(lastTurn);
+          expect(ready.map((row) => row.title).toSorted()).toEqual(["Directing", "Idle"]);
+          expect(ready.find((row) => row.title === "Idle")?.updatedAt).toBe(lastTurn);
           expect(answer.rows.find((row) => row.title === "Asking")?.updatedAt).toBe(lastGoal);
         }).pipe(Effect.provide(makePersistenceLive({ dataDirectory }))),
       ),
@@ -594,6 +627,7 @@ describe("wireWorkRequests archived threads", () => {
             workResearchProjection: {},
             finishedReceipts: {},
             workArtifactProjection: {},
+            workCoordinatorProjection: { readDesignation: () => undefined },
             workThreadProjection: { read: () => undefined, list: emptyList },
             workTurnProjection: {},
           } as unknown as WorkRequestsDependencies);
@@ -656,6 +690,7 @@ describe("wireWorkRequests Work settings", () => {
             workResearchProjection: {},
             finishedReceipts: {},
             workArtifactProjection: {},
+            workCoordinatorProjection: { readDesignation: () => undefined },
             workThreadProjection: { read: () => undefined, list: emptyList },
             workTurnProjection: {},
           } as unknown as WorkRequestsDependencies);

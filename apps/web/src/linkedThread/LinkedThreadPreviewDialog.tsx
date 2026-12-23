@@ -2,8 +2,8 @@ import type { LinkedThreadPreview } from "@octant/contracts";
 import { useId } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { X } from "../ui/icons";
 
 export interface LinkedThreadPreviewDialogProps {
   readonly open: boolean;
@@ -24,30 +24,13 @@ export function LinkedThreadPreviewDialog(props: LinkedThreadPreviewDialogProps)
     <OctantDialog
       className="linked-thread-preview-dialog"
       describedBy={descriptionId}
-      label="Confirm parallel review"
+      label="Start this parallel review?"
       labelledBy={titleId}
       onClose={props.submitting ? () => {} : props.onClose}
       open={props.open}
       popupId="linked-thread-preview-dialog"
     >
-      <div className="octant-dialog__head linked-thread-preview-dialog__header">
-        <div>
-          <span className="linked-thread-preview-dialog__eyebrow">Linked threads</span>
-          <h2 className="octant-dialog__title" id={titleId}>
-            Confirm parallel review
-          </h2>
-        </div>
-        <OctantButton
-          aria-label="Close linked-thread preview"
-          disabled={props.submitting}
-          onClick={props.onClose}
-          size="icon"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={16} />
-        </OctantButton>
-      </div>
+      <OctantDialogHeader title="Start this parallel review?" titleId={titleId} />
 
       {props.skillName === undefined ? null : (
         <p className="linked-thread-preview-dialog__skill">
@@ -93,7 +76,7 @@ export function LinkedThreadPreviewDialog(props: LinkedThreadPreviewDialogProps)
         </OctantAlert>
       )}
 
-      <div className="octant-dialog__actions linked-thread-preview-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton
           className="linked-thread-preview-dialog__cancel"
           disabled={props.submitting}
@@ -111,7 +94,7 @@ export function LinkedThreadPreviewDialog(props: LinkedThreadPreviewDialogProps)
         >
           Confirm fan-out
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

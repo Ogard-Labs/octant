@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
+import { ComposerOnHomeContext } from "../home/homeComposerSlot";
 import { usePlanUsageReading } from "./PlanUsageContext";
 import { PlanUsageLine } from "./PlanUsageLine";
 import { railUsageReadings } from "./railUsageReading";
@@ -35,6 +36,8 @@ export function ComposerPlanUsage(props: { readonly providerInstanceId: string |
  * so switching accounts or Projects never shifts the layout.
  */
 export function StartPlanUsageStrip(props: { readonly providerInstanceId: string | undefined }) {
+  // Home draws the plan's limits in its own side column.
+  if (useContext(ComposerOnHomeContext)) return null;
   return (
     <div className="composer-start">
       <div className="composer-start__usage" data-slot="plan-usage">

@@ -1219,7 +1219,7 @@ describe("Compact session", () => {
       "From the next message the model sees a summary and the latest messages; the full history stays in this thread. Compacting sends the conversation to GPT Test and uses tokens.",
     );
     expect(controller.compact).not.toHaveBeenCalled();
-    await user.click(within(confirm).getByRole("button", { name: "Compact" }));
+    await user.click(within(confirm).getByRole("button", { name: "Compact session" }));
     expect(controller.compact).toHaveBeenCalledOnce();
     await waitFor(() =>
       expect(
@@ -1669,7 +1669,7 @@ describe("Compact session", () => {
     expect(inspector.querySelector(".context-inspector__section ul")).toContainElement(remedy);
     await user.click(remedy);
     const confirm = screen.getByRole("dialog", { name: "Compact this session?" });
-    await user.click(within(confirm).getByRole("button", { name: "Compact" }));
+    await user.click(within(confirm).getByRole("button", { name: "Compact session" }));
     expect(controller.compact).toHaveBeenCalledOnce();
   });
 

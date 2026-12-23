@@ -13,11 +13,10 @@ import {
 } from "@octant/contracts/theme";
 import { customThemeTokens } from "@octant/theme/custom-preset";
 import { THEME_PRESETS, contrastRatio, resolveEffectiveTokens } from "@octant/theme";
+import { offerUndo } from "../app/threadRestUndoStore";
 import type { BackgroundImageLibrary } from "../settings/AppBackgroundSettings";
 import type { ThemeController } from "./useThemeController";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
-import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -115,8 +114,20 @@ export function ThemeAppearanceEditor(props: {
       : "system";
   const look = props.part === "look";
   const [allAccents, setAllAccents] = useState(false);
-  const [confirmingReset, setConfirmingReset] = useState(false);
   const paletteId = useId();
+  // The window holds the whole theme, so a reset is taken back, not asked about.
+  const resetTheme = () => {
+    const before = draft;
+    theme.reset();
+    if (before === undefined || JSON.stringify(before) === JSON.stringify(DEFAULT_THEME_SETTINGS)) {
+      return;
+    }
+    offerUndo({
+      title: "Theme reset",
+      detail: "The look, the background and the fonts are back to how Octant starts.",
+      undo: () => void theme.applyPatch(before),
+    });
+  };
   if (draft === undefined) {
     // The page's own sections do not wait on the theme: glass and reading are
     // shell settings, and they stayed reachable while the theme loaded before
@@ -465,8 +476,7 @@ export function ThemeAppearanceEditor(props: {
                 </OctantToggleGroup>
               </SettingRow>
               {/* The theme's own last row, not a page action: in the header it
-                  sat beside the title as if it reset the whole page. It discards
-                  a person's choices, so a changed theme asks first. */}
+                  sat beside the title as if it reset the whole page. */}
               <SettingRow
                 description="Puts the color scheme, background and fonts back to how Octant starts."
                 focused={focusedSetting === "reset-appearance"}
@@ -474,40 +484,12 @@ export function ThemeAppearanceEditor(props: {
                 scope="app"
                 settingId="reset-appearance"
               >
-                <OctantButton
-                  onClick={() => {
-                    if (JSON.stringify(draft) === JSON.stringify(DEFAULT_THEME_SETTINGS)) {
-                      theme.reset();
-                    } else {
-                      setConfirmingReset(true);
-                    }
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
+                <OctantButton onClick={resetTheme} size="sm" type="button" variant="outline">
                   Reset theme
                 </OctantButton>
               </SettingRow>
             </div>
           </SettingsSection>
-          <OctantDialogPresence>
-            {confirmingReset ? (
-              <OctantConfirmDialog
-                confirmLabel="Reset theme"
-                destructive
-                onCancel={() => setConfirmingReset(false)}
-                onConfirm={() => {
-                  setConfirmingReset(false);
-                  theme.reset();
-                }}
-                title="Reset theme?"
-              >
-                Your color scheme, accent, presets, background and fonts go back to how Octant
-                starts. The choices you made are not kept.
-              </OctantConfirmDialog>
-            ) : null}
-          </OctantDialogPresence>
           {props.afterScheme}
           <SettingsSection
             className="settings-theme-editor__accessibility"

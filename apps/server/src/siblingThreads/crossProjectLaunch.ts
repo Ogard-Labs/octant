@@ -9,6 +9,7 @@ import {
   type WorkAccess,
 } from "@octant/contracts";
 import {
+  accessLevelName,
   crossProjectLaunchLevel,
   defaultPermissionModeFor,
   effectiveProjectProviderPolicy,
@@ -216,7 +217,7 @@ export function createCrossProjectLaunch(deps: CrossProjectLaunchDeps): CrossPro
         `Start ${String(planned.length)} thread(s) in another Project?`,
         ...planned.map(
           (entry) =>
-            `- "${entry.spec.title}" at ${entry.level}${launchDetails(entry.spec)}${entry.spec.message === undefined ? "" : `: ${entry.spec.message}`}`,
+            `- "${entry.spec.title}" at ${accessLevelName(entry.level)}${launchDetails(entry.spec)}${entry.spec.message === undefined ? "" : `: ${entry.spec.message}`}`,
         ),
       ]
         .join("\n")

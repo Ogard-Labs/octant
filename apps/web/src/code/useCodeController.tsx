@@ -259,6 +259,8 @@ export interface CodeThreadNavigationItem {
   /** Running child subagents owned by this thread; absent when zero. */
   readonly runningSubagentCount?: number;
   readonly executionPolicy: CodeThread["executionPolicy"];
+  /** The thread is at Auto: a reviewer answers its prompts. */
+  readonly autoApprove?: boolean;
   readonly lifecycle: CodeThread["lifecycle"];
   readonly projectId: CodeThread["projectId"];
   readonly providerInstanceId: CodeThread["providerInstanceId"];
@@ -2957,6 +2959,7 @@ export function useCodeController(options: CodeControllerOptions) {
               ? { projectConversation: true as const }
               : {}),
             executionPolicy: thread.executionPolicy,
+            ...(thread.autoApprove === true ? { autoApprove: true } : {}),
             lifecycle: thread.lifecycle,
             projectId: thread.projectId,
             providerInstanceId: thread.providerInstanceId,

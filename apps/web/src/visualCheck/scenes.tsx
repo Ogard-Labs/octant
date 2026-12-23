@@ -134,7 +134,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
-import { drawn, HomeGalleryBoard, SURFACE_RENDERERS } from "./surfaceScenes";
+import { drawn, HomeGallerySections, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
@@ -1357,7 +1357,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   { id: "rail-usage", render: () => <RailUsageScene /> },
   { id: "subagent-progress", render: () => <SubagentProgressScene /> },
   ...groundRenderers({
-    start: (options) => (options.cards ? <HomeGalleryBoard /> : <NewThreadScene />),
+    start: (options) => (options.cards ? <HomeGallerySections /> : <NewThreadScene />),
+    home: () => <QuietHome />,
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),

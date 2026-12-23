@@ -22,6 +22,7 @@ import {
   type AutomationThreadTargetPolicy,
   type AutomationTrigger,
 } from "@octant/contracts";
+import { accessLevelName, accessLevelReceiptName } from "@octant/domain/access-level-names";
 import { ASK_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 
@@ -180,15 +181,25 @@ function intervalPhrase(intervalMinutes: number): string {
   return intervalMinutes === 1 ? "Every minute" : `Every ${intervalMinutes} minutes`;
 }
 
+function runCount(count: number): string {
+  return `${String(count)} ${count === 1 ? "run" : "runs"}`;
+}
+
 export function automationTriggerSummary(
   trigger: AutomationTrigger,
   options: AutomationFormatOptions = {},
 ): string {
   switch (trigger.kind) {
     case "integration-event":
-      return `${trigger.sourceLabel ?? "Integration events"}; every ${trigger.pollMinutes} minutes; ${trigger.automaticStartLimit === undefined ? "no limit on automatic starts" : `at most ${trigger.automaticStartLimit} automatic runs per arm`}`;
+      return `Starts from ${trigger.sourceLabel ?? "integration events"}, checked every ${
+        trigger.pollMinutes === 1 ? "minute" : `${String(trigger.pollMinutes)} minutes`
+      }, ${
+        trigger.automaticStartLimit === undefined
+          ? "with no limit on runs"
+          : `and stops after ${runCount(trigger.automaticStartLimit)}`
+      }`;
     case "file-arrival":
-      return `File arrivals in ${trigger.directory}; at most ${trigger.automaticStartLimit} automatic runs per arm`;
+      return `Starts from new files in ${trigger.directory} and stops after ${runCount(trigger.automaticStartLimit)}`;
     case "once":
       return `Once at ${formatAutomationInstant(trigger.scheduledAt, options)}`;
     case "interval":
@@ -217,13 +228,6 @@ export function automationTriggerSummary(
 
 // ── Authority summary ────────────────────────────────────────────────────────
 
-const executionPolicyLabels = {
-  plan: "Plan · read-only",
-  "approval-gated": "Ask for approvals",
-  "auto-accept-edits": "Auto-accept edits",
-  "full-access": "Full access",
-} as const;
-
 const authorityCapabilityKeys = [
   "filesystem",
   "shell",
@@ -239,7 +243,7 @@ export function automationAuthoritySummary(profile: AutomationAuthorityProfileRe
   const capabilityText = capabilities.length === 0 ? "no capabilities" : capabilities.join(", ");
   const persistence =
     effective.permissionPersistence === "current-session" ? "this session only" : "Project default";
-  return `${executionPolicyLabels[effective.executionPolicy]} · ${capabilityText} · ${persistence}`;
+  return `${accessLevelReceiptName(effective.executionPolicy)} · ${capabilityText} · ${persistence}`;
 }
 
 // ── Ordinary-thread navigation targets ──────────────────────────────────────
@@ -348,26 +352,12 @@ export const AUTOMATION_RUN_LEVEL_OPTIONS: ReadonlyArray<{
   readonly id: AutomationRunLevelChoice;
   readonly label: string;
 }> = [
-  { id: "ask-first", label: "Ask first" },
-  { id: "auto-accept-edits", label: "Accept edits" },
-  { id: "auto", label: "Auto" },
-  { id: "full-access", label: "Full access" },
+  { id: "ask-first", label: accessLevelName("ask-first") },
+  { id: "auto-accept-edits", label: accessLevelName("auto-accept-edits") },
+  { id: "auto", label: accessLevelName("auto") },
+  { id: "full-access", label: accessLevelName("full-access") },
   { id: "project", label: "The Project's access" },
 ];
-
-/** How a proposal card names the level each run of an automation takes. */
-export function automationRunLevelPhrase(level: AutomationRunLevel): string {
-  switch (level) {
-    case "ask-first":
-      return "asking first";
-    case "auto-accept-edits":
-      return "accepting edits";
-    case "auto":
-      return "at Auto";
-    case "full-access":
-      return "at Full access";
-  }
-}
 
 export interface AutomationDraftFormInput {
   readonly displayName: string;
@@ -452,7 +442,7 @@ export function automationTriggerIssues(trigger: AutomationTriggerFormValue): re
         return [];
       } catch {
         return [
-          "Choose an existing Project-relative input folder, valid comma-separated suffixes and exclusions, 2–60 settling seconds and 1–32 automatic runs per arm.",
+          "Choose an existing Project-relative input folder, valid comma-separated suffixes and exclusions, 2–60 settling seconds and a stop after 1–32 runs.",
         ];
       }
     case "once":

@@ -115,7 +115,7 @@ describe("first-run provider readiness", () => {
       }).providers[0]?.label;
 
     expect(scan([{ driverKind: "codex", binaryPath: "/opt/bin/codex" }], ["/opt/bin"])).toBe(
-      "Installed · off",
+      "Installed",
     );
     expect(scan([], ["/opt/bin"])).toBe("Not installed");
     expect(scan([], ["/usr/bin"])).toBe("Off");
@@ -205,7 +205,7 @@ describe("first-run provider readiness", () => {
     const searchedAndEmpty = summarize({ providerStatus: "ready", discovery: searched() });
 
     expect(searchedAndEmpty.overall).toBe("none-configured");
-    expect(searchedAndEmpty.headline).toBe("No provider is configured");
+    expect(searchedAndEmpty.headline).toBe("No provider is set up yet");
   });
 
   it("names the unfinished search instead of reporting no provider is configured", () => {
@@ -250,6 +250,19 @@ describe("first-run provider readiness", () => {
         snapshot: { status: "cancelled" } as unknown as DiscoverySnapshot,
       }),
     ).toBe("unsearched");
+  });
+
+  it("leaves the buttons to say what can be pressed", () => {
+    const details = [
+      summarize({ discovery: searched() }),
+      summarize({ discovery: searched([{ driverKind: "codex", displayName: "Codex" }]) }),
+      summarize({ discovery: { scanning: false } }),
+      summarize({ instances: [instance()], discovery: searched() }),
+    ].map((summary) => summary.detail);
+
+    for (const detail of details) {
+      expect(detail).not.toMatch(/Choose|Set up a provider|Check .* again|Skip setup/);
+    }
   });
 
   it("counts detected runtimes that are not configured yet", () => {
@@ -343,7 +356,7 @@ describe.each([
       `The search for installed providers is still running. Octant claims nothing about ${host.computer} until it finishes.`,
     );
     expect(unsearched.detail).toBe(
-      `The search for installed providers has not completed, so Octant cannot say whether one is installed. Check ${host.computer} again to finish it.`,
+      `The search for installed providers has not completed, so Octant cannot say whether one is installed on ${host.computer}.`,
     );
     expect(describeDiscoveryNotice({ scanning: true }, host.hostPlatform)?.message).toBe(
       `Checking ${host.computer} for installed providers…`,
@@ -355,8 +368,6 @@ describe.each([
       discovery: searched([{ driverKind: "codex", displayName: "Codex" }]),
     });
 
-    expect(summary.detail).toBe(
-      `Octant detected 1 installed runtime on ${host.computer}. Choose Set up a provider to connect an account.`,
-    );
+    expect(summary.detail).toBe(`Octant found 1 installed runtime on ${host.computer}.`);
   });
 });

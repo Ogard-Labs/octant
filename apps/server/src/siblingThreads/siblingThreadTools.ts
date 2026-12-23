@@ -58,6 +58,7 @@ import {
   MAX_AGENT_MESSAGE_RECIPIENTS,
   SIBLING_THREAD_UNACTIONABLE,
   SIBLING_THREAD_UNREACHABLE,
+  accessLevelName,
   boundThreadMentionTranscript,
   decideProfileToolConstraint,
   decideSiblingThreadCall,
@@ -3080,7 +3081,7 @@ function remoteActionSummary(
         `Start ${String(specs.length)} thread(s) in Project ${String(target.projectId)} on another computer?`,
         ...specs.map(
           (spec) =>
-            `- "${spec.title}" at ${spec.level === undefined ? callerLevel : workAccessOf(spec.level)} or lower${launchDetails(spec)}${spec.message === undefined ? "" : `: ${spec.message}`}`,
+            `- "${spec.title}" at ${accessLevelName(spec.level === undefined ? callerLevel : workAccessOf(spec.level))} or lower${launchDetails(spec)}${spec.message === undefined ? "" : `: ${spec.message}`}`,
         ),
       ].join("\n");
     }

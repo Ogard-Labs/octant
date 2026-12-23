@@ -33,7 +33,7 @@
    at its own height and text size. */
 
 .octant-dialog__popup.chat-workspace__canvas-dialog {
-  --octant-dialog-width: 720px;
+  --octant-dialog-width: var(--oct-dialog-lg);
   --octant-dialog-height: 820px;
   padding: var(--oct-space-4);
 }
@@ -451,6 +451,7 @@
    before anything leaves. Status is words, not color alone. */
 
 .canvas-export {
+  --octant-dialog-part-margin: 0px;
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);

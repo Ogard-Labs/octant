@@ -26,6 +26,7 @@ import { FoundComputers, useComputerSearch } from "./FoundComputers";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ArrowDown, ArrowUp } from "../ui/icons";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { RotateKeyConfirm } from "./deviceConfirms";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
@@ -284,7 +285,7 @@ export function PairedComputersSettingsSection({
  * main reads it, checks that computer's key against the code's pin, and
  * hands back the ticket. This window claims it with its own device key, the
  * person compares the codes and approves on the other computer, and the
- * computer joins the Environments filter like any other host.
+ * computer joins the Computer filter like any other host.
  */
 function PairedComputers({
   bridge,
@@ -865,7 +866,7 @@ function PairedComputers({
                 }}
                 size="sm"
                 type="button"
-                variant="secondary"
+                variant="destructive"
               >
                 Revoke…
               </OctantButton>
@@ -880,7 +881,7 @@ function PairedComputers({
                 }}
                 size="sm"
                 type="button"
-                variant="secondary"
+                variant="destructive"
               >
                 Forget…
               </OctantButton>
@@ -918,25 +919,17 @@ function PairedComputers({
       <>
         <OctantDialogPresence>
           {rotating === undefined ? null : (
-            <OctantConfirmDialog
-              cancelLabel="Keep current key"
-              confirmLabel="Rotate key"
-              destructive
+            <RotateKeyConfirm
+              computer={rotating.computer.displayName}
               onCancel={() => setRotating(undefined)}
               onConfirm={() => void rotateKey(rotating)}
               restoreFocus={rotateOpener}
-              title={`Rotate key for ${rotating.computer.displayName}?`}
-            >
-              Replace this app&apos;s saved device key for {rotating.computer.displayName}? The
-              current key stops working immediately and cannot be restored. This computer stays
-              paired and reconnects with the new key.
-            </OctantConfirmDialog>
+            />
           )}
         </OctantDialogPresence>
         <OctantDialogPresence>
           {revoking === undefined ? null : (
             <OctantConfirmDialog
-              cancelLabel="Keep access"
               confirmLabel="Revoke access"
               destructive
               onCancel={() => setRevoking(undefined)}
@@ -953,7 +946,6 @@ function PairedComputers({
         <OctantDialogPresence>
           {forgetting === undefined ? null : (
             <OctantConfirmDialog
-              cancelLabel="Keep it"
               confirmLabel="Forget computer"
               destructive
               onCancel={() => setForgetting(undefined)}

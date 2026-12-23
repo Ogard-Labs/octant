@@ -415,7 +415,7 @@ describe("CodeOverview", () => {
 
     expect(screen.getByRole("heading", { name: "Controller foundation" })).toBeVisible();
     expect(screen.getAllByText("development").length).toBeGreaterThan(0);
-    expect(screen.getByText("Ask for approvals")).toBeVisible();
+    expect(screen.getByText("Ask first")).toBeVisible();
     expect(screen.getByText("Active")).toBeVisible();
     expect(screen.getByText("feature/controller → development")).toBeVisible();
     expect(screen.getByRole("region", { name: "Thread status summary" })).toBeVisible();
@@ -587,7 +587,7 @@ describe("CodeOverview", () => {
     expect(screen.getByText("1 active · 2 completed")).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Controller foundation" }).closest("article"),
-    ).toHaveTextContent("Ask for approvals");
+    ).toHaveTextContent("Ask first");
     expect(screen.getByText("/opaque/worktree")).toBeVisible();
     expect(screen.getByText("Opened pull request · Not finished")).toBeVisible();
     expect(screen.getByText("Reviewing the checkout")).toBeVisible();

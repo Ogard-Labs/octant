@@ -130,7 +130,9 @@ function codesWithLateThread(lateListed: () => boolean): CodeClient {
 async function reviewRequestFromPalette(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
   await user.keyboard("{Control>}k{/Control}");
-  const search = await screen.findByRole("combobox", { name: "Search commands" });
+  const search = await screen.findByRole("combobox", {
+    name: "Search threads, Projects and commands",
+  });
   await waitFor(() => expect(search).toHaveFocus());
   await user.keyboard("review request");
   const row = await screen.findByRole("option", { name: /Review request/ });

@@ -64,7 +64,7 @@ export const MOBILE_REWIND_NO_FILES_IN_THIS_MODE =
 
 /**
  * Whether the phone offers the files part of a Code rewind. Under Ask first and
- * Auto-accept edits, a phone its person paired at Full or Approve and steer
+ * Accept edits, a phone its person paired at Full or Approve and steer
  * confirms the in-place restore on its own screen via the paired operation
  * approval flow; Read only and hub-introduced sessions stay conversation-only.
  * Under Full access the host asks nothing and allows it; the host still

@@ -3,10 +3,11 @@ import "../styles/project-folder-fields.css";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import type { ProjectRootsPickerResult } from "@octant/contracts/desktop-bridge";
 import { useEffect, useRef, useState } from "react";
-import { FolderOpen, X } from "../ui/icons";
+import { FolderOpen } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import {
   MAX_FOLDERS_AT_ONCE,
@@ -132,21 +133,7 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
         open
         popupId="add-folders-dialog"
       >
-        <div className="project-dialog__header">
-          <div>
-            <h1 id="add-folders-title">Add folders as Projects</h1>
-          </div>
-          <OctantButton
-            aria-label="Close add folders"
-            disabled={busy}
-            onClick={props.onClose}
-            size="icon"
-            type="button"
-            variant="ghost"
-          >
-            <X aria-hidden="true" size={16} />
-          </OctantButton>
-        </div>
+        <OctantDialogHeader title="Add folders as Projects" titleId="add-folders-title" />
         {phase.kind === "done" ? (
           <>
             <p aria-live="polite">{describeFolderAdds(phase.outcomes)}</p>
@@ -158,7 +145,7 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
                 </li>
               ))}
             </ul>
-            <div className="project-dialog__actions">
+            <OctantDialogFooter>
               <OctantButton
                 onClick={() => setPhase({ kind: "ready" })}
                 type="button"
@@ -169,7 +156,7 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
               <OctantButton onClick={props.onClose} type="button">
                 Done
               </OctantButton>
-            </div>
+            </OctantDialogFooter>
           </>
         ) : (
           <>
@@ -192,7 +179,7 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
                   : `Adding ${String(phase.names.length)} folders…`}
               </p>
             ) : null}
-            <div className="project-dialog__actions">
+            <OctantDialogFooter>
               <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
                 Cancel
               </OctantButton>
@@ -204,7 +191,7 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
                 <FolderOpen aria-hidden="true" size={16} />
                 {phase.kind === "choosing" ? "Waiting for the folder chooser…" : "Choose folders…"}
               </OctantButton>
-            </div>
+            </OctantDialogFooter>
           </>
         )}
         <p aria-live="polite" className="project-dialog__status">

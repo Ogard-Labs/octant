@@ -51,16 +51,17 @@
   display: none;
 }
 
-.pr-page[data-empty="true"]
-  .pr-page__list
-  > :is(.code-project-pull-requests, .github-issue-browser__empty) {
-  flex: 1 0 auto;
-  align-content: center;
+/* The line stands in `.surface-page-empty`, placed in the list column where
+   every other page has it. A size container is a containing block, and an empty
+   one has no height to place the line in. */
+.pr-page[data-empty="true"] .pr-page__list > .code-project-pull-requests {
+  container-type: normal;
 }
 
 /* ── List column ───────────────────────────────────────────────────── */
 
 .pr-page__list {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;

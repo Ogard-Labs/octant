@@ -11,6 +11,7 @@ import {
 import type { HostId } from "@octant/contracts/host";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import {
   finishWorkCoordinatorAttempt,
   reserveWorkCoordinatorAttempt,
@@ -26,26 +27,22 @@ const LEVEL_RANK: Readonly<Record<WorkCoordinatorWorkerLevel, number>> = {
   "full-access": 3,
 };
 
-export const WORK_COORDINATOR_LEVEL_OPTIONS: ReadonlyArray<{
-  readonly id: WorkCoordinatorWorkerLevel;
-  readonly label: string;
-}> = [
-  { id: "ask-first", label: "Ask first" },
-  { id: "auto-accept-edits", label: "Auto-accept edits" },
-  { id: "auto", label: "Auto" },
-  { id: "full-access", label: "Full access" },
+const LEVELS: ReadonlyArray<WorkCoordinatorWorkerLevel> = [
+  "ask-first",
+  "auto-accept-edits",
+  "auto",
+  "full-access",
 ];
-
-export function workCoordinatorLevelLabel(level: WorkCoordinatorWorkerLevel): string {
-  return WORK_COORDINATOR_LEVEL_OPTIONS.find((option) => option.id === level)?.label ?? "Ask first";
-}
 
 /** Levels a person may approve for a proposal: never above what was proposed. */
 export function allowedApprovalLevels(
   proposed: WorkCoordinatorWorkerLevel,
 ): ReadonlyArray<{ readonly id: WorkCoordinatorWorkerLevel; readonly label: string }> {
   const maxRank = LEVEL_RANK[proposed];
-  return WORK_COORDINATOR_LEVEL_OPTIONS.filter((option) => LEVEL_RANK[option.id] <= maxRank);
+  return LEVELS.filter((id) => LEVEL_RANK[id] <= maxRank).map((id) => ({
+    id,
+    label: accessLevelName(id),
+  }));
 }
 
 export type ApproveWorkCoordinatorProposalOutcome =

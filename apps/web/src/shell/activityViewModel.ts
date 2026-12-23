@@ -71,22 +71,25 @@ export interface SidebarActivityThread extends ChatThreadNavigationItem {
 export interface SidebarActivityGroup {
   readonly id: string;
   readonly label: string;
+  /** Drawn as one run of rows with no heading over it, so there is nothing to fold. */
+  readonly unheaded?: true;
   readonly threads: ReadonlyArray<SidebarActivityThread>;
 }
 
 export interface SidebarActivityView {
   readonly groups: ReadonlyArray<SidebarActivityGroup>;
   /**
-   * Threads whose turn is running, listed at the foot of the sidebar rather
-   * than among the groups: a running thread changes state on its own, and in
-   * the middle of a long list it moved rows around and could scroll out of
-   * sight. A pinned or coordinating thread keeps its fixed place instead.
+   * The running threads a list without state headings keeps at its foot
+   * rather than among its rows: a running thread changes state on its own,
+   * and in the middle of one long run it moved rows around and could scroll
+   * out of sight. Under state headings they have a heading of their own, and
+   * this is empty.
    */
   readonly working: ReadonlyArray<SidebarActivityThread>;
 }
 
-/** A thread the foot of the sidebar lists while its turn runs. */
-function isDockedWorking(thread: SidebarActivityThread): boolean {
+/** A running thread the list moves by its state: a pin and a coordinator keep their place. */
+function isListedWorking(thread: SidebarActivityThread): boolean {
   return thread.activity === "working" && thread.pinned !== true && thread.coordinator !== true;
 }
 
@@ -168,43 +171,6 @@ export function writeThreadArrangement(
   }
 }
 
-const FOLDED_STATUS_GROUPS_STORAGE_KEY = "octant.sidebar.folded-status-groups.v1";
-
-/**
- * The Status groups this window has folded. Session storage keeps the choice
- * per window, as a folded Project is, and across a reload of that window.
- */
-export function readFoldedStatusGroups(
-  mode: SidebarListScope = "chat",
-  storageHolder: { readonly sessionStorage?: Storage } = globalThis,
-): ReadonlySet<string> {
-  try {
-    const stored: unknown = JSON.parse(
-      storageHolder.sessionStorage?.getItem(`${FOLDED_STATUS_GROUPS_STORAGE_KEY}.${mode}`) ?? "[]",
-    );
-    return new Set(
-      Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [],
-    );
-  } catch {
-    return new Set();
-  }
-}
-
-export function writeFoldedStatusGroups(
-  folded: ReadonlySet<string>,
-  mode: SidebarListScope = "chat",
-  storageHolder: { readonly sessionStorage?: Storage } = globalThis,
-): void {
-  try {
-    storageHolder.sessionStorage?.setItem(
-      `${FOLDED_STATUS_GROUPS_STORAGE_KEY}.${mode}`,
-      JSON.stringify([...folded]),
-    );
-  } catch {
-    // Presentation persistence is best-effort; the current window still folds.
-  }
-}
-
 const FOLDED_COORDINATORS_STORAGE_KEY = "octant.sidebar.folded-coordinators.v1";
 
 /**
@@ -276,8 +242,14 @@ export function filterSidebarActivityView(
 export const PINNED_GROUP_ID = "pinned";
 /** The unpinned rows of the list without status headings. */
 export const THREADS_GROUP_ID = "threads";
-/** The finished threads under the status headings. A folded heading is stored under this id. */
+/*
+ * The state headings. A fold is stored under the id, so an id stays as it is
+ * when its heading is renamed.
+ */
+export const NEEDS_YOU_GROUP_ID = "needs-input";
+export const WORKING_GROUP_ID = "working";
 export const FINISHED_GROUP_ID = "ready-for-review";
+export const EARLIER_GROUP_ID = "idle";
 
 /**
  * Every thread in the order Folders files them: the pins, then what needs
@@ -293,8 +265,8 @@ export function buildSidebarFolderView(input: {
   const rows = input.threads
     .map((thread) => toActivityThread(thread, projectNames, input.unfiledLabel ?? "No Project"))
     .sort(compareActivityThreads);
-  const working = rows.filter(isDockedWorking);
-  const listed = rows.filter((thread) => !isDockedWorking(thread));
+  const working = rows.filter(isListedWorking);
+  const listed = rows.filter((thread) => !isListedWorking(thread));
   // A pin is the user saying "keep this where I can see it", so it outranks
   // both attention and recency; a pinned thread that also needs attention still
   // shows its mark, it just does not move.
@@ -319,12 +291,12 @@ export function buildSidebarFolderView(input: {
 }
 
 /**
- * The list under its headings: what each thread needs from the person, in the
- * order they would act on it. Pinned comes first. A thread waiting on an
- * approval or an answer needs you; a finished turn nobody has looked at is
- * finished; everything else is idle. A running turn is listed under Working
- * at the foot of the sidebar instead. Each group lists its newest threads
- * first.
+ * The list under its state headings, in the order a person would act on them
+ * (maintainer decision, 2026-12-23): the pins and coordinators, what needs
+ * them, what runs, what finished and nobody has looked at, and then everything
+ * else as Earlier. Each group lists its newest threads first. With no thread
+ * in any of the three states, "Earlier" would name every row there is, so the
+ * rest stands without it.
  */
 export function buildSidebarStatusView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
@@ -335,80 +307,66 @@ export function buildSidebarStatusView(input: {
   const rows = input.threads
     .map((thread) => toActivityThread(thread, projectNames, input.unfiledLabel ?? "No Project"))
     .sort(compareActivityThreads);
-  const buckets: ReadonlyArray<{
-    readonly id: string;
-    readonly label: string;
-    readonly holds: (thread: SidebarActivityThread) => boolean;
-  }> = [
+  const groupIdFor = (thread: SidebarActivityThread): string => {
     // A coordinator stays open for as long as its line of work lasts, so it
     // keeps a fixed place with the pins rather than moving between headings
     // as its turns start and end (docs/design/workspace.md#coordinators).
-    {
-      id: PINNED_GROUP_ID,
-      label: "Pinned",
-      holds: (thread) => thread.pinned === true || thread.coordinator === true,
-    },
-    { id: "needs-input", label: "Needs you", holds: (thread) => thread.activity === "attention" },
-    {
-      // "Finished", the row's own word for the state (maintainer decision,
-      // 2026-12-20).
-      id: FINISHED_GROUP_ID,
-      label: "Finished",
-      holds: (thread) => thread.activity === "unread",
-    },
-    // Waiting on a pull request is not the person's to answer, and a turn the
-    // watch started is still theirs to read first, so it sits after review.
-    {
-      id: "waiting",
-      label: "Waiting",
-      holds: (thread) => threadRowStatusInput(thread).waiting === true,
-    },
-    { id: "idle", label: "Idle", holds: () => true },
+    if (thread.pinned === true || thread.coordinator === true) return PINNED_GROUP_ID;
+    if (thread.activity === "attention") return NEEDS_YOU_GROUP_ID;
+    if (isListedWorking(thread)) return WORKING_GROUP_ID;
+    return thread.activity === "unread" ? FINISHED_GROUP_ID : EARLIER_GROUP_ID;
+  };
+  const placed = Map.groupBy(rows, groupIdFor);
+  const inAState = [NEEDS_YOU_GROUP_ID, WORKING_GROUP_ID, FINISHED_GROUP_ID].some((id) =>
+    placed.has(id),
+  );
+  const headings: ReadonlyArray<Omit<SidebarActivityGroup, "threads">> = [
+    { id: PINNED_GROUP_ID, label: "Pinned" },
+    { id: NEEDS_YOU_GROUP_ID, label: "Needs you" },
+    { id: WORKING_GROUP_ID, label: "Working" },
+    { id: FINISHED_GROUP_ID, label: "Finished" },
+    inAState
+      ? { id: EARLIER_GROUP_ID, label: "Earlier" }
+      : { id: EARLIER_GROUP_ID, label: "Threads", unheaded: true },
   ];
-  const working = rows.filter(isDockedWorking);
-  // Navigation IDs can repeat across kinds. Bucket the actual rows so
-  // placing one never removes a different thread from the shared list.
-  const placed = new Set(working);
-  const groups: SidebarActivityGroup[] = [];
-  for (const bucket of buckets) {
-    const threads = rows.filter((thread) => !placed.has(thread) && bucket.holds(thread));
-    for (const thread of threads) placed.add(thread);
-    if (threads.length > 0) groups.push({ id: bucket.id, label: bucket.label, threads });
-  }
-  return { groups, working };
+  return {
+    groups: headings.flatMap((heading) => {
+      const threads = placed.get(heading.id);
+      return threads === undefined ? [] : [{ ...heading, threads }];
+    }),
+    working: [],
+  };
 }
 
 /**
- * The list without its status headings, the default (maintainer decisions,
- * 2026-12-07 and 2026-12-20): the pinned threads and coordinators stand first
- * under their own heading, the place a pin promises, and the rest is one run
- * of rows a person scans top to bottom, what waits on them first and then
- * every other thread newest first. Working threads stay at the foot of the
- * sidebar, as they do with headings.
+ * The list with its headings turned off (Settings › Sidebar): the pinned
+ * threads and coordinators stand first under their own heading, the place a
+ * pin promises, and the rest is one run of rows a person scans top to bottom,
+ * what waits on them first and then every other thread newest first. With no
+ * heading to stand under, the running threads and the ones that wait on
+ * something else stay at the foot of the sidebar.
  */
 export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActivityView {
+  const threadsIn = (id: string) => view.groups.find((group) => group.id === id)?.threads ?? [];
   // A watch is background work until it has a result or needs an answer.
   const watches = new Set(
-    view.groups
-      .find((group) => group.id === "waiting")
-      ?.threads.filter(
-        (thread) => resolveSidebarThreadStatus(threadRowStatusInput(thread)) === "waiting",
-      ),
+    threadsIn(EARLIER_GROUP_ID).filter(
+      (thread) => resolveSidebarThreadStatus(threadRowStatusInput(thread)) === "waiting",
+    ),
   );
-  const waiting = view.groups.find((group) => group.id === "needs-input")?.threads ?? [];
-  const pinned = view.groups.find((group) => group.id === PINNED_GROUP_ID)?.threads ?? [];
-  const rest = view.groups
-    .filter((group) => group.id !== "needs-input" && group.id !== PINNED_GROUP_ID)
-    .flatMap((group) => group.threads)
+  const pinned = threadsIn(PINNED_GROUP_ID);
+  const rest = [...threadsIn(FINISHED_GROUP_ID), ...threadsIn(EARLIER_GROUP_ID)]
     .filter((thread) => !watches.has(thread))
     .sort(compareActivityThreads);
-  const threads = [...waiting, ...rest];
+  const threads = [...threadsIn(NEEDS_YOU_GROUP_ID), ...rest];
   return {
     groups: [
       ...(pinned.length === 0 ? [] : [{ id: PINNED_GROUP_ID, label: "Pinned", threads: pinned }]),
-      ...(threads.length === 0 ? [] : [{ id: THREADS_GROUP_ID, label: "Threads", threads }]),
+      ...(threads.length === 0
+        ? []
+        : [{ id: THREADS_GROUP_ID, label: "Threads", unheaded: true as const, threads }]),
     ],
-    working: [...view.working, ...watches],
+    working: [...threadsIn(WORKING_GROUP_ID), ...watches],
   };
 }
 

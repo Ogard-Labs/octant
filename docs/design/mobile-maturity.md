@@ -722,7 +722,7 @@ a sent message ([Architecture: modes](../architecture.md#modes-chat-work-and-cod
   device is the person's, as a local window's is (maintainer decision, 2026-11-12):
   a fork, a conversation-only rewind, and a rewind that puts files back are
   all allowed. Under Full access the host asks nothing and allows an in-place
-  restore directly; under Ask first and Auto-accept edits, a device paired at
+  restore directly; under Ask first and Accept edits, a device paired at
   Full or Approve and steer confirms the restore on the phone through
   `/api/code/operation-approvals/{challenges,confirmations,cancellations}`
   (`code.approve-own-action`, biometric confirmation via `confirmCodeOperationOnPhone`),

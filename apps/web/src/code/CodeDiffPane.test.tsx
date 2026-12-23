@@ -246,9 +246,7 @@ describe("CodeDiffPane", () => {
         const checkpoint = within(
           await screen.findByRole("region", { name: "Provider checkpoint for src/index.ts" }),
         );
-        expect(await checkpoint.findByRole("alert")).toHaveTextContent(
-          "editor engine is unavailable",
-        );
+        expect(await checkpoint.findByRole("alert")).toHaveTextContent("Couldn't load the editor");
         expect(checkpoint.queryByRole("button", { name: /Approve edit|Revert edit/ })).toBeNull();
         expect(decide).not.toHaveBeenCalled();
         return;
@@ -264,7 +262,7 @@ describe("CodeDiffPane", () => {
       await user.click(action);
       if (decision === "revert") {
         expect(decide).not.toHaveBeenCalled();
-        await user.click(await screen.findByRole("button", { name: "Keep edit" }));
+        await user.click(await screen.findByRole("button", { name: "Cancel" }));
         await waitFor(() => expect(action).toHaveFocus());
         expect(decide).not.toHaveBeenCalled();
         await user.click(action);

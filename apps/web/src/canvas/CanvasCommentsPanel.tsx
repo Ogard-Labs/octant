@@ -1010,7 +1010,6 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
       <OctantDialogPresence>
         {deletingThread !== undefined ? (
           <OctantConfirmDialog
-            cancelLabel="Keep comment"
             confirmLabel="Delete comment"
             destructive
             onCancel={() => setDeletingThread(undefined)}
@@ -1029,7 +1028,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                 () => undefined,
               );
             }}
-            title="Delete comment thread?"
+            title="Delete this comment?"
           >
             Deleting removes this comment thread and its replies from the Canvas.
           </OctantConfirmDialog>

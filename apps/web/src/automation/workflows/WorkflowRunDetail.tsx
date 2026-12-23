@@ -7,7 +7,6 @@ import type {
   ScriptedWorkflowRouteWait,
 } from "@octant/contracts/scripted-workflow-routes";
 import { ScriptedWorkflowCommandResult } from "@octant/contracts/scripted-workflows";
-import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { Schema } from "effect";
 import { useEffect, useRef, useState } from "react";
 import { Markdown } from "../../markdown/Markdown";
@@ -16,30 +15,38 @@ import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
 import { StatusMark } from "../../ui/StatusMark";
+import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
-import { ShieldQuestionMark } from "../../ui/icons";
+import { Age, StateCell } from "../../surface/SurfaceTableCells";
+import { ChevronRight, ShieldQuestionMark } from "../../ui/icons";
 import { formatAutomationInstant } from "../automationCenterModel";
 import type { WorkflowCommandOutcome, WorkflowFoundRun, WorkflowStepLoad } from "./workflowLoads";
 import {
   WORKFLOW_BUTTON_WORDS,
   WORKFLOW_PAUSE_WORDS,
-  WORKFLOW_THREAD_ASKS,
   isRecord,
   workflowButtonEffect,
   workflowButtonNote,
+  workflowOverlayWords,
+  workflowPauseMessage,
   workflowRefusalWords,
+  workflowRunDuration,
   workflowRunState,
   workflowStepDuration,
+  workflowStepState,
 } from "./workflowPresentation";
 import {
   COMMAND_CONFIRMATION_LABEL,
   isWorkflowCommandConfirmation,
   workflowRunLabel,
+  workflowRunOrigin,
+  workflowSubjectLabel,
 } from "./workflowRunLabel";
 import { WorkflowSignalForm } from "./WorkflowSignalForm";
 
 export interface WorkflowRunDetailProps {
   readonly answer: WorkflowFoundRun;
+  readonly projectName?: string | undefined;
   readonly now: number;
   readonly threadsAwaitingPerson: ReadonlySet<string>;
   readonly steps: ReadonlyMap<number, WorkflowStepLoad>;
@@ -70,12 +77,11 @@ export interface WorkflowRunDetailProps {
   readonly onOpenLimits: () => void;
 }
 
-const POSITION_WORDS = {
+/** Where an agent step's turn stands before it runs; once it does, the step's own mark says so. */
+const POSITION_WORDS: Readonly<Partial<Record<string, string>>> = {
   created: "Thread created, nothing sent",
   sent: "Sent",
-  running: RUN_STATUS_PRESENTATION.running.label,
-  ended: "Ended",
-} as const;
+};
 
 /**
  * Buttons that ask first: Stop run, because an ended run cannot go on, and the
@@ -153,13 +159,23 @@ function useCommandNotice() {
 
 export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const { run } = props.answer;
-  const { title } = workflowRunLabel(run);
-  const state = workflowRunState(run, props.threadsAwaitingPerson);
+  const { title, subject } = workflowRunLabel(run);
+  const { state, note: stateNote } = workflowRunState(run, props.threadsAwaitingPerson);
+  const duration = workflowRunDuration(run, props.now);
+  const origin = workflowRunOrigin(run);
+  const facts = [
+    ...(title === run.workflow ? [] : [run.workflow]),
+    ...(props.projectName === undefined ? [] : [props.projectName]),
+    ...(origin === undefined ? [] : [origin]),
+  ];
   const admits = run.admits ?? [];
   const [confirming, setConfirming] = useState<ScriptedWorkflowRouteButton | undefined>(undefined);
   const [pending, setPending] = useState(false);
   const { notice, settle } = useCommandNotice();
   const pause = run.pause;
+  const overlay = workflowOverlayWords(run);
+  // The block under the title says why the run stands still, so the state beside it does not.
+  const explained = pause !== undefined || overlay !== undefined;
   const notes = admits.flatMap((button) => {
     const note = workflowButtonNote(button, pause);
     return note === undefined ? [] : [{ button, note }];
@@ -185,67 +201,80 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   return (
     <article aria-label={title} className="workflow-detail">
       <header className="workflow-detail__header">
-        <p className="oct-meta">
-          {run.workflow} · {run.revisionId.slice(0, 8)}
+        <div className="workflow-detail__title">
+          <h2>{title}</h2>
+          <StateCell note={explained ? undefined : stateNote} state={state} />
+        </div>
+        <p className="oct-meta workflow-detail__facts">
+          {facts.map((fact) => `${fact} · `).join("")}
+          {subject === undefined ? null : (
+            <>
+              <a href={subject} rel="noopener noreferrer" target="_blank">
+                {workflowSubjectLabel(subject)}
+              </a>
+              {" · "}
+            </>
+          )}
+          Started <Age at={run.startedAt} now={props.now} />
+          {duration === undefined
+            ? null
+            : run.status === "ended"
+              ? ` · Took ${duration}`
+              : ` · ${duration} so far`}
         </p>
-        <h2 className="workflow-detail__status">
-          <StatusMark state={state} />
-          {state.label}
-        </h2>
-        {pause === undefined ? null : (
-          <div className="workflow-detail__pause">
-            <p>{WORKFLOW_PAUSE_WORDS[pause.reason].explanation}</p>
-            {pause.message === undefined ? null : <p className="oct-meta">{pause.message}</p>}
-            {pause.scheduledAt === undefined ? null : (
-              <p>Continues at {formatAutomationInstant(pause.scheduledAt)}.</p>
-            )}
-            {pause.reason === "limit" && pause.limit !== undefined ? (
-              onlyStop ? (
-                <p>
-                  The run is at {LIMIT_WORDS[pause.limit]}, which is at its maximum. Only Stop run
-                  is left.
-                </p>
-              ) : (
-                <p>
-                  The run reached {LIMIT_WORDS[pause.limit]}. Raise it to let the run go on.{" "}
-                  <OctantButton onClick={props.onOpenLimits} type="button" variant="outline">
-                    Open Limits in Settings
-                  </OctantButton>
-                </p>
-              )
-            ) : null}
-          </div>
-        )}
-        {admits.length === 0 ? null : (
-          <div aria-label="Run actions" className="workflow-detail__buttons" role="group">
-            {orderedButtons.map((button) => (
-              <OctantButton
-                className={button === "cancel" ? "workflow-detail__stop" : undefined}
-                disabled={pending}
-                key={button}
-                onClick={() => {
-                  if (needsConfirmation(button, pause)) setConfirming(button);
-                  else void press(button);
-                }}
-                type="button"
-                variant={
-                  button === "cancel" ? "ghost" : button === primaryButton ? "default" : "outline"
-                }
-              >
-                {WORKFLOW_BUTTON_WORDS[button].label}
-              </OctantButton>
-            ))}
-          </div>
-        )}
-        {notes.length === 0 ? null : (
-          <ul className="workflow-detail__effects oct-meta">
-            {notes.map(({ button, note }) => (
-              <li key={button}>{note}</li>
-            ))}
-          </ul>
-        )}
-        {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
       </header>
+
+      {props.answer.question === undefined ? null : (
+        <WorkflowQuestionForm
+          key={`${props.answer.question.requestId}:${props.answer.question.attempt}`}
+          onAnswer={props.onAnswer}
+          question={props.answer.question}
+        />
+      )}
+
+      {overlay === undefined ? null : (
+        <section aria-label={overlay.heading} className="workflow-detail__pause">
+          <h3>{overlay.heading}</h3>
+          <p>{overlay.explanation}</p>
+        </section>
+      )}
+      {pause === undefined ? null : (
+        <WorkflowPause onlyStop={onlyStop} onOpenLimits={props.onOpenLimits} pause={pause} />
+      )}
+
+      {admits.length === 0 && notice === undefined ? null : (
+        <div className="workflow-detail__answers">
+          {admits.length === 0 ? null : (
+            <div aria-label="Run actions" className="workflow-detail__buttons" role="group">
+              {orderedButtons.map((button) => (
+                <OctantButton
+                  className={button === "cancel" ? "workflow-detail__stop" : undefined}
+                  disabled={pending}
+                  key={button}
+                  onClick={() => {
+                    if (needsConfirmation(button, pause)) setConfirming(button);
+                    else void press(button);
+                  }}
+                  type="button"
+                  variant={
+                    button === "cancel" ? "ghost" : button === primaryButton ? "default" : "outline"
+                  }
+                >
+                  {WORKFLOW_BUTTON_WORDS[button].label}
+                </OctantButton>
+              ))}
+            </div>
+          )}
+          {notes.length === 0 ? null : (
+            <ul className="workflow-detail__effects oct-meta">
+              {notes.map(({ button, note }) => (
+                <li key={button}>{note}</li>
+              ))}
+            </ul>
+          )}
+          {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
+        </div>
+      )}
 
       {confirming === undefined ? null : (
         <OctantConfirmDialog
@@ -257,14 +286,6 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
         >
           {workflowButtonEffect(confirming, pause)}
         </OctantConfirmDialog>
-      )}
-
-      {props.answer.question === undefined ? null : (
-        <WorkflowQuestionForm
-          key={`${props.answer.question.requestId}:${props.answer.question.attempt}`}
-          onAnswer={props.onAnswer}
-          question={props.answer.question}
-        />
       )}
 
       {props.answer.waits.map((wait) =>
@@ -288,16 +309,79 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
 
       <WorkflowStepList key={run.runId} {...props} />
 
-      <section aria-label="Console" className="workflow-detail__log">
-        <h3 className="oct-section-label">Console</h3>
-        <p className="oct-meta">The lines this workflow printed since Octant last started.</p>
-        {props.answer.log.length === 0 ? (
-          <p className="oct-meta">Nothing printed.</p>
-        ) : (
-          <pre className="workflow-detail__log-lines">{props.answer.log.join("\n")}</pre>
-        )}
-      </section>
+      {props.answer.log.length === 0 ? null : <WorkflowConsole log={props.answer.log} />}
+
+      <OctantCollapsible className="workflow-detail__details" summary="Details">
+        <dl>
+          <div>
+            <dt>Run</dt>
+            <dd>{run.runId}</dd>
+          </div>
+          <div>
+            <dt>Workflow revision</dt>
+            <dd>{run.revisionId}</dd>
+          </div>
+          {run.agentTurns === undefined ? null : (
+            <div>
+              <dt>Agent turns</dt>
+              <dd>{String(run.agentTurns)}</dd>
+            </div>
+          )}
+        </dl>
+        {props.answer.log.length === 0 ? <WorkflowConsole log={props.answer.log} /> : null}
+      </OctantCollapsible>
     </article>
+  );
+}
+
+/** Why the run is paused, once: the heading it falls under, exactly what happened, and what the host adds. */
+function WorkflowPause(props: {
+  readonly pause: NonNullable<ScriptedWorkflowRouteRunSummary["pause"]>;
+  /** The host admits nothing but Stop run. */
+  readonly onlyStop: boolean;
+  readonly onOpenLimits: () => void;
+}) {
+  const { pause } = props;
+  const words = WORKFLOW_PAUSE_WORDS[pause.reason];
+  const message = workflowPauseMessage(pause);
+  return (
+    <section aria-label={words.heading} className="workflow-detail__pause">
+      <h3>{words.heading}</h3>
+      {pause.limit === undefined ? (
+        <p>{words.explanation}</p>
+      ) : props.onlyStop ? (
+        <p>
+          The run is at {LIMIT_WORDS[pause.limit]}, which is at its maximum. Only Stop run is left.
+        </p>
+      ) : (
+        <>
+          <p>The run reached {LIMIT_WORDS[pause.limit]}. Raise it to let the run go on.</p>
+          <OctantButton onClick={props.onOpenLimits} type="button" variant="outline">
+            Open Limits in Settings
+          </OctantButton>
+        </>
+      )}
+      {message === undefined ? null : <p className="oct-meta">{message}</p>}
+      {pause.scheduledAt === undefined ? null : (
+        <p>Continues at {formatAutomationInstant(pause.scheduledAt)}.</p>
+      )}
+    </section>
+  );
+}
+
+function WorkflowConsole({ log }: { readonly log: ReadonlyArray<string> }) {
+  return (
+    <section aria-label="Console" className="workflow-detail__log">
+      <h3 className="oct-section-label">Console</h3>
+      {log.length === 0 ? (
+        <p className="oct-meta">Nothing printed since Octant last started.</p>
+      ) : (
+        <>
+          <p className="oct-meta">The lines this workflow printed since Octant last started.</p>
+          <pre className="workflow-detail__log-lines">{log.join("\n")}</pre>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -328,32 +412,26 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
       <h3 className="oct-section-label">Steps</h3>
       <ol className="workflow-steps">
         {props.answer.steps.items.map((step) => {
-          const duration = workflowStepDuration(step, props.now);
+          const duration = workflowStepDuration(step, props.answer.run, props.now);
           const thread = step.agent?.thread;
-          const awaiting =
-            thread !== undefined &&
-            props.threadsAwaitingPerson.has(`${thread.mode}:${thread.threadId}`);
+          const state = workflowStepState(step, props.answer.run, props.threadsAwaitingPerson);
           const position =
-            step.agent === undefined
-              ? undefined
-              : step.agent.position === "running" && awaiting
-                ? WORKFLOW_THREAD_ASKS.label
-                : POSITION_WORDS[step.agent.position];
+            step.outcome === undefined ? POSITION_WORDS[step.agent?.position ?? ""] : undefined;
+          const facts = [
+            step.kind,
+            position ?? state.label,
+            ...(step.attempts > 1 ? [`attempt ${String(step.attempts)}`] : []),
+          ];
           const expanded = open.has(step.seq);
           const load = props.steps.get(step.seq);
           return (
             <li className="workflow-steps__item" key={step.seq}>
               <div className="workflow-steps__line">
-                <span className="oct-row-label">{step.name}</span>
-                <span className="oct-meta">
-                  {[
-                    step.kind,
-                    step.outcome ?? "Open",
-                    `attempt ${step.attempts}`,
-                    ...(duration === undefined ? [] : [duration]),
-                  ].join(" · ")}
+                <StatusMark state={state} />
+                <span className="workflow-steps__text">
+                  <span className="oct-row-label surface-table__label">{step.name}</span>
+                  <span className="oct-meta">{facts.join(" · ")}</span>
                 </span>
-                {position === undefined ? null : <span className="oct-meta">{position}</span>}
                 {thread === undefined ? null : (
                   <OctantButton
                     onClick={() =>
@@ -370,15 +448,19 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
                     Open thread
                   </OctantButton>
                 )}
+                <span className="surface-table__figure workflow-steps__duration">
+                  {duration ?? ""}
+                </span>
                 <OctantButton
                   aria-expanded={expanded}
                   aria-label={`${expanded ? "Hide" : "Show"} details for ${step.name}`}
+                  className="workflow-steps__toggle"
                   onClick={() => toggle(step.seq)}
-                  size="sm"
+                  size="icon-sm"
                   type="button"
                   variant="ghost"
                 >
-                  {expanded ? "Hide details" : "Show details"}
+                  <ChevronRight aria-hidden="true" size={16} />
                 </OctantButton>
               </div>
               {step.cleanupUncertain ? <CommandCleanupWarning /> : null}

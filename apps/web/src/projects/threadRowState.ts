@@ -5,15 +5,12 @@ import {
 } from "@octant/domain/sidebar-thread-status-policy";
 import { snoozeWakeLabel } from "@octant/domain/thread-completion-policy";
 import type { ThreadUsageLimited } from "@octant/contracts";
-import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
 import {
   sidebarThreadStatusInput,
   type ChatThreadNavigationItem,
   type ThreadRowActivity,
 } from "../shell/navigationModel";
 import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
-import { STATUS_GLYPH_ICONS } from "../ui/StatusGlyph";
-import type { IconComponent } from "../ui/icons";
 import type { SidebarThreadRowState } from "./SidebarThreadRowContent";
 import { threadRowShortAge } from "./threadRowShortAge";
 
@@ -24,16 +21,6 @@ import { threadRowShortAge } from "./threadRowShortAge";
 export function threadStatusCount(status: "attention" | "working", count: number): string {
   if (status === "working") return `${String(count)} working`;
   return `${String(count)} ${count === 1 ? "needs" : "need"} you`;
-}
-
-/**
- * The mark a Project heading's roll-up wears for one status, the same glyph
- * the status has on a thread's own row. `unread` has none there: a heading
- * that marked every finished turn would mark most Projects.
- */
-export function sidebarThreadStatusIcon(status: SidebarThreadStatus): IconComponent | undefined {
-  if (status === "unread") return undefined;
-  return STATUS_GLYPH_ICONS[THREAD_STATUS_PRESENTATION[status].glyph];
 }
 
 export interface ThreadRowStateReading {

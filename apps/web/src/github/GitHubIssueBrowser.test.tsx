@@ -401,7 +401,9 @@ describe("GitHubIssueBrowser", () => {
     await selectFirstRepository();
     fireEvent.click(await screen.findByRole("button", { name: /Login timeout/ }));
     const detail = await screen.findByRole("article", { name: "Issue #2" });
-    fireEvent.click(within(detail).getByRole("button", { name: "Start a thread" }));
+    const start = within(detail).getByRole("button", { name: "Start a thread" });
+    expect(start).toHaveAttribute("data-variant", "default");
+    fireEvent.click(start);
     expect(onStartThread).toHaveBeenCalledWith({
       owner: "octant",
       name: "repo-1",

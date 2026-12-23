@@ -476,12 +476,12 @@ export function OverlaySections() {
         title="Dialog, sheet, notice and toast"
       >
         <Specimen
-          props={`.octant-dialog__popup, h2.octant-confirmation__title, p.octant-confirmation__description, .octant-dialog__actions`}
+          props={`.octant-dialog__popup, h2.octant-dialog__title, p.octant-confirmation__description, .octant-dialog__actions`}
           note="the popup's own classes inline, not the component: the live OctantDialog is modal and portalled"
           wide
         >
           <div className="octant-dialog__popup gallery-dialog-inline">
-            <h2 className="octant-confirmation__title">Remove this Project?</h2>
+            <h2 className="octant-dialog__title">Remove this Project?</h2>
             <p className="octant-confirmation__description">Its threads stay in the archive.</p>
             <div className="octant-dialog__actions">
               <OctantButton type="button" variant="outline">

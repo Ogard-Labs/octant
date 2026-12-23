@@ -25,7 +25,7 @@ describe("MergeWhenReadyOffer", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Merge acme/app#9 when ready" }));
     expect(setProjectPullRequestMergeWhenReady).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    await userEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
 
     await waitFor(() =>
       expect(setProjectPullRequestMergeWhenReady).toHaveBeenCalledWith({
@@ -51,7 +51,7 @@ describe("MergeWhenReadyOffer", () => {
     render(<MergeWhenReadyOffer client={client} target={target} />);
 
     await userEvent.click(screen.getByRole("button", { name: "Merge acme/app#9 when ready" }));
-    await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
+    await userEvent.click(screen.getByRole("button", { name: "Merge when ready" }));
 
     await waitFor(() =>
       expect(setProjectPullRequestMergeWhenReady).toHaveBeenCalledWith({

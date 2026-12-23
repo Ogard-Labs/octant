@@ -1103,26 +1103,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   margin-top: var(--oct-space-3);
 }
 
-/* Leave room for destination names and keep the two move actions together. */
-@container settings-content (max-width: 400px) {
-  .setrow[data-setting-id="sidebar-destinations"] li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--oct-space-1);
-    padding-block: var(--oct-space-2);
-  }
-
-  .setrow[data-setting-id="sidebar-destinations"] li > :first-child {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .setrow[data-setting-id="sidebar-destinations"] li > .sidebar-destinations__move {
-    grid-column: 2;
-    grid-row: 1 / 3;
-  }
-}
-
 .image-generation-settings__sources {
   display: grid;
   margin: 0;
@@ -3303,7 +3283,8 @@ html[data-octant-increased-contrast="true"]
 }
 
 .fleet-update__dialog {
-  --octant-dialog-width: 580px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   display: grid;
   gap: var(--oct-space-3);
 }

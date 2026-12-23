@@ -7,11 +7,11 @@ import {
   mobileThreadLevel,
   mobileThreadLevelChoices,
   MOBILE_FULL_ACCESS_WARNING,
-  MOBILE_THREAD_LEVEL_LABELS,
   type MobileRemoteTransport,
   type MobileThreadLevelChange,
   type MobileThreadLevelSubject,
 } from "@octant/client-runtime";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { useTheme } from "../../../design-system/theme";
 import type { FullAccessWarningStore } from "../../hosts/fullAccessWarningStore";
 import { radii, space as mobileSpacing } from "../../../design-system/tokens";
@@ -63,7 +63,7 @@ export function LevelChoices(props: LevelChoicesProps) {
   const choose = async (level: PermissionMode) => {
     if (level === "full-access" && !(await props.warnings.acknowledged(props.hostId))) {
       // The system's alert, so the warning cannot be scrolled past or missed.
-      Alert.alert(MOBILE_THREAD_LEVEL_LABELS["full-access"], MOBILE_FULL_ACCESS_WARNING, [
+      Alert.alert(accessLevelName("full-access"), MOBILE_FULL_ACCESS_WARNING, [
         { text: "Cancel", style: "cancel" },
         {
           text: "Use Full access",
@@ -103,12 +103,12 @@ export function LevelChoices(props: LevelChoicesProps) {
         {`${props.title}: ${
           props.current === undefined
             ? (props.withoutLevelLabel ?? "")
-            : MOBILE_THREAD_LEVEL_LABELS[props.current]
+            : accessLevelName(props.current)
         }`}
       </Text>
       {props.choices
         .filter((level) => level !== props.current)
-        .map((level) => button(level, MOBILE_THREAD_LEVEL_LABELS[level], () => void choose(level)))}
+        .map((level) => button(level, accessLevelName(level), () => void choose(level)))}
       {props.withoutLevelLabel === undefined || props.current === undefined
         ? null
         : button("without-level", props.withoutLevelLabel, () => void apply(undefined))}

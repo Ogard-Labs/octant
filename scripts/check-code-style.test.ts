@@ -46,6 +46,27 @@ describe("code-style check", () => {
     ]);
   });
 
+  it("refuses a name an access level no longer goes by, and leaves its stored ids and today's names alone", () => {
+    const findings = findTextFindings({
+      [FILE]: [
+        'const old = "Ask for approvals";',
+        "// Auto-accept edits waives file writes.",
+        'const recovery = ["Accept folder edits", "Plan (read only)"];',
+        'const stored = ["approval-gated", "auto-accept-edits", "accept-edits"];',
+        'const names = ["Ask first", "Accept edits", "Plan · read-only"];',
+        "// The server asks for approval of each tool call.",
+      ].join("\n"),
+    });
+    expect(findings).toEqual([
+      { rule: "access-level-name", file: FILE, line: 1 },
+      { rule: "access-level-name", file: FILE, line: 2 },
+      { rule: "access-level-name", file: FILE, line: 3 },
+      { rule: "access-level-name", file: FILE, line: 3 },
+    ]);
+    expect(serializeBaseline(findings)).toBe("{}\n");
+    expect(failsCheck(compareWithBaseline(findings, {}))).toBe(true);
+  });
+
   it("counts a read of a window's lead Project in server code and nowhere else", () => {
     const line = "const lead = workspace.contextByMode.code.projectId;";
     expect(

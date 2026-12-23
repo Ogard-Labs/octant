@@ -399,8 +399,8 @@ host" (maintainer request, 2026-11-29).
 Every Claude and Codex provider card offers Add account in its **…** menu,
 and the Providers page leads with **Add provider**. Both open
 one wizard, in place, as a dialog over the page (maintainer request,
-2026-11-14): the page does not scroll to a form. The dialog is 640px wide and
-at most 600px high on every step, never resizes between steps, and scrolls its
+2026-11-14): the page does not scroll to a form. The dialog is the medium width
+(560px) and at most 600px high on every step, never resizes between steps, and scrolls its
 steps inside; it wears the shared title block and footer (16px inset, 28px
 answers), Back, Next and Cancel in the footer's fixed row over a hairline, and
 a numbered strip under the title, shown from the first step with Provider

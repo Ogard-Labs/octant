@@ -7,10 +7,6 @@
   --surface-table-columns: minmax(0, 1fr) 6rem;
 
   container-type: inline-size;
-  /* The rows' words stand on the content's edge, under the search field's,
-     and their wash reaches 12px past it as a list row's does: inset, the
-     column heads and names stood at a third left edge. */
-  margin-inline: calc(-1 * var(--oct-space-3));
 }
 
 /* The Project being read is named to assistive technology (aria-current), not
@@ -35,19 +31,6 @@
   grid-column: 1 / -1;
 }
 
-.projects-table__project {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-3);
-}
-
-.projects-table__name {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-}
-
 .projects-table__state[data-status="Relink required"] {
   color: var(--octant-warning-text);
 }
@@ -58,8 +41,6 @@
 
 .projects-table__figure {
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  font-variant-numeric: tabular-nums;
   text-align: end;
 }
 

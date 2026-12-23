@@ -1709,6 +1709,8 @@ them again.
     usage-limited turn and the `scheduledAt` of a scheduled continue; a `limit`
     pause also says which limit it reached (`steps` or `agent-turns`). The run's
     `projectId` and `agentTurns` count are listed beside it.
+  - `endedAt` is when an ended run ended, from the event that ended it, so a
+    page can say how long the run took. A run still under way has none.
   - `waiting` is set only for a running run with no pause and no overlay, from
     its open step: `time` (a sleep, with `until`), `signal` or `thread` (a wait),
     `child` (a started run), `question`, `turn` (an agent step whose turn was
@@ -1777,32 +1779,53 @@ workflow client over `/api/workflows`.
 - **Where it works.** A Project select lists the Work and Code Projects, and the
   tabs Runs and Definitions share it. They are plain tabs over a hairline, like
   the Inbox's, so the header's Automations and Workflows switch is the page's
-  one segmented control. A request to open a run (from a Needs you
+  one segmented control. On the tabs' row stand the search field, one
+  **Filter** (Workflow and Status, on Runs), the Project select and
+  **Describe a workflow**. That button starts a new thread in the Project with
+  a draft that asks the agent to use the
+  [writing-workflows skill](#authoring-skill); nothing is sent until the person
+  sends it, and it is absent while Workflows is off. Filter is answered by the
+  host, so it reaches runs not read yet. Search looks through the rows read so
+  far, by every word a row says, and with more to read its empty line says so.
+  A request to open a run (from a Needs you
   row or a step's thread) selects that run's Project and the run, once. On a
   narrow window the Runs tab shows one pane at a time, the list or the run.
   Opening a row there focuses **Back to runs**, which stays available while
-  the run loads and if the read fails. Going back focuses that row, or the
-  Workflow filter if the row has left the list. Resizing between panes follows
+  the run loads and if the read fails, and the search and Filter leave with the
+  list they narrow. Going back focuses that row, or the
+  search field if the row has left the list. Resizing between panes follows
   the same rule when the focused control disappears. A refresh that removes
-  the focused row returns focus to the Workflow filter. Both leave focus on
+  the focused row returns focus to the search field. Both leave focus on
   any control that remains available.
 - **States.** On Windows the page says "Workflows are not supported on Windows
   yet." and reads nothing. With the switch off it says Workflows is off and links
   to the switch; runs stay readable, and a running one reads Suspended. A host
   that answers `workflows-unavailable` shows "Workflows is not running yet".
-  With no files and no runs the page says there are no workflows yet, centred
-  in the room under the header like every empty page, and names "the Project's
-  workflows folder" rather than its path. It shows no tabs then, and the
+  With no files and no runs the page says what a workflow is for ("A workflow
+  runs the same steps every time, such as sorting each new issue, and asks you
+  where you want a say."), that the files live in `.octant/workflows` in the
+  Project's folder, and offers **Describe a workflow**. "The Project's workflows
+  folder" sent people looking for a folder no page named. Under it **Suggested
+  workflows** holds three starters in the cards Automations uses (Triage new
+  issues, Review a pull request in stages, Update dependencies), each the same
+  draft with its task written in. It shows no tabs then, and the
   Project select only when there is more than one Project. While the switch is
   off that empty state says to turn Workflows on and carries Open Settings as
-  its one button, in place of the notice, which stands only over runs or files
+  its one button, in place of the starters and of the notice, which stands only
+  over runs or files
   (two calls to the same switch on one empty screen read as two faults).
-- **Runs.** The run title uses the same 15px medium type on a 21px line as a
-  Board task at the default size. Show the workflow name below it only when
-  the title differs. Each row shows the local start time and the last six characters of
-  the run ID so runs of the same revision started in one minute are easier to
-  tell apart. In a narrow list these move below the run and status, and the
-  origin column drops out. The list filters by workflow and status. It refreshes
+- **Runs.** The list is a page table with the shared cells
+  ([DESIGN.md](../../DESIGN.md#lists-and-rows)): Run, State, Started and
+  Duration. A row's name is the row label of every other table, with a quiet
+  line under it: the workflow, when the run has a title of its own, and what
+  started it, when that was not the person. A run without a title says the last
+  six characters of its id there ("#4c5d6e"), since its name is the workflow's
+  and nothing else tells two of them apart. Started is the app's short age with
+  the exact time on hover; Duration is how long an ended run took, or how long a
+  live one has run so far. State has a second line only for what the word leaves
+  out: what the run waits for, or which kind of pause it is. A run about an issue
+  or a pull request ends in a link to it. In a narrow list Duration
+  gives way first, then Started. The list refreshes
   every five seconds while the page is visible and a run is not ended. Each list (runs, a
   run's steps, definition files) has one reader: it reads the first page,
   follows cursors until it holds as many items as the person has asked for, and
@@ -1829,8 +1852,22 @@ workflow client over `/api/workflows`.
   pause reads as Paused with its reason, and a running run says what it waits
   on. A `turn` wait reads Needs you in its thread only when the window's pending
   requests list a request in that turn's own thread, and Working otherwise.
-- **Run detail.** It shows the pause's words and the log, and the steps with
-  their agent position and thread. Buttons are drawn only from the run's
+- **Run detail.** It reads from what the person came for to what a developer
+  needs: the name with the state beside it, one line of facts (what started it,
+  its link, "Started 2h ago", "Took 4m" or "4m so far"), the open question, why
+  it stands still, its buttons, the steps with their agent position and thread
+  (a step without an outcome stands where its run does: Working, Input,
+  Waiting, Paused or Suspended, and Not finished once the run has ended),
+  what it printed, and a folded **Details** with the run id, the workflow
+  revision and the count of agent turns. Neither id appears above it. A run that
+  printed nothing says so inside Details. Why a run is paused is said once, in
+  one block under a heading of five: "Needs your answer", "Needs permission
+  again", "Hit a limit", "Interrupted" and "A step failed". A Revoked run says
+  its own reason under "Needs permission again", and a Suspended one under
+  "Workflows is off". The state beside the
+  name then adds no reason, a host message that only repeats the heading is left
+  out, and a button has a line of its own only when it does something its name
+  does not say (a retry that may repeat work). Buttons are drawn only from the run's
   `admits`; the page never decides one. A button that answers a pause sends the
   pause's `version` as `pausedAt`; Stop run (the `cancel` command) sends none. Run
   again, and Retry on a cut-off turn, ask first, because what they start may
@@ -1847,10 +1884,14 @@ workflow client over `/api/workflows`.
   A thread step links to its thread. A pull-request wait names its condition and
   links to its pinned PR when resolved. A `limit` pause links to the limit in
   Settings, and offers Stop run alone at the maximum.
-- **Definitions.** A file Octant cannot use reads Invalid with a short reason on
-  one line: "Invalid: file missing", "Invalid: file is a link" (a link, which
-  Octant does not follow), "Invalid: file too large" (past the size Octant
-  reads), "Invalid: file unreadable" and "Invalid: file is not text". A folder
+- **Definitions.** The files are a page table as well: Workflow, State and Last
+  run, with each file's buttons at the row's end and one line under the table
+  that says where the files live. Last run is the age of the newest run among
+  the latest page of runs, and a dash for a file with none there.
+  A file Octant cannot use reads Invalid with a short reason
+  under it: "File missing", "File is a link" (which
+  Octant does not follow), "File too large" (past the size Octant
+  reads), "File unreadable" and "File is not text". A folder
   that cannot be listed says why in the empty state instead. The page shows no
   further line for a file, so these words are the whole message. Each file shows its state and the action it allows: Review for
   a file that needs review or changed since review, and Start, Review and
@@ -1884,8 +1925,9 @@ workflow client over `/api/workflows`.
   what they hold, up to the window, and scroll their body past that, so the
   foot sits under the last section. A window 960px wide or narrower gives them
   a 16px margin and their corners rather than the whole window: filling it, a
-  short review left half the window blank under Details. A wider window holds both at most 880px wide, as a review
-  reads as one column of sentences, and the level and models stack one to a
+  short review left half the window blank under Details. A wider window holds
+  both at the large dialog's width ([OctantDialog](../../DESIGN.md#octantdialog)),
+  as a review reads as one column of sentences, and the level and models stack one to a
   row, at most 24rem wide. It re-reads the facts for
   each change of choice and keeps only the newest read. Enable sends exactly the
   source, declaration and facts digests the sheet showed, and never reads again
@@ -2054,6 +2096,9 @@ check it and hand it to the person. It follows the bundled-skill rules in
   harness `skill` tool loads it in Work and Code without reading a package. The
   Code profile resolver finds a bundled skill's text by its bundled name. Its
   `modes` line (`work, code`) is advice, so Chat also lists the skill.
+- **From the Workflows page.** **Describe a workflow** and the suggested
+  workflows name the skill in the draft they write, so the agent loads it on
+  the first turn ([The Workflows page](#the-workflows-page)).
 - **Content.** The skill states when a workflow fits against a routine, a
   Playbook and a wake-up; the file rules (location, name, TypeScript with types
   erased, no `import` or `export`, one top-level `workflow({ ... })`, the source

@@ -325,13 +325,13 @@ describe("ProjectModelRolesSection", () => {
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Suggest a model for Sees images" }));
-    const dialog = await screen.findByRole("dialog", { name: "Suggested models" });
+    const dialog = await screen.findByRole("dialog", { name: "Use these suggested models?" });
     expect(dialog).toHaveTextContent(/Sees images → scribe-2 \(Scribe Local\)/);
     // scribe-3 is connected but not in Settings' Sees images list.
     expect(dialog).not.toHaveTextContent(/scribe-3/);
     expect(client.setProjectRouting).not.toHaveBeenCalled();
 
-    await user.click(within(dialog).getByRole("button", { name: "Use these" }));
+    await user.click(within(dialog).getByRole("button", { name: "Use these models" }));
     expect(client.setProjectRouting).toHaveBeenCalledWith(projectId, {
       configuration: configuration({ vision: ["scribe-2", "scribe-1"] }),
       expectedVersion: 1,

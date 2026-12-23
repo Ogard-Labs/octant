@@ -1,5 +1,5 @@
 import type { ReactNode, Ref } from "react";
-import { useId } from "react";
+import { Fragment, useId } from "react";
 import { OctantTooltip } from "./OctantTooltip";
 import {
   DropdownMenu,
@@ -173,6 +173,8 @@ export interface OctantMenuItem {
   readonly disabled?: boolean;
   readonly icon?: ReactNode;
   readonly label: string;
+  /** A line above this item, where an action menu holds two kinds of action. */
+  readonly startsGroup?: boolean;
   readonly value: string;
 }
 
@@ -281,18 +283,20 @@ export function OctantMenu(props: OctantMenuProps) {
           <DropdownMenuPopup className="window-no-drag">
             {props.selectionMode === "action" ? (
               props.items.map((item, index) => (
-                <DropdownMenuItem
-                  aria-labelledby={labelId(index)}
-                  {...(item.description === undefined
-                    ? {}
-                    : { "aria-describedby": descriptionId(index) })}
-                  key={item.value}
-                  {...(item.destructive === true ? { destructive: true } : {})}
-                  {...(item.disabled === true ? { disabled: true } : {})}
-                  onClick={() => props.onValueChange(item.value)}
-                >
-                  {itemBody(item, index)}
-                </DropdownMenuItem>
+                <Fragment key={item.value}>
+                  {item.startsGroup === true ? <DropdownMenuSeparator /> : null}
+                  <DropdownMenuItem
+                    aria-labelledby={labelId(index)}
+                    {...(item.description === undefined
+                      ? {}
+                      : { "aria-describedby": descriptionId(index) })}
+                    {...(item.destructive === true ? { destructive: true } : {})}
+                    {...(item.disabled === true ? { disabled: true } : {})}
+                    onClick={() => props.onValueChange(item.value)}
+                  >
+                    {itemBody(item, index)}
+                  </DropdownMenuItem>
+                </Fragment>
               ))
             ) : (
               <DropdownMenuRadioGroup

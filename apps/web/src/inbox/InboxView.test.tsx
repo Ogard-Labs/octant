@@ -102,6 +102,9 @@ describe("InboxView decisions", () => {
     expect(first).toHaveAttribute("aria-keyshortcuts", "1");
     first.focus();
     const reply = within(row).getByRole("button", { name: "Reply" });
+    // The open question is the page's one card, and Reply comes straight after its choices.
+    expect(row.closest("li")).toHaveAttribute("data-open");
+    expect(second.nextElementSibling).toBe(reply);
     await user.keyboard("{ArrowDown}");
     expect(second).toHaveFocus();
     expect(reply).toBeDisabled();
@@ -506,8 +509,10 @@ describe("InboxView triage", () => {
     render(<InboxView attentionItems={[]} decisions={source} onOpenThread={vi.fn()} />);
 
     const group = await screen.findByRole("region", { name: "octant" });
-    expect(within(group).getByRole("heading")).toHaveTextContent("octant21 urgent");
-    expect(screen.getByText(/2 threads are waiting on you\./)).toHaveTextContent("1 urgent.");
+    // With one group its count is the tab's own, so only the urgent part stands in the heading.
+    expect(within(group).getByRole("heading")).toHaveTextContent(/octant1 urgent$/);
+    expect(screen.getByRole("tab", { name: "Needs you 2" })).toBeVisible();
+    expect(screen.queryByText(/waiting on you/)).toBeNull();
   });
 });
 
@@ -919,14 +924,15 @@ function waitingThread(id: string) {
 }
 
 describe("InboxView page", () => {
-  it("says the date and how many threads wait when a thread needs the person", () => {
+  it("says the date beside the title, and leaves the count to Needs you, when a thread needs the person", () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     vi.setSystemTime(new Date(2026, 10, 11, 12, 0, 0));
     try {
       render(<InboxView attentionItems={[waitingThread("a")]} onOpenThread={vi.fn()} />);
-      const state = screen.getByText(/1 thread is waiting on you\./);
-      expect(state).toHaveTextContent(/Wednesday/);
-      expect(state).toHaveTextContent(/November/);
+      const line = screen.getByText(/Wednesday/);
+      expect(line).toHaveTextContent(/November/);
+      expect(line).not.toHaveTextContent(/waiting/);
+      expect(screen.getByRole("tab", { name: "Needs you 1" })).toBeVisible();
     } finally {
       vi.useRealTimers();
     }
@@ -944,29 +950,14 @@ describe("InboxView page", () => {
     vi.setSystemTime(new Date(2026, 10, 11, 23, 59, 30));
     try {
       render(<InboxView attentionItems={[waitingThread("a")]} onOpenThread={vi.fn()} />);
-      expect(screen.getByText(/1 thread is waiting on you\./)).toHaveTextContent(/Wednesday/);
+      expect(screen.getByText(/Wednesday/)).toBeVisible();
       act(() => {
         vi.advanceTimersByTime(60_000);
       });
-      expect(screen.getByText(/1 thread is waiting on you\./)).toHaveTextContent(/Thursday/);
+      expect(screen.getByText(/Thursday/)).toBeVisible();
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("counts one waiting thread in the singular and many in the plural", () => {
-    const { unmount } = render(
-      <InboxView attentionItems={[waitingThread("a")]} onOpenThread={vi.fn()} />,
-    );
-    expect(screen.getByText(/1 thread is waiting on you\./)).toBeVisible();
-    unmount();
-    render(
-      <InboxView
-        attentionItems={[waitingThread("a"), waitingThread("b"), waitingThread("c")]}
-        onOpenThread={vi.fn()}
-      />,
-    );
-    expect(screen.getByText(/3 threads are waiting on you\./)).toBeVisible();
   });
 
   it("refreshes from the page's head, which says when it last read", async () => {

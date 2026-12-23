@@ -119,11 +119,6 @@
   min-height: var(--oct-control-height-sm);
 }
 
-/* Follow the native disclosure even when find-in-page opens it. */
-.project-nav:has(.project-shelf[data-shelf="snoozed"][open]) .project-nav__show-snoozed {
-  display: none;
-}
-
 .project-nav__status button {
   display: block;
   margin-top: var(--oct-space-2);
@@ -323,15 +318,14 @@
 .project-row {
   display: grid;
   min-width: 0;
-  /* The name, then the row's trailing controls: the folded-Project status
-     roll-up, the context-health mark, the row menu, and new-thread. A control
-     the row is not showing leaves its `auto` track at zero width, so the count
-     costs nothing when it is absent and nothing wraps to a second line when it
-     is not. */
-  grid-template-columns: minmax(0, 1fr) repeat(4, auto);
+  /* The name, what the row says and offers (its hidden coordinators' counts,
+     a folded Project's marks, the context-health mark, the row menu and
+     new-thread), then the count and the chevron. A control the row is not
+     showing leaves its `auto` track at zero width, so nothing wraps to a
+     second line. */
+  grid-template-columns: minmax(0, 1fr) repeat(7, auto);
   align-items: center;
   min-height: 28px;
-  padding-inline-end: var(--oct-space-1);
   border: 0;
   border-radius: var(--oct-radius-sm);
   color: var(--oct-muted);
@@ -341,8 +335,7 @@
    narrow windows. Keep the visual rhythm dense on desktop while preserving
    the interaction surface required by the design contract. */
 @media (pointer: coarse), (max-width: 560px) {
-  .project-row,
-  .project-row .project-row__select {
+  .project-row {
     min-height: 44px;
   }
 }
@@ -373,43 +366,59 @@
   font-weight: var(--oct-weight-medium);
 }
 
-.project-row__select {
+/* The name folds the Project and is pressable across the whole row: it spans
+   every track and lends them its own count and chevron, and what the row says
+   and offers stands over it in the tracks between. */
+.project-row > .project-row__select {
   display: grid;
-  min-width: 0;
-  grid-template-columns: auto minmax(0, max-content) auto;
-  justify-content: start;
-  gap: var(--oct-space-2);
-  align-items: center;
+  grid-area: 1 / 1 / 2 / -1;
+  grid-template-columns: subgrid;
+  align-self: stretch;
+  /* As tall as the row, so its count and chevron stand level with the marks
+     and controls beside them when the row grows for touch. */
+  height: auto;
   min-height: 28px;
-  padding: 0 var(--oct-space-2) 0 var(--oct-nav-inset);
-  /* The bare variant draws nothing, and an open Project is not a filled row:
-     the row's own wash is the only fill. It keeps a corner for the focus edge. */
-  border-radius: var(--oct-radius-sm);
-  cursor: default;
-  text-align: left;
 }
 
-.project-row__chevron {
-  flex: none;
-  color: var(--oct-meta);
-  opacity: 0.72;
-  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
+.project-row__name {
+  display: grid;
+  grid-column: 1;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
 }
 
-.project-row:hover .project-row__chevron,
-.project-row:focus-within .project-row__chevron {
-  color: var(--oct-fg);
-  opacity: 1;
+.project-row__select > .sidebar-fold__count {
+  grid-column: -3;
 }
 
-.project-row[data-folder-state="open"] .project-row__chevron {
-  transform: rotate(90deg);
+.project-row__select > .sidebar-fold__chevron {
+  grid-column: -2;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .project-row__chevron {
-    transition: none;
-  }
+.project-row > :not(.project-row__select) {
+  grid-row: 1;
+}
+
+.project-row > .project-coordinator__counts {
+  grid-column: 2;
+}
+
+.project-row > .project-row__marks {
+  grid-column: 3;
+}
+
+.project-row > .context-health-warning {
+  grid-column: 4;
+}
+
+.project-row > .project-row__action {
+  grid-column: 5;
+}
+
+.project-row > .project-row__new-thread {
+  grid-column: 6;
 }
 
 /* A colour in the menu that picks a Project's. */
@@ -474,44 +483,6 @@
   white-space: nowrap;
 }
 
-/* The folded Project's roll-up shares the trailing run with the row's
-   controls, and hands its width straight back the moment they arrive. A row is
-   therefore never wider for carrying one, and the name keeps the column it
-   had: the roll-up is for the row the pointer is not on, and the controls are
-   for the row it is. */
-.project-row__rollup {
-  display: inline-grid;
-  /* The count keeps its column whether or not this Project has one, so the
-     marks down a list of folded Projects land on one vertical line instead of
-     stepping left and right with each Project's thread count. */
-  grid-template-columns: auto minmax(10px, auto);
-  align-items: center;
-  gap: var(--oct-space-1);
-  height: 28px;
-  padding-right: var(--oct-space-2);
-  overflow: hidden;
-  color: var(--oct-meta);
-}
-
-/* A single thread needs no count: the mark alone already says which state the
-   folded Project is in, and "1" beside it reads as a quantity worth noting. */
-.project-row__rollup-count {
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-  text-align: right;
-}
-
-.project-row:hover .project-row__rollup,
-.project-row:focus-within .project-row__rollup,
-.project-row:has([aria-expanded="true"]) .project-row__rollup,
-.project-row:has([data-popup-open]) .project-row__rollup {
-  width: 0;
-  min-width: 0;
-  padding: 0;
-  opacity: 0;
-}
-
 /* The folder that tells two same-named Projects apart, quieter than the name. */
 .project-row__where {
   color: var(--oct-meta);
@@ -567,59 +538,6 @@
   opacity: 1;
 }
 
-.project-archive {
-  margin-top: var(--oct-space-3);
-}
-
-/* Archive heads its rows the way Projects and Chats head theirs. */
-.project-archive summary {
-  display: flex;
-  min-height: 24px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--oct-nav-inset);
-  color: var(--oct-meta);
-  cursor: default;
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-  list-style: none;
-}
-
-.project-archive summary span {
-  font-variant-numeric: tabular-nums;
-}
-
-/* The label takes the slack so the chevron leads and the count closes the row. */
-.project-archive__label {
-  flex: 1 1 auto;
-}
-
-/* The Snoozed and Settled shelves are headings of the list like Pinned and
-   Working: the navigation group role (12px, medium), the count and chevron
-   paired at the right edge. At 13px regular they read as a second kind of
-   heading in one list. */
-.project-shelf > summary {
-  gap: var(--oct-space-1);
-  font-size: var(--oct-type-section-head);
-}
-
-.project-shelf > summary > svg {
-  order: 2;
-  opacity: 0.65;
-}
-
-.project-shelf > summary:hover {
-  color: var(--oct-fg);
-}
-
-.project-shelf > summary:hover > svg {
-  opacity: 1;
-}
-
-.project-shelf > .project-threads {
-  margin-top: var(--oct-space-1);
-}
-
 /* Working, Snoozed and Settled stay at the foot of the list while
    the list above scrolls. The top hairline alone sets the foot off from the
    list: its rows are the list's rows, plain at rest, washed when pointed at,
@@ -635,35 +553,34 @@
 }
 
 /* Working, Snoozed and Settled are headings of one foot, so the later ones
-   take the group heading's gap rather than a shelf's. */
-.sidebar-live-dock > .project-shelf {
+   take the heading's gap rather than a list's. */
+.sidebar-live-dock > .activity-nav__group {
   margin-top: var(--oct-space-2);
 }
 
 /* When Snoozed has the foot to itself, scroll just the rows. This keeps the
    heading reachable without painting a strip over the translucent sidebar. */
-@supports selector(details::details-content) {
-  .sidebar-live-dock:has(> .project-shelf[data-shelf="snoozed"]:only-child[open]) {
-    display: grid;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+.sidebar-live-dock:has(> [data-shelf="snoozed"]:only-child) {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 
-    > .project-shelf {
-      display: grid;
-      grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
-    }
+  > .activity-nav__group {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 0;
+  }
 
-    > .project-shelf::details-content {
-      display: contents;
-    }
-
-    > .project-shelf > .project-threads {
-      overflow-y: auto;
-    }
+  > .activity-nav__group > .project-threads {
+    overflow-y: auto;
   }
 }
 
 .project-row--archived {
+  grid-template-columns: minmax(0, 1fr) auto;
   margin-top: 4px;
+}
+
+.project-row--archived > .project-row__action {
+  grid-column: 2;
 }
 
 .project-row__archived-name {
@@ -691,37 +608,12 @@
   padding: var(--oct-space-4);
 }
 
-.project-dialog__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-/* Mono meta, matching the system's .menu-label/.eyebrow treatment. */
-.project-dialog__header span {
-  color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.project-dialog h1 {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  /* The dialog title role (OctantDialogHeader): this family's title stood
-     2px lower on a shorter line, so titles sat at two heights. */
-  line-height: 1.35;
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-}
-
 .project-dialog > p {
   margin: var(--oct-space-2) 0 var(--oct-space-4);
 }
 
 .project-dialog > p,
+.project-dialog__about,
 .code-project-views__fields > p {
   color: var(--oct-muted);
   font-size: var(--oct-text-sm);
@@ -765,23 +657,17 @@
   resize: vertical;
 }
 
-.project-dialog__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-4);
-}
-
 /* The dialog's title block and the footer's leading edge (OctantDialogParts),
    for every dialog. The title, the head row and the answers' row are in
    dock.css with the dialog frame. Here because this start-up file gave up
    more bytes than these take. */
 
+/* A dialog that lays its parts out with a gap of its own sets
+   `--octant-dialog-part-margin: 0px`, so the room is not counted twice. */
 .octant-dialog__header {
   display: grid;
   gap: var(--oct-space-1);
-  margin-bottom: var(--oct-space-2);
+  margin-bottom: var(--octant-dialog-part-margin, var(--oct-space-2));
 }
 
 /* The body's first paragraph starts at the block's own 8px, not 8px more. */
@@ -815,6 +701,16 @@
   margin: 0 auto 0 0;
 }
 
+/* On a phone's width they take a row of their own, so the answers stay
+   together: beside a lead, Cancel stood on one row and the acting answer on
+   the next. */
+@media (width < 480px) {
+  .octant-dialog__reason,
+  .octant-dialog__lead {
+    flex-basis: 100%;
+  }
+}
+
 .octant-dialog__reason {
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
@@ -833,11 +729,6 @@
 .octant-dialog__popup .octant-button-ink:focus-visible {
   outline-color: var(--oct-focus-edge);
   outline-offset: 2px;
-}
-
-/* The remote folder body leads with its chooser instead of trailing with it. */
-.project-dialog__actions--leading {
-  justify-content: flex-start;
 }
 
 /* The Projects a Work or Code thread may move into: one radio row each, the
@@ -1470,37 +1361,6 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   font-size: var(--oct-text-xs);
 }
 
-.project-overview__prompt {
-  display: grid;
-  min-height: 160px;
-  flex: 1;
-  align-content: center;
-  justify-items: center;
-  padding: 32px 20px;
-  text-align: center;
-}
-
-.project-overview__prompt-mark {
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-lg);
-  line-height: 1;
-}
-
-.project-overview__prompt h2 {
-  margin: 8px 0 0;
-  font-size: var(--oct-text-xl);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: -0.02em;
-}
-
-.project-overview__prompt p {
-  max-width: 430px;
-  margin: var(--oct-space-1) 0 0;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
-  line-height: 1.5;
-}
-
 .project-overview:has(.chat-project-overview--home) .project-overview__toolbar,
 .project-overview:has(.chat-project-overview--home) .project-overview__actions {
   border-bottom-color: transparent;
@@ -1533,10 +1393,6 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 }
 
 @media (max-width: 680px) {
-  .project-dialog {
-    max-width: calc(100vw - 32px);
-  }
-
   .project-overview__toolbar,
   .project-overview__context {
     align-items: stretch;
@@ -1593,7 +1449,7 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 }
 
 .project-action-run {
-  --octant-dialog-width: 720px;
+  --octant-dialog-width: var(--oct-dialog-lg);
   --octant-dialog-height: 100dvh;
 }
 .project-action-run code {
@@ -1604,10 +1460,6 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   overflow-wrap: anywhere;
   max-height: 240px;
   overflow: auto;
-}
-
-.project-action-run .project-dialog__actions {
-  flex-wrap: wrap;
 }
 
 .project-actions__preparation {
@@ -1639,7 +1491,7 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 .worktree-child-source > button {
   justify-self: start;
 }
-.worktree-child-source .project-dialog__actions {
+.worktree-child-source .octant-dialog__actions {
   margin: 0;
 }
 .worktree-preparation__tabs {

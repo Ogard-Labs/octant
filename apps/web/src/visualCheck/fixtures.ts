@@ -316,7 +316,7 @@ export function automationCatalog(): AutomationEditorCatalog {
       },
     ],
     executionProfiles: [{ label: "Work default", receipt: draft.executionProfile }],
-    authorityProfiles: [{ label: "Ask for approvals Work", receipt: draft.authorityProfile }],
+    authorityProfiles: [{ label: "Ask first Work", receipt: draft.authorityProfile }],
     actorId: AUTOMATION_UI_TEST_IDS.actor,
   };
 }

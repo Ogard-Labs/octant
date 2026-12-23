@@ -4,9 +4,12 @@
 .active-work {
   display: grid;
   gap: var(--oct-space-5);
+  /* A row's inset and edge hang outside the column, so its mark stands under
+     the page title and only the hover wash reaches past it. */
+  margin-inline: calc(-1 * (var(--oct-space-2) + 1px));
 }
 
-/* The count stands beside the word it counts, as a Home tile's does: at the
+/* The count stands beside the word it counts, as a Home section's does: at the
    far edge of a wide page it stood 1,000px from its heading. */
 .active-work__head {
   display: flex;

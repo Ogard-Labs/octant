@@ -687,7 +687,7 @@ export default function HubWebhooksSection(props: {
                           : undefined
                       }
                       size="sm"
-                      variant="secondary"
+                      variant="destructive"
                     >
                       Remove…
                     </OctantButton>

@@ -38,3 +38,33 @@ export function workflowRunLabel(
     ? { title, subject }
     : { title };
 }
+
+/** `acme/parser#4` for an issue or a pull request, and any other link without its scheme. */
+export function workflowSubjectLabel(subject: string): string {
+  const reference =
+    /^https?:\/\/[^/]+\/([^/]+\/[^/]+)\/(?:-\/)?(?:issues|pull|merge_requests)\/(\d+)\/?$/i.exec(
+      subject,
+    );
+  return reference === null
+    ? subject.replace(/^https?:\/\//i, "")
+    : `${reference[1] ?? ""}#${reference[2] ?? ""}`;
+}
+
+const TRIGGER_WORDS = {
+  once: "One-time schedule",
+  interval: "Interval schedule",
+  "weekly-local": "Weekly schedule",
+  "file-arrival": "File arrival",
+  "integration-event": "Integration event",
+  "thread-finished": "Thread finished",
+} as const;
+
+/** What started a run, when it was not the person: nobody needs telling what they did themselves. */
+export function workflowRunOrigin(
+  run: Pick<ScriptedWorkflowRouteRunSummary, "origin" | "trigger" | "triggerLabel" | "by">,
+): string | undefined {
+  if (run.trigger !== undefined) return run.triggerLabel ?? TRIGGER_WORDS[run.trigger];
+  if (run.by !== undefined || run.origin === "agent") return "Started by an agent";
+  if (run.origin === "parent") return "Started by another workflow";
+  return undefined;
+}

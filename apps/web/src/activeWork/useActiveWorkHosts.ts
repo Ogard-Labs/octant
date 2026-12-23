@@ -44,7 +44,7 @@ export interface ActiveWorkHostsInput {
   readonly transports?: Pick<HostFederationTransports, "get"> | undefined;
   /** Moves with the window's existing refresh of its paired computers. */
   readonly pairedRevision: unknown;
-  /** The sidebar's Environments filter; a computer it leaves out is neither read nor named. */
+  /** The sidebar's Computer filter; a computer it leaves out is neither read nor named. */
   readonly selection?: EnvironmentSelection;
 }
 

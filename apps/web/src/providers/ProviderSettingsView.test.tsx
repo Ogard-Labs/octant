@@ -450,7 +450,7 @@ describe("ProviderSettingsView", () => {
     expect(dialog).toHaveTextContent("its 1 model");
     expect(props.onRemove).not.toHaveBeenCalled();
 
-    await user.click(within(dialog).getByRole("button", { name: "Keep provider" }));
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(props.onRemove).not.toHaveBeenCalled();
     await waitFor(() => expect(remove).toHaveFocus());
 
@@ -1158,7 +1158,7 @@ describe("ProviderSettingsView", () => {
       "utf8",
     );
     expect(styles).toMatch(/\.add-provider-wizard\s*\{[^}]*height:\s*min\(600px/);
-    expect(styles).toMatch(/--octant-dialog-width:\s*640px/);
+    expect(styles).toMatch(/--octant-dialog-width:\s*var\(--oct-dialog-md\)/);
     expect(styles).toMatch(/\.add-provider-wizard__body\s*\{[^}]*overflow-y:\s*auto/);
   });
 
@@ -5590,7 +5590,7 @@ describe("where Settings lists each provider kind", () => {
     const dialog = await screen.findByRole("dialog", { name: "Remove Private gateway?" });
     expect(await within(dialog).findByText(/Main model, Quick jobs use its models/)).toBeVisible();
     await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "Keep endpoint" })).toHaveFocus(),
+      expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveFocus(),
     );
     expect(props.onRemove).not.toHaveBeenCalled();
     await user.click(within(dialog).getByRole("button", { name: "Remove endpoint" }));

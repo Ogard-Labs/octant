@@ -438,7 +438,7 @@ describe("UsageDashboard", () => {
     await user.click(screen.getByRole("button", { name: "Export usage" }));
     await user.click(await screen.findByRole("menuitem", { name: "Export CSV" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent(/Export usage data as CSV/);
+    expect(dialog).toHaveTextContent("Export usage as CSV?");
     await user.click(screen.getByRole("button", { name: "Export CSV" }));
     expect(client.export).toHaveBeenCalled();
   });
@@ -472,7 +472,7 @@ describe("UsageDashboard", () => {
     render(<UsageDashboard client={client} />);
     await screen.findByText("Total requests");
     await user.click(screen.getByRole("button", { name: /Reset all usage/ }));
-    expect(await screen.findByRole("dialog")).toHaveTextContent(/Reset all usage records/);
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Reset all usage?");
     await user.click(screen.getByRole("button", { name: "Reset all usage" }));
     expect(client.reset).toHaveBeenCalled();
   });
@@ -483,8 +483,8 @@ describe("UsageDashboard", () => {
     render(<UsageDashboard client={client} />);
     await screen.findByText("Total requests");
     await user.click(screen.getByRole("button", { name: /Purge older than 30 days/ }));
-    expect(await screen.findByRole("dialog")).toHaveTextContent(/Purge usage records older/);
-    await user.click(screen.getByRole("button", { name: "Purge old records" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Purge old usage records?");
+    await user.click(screen.getByRole("button", { name: "Purge old usage records" }));
     expect(client.retain).toHaveBeenCalled();
   });
 

@@ -71,7 +71,7 @@ export function requestSlotAnswers(
 }
 
 /**
- * A waiting request or ask in one 48px slot of a Home tile: its mark, the
+ * A waiting request or ask as one row of Home: its mark, the
  * thread over one line, and its answers at the row's end in a slot of fixed
  * width, so every row's words end at one edge. The line says what is asked;
  * a refusal or how the request left takes its place, so the row never grows

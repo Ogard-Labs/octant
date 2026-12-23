@@ -7,6 +7,7 @@ import type { McpClientSetupInput, McpServerSignInView } from "@octant/contracts
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useSecretStoresClient } from "../settings/SecretStoresClientContext";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -235,9 +236,7 @@ function McpClientSetupDialog(
       }}
       open
     >
-      <h2 className="endpoint-add__title" id={`${ids}-title`}>
-        Client setup
-      </h2>
+      <OctantDialogHeader title="Client setup" titleId={`${ids}-title`} />
       <form className="endpoint-flow" noValidate onSubmit={(event) => void submit(event)}>
         <p className="endpoint-flow__hint">
           Use the app identity you registered for this server. Saving does not sign in to an

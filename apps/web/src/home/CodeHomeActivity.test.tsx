@@ -10,24 +10,24 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useMemo, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { HomeBoard } from "./board/HomeBoard";
+import { HomeSectionsView } from "./sections/HomeSectionsView";
 import {
   ACTIVITY_SNAPSHOT as SNAPSHOT,
   activityView as view,
-  boardSources,
-} from "./board/HomeBoard.test-fixtures";
-import type { ActivityReadSource } from "./board/reads/sources";
+  homeSources,
+} from "./sections/HomeSectionsView.test-fixtures";
+import type { ActivityReadSource } from "./sections/reads/sources";
 import type { ActivityThreadTarget } from "./CodeHomeActivity";
 import { HomePage } from "./HomePage";
 
 type ActivityRead = ActivityReadSource["read"];
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-const BASE = boardSources();
-const THIS_WEEK_ONLY: HomeCardCustomization = {
+const BASE = homeSources();
+const STRIP_ONLY: HomeCardCustomization = {
   order: [],
   visibility: [],
-  board: [{ id: "activity", size: "wide" }],
+  sections: [{ id: "activity", column: "side" }],
 };
 
 function reads(viewFor: (query: ActivityQuery) => ActivityView): {
@@ -45,8 +45,8 @@ function reads(viewFor: (query: ActivityQuery) => ActivityView): {
 }
 
 /**
- * Home with only This week on its board and the timeframe in its header,
- * keeping the person's choices as the settings write keeps them.
+ * Home with only the strip of numbers, its timeframe in its heading, keeping
+ * the person's choices as the settings write keeps them.
  */
 function Harness(props: {
   readonly initial?: HomeActivityCustomization;
@@ -56,7 +56,7 @@ function Harness(props: {
   readonly onChange?: (next: HomeCardCustomization) => void;
 }) {
   const [customization, setCustomization] = useState<HomeCardCustomization>(() =>
-    props.initial === undefined ? THIS_WEEK_ONLY : { ...THIS_WEEK_ONLY, activity: props.initial },
+    props.initial === undefined ? STRIP_ONLY : { ...STRIP_ONLY, activity: props.initial },
   );
   const { read, onOpenThread, onOpenExternal } = props;
   const choice = customization.activity ?? DEFAULT_HOME_ACTIVITY;
@@ -81,20 +81,19 @@ function Harness(props: {
         setCustomization(next);
         props.onChange?.(next);
       }}
-      pullRequestsPart={false}
       sources={sources}
     />
   );
 }
 
-/** This week alone on a board whose choices arrive as props, as a settings write delivers them. */
-function boardFor(choice: HomeActivityCustomization, read: ActivityRead) {
+/** The strip alone, its choices arriving as props, as a settings write delivers them. */
+function stripFor(choice: HomeActivityCustomization, read: ActivityRead) {
   return (
-    <HomeBoard
+    <HomeSectionsView
       counts={{ needYou: 0, working: 0 }}
       generation={0}
-      placements={[{ id: "activity", size: "wide" }]}
-      pullRequestsPart={false}
+      onRefresh={() => undefined}
+      sections={[{ id: "activity", column: "side" }]}
       sources={{
         ...BASE,
         activity: { read, choice, onOpenThread: () => undefined, weekStartsOn: 1 },
@@ -103,10 +102,21 @@ function boardFor(choice: HomeActivityCustomization, read: ActivityRead) {
   );
 }
 
-/** One of This week's figures, by its caption. */
-function figure(name: string): Promise<HTMLElement> {
-  return screen.findByRole("group", { name });
+/** The strip's line for one count, once it says something. */
+function count(words: RegExp): Promise<HTMLElement> {
+  return waitFor(() => {
+    const line = lines().find((candidate) => words.test(candidate.textContent ?? ""));
+    if (line === undefined) throw new Error(`The strip says nothing of ${String(words)}.`);
+    return line;
+  });
 }
+
+function lines(): ReadonlyArray<HTMLElement> {
+  return [...document.querySelectorAll<HTMLElement>(".home-figure")];
+}
+
+const MERGED = /pull requests? merged/;
+const RUNS = /successful runs?/;
 
 function windowStart(kind: "this-week" | "today"): string {
   const resolved = resolveActivityRange({
@@ -121,8 +131,8 @@ function windowStart(kind: "this-week" | "today"): string {
   return new Date(resolved.current.startMs).toISOString();
 }
 
-describe("This week on Home", () => {
-  it("reads every figure on the board's timeframe, and keeps a pinned timeframe stored but unused", async () => {
+describe("the week's numbers on Home", () => {
+  it("reads every count on Home's timeframe, and keeps a pinned timeframe stored but unused", async () => {
     const user = userEvent.setup();
     const source = reads(() => view());
     const onChange = vi.fn();
@@ -137,7 +147,7 @@ describe("This week on Home", () => {
         read={source.read}
       />,
     );
-    await figure("Pull requests merged");
+    await count(MERGED);
     await waitFor(() => expect(source.calls()).toHaveLength(4));
     expect(
       source.calls().map((query) => (query.kind === "read" ? query.current.from : "")),
@@ -163,7 +173,7 @@ describe("This week on Home", () => {
         .slice(4)
         .map((query) => (query.kind === "read" ? query.current.from : "")),
     ).toEqual(Array.from({ length: 4 }, () => windowStart("today")));
-    expect(screen.getByRole("heading", { name: "Today" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Today" })).toBeVisible();
   });
 
   it("always reads runs from Octant while deliveries follow the chosen source", async () => {
@@ -184,195 +194,92 @@ describe("This week on Home", () => {
     expect(merged?.kind === "read" ? merged.source : "").toBe("github");
   });
 
-  it("labels the source honestly when GitHub is not connected", async () => {
+  it("says whose count it is when GitHub is not connected", async () => {
     const source = reads((query) =>
       query.kind === "read" && query.card === "runs"
         ? view({ source: "octant" })
         : view({ fallback: "no-github-connection", source: "octant" }),
     );
     render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
-    const explanation = "GitHub is not connected — showing what Octant recorded.";
-    expect(card).toHaveAttribute(
-      "title",
-      `Pull requests merged · Recorded by Octant · ${explanation}`,
-    );
-    expect(within(card).queryByText("Octant only")).toBeNull();
-    expect(within(card).getByText(explanation)).toBeInTheDocument();
-    expect(within(await figure("Successful runs")).queryByText("Octant only")).toBeNull();
+    const merged = await count(MERGED);
+    const explanation = "GitHub is not connected. Octant shows what it recorded.";
+    expect(merged).toHaveAttribute("title", `Recorded by Octant · ${explanation}`);
+    expect(within(merged).getByText(explanation)).toHaveClass("sr-only");
+    expect(within(await count(RUNS)).queryByText(explanation)).toBeNull();
   });
 
-  it("distinguishes missing GitHub totals from recorded activity and a measured zero", async () => {
+  it("leaves out a count of none and one nobody can know, rather than draw 0 or a dash", async () => {
     const source = reads((query) => {
       const empty = { source: "octant", count: 0, records: [], nextOffset: undefined };
-      if (query.kind === "read" && query.card === "runs") return view(empty);
-      const fallback = { source: "octant", fallback: "insecure-github-storage" };
-      return query.kind === "read" && query.card === "prs-merged"
-        ? view(fallback)
-        : view({ ...empty, ...fallback });
+      if (query.kind !== "read") return view();
+      switch (query.card) {
+        case "prs-merged":
+          return view();
+        case "issues-closed":
+          return view({ ...empty, fallback: "insecure-github-storage" });
+        case "releases-published":
+          return view({ status: "unavailable", reason: "not-recorded", records: [] });
+        default:
+          return view(empty);
+      }
     });
     render(<Harness read={source.read} />);
-    const merged = await figure("Pull requests merged");
-    expect(within(merged).getByRole("button", { name: /2. Show records/ })).toBeVisible();
-    // No value is the dash alone, whatever the reason; the reason is its tooltip.
-    const closed = await figure("Issues closed");
-    expect(within(closed).getByText("–")).toBeVisible();
-    expect(within(closed).queryByText("Unavailable")).toBeNull();
-    expect(closed.getAttribute("title")).toMatch(/GitHub sign-in is not stored safely/);
-    expect(within(closed).queryByRole("button")).toBeNull();
-    expect(within(await figure("Successful runs")).getByText("0")).toBeVisible();
+    await count(MERGED);
+    expect(lines()).toHaveLength(1);
+    expect(screen.queryByText("Not recorded yet.")).toBeNull();
+    expect(screen.queryByText(/could not read/)).toBeNull();
   });
 
-  it("names the reason for each missing total in its tooltip, with no sentence of its own", async () => {
-    const source = reads((query) =>
-      query.kind === "read" && query.card === "releases-published"
-        ? view({ status: "unavailable", reason: "not-recorded", records: [] })
-        : view({
-            source: "octant",
-            count: 0,
-            records: [],
-            ...(query.kind === "read" && query.card === "runs"
-              ? {}
-              : { fallback: "no-github-connection" }),
-          }),
-    );
-    render(
-      <HomePage
-        counts={{ needYou: 0, working: 0 }}
-        customization={{ order: [], visibility: [] }}
-        onCustomizationChange={() => undefined}
-        pullRequestsPart={false}
-        sources={{
-          ...BASE,
-          activity: {
-            read: source.read,
-            choice: DEFAULT_HOME_ACTIVITY,
-            onOpenThread: () => undefined,
-            weekStartsOn: 1,
-          },
-        }}
-      />,
-    );
-    const reason = "GitHub is not connected. Octant has no records for this period.";
-    const merged = await figure("Pull requests merged");
-    await waitFor(() =>
-      expect(merged).toHaveAccessibleDescription(expect.stringContaining(reason)),
-    );
-    expect(await figure("Issues closed")).toHaveAccessibleDescription(
-      expect.stringContaining(reason),
-    );
-    expect(await figure("Releases published")).toHaveAccessibleDescription(
-      expect.stringContaining("Not recorded yet."),
-    );
-    expect(await figure("Successful runs")).not.toHaveAccessibleDescription(
-      expect.stringContaining(reason),
-    );
-    expect(document.querySelector(".home-figures__note")).toBeNull();
-  });
-
-  it("leaves a missing figure its dash alone once another figure counts something", async () => {
-    const source = reads((query) =>
-      query.kind === "read" && query.card === "runs"
-        ? view({ source: "octant", count: 3, records: [] })
-        : view({ source: "octant", count: 0, records: [], fallback: "no-github-connection" }),
-    );
-    const { container } = render(
-      <HomePage
-        counts={{ needYou: 0, working: 0 }}
-        customization={{ order: [], visibility: [] }}
-        onCustomizationChange={() => undefined}
-        pullRequestsPart={false}
-        sources={{
-          ...BASE,
-          activity: {
-            read: source.read,
-            choice: DEFAULT_HOME_ACTIVITY,
-            onOpenThread: () => undefined,
-            weekStartsOn: 1,
-          },
-        }}
-      />,
-    );
-    const runs = await figure("Successful runs");
-    await waitFor(() => expect(runs).toHaveTextContent("3"));
-    await waitFor(() => expect(container.querySelector(".home-figures__note")).toBeNull());
-    expect(container.querySelector(".home-figure__note")).toBeNull();
-  });
-
-  it("does not call a connected account's unread activity not connected", async () => {
+  it("says once that the counts could not be read when every read failed, and Try again reads them", async () => {
+    const user = userEvent.setup();
     const source = reads(() =>
-      view({ status: "unavailable", reason: "not-connected", records: [] }),
+      view({ status: "unavailable", reason: "rate-limited", records: [] }),
     );
     render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
-    expect(within(card).queryByText("Not connected.")).toBeNull();
+    expect(await screen.findByText("Octant could not read your activity.")).toBeVisible();
+    expect(lines()).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(source.calls()).toHaveLength(8));
     expect(
-      within(card).getByText("GitHub activity is not available for your Projects."),
-    ).toBeInTheDocument();
+      source
+        .calls()
+        .slice(4)
+        .every((query) => query.kind === "read" && query.refresh === true),
+    ).toBe(true);
   });
 
   it("says a read is partial instead of calling it complete", async () => {
     const source = reads(() => view({ status: "partial", reason: "incomplete" }));
     render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
-    expect(within(card).getByText(/Only part of this history could be read\./)).toBeInTheDocument();
+    const merged = await count(MERGED);
+    expect(
+      within(merged).getByText("Only part of this history could be read."),
+    ).toBeInTheDocument();
     // A partial read never claims the previous window's honest count.
-    expect(within(card).queryByText(/vs last week/)).toBeNull();
+    expect(within(merged).queryByText(/vs last week/)).toBeNull();
   });
 
-  it("names the host to sign in to when its repositories could not be read", async () => {
+  it("names the host to sign in to when some of its repositories could not be read", async () => {
     const source = reads(() =>
       view({
         status: "partial",
         reason: "signed-out",
         signedOutHosts: ["github.acme.example"],
-        count: 0,
-        records: [],
-        nextOffset: undefined,
       }),
     );
     render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
-    expect(within(card).getByText("–")).toBeVisible();
-    expect(within(card).queryByText("Sign-in required")).toBeNull();
     expect(
-      within(card).getByText(
+      within(await count(MERGED)).getByText(
         "Not signed in to github.acme.example. Run gh auth login --hostname github.acme.example.",
       ),
     ).toBeInTheDocument();
   });
 
-  it("says a figure of none as 0 and names where it was read", async () => {
-    const source = reads(() => view({ count: 0, records: [], nextOffset: undefined }));
-    render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
-    expect(await within(card).findByText("0")).toBeInTheDocument();
-    expect(within(card).getByText("None this week.")).toBeInTheDocument();
-    expect(card).toHaveAttribute(
-      "title",
-      "Pull requests merged · Your GitHub account · None this week.",
-    );
-  });
-
-  it("shows a dash, the reason and the source when a figure cannot be read", async () => {
-    const source = reads(() =>
-      view({ status: "unavailable", reason: "rate-limited", records: [] }),
-    );
-    render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
-    expect(await within(card).findByText("–")).toBeInTheDocument();
-    expect(within(card).getByText("The source's rate limit was reached.")).toBeInTheDocument();
-    expect(card).toHaveAttribute(
-      "title",
-      "Pull requests merged · Your GitHub account · The source's rate limit was reached.",
-    );
-  });
-
   it("reads the same count as the last window without a delta", async () => {
     const source = reads(() => view({ count: 3, comparisonCount: 3 }));
     render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
-    expect(within(card).getByText("Same as last week")).toBeInTheDocument();
+    expect(within(await count(MERGED)).getByText("Same as last week")).toBeInTheDocument();
   });
 
   it("shows the comparison only when the read returns one", async () => {
@@ -382,25 +289,25 @@ describe("This week on Home", () => {
         : view(),
     );
     render(<Harness read={source.read} />);
-    const merged = await figure("Pull requests merged");
+    const merged = await count(MERGED);
     expect(await within(merged).findByText("+1 vs last week")).toBeInTheDocument();
-    const runs = screen.getByRole("group", { name: "Successful runs" });
+    const runs = await count(RUNS);
     expect(within(runs).queryByText(/vs last week/)).toBeNull();
   });
 });
 
-describe("the history This week reads", () => {
+describe("the history the counts read", () => {
   it("reads the deliveries again from another source while runs keeps its answer", async () => {
     const source = reads(() => view());
     const { rerender } = render(
-      boardFor({ sharedRange: { kind: "this-week" }, source: "github", pins: [] }, source.read),
+      stripFor({ sharedRange: { kind: "this-week" }, source: "github", pins: [] }, source.read),
     );
     await waitFor(() => expect(source.calls()).toHaveLength(4));
 
     rerender(
-      boardFor({ sharedRange: { kind: "this-week" }, source: "octant", pins: [] }, source.read),
+      stripFor({ sharedRange: { kind: "this-week" }, source: "octant", pins: [] }, source.read),
     );
-    // The source moves only the three delivery figures: runs always reads
+    // The source moves only the three delivery counts: runs always reads
     // from Octant, so its question is unchanged and it is not re-read.
     await waitFor(() => expect(source.calls()).toHaveLength(7));
     const laterReads = source
@@ -446,9 +353,9 @@ describe("the records drill-down", () => {
         : pagesView(),
     );
     render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
+    const line = await count(MERGED);
     await user.click(
-      within(card).getByRole("button", { name: "Pull requests merged: 27. Show records" }),
+      within(line).getByRole("button", { name: "27 pull requests merged. Show records" }),
     );
     const dialog = await screen.findByRole("dialog", { name: /Pull requests merged/ });
     expect(within(dialog).getByText("Ship the panel")).toBeInTheDocument();
@@ -517,10 +424,8 @@ describe("the records drill-down", () => {
       query.kind === "page" && query.allFinished === true ? allView : runsView,
     );
     render(<Harness read={source.read} />);
-    const card = await figure("Successful runs");
-    await user.click(
-      within(card).getByRole("button", { name: "Successful runs: 1. Show records" }),
-    );
+    const line = await count(RUNS);
+    await user.click(within(line).getByRole("button", { name: "1 successful run. Show records" }));
     const dialog = await screen.findByRole("dialog", { name: /Successful runs/ });
     expect(within(dialog).getByText("1 successful · 2 failed · 1 canceled")).toBeInTheDocument();
     expect(within(dialog).getByText("Fix the flaky test")).toBeInTheDocument();
@@ -536,26 +441,6 @@ describe("the records drill-down", () => {
       ).toBe(true),
     );
     expect(await within(dialog).findByText("Broke the build")).toBeInTheDocument();
-  });
-
-  it("keeps the records button on a runs card whose only finishes failed or canceled", async () => {
-    const user = userEvent.setup();
-    const runsView = decodeActivityView({
-      status: "ready",
-      source: "octant",
-      count: 0,
-      finished: { successful: 0, failed: 1, canceled: 1 },
-      snapshotId: SNAPSHOT,
-      records: [],
-      nextOffset: 25,
-    });
-    render(<Harness read={() => Promise.resolve(runsView)} />);
-    const card = await figure("Successful runs");
-    await user.click(
-      within(card).getByRole("button", { name: "Successful runs: 0. Show records" }),
-    );
-    const dialog = await screen.findByRole("dialog", { name: /Successful runs/ });
-    expect(within(dialog).getByRole("switch", { name: "All finished" })).toBeInTheDocument();
   });
 
   it("drops a stale page that lands after the mode it was read for changed", async () => {
@@ -631,10 +516,8 @@ describe("the records drill-down", () => {
       return Promise.resolve(runsView);
     };
     render(<Harness read={read} />);
-    const card = await figure("Successful runs");
-    await user.click(
-      within(card).getByRole("button", { name: "Successful runs: 1. Show records" }),
-    );
+    const line = await count(RUNS);
+    await user.click(within(line).getByRole("button", { name: "1 successful run. Show records" }));
     const dialog = await screen.findByRole("dialog", { name: /Successful runs/ });
     await user.click(within(dialog).getByRole("button", { name: "Load more" }));
     await user.click(within(dialog).getByRole("switch", { name: "All finished" }));
@@ -658,16 +541,16 @@ describe("the records drill-down", () => {
       query.kind === "page" ? deadPage : view({ source: "octant" }),
     );
     render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
+    const line = await count(MERGED);
     await user.click(
-      within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
+      within(line).getByRole("button", { name: "2 pull requests merged. Show records" }),
     );
     const dialog = await screen.findByRole("dialog", { name: /Pull requests merged/ });
     expect(within(dialog).getByText("Ship the panel")).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "Load more" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Access changed — open it again to retry.",
+      "Access changed. Open it again to retry.",
     );
     expect(within(dialog).queryByText("Ship the panel")).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "Load more" })).toBeNull();
@@ -681,10 +564,10 @@ describe("the records drill-down", () => {
         ? new Promise<ActivityView>((resolve) => pending.push(resolve))
         : Promise.resolve(view());
     render(<Harness read={read} />);
-    const card = await figure("Pull requests merged");
+    const line = await count(MERGED);
     await user.click(screen.getByRole("button", { name: "Refresh Home" }));
     await user.click(
-      within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
+      within(line).getByRole("button", { name: "2 pull requests merged. Show records" }),
     );
     await screen.findByRole("dialog", { name: /Pull requests merged/ });
 
@@ -736,9 +619,9 @@ describe("the records drill-down", () => {
       return answer;
     });
     render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
+    const line = await count(MERGED);
     await user.click(
-      within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
+      within(line).getByRole("button", { name: "2 pull requests merged. Show records" }),
     );
     const dialog = await screen.findByRole("dialog", { name: /Pull requests merged/ });
     await user.click(within(dialog).getByRole("button", { name: "Load more" }));
@@ -754,9 +637,9 @@ describe("the records drill-down", () => {
     expect(reread?.kind === "read" && "refresh" in reread && reread.refresh === true).toBe(false);
 
     // Reopening reads from the renewed snapshot, not the dead one.
-    await user.click(within(dialog).getByRole("button", { name: "Close records" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
     await user.click(
-      within(card).getByRole("button", { name: "Pull requests merged: 1. Show records" }),
+      within(line).getByRole("button", { name: "1 pull request merged. Show records" }),
     );
     const reopened = await screen.findByRole("dialog", { name: /Pull requests merged/ });
     expect(await within(reopened).findByText("Fresh merge")).toBeInTheDocument();
@@ -797,22 +680,22 @@ describe("the records drill-down", () => {
       return answer;
     });
     render(<Harness read={source.read} />);
-    const card = await figure("Pull requests merged");
+    const line = await count(MERGED);
     await user.click(
-      within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
+      within(line).getByRole("button", { name: "2 pull requests merged. Show records" }),
     );
     const dialog = await screen.findByRole("dialog", { name: /Pull requests merged/ });
     await user.click(within(dialog).getByRole("button", { name: "Load more" }));
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Access changed — open it again to retry.",
+      "Access changed. Open it again to retry.",
     );
     const cardReads = () =>
       source.calls().filter((query) => query.kind === "read" && query.card === "prs-merged");
     await waitFor(() => expect(cardReads()).toHaveLength(2));
 
-    await user.click(within(dialog).getByRole("button", { name: "Close records" }));
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
     await user.click(
-      within(card).getByRole("button", { name: "Pull requests merged: 1. Show records" }),
+      within(line).getByRole("button", { name: "1 pull request merged. Show records" }),
     );
     const reopened = await screen.findByRole("dialog", { name: /Pull requests merged/ });
     expect(await within(reopened).findByText("Reauthorized merge")).toBeInTheDocument();
@@ -843,10 +726,8 @@ describe("the records drill-down", () => {
     });
     const source = reads(() => runsView);
     render(<Harness onOpenThread={onOpenThread} read={source.read} />);
-    const card = await figure("Successful runs");
-    await user.click(
-      within(card).getByRole("button", { name: "Successful runs: 1. Show records" }),
-    );
+    const line = await count(RUNS);
+    await user.click(within(line).getByRole("button", { name: "1 successful run. Show records" }));
     const dialog = await screen.findByRole("dialog", { name: /Successful runs/ });
     await user.click(within(dialog).getByRole("button", { name: "Open thread" }));
     expect(onOpenThread).toHaveBeenCalledWith({
@@ -871,25 +752,25 @@ describe("a changed scope", () => {
       });
     };
     render(<Harness read={read} />);
-    const card = await figure("Pull requests merged");
-    expect(within(card).getByText("2")).toBeInTheDocument();
+    const line = await count(MERGED);
+    expect(within(line).getByText("2")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Refresh Home" }));
-    expect(within(card).getByText("2")).toBeInTheDocument();
+    expect(within(line).getByText("2")).toBeInTheDocument();
     await waitFor(() => expect(pending).toHaveLength(4));
     expect(calls.some((query) => query.kind === "read" && query.refresh === true)).toBe(true);
     act(() => pending.forEach((resolve) => resolve(view({ count: 5 }))));
-    expect(await within(card).findByText("5")).toBeInTheDocument();
+    expect(await within(line).findByText("5")).toBeInTheDocument();
   });
 
-  it("reads every figure again when the board's timeframe moves, and nothing when a pin alone does", async () => {
+  it("reads every count again when Home's timeframe moves, and nothing when a pin alone does", async () => {
     const source = reads(() => view());
     const { rerender } = render(
-      boardFor({ sharedRange: { kind: "this-week" }, source: "github", pins: [] }, source.read),
+      stripFor({ sharedRange: { kind: "this-week" }, source: "github", pins: [] }, source.read),
     );
     await waitFor(() => expect(source.calls()).toHaveLength(4));
 
-    rerender(boardFor({ sharedRange: { kind: "today" }, source: "github", pins: [] }, source.read));
+    rerender(stripFor({ sharedRange: { kind: "today" }, source: "github", pins: [] }, source.read));
     await waitFor(() => expect(source.calls()).toHaveLength(8));
     expect(
       source
@@ -899,9 +780,9 @@ describe("a changed scope", () => {
         .sort(),
     ).toEqual(["issues-closed", "prs-merged", "releases-published", "runs"]);
 
-    // A pin stored before the board asks no figure a new question.
+    // A pin stored before Home had one timeframe asks no count a new question.
     rerender(
-      boardFor(
+      stripFor(
         {
           sharedRange: { kind: "today" },
           source: "github",
@@ -929,17 +810,18 @@ describe("a changed scope", () => {
     };
     try {
       render(<Harness read={read} />);
-      const card = await figure("Pull requests merged");
+      const line = await count(MERGED);
       await waitFor(() => expect(calls).toBe(4));
       await user.click(
-        within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
+        within(line).getByRole("button", { name: "2 pull requests merged. Show records" }),
       );
       const header = () =>
-        document.querySelector(".code-home-activity-records__scope")?.textContent;
+        document.querySelector(".code-home-activity-records .octant-dialog__description")
+          ?.textContent;
       const firstHeader = header();
       expect(firstHeader).toBeTruthy();
       expect(await screen.findByText("Ship the panel")).toBeInTheDocument();
-      await user.click(screen.getByRole("button", { name: "Close records" }));
+      await user.click(screen.getByRole("button", { name: "Close" }));
 
       clock += 7 * 24 * 60 * 60 * 1000;
       await user.click(screen.getByRole("button", { name: "Refresh Home" }));
@@ -948,7 +830,7 @@ describe("a changed scope", () => {
       // While the refresh is in flight the retained answer still opens —
       // under the window it was actually read for, not the newly resolved one.
       await user.click(
-        within(card).getByRole("button", { name: "Pull requests merged: 2. Show records" }),
+        within(line).getByRole("button", { name: "2 pull requests merged. Show records" }),
       );
       expect(header()).toBe(firstHeader);
       expect(screen.getByText("Ship the panel")).toBeInTheDocument();
@@ -978,9 +860,9 @@ describe("a changed scope", () => {
       expect(header()).toBe(firstHeader);
       expect(screen.getByText("Ship the panel")).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "Close records" }));
+      await user.click(screen.getByRole("button", { name: "Close" }));
       await user.click(
-        within(card).getByRole("button", { name: "Pull requests merged: 5. Show records" }),
+        within(line).getByRole("button", { name: "5 pull requests merged. Show records" }),
       );
       expect(header()).not.toBe(firstHeader);
       expect(await screen.findByText("Land the refresh")).toBeInTheDocument();

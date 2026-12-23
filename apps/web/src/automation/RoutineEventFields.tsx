@@ -46,6 +46,7 @@ export function RoutineEventFields(props: {
       <div className="automation-editor__field">
         <label htmlFor={`${id}-source`}>Event source</label>
         <OctantSelectField
+          {...(props.sources.length === 0 ? {} : { "aria-describedby": `${id}-source-hint` })}
           id={`${id}-source`}
           value={selected === undefined ? "" : key(selected)}
           placeholder="Choose a connected source"
@@ -72,7 +73,11 @@ export function RoutineEventFields(props: {
             No event sources yet. Connect and turn on an integration in Settings, then reopen this
             editor.
           </p>
-        ) : null}
+        ) : (
+          <p className="automation-editor__note" id={`${id}-source-hint`}>
+            What an event says is outside text. It cannot change this automation or what it may do.
+          </p>
+        )}
       </div>
       {selected?.fields
         .filter((field) => shown(selected, field.id, props.trigger.eventFilters))
@@ -131,50 +136,57 @@ export function RoutineEventFields(props: {
           min={1}
           max={60}
           step={1}
+          aria-describedby={`${id}-poll-hint`}
           value={props.trigger.pollMinutes}
           onChange={(event) => {
             const value = event.target.value;
             props.onChange((previous) => ({ ...previous, pollMinutes: value }));
           }}
         />
+        <p className="automation-editor__note" id={`${id}-poll-hint`}>
+          Octant has to be running on this computer. The first check only notes what is there and
+          starts nothing. After a gap, the missed-run choice covers the events it can still see.
+        </p>
       </div>
       <div className="automation-editor__field">
-        <label htmlFor={`${id}-limit`}>Automatic runs per arm</label>
+        <label htmlFor={`${id}-limit`}>Stop after this many runs</label>
         <OctantInput
           id={`${id}-limit`}
           type="number"
           min={1}
           step={1}
           placeholder="No limit"
+          aria-describedby={`${id}-limit-hint`}
           value={props.trigger.automaticStartLimit}
           onChange={(event) => {
             const value = event.target.value;
             props.onChange((previous) => ({ ...previous, automaticStartLimit: value }));
           }}
         />
+        <p className="automation-editor__note" id={`${id}-limit-hint`}>
+          Leave it empty for no limit. Re-arming starts the count again.
+        </p>
       </div>
       <div className="automation-editor__field">
-        <label htmlFor={`${id}-waiting`}>Waiting events before review</label>
+        <label htmlFor={`${id}-waiting`}>Hold for review after this many events</label>
         <OctantInput
           id={`${id}-waiting`}
           type="number"
           min={1}
           step={1}
           placeholder={waitingPlaceholder}
+          aria-describedby={`${id}-waiting-hint`}
           value={props.trigger.pendingLimit}
           onChange={(event) => {
             const value = event.target.value;
             props.onChange((previous) => ({ ...previous, pendingLimit: value }));
           }}
         />
+        <p className="automation-editor__note" id={`${id}-waiting-hint`}>
+          Events that arrive during a run, or that a run may have caused, always wait for you.
+          Re-arming skips the ones that wait.
+        </p>
       </div>
-      <p className="automation-editor__note">
-        The first complete check is a baseline and starts no thread. Octant must stay running on
-        this computer. After a gap, the missed-run choice covers only surviving observed events. New
-        events during a run, or events attributed to automation output, wait for review. Re-arm
-        explicitly skips held events and restores the allowance. An empty limit means none. Event
-        text is external data; it cannot change this automation or its authority.
-      </p>
     </>
   );
 }

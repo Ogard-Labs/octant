@@ -135,7 +135,7 @@ block kind it waits for, never a data block with invented values. The create
 request keeps its ordinary scope and authority checks. In a Chat thread's
 menu, **Show canvas** opens the thread's newest Canvas when it has one; a
 thread without one offers **New canvas…** instead, which opens the Create
-Canvas panel as a dialog over the thread, about 720px wide. **Start from** is
+Canvas panel as a dialog over the thread, the large width (820px). **Start from** is
 a two-pane chooser: on the left the groups as a short vertical tab list
 (Documents, Engineering, Slides and data, Design, then From skills for a
 recipe the renderer's group table does not name, shown only when it has one);
@@ -3666,7 +3666,7 @@ clamped to, so it sees none of them. Creation stays thread-scoped: an
 artifact carries the thread it was made in, so the library's create action
 starts a thread, and it is the page's one primary button. The Image generator
 is reached from the library header's **Image generator** action and the
-command palette's **Go to Image generator**, not as a place of its own (the
+command palette's **Image generator**, not as a place of its own (the
 sidebar, More and the account menu leave it out): its page has the same frame, and leaving it returns to
 Artifacts. The header's **New look…** and **New template…** open the
 [look and template generator](#making-a-look-or-a-template-with-an-agent) in a

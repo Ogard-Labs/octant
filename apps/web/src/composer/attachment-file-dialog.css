@@ -2,13 +2,7 @@
    scrolls inside the dialog; the edge is the shared float's. Loaded with the
    dialog's own chunk. */
 .attachment-file-dialog--text {
-  --octant-dialog-width: 720px;
-}
-
-.attachment-file-dialog__title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  --octant-dialog-width: var(--oct-dialog-lg);
 }
 
 .attachment-file-dialog__body {
@@ -55,13 +49,8 @@
 
 /* A failed PDF still has the file name and Download, but no page to fit. */
 .attachment-file-dialog--pdf:not(:has(.pdf-attachment)) {
-  --octant-dialog-width: 420px;
+  --octant-dialog-width: var(--oct-dialog-sm);
   text-align: start;
-}
-
-.attachment-file-dialog--pdf:not(:has(.pdf-attachment)) .attachment-file-dialog__title {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .attachment-file-dialog--pdf > .attachment-file-dialog__body {

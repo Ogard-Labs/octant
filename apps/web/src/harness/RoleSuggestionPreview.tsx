@@ -19,7 +19,7 @@ export function RoleSuggestionPreview(props: RoleSuggestionPreviewProps) {
   return (
     <OctantConfirmDialog
       confirmDisabled={!usable}
-      confirmLabel="Use these"
+      confirmLabel="Use these models"
       details={
         <ul aria-label="Suggested models" className="role-suggestion">
           {props.suggestions.map(({ label, suggestion }) => (
@@ -55,9 +55,9 @@ export function RoleSuggestionPreview(props: RoleSuggestionPreviewProps) {
       }
       onCancel={props.onCancel}
       onConfirm={props.onUse}
-      title="Suggested models"
+      title="Use these suggested models?"
     >
-      Nothing is saved until you choose Use these. You can change any role afterwards.
+      Nothing is saved until you answer. You can change any role afterwards.
     </OctantConfirmDialog>
   );
 }

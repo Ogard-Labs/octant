@@ -80,7 +80,6 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
     "styles/code-overview.css .code-overview__toolbar .project-overview__name",
     "a Project's name heading its page, 22px",
   ],
-  ["styles/project-threads.css .project-overview__prompt h2", "the Project page's prompt, 22px"],
   [
     "styles/project-threads.css .project-overview:has(.chat-project-overview--home) .project-overview__name",
     "a Project's name heading its page, 22px",
@@ -249,10 +248,13 @@ describe("native feel", () => {
     // A group's caption in the thread list folds its group. It is drawn with
     // the link recipe, whose hover underlined "Idle" and its count like a link
     // on a web page; it answers with its ink instead.
-    const fold = rule(read("styles.css"), ".activity-nav__fold:hover");
+    const fold = rule(read("styles.css"), ".sidebar-fold:hover");
     expect(fold).toContain("text-decoration: none;");
     expect(
-      rule(read("styles.css"), ".activity-nav__fold:hover > :is(span:first-child, svg)"),
+      rule(
+        read("styles.css"),
+        ".sidebar-fold:hover > :is(.sidebar-fold__label, .sidebar-fold__count, .sidebar-fold__chevron)",
+      ),
     ).toContain("color: var(--oct-fg);");
   });
 

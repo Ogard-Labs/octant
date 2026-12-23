@@ -1,0 +1,21 @@
+/* A form keeps its title and its answers in view and scrolls between them. */
+.octant-form-dialog {
+  --octant-dialog-width: var(--oct-dialog-md);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* The 4px keep a field's focus ring at the edge from being cut by the scroll box. */
+.octant-form-dialog__body {
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
+  gap: var(--oct-space-3);
+  margin: 0 calc(-1 * var(--oct-space-1));
+  padding: var(--oct-space-1);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}

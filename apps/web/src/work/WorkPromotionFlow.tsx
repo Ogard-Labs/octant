@@ -121,7 +121,12 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
             <label className="work-promotion__field">
               <span className="oct-row-detail">Code Project</span>
               {noTargets ? (
-                <OctantEmpty layout="line" title="No active Code Project" tone="lane" />
+                <OctantEmpty
+                  layout="line"
+                  detail="Add a Code Project from the sidebar, then propose."
+                  title="No active Code Project"
+                  tone="lane"
+                />
               ) : (
                 <OctantSelectField
                   aria-label="Code Project"
@@ -149,7 +154,11 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
       </SurfaceSection>
       <SurfaceSection className="work-promotion__pending" label="Waiting for your decision">
         {props.controller.pendingProposals.length === 0 ? (
-          <OctantEmpty layout="line" title={`Nothing waiting in ${props.originProjectName}`} />
+          <OctantEmpty
+            layout="line"
+            detail="A proposed Code thread stays here until you accept or decline it."
+            title={`Nothing waiting in ${props.originProjectName}`}
+          />
         ) : (
           <ul className="surface-list">
             {props.controller.pendingProposals.map((proposal) => (

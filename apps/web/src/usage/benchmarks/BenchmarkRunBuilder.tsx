@@ -11,6 +11,7 @@ import {
   type BenchmarkSuite,
   type TurnDiagnosticsReport,
 } from "@octant/contracts";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
@@ -29,9 +30,12 @@ import {
 
 const LEVEL_WORDS: ReadonlyArray<{ readonly id: BenchmarkExecutionLevel; readonly label: string }> =
   [
-    { id: "auto", label: "Auto" },
-    { id: "accept-edits", label: "Accept edits" },
-    { id: "full-access", label: "Full access, only where the Project allows it" },
+    { id: "auto", label: accessLevelName("auto") },
+    { id: "accept-edits", label: accessLevelName("accept-edits") },
+    {
+      id: "full-access",
+      label: `${accessLevelName("full-access")}, only where the Project allows it`,
+    },
   ];
 
 export interface BenchmarkRunBuilderProps {

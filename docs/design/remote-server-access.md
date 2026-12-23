@@ -38,7 +38,7 @@
   the actor comes
   from the request's authenticated principal. A window reads the host it is
   connected to; All Hosts federation does not carry these rows, with one
-  exception: a desktop window whose Environments filter is narrowed to one
+  exception: a desktop window whose Computer filter is narrowed to one
   connected paired computer reads that computer's Running services over its
   paired session, as that device (for a computer paired through Other
   computers the request travels through the desktop's main process, which

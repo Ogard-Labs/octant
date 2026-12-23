@@ -156,18 +156,10 @@
   white-space: normal;
 }
 
-.artifact-table-row__share,
-.artifact-table-row__edited {
+.artifact-table-row__share {
   color: var(--oct-fg-2);
   font-size: var(--oct-type-meta);
   line-height: var(--oct-line-meta);
-}
-
-/* A time stays on one line: "18 hours ago" broke in two in a 5rem column and
-   made its row taller than its neighbours (seen 2026-11-25). */
-.artifact-table-row__edited {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .artifact-table-row__share {
@@ -254,6 +246,12 @@
 .artifact-table--dock .artifact-table__head,
 .artifact-table--dock .artifact-table-row {
   --surface-table-columns: minmax(0, 1fr) auto;
+}
+
+/* A dock tool has 8px of padding and no title to line up with, so the rows'
+   wash ends at that padding instead of running past the panel's edge. */
+.artifact-table--dock > :is(.surface-table__head, .surface-table__rows) {
+  margin-inline: 0;
 }
 
 .artifact-table--dock .artifact-table__head > :nth-child(2),
@@ -683,21 +681,14 @@ html:not([data-octant-theme-mode="light"]) .artifact-card__preview-svg {
 }
 
 .synced-artifact {
+  --octant-dialog-part-margin: 0px;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
   /* The shared popup caps a width set here at its 420px default. */
-  --octant-dialog-width: 44rem;
+  --octant-dialog-width: var(--oct-dialog-md);
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
-}
-
-.synced-artifact__title {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
 }
 
 .synced-artifact__detail,
@@ -789,9 +780,4 @@ html:not([data-octant-theme-mode="light"]) .artifact-card__preview-svg {
 
 .synced-artifact__version:last-child {
   border-bottom: 0;
-}
-
-.synced-artifact__footer {
-  display: flex;
-  justify-content: flex-end;
 }

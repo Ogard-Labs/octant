@@ -2,6 +2,7 @@ import { lazy, Suspense, useContext, useEffect, useId, useState, type RefObject 
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import type { ContinueElsewhereProps } from "./ContinueElsewhere";
 import { ContinuityScreenContext } from "./continuityScreen";
 import { continuationLink } from "./continuationLink";
@@ -93,9 +94,7 @@ export default function ContinueElsewhereDialog(
       restoreFocus={props.opener}
       className="continuation-dialog"
     >
-      <h2 className="octant-dialog__title" id={titleId}>
-        Continue elsewhere
-      </h2>
+      <OctantDialogHeader title="Continue elsewhere" titleId={titleId} />
       <dl>
         <dt>Computer</dt>
         <dd>{screen.hostLabel ?? "This computer"}</dd>
@@ -214,11 +213,11 @@ export default function ContinueElsewhereDialog(
         </>
       )}
       {notice === undefined ? null : <p role="status">{notice}</p>}
-      <div className="octant-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton variant="outline" onClick={props.onClose}>
           Close
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

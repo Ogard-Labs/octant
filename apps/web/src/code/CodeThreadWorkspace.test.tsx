@@ -3903,7 +3903,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByText("Access · Auto-accept edits")).not.toBeInTheDocument();
+    expect(screen.queryByText("Access · Accept edits")).not.toBeInTheDocument();
   });
 
   it("keeps policy changes in the access control rather than repeating them in the transcript", () => {
@@ -3938,8 +3938,8 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByText("Access · Ask for approvals")).not.toBeInTheDocument();
-    expect(screen.queryByText("Access · Auto-accept edits")).not.toBeInTheDocument();
+    expect(screen.queryByText("Access · Ask first")).not.toBeInTheDocument();
+    expect(screen.queryByText("Access · Accept edits")).not.toBeInTheDocument();
   });
 
   it("answers agent-initiated approvals and questions through the controller", async () => {

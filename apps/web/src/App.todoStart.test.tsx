@@ -290,7 +290,7 @@ describe("starting a thread from a to-do", () => {
     await user.click(
       within(await screen.findByRole("dialog", { name: "Discard this draft?" })).getByRole(
         "button",
-        { name: "Discard" },
+        { name: "Discard draft" },
       ),
     );
     await waitFor(() => expect(screen.queryByRole("region", { name: "New thread" })).toBeNull());

@@ -1568,8 +1568,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
               <OctantDialogPresence>
                 {uninstallingPackage !== undefined ? (
                   <OctantConfirmDialog
-                    cancelLabel="Keep"
-                    confirmLabel="Uninstall"
+                    confirmLabel="Uninstall extension"
                     destructive
                     onCancel={() => setUninstallingPackage(undefined)}
                     onConfirm={() => {

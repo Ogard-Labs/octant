@@ -34,7 +34,7 @@ import { useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
 import { AskAnswer, AskCardHead, AskCardQuestion } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -355,9 +355,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   if (props.folderOnly && savedPath !== undefined) {
     return (
       <div className="canvas-export" data-testid="canvas-export-panel">
-        <h2 className="canvas-export__title" id="canvas-export-title">
-          Save a copy
-        </h2>
+        <OctantDialogHeader title="Save a copy" titleId="canvas-export-title" />
         <p className="canvas-export__note" id="canvas-export-description" role="status">
           {message}
         </p>
@@ -375,9 +373,10 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
 
   return (
     <div className="canvas-export" data-testid="canvas-export-panel">
-      <h2 className="canvas-export__title" id="canvas-export-title">
-        {props.folderOnly ? "Save a copy" : "Export"}
-      </h2>
+      <OctantDialogHeader
+        title={props.folderOnly ? "Save a copy" : "Export"}
+        titleId="canvas-export-title"
+      />
       <p className="canvas-export__description" id="canvas-export-description">
         {props.folderOnly
           ? `Save version ${props.offers.sequence} to a local or synced folder. Changes to the copy stay separate from this artifact.`

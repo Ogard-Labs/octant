@@ -653,11 +653,8 @@ export function ZenResearchDock(props: ZenResearchDockProps) {
           <div aria-label="Research page" className="zen-research__page" ref={surface.mount}>
             {surface.embedded}
             {surface.failed ? (
-              <OctantAlert className="zen-research__notice" tone="warning">
+              <OctantAlert className="zen-research__notice" onRetry={surface.retry} tone="danger">
                 <p>The page could not attach to the dock.</p>
-                <OctantButton onClick={surface.retry} type="button" variant="secondary">
-                  Retry
-                </OctantButton>
               </OctantAlert>
             ) : null}
           </div>

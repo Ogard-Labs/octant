@@ -118,6 +118,7 @@ import { providerFamilyForThread } from "../../providers/providerFamily";
 import { ComposerStartTray } from "../../composer/ComposerStartTray";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
+import { ComposerOnHomeContext } from "../../home/homeComposerSlot";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
 import { appendTranscript } from "../../voice/appendTranscript";
 import { CodeDraftComputerContext } from "../../projects/addRepositoryToComputerContext";
@@ -1603,6 +1604,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             (props.creating === true ? launch.blocked !== true : launch.blocked === true),
         );
   const computers = useContext(CodeDraftComputerContext);
+  // Home has the person's work under its composer instead of prompts to try.
+  const suggestions = useContext(ComposerOnHomeContext) ? undefined : props.suggestions;
   const environmentControl = (
     <HostSelector
       presentation="environment"
@@ -2068,7 +2071,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             person has typed, the chips step out of sight and out of reach but
             keep their place: removed, everything under them jumped up on the
             first keystroke. */}
-        {props.suggestions === undefined || props.suggestions.length === 0 ? null : (
+        {suggestions === undefined || suggestions.length === 0 ? null : (
           <div
             aria-hidden={trimmed === "" ? undefined : true}
             aria-label="Suggested prompts"
@@ -2076,7 +2079,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             data-away={trimmed === "" ? undefined : "true"}
             role="group"
           >
-            {props.suggestions.map((suggestion) => (
+            {suggestions.map((suggestion) => (
               <StartSuggestionChip
                 disabled={props.creating === true || trimmed !== ""}
                 key={suggestion.id}

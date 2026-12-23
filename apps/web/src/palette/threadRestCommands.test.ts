@@ -1,5 +1,5 @@
 import { threadSnoozeChoices } from "@octant/domain";
-import { couldNotDo } from "../shell/windowNotice";
+import { couldNot } from "../shell/windowNotice";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadRestRowActions } from "../app/threadRestRowActions";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
@@ -259,7 +259,7 @@ describe("the commands for the thread in front", () => {
     run(frontCommands("chat", {}, shell), "Settle");
     await vi.waitFor(() =>
       expect(shell.setWindowNotice).toHaveBeenCalledWith(
-        couldNotDo("This thread is waiting on you."),
+        couldNot("settle the thread", "This thread is waiting on you."),
       ),
     );
   });

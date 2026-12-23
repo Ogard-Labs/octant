@@ -1,7 +1,7 @@
 .project-dialog.thread-repositories {
   display: flex;
   flex-direction: column;
-  --octant-dialog-width: 680px;
+  --octant-dialog-width: var(--oct-dialog-md);
   --octant-dialog-height: 680px;
 }
 

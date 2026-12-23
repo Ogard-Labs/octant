@@ -1,12 +1,7 @@
 import type { AgentRunCenterSummary, AgentRunLifecycleStatus } from "@octant/contracts";
 import { isAgentRunActiveStatus } from "@octant/domain";
-import { elapsedLabel, relativeTimeLabel } from "../lib/relativeTime";
+import { elapsedLabel } from "../lib/relativeTime";
 import { formatAgentRunTokenCount } from "./agentRunGraphFacts";
-
-/** "12m ago", "18h ago", "2d ago" or "just now": the app's own short age. */
-export function startedCell(createdAt: string, now: string): string {
-  return relativeTimeLabel(createdAt, Date.parse(now));
-}
 
 /**
  * How long a live run has worked so far. A run that has not begun (queued or

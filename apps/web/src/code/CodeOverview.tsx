@@ -4,14 +4,17 @@ import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/
 import { StatusMark } from "../ui/StatusMark";
 import "../styles/code-overview.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
 import type { CodeBoardCard, CodeBoardView } from "@octant/contracts";
 import type { CodeThreadId } from "@octant/contracts/code";
 import type { HostIdentity } from "@octant/contracts/host";
 import type { CodeNewThreadWorkspace, ProjectId } from "@octant/contracts/projects";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
-import { resolveCodeNewThreadWorkspace, type PickerGroup } from "@octant/domain";
+import {
+  accessLevelReceiptName,
+  resolveCodeNewThreadWorkspace,
+  type PickerGroup,
+} from "@octant/domain";
 import type { WorktreeRemoteFacts } from "@octant/domain/code-worktree-source-policy";
 import {
   ArrowUpRight,
@@ -20,7 +23,6 @@ import {
   ListChecks,
   Pin,
   PinOff,
-  RefreshCw,
   ReviewDiff,
   Terminal,
 } from "../ui/icons";
@@ -152,7 +154,9 @@ export function CodeOverview(props: CodeOverviewProps) {
             <span>{headLabel(checkout.head)}</span>
           </div>
         </div>
-        <span className="code-overview__policy">{policyLabel(thread.executionPolicy)}</span>
+        <span className="code-overview__policy">
+          {accessLevelReceiptName(thread.executionPolicy, thread.autoApprove)}
+        </span>
       </header>
 
       {thread.lifecycle === "waiting" || thread.lifecycle === "interrupted" ? (
@@ -547,11 +551,7 @@ function CodeProjectSessions(props: {
         </p>
       ) : props.boardState.kind === "unavailable" ? (
         <OctantAlert
-          action={
-            <OctantButton onClick={props.onRetry} type="button" variant="secondary">
-              <RefreshCw aria-hidden="true" size={16} /> Retry
-            </OctantButton>
-          }
+          onRetry={props.onRetry}
           className="code-project-overview__state"
           title="Project overview unavailable"
           tone="warning"
@@ -831,7 +831,10 @@ function detailThreadFacts(
 ): ReadonlyArray<ThreadFact> {
   const facts: ThreadFact[] = [];
   if (thread !== undefined) {
-    facts.push({ label: "Access", value: policyLabel(thread.executionPolicy) });
+    facts.push({
+      label: "Access",
+      value: accessLevelReceiptName(thread.executionPolicy, thread.autoApprove),
+    });
   }
   if (card === undefined) return facts;
   if (card.worktree.kind === "available") {
@@ -1076,20 +1079,5 @@ function lifecycleSummary(lifecycle: "active" | "archived" | "waiting" | "interr
       return "Waiting";
     case "interrupted":
       return "Interrupted";
-  }
-}
-
-function policyLabel(policy: ProviderExecutionPolicy): string {
-  switch (policy) {
-    case "plan":
-      return "Plan · read-only";
-    case "approval-gated":
-      return "Ask for approvals";
-    case "auto-accept-edits":
-      return "Auto-accept edits";
-    case "full-access":
-      return "Full access";
-    default:
-      return policy;
   }
 }

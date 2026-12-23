@@ -50,14 +50,7 @@ class SurfaceLoadBoundary extends Component<
         </OctantAlert>
       );
     return (
-      <OctantAlert
-        action={
-          <OctantButton onClick={this.props.onRetry} type="button" variant="secondary">
-            Retry
-          </OctantButton>
-        }
-        tone="warning"
-      >
+      <OctantAlert onRetry={this.props.onRetry} tone="danger">
         The Browser page could not load.
       </OctantAlert>
     );

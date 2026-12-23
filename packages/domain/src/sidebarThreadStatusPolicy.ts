@@ -163,6 +163,33 @@ export function rollUpSidebarProjectStatus(
   return leading === undefined ? undefined : { status: leading, count };
 }
 
+/** The states a folded Project shows, in the order the list's headings stand in. */
+const PROJECT_MARK_ORDER = [
+  "attention",
+  "limited",
+  "failed",
+  "working",
+  "unread",
+  "woke",
+  "waiting",
+] as const satisfies ReadonlyArray<SidebarThreadStatus>;
+
+/**
+ * Every state a Project's threads are in and how many are in it, what needs
+ * the person first. Each thread is counted once, at its own strongest status,
+ * as in the roll-up: that one names a Project's loudest state, to sort by, and
+ * this one hides none of them.
+ */
+export function tallySidebarProjectStatus(
+  threads: ReadonlyArray<SidebarThreadStatusInput>,
+): ReadonlyArray<SidebarProjectStatusRollup> {
+  const resolved = threads.map(resolveSidebarThreadStatus);
+  return PROJECT_MARK_ORDER.map((status) => ({
+    status,
+    count: resolved.filter((each) => each === status).length,
+  })).filter((each) => each.count > 0);
+}
+
 /**
  * How a Project reads its roll-up aloud.
  *
@@ -174,10 +201,13 @@ export function describeSidebarProjectStatus(
   projectName: string,
   rollup: SidebarProjectStatusRollup,
 ): string {
+  return `${projectName}: ${describeSidebarStatusCount(rollup)}`;
+}
+
+/** The same words where the group's own heading already names it. */
+export function describeSidebarStatusCount(rollup: SidebarProjectStatusRollup): string {
   const label = SIDEBAR_THREAD_STATUS_LABEL[rollup.status];
-  return rollup.count > 1
-    ? `${projectName}: ${label} (${String(rollup.count)} threads)`
-    : `${projectName}: ${label}`;
+  return rollup.count > 1 ? `${label} (${String(rollup.count)} threads)` : label;
 }
 
 /**

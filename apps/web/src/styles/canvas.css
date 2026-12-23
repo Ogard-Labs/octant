@@ -453,10 +453,9 @@
 }
 
 /* Consecutive metrics sit side by side as tiles: a faint fill inside a faint
-   ring, the face of Home's tiles, so a number in a Canvas reads like a number
-   anywhere else in the app. The track is at least a
-   quarter of the row, so a wide Canvas lays out at most four tiles, and at
-   least 9rem, so a narrow one keeps two. */
+   ring, so a number in a Canvas reads apart from the prose around it. The
+   track is at least a quarter of the row, so a wide Canvas lays out at most
+   four tiles, and at least 9rem, so a narrow one keeps two. */
 
 .canvas-metrics {
   display: grid;
@@ -5448,7 +5447,7 @@
 }
 
 .canvas-workspace-tab__share-dialog {
-  --octant-dialog-width: 560px;
+  --octant-dialog-width: var(--oct-dialog-md);
 }
 
 /* Share holds its panel and this computer's public links, or its title and
@@ -5643,7 +5642,7 @@
 }
 
 .octant-dialog__popup.canvas-suggestion-dialog {
-  --octant-dialog-width: 640px;
+  --octant-dialog-width: var(--oct-dialog-md);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -5958,22 +5957,10 @@
    words together, never color alone, and provenance is inert read-only text. */
 
 .canvas-refresh {
+  --octant-dialog-part-margin: 0px;
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-}
-
-/* Refresh, Share and Export name themselves in the dialog title role with
-   their sentence in the detail role under it, as every other dialog does. At
-   the body's size and weight the title was one more line of the text. */
-.canvas-refresh__title,
-.canvas-share__title,
-.canvas-export__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-strong);
-  line-height: 1.35;
 }
 
 .canvas-refresh__description,
@@ -6070,6 +6057,7 @@
    never by color alone, and the access log is inert read-only text. */
 
 .canvas-share {
+  --octant-dialog-part-margin: 0px;
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
@@ -8097,7 +8085,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
    rows of the list between them. The parts scroll between the title and the
    answers, which stay in view. */
 .octant-dialog__popup.canvas-look-dialog {
-  --octant-dialog-width: 480px;
+  --octant-dialog-width: var(--oct-dialog-md);
   display: flex;
   flex-direction: column;
   overflow: hidden;

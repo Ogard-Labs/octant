@@ -157,7 +157,6 @@ export interface ReaderPagesContainerProps {
     | "snoozeCodeThread"
     | "tryWorkRestCommand"
   >;
-  readonly activeMode: OctantMode;
   readonly activeProjectId?: ProjectId;
   readonly agentsCenterVisible: boolean;
   readonly allProjects: ProjectController["allProjects"];
@@ -220,7 +219,7 @@ export interface ReaderPagesContainerProps {
   readonly hostFederationTransports?: HostFederationTransports;
   /** Each start of the window's existing refresh of its paired computers. */
   readonly pairedRefreshTicks: RefreshTicks;
-  /** The sidebar's Environments filter, which Active work follows. */
+  /** The sidebar's Computer filter, which Active work follows. */
   readonly environmentSelection: EnvironmentSelection;
   readonly onOpenPairedComputerThread: (hostId: string, threadId: string) => void;
   readonly linearClient: WorkspaceRailLayersProps["linearClient"];
@@ -252,16 +251,17 @@ export interface ReaderPagesContainerProps {
 }
 
 /**
- * A row on Home, or the issue Linear is reading, hands its work to a clean New
- * thread draft, as Start a fix does: the issue to attach, or the words with
- * their Create from and Project. Nothing is sent; the person reads it over and
- * sends it.
+ * A row on Home, the issue Linear is reading, or a workflow to write hands its
+ * work to a clean New thread draft, as Start a fix does: the issue to attach,
+ * or the words with their Create from and Project. Nothing is sent; the person
+ * reads it over and sends it.
  */
 function startDraftFromPage(
   actions: ReaderPagesContainerProps["actions"],
   start: HomeThreadStart,
+  mode: "work" | "code" = "code",
 ): void {
-  void afterDraftKept(actions.resetNewTaskDraft("code"), () => {
+  void afterDraftKept(actions.resetNewTaskDraft(mode), () => {
     actions.closeWorkspaceReaders();
     actions.setDraftError(undefined);
     actions.setDraftPendingMessage(undefined);
@@ -273,12 +273,12 @@ function startDraftFromPage(
     if (start.kind === "prompt") actions.setPendingDraftPrompt(start.prompt);
     const projectId = start.kind === "prompt" ? start.projectId : undefined;
     if (projectId === undefined) {
-      actions.setDraftProjectSelection(({ code: _previous, ...rest }) => rest);
-      void actions.openDraftThread("code");
+      actions.setDraftProjectSelection(({ [mode]: _previous, ...rest }) => rest);
+      void actions.openDraftThread(mode);
       return;
     }
-    actions.setDraftProjectSelection((current) => ({ ...current, code: projectId }));
-    void actions.openDraftThread("code", projectId);
+    actions.setDraftProjectSelection((current) => ({ ...current, [mode]: projectId }));
+    void actions.openDraftThread(mode, projectId);
   });
 }
 
@@ -294,7 +294,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
 ) {
   const {
     actions,
-    activeMode,
     threadBoardAvailable,
     activeProjectId,
     agentsCenterVisible,
@@ -411,8 +410,23 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             : { section: "limits", setting: "workflow-steps-per-run" },
         );
       },
+      onStartThread: (draft: {
+        readonly projectId: string;
+        readonly mode: "work" | "code";
+        readonly prompt: string;
+      }) => {
+        const project = allProjects.find((entry) => String(entry.id) === draft.projectId);
+        if (project === undefined) return;
+        startDraftFromPage(
+          actions,
+          { kind: "prompt", prompt: draft.prompt, projectId: project.id },
+          draft.mode,
+        );
+      },
     }),
     [
+      actions,
+      allProjects,
       hostPlatform,
       openSettings,
       scriptedWorkflowClient,
@@ -1002,7 +1016,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             },
           })
         }
-        activeMode={activeMode}
         codeClient={codeClient}
         {...(settings.workEnabled
           ? {

@@ -34,7 +34,7 @@ import {
 import type { HubAdministrationBridge, OctantHostBridge } from "../shell/hostBridge";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantConfirmDialog, type ConfirmQuestion } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -45,7 +45,7 @@ import { connectHostOf, type ConnectHost } from "./useConnectHost";
 const REFRESH_MS = 30_000;
 
 interface Question {
-  readonly title: string;
+  readonly title: ConfirmQuestion;
   readonly body: string;
   readonly confirm: string;
   readonly command: Parameters<ConnectHost["run"]>[0];
@@ -213,7 +213,7 @@ export function useConnectAccount(props: {
           })}
           size="sm"
           type="button"
-          variant={here === undefined ? "secondary" : "ghost"}
+          variant="destructive"
         >
           Sign out…
         </OctantButton>
@@ -280,7 +280,7 @@ export function useConnectAccount(props: {
                 })}
                 size="sm"
                 type="button"
-                variant="secondary"
+                variant="destructive"
               >
                 Take off…
               </OctantButton>
@@ -302,7 +302,7 @@ export function useConnectAccount(props: {
         })}
         size="sm"
         type="button"
-        variant="ghost"
+        variant="destructive"
       >
         Sign out everywhere…
       </OctantButton>

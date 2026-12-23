@@ -381,7 +381,6 @@ export function CodeSelectedHunks(props: CodeSelectedHunksProps) {
               <OctantConfirmDialog
                 title="Reverse selected hunks?"
                 confirmLabel="Reverse hunks"
-                cancelLabel="Keep changes"
                 destructive
                 pending={pending}
                 onCancel={() => setConfirming(false)}

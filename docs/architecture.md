@@ -400,7 +400,7 @@ by Octant because ACP exposes no switch for it (upstream protocol limit).
 [Workspace presentation](design/workspace-presentation.md), and
 [Workspace tool lifecycles](design/workspace-tool-lifecycles.md) own
 navigation, Projects, panes, content tabs, dock tools, rendered file previews
-(HTML, Markdown, images) with clickable citations across modes, Home board and
+(HTML, Markdown, images) with clickable citations across modes, Home and its
 custom widgets, and presentation lifecycle. [DESIGN.md](../DESIGN.md) owns the
 visual system. Board cards and Project lists intentionally omit extra stack
 and host badges to keep high-density views readable (maintainer decision,
@@ -836,7 +836,7 @@ Windows:
   requests with thread links, merge, auto-merge, stacks, trains, watches,
   Auto-fix, Babysit, job logs, retries, event routines and phone review), and
   Navigator as the built-in lead bot.
-- **Workspace, Canvas, and media:** Home board with custom widgets, rendered
+- **Workspace, Canvas, and media:** Home with custom widgets, rendered
   file previews (HTML, Markdown, images) with clickable citations across modes,
   Canvas documents/designs/prototypes with opt-in self-hosted public links
   (`apps/share`, no Ogard Labs instance), image generation, and video generation

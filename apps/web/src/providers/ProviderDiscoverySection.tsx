@@ -66,17 +66,12 @@ export function ProviderDiscoverySection(props: ProviderDiscoverySectionProps) {
         ) : null}
 
         {props.message === undefined ? null : (
-          <OctantAlert className="settings-section-line" tone="warning">
-            {props.message}{" "}
-            <OctantButton
-              size="sm"
-              variant="ghost"
-              aria-label="Retry provider discovery"
-              onClick={() => void props.onScan()}
-              type="button"
-            >
-              Retry
-            </OctantButton>
+          <OctantAlert
+            className="settings-section-line"
+            onRetry={() => void props.onScan()}
+            tone="danger"
+          >
+            {props.message}
           </OctantAlert>
         )}
 
@@ -101,16 +96,12 @@ export function ProviderDiscoverySection(props: ProviderDiscoverySectionProps) {
         ) : null}
 
         {snapshot !== undefined && snapshot.status === "failed" ? (
-          <OctantAlert className="settings-section-line" tone="warning">
-            {snapshot.message ?? "Discovery scan failed."}{" "}
-            <OctantButton
-              size="sm"
-              variant="ghost"
-              onClick={() => void props.onScan()}
-              type="button"
-            >
-              Retry
-            </OctantButton>
+          <OctantAlert
+            className="settings-section-line"
+            onRetry={() => void props.onScan()}
+            tone="danger"
+          >
+            {snapshot.message ?? "Couldn't look for installed providers."}
           </OctantAlert>
         ) : null}
       </div>

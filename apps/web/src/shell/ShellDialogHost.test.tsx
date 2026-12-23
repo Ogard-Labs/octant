@@ -55,7 +55,9 @@ describe("ShellDialogHost", () => {
 
     // Off a Mac, the palette's Mod is Control.
     await user.keyboard("{Control>}k{/Control}");
-    expect(await screen.findByRole("combobox", { name: "Search commands" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("combobox", { name: "Search threads, Projects and commands" }),
+    ).toBeInTheDocument();
   });
 
   it.each(["work", "code"] as const)(

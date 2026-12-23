@@ -564,7 +564,7 @@ export function LinearConnectionSettings({
         <OctantDialogPresence>
           {disconnectTarget?.kind === "account" ? (
             <OctantConfirmDialog
-              confirmLabel="Confirm disconnect"
+              confirmLabel="Disconnect account"
               destructive
               onCancel={() => setDisconnectTarget(undefined)}
               onConfirm={() => {
@@ -1084,7 +1084,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
         <OctantDialogPresence>
           {connected && props.disconnectArmed ? (
             <OctantConfirmDialog
-              confirmLabel="Confirm disconnect"
+              confirmLabel="Disconnect Linear"
               destructive
               onCancel={() => props.setDisconnectArmed(false)}
               onConfirm={() => {

@@ -69,7 +69,7 @@ describe("change notices", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Revoke Ada's phone" }));
     expect(screen.getByText("Revoke Ada's phone?")).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Revoke Ada's phone?")).toBeNull();
     expect(acted).toEqual([]);
     expect(screen.getByRole("button", { name: "Revoke Ada's phone" })).toBeTruthy();

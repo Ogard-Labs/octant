@@ -1,6 +1,7 @@
 import type { StableHostId } from "@octant/contracts/remote-access";
 import { useMemo, useRef } from "react";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 import { holdUnsentTodo } from "./todoUnsentStorage";
 import { todoProjectChoices, type TodoProjectSource } from "./todoListModel";
@@ -44,9 +45,7 @@ export function TodoQuickAddDialog(props: {
     >
       {/* A titled dialog like every other: the bare field read as a stray
           search box over the page. */}
-      <h2 className="octant-dialog__title" id="todo-quick-add-dialog-title">
-        New to-do
-      </h2>
+      <OctantDialogHeader title="New to-do" titleId="todo-quick-add-dialog-title" />
       {/* The title names the one field; a "To-do" label under "New to-do"
           only said it twice. The field keeps its name for assistive tech. */}
       <TodoQuickAdd

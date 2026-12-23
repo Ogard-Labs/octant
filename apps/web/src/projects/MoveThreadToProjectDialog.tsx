@@ -11,6 +11,7 @@ import { useId, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { ProjectMark } from "./ProjectMark";
 import { isScratchProject, SCRATCH_PROJECT_GROUP_LABEL } from "./scratchProject";
@@ -207,9 +208,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
       open
       popupId="move-thread-to-project-dialog"
     >
-      <div className="project-dialog__header">
-        <h1 id={titleId}>Move to Project</h1>
-      </div>
+      <OctantDialogHeader title="Move to Project" titleId={titleId} />
       <p id={descriptionId}>
         {/* A title's own closing stop inside the quotes read as two sentences. */}
         &ldquo;{props.threadTitle.replace(/[.。]+$/u, "")}&rdquo; keeps its history and its access
@@ -295,7 +294,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
         </OctantRadioGroup>
       )}
       {refusal === undefined ? null : <OctantAlert tone="danger">{refusal}</OctantAlert>}
-      <div className="project-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton disabled={busy} onClick={dismiss} type="button" variant="outline">
           {pending === undefined ? "Cancel" : "Cancel move"}
         </OctantButton>
@@ -316,7 +315,7 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
             Move
           </OctantButton>
         )}
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  DIALOG_HEADER_EXCEPTIONS,
+  findConfirmAnswerViolations,
+  findDialogHeaderViolations,
   findFormValidationOwnerViolations,
   findRawControlBoundaryViolations,
   findRawControlInventory,
@@ -300,6 +303,62 @@ describe("UI component boundary check", () => {
       'apps/web/src/palette/CustomPicker.tsx:2 renders raw role="combobox" on <input>; use OctantListbox, OctantListboxOption, OctantListboxInput, or OctantCombobox.',
       'apps/web/src/palette/CustomPicker.tsx:2 renders raw role="listbox" on <ul>; use OctantListbox, OctantListboxOption, OctantListboxInput, or OctantCombobox.',
       'apps/web/src/palette/CustomPicker.tsx:2 renders raw role="option" on <li>; use OctantListbox, OctantListboxOption, OctantListboxInput, or OctantCombobox.',
+    ]);
+  });
+
+  it("gives a dialog with a title the shared header, or a recorded reason", () => {
+    const bare = '<OctantDialog label="Report" open onClose={close}><h2>Report</h2></OctantDialog>';
+    const headed =
+      '<OctantDialog label="Report" open onClose={close}><OctantDialogHeader title="Report" titleId={id} /></OctantDialog>';
+    expect(
+      findDialogHeaderViolations(
+        {
+          "apps/web/src/report/ReportDialog.tsx": bare,
+          "apps/web/src/report/HeadedDialog.tsx": headed,
+          "apps/web/src/report/ReportDialog.test.tsx": bare,
+          "apps/web/src/ui/base/OctantConfirmDialog.tsx": bare,
+          "apps/web/src/report/Presence.tsx":
+            "<OctantDialogPresence>{open ? <ReportDialog /> : null}</OctantDialogPresence>",
+        },
+        {},
+      ),
+    ).toEqual([
+      "apps/web/src/report/ReportDialog.tsx draws 1 dialog(s) without OctantDialogHeader, 0 recorded; give a dialog with a title the shared header, or record why it has none.",
+    ]);
+  });
+
+  it("keeps the header record to the dialogs that still need it", () => {
+    const player = "apps/web/src/canvas/Player.tsx";
+    const bare = '<OctantDialog label="Player" open onClose={close} />';
+    expect(findDialogHeaderViolations({ [player]: bare }, { [player]: { count: 1 } })).toEqual([]);
+    expect(findDialogHeaderViolations({ [player]: bare }, { [player]: { count: 2 } })).toEqual([
+      `${player} records 2 dialog(s) without OctantDialogHeader and draws 1; lower the record.`,
+    ]);
+    expect(findDialogHeaderViolations({}, { [player]: { count: 1 } })).toEqual([
+      `${player} is recorded in the dialog list and is gone.`,
+    ]);
+    for (const [file, { reason }] of Object.entries(DIALOG_HEADER_EXCEPTIONS)) {
+      expect(reason, file).not.toBe("");
+    }
+  });
+
+  it("answers a confirm with the act, and leaves it with Cancel", () => {
+    const confirm = (props: string) => `<OctantConfirmDialog title="Remove it?" ${props}>`;
+    expect(
+      findConfirmAnswerViolations({
+        "apps/web/src/a/Bad.tsx": confirm('confirmLabel="Confirm removal" cancelLabel="Keep it"'),
+        "apps/web/src/a/Good.tsx": confirm('confirmLabel="Remove Project"'),
+        "apps/web/src/a/Edits.tsx": confirm(
+          'confirmLabel="Discard changes" cancelLabel="Keep changes"',
+        ),
+        "apps/web/src/a/Alone.tsx": confirm(
+          'confirmLabel="Reverse hunks" cancelLabel="Keep changes"',
+        ),
+      }),
+    ).toEqual([
+      'apps/web/src/a/Alone.tsx:1 leaves a question with "Keep changes"; the way out is Cancel, or Keep changes beside Discard changes.',
+      'apps/web/src/a/Bad.tsx:1 answers a question with "Confirm"; repeat the title\'s verb and noun.',
+      'apps/web/src/a/Bad.tsx:1 leaves a question with "Keep it"; the way out is Cancel, or Keep changes beside Discard changes.',
     ]);
   });
 });

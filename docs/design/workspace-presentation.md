@@ -325,7 +325,7 @@ height or indentation. What a thread row carries, where each item sits across
 its three lines (**Top**, **Middle**, **Bottom**), whether it uses spacers or
 display variants (**One line** / **Two lines** for the title; **Compact** /
 **With label** for Time and status; **Icon and name**, **Icon only**, or **Name
-only** for Environment and Branch; **Icon and number**, **Icon only**, or **With
+only** for Computer and Branch; **Icon and number**, **Icon only**, or **With
 checks** for Pull request), and whether rows **Fit each thread** or keep **Same
 height** is each view's own layout choice (**List** and **Project tree**,
 edited in **Settings › Sidebar › Thread rows**, on the page, or **Customize
@@ -348,11 +348,10 @@ keeps the words it was saved under: the list's layout has the key `activity`,
 and the two tabs' setting ids are `sidebar-activity-rows` and
 `sidebar-projects-rows`. A layout no preset
 matches presses none, and nothing calls it Custom. The preview hands each row
-what the sidebar does: in List every row names its Project, and
-its computer whenever the layout lists Environment, whatever the row height;
-in Project tree a row names a computer only when it runs on a server. Every
-sample has a Project and a computer, so the Default preview shows the three
-lines on every row. A chip's moves stand on a small bar over its end while it
+what the sidebar does: in List every row names its Project, and in either view
+a row names its computer only when that is another computer, whatever the row
+height. Two of the five samples run on another computer, so the Default
+preview shows where the Computer field stands. A chip's moves stand on a small bar over its end while it
 is pointed at or holds focus, so a hover moves no other chip. The customizer
 offers one-click presets (**Compact**, **Default**, **Detailed**), copying a
 layout from the other view (stripping the List-only Project fields when copying
@@ -414,30 +413,30 @@ filters**, even with no matches. The window remembers the preference across
 reloads. The open page, Home, the board, full search, Needs you, Inbox and
 creation actions are independent. See [Coordinators](workspace.md#coordinators).
 
-**The default row** in the list gives every thread three lines,
-including in Working, Snoozed and Settled, whatever else the list holds
-(maintainer decision, 2026-12-20). The same Project and computer on every row
-are what tell a list of threads from a list of titles, and a row whose lines
-came and went with its neighbours (the Project left out when every thread was
-in one, the computer when no server Project existed) did not match its own
-preview in Settings. A row draws the lines its layout lists; Fit each thread
-leaves a line out only when it is empty for that thread.
+**The default row** in the list gives a thread two lines, about 57px, and a
+third only when it has something to say: linked work, a branch or worktree the
+layout lists, a running mark or another computer. That holds in Working,
+Snoozed and Settled too (maintainer decision, 2026-12-23). From 2026-12-20
+every row named its computer, so that rows kept one height and matched their
+preview; on one computer that spent a third line on the same name thirteen
+times. The preview now draws the same rule, so the two still match. The cost
+is rows of two heights in a list that spans computers. A row draws the lines
+its layout lists; Fit each thread leaves a line out when it is empty for that
+thread, and does not open one for the provider's mark alone, which ends the
+title's line instead.
 
 1. The 16px Project mark and name start the first line, **No Project** for a
    thread in none, however many Projects the list holds. The state or age ends
    it. The list draws no heading over a Project's rows, with its status
    headings on or off.
-2. The title has the full width of the middle line. A selected row keeps the
+2. The title has the middle line, which the provider's mark ends when no third
+   line stands under it. A selected row keeps the
    same title lines as the others, so selecting a row never changes its height
    or moves the rows under it. An explicit title choice always wins.
-3. The computer starts the last line, whether or not another computer exists,
-   and on a row layout the person saved that lists Environment too. Show its
-   reported name beside a monitor,
-   falling back to **This computer** when unavailable. A server Project uses
-   the server’s alias. Let the name shorten before dropping a reference.
-   If fewer than five characters fit and the local name would be truncated,
-   show just the monitor. Keep its name on hover and in the accessible name.
-   A remote computer keeps its label.
+3. Another computer starts the last line: a server Project's alias or the
+   remote computer's name, on a row layout the person saved that lists
+   Computer too. This computer is never named on a row. Let the name shorten
+   before dropping a reference.
    Show the working agent count, pull request, issue and provider mark at
    the trailing edge when present and enabled. A branch explicitly enabled
    in older preferences stays beside the computer.
@@ -458,7 +457,7 @@ label and any provider mark folded up beside it. On a crowded compact row
 with no other metadata and room to grow, pair the state and wake label at
 opposite ends of a second line. Return the folded mark to that line beside
 the state if it fits clear of the wake label. Reserve the action space on
-the title line even before hover or focus. Keep the three lines in
+the title line even before hover or focus. Keep the lines of
 the list and any explicitly positioned fields in place.
 Show a single-line title in full whenever it fits. Otherwise cut it at its
 end, at the end of its room, which runs to 8px before the age, so the row
@@ -540,8 +539,7 @@ under it: **Threads** over the list, **Project tree** over the tree and
 menu's **Show threads as** gives them; the list does not, because "List" over
 a list would say nothing. No caption stands over a list in which no row has a
 state: its rows show their age and nothing more (maintainer decision,
-2026-12-20; a caption **Idle** stood there only because the list was named
-"By status" and so had to say one).
+2026-12-20).
 An older host that omits the kind only reports approvals. Needs you groups
 these rows. Waiting describes a dependency. Finished describes
 an unread finished turn, and the row's tooltip, its accessible name and the
@@ -711,7 +709,7 @@ is off (the default), the sidebar arrangement menu omits
 **Folders**, any previously stored `"folders"` choice falls back to **List**,
 and the sidebar makes no folder requests. When enabled, choosing **Folders**
 groups open threads per mode across Projects while keeping **Pinned** on top,
-the **Working** shelf and **Settled** shelf fixed at the foot, and unfiled
+the **Working** and **Settled** groups fixed at the foot, and unfiled
 threads under **Not in a folder**. Every folder row reuses the standard thread
 row component unchanged, and folders longer than eight rows fold behind **Show
 more (n)**. A collapsed folder header shows its mark (curated icon, emoji, or
@@ -751,8 +749,8 @@ name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
 Settings page, and Settings leads the account menu.
 
 Inbox and the Board have rows under the head, or faces on the rail when it
-stands beside the list. With an active thread, [Decisions](decision-inbox.md)
-opens that thread's side panel. Inbox gathers all open decisions and threads
+stands beside the list. [Decisions](decision-inbox.md) is no place of its own:
+the open thread's header counts them. Inbox gathers all open decisions and threads
 that need the person across Projects and modes. It counts each waiting thread
 once, including due suggestions, follow-ups, approvals, questions and subagent
 requests, plus workflow questions and unseen GitHub and Linear rows. Finished
@@ -772,39 +770,61 @@ read. The phone drawer paints the opaque sidebar surface in every material,
 since it overlays the page and a transparent drawer let the page's text show
 through it.
 
-**The list's order.** The list, the default arrangement, leads with its pins.
-While any thread is pinned or a coordinator is listed, they stand first under
-a **Pinned** heading and the rest follows, 16px further down and with no
-heading of its own
-([Workspace](workspace.md#navigation-and-projects)): the
-rows that wait on the person first, then every other thread by activity,
-newest first, where a pin, a rename, a snooze and the Undo of a Settle are not activity
-([Workspace](workspace.md#thread-visibility-and-completion)). With nothing
-pinned there is no heading at all and the upper list is one run of rows. The
-**Pinned** heading shows its count and folds, and the window remembers the
-fold. This changes the decision of 2026-12-07 on one point (maintainer
-decision, 2026-12-20). The list then had no heading at all, and its pins
-followed the rows that wait on the person, unmarked, so a pin showed nothing.
-The cost is a heading in a list that had none, and that a row waiting on
-the person stands under the pins rather than first; with nothing pinned
-neither applies. In the list without status headings, threads passively
-waiting on a pull request follow running turns in Working. A result or
-request takes precedence over that wait. With status headings on, Waiting
-keeps its own group. Working, Snoozed and Settled stay fixed at the foot, in
-that order, each with a count and a fold whenever populated. In the list the
-up and down arrows move focus between rows and folds across both parts of the
-list. Home and End reach the first and last visible controls in that
-sequence. **Settings › Sidebar › Headings in the thread list** groups the
-upper list under its status headings (Pinned, Needs you, Finished, Waiting
-and Idle, each with its count and its fold) for a person who wants them
-(maintainer decision, 2026-12-07). A row under the **Finished** heading
-leaves the word and its mark to the heading and keeps its age; its accessible
-name still says Finished. Keyboard order, the drop regions a dragged row can
-reach (Pinned and Settled among them, which stand in as slots while a row is
-dragged) and Show more work the same either way. A row dragged onto Pinned is
-pinned, and a row under Pinned is unpinned by dragging it out of Pinned, with
-the status headings on or off. Unpin stays on the row's menu and in the
-palette, and a drop on Settled or a pane works as for any row.
+**The list's order.** The list, the default arrangement, stands under its
+state headings in the order a person would act on them (maintainer decision,
+2026-12-23): **Pinned** (the pins and coordinators), **Needs you**,
+**Working**, **Finished**, **Earlier** for the rest, then **Snoozed** and
+**Settled**. Each group lists its newest threads first, where a pin, a rename,
+a snooze and the Undo of a Settle are not activity
+([Workspace](workspace.md#thread-visibility-and-completion)). No heading
+stands over an empty group, and while no thread is in Needs you, Working or
+Finished the rest stands with no Earlier over it, since that would caption
+every row there is. A thread that waits on a pull request is in Earlier with
+its own word on the row; a result or a request moves it up.
+
+Needs you, Working and Finished lead with an 8px dot in the state's ink. The
+heading's words stay in the quiet label ink, so the dot carries the state and
+the row under it stays louder than its caption. A row under **Finished**
+leaves that word and its mark to the heading and keeps its age; its accessible
+name still says Finished.
+
+**Settings › Sidebar › Headings in the thread list** turns the headings off. A
+saved choice wins over the default. Without them the list keeps the **Pinned**
+heading alone: the rest follows 16px further down, what waits on the person
+first and then every other thread newest first, and Working (with the threads
+that wait on a pull request), Snoozed and Settled stay fixed at the foot. With
+nothing pinned, the upper list is one run of rows with no heading.
+
+**Every group folds** (maintainer decision, 2026-12-23), in every arrangement
+and by one control: the group's whole heading, with its label at the start and
+its count and one chevron at the end, the chevron pointing right when folded
+and down when open and always drawn. It folds the state headings, Snoozed and
+Settled, the archived Projects, each Project and No Project in the Project
+tree, the Projects on a server, another computer's threads and Saved drafts.
+Checkout headings, thread folders and coordinators keep the folds they have.
+
+- Folded, a group keeps its count and Needs you its tone, and the one thread
+  the window has open stays drawn under the heading. A folded Project also
+  shows one mark for each state its threads are in, the person's first, and so
+  do folded Pinned and Earlier, whose threads can be in any state, so nothing
+  that needs them disappears.
+- A search or a filter shows every match whatever is folded. A fold made while
+  a filter is on lasts as long as the filter, and neither changes what is kept.
+- A thread that moves into a folded group does not unfold it. Snoozed, Settled
+  and the archived Projects start folded; every other group starts open.
+- **Collapse all** and **Expand all** are one button among the list's controls,
+  in the list and in the tree; its label says which it does, and it reaches
+  every group the arrangement shows.
+- Folds are kept on this device, across reload and restart, for each mode and
+  arrangement, under the group's or the Project's id. At most 300 are kept,
+  and a value that cannot be read is no choice. They are presentation, so they
+  are not part of the host's settings.
+- Enter and Space toggle a heading, Left folds it and Right unfolds it. Up and
+  Down move between rows and headings, and Home and End reach the first and
+  last. Folding a group from inside it moves the focus to its heading.
+- A row dragged onto a folded heading is taken as by the open group. Pinned
+  and Settled stand in as slots while a row is dragged and neither is listed.
+  A row dragged onto Pinned is pinned, and one dragged out of it is unpinned.
 
 **One selected look.** A selected thread row, a selected destination row, the
 active Project's row, an open row in the foot and the current destination's
@@ -812,8 +832,8 @@ rail face take one look: the neutral selected wash, a hairline edge and the stro
 ink, rows at the small corner and faces on their own shape, under Increased
 contrast too (maintainer decision, 2026-12-07).
 
-Primary sidebar destinations are Board and Pull requests when valid for the
-active mode. The destinations a person placed under Menu
+Primary sidebar destinations are Board and Pull requests, whichever kind of
+thread is in front. The destinations a person placed under Menu
 only wait in a More row that closes the destination list (the rail's More
 button when the rail stands beside the sidebar) — an ellipsis opening a popup
 beside the rail with those destinations and Customize sidebar; the
@@ -922,12 +942,12 @@ of the list's filter menu on the row the Project view
 picker uses ("Show threads as", a radio group; the button's count is for filters
 only), with **Folders** after them while its setting is on, not a switch of
 buttons and not an icon in the header. The menu says **List** and not "By
-status" (maintainer decision, 2026-12-20): without its optional status
-headings the list is not grouped by status, so the name promised what the
-rows did not show. In the menu the filter by thread
+status" (maintainer decision, 2026-12-20): with its headings turned off the
+list is not grouped by status, so the name would promise what the rows do not
+show. In the menu the filter by thread
 state is **Show threads that are…** and the sort by state is **Status order**,
 two names for what could both be called "Status".
-Under it the **Filters** group holds Projects, Environment, Show threads
+Under it the **Filters** group holds Projects, Computer, Show threads
 that are…, Activity and Show empty Projects; how the list is laid out (Group by,
 Sort by, Show views as, New view, Customize thread rows…) waits one level down
 under **View options**, because thirteen rows in five groups were too long to
@@ -941,9 +961,8 @@ Project views to filter keeps the choice behind one glyph on that row
 same two, as **List** and **Projects**
 ([Mobile maturity](mobile-maturity.md#exists-today)). That row stands in the same place in
 every arrangement, with the list's quiet heading under it, so choosing
-an arrangement moves nothing but the list. The list's headings, **Pinned**
-and the status headings when the person turns them on, carry
-their count in meta ink after the label ("Needs you 2"). A row whose pull request's checks pass adds a 12px check in the
+an arrangement moves nothing but the list. The list's headings carry
+their count in meta ink at the end of the heading, before the chevron. A row whose pull request's checks pass adds a 12px check in the
 success ink after the PR number.
 
 A sidebar row picked with Cmd/Ctrl- or Shift-click
@@ -1032,14 +1051,20 @@ ask's card is inside Navigator's conversation, and its turn holds until it is
 answered, so with Navigator closed nothing else would say it is waiting
 (maintainer request, 2026-12-01). The face shows only what this window saw: a
 reply is new only when the window saw it end.
-The places are Home, Inbox, the active thread’s Decisions shortcut, the Board
+The places are Home, Inbox, the Board
 (three look-alike count icons for Running, To review and Done today made the
 rail the busiest column in the window, maintainer request, 2026-11-17), and the
 destination
 rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
 which and in what order, for the rail as for the sidebar; the Inbox can move
 but not be hidden, and a stored choice to hide it from before is ignored and
-dropped on the next save). More holds the menu-only
+dropped on the next save). The places are the same on Home, on a page and on an
+open thread of any kind, and each opens its page from all of them; only
+Automations, which acts for Work and Code, is left out while a Chat thread is in
+front. [Decisions](decision-inbox.md) stood after Inbox only while a
+thread was open and moved every icon under it, so it is not a place (maintainer
+decision, 2026-12-23); a stored order that names it loads with the entry
+skipped. More holds the menu-only
 destinations and Customize sidebar. Plugins is not a destination on the rail,
 in More or in the account menu: it is the Skills & Extensions page in Settings,
 and the command palette still finds it by the name Plugins. Settings › Sidebar
@@ -1053,7 +1078,7 @@ list was drawn while looking like a page (and opened a hidden sidebar to do it;
 maintainer request, 2026-11-25). The sidebar keeps its compact head (the mode
 switch and the collapsed Search action on Row 1, the full-width borderless New thread action row on
 Row 2, and custom Project views in the scope slot when saved; with no custom
-views, the list's quiet heading carries Collapse/Expand all, Sort &
+views, the list's quiet heading carries Collapse all or Expand all, Sort &
 Filter, and Add Project inline,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
@@ -1066,8 +1091,8 @@ which has a label beside it. The button is its face, and faces sit 4px apart,
 40px from one destination to the next. A
 selected place keeps its glyph and takes the borderless
 face fill and strong ink; an unread/waiting count shows as a 6px accent dot tucked cleanly inside the face's
-upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Where the rail folds into the list, the Inbox row ends with the same dot, never the number (a "125" there was far louder than the dot on the rail for the same fact), and Home in the head takes the selected face while Home shows. The rail marks the place that is showing on every page: To review is one of the Board's views, so the Board is marked there, and Home in Chat, which has no Board. Destinations
-have their own marks: Inbox a tray, Decisions a circled question mark, Board a kanban, Issues and Linear the
+upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Where the rail folds into the list, the Inbox row ends with its number in the quiet count ink, as the other places' rows do, and Home in the head takes the selected face while Home shows. The rail marks the place that is showing on every page: To review is one of the Board's views, so the Board is marked there, and Home in Chat, which has no Board. Destinations
+have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
 bot, Automations a calendar clock, and Artifacts layers. The Image generator
 has no place on the rail, in More or in the account menu: it opens from the
@@ -1387,8 +1412,8 @@ figure or word in meta ink at the title's right. **Environment** names where
 the thread runs (the host, the Project, the branch with Worktree when it runs
 in one) and the mode at its right, and, in the desktop app's own window for a
 thread on this computer, a **Remote access** switch read once from the host's
-listener status: on turns the listener off through the same host action
-Settings uses, and off opens Settings › Computers & devices, where the address and
+listener status: on asks first, in the same words as Settings, and then turns
+the listener off through the same host action, and off opens Settings › Computers & devices, where the address and
 certificate enabling needs are chosen and confirmed; **Local servers** lists the servers this
 thread's checkout is serving, each a dot (the success ink when it answers) and
 its name with the port, from one observation when the overview opens, never a
@@ -2173,8 +2198,9 @@ paused thread stood under Ready.
 A lane with no thread in it is not drawn: an empty one took a fifth of the board
 to say so. **Focus**, the default, names the empty ones in one line under the
 lanes ("Empty Waiting · Paused"), at every width. **All columns** draws all six
-in the same order. The header shows the current choice and its
-menu checks that choice. It applies only to the open status board, including
+in the same order. The choice is **Columns** in the View menu, beside grouping
+and Code's layout, so the page's head holds nothing but its title, its age and
+Refresh. It applies only to the open status board, including
 its narrow layout. Project grouping and Code's List layout keep their own
 presentation. A board with no thread at all says so once and draws no lane.
 
@@ -2199,12 +2225,12 @@ lie below and is clear once the lane fits or stands at its end. No lane has a
 height of its own: a fixed cap cut a card in half over a blank page. When less
 than 240px is left for the lanes the page scrolls. Under Project grouping, in
 the List layout and where the lanes stack, the page scrolls and every group is as
-tall as its cards. Search, Filters and View stay on one compact toolbar where space
+tall as its cards. Search, Filter and View stay on one compact toolbar where space
 allows, and **Refresh board** stands in the
 [page header](../../DESIGN.md#page-shell) with the board's age. View holds
-grouping and Code's layout, and
-is a named button like Filters, since an unnamed sliders mark said nothing. Its popover sets the labels in one column and the controls in
-the next, so both controls start at one x, inside a 12px inset. Filters opens under its button at every width and shifts along
+grouping, the columns and Code's layout, and
+is a named button like Filter, since an unnamed sliders mark said nothing. Its popover sets the labels in one column and the controls in
+the next, so both controls start at one x, inside a 12px inset. Filter opens under its button at every width and shifts along
 the toolbar rather than leaving it; its status chips are the six lanes, a chosen one filled
 and one left out its outline, and a lane left out is neither drawn nor named among the empty ones. Its chips, selects and Reset filters are all
 28px, so Reset's words sit on the selects' line. The search is up to 20rem wide,
@@ -2403,7 +2429,8 @@ GitHub Project status is not shown, because reading it needs access the sign-in
 does not ask for. Pull requests keep their own states.
 
 The issue reader is one centred column up to 840px wide. The state glyph and
-word, repository and issue number share a line with **Start a thread**, which
+word, repository and issue number share a line with **Start a thread**, the
+reader's one primary button, which
 opens a Code draft with the issue attached as its Create from context. The
 title wraps at 37ch above the author, update age and labels. A hairline
 separates those facts from the description. Comments are quiet rows with
@@ -2627,7 +2654,7 @@ allowed) and what the host checks are owned by
 [architecture](../architecture.md#modes-chat-work-and-code).
 
 **One pull request menu everywhere.** Every pull request row, header chip,
-sidebar hover card row, Home tile row, Pull requests list row, Environment row,
+sidebar hover card row, Home row, Pull requests list row, Environment row,
 inline thread mention chip, and pull request page header uses one shared
 `OctantContextMenu` right-click menu (and matching `…` menu where shown) with up
 to six items in fixed order (maintainer decision, 2026-12-06):
@@ -2886,7 +2913,9 @@ sat 10px above it), and the first card stands beside the sidebar, its top level
 with New thread, because below that button it covered the thread rows. The
 composer's card stands under the start screen's composer and its suggestions
 (it covered their row), where the window is empty (above it the card covered the composer's notice, and slid aside it
-covered the sidebar at 900), and above a thread's composer, which ends the pane. It takes the desktop's dense float fill, so no text shows
+covered the sidebar at 900), and above a thread's composer, which ends the pane.
+A notice in the window's stack is kept clear the same way: the card moves off it,
+and back when it goes. It takes the desktop's dense float fill, so no text shows
 through it.
 
 | Step | Points at                                               | Says                                                                    |

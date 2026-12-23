@@ -64,10 +64,17 @@
   border-bottom: 1px solid var(--oct-border-faint);
 }
 
+/* A row's fill reaches 8px past the content on both sides, so its words start
+   on the page's left edge, under the title and the tabs, and its controls end
+   on the right one. */
 .inbox-card__body {
   display: grid;
   min-width: 0;
-  padding: 0 var(--oct-space-2);
+  margin-inline: calc(-1 * var(--oct-space-2));
+}
+
+.inbox-card__body > :is(.decisions-view, .callout) {
+  margin-inline: var(--oct-space-2);
 }
 
 /* The filters are quiet chips: no track behind them, the chosen one takes the
@@ -122,14 +129,39 @@
   margin: 0;
 }
 
-/* Rows have no rule between them: the row under the pointer takes the quiet
-   fill with the row radius. A row that holds its own controls (a decision) is
-   padded here; a plain row pads its link or button so the whole row opens. */
+/* Rows are divided by a hairline as wide as their words, and the row under the
+   pointer takes the quiet fill with the row radius. A row that holds its own
+   controls (a decision) is padded here; a plain row pads its link or button so
+   the whole row opens. */
 .inbox-card .inbox-row {
+  position: relative;
   display: block;
   padding: 0;
   border-bottom: 0;
   border-radius: var(--oct-radius-sm);
+}
+
+.inbox-card .inbox-row + .inbox-row:not([data-open])::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--oct-space-2) auto;
+  border-top: 1px solid var(--oct-border-faint);
+}
+
+/* The open question is one bounded card: its words, its choices and Reply under
+   them, within reach of each other however wide the page is. */
+.inbox-card .inbox-row.inbox-row[data-open] {
+  max-width: 680px;
+  margin: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-card-surface);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+.inbox-card .inbox-row[data-open] + .inbox-row::before {
+  content: none;
 }
 
 .inbox-card .inbox-row:has(> :not(.inbox-view__row)) {
@@ -296,8 +328,8 @@
   content: none;
 }
 
-/* The active question has the whole reading column. Scope every choice rule
-   to the Inbox so other places that answer a request keep their own layout. */
+/* The open question fills its card. Every choice rule is scoped to the Inbox,
+   so other places that answer a request keep their own layout. */
 .inbox-card .pending-request[data-confirm-choice] {
   gap: var(--oct-space-3);
   padding: var(--oct-space-2) 0;

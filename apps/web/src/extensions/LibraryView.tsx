@@ -1192,7 +1192,9 @@ function LibraryDetail(props: LibraryDetailProps) {
       <header className="library-detail__head">
         <LibraryMark item={item} large />
         <div className="library-detail__title">
-          <h3 id={titleId}>{item.name}</h3>
+          <h2 className="octant-dialog__title" id={titleId}>
+            {item.name}
+          </h2>
           <p className="library-detail__meta">
             {item.source}
             {item.provider === "Every provider" ? "" : ` · ${item.provider}`}

@@ -975,7 +975,7 @@ describe("ExtensionsSettingsView", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /uninstall/i }));
     const uninstallDialog = await screen.findByRole("dialog", { name: /uninstall/i });
-    fireEvent.click(within(uninstallDialog).getByRole("button", { name: /^uninstall$/i }));
+    fireEvent.click(within(uninstallDialog).getByRole("button", { name: "Uninstall extension" }));
     await waitFor(() =>
       expect(c.calls.some((command) => command.kind === "uninstall-package")).toBe(true),
     );
@@ -1643,7 +1643,9 @@ describe("ExtensionsSettingsView", () => {
     await waitFor(() => expect(screen.getByText("Build Helper")).toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: /uninstall/i }));
     const uninstallFailureDialog = await screen.findByRole("dialog", { name: /uninstall/i });
-    fireEvent.click(within(uninstallFailureDialog).getByRole("button", { name: /^uninstall$/i }));
+    fireEvent.click(
+      within(uninstallFailureDialog).getByRole("button", { name: "Uninstall extension" }),
+    );
     await waitFor(() => expect(screen.getByText(/^waiting$/i)).toBeInTheDocument());
     expect(screen.getByText(/cleanup is waiting/i)).toBeInTheDocument();
   });
@@ -3168,7 +3170,7 @@ describe("Sign in to a server you added", () => {
     const dialog = await screen.findByRole("dialog", { name: "Team Pulse" });
     const homeWidgetsList = within(dialog).getByRole("list", { name: "Home widgets" });
     expect(within(homeWidgetsList).getByText("Team active threads")).toBeVisible();
-    expect(within(homeWidgetsList).getByText(/Working now/)).toBeVisible();
+    expect(within(homeWidgetsList).getByText(/\bWorking\b/)).toBeVisible();
     expect(within(dialog).getByRole("button", { name: "Trust this source" })).toBeVisible();
   });
 

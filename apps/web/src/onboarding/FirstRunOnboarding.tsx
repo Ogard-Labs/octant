@@ -816,6 +816,10 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
                 openHandoff();
               }}
               type="button"
+              // Until a provider is ready, setting one up is this step's lead.
+              variant={
+                step === "providers" && props.readiness.overall !== "ready" ? "outline" : "default"
+              }
             >
               Continue <ArrowRight aria-hidden="true" size={16} />
             </OctantButton>

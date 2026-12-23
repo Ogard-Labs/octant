@@ -334,6 +334,12 @@
   /* The widest a menu grows. A row's second line wraps inside it; without a
      limit one long sentence stretched a menu across the window. */
   --oct-menu-max-w: 360px;
+  /* The three dialog widths: a confirm or a short form, a form with a
+     sentence-wide field or a list to search, and a chooser or a reader that
+     sets two readable columns side by side. */
+  --oct-dialog-sm: 420px;
+  --oct-dialog-md: 560px;
+  --oct-dialog-lg: 820px;
   --oct-disabled-opacity: 0.75;
   /* The toolbar's ink in a desktop window that is not in front. */
   --oct-window-inactive-opacity: 0.55;
@@ -2528,6 +2534,13 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
      press, so the gap between two and any margin around them stay the
      window's. */
   pointer-events: none;
+}
+/* No rail stands beside it here, and 202px broke a title over four lines. */
+@media (max-width: 680px) {
+  .toast-stack {
+    width: 100vw;
+    padding-inline: var(--oct-space-3);
+  }
 }
 /* During guarded shutdown the window is inert. Its confirmation is the
    only control that can answer, including when notices are still stacked. */

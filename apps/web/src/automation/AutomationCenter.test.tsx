@@ -49,7 +49,7 @@ function catalog(): AutomationEditorCatalog {
       },
     ],
     executionProfiles: [{ label: "Work default", receipt: workDraft.executionProfile }],
-    authorityProfiles: [{ label: "Ask for approvals Work", receipt: workDraft.authorityProfile }],
+    authorityProfiles: [{ label: "Ask first Work", receipt: workDraft.authorityProfile }],
     actorId: AUTOMATION_UI_TEST_IDS.actor,
   };
 }
@@ -145,11 +145,11 @@ describe("AutomationCenter default surface", () => {
 
     const codeRow = within(rows).getByRole("listitem", { name: "Nightly build check" });
     expect(screen.getByText("State")).toBeVisible();
-    expect(within(codeRow).getByText("Unavailable")).toBeVisible();
     expect(
       within(codeRow).getByRole("button", { name: "Nightly build check" }),
-    ).toHaveAccessibleDescription(/Run history unavailable.*No scheduled time.*Paused/);
-    expect(within(codeRow).getByText("Paused")).toBeVisible();
+    ).toHaveAccessibleDescription(/Run history unavailable.*No scheduled time.*Failed/);
+    // On and off are the switch's to say.
+    expect(within(codeRow).queryByText("Paused")).not.toBeInTheDocument();
     expect(within(codeRow).getByRole("switch", { name: "Nightly build check on" })).toHaveAttribute(
       "aria-checked",
       "false",
@@ -270,7 +270,9 @@ describe("AutomationCenter row actions", () => {
     await userEvent.click(within(row).getByRole("button", { name: "Actions for Weekly summary" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Archive" }));
     const archiveDialog = await screen.findByRole("dialog", { name: "Archive Weekly summary?" });
-    await userEvent.click(within(archiveDialog).getByRole("button", { name: "Archive" }));
+    await userEvent.click(
+      within(archiveDialog).getByRole("button", { name: "Archive automation" }),
+    );
     await waitFor(() =>
       expect(client.execute).toHaveBeenLastCalledWith({
         kind: "archive-automation",
@@ -328,7 +330,7 @@ describe("AutomationCenter detail disclosure", () => {
     ).toBeVisible();
 
     const authoritySummary = within(detail).getByText(
-      "Ask for approvals · filesystem, shell, git, tools · this session only",
+      "Ask first · filesystem, shell, git, tools · this session only",
     );
     expect(authoritySummary).not.toBeVisible();
     await userEvent.click(within(detail).getByText("Advanced"));
@@ -830,7 +832,7 @@ describe("AutomationCenter creation and editing", () => {
     await userEvent.click(within(form).getByLabelText("Execution profile"));
     await userEvent.click(await screen.findByRole("option", { name: "Work default" }));
     await userEvent.click(within(form).getByLabelText("Authority profile"));
-    await userEvent.click(await screen.findByRole("option", { name: "Ask for approvals Work" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Ask first Work" }));
     fireEvent.change(within(form).getByLabelText("Run at"), {
       target: { value: "2026-09-01T09:00" },
     });

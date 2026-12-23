@@ -9,16 +9,41 @@
   min-width: 0;
 }
 
+/* The tabs, and on the same row what narrows the list under them. */
 .workflows__toolbar,
-.workflows__filters {
+.workflows__tools,
+.workflows__narrowing {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+/* Search and Filter never part. */
+.workflows__narrowing {
+  flex-wrap: nowrap;
 }
 
 .workflows__toolbar {
   justify-content: space-between;
+  column-gap: var(--oct-space-4);
+}
+
+.workflows__tools {
+  flex: 0 1 auto;
+  justify-content: flex-end;
+}
+
+.workflows__search {
+  flex: 0 1 16rem;
+}
+
+/* With nothing to list, the page says what a workflow is and offers ways in. */
+.workflows__start {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-6);
 }
 
 /* Runs and Definitions are the page's tabs, drawn like the Inbox's, so the
@@ -46,13 +71,10 @@
   margin-top: 0;
 }
 
-/* Each choice is as wide as its words and at least a settings control, so the
-   selects sit side by side and wrap only when the width runs out. */
-.workflows__toolbar [data-slot="select-trigger"],
-.workflows__filters [data-slot="select-trigger"] {
+.workflows__toolbar [data-slot="select-trigger"] {
   width: auto;
-  min-width: 11.25rem;
-  max-width: 100%;
+  min-width: 9rem;
+  max-width: 14rem;
 }
 
 .workflows__body {
@@ -64,6 +86,8 @@
 
 .workflows__body[data-detail-open="true"] {
   grid-template-columns: minmax(18rem, 1.2fr) minmax(0, 1fr);
+  /* A row's wash reaches 12px past its words, and the card stands clear of it. */
+  column-gap: calc(var(--oct-space-4) + var(--oct-space-3));
 }
 
 .workflows__body[data-narrow="true"] {
@@ -89,6 +113,16 @@
 }
 
 @media (max-width: 760px) {
+  .workflows__tools,
+  .workflows__narrowing,
+  .workflows__search {
+    flex: 1 1 100%;
+  }
+
+  .workflows__tools {
+    justify-content: flex-start;
+  }
+
   .workflows__body[data-detail-open="true"] {
     grid-template-columns: minmax(0, 1fr);
   }

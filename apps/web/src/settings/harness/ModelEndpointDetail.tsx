@@ -1152,7 +1152,6 @@ function RemoveSection(props: ModelEndpointDetailProps & { readonly disabled: bo
       <OctantDialogPresence>
         {confirming ? (
           <OctantConfirmDialog
-            cancelLabel="Keep endpoint"
             confirmLabel="Remove endpoint"
             destructive
             onCancel={() => setConfirming(false)}

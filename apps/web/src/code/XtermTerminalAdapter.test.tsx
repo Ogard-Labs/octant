@@ -320,9 +320,7 @@ describe("XtermTerminalAdapter", () => {
       />,
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The Code terminal engine is unavailable. Retry this tab.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the terminal.");
   });
 
   it("mounts with the latest replay and interaction state when the runtime resolves late", async () => {

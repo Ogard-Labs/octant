@@ -15,6 +15,7 @@ import {
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -133,15 +134,11 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
       onClose={props.onClose}
       open={props.open}
     >
-      <div className="thread-folder-dialog__header">
-        <h2 className="thread-folder-dialog__title" id={titleId}>
-          Collect new threads · {props.folder.name}
-        </h2>
-        <p className="thread-folder-dialog__description">
-          Preview which threads match before saving. Rules never move pinned threads or overwrite
-          manual filing.
-        </p>
-      </div>
+      <OctantDialogHeader
+        description="Preview which threads match before saving. Rules never move pinned threads or overwrite manual filing."
+        title={`Collect new threads · ${props.folder.name}`}
+        titleId={titleId}
+      />
 
       <form className="thread-folder-dialog__form" noValidate onSubmit={handleSubmit}>
         <div className="thread-folder-proposal__group-head">
@@ -261,20 +258,28 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
           <span>Also file currently matching open threads on save</span>
         </label>
 
-        <div className="thread-folder-dialog__footer">
-          {props.folder.rule === undefined ? null : (
-            <OctantButton onClick={() => props.onSave(null, false)} type="button" variant="ghost">
-              Remove rule
-            </OctantButton>
-          )}
-          <span className="thread-folder-dialog__footer-spacer" />
-          <OctantButton onClick={props.onClose} type="button" variant="secondary">
+        <OctantDialogFooter
+          {...(props.folder.rule === undefined
+            ? {}
+            : {
+                leading: (
+                  <OctantButton
+                    onClick={() => props.onSave(null, false)}
+                    type="button"
+                    variant="ghost"
+                  >
+                    Remove rule
+                  </OctantButton>
+                ),
+              })}
+        >
+          <OctantButton onClick={props.onClose} type="button" variant="outline">
             Cancel
           </OctantButton>
           <OctantButton type="submit" variant="solid">
             Save rule
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

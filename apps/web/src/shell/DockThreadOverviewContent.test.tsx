@@ -263,7 +263,7 @@ describe("the dock overview's subagents", () => {
 });
 
 describe("the dock overview's remote access switch", () => {
-  it("turns this computer's listener off through the host's own administration", async () => {
+  it("asks what turning this computer's listener off costs, then does it through the host's own administration", async () => {
     const user = userEvent.setup();
     reading.snapshot = undefined;
     const bridge = listenerBridge(true);
@@ -276,6 +276,14 @@ describe("the dock overview's remote access switch", () => {
     const toggle = await screen.findByRole("switch", { name: "Remote access" });
     expect(toggle).toBeChecked();
     await user.click(toggle);
+    const confirm = await screen.findByRole("dialog", { name: "Disable the remote listener?" });
+    expect(confirm).toHaveTextContent("Paired devices stay paired but cannot reach this computer");
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(toggle).toBeChecked();
+    expect(bridge.disablePrivateListener).not.toHaveBeenCalled();
+
+    await user.click(toggle);
+    await user.click(await screen.findByRole("button", { name: "Disable listener" }));
     await vi.waitFor(() => expect(toggle).not.toBeChecked());
     expect(bridge.disablePrivateListener).toHaveBeenCalledTimes(1);
     expect(onOpenRemoteAccessSettings).not.toHaveBeenCalled();

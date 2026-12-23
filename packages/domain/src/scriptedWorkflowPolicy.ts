@@ -276,7 +276,11 @@ export interface ScriptedWorkflowFoldedRun {
   /** The latest version at which a pause was answered or authority renewed. */
   readonly lastResumeVersion: number;
   readonly cancel?: { readonly payload: ScriptedWorkflowCancelRequested; readonly version: number };
-  readonly ended?: { readonly payload: ScriptedWorkflowRunEnded; readonly version: number };
+  readonly ended?: {
+    readonly payload: ScriptedWorkflowRunEnded;
+    readonly version: number;
+    readonly occurredAt: string;
+  };
   readonly outsideContent: boolean;
   /**
    * The version of the run's first outside-content mark. A brief is framed by
@@ -703,7 +707,11 @@ export function foldScriptedWorkflowRun(
         run.cancel ??= { payload: event.payload, version: event.version };
         break;
       case "run-ended":
-        run.ended ??= { payload: event.payload, version: event.version };
+        run.ended ??= {
+          payload: event.payload,
+          version: event.version,
+          occurredAt: event.occurredAt,
+        };
         delete run.pause;
         break;
     }

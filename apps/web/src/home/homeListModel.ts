@@ -2,7 +2,7 @@ import type { StatusGlyph, StatusTone } from "@octant/theme/status-presentation"
 import type { ReactNode } from "react";
 
 /**
- * A row as Home's list reads build it, before a tile places it in a slot:
+ * A row as Home's list reads build it, before a section places it:
  * its glyph, its one title, the facts of its quiet line and where it stands.
  */
 
@@ -27,7 +27,7 @@ export type HomeListFact =
   | {
       readonly reference: string;
       readonly state: HomeListIssueState | HomeListPullRequestState;
-      /** CI failures join a repository directly to its number. */
+      /** Joined straight to the number: a repository's name, or the state in words. */
       readonly prefix?: string;
     };
 
@@ -65,6 +65,10 @@ export interface HomeListRow {
   readonly meta: ReadonlyArray<HomeListFact>;
   /** One word in a chip at the title's edge: where the row stands, such as "Failing" or "Waiting". */
   readonly trailing?: string;
+  /** That chip's glyph, which carries its colour. */
+  readonly trailingGlyph?: StatusGlyph;
+  /** How long the row's work has run, at its end: "6m", spoken as "Working for 6m". */
+  readonly since?: { readonly shown: string; readonly spoken: string };
   /** The row's moment, kept for the line's tooltip; the age is already in `meta`. */
   readonly at?: string;
   /** Absent for a row the host cannot open from here. */

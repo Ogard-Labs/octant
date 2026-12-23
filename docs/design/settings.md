@@ -542,10 +542,15 @@ on the page of the thing it changes, and a moved setting keeps answering links
 to its old page. Look holds Appearance (theme, window glass, accessibility and
 the background), Text (typography, and Reading: transcript text size and width)
 and a separate Sidebar page (layout, plan usage at the icon rail's foot,
-destinations, where every place but Inbox can be hidden and Inbox's row says
-"Always shown" in place of the choice; each row has a handle to drag it by and
-up and down arrows as the keyboard way to move it, and a move is announced with
-the row's new place ("Board moved to position 5 of 13"), sidebar background, and Thread rows: the slot-based row editor on the page itself, one
+destinations, listed in the three places they can have, **Shown**, **Under
+More** (**In the account menu** while the More row is off) and **Hidden**, so
+the page reads as the sidebar will; each row has a handle to drag it by, within
+its place or to another, up and down arrows as the keyboard way to move it, and
+a "…" menu that puts it in another place, and a move is announced with where
+the row landed ("Board moved to Hidden, position 1 of 2"); Inbox cannot be
+hidden, so its row says "Always shown" in the menu's place, and only the
+workspace destinations (Agents, Automations, Artifacts) can wait under More;
+Headings in the thread list, on by default, sidebar background, and Thread rows: the slot-based row editor on the page itself, one
 list at a time (List, Project tree, the sidebar's own names for its two arrangements), drawn as the sidebar's dialog
 draws it, with the live preview above the layout at a sidebar's width and
 Copy from the other list and Reset at its foot). A page names its scope once, under its title, and a row names
@@ -728,7 +733,7 @@ The page says plainly what is not set up: while the remote listener is off
 and has no address, its facts are the listener group's first row, the one
 grey line "The remote listener is off. Enable it below to give paired devices
 an address to connect to.", not a table of dashes. While it is on, **Disable
-listener** is `destructive` and asks first, "Disable remote listener?": the paired
+listener** is `destructive` and asks first, "Disable the remote listener?": the paired
 devices, counted once the list has been read, stay paired but cannot reach this
 computer until the listener is enabled again, and work on this computer goes on.
 Every empty line on the page
@@ -1076,7 +1081,9 @@ match.** with **Clear search** as the group's next row; the areas it hid come
 back with the link, which clears the search. The raw JSON is the page's last
 section, **Keybindings file**, in the one Settings fold (**Edit keybindings
 JSON**), drawn as Appearance's Theme file is: the field at the group's inset and
-its buttons at the end, **Reset all to defaults** before **Save JSON**. A file
+its buttons at the end, **Reset all to defaults** before **Save JSON**. Reset
+all to defaults acts at once and offers **Undo** in the window's notice
+("Shortcuts reset"), which puts the person's own shortcuts back. A file
 that does not parse is said in one red line under the field, which is marked
 invalid, until the text changes; a plain line and a heading-less fold were a
 second look of the same editor. Below the shortcuts, a **Typing in the
@@ -1179,8 +1186,8 @@ Text keeps interface typography visible, with editor and terminal fonts
 in named disclosures. **Reset theme** is the last row of Appearance's Color
 scheme group, an outline button at the row's end, and it acts, like theme import
 and export on the same page, on the whole theme: the look, the background and
-the fonts. It discards a person's choices, so a theme that differs from the
-defaults asks first in a destructive confirm. In the page header it stood
+the fonts. It acts at once and offers **Undo** in the window's notice ("Theme
+reset"), which puts the whole theme back as it was. In the page header it stood
 beside the title as if it reset the page. Host data inventory lives under Stored data. Installed
 skills and collision diagnostics scroll within a bounded collection while
 search, counts, and Show all remain outside that scroller.
@@ -1218,7 +1225,7 @@ two sides keep their own steps because they are different work: an account
 chooses a sign-in and is named, an endpoint picks and checks its models. The
 numbered strip is the only count on screen; "Step 2 of 5" is said to a screen
 reader as the step changes, not printed above the strip that already shows it.
-The dialog is one size on every step, 640px wide and at most 600px tall; only the
+The dialog is one size on every step, the medium width (560px) and at most 600px tall; only the
 content scrolls. Every step has the same header and a Cancel, and Back where
 there is a step to go back to. The first step shows one side at a time, under
 a two-way switch: **Accounts**, or **API providers and endpoints** (API
@@ -1314,8 +1321,8 @@ rest, the grid made such a provider's page about four screens long. Remove is th
 last thing in those details, alone under a hairline with one line saying what
 it does, never among Check connection, Configure and the other routine actions.
 It asks first: a confirmation dialog names the account, the model choices kept
-for it and, when it has one, its saved key or sign-in, and starts on **Keep
-provider**; nothing is removed until **Remove provider**, since there is no Undo.
+for it and, when it has one, its saved key or sign-in, and starts on
+**Cancel**; nothing is removed until **Remove provider**, since there is no Undo.
 A card per provider, two to a row, made the boxes the loudest thing on the
 page; details expanded in place, one row at a time, still grew the page by a
 provider's models and actions among rows that had nothing to do with them, to
@@ -1543,7 +1550,7 @@ the home folder, such as Octant's own data folder, shows its last two folders
 absolute path ran the row's width for one fact. A removed group leads the
 group outside the fold, reads "(not protected)" and offers **Protect again**. Remove opens
 `OctantConfirmDialog` in the destructive role ("Stop protecting …?", Cancel
-focused, **Remove protection**), because every agent can then read those
+focused, **Stop protecting**), because every agent can then read those
 files; the host journals the confirmed removal. Paths the person added follow
 as rows with Remove (no confirmation), then one "Protect another path" row whose
 field and **Add** end the row (`SettingsAddField`); a refused path is said
@@ -1715,7 +1722,8 @@ or pushed, or Has commits only here; size; last used) and the folder in mono,
 with **Remove** (**Forget** when the folder is gone; disabled when locked).
 Remove asks once in the destructive role; when the host answers that commits
 exist only on the branch it asks again listing up to ten of them, and when the
-worktree was used in the last 15 minutes it asks once more (**Remove anyway**).
+worktree was used in the last 15 minutes it asks once more ("Remove a worktree
+in recent use?"). Each answer is **Remove worktree** or **Cancel**.
 **Xcode builds** is on Settings › Data & storage, on a Mac only, listing DerivedData folders whose project is
 gone or that Xcode has not opened for 30 days, largest first, each with its
 state, size and workspace path in mono, a **Remove** per row and **Remove N

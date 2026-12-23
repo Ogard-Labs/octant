@@ -62,10 +62,11 @@ html[data-octant-increased-contrast="true"] .octant-card {
 }
 
 /* The one status chip (OctantStatusChip): 20px tall, the small corner, a
-   quiet fill and no edge, the word at the meta size. Only a positive or a
-   negative state colours its ink; held, in progress and neutral are the
-   neutral ink, so a chip that says Running or Waiting never reads as an
-   alarm. Amber belongs to the mark of a wait on the person, never to a chip.
+   quiet fill and no edge, the word at the meta size. A chip with a glyph
+   carries its colour there and keeps the word in the neutral ink, so a chip
+   that says Running or Waiting never reads as an alarm; one without a glyph
+   colours the word itself when the state passed or failed. Amber belongs to
+   the mark of a wait on the person, never to a chip.
    The round badge is for a count or a tag; it is not drawn here. */
 .octant-status-chip {
   display: inline-flex;
@@ -96,8 +97,18 @@ html[data-octant-increased-contrast="true"] .octant-card {
   flex: 0 0 auto;
 }
 
-/* Amber and blue live on the glyph alone: the word keeps the neutral ink, so a
-   chip says who it waits on without becoming a filled alarm. */
+.octant-status-chip[data-tone]:has(> svg) {
+  color: var(--oct-fg-2);
+}
+
+.octant-status-chip[data-tone="positive"] > svg {
+  color: var(--oct-success-fg);
+}
+
+.octant-status-chip[data-tone="negative"] > svg {
+  color: var(--oct-danger-fg);
+}
+
 .octant-status-chip[data-tone="held"] > svg {
   color: var(--octant-warning-text);
 }
@@ -282,6 +293,30 @@ html[data-octant-increased-contrast="true"]
   background: var(--octant-float);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+/* A float opened from inside another float (a tooltip over a picker, a select
+   in a dialog, a submenu) stands in front of it: the lighter fill, always
+   opaque, and the strong hairline. Its controls step up from that fill. A
+   typeahead is opaque for another reason: the composer it hangs from already
+   has a backdrop filter, so its own blur sees nothing and the transcript's
+   words read through the command names. */
+[data-over-float][data-over-float] {
+  --octant-float: var(--octant-float-over);
+  --octant-float-glass: var(--octant-float-over);
+  --octant-float-blur: none;
+  --octant-float-control: color-mix(in srgb, var(--octant-float) 95%, var(--octant-text-strong));
+  --octant-float-hover: color-mix(in srgb, var(--octant-float) 92%, var(--octant-text-strong));
+  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 89%, var(--octant-text-strong));
+  --octant-float-line: color-mix(in srgb, var(--octant-float) 88%, var(--octant-text-strong));
+  border-color: var(--oct-hairline-strong);
+  outline-color: var(--oct-hairline-strong);
+}
+
+.chat-composer__command-typeahead,
+.thread-mention__typeahead {
+  --octant-float-glass: var(--octant-float);
+  --octant-float-blur: none;
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -1089,6 +1124,7 @@ html[data-octant-reduced-motion="true"]
         .surface__inner,
         .artifact-library,
         .automation-center__list-pane,
+        .workflows__start,
         .code-project-pull-requests
       )
       > .surface-empty

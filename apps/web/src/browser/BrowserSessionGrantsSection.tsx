@@ -10,7 +10,7 @@ import { browserProfileKey } from "@octant/domain";
 import { useCallback, useEffect, useId, useState } from "react";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -200,7 +200,7 @@ export function BrowserSessionGrantsSection(props: {
   const dialog = (
     <OctantDialogPresence>
       {!editing ? null : (
-        <OctantConfirmDialog
+        <OctantFormDialog
           title={
             review === undefined
               ? "Review Browser session permission"
@@ -332,7 +332,7 @@ export function BrowserSessionGrantsSection(props: {
           This caller can act as the account already signed in to this profile on the listed sites.
           Grant only the intended thread. Other sites, callers, login actions and file transfers are
           not authorized.
-        </OctantConfirmDialog>
+        </OctantFormDialog>
       )}
     </OctantDialogPresence>
   );

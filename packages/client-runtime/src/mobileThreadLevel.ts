@@ -35,14 +35,6 @@ export type MobileThreadLevelSubject =
     }
   | { readonly mode: "work"; readonly thread: Pick<WorkThread, "id" | "version" | "access"> };
 
-export const MOBILE_THREAD_LEVEL_LABELS: Readonly<Record<PermissionMode, string>> = {
-  auto: "Auto",
-  "ask-first": "Ask first",
-  "accept-edits": "Accept edits",
-  plan: "Plan",
-  "full-access": "Full access",
-};
-
 /** Said before the first Full access pick, in the words the desktop warning uses. */
 export const MOBILE_FULL_ACCESS_WARNING =
   "Agents can change any file and run any command without asking, with no sandbox, and can read protected files such as SSH and cloud keys. Secret values are redacted from what Octant records.";

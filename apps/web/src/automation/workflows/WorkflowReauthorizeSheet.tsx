@@ -1,11 +1,11 @@
 import type { ScriptedWorkflowRouteRevisionAnswer } from "@octant/contracts/scripted-workflow-routes";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import type { WorkflowCommandOutcome, WorkflowOfferedModel, WorkflowsLoad } from "./workflowLoads";
 import {
-  LEVEL_LABELS,
   WorkflowCodeBlock,
   WorkflowDigest,
   WorkflowFactsList,
@@ -115,7 +115,7 @@ function ApprovedFields(props: {
     <dl className="workflow-sheet__pairs">
       <div className="workflow-sheet__pair">
         <dt>Access</dt>
-        <dd>{LEVEL_LABELS[snapshot.level]}</dd>
+        <dd>{accessLevelName(snapshot.level)}</dd>
       </div>
       <div className="workflow-sheet__pair">
         <dt>Default model</dt>
@@ -177,7 +177,7 @@ function changeSentences(
     }
     if (next.snapshot.level !== approved.level) {
       sentences.push(
-        `Access is now ${LEVEL_LABELS[next.snapshot.level]}; this run keeps ${LEVEL_LABELS[approved.level]}.`,
+        `Access is now ${accessLevelName(next.snapshot.level)}; this run keeps ${accessLevelName(approved.level)}.`,
       );
     }
     if (next.snapshot.defaultModel.model !== approved.defaultModel.model) {

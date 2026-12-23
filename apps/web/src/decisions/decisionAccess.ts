@@ -7,7 +7,7 @@ import type {
 import type { ThreadUtilityDockSubject } from "../shell/dockModuleContext";
 import { needsThePerson, type ThreadAttentionSignal } from "../notifications/threadAttention";
 import type { ShellActions } from "../app/shellActions";
-import type { OtherComputerAsk } from "../home/board/reads/sources";
+import type { OtherComputerAsk } from "../home/sections/reads/sources";
 import { inboxThreadKey } from "../inbox/inboxModel";
 import type { InboxDecisionSource } from "../inbox/InboxView";
 import {

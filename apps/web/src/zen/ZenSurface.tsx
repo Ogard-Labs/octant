@@ -1568,8 +1568,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
       <OctantDialogPresence>
         {removingElement !== undefined ? (
           <OctantConfirmDialog
-            cancelLabel="Keep"
-            confirmLabel="Remove"
+            confirmLabel="Remove card"
             destructive
             onCancel={() => setRemovingElement(undefined)}
             onConfirm={() => {

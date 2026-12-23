@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 
 export interface MoveToProjectChoice {
@@ -62,9 +63,7 @@ export function MoveToProjectDialog(props: MoveToProjectDialogProps) {
       open
       popupId="move-to-project-dialog"
     >
-      <div className="project-dialog__header">
-        <h1 id={titleId}>Move to Project</h1>
-      </div>
+      <OctantDialogHeader title="Move to Project" titleId={titleId} />
       <p id={descriptionId}>
         This conversation stays a Chat. It keeps its history and gets no folder access; the
         Project&rsquo;s memory applies to its next messages.
@@ -101,14 +100,14 @@ export function MoveToProjectDialog(props: MoveToProjectDialogProps) {
             New Project name
             <OctantInput onChange={(event) => setName(event.target.value)} value={name} />
           </label>
-          <div className="project-dialog__actions">
+          <OctantDialogFooter>
             <OctantButton disabled={busy} onClick={requestClose} type="button" variant="outline">
               Cancel
             </OctantButton>
             <OctantButton disabled={busy || trimmed === ""} type="submit">
               Create and move
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </form>
       )}
       {failed ? (

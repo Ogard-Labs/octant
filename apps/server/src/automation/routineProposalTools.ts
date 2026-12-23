@@ -29,6 +29,7 @@ import {
 import { MAX_PLAYBOOK_NAME_LENGTH } from "@octant/contracts/playbook";
 import type { ThreadSecretFailure } from "@octant/contracts/thread-secrets";
 import {
+  accessLevelPhrase,
   decideEventTriggerFromAgent,
   decideRoutineFromAgent,
   defaultThreadFinishWaitExpiry,
@@ -386,7 +387,7 @@ export function createRoutineProposalTools(input: {
           }
           const summary = [
             `Create automation "${parsed.name}"?`,
-            `Each new event of ${cardLine(trigger.label)} starts a new thread, ${runLevelPhrase(runLevel)}, with the event framed as outside content.`,
+            `Each new event of ${cardLine(trigger.label)} starts a new thread, ${accessLevelPhrase(runLevel ?? "ask-first")}, with the event framed as outside content.`,
             ...Object.entries(trigger.filters).map(
               ([key, value]) => `${cardLine(key)}: ${cardLine(value)}`,
             ),
@@ -553,8 +554,8 @@ export function createRoutineProposalTools(input: {
             endpointSummary,
             ...webhookRoutineKeysSummary(parsed.keys),
             parsed.inThread
-              ? `Each incoming delivery is a new turn in this thread, ${runLevelPhrase(webhookRunLevel)}, with outside-content framing.`
-              : `Each incoming delivery starts a new thread, ${runLevelPhrase(webhookRunLevel)}, with outside-content framing.`,
+              ? `Each incoming delivery is a new turn in this thread, ${accessLevelPhrase(webhookRunLevel ?? "ask-first")}, with outside-content framing.`
+              : `Each incoming delivery starts a new thread, ${accessLevelPhrase(webhookRunLevel ?? "ask-first")}, with outside-content framing.`,
             "Prompt:",
             parsed.prompt,
           ].join("\n");
@@ -1458,20 +1459,6 @@ function automationRunLevelOfPosture(
       return "full-access";
     default:
       return undefined;
-  }
-}
-
-/** How a confirmation card names the level a routine's runs take. */
-function runLevelPhrase(level: AutomationRunLevel | undefined): string {
-  switch (level) {
-    case "auto-accept-edits":
-      return "accepting edits";
-    case "auto":
-      return "at Auto";
-    case "full-access":
-      return "at Full access";
-    default:
-      return "asking first";
   }
 }
 

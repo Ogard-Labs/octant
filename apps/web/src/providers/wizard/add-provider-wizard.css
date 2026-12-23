@@ -2,7 +2,7 @@
 .octant-dialog__popup.add-provider-wizard {
   /* Wide and tall enough for an endpoint's Connect form, which runs in this
      same dialog, so the size never changes between steps or kinds. */
-  --octant-dialog-width: 640px;
+  --octant-dialog-width: var(--oct-dialog-md);
   container-type: inline-size;
   display: flex;
   flex-direction: column;
@@ -15,15 +15,12 @@
 /* The shared title block at the popup's 16px inset, the strip under it. The
    wizard drew its own title 20px in, beside every other dialog's 16. */
 .add-provider-wizard__head {
+  --octant-dialog-part-margin: 0px;
   display: grid;
   flex: none;
   gap: var(--oct-space-3);
   padding: var(--oct-space-4);
   border-bottom: 1px solid var(--oct-hairline);
-}
-
-.add-provider-wizard__head > .octant-dialog__header {
-  margin-bottom: 0;
 }
 
 .add-provider-wizard__command-head {

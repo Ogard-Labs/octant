@@ -1030,14 +1030,15 @@
     calc(100% - var(--oct-ground-under)) 100% no-repeat;
 }
 
-.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]))
+.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
   > .app-backdrop[data-placement="welcome"] {
   display: block;
 }
 
 /* The pane fill the frame lays under every pane would hide the ground, so it
    goes clear while only start screens are open. */
-.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden])) > .workspace-layer::before {
+.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
+  > .workspace-layer::before {
   background: transparent;
 }
 
@@ -1065,7 +1066,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent.shell-frame:has(> .app-backdrop):has(
-    main.workspace[data-octant-start-only]:not([hidden])
+    main.workspace[data-octant-start-only]:not([hidden]),
+    .home-columns[data-quiet]
   )
   > .workspace-layer::before {
   background: var(--oct-stage-veil);
@@ -1077,7 +1079,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 
   .shell--material-translucent.shell-frame:has(> .app-backdrop):has(
-      main.workspace[data-octant-start-only]:not([hidden])
+      main.workspace[data-octant-start-only]:not([hidden]),
+      .home-columns[data-quiet]
     )
     > .workspace-layer::before {
     background: transparent;
@@ -1096,7 +1099,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    are set on the pane itself because the shell resolves its own pane fill
    where it is declared. */
 .shell--app-backdrop.shell-frame :is(.right-utility-dock, .bottom-utility-panel),
-.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]))
+.shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
   :is(.right-utility-dock, .bottom-utility-panel) {
   --octant-panel-surface: var(--octant-panel-opaque);
   --octant-pane-fill: linear-gradient(var(--octant-panel-surface), var(--octant-panel-surface));
@@ -1105,7 +1108,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* A lone tool beside a start screen has no pane under it (the stage's fill is
    cleared above), so the dock lays the same solid fill under its tiles. */
 @media (min-width: 681px) {
-  .shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]))
+  .shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
     .right-utility-dock::before {
     position: absolute;
     z-index: -1;
@@ -1290,6 +1293,42 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   .app-backdrop__pixels {
     transition: none;
   }
+}
+
+/* Home with nothing waiting, working or finished is a start screen as well,
+   with its question and composer at the page's top: there the ground stands
+   behind the lower part and clear of both. The one page that has rows of its
+   own over a ground (pull requests, a plan's limits) lays a soft wash of the
+   page under them. */
+.shell-frame:has(.home-columns[data-quiet])
+  > .app-backdrop:is([data-placement="welcome"], [data-placement="shell"]) {
+  --oct-ground-fade: linear-gradient(currentColor, currentColor);
+  --oct-ground-foot: var(--oct-ground-fade);
+  --oct-ground-head: linear-gradient(
+    to bottom,
+    transparent 260px,
+    color-mix(in srgb, currentColor 45%, transparent) 340px,
+    currentColor 460px
+  );
+}
+
+.shell-frame .home-page:has(.home-columns[data-quiet]) {
+  background: transparent;
+}
+
+.home-columns[data-quiet][data-columns] {
+  position: relative;
+  isolation: isolate;
+}
+
+.shell-frame .home-columns[data-quiet][data-columns]::before {
+  position: absolute;
+  z-index: -1;
+  inset: calc(var(--oct-space-6) * -1);
+  background: color-mix(in srgb, var(--octant-stage-page) 84%, transparent);
+  filter: blur(var(--oct-space-3));
+  content: "";
+  pointer-events: none;
 }
 
 /* Under the whole shell there is no composer to clear; the ground only
@@ -1584,8 +1623,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    the mode), and the foot line's counts and Home. Under Glass Strong, Ridges'
    full-strength dither ran straight under the headers of the list that then
    stood under the composer, and in a 900px window the characters ran behind
-   the tray's chips (maintainer request, 2026-11-29). Home's list now stands
-   on its own page, which hides the ground. Nothing else is covered, blurred
+   the tray's chips (maintainer request, 2026-11-29). Home's list stands on
+   its own page, which hides the ground, and a Home with nothing to list keeps
+   the ground clear of its title and composer. Nothing else is covered, blurred
    or recoloured: the ground keeps its strength around the letters. */
 .shell--app-backdrop.shell-frame
   :is(
@@ -1804,7 +1844,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    packaged window, whose glass is the system's, drew them sharp. A thread no
    longer steps the ground down: its plate is the coat's colour at the reading
    keep (above), so the ground shows whole beside it (maintainer decision,
-   2026-11-28). */
+   2026-11-28), and neither does Home with nothing to list, which is open to it. */
 .shell--app-backdrop.shell--material-translucent.shell-frame:has(
     .primary-workspace-layer
       > :is(
@@ -1817,9 +1857,16 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
         .automation-center-layer,
         .artifact-library-layer
       )
-  )
+  ):not(:has(.home-columns[data-quiet]))
   > .app-backdrop[data-placement="shell"] {
   opacity: 0.12;
+}
+
+/* Home with nothing to list is open to the ground, as a start screen is, and
+   the ground keeps its strength under it. */
+.shell--app-backdrop.shell-frame
+  .primary-workspace-layer:has(> .inbox-layer .home-columns[data-quiet]) {
+  background: transparent;
 }
 
 /* ── Loading shape ─────────────────────────────────────────────────── */
@@ -1854,316 +1901,180 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   width: 34%;
 }
 
-/* ── Home board ────────────────────────────────────────────────────── */
+/* ── Home ──────────────────────────────────────────────────────────── */
 
-/* The outline and the loaded board use the same geometry, on one row: the
-   date gives way first, so nothing wraps when the first read arrives. */
-.home-page .surface-header,
-.home-page .surface-header__copy {
-  flex-wrap: nowrap;
+/* The outline and the loaded page use the same geometry: the question with the
+   counts under it, the composer, and the sections in their columns. The
+   question is the page's title, in the one page-title role, and stands under
+   the window's own row, so it starts on the composer's edge with the sidebar
+   hidden too. */
+.home-page .surface__head .surface-header {
+  align-items: flex-start;
+  padding-block-start: calc(var(--oct-surface-header-h) - var(--oct-surface-head-pad));
+  padding-inline-start: var(--oct-surface-gutter);
 }
 
 .home-page .surface-header__copy {
-  flex-basis: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--oct-space-1);
 }
 
-/* Keep the instructions readable beside Done, including when Reset appears. */
-.home-page--arranging .surface-header__copy {
-  flex-wrap: wrap;
-}
-
-.home-page--arranging .surface-header__detail {
-  white-space: normal;
-  text-wrap: pretty;
-}
-
-/* The title keeps its word; at 390px it read "H…" beside the timeframe. */
 .home-page .oct-page-title {
-  flex-shrink: 0;
+  text-wrap: balance;
+  white-space: normal;
 }
 
-.home-page__control {
-  width: var(--oct-rail-button-h);
-  height: var(--oct-rail-button-h);
+.home-page .surface-header__detail {
+  font-size: var(--oct-text-sm);
+  text-wrap: pretty;
+  white-space: normal;
 }
 
-.home-page__timeframe,
-.home-page .activity-range-field__trigger {
-  width: 9rem;
+/* What stands under the header is laid out by the page's own width, never the
+   window's. */
+.home-page > .surface__body > .surface__inner {
+  container: home-page / inline-size;
 }
 
-.home-page .home-page__action {
-  height: 28px;
-  padding-inline: var(--oct-space-3);
-  font-size: var(--oct-text-detail);
+/* The composer the workspace lends Home, as wide as the page's own column.
+   Its room is held at the size the empty composer has, so the sections under
+   it do not move when it arrives. */
+.home-composer {
+  --oct-thread-measure: 100%;
+  display: grid;
+  min-height: 140px;
+  align-content: start;
+  margin-bottom: var(--oct-space-6);
 }
 
-.home-page span.home-page__action {
-  width: 112px;
+.home-composer .welcome {
+  width: 100%;
+  min-height: 0;
+  padding-block: 0;
+  gap: var(--oct-space-2);
 }
 
-/* Outside the shared window frame the overview still sits on the same
-   workspace as the thread. The shell supplies its own ground and glass. */
-.home-page--overview {
-  background: var(--octant-workspace-base);
+.home-composer .welcome__heading {
+  justify-items: start;
+  text-align: start;
 }
 
-.home-page--overview .surface-header__actions .home-page__customize {
-  width: var(--oct-rail-button-h);
-  padding: 0;
-}
-
-.home-page--overview .home-page__customize > span {
+.home-composer .welcome__heading:empty {
   display: none;
 }
 
-@container surface-head (width < 712px) {
-  .home-page .surface-header__actions .home-page__action {
-    width: var(--oct-rail-button-h);
-    height: var(--oct-rail-button-h);
-    padding: 0;
-  }
-
-  .home-page__action > span {
-    display: none;
-  }
-}
-
-@container surface-head (width < 536px) {
-  .home-page .surface-header {
-    flex-wrap: wrap;
-  }
-
-  .home-page .surface-header__copy {
-    flex-basis: 10rem;
-  }
-}
-
-.home-status {
+.home-composer__elsewhere {
   display: flex;
-  column-gap: var(--oct-space-6);
   flex-wrap: wrap;
-  overflow-x: clip;
-  min-height: 20px;
-  margin: 0 0 var(--oct-space-3);
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  margin: 0;
   color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-  line-height: 20px;
+  font-size: var(--oct-text-sm);
 }
 
-.home-status__separator {
-  display: inline-block;
-  width: var(--oct-space-6);
-  margin-inline-start: calc(-1 * var(--oct-space-6));
-  color: var(--oct-meta);
-  text-align: center;
-}
-
-/* Known counts read inline in strong ink without a fixed 2ch leading gap after
-   the dot separator; only a pending skeleton reserves 2ch while loading. */
-.home-status__count {
-  color: var(--oct-fg-strong);
-  font-variant-numeric: tabular-nums;
-  font-weight: var(--oct-weight-medium);
-}
-
-.home-status__count:has(> .skeleton) {
-  display: inline-block;
-  min-width: 2ch;
-}
-
-.home-status__count > .skeleton {
-  display: inline-block;
-  width: 2ch;
-  height: 10px;
-}
-
-/* Columns follow the board's own width, never the window's: four from
-   1,080px, two from 576px, one below. A tile's box is its size's span and
-   one fixed height, whatever it holds. */
-.home-board {
-  container: home-board / inline-size;
-}
-
-.home-board__grid {
+/* The work, and beside it the plan's limits and the week's numbers, which go
+   under the work where the page is narrow. The work alone takes the width; the
+   numbers alone keep to a column, so a meter ends near the name it is of. */
+.home-columns {
   display: grid;
-  grid-auto-rows: 164px;
   grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--oct-space-8);
 }
 
-/* A tile is the in-page card (`.octant-card`). */
-.home-tile {
+.home-columns__main,
+.home-columns__side {
   display: grid;
-  overflow: hidden;
   min-width: 0;
-  grid-template-rows: 36px minmax(0, 1fr);
-  contain: layout paint;
+  align-content: start;
+  gap: var(--oct-space-8);
 }
 
-.home-tile[data-size="large"] {
-  grid-row: span 2;
+.home-columns__side {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
 }
 
-@container home-board (width >= 36rem) {
-  .home-board__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+.home-columns[data-columns="side"] {
+  max-width: 400px;
+}
+
+@container home-page (width >= max(720px, 45rem)) {
+  .home-columns[data-columns="both"] {
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 30%);
+    column-gap: var(--oct-space-12);
   }
 
-  /* Only here: one column has no second one to span. */
-  .home-tile:not([data-size="small"]) {
-    grid-column: span 2;
-  }
-}
-
-@container home-board (width >= 67.5rem) {
-  .home-board__grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+  .home-columns[data-columns="both"] > .home-columns__side {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.home-tile__head {
+.home-section {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--oct-space-1);
+}
+
+.home-section__head {
   display: flex;
   min-width: 0;
+  min-height: var(--oct-rail-button-h);
   align-items: center;
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-3);
 }
 
-.home-tile__slots {
-  display: grid;
-  grid-auto-rows: 40px;
-  margin: 0;
-  padding: 0 0 var(--oct-space-2);
+/* The rows reach a little past the words, so the wash under the pointer does
+   not cut into them and the marks stay on the page's left edge. */
+.home-section__rows {
+  margin: 0 calc(var(--oct-space-2) * -1);
+  padding: 0;
   list-style: none;
 }
 
-.home-tile__slot {
+.home-section__row {
+  position: relative;
   display: grid;
   min-width: 0;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  min-height: 56px;
+  grid-template-columns: 20px minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-3);
+  column-gap: var(--oct-space-3);
+  padding: var(--oct-space-1) var(--oct-space-2);
 }
 
-.home-tile__text {
+.home-section__row + .home-section__row::before {
+  position: absolute;
+  inset: 0 var(--oct-space-2) auto;
+  border-top: 1px solid var(--oct-border-faint);
+  content: "";
+}
+
+.home-section__text {
   display: grid;
   min-width: 0;
   gap: 2px;
 }
 
-.home-tile__bar-glyph {
-  width: 16px;
-  height: 16px;
+.home-section__bar-mark {
+  width: 20px;
+  height: 20px;
 }
 
-.home-tile__bar-name {
+.home-section__bar-name {
   width: 96px;
   height: 12px;
 }
 
-.home-tile__bar-title {
+.home-section__bar-title {
   width: 62%;
   height: 10px;
 }
 
-.home-tile__bar-meta {
+.home-section__bar-meta {
   width: 34%;
   height: 8px;
-}
-
-/* Default Home puts decisions across the full measure. The two independent
-   stacks keep a short activity list from reserving the height of a chart. */
-.home-overview,
-.home-overview__work,
-.home-overview__summary {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--oct-space-6);
-}
-
-.home-overview__summary {
-  min-width: 0;
-  align-self: start;
-  gap: var(--oct-space-4);
-}
-
-.home-overview__summary:empty {
-  display: none;
-}
-
-.home-overview__summary > .home-tile + .home-tile {
-  padding-block-start: var(--oct-space-4);
-  border-block-start: 1px solid var(--oct-border-faint);
-}
-
-@container home-board (width >= max(608px, 40rem)) {
-  .home-overview {
-    grid-template-columns: minmax(0, 1fr) max(236px, 29%);
-    column-gap: var(--oct-space-8);
-  }
-
-  .home-overview__summary {
-    border-inline-start: 1px solid var(--oct-border-faint);
-    padding-inline-start: var(--oct-space-5);
-  }
-}
-
-.home-overview .home-tile[data-size] {
-  grid-column: 1 / -1;
-  grid-template-rows: auto auto;
-  gap: var(--oct-space-2);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-  outline-color: transparent;
-}
-
-.home-overview .home-tile > .home-tile__head {
-  min-height: 24px;
-  padding: 0;
-  border-bottom: 0;
-}
-
-.home-overview .home-tile__head :is(.home-tile__glyph, .home-tile__bar-glyph),
-.home-overview .home-tile__slot[data-blank] {
-  display: none;
-}
-
-.home-overview .home-tile__slots {
-  grid-auto-rows: minmax(56px, auto);
-  padding: 0;
-}
-
-.home-overview > .home-tile {
-  /* Let the decision surface cast its shadow beyond the tile's bounds. */
-  overflow: visible;
-  contain: layout;
-}
-
-.home-overview > .home-tile .home-tile__slots {
-  grid-auto-rows: minmax(72px, auto);
-  padding-inline: var(--oct-space-4);
-  border-radius: var(--oct-radius-lg);
-  background: var(--octant-decision-surface);
-  background-image: var(--octant-depth-sheen, none);
-  box-shadow: var(--octant-depth-shadow, none);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
-}
-
-.home-overview .home-tile .home-tile__slots:has(> .home-tile__sentence) {
-  grid-auto-rows: minmax(40px, auto);
-}
-
-.home-overview .home-tile__slot {
-  padding: 0;
-}
-
-.home-overview .home-tile__slot + .home-tile__slot {
-  border-top: 1px solid var(--oct-border-faint);
 }
 
 /* A terminal is a plate of its own: the engine paints the workspace ground

@@ -96,7 +96,7 @@
 /* ── Global command palette ────────────────────────────────────────── */
 
 .command-palette {
-  --octant-dialog-width: 560px;
+  --octant-dialog-width: var(--oct-dialog-md);
 
   /* The box stands where its full list would put it, so filtering shortens
      the list under the field and the field never moves while typing. */
@@ -128,6 +128,7 @@
    outline-free so no harsh inner box fights the palette header hairline. */
 .command-palette__field > input {
   height: auto;
+  text-overflow: ellipsis;
   padding: 0 var(--oct-space-1);
   border: 0;
   border-radius: 0;
@@ -270,6 +271,14 @@
   font-size: var(--oct-text-xs);
 }
 
+/* A thread's age, where a command has its keys. */
+.command-palette__age {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 /* 16px clear of the grey word before it. */
 .command-palette__result-hint {
   display: flex;
@@ -286,6 +295,19 @@
    active row adds the Enter chip after it. */
 .command-palette__shortcut + .command-palette__result-hint:not([data-visible="true"]) {
   display: none;
+}
+
+/* Under a finger there are no keys to press and a row is a target of its own:
+   the key caps go, and each row is as tall as a control. */
+@media (pointer: coarse), (max-width: 560px) {
+  .command-palette {
+    --oct-menu-row-h: var(--oct-control-height);
+    --oct-menu-row-two-h: calc(var(--oct-control-height) + var(--oct-space-2));
+  }
+  .command-palette :is(.command-palette__shortcut, .command-palette__result-hint),
+  .command-palette__footer {
+    display: none;
+  }
 }
 
 .command-palette .command-palette__field > input:focus-visible,

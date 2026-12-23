@@ -10,13 +10,12 @@ import {
   loadMobileCoordinatorProposals,
   loadMobileWorkCoordinatorProposals,
   mobileCoordinatorProposalPort,
-  OWNER_POSTURE_LABELS,
-  WORK_COORDINATOR_LEVEL_LABELS,
   type MobileCoordinatorProposal,
   type MobileRemoteTransport,
   type MobileWorkCoordinatorProposal,
 } from "@octant/client-runtime";
 import type { CodeThread, WorkThread } from "@octant/contracts";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import { useTheme } from "../../design-system/theme";
 import { radii, space, typography } from "../../design-system/tokens";
 import { AskCard, AskCardHead, AskWell } from "../surfaces/AskCard";
@@ -200,10 +199,10 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
           item.mode === "work"
             ? item.entry.proposal.workerOptions === undefined
               ? undefined
-              : WORK_COORDINATOR_LEVEL_LABELS[item.entry.proposal.workerOptions.access]
+              : accessLevelName(item.entry.proposal.workerOptions.access)
             : item.entry.proposal.workerOptions === undefined
               ? undefined
-              : OWNER_POSTURE_LABELS[item.entry.proposal.workerOptions.executionPolicy];
+              : accessLevelName(item.entry.proposal.workerOptions.executionPolicy);
         return (
           <AskSlot key={String(proposal.id)}>
             <AskCard accessibilityLabel={`Proposed worker: ${proposal.title}`}>

@@ -5,6 +5,7 @@ import type {
   WorkThreadId,
 } from "@octant/contracts";
 import type { HostId } from "@octant/contracts/host";
+import { accessLevelName } from "@octant/domain/access-level-names";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
 import { useState } from "react";
@@ -12,11 +13,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { useWorkCoordinatorState } from "./useWorkCoordinatorState";
-import {
-  allowedApprovalLevels,
-  approveWorkCoordinatorProposal,
-  workCoordinatorLevelLabel,
-} from "./workCoordinatorApproval";
+import { allowedApprovalLevels, approveWorkCoordinatorProposal } from "./workCoordinatorApproval";
 import {
   readWorkCoordinatorAttempt,
   type WorkCoordinatorProposalEntry,
@@ -81,7 +78,7 @@ export function WorkCoordinatorProposalCards(props: WorkCoordinatorProposalCards
   }
 
   function proposalDetail(entry: WorkCoordinatorProposalEntry): string {
-    const parts = [workCoordinatorLevelLabel(entry.proposal.workerOptions?.access ?? "ask-first")];
+    const parts = [accessLevelName(entry.proposal.workerOptions?.access ?? "ask-first")];
     const folder = entry.proposal.workerOptions?.workingDirectory;
     if (folder !== undefined && String(folder) !== ".") {
       parts.push(`Folder: ${String(folder)}`);

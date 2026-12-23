@@ -581,7 +581,9 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
             }}
             pending={busy}
             title={
-              leaving === "without-store" ? "Leave without telling them?" : "Leave the replica?"
+              leaving === "without-store"
+                ? "Leave the replica without telling the others?"
+                : "Leave the replica?"
             }
           >
             {leaveSentence(here.kind, leaving)}
@@ -592,7 +594,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
       <OctantDialogPresence>
         {approving === undefined ? null : (
           <OctantConfirmDialog
-            confirmLabel="Codes match, approve"
+            confirmLabel="Approve matching codes"
             details={<MatchingCode code={approving.matchingCode} large />}
             onCancel={() => setApproving(undefined)}
             onConfirm={() => {

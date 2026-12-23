@@ -7,7 +7,7 @@
    top jumped from y252 to y239 to y226. Its height stops at the frame's 640
    or the window's foot, and the body scrolls inside it. */
 .project-dialog.project-dialog--wide {
-  --octant-dialog-width: 820px;
+  --octant-dialog-width: var(--oct-dialog-lg);
   --github-bulk-top: max(0px, calc(50vh - 224px));
 
   align-self: flex-start;

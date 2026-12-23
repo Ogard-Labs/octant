@@ -87,8 +87,9 @@ export interface ThreadBoardStatusInput {
    * Server-authoritative delivery-target satisfaction. For Code, ambiguous or
    * stale evidence has already been collapsed to `waiting` upstream, so this is
    * only `done` when the confirmed target is objectively satisfied. For Work it
-   * is `done` once a person marked the thread Done. A completed model turn is
-   * never enough on its own.
+   * is `done` once a person marked the thread Done, and `waiting` while a turn
+   * that ran to its end waits on that mark. A completed model turn is never
+   * enough on its own.
    */
   readonly deliverySatisfaction: "pending" | "waiting" | "done";
   /** A provider turn, tool, or subagent is actively executing. */

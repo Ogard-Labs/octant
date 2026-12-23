@@ -11,7 +11,7 @@ import {
   type BrowserCredentialTarget,
 } from "@octant/contracts/browser-credential-use";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -459,7 +459,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
       ) : null}
       <OctantDialogPresence>
         {open ? (
-          <OctantConfirmDialog
+          <OctantFormDialog
             title="Browser login permission"
             restoreFocus={props.restoreFocus ?? trigger}
             confirmLabel={
@@ -751,7 +751,7 @@ export function BrowserCredentialBindingControl(props: BrowserCredentialBindingC
             Permission lasts up to eight hours, ends when Octant restarts, and does not renew from
             website cookies. Store unlock and website sign-in are separate. Saving permission fills
             nothing; filling and submitting each need your separate approval.
-          </OctantConfirmDialog>
+          </OctantFormDialog>
         ) : null}
       </OctantDialogPresence>
     </>

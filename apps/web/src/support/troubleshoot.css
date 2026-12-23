@@ -1,6 +1,5 @@
 .settings-form-dialog.troubleshoot-dialog {
-  --octant-dialog-width: 560px;
-  width: var(--octant-dialog-width);
+  --octant-dialog-width: var(--oct-dialog-md);
 }
 
 .troubleshoot-dialog textarea {

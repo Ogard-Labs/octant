@@ -186,7 +186,7 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
         description: "For change-setting: the setting's key.",
       },
       value: { description: "For change-setting: the new value." },
-      project: { type: "string", description: "For start-thread: a Project id." },
+      project: { type: "string", description: "For start-thread: Project id." },
       title: {
         type: "string",
         maxLength: MAX_NAVIGATOR_THREAD_TITLE_LENGTH,
@@ -197,7 +197,7 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
       threads: {
         type: "array",
         maxItems: MAX_NAVIGATOR_START_THREADS,
-        description: "For start-thread: several threads at once.",
+        description: "For start-thread: several at once.",
         items: {
           type: "object",
           properties: {
@@ -212,7 +212,7 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
       section: {
         type: "string",
         enum: [...SettingsSectionId.literals],
-        description: "open-settings page ID.",
+        description: "Page ID.",
       },
     },
     required: ["operation"],

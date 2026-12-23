@@ -1017,14 +1017,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   border-top: 1px solid var(--oct-hairline);
 }
 
-/* There the Inbox row ends with the rail's own 6px dot (its badge, placed at
-   the row's end), not a number: one fact, one form at every width. Home in
-   the head takes the rail's current face. */
-.sidebar-item__dot {
-  position: static;
-  margin-inline-start: auto;
-}
-
+/* Home in the head takes the rail's current face. */
 .sidebar__head-mode [data-navigation-id="home"][aria-current="page"] {
   background: var(--oct-wash-selected);
   color: var(--oct-fg-strong);
@@ -1261,14 +1254,18 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   );
 }
 
-.project-nav__toolbar > :first-child:not(.project-nav__list-switch) {
+.project-nav__toolbar > :first-child:not(button) {
   flex: 1 1 auto;
   min-width: 0;
 }
 
+/* The glyph buttons end the row, whether or not anything leads it. */
+.project-nav__toolbar > button:first-child {
+  margin-inline-start: auto;
+}
+
 .project-nav__list-switch {
   flex: 0 0 auto;
-  margin-inline-start: auto;
 }
 
 /* Square glyph buttons. The recipe's text padding made each 32px wide, and
@@ -1283,6 +1280,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    4px between neighbours, so the filter and the view switches read as one set. */
 .project-nav__toolbar:not(.project-nav__quiet-head) button {
   min-height: 28px;
+}
+
+.project-nav__toolbar:not(.project-nav__quiet-head) .project-section__action {
+  width: var(--oct-rail-button-h);
 }
 
 /* The row's glyph buttons rest in the secondary ink, never the muted meta ink
@@ -2270,17 +2271,17 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   min-width: 0;
 }
 
-/* Fork mark sits beside the status dot as its own control. It is a sibling of
+/* Fork mark sits at the row's end as its own control. It is a sibling of
    the row's button, because a button cannot hold another, and as a flex item
    in front of that button it pushed the button in: a forked thread's fill
    began 28px from the sidebar's edge while every other row's began 8px from
-   it. It now floats over the row's end, in room the status makes for it.
+   it. It now floats over the row's end, in room the row keeps for it.
    Sizing only otherwise: colour, focus, and hover stay on the ghost-icon
    recipe. */
 .sidebar-navigation__thread-lineage {
   position: absolute;
   top: 50%;
-  right: calc(var(--oct-nav-inset) + 18px);
+  right: var(--oct-nav-inset);
   z-index: 1;
   width: 18px;
   height: 18px;
@@ -2301,32 +2302,18 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   padding-inline-end: var(--oct-space-5);
 }
 
-/* A view that hides the status leaves no slot to stand beside, so the room is
-   kept at the row's end instead. */
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage)
-  > .sidebar-navigation__thread:not(:has(.sidebar-navigation__thread-status)) {
+  > .sidebar-navigation__thread {
   padding-inline-end: calc(var(--oct-nav-inset) + var(--oct-space-6));
 }
 
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage):not(
-    :has(.sidebar-navigation__thread-status)
-  )
-  .sidebar-navigation__thread-lineage {
-  right: var(--oct-nav-inset);
-}
-
-/* While the row's actions show, the mark steps left of them rather than
-   sitting under them, and the row makes that much more room. */
+/* The row's actions stand left of the mark, and the row makes that much more
+   room. */
 .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
     .sidebar-navigation__thread-lineage
   )
   > .sidebar-navigation__thread {
   padding-inline-end: 80px;
-}
-
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-  .sidebar-navigation__thread-lineage {
-  right: 58px;
 }
 
 .thread-lineage {
@@ -2473,26 +2460,13 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
      Keep the status visible beside it, including after a tap or focus. */
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
     > .sidebar-navigation__thread,
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-lineage
-    )
-    > .sidebar-navigation__thread,
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):focus-within
     > .sidebar-navigation__thread {
     padding-inline-end: 32px;
   }
 
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-lineage
-    )
-    .sidebar-navigation__thread-lineage {
-    right: 50px;
-  }
-
-  /* A fork mark takes the hidden status's place beside the action. */
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):not(
-      :has(.sidebar-navigation__thread-status)
-    )
+  /* The fork mark stands beside the action. */
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
     .sidebar-navigation__thread-lineage {
     right: 32px;
   }
@@ -2500,7 +2474,7 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
       .sidebar-navigation__thread-lineage
     )
-    > .sidebar-navigation__thread:not(:has(.sidebar-navigation__thread-status)) {
+    > .sidebar-navigation__thread {
     padding-inline-end: 56px;
   }
 
@@ -4354,7 +4328,7 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
 
 .code-project-planner__review {
   /* The shared popup caps a width set here at its 420px default. */
-  --octant-dialog-width: 760px;
+  --octant-dialog-width: var(--oct-dialog-lg);
   max-height: calc(100dvh - 32px);
   overflow: auto;
 }

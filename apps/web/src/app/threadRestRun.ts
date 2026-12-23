@@ -3,7 +3,7 @@ import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId } from "@octant/contracts/code";
 import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 import type { OctantMode } from "@octant/contracts/modes";
-import { couldNotDo } from "../shell/windowNotice";
+import { couldNot } from "../shell/windowNotice";
 import type {
   ThreadRestBatchItem,
   ThreadRestChange,
@@ -24,6 +24,16 @@ const DONE_TITLES: Readonly<Record<ThreadRestChange["kind"], string>> = {
   archive: "Archived",
   restore: "Restored",
 };
+
+/** One change as the act a refusal names: "settle the thread", "mark 3 threads done". */
+function restAct(kind: ThreadRestChange["kind"], what = "the thread"): string {
+  return kind === "mark-done" ? `mark ${what} done` : `${kind} ${what}`;
+}
+
+/** The act of an Undo, by the title of the notice it was pressed on. */
+function undoAct(kind: ThreadRestChange["kind"]): string {
+  return `undo “${DONE_TITLES[kind]}”`;
+}
 
 /**
  * The changes that take another back, sent in order. They read the row as it
@@ -307,14 +317,14 @@ export function runThreadRestChange(input: {
 }): Promise<RestOutcome> {
   const { actions, mode, threadId, change, before } = input;
   const send = senders(actions)[mode];
-  const noteRefusal = (outcome: RestOutcome): void => {
-    if (outcome.status === "refused") actions.setWindowNotice(couldNotDo(outcome.message));
+  const noteRefusal = (act: string, outcome: RestOutcome): void => {
+    if (outcome.status === "refused") actions.setWindowNotice(couldNot(act, outcome.message));
   };
   if (threadRestUndoStore.retired(input.sequence))
     return Promise.resolve({ status: "refused", message: "The window changed computers." });
   return send(threadId, change).then((outcome) => {
     if (threadRestUndoStore.retired(input.sequence)) return outcome;
-    noteRefusal(outcome);
+    noteRefusal(restAct(change.kind), outcome);
     if (outcome.status !== "ok" || pinUnchanged(change, outcome)) return outcome;
     threadRestUndoStore.offer({
       sequence: input.sequence,
@@ -326,7 +336,7 @@ export function runThreadRestChange(input: {
       undo: () => {
         void undoChange(input, outcome, input.sequence).then((undone) => {
           if (undone === undefined || threadRestUndoStore.retired(input.sequence)) return;
-          noteRefusal(undone);
+          noteRefusal(undoAct(change.kind), undone);
           if (undone.status === "ok") input.onUndone?.();
         });
       },
@@ -357,11 +367,17 @@ export async function runThreadRestBatch(input: {
   const first = input.items[0];
   if (first === undefined || threadRestUndoStore.retired(input.sequence)) return;
   const notes = refused.map((entry) => `${entry.title}: ${entry.message}`);
+  const change = first.change;
   if (accepted.length === 0) {
-    if (notes.length > 0) first.actions.setWindowNotice(couldNotDo(notes.join(" ")));
+    if (notes.length > 0)
+      first.actions.setWindowNotice(
+        couldNot(
+          restAct(change.kind, `${String(notes.length)} thread${notes.length === 1 ? "" : "s"}`),
+          notes.join(" "),
+        ),
+      );
     return;
   }
-  const change = first.change;
   if (change.kind === "pin") notes.push("Pinned threads won’t settle from inactivity.");
   threadRestUndoStore.offer({
     sequence: input.sequence,
@@ -380,7 +396,7 @@ export async function runThreadRestBatch(input: {
           }
         }
         if (undoRefused.length > 0)
-          first.actions.setWindowNotice(couldNotDo(undoRefused.join(" ")));
+          first.actions.setWindowNotice(couldNot(undoAct(change.kind), undoRefused.join(" ")));
       })();
     },
   });

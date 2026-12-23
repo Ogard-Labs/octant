@@ -4438,7 +4438,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       const [homeCards, setHomeCards] = useState<HomeCardCustomization>({
         order: [],
         visibility: [],
-        board: [{ id: "working-now", size: "small" }],
+        sections: [{ id: "working-now", column: "main" }],
       });
       const homePinning = useHomePinningPort({
         customization: homeCards,
@@ -4487,7 +4487,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       sourceLabel: "Signed Q3 report",
       defaultSize: "small",
     });
-    expect(saved?.board?.map((entry) => entry.id)).toContain(saved?.customWidgets?.[0]?.id);
+    expect(saved?.sections?.map((entry) => entry.id)).toContain(saved?.customWidgets?.[0]?.id);
 
     // Pinning the same block a second time deduplicates instead of creating a duplicate widget.
     await user.click(within(metricSection).getByRole("button", { name: /Pinned .* to Home/ }));

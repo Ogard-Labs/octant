@@ -3250,11 +3250,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             />
           )}
           {nativeSurface.failed ? (
-            <OctantAlert className="browser-workspace__native-error" tone="danger">
+            <OctantAlert
+              className="browser-workspace__native-error"
+              onRetry={nativeSurface.retry}
+              tone="danger"
+            >
               <p>The live Chromium page could not attach to this pane.</p>
-              <OctantButton onClick={nativeSurface.retry} type="button" variant="secondary">
-                Retry
-              </OctantButton>
             </OctantAlert>
           ) : null}
         </div>

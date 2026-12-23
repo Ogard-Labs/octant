@@ -90,7 +90,7 @@ const FIELD_META: Readonly<
   "time-and-status": { label: "Time and status", Icon: Clock },
   "project-icon": { label: "Project icon", Icon: Square },
   "project-name": { label: "Project name", Icon: Folder },
-  environment: { label: "Environment", Icon: HostTower },
+  environment: { label: "Computer", Icon: HostTower },
   branch: { label: "Branch", Icon: GitBranch },
   "pull-request": { label: "Pull request", Icon: GitPullRequest },
   "linked-issues": { label: "Linked issues", Icon: Ticket },
@@ -171,9 +171,8 @@ function samplePullRequest(
 }
 
 // Titles short enough to show whole in a sidebar-wide preview: a cut title
-// reads as a fault of the layout being chosen. Every sample names a Project
-// and a computer, so a layout that asks for a line shows it on every row; the
-// local computer has a name of its own, apart from the remote Studio.
+// reads as a fault of the layout being chosen. Two samples run on other
+// computers, so the Computer field shows where a real row would show it.
 export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThread> = [
   {
     id: "working",
@@ -275,12 +274,6 @@ export function SidebarRowPreviewList(props: {
       ? props.threads
       : SAMPLE_SIDEBAR_PREVIEW_THREADS;
   const activityFeed = props.view === "activity" && isDefaultActivityRow(props.layout);
-  // The preview hands a row its computer by the sidebar's own rule: every
-  // row of the list whenever the layout lists Environment, saved layout or
-  // default, and in the Project tree only a server's. Tying this to the default
-  // layout dropped the computer from local rows as soon as one setting
-  // changed, such as Same height.
-  const feed = props.view === "activity";
   const showsTimeAndStatus = sidebarRowLayoutHasField(props.layout, "time-and-status");
   const rows = props.count === undefined ? source : source.slice(0, props.count);
   // The preview cuts a title as the sidebar would among these rows.
@@ -303,7 +296,7 @@ export function SidebarRowPreviewList(props: {
                   ...(sample.projectId === undefined ? {} : { projectId: sample.projectId }),
                 }
               : {})}
-            {...(sidebarRowShowsComputer(feed, sample.environment)
+            {...(sidebarRowShowsComputer(sample.environment)
               ? { environment: sample.environment }
               : {})}
             {...(sample.checkout === undefined ? {} : { checkout: sample.checkout })}

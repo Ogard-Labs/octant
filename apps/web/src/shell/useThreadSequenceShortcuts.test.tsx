@@ -18,10 +18,10 @@ function Sidebar(props: { readonly ids: ReadonlyArray<string> }) {
       {props.ids.map((id) => (
         <button data-thread-id={id} data-thread-mode="work" key={id} type="button" />
       ))}
-      <details className="project-shelf">
-        <summary>Settled</summary>
+      <section data-shelf="completed">
+        <h2>Settled</h2>
         <button data-thread-id="settled-one" data-thread-mode="work" type="button" />
-      </details>
+      </section>
     </div>
   );
 }

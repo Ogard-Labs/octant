@@ -112,13 +112,13 @@ describe("Home widgets", () => {
     const widgets = octantHomeWidgets();
     expect(widgets.map((widget) => [widget.id, widget.displayName])).toEqual([
       ["needs-you", "Needs you"],
-      ["working-now", "Working now"],
-      ["usage", "Usage"],
-      ["pull-requests", "Your pull requests"],
-      ["today", "Today"],
+      ["working-now", "Working"],
+      ["finished", "Finished"],
       ["recent-work", "Recent work"],
+      ["pull-requests", "Pull requests"],
+      ["usage", "Plan limits"],
+      ["activity", "Today and this week"],
       ["new-issues", "New issues"],
-      ["activity", "This week"],
       ["running-services", "Local servers"],
       ["computers", "Computers"],
       ["automations", "Automations"],
@@ -127,7 +127,7 @@ describe("Home widgets", () => {
       ["ci-failures", "CI failures"],
       ["your-repositories", "Your repositories"],
       ["branches-to-push", "Branches with work to push"],
-      ["routines-due-today", "Routines due today"],
+      ["routines-due-today", "Automations due today"],
       ["pinned-threads", "Pinned threads"],
     ]);
     // The start screen's cards stored these ids; a widget that replaces a

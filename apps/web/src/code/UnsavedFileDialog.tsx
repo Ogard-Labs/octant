@@ -1,7 +1,5 @@
-import { useId, useRef } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 
 export type UnsavedFileChoice = "save" | "discard" | "cancel";
 
@@ -15,44 +13,19 @@ export function UnsavedFileDialog(props: {
   readonly failure?: string;
   readonly onChoose: (choice: UnsavedFileChoice) => void;
 }) {
-  const titleId = useId();
-  const descriptionId = useId();
-  const cancel = useRef<HTMLButtonElement>(null);
   return (
-    <OctantDialog
-      className="octant-confirmation"
-      describedBy={descriptionId}
-      initialFocus={cancel}
-      label={`Save changes to ${props.name}?`}
-      labelledBy={titleId}
-      onClose={() => props.onChoose("cancel")}
-      open
+    <OctantConfirmDialog
+      alternateLabel="Don't save"
+      confirmLabel="Save"
+      {...(props.failure === undefined
+        ? {}
+        : { details: <OctantAlert tone="warning">{props.failure}</OctantAlert> })}
+      onAlternate={() => props.onChoose("discard")}
+      onCancel={() => props.onChoose("cancel")}
+      onConfirm={() => props.onChoose("save")}
+      title={`Save changes to ${props.name}?`}
     >
-      <h2 className="octant-confirmation__title" id={titleId}>
-        Save changes to {props.name}?
-      </h2>
-      <p className="octant-confirmation__description" id={descriptionId}>
-        {"Your edits will be lost if you don't save them."}
-      </p>
-      {props.failure === undefined ? null : (
-        <OctantAlert tone="warning">{props.failure}</OctantAlert>
-      )}
-      <div className="octant-dialog__actions">
-        <OctantButton onClick={() => props.onChoose("discard")} type="button" variant="outline">
-          {"Don't save"}
-        </OctantButton>
-        <OctantButton
-          onClick={() => props.onChoose("cancel")}
-          ref={cancel}
-          type="button"
-          variant="outline"
-        >
-          Cancel
-        </OctantButton>
-        <OctantButton onClick={() => props.onChoose("save")} type="button">
-          Save
-        </OctantButton>
-      </div>
-    </OctantDialog>
+      {"Your edits will be lost if you don't save them."}
+    </OctantConfirmDialog>
   );
 }

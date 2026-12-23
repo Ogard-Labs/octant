@@ -345,7 +345,7 @@ export interface CanvasWorkspaceTabProps {
     readonly canvasId: CanvasId;
     readonly title: string;
   }) => void;
-  /** Pin displayable blocks of this saved Canvas onto the Home board. */
+  /** Pin displayable blocks of this saved Canvas onto Home. */
   readonly homePinning?: HomePinningPort;
   /**
    * Opens a new-thread draft in the Canvas's own Project with a plan task
@@ -4565,9 +4565,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               // With only the public links drawn the panel's title is not
               // there, so the dialog draws it: the name it is called by is
               // one a person can see.
-              <h2 className="canvas-share__title" id="canvas-share-title">
-                Share
-              </h2>
+              <OctantDialogHeader title="Share" titleId="canvas-share-title" />
             )}
             {props.client?.publicShares !== undefined ? (
               <CanvasPublicLinksSection

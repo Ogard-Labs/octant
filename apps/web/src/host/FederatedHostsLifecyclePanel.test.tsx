@@ -167,6 +167,31 @@ describe("FederatedHostsLifecyclePanel", () => {
     });
   });
 
+  it("asks before Rotate key ends the key in use, in the words Settings uses for it", async () => {
+    const lifecycle = {
+      ...createLifecycle([
+        {
+          ...OFFICE,
+          state: "ready",
+          health: "healthy",
+          actions: { ...OFFICE.actions, canRotateKey: true },
+        },
+      ]),
+      rotateKey: vi.fn(async (hostId: string) => ({
+        ok: true as const,
+        hostId: hostId as typeof OFFICE.hostId,
+      })),
+    };
+    render(<FederatedHostsLifecyclePanel lifecycle={lifecycle} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Rotate key…" }));
+    const confirm = screen.getByRole("dialog", { name: "Rotate key for Office?" });
+    expect(confirm).toHaveTextContent("stops working immediately and cannot be restored");
+    expect(lifecycle.rotateKey).not.toHaveBeenCalled();
+    fireEvent.click(within(confirm).getByRole("button", { name: "Rotate key" }));
+    await waitFor(() => expect(lifecycle.rotateKey).toHaveBeenCalledWith(OFFICE.hostId));
+  });
+
   it("asks before Remove deletes a key that still works, and clears a dead entry at once", async () => {
     const lifecycle = createLifecycle([LOCAL, LAPTOP, OFFICE]);
     render(<FederatedHostsLifecyclePanel lifecycle={lifecycle} />);

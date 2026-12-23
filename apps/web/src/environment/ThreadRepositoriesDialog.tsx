@@ -21,6 +21,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -291,9 +292,7 @@ export default function ThreadRepositoriesDialog(
       describedBy={description}
       onClose={close}
     >
-      <div className="project-dialog__header">
-        <h1 id={title}>Thread folders and repositories</h1>
-      </div>
+      <OctantDialogHeader title="Thread folders and repositories" titleId={title} />
       <p id={description}>
         Attachments start at Inspect with agent access off. You can give the agent access to files
         and repository diffs in this thread. Access lasts until you revoke it and never includes
@@ -463,7 +462,7 @@ export default function ThreadRepositoriesDialog(
           );
         })}
       </div>
-      <div className="project-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton type="button" variant="ghost" disabled={locked} onClick={refresh}>
           Refresh
         </OctantButton>
@@ -486,7 +485,7 @@ export default function ThreadRepositoriesDialog(
         >
           Attach repository
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }
@@ -680,7 +679,7 @@ function IndexAction(props: {
       <OctantDialogPresence>
         {review === changes ? (
           <OctantConfirmDialog
-            title={label + "?"}
+            title={`${label}?`}
             confirmLabel={label}
             restoreFocus={opener}
             onCancel={() => setReview(undefined)}

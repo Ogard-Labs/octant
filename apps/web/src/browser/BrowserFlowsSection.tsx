@@ -141,7 +141,7 @@ export function BrowserFlowsSection(props: BrowserFlowsSectionProps) {
       <OctantDialogPresence>
         {confirming === undefined ? null : (
           <OctantConfirmDialog
-            confirmLabel="Delete"
+            confirmLabel="Delete flow"
             destructive
             onCancel={() => setConfirming(undefined)}
             onConfirm={() => void remove(confirming)}

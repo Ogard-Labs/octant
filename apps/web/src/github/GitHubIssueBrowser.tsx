@@ -827,7 +827,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
     scope !== undefined && !browsing ? (
       // Nothing to list until a repository is chosen; the page says so in
       // one panel rather than opening on the whole catalogue.
-      <div className="github-issue-browser__empty">
+      <div className="surface-page-empty">
         <OctantEmpty
           action={
             <OctantButton
@@ -1271,9 +1271,7 @@ function IssueDetailPane(props: {
                     url: issue.url,
                   })
                 }
-                size="sm"
                 type="button"
-                variant="ghost"
               >
                 <SquarePen aria-hidden="true" size={16} />
                 Start a thread

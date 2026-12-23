@@ -23,7 +23,7 @@
 }
 .continuation-dialog {
   /* The shared popup caps a width set here at its 420px default. */
-  --octant-dialog-width: 40rem;
+  --octant-dialog-width: var(--oct-dialog-md);
   max-height: calc(100dvh - var(--oct-space-6));
   overflow: auto;
   overflow-wrap: anywhere;

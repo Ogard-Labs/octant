@@ -115,7 +115,6 @@ export function ChangeNotices(props: ChangeNoticesProps) {
       <OctantDialogPresence>
         {confirmingRevoke === undefined ? null : (
           <OctantConfirmDialog
-            cancelLabel="Keep it"
             destructive
             confirmLabel={confirmingRevoke.actor.kind === "agent" ? "End access" : "Revoke device"}
             onCancel={() => setConfirmingRevoke(undefined)}

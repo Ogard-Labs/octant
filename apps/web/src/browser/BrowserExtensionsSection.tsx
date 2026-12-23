@@ -262,7 +262,7 @@ export function BrowserExtensionsSection(props: BrowserExtensionsSectionProps) {
       <OctantDialogPresence>
         {pending?.kind === "enable" ? (
           <OctantConfirmDialog
-            confirmLabel="Enable"
+            confirmLabel="Enable extension"
             details={
               <ul aria-label="What this extension can do">
                 {describeExtensionAccess(
@@ -302,7 +302,7 @@ export function BrowserExtensionsSection(props: BrowserExtensionsSectionProps) {
       <OctantDialogPresence>
         {pending?.kind === "remove" ? (
           <OctantConfirmDialog
-            confirmLabel="Remove"
+            confirmLabel="Remove extension"
             destructive
             onCancel={() => setPending(undefined)}
             onConfirm={() =>

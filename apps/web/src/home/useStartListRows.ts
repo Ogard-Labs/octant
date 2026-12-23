@@ -1,5 +1,5 @@
 import type { GithubClient } from "@octant/client-runtime/github-client";
-import type { CodeBoardCard, LinearIssueRow } from "@octant/contracts";
+import type { CodeBoardCard, LinearIssueRow, WorkBoardCard } from "@octant/contracts";
 import { threadBoardGroup } from "@octant/domain/thread-board-policy";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
@@ -29,7 +29,9 @@ export type HomeLinearIssueRow = LinearIssueRow & {
  * the board status. The pull request is a fact beside the branch, so a Done
  * thread and a merged pull request read as two things.
  */
-export function continueState(card: CodeBoardCard): StatusPresentation {
+export function continueState(
+  card: Pick<CodeBoardCard | WorkBoardCard, "executing" | "status" | "statusReason">,
+): StatusPresentation {
   if (card.executing) return WORK_GROUP_PRESENTATION.working;
   return WORK_GROUP_PRESENTATION[
     threadBoardGroup({ status: card.status, reason: card.statusReason })
@@ -38,7 +40,7 @@ export function continueState(card: CodeBoardCard): StatusPresentation {
 
 /** A thread worth picking back up, with where it stands at the title's edge. */
 export function continueListRow(input: {
-  readonly card: CodeBoardCard;
+  readonly card: CodeBoardCard | WorkBoardCard;
   readonly state: StatusPresentation;
   readonly project: HomeRowProject | undefined;
   readonly now: number;
@@ -51,12 +53,12 @@ export function continueListRow(input: {
 }): HomeListRow {
   const { card } = input;
   const branch =
-    card.worktree.kind === "available" && card.worktree.head.kind === "branch"
+    "worktree" in card && card.worktree.kind === "available" && card.worktree.head.kind === "branch"
       ? card.worktree.head.name
       : "";
   const at = input.at ?? card.lastMeaningfulActivityAt;
   return {
-    id: threadListId(String(card.threadId)),
+    id: threadListId(String(card.threadId), "binding" in card ? "work" : "code"),
     glyph: "thread",
     tone: input.state.tone,
     label: input.state.label,
@@ -69,6 +71,7 @@ export function continueListRow(input: {
     ],
     ...(at === null ? {} : { at }),
     trailing: input.state.label,
+    trailingGlyph: input.state.glyph,
     ...(input.onOpen === undefined ? {} : { onOpen: input.onOpen }),
   };
 }

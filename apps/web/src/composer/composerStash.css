@@ -47,7 +47,8 @@
    takes (Find in repository, Describe an automation): 508px was a width of
    its own. */
 .saved-drafts {
-  --octant-dialog-width: 560px;
+  --octant-dialog-part-margin: 0px;
+  --octant-dialog-width: var(--oct-dialog-md);
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-3);
@@ -60,9 +61,6 @@
 .saved-drafts {
   align-self: flex-start;
   margin-top: max(0px, calc((100vh - 48px - 168px - min(48vh, 26rem)) / 2));
-}
-.saved-drafts > .octant-dialog__header {
-  margin-bottom: 0;
 }
 .saved-drafts__list li,
 .saved-drafts__search {

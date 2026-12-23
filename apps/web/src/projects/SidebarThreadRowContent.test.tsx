@@ -509,7 +509,7 @@ describe("SidebarThreadRowContent default layout", () => {
       <SidebarThreadRowContent
         age={{ label: "5h" }}
         layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
-        provider={{ displayName: "Claude", driverKind: "claudeAgent" }}
+        provider={{ displayName: "Claude", driverKind: "claude" }}
         title="Keep the sidebar steady while switching modes"
       />,
     );
@@ -517,8 +517,41 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(line("top")?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("5h");
     expect(line("top")?.querySelector(".sidebar-navigation__thread-title")).toBeNull();
     expect(line("middle")).toHaveTextContent("Keep the sidebar steady while switching modes");
+    // Nothing else stands on the third line, so it is not opened for the
+    // provider's mark: the mark ends the title's line.
+    expect(line("bottom")).toBeNull();
+    expect(line("middle")?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
+  });
+
+  it.each([
+    ["another computer", { environment: { kind: "remote", label: "Studio" } }],
+    ["working agents", { runningSubagentCount: 2 }],
+    ["linked issues", { issueCount: 1 }],
+  ] as const)("opens the third line for %s, which the provider's mark then ends", (_, facts) => {
+    const { container } = render(
+      <SidebarThreadRowContent
+        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
+        projectName="Storefront"
+        provider={{ displayName: "Claude", driverKind: "claude" }}
+        title="Round prices"
+        {...facts}
+      />,
+    );
+    const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
     expect(line("middle")?.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
     expect(line("bottom")?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
+  });
+
+  it("keeps no room on the title's line for a provider with no mark", () => {
+    const { container } = render(
+      <SidebarThreadRowContent
+        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
+        projectName="Storefront"
+        title="Round prices"
+      />,
+    );
+    expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
+    expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
   });
 
   it("keeps the distinguishing end of similar one-line titles below their pinned age", () => {

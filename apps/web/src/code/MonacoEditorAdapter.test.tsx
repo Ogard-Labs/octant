@@ -108,9 +108,7 @@ describe("MonacoEditorAdapter", () => {
       />,
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "The Code editor engine is unavailable. Retry this tab.",
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load the editor.");
   });
 
   it("mounts with the latest controlled state when the runtime resolves late", async () => {

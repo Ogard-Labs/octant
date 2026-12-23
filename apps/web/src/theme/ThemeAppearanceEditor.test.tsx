@@ -9,6 +9,7 @@ import {
 } from "@octant/contracts/theme";
 import { DEFAULT_DARK_TOKENS, type ThemePreset } from "@octant/theme";
 import { contributedThemePresetId } from "@octant/plugin-host/themes";
+import { threadRestUndoStore } from "../app/threadRestUndoStore";
 import { PluginThemesContext } from "./pluginThemes";
 import { ThemeAppearanceEditor } from "./ThemeAppearanceEditor";
 import { glassGround } from "./ThemeSettingsProvider";
@@ -75,6 +76,27 @@ describe("ThemeAppearanceEditor", () => {
       expect(theme.applyPatch).toHaveBeenLastCalledWith({ depth: "flat" });
       unmount();
     }
+  });
+
+  it("resets the theme at once and offers to put the person's own back", () => {
+    const theme = controller();
+    const mine = { ...DEFAULT_THEME_SETTINGS, mode: "dark" as const, depth: "raised" as const };
+    const view = render(
+      <ThemeAppearanceEditor part="look" controller={{ ...theme, settings: mine, draft: mine }} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reset theme" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(theme.reset).toHaveBeenCalledOnce();
+    const offered = threadRestUndoStore.current();
+    expect(offered?.title).toBe("Theme reset");
+    offered?.undo();
+    expect(theme.applyPatch).toHaveBeenLastCalledWith(mine);
+    threadRestUndoStore.dismiss();
+
+    // A theme that is already Octant's own has nothing to put back.
+    view.rerender(<ThemeAppearanceEditor part="look" controller={theme} />);
+    fireEvent.click(screen.getByRole("button", { name: "Reset theme" }));
+    expect(threadRestUndoStore.current()).toBeUndefined();
   });
 
   it("saves a chosen accent colour with dark ink on it, and Theme accent restores the preset", async () => {

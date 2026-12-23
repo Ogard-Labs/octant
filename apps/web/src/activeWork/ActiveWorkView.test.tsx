@@ -45,11 +45,12 @@ function view(hosts: ReadonlyArray<ActiveWorkHost>, props: Partial<ActiveWorkVie
 }
 
 describe("the active-work overview", () => {
-  it("lists every kind from two computers with its computer, Project, repository, branch and links", async () => {
+  it("leads a row with its Project, names only another computer, and says its repository, branch and links", async () => {
     render(
       view([
         host({
-          hostId: "studio",
+          hostId: String(LOCAL_HOST_ID),
+          name: "studio",
           client: client(
             answered([
               row({
@@ -101,14 +102,15 @@ describe("the active-work overview", () => {
     ).toBeVisible();
     expect(
       within(needsYou).getByTitle(
-        "studio · Parser · acme/parser · feature/parser (own worktree) · PR #7 · PR acme/site#2 · PAR-9 · Issue #4",
+        "Parser · acme/parser · feature/parser (own worktree) · PR #7 · PR acme/site#2 · PAR-9 · Issue #4",
       ),
     ).toBeVisible();
+    expect(needsYou.querySelector(".active-work__row > .project-mark")).toHaveTextContent("PA");
     const running = screen.getByRole("region", { name: "Working (2)" });
     expect(within(running).getByText("Agent · For Draft the notes · mini")).toBeVisible();
     expect(within(running).getByText("Automation run · mini")).toBeVisible();
     const paused = screen.getByRole("region", { name: "Paused (1)" });
-    expect(within(paused).getByText("Coordinator · studio")).toBeVisible();
+    expect(within(paused).getByText("Coordinator")).toBeVisible();
   });
 
   it("parts finished threads from asks in the Board's order, and marks one of this computer's done", async () => {
@@ -287,7 +289,7 @@ describe("the active-work overview", () => {
     await userEvent.click(await screen.findByRole("button", { name: /Openable/ }));
     expect(onOpen).toHaveBeenCalledWith(mini, code);
     expect(screen.queryByRole("button", { name: /Elsewhere/ })).toBeNull();
-    expect(screen.getByText("mini · Open it on mini")).toBeVisible();
+    expect(screen.getByText("Open it on mini")).toBeVisible();
   });
 
   it("ages a thread the window lists by its own last move, as its sidebar row does, and orders by it", async () => {

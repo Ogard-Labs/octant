@@ -2120,11 +2120,10 @@ describe("extended octant_threads lifecycle, queue, pending requests, and worktr
     expect(askApproval).toHaveBeenCalledTimes(1);
     const launchPrompt = String(askApproval.mock.calls[0]?.[1] ?? "");
     expect(launchPrompt).toContain("Unattended worker");
-    expect(launchPrompt).toContain("full-access (unattended)");
+    expect(launchPrompt).toContain("[access: Full access (unattended)");
     expect(launchPrompt).toContain("worktree:feature/audit");
     expect(launchPrompt).toContain("Run the deployment script and push the tag.");
-    expect(launchPrompt).toContain("Idle reviewer");
-    expect(launchPrompt).toContain("approval-gated");
+    expect(launchPrompt).toContain('"Idle reviewer" [access: Ask first');
     expect(executeCodeCommand).not.toHaveBeenCalled();
 
     const hugeMessage = "m".repeat(2_200);

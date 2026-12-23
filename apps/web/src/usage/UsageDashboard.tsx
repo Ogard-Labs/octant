@@ -12,15 +12,7 @@ import type { ContextEntryCategory } from "@octant/contracts/context";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { HostId } from "@octant/contracts/host";
 import type { UsageClient } from "@octant/client-runtime/usage-client";
-import {
-  TriangleAlert,
-  ChevronDown,
-  ChevronUp,
-  Download,
-  Filter,
-  RefreshCw,
-  Trash2,
-} from "../ui/icons";
+import { ChevronDown, ChevronUp, Download, Filter, RefreshCw, Trash2 } from "../ui/icons";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -225,12 +217,8 @@ export function UsageDashboard(props: UsageDashboardProps) {
         {props.sourceControl === undefined ? null : (
           <div className="surface-toolbar">{props.sourceControl}</div>
         )}
-        <OctantAlert className="usage-dashboard__error" tone="danger">
-          <TriangleAlert aria-hidden="true" size={16} />
+        <OctantAlert onRetry={() => void load()} tone="danger">
           <p>{errorMessage}</p>
-          <OctantButton onClick={() => void load()} size="sm" type="button">
-            Retry
-          </OctantButton>
         </OctantAlert>
       </section>
     );
@@ -321,12 +309,8 @@ export function UsageDashboard(props: UsageDashboardProps) {
         </p>
       ) : null}
       {status === "ready" && errorMessage !== undefined ? (
-        <OctantAlert className="usage-dashboard__error" tone="danger">
-          <TriangleAlert aria-hidden="true" size={16} />
+        <OctantAlert onRetry={() => void load()} tone="danger">
           <p>{errorMessage}</p>
-          <OctantButton onClick={() => void load()} size="sm" type="button">
-            Retry
-          </OctantButton>
         </OctantAlert>
       ) : null}
 
@@ -1051,7 +1035,7 @@ interface ConfirmDialogProps {
 function ConfirmDialog({ action, onCancel, onConfirm }: ConfirmDialogProps) {
   const title =
     action.kind === "export"
-      ? "Export usage"
+      ? (`Export usage as ${action.format.toUpperCase()}?` as const)
       : action.kind === "reset"
         ? "Reset all usage?"
         : "Purge old usage records?";
@@ -1063,7 +1047,7 @@ function ConfirmDialog({ action, onCancel, onConfirm }: ConfirmDialogProps) {
           ? `Export ${action.format.toUpperCase()}`
           : action.kind === "reset"
             ? "Reset all usage"
-            : "Purge old records"
+            : "Purge old usage records"
       }
       destructive={action.kind !== "export"}
       onCancel={onCancel}
@@ -1076,12 +1060,12 @@ function ConfirmDialog({ action, onCancel, onConfirm }: ConfirmDialogProps) {
 
 function confirmMessageFor(action: ConfirmDialogProps["action"]): string {
   if (action.kind === "export") {
-    return `Export usage data as ${action.format.toUpperCase()}? Includes no prompts, file contents, credentials, or account IDs.`;
+    return `Includes no prompts, file contents, credentials, or account IDs.`;
   }
   if (action.kind === "reset") {
-    return "Reset all usage records? This clears them for good and cannot be undone.";
+    return "This clears every usage record for good and cannot be undone.";
   }
-  return "Purge usage records older than 30 days? This cannot be undone.";
+  return "Records older than 30 days are deleted. This cannot be undone.";
 }
 
 function UsageTotal(props: {

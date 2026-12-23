@@ -14,11 +14,12 @@
    gap is only for what follows the rows. */
 .workflow-runs {
   container-type: inline-size;
-  --surface-table-columns: minmax(0, 1fr) 14rem 10rem 8rem;
+  --surface-table-columns: minmax(0, 1fr) 11rem 5.5rem 5rem 1.75rem;
   gap: 0;
 }
 
-.workflow-runs > :last-child:not(.surface-table__rows) {
+.workflow-runs > .surface-table__rows ~ *,
+.workflow-definitions > .surface-table__rows ~ * {
   margin-block-start: var(--oct-space-3);
 }
 
@@ -28,55 +29,18 @@
   align-self: flex-start;
 }
 
-/* The status column holds the longest invalid-file words on one line, so every
-   row is the same height. */
 .workflow-definitions {
-  --surface-table-columns: minmax(0, 1fr) 14rem 16rem;
+  --surface-table-columns: minmax(0, 1fr) 12rem 6rem 16rem;
+  gap: 0;
 }
 
-.workflow-runs__head {
-  border-radius: var(--oct-radius-md) var(--oct-radius-md) 0 0;
-}
-
-.workflow-runs__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.workflow-runs__text > .surface-table__label {
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-line-meta);
-}
-
-.workflow-runs__status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-width: 0;
-}
-
+/* The row's button covers every cell but the last, where the run's subject opens. */
 .workflow-runs__open {
-  grid-column: 1 / -1;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  grid-column: 1 / span 4;
 }
 
-.workflow-runs__started {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--oct-space-2);
-  font-variant-numeric: tabular-nums;
-}
-
-.workflow-runs__subject {
-  grid-column: 1 / -1;
-  padding-block-end: var(--oct-space-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.workflow-definitions__folder {
+  margin-block-end: 0;
 }
 
 .workflow-definitions__actions {
@@ -94,7 +58,7 @@
 }
 
 .workflow-detail__header,
-.workflow-detail__pause,
+.workflow-detail__answers,
 .workflow-steps__command,
 .workflow-question,
 .workflow-signal {
@@ -103,9 +67,49 @@
   gap: var(--oct-space-2);
 }
 
-.workflow-detail__pause p > [data-slot="button"] {
+/* The run's name, and its state beside it. */
+.workflow-detail__title {
   display: flex;
-  margin-block-start: var(--oct-space-2);
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--oct-space-1) var(--oct-space-4);
+}
+
+.workflow-detail__title > h2 {
+  min-width: 0;
+  margin: 0;
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+/* The state's first line stands on the title's. */
+.workflow-detail__title > .surface-table__state {
+  flex: none;
+  max-width: 100%;
+}
+
+.workflow-detail__facts,
+.workflow-detail__pause > * {
+  margin: 0;
+}
+
+.workflow-detail__pause {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--oct-space-1);
+}
+
+.workflow-detail__pause > h3,
+.workflow-question__title {
+  margin: 0;
+  font-size: var(--octant-ui-font-size);
+  font-weight: var(--oct-weight-medium);
+}
+
+.workflow-detail__pause > [data-slot="button"] {
+  margin-block-start: var(--oct-space-1);
 }
 
 .workflow-steps__command {
@@ -124,15 +128,6 @@
   align-items: center;
 }
 
-.workflow-detail__status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin: 0;
-  font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-medium);
-}
-
 .workflow-detail__buttons,
 .workflow-question__choices {
   display: flex;
@@ -140,14 +135,22 @@
   gap: var(--oct-space-2);
 }
 
-/* Stop run stands apart from the buttons that let the run go on. */
-.workflow-detail__stop:not(:first-child) {
-  margin-inline-start: var(--oct-space-4);
+/* Stop run stands apart from the buttons that let the run go on. The room is
+   the last of those buttons', so a Stop run that wraps begins its line where
+   the first button did. */
+.workflow-detail__buttons > :has(+ .workflow-detail__stop) {
+  margin-inline-end: var(--oct-space-4);
+}
+
+/* Alone, its word stands on the detail's edge, where the lines above start. */
+.workflow-detail__stop:first-child {
+  margin-inline-start: calc(-1 * (var(--oct-space-2) + 1px));
 }
 
 .workflow-detail__effects {
   margin: 0;
-  padding-inline-start: var(--oct-space-4);
+  padding: 0;
+  list-style: none;
 }
 
 .workflow-steps {
@@ -163,11 +166,58 @@
   border-bottom: 1px solid var(--oct-border-faint);
 }
 
+.workflow-steps__item:last-child {
+  border-bottom: 0;
+}
+
 .workflow-steps__line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-3);
+}
+
+.workflow-steps__text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.workflow-steps__duration {
+  flex: none;
+  text-align: end;
+}
+
+.workflow-steps__toggle[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+.workflow-detail__details > summary {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-detail);
+}
+
+.workflow-detail__details dl {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  margin: var(--oct-space-2) 0;
+  font-size: var(--oct-text-xs);
+}
+
+.workflow-detail__details dl > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: var(--oct-space-3);
+}
+
+.workflow-detail__details dt {
+  color: var(--oct-muted);
+}
+
+.workflow-detail__details dd {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .workflow-detail__log-lines {
@@ -205,27 +255,44 @@
   padding-inline-start: var(--oct-space-4);
 }
 
-/* The list can be narrow beside an open run even in a wide window. Keep
-   the timestamp and short run ID together below the two cells. */
-@container (max-width: 60rem) {
+/* The list can be narrow beside an open run even in a wide window: it keeps
+   the run, its state and its age, and the subject opens from the run. */
+@container (max-width: 44rem) {
+  .workflow-runs__head,
+  .workflow-runs__row {
+    --surface-table-columns: minmax(0, 1fr) 9.5rem 4.5rem;
+  }
+
+  .workflow-runs__open {
+    grid-column: 1 / -1;
+  }
+
+  .workflow-runs__duration,
+  .workflow-runs__head > :nth-child(n + 4),
+  .workflow-runs__open ~ * {
+    display: none;
+  }
+}
+
+@container (max-width: 26rem) {
   .workflow-runs__head,
   .workflow-runs__row {
     --surface-table-columns: minmax(0, 1fr) fit-content(45%);
   }
 
-  .workflow-runs__head > :nth-child(n + 3),
-  .workflow-runs__origin {
+  .workflow-runs__started,
+  .workflow-runs__head > :nth-child(3) {
     display: none;
-  }
-
-  .workflow-runs__started {
-    grid-column: 1 / -1;
   }
 }
 
 @media (max-width: 760px) {
+  .workflow-definitions > .surface-table__head {
+    display: none;
+  }
+
   .workflow-definitions {
-    --surface-table-columns: minmax(0, 1fr);
+    --surface-table-columns: minmax(0, 1fr) auto;
   }
 
   .workflow-definitions__row {
@@ -233,7 +300,12 @@
     row-gap: var(--oct-space-2);
   }
 
+  .workflow-definitions__last-run {
+    display: none;
+  }
+
   .workflow-definitions__actions {
+    grid-column: 1 / -1;
     justify-content: flex-start;
   }
 }

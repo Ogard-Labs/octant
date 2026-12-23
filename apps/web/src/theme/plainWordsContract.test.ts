@@ -239,6 +239,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     },
     { where: /^code\/composer\/serverCodeComposer\.ts:/, text: /\bservers?\b/i },
     { where: /^App\.tsx:/, text: /^Active server checkout$/ },
+    { where: /^app\/SidebarContainer\.tsx:/, text: /^Projects on your servers$/ },
     {
       where: /^shell\/WorkspaceView\.tsx:/,
       text: /Project on a server/,
@@ -259,7 +260,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     { where: /^desktop\/DesktopPreview\.tsx:/, text: /\bdev[- ]server\b/i },
     {
       where:
-        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(RunningServicesCard\.tsx|runningServices\.ts|board\/reading\.ts|board\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx|shell\/DockThreadOverview\.tsx):/,
+        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(runningServices\.ts|sections\/reading\.ts|sections\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx|shell\/DockThreadOverview\.tsx):/,
       text: /\bservers?\b/i,
     },
     { where: /^settings\/StalledTurnSettings\.tsx:/, text: /\bdev server\b/i },

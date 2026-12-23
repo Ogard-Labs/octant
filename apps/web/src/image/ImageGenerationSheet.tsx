@@ -10,6 +10,7 @@ import { honoredImageGenerationOptions, imageGenerationConfigurationKind } from 
 import { useId, useMemo, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -142,9 +143,7 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
         void submit();
       }}
     >
-      <h2 className="h4" id={titleId}>
-        {title}
-      </h2>
+      <OctantDialogHeader title={title} titleId={titleId} />
       {profiles.length === 0 ? (
         <p role="status">
           No image profile is ready.{" "}
@@ -284,7 +283,7 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
           )}
         </>
       )}
-      <div className="octant-dialog__actions">
+      <OctantDialogFooter>
         <OctantButton onClick={props.onClose} type="button" variant="outline">
           Close
         </OctantButton>
@@ -302,7 +301,7 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
             Generate
           </OctantButton>
         )}
-      </div>
+      </OctantDialogFooter>
     </form>
   );
   if (props.presentation === "workspace") return props.open ? form : null;

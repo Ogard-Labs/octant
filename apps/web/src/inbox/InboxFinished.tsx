@@ -1,11 +1,4 @@
-import type {
-  CodeBoardQuery,
-  CodeBoardView,
-  WorkBoardQuery,
-  WorkBoardView,
-} from "@octant/contracts";
 import { useContext, useEffect, useRef, useState } from "react";
-import type { CodeBoardCoordinators } from "../code/codeBoardCoordinators";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import { ProjectNamed } from "../projects/ProjectMark";
 import {
@@ -14,7 +7,12 @@ import {
   useThreadAgeAt,
 } from "../projects/threadRowShortAge";
 import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
-import { boardListsEntry, readThreadBoard, type BoardEntry } from "../threadBoard/readThreadBoard";
+import {
+  boardListsEntry,
+  readThreadBoard,
+  type BoardEntry,
+  type ThreadBoardSource,
+} from "../threadBoard/readThreadBoard";
 import {
   groupThreadBoardCards,
   threadBoardCardGroup,
@@ -29,11 +27,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 const FINISHED_ROWS = 25;
 
 /** The Board's own reads, so the Inbox and the Board list the same finished threads. */
-export interface InboxFinishedSource {
-  readonly loadCode: (query: CodeBoardQuery) => Promise<CodeBoardView>;
-  /** Absent while the window's Work threads are off. */
-  readonly loadWork?: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined;
-  readonly coordinators?: CodeBoardCoordinators | undefined;
+export interface InboxFinishedSource extends ThreadBoardSource {
   /** Absent where the window cannot send it. */
   readonly onMarkDone?: MarkThreadDone | undefined;
 }

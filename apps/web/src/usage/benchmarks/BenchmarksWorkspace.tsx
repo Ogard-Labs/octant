@@ -564,11 +564,8 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
         </p>
       )}
       {load.status === "failure" ? (
-        <OctantAlert tone="warning">
+        <OctantAlert onRetry={() => void reload()} tone="danger">
           <p>{load.message}</p>
-          <OctantButton onClick={() => void reload()} type="button">
-            Retry
-          </OctantButton>
         </OctantAlert>
       ) : null}
       {load.status === "loading" ? (

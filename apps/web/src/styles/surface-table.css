@@ -15,6 +15,14 @@
    list and the thread lists do: a white box with its own border made the one
    table look unlike every other list (review, 2026-12-18). */
 
+/* The words stand on the content's edge, under the title and the search field,
+   and a row's wash reaches 12px past it as a list row's does: inset, the
+   column heads and names stood at a third left edge. */
+.surface-table__head,
+.surface-table__rows {
+  margin-inline: calc(-1 * var(--oct-space-3));
+}
+
 .surface-table__head,
 .surface-table__row {
   display: grid;
@@ -36,7 +44,7 @@
 .surface-table__rows {
   display: flex;
   flex-direction: column;
-  margin: 0;
+  margin-block: 0;
   padding: 0;
   list-style: none;
 }
@@ -106,6 +114,59 @@
   overflow: hidden;
   max-width: 100%;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The cells every table shares (surface/SurfaceTableCells.tsx). What leads a
+   row stands in one 20px column, whatever it shows: a Project's mark, a
+   provider's logo or the icon of a kind. */
+.surface-table__mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--oct-muted);
+}
+
+/* The first cell: what leads the row, then its name over its quiet line. */
+.surface-table__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-3);
+  min-width: 0;
+}
+
+.surface-table__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* A state is its glyph in its tone and its word in the row's ink, never a
+   coloured word; what it waits for stands under it. */
+.surface-table__state,
+.surface-table__figure {
+  min-width: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+}
+
+.surface-table__state {
+  display: flex;
+  flex-direction: column;
+}
+
+.surface-table__state-word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.surface-table__figure {
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

@@ -22,7 +22,6 @@ import {
 import { useTerminalColorProjection } from "../theme/ThemeSettingsProvider";
 import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
 import { TranscriptFindBar } from "../transcript/TranscriptFindBar";
 import { useTerminalPreferences } from "./terminalPreferences";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
@@ -546,21 +545,8 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
         </p>
       )}
       {runtimeUnavailable ? (
-        <OctantAlert
-          action={
-            <OctantButton
-              onClick={() => setRetryCount((count) => count + 1)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Retry
-            </OctantButton>
-          }
-          layout="row"
-          tone="warning"
-        >
-          The Code terminal engine is unavailable. Retry this tab.
+        <OctantAlert layout="row" onRetry={() => setRetryCount((count) => count + 1)} tone="danger">
+          Couldn't load the terminal.
         </OctantAlert>
       ) : null}
     </>

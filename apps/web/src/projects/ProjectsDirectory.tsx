@@ -6,6 +6,7 @@ import { Folder, FolderPlus, PanelLeftClose, Plus, Search } from "../ui/icons";
 import { useDeferredValue, useState } from "react";
 import { homeRelativePath, shortFolderPath } from "../lib/homeRelativePath";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
+import { LeadingMark } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ProjectMark } from "./ProjectMark";
@@ -81,7 +82,8 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       }
     : {
         title: "No Projects yet",
-        detail: "Add a Project to see it here.",
+        detail:
+          "A Project keeps a folder, its threads and what agents should remember about it together.",
         icon: <FolderPlus size={20} />,
         ...(props.onAddProject === undefined
           ? {}
@@ -166,9 +168,11 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
                     type="button"
                     variant="bare"
                   >
-                    <span className="projects-table__project">
-                      <ProjectMark name={project.name} projectId={String(project.id)} size={20} />
-                      <span className="projects-table__name">
+                    <span className="surface-table__lead">
+                      <LeadingMark>
+                        <ProjectMark name={project.name} projectId={String(project.id)} size={20} />
+                      </LeadingMark>
+                      <span className="surface-table__text projects-table__name">
                         <span className="oct-row-label surface-table__label">{project.name}</span>
                         {!where ? null : (
                           <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
@@ -190,7 +194,10 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
                         )}
                       </span>
                     </span>
-                    <span className="projects-table__figure" id={`${rowId}-threads`}>
+                    <span
+                      className="surface-table__figure projects-table__figure"
+                      id={`${rowId}-threads`}
+                    >
                       {count === undefined ? null : (
                         <>
                           <span aria-hidden="true">{String(count)}</span>

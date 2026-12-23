@@ -476,18 +476,23 @@ describe("the shell's edges and gaps", () => {
     expect(shell).not.toContain(".sidebar-rail__modes");
   });
 
-  it("heads a Home tile on its rows' glyph column and ends its count on their status chip", () => {
-    // The head and every slot share one inset, so the head's glyph stands over
-    // the rows' 16px glyph column and its count and See all end where the
-    // rows' chips and answers end.
-    const inset = "padding: 0 var(--oct-space-3);";
-    expect(rule(surface, ".home-tile__head")).toContain(inset);
-    const slot = rule(surface, ".home-tile__slot");
-    expect(slot).toContain(inset);
-    expect(slot).toContain("grid-template-columns: 16px minmax(0, 1fr) auto;");
+  it("stands a Home section's heading, its rows' marks and the composer on the page's one left edge", () => {
+    // The heading has no inset, and a row's room past its words is taken back
+    // by the list's margin, so the marks stand under the heading's first
+    // letter and the chips and buttons end where the composer ends.
+    expect(rule(surface, ".home-section__head")).not.toMatch(/padding|margin/);
+    const rows = rule(surface, ".home-section__rows");
+    expect(rows).toContain("margin: 0 calc(var(--oct-space-2) * -1);");
+    const row = rule(surface, ".home-section__row");
+    expect(row).toContain("padding: var(--oct-space-1) var(--oct-space-2);");
+    expect(row).toContain("grid-template-columns: 20px minmax(0, 1fr) auto;");
     // A row that opens is a bare button, and the button's own inline padding
-    // stood its glyph 8px inside the head's.
-    expect(rule(source("home/board/home-board.css"), ".home-tile__face")).toContain("padding: 0;");
+    // stood its mark 8px inside the heading's edge.
+    const face = rule(
+      source("home/sections/home-sections.css"),
+      ".home-section__face.home-section__face",
+    );
+    expect(face).toContain("padding: 0;");
   });
 
   it("stands a hover-only transcript row in the space between rows, only where it ends its turn", () => {
@@ -593,12 +598,13 @@ describe("the shell's edges and gaps", () => {
     expect(home).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(home).toMatch(/flex:\s*none/);
   });
-  it("stands an Inbox card's rows, group heads and notes on 16px, and its filters under the tabs", () => {
-    // The card's body takes 8px and each row 8px more; a row at 12px put its
-    // glyph and text 4px right of the label above it. The filter chips are the
-    // tabs' kind of choice and start on the tabs' edge: 16px in, they stood
-    // off the line the tabs above them start on.
-    expect(rule(inbox, ".inbox-card__body")).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
+  it("stands the Inbox's rows, group heads and filters on the page's left edge, under the title and the tabs", () => {
+    // Each row is inset 8px and the body reaches 8px past the column, so a
+    // row's fill has room and its words still start where the title does. The
+    // filter chips are the tabs' kind of choice and start on the tabs' edge.
+    expect(rule(inbox, ".inbox-card__body")).toMatch(
+      /margin-inline:\s*calc\(-1 \* var\(--oct-space-2\)\)/,
+    );
     expect(rule(inbox, ".inbox-card__head")).toMatch(
       /padding:\s*0 var\(--oct-space-4\) var\(--oct-space-2\) 0;/,
     );
@@ -607,6 +613,24 @@ describe("the shell's edges and gaps", () => {
       /padding:\s*var\(--oct-space-2\);/,
     );
     expect(rule(inbox, ".inbox-group__head")).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
+  });
+
+  it("starts a page table's heads and names on the page's left edge, and keeps a dock table inside its tool", () => {
+    // The table's rows are inset 12px for their wash, and the table reaches
+    // back as far, so its words start under the title and the search field.
+    const table = read("surface-table.css");
+    expect(table).toMatch(
+      /\.surface-table__head,\s*\.surface-table__rows \{\s*margin-inline: calc\(-1 \* var\(--oct-space-3\)\);/,
+    );
+    expect(table).toMatch(
+      /\.surface-table__head,\s*\.surface-table__row \{[^}]*padding-inline: var\(--oct-space-3\);/,
+    );
+    expect(
+      rule(
+        read("artifacts.css"),
+        ".artifact-table--dock > :is(.surface-table__head, .surface-table__rows)",
+      ),
+    ).toMatch(/margin-inline:\s*0;/);
   });
 
   it("starts the open automation card's name where the suggested cards' names start", () => {

@@ -38,7 +38,7 @@ description: How to run and validate Octant's Linux ADE in Chrome on an Ubuntu d
 
 - Zen: sidebar account button ("Set your name" / Account menu) → "Zen desk" → Navigator bar → Add → Terminal → "This Project" (requires the window's Code project context — click a project row in Projects directory first).
 - Thread dock terminal: open the Code thread → Right Utility Dock → Workspace → "Terminal" (auto-starts).
-- Thread access picker: "Next turn access" button in composer. Options below ceiling are direct radio items; above ceiling appear as "Raise thread · X" (disabled unless a native approval surface exists OR the project remembers Full access); "Lower thread · Ask for approvals" appears when ceiling > approval-gated.
+- Thread access picker: "Next turn access" button in composer. Options below ceiling are direct radio items; above ceiling appear as "Raise thread · X" (disabled unless a native approval surface exists OR the project remembers Full access); "Lower thread · Ask first" appears when ceiling > approval-gated.
 - Composer access menu ("Access policy" button): picking "Full access" on Linux only succeeds if "Remember for this Project" is also ticked AND the project remembers — otherwise it surfaces an instructive error naming `octant project access <name> full-access`. There is no native approval dialog on Linux.
 - First-run onboarding ("Welcome to Octant", 5 steps) may appear on a fresh profile — "Skip setup" is safe; provider discovery already ran.
 

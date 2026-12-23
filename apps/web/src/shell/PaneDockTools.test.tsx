@@ -85,6 +85,21 @@ describe("the thread's own controls at the end of its header", () => {
     expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
   });
 
+  it("leads with how many decisions wait on the person, in the focused pane alone, and opens them", async () => {
+    const onOpen = vi.fn();
+    header({ decisions: { count: 2, onOpen } });
+    const decisions = screen.getByRole("button", { name: "Decisions, 2 waiting" });
+    expect(screen.getAllByRole("button")[0]).toBe(decisions);
+    expect(decisions).toHaveTextContent("2");
+    await userEvent.click(decisions);
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it("shows no decisions beside a pane that is not focused", () => {
+    header({ decisions: { count: 2, onOpen: vi.fn() } }, false);
+    expect(screen.queryByRole("button", { name: /^Decisions/ })).toBeNull();
+  });
+
   it("draws Environment as its own mark and the bottom panel as its own outline, so the tower stays the computer", () => {
     header();
     const drawn = (name: string) => screen.getByRole("button", { name }).querySelector("svg");

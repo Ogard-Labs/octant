@@ -5384,7 +5384,7 @@ describe("Codex execution authority and approvals", () => {
     await acquired.close();
   });
 
-  it("answers project-confined file changes itself under auto-accept edits and still asks for commands", async () => {
+  it("answers project-confined file changes itself under Accept edits and still asks for commands", async () => {
     const f = fixture();
     const acquired = await acquireConnection(makeCodexDriver(f.options()));
     await startSession(acquired.connection, sessionId, "auto-accept-edits");

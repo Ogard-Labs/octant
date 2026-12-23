@@ -5011,7 +5011,7 @@ function makeConnection(
               !CLAUDE_LEVEL_CHANGE_TOOLS.has(request.toolName)) ||
             (!ownPermissions &&
               grant.outsideWorkingDirectory !== true &&
-              // Auto-accept edits covers exactly the file writes the gate above
+              // Accept edits covers exactly the file writes the gate above
               // already proved to be inside the Project. Shell, network, and
               // every other tool still ask, and so does a read or an edit
               // outside the Project's folders.

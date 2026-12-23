@@ -31,6 +31,7 @@ import { Ban, Check, Eye, Share2, TriangleAlert } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -337,9 +338,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
 
   return (
     <section className="canvas-share" aria-label="Canvas sharing">
-      <h2 className="canvas-share__title" id="canvas-share-title">
-        Share
-      </h2>
+      <OctantDialogHeader title="Share" titleId="canvas-share-title" />
       <p className="canvas-share__description" id="canvas-share-description">
         A share is a read-only snapshot of this canvas version with credentials, file paths, and
         live sources stripped out. It stays on {computer} — nothing is uploaded, and there is no

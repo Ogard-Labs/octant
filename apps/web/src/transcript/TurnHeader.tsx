@@ -249,7 +249,7 @@ export function TurnTime(props: {
         </OctantIconButton>
       )}
       {props.linkMode === undefined || !props.copyValue ? null : (
-        <LazyPartBoundary what="Copy prompt link">
+        <LazyPartBoundary what="the prompt's link">
           <Suspense fallback={null}>
             <CopyPromptLinkButton mode={props.linkMode} text={props.copyValue} />
           </Suspense>

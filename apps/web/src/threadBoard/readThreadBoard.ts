@@ -20,6 +20,14 @@ export interface BoardEntry extends ThreadBoardGroupableCard {
   readonly card: CodeBoardCard | WorkBoardCard;
 }
 
+/** The Board's own reads, for a page that lists some of the Board's threads. */
+export interface ThreadBoardSource {
+  readonly loadCode: (query: CodeBoardQuery) => Promise<CodeBoardView>;
+  /** Absent while the window's Work threads are off. */
+  readonly loadWork?: ((query: WorkBoardQuery) => Promise<WorkBoardView>) | undefined;
+  readonly coordinators?: CodeBoardCoordinators | undefined;
+}
+
 export interface BoardRead {
   readonly query: CodeBoardQuery;
   readonly cards: ReadonlyArray<BoardEntry>;

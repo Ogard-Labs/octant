@@ -472,16 +472,7 @@ export function InboxView(props: InboxViewProps) {
                 },
               }
             : {})}
-          {...(counts.all === 0
-            ? {}
-            : {
-                detail: inboxStateSentence(
-                  counts.all,
-                  counts.urgent,
-                  today.getTime(),
-                  access === undefined ? "thread" : "item",
-                ),
-              })}
+          {...(counts.all === 0 ? {} : { detail: inboxDateLine(counts.urgent, today.getTime()) })}
         />
       }
     >
@@ -636,7 +627,10 @@ export function InboxView(props: InboxViewProps) {
                       {...(group.projectKey === "" ? {} : { projectId: group.projectKey })}
                     />
                     <span className="oct-row-label">{group.name}</span>
-                    <span className="oct-meta">{group.items.length}</span>
+                    {/* One group's count is the tab's own, said just above it. */}
+                    {groups.length === 1 ? null : (
+                      <span className="oct-meta">{group.items.length}</span>
+                    )}
                     {group.urgentCount === 0 ? null : (
                       <span className="oct-meta inbox-view__urgent">{`${group.urgentCount} urgent`}</span>
                     )}
@@ -651,6 +645,7 @@ export function InboxView(props: InboxViewProps) {
                             ? "surface-row inbox-row decisions-view__card"
                             : "surface-row inbox-row"
                         }
+                        data-open={item.key === current || undefined}
                         key={item.key}
                       >
                         {access ? (
@@ -689,7 +684,11 @@ export function InboxView(props: InboxViewProps) {
                         )}
                       </li>
                     ) : item.kind === "workflow" ? (
-                      <li className="surface-row inbox-row" key={item.key}>
+                      <li
+                        className="surface-row inbox-row"
+                        data-open={item.key === current || undefined}
+                        key={item.key}
+                      >
                         <WorkflowQuestionRow
                           now={decisions?.now ?? 0}
                           onAnswered={refresh}
@@ -1085,25 +1084,17 @@ function InboxCard(props: {
 }
 
 /**
- * The page's state in one line beside the title: today's date in the person's
- * locale and what waits. No greeting by time of day. An empty page has no such
- * line: the card below already says nothing is there, so the header would say
- * it twice.
+ * The line beside the title: today's date in the person's locale, and how much
+ * of what waits is urgent. No greeting by time of day, and no count of what
+ * waits: Needs you carries that one. An empty page has no such line.
  */
-export function inboxStateSentence(
-  waiting: number,
-  urgent: number,
-  now: number,
-  noun: "thread" | "item" = "thread",
-): string {
+export function inboxDateLine(urgent: number, now: number): string {
   const date = new Intl.DateTimeFormat(undefined, {
     weekday: "long",
     day: "numeric",
     month: "long",
   }).format(now);
-  const state =
-    waiting === 1 ? `1 ${noun} is waiting on you.` : `${waiting} ${noun}s are waiting on you.`;
-  return urgent === 0 ? `${date} · ${state}` : `${date} · ${state} ${urgent} urgent.`;
+  return urgent === 0 ? date : `${date} · ${String(urgent)} urgent`;
 }
 
 /** The threads whose listed request is of one find-only kind. */

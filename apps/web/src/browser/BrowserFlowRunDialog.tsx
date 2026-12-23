@@ -8,7 +8,7 @@ import type {
   BrowserFlowStep,
 } from "@octant/contracts/browser-flows";
 import { useEffect, useId, useRef, useState } from "react";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -169,7 +169,7 @@ export function BrowserFlowRunDialog(props: {
   }
   const chosen = run?.task ?? task;
   return (
-    <OctantConfirmDialog
+    <OctantFormDialog
       title={`Run “${flow.name}”`}
       confirmLabel={
         uncertain
@@ -275,7 +275,7 @@ export function BrowserFlowRunDialog(props: {
       Uses an existing thread’s current model and permissions. Review the fixed steps before
       starting. Edited text and expected titles apply only to this run. Closing an active run stops
       it; a step already dispatched may have acted.
-    </OctantConfirmDialog>
+    </OctantFormDialog>
   );
 }
 

@@ -73,7 +73,7 @@ export function usePendingRequestRows(source: PendingRequestRowsSource | undefin
   /** Every other waiting ask of the surface's modes, oldest first. */
   readonly asks: ReadonlyArray<WaitingAsk>;
   /**
-   * Every workflow question the last read listed. The Inbox and the Home board
+   * Every workflow question the last read listed. The Inbox and Home
    * narrow them to their modes with `workflowQuestionsForModes`, so the
    * start-up code carries no filter nothing else reads.
    */

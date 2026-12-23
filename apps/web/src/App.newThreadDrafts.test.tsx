@@ -766,9 +766,12 @@ describe("New thread's drafts", () => {
     expect(
       await group.findByRole("button", { name: "Draft: Review the parser, in Octant" }),
     ).toBeVisible();
-    await user.click(group.getByRole("button", { name: "Collapse saved drafts" }));
+    const heading = group.getByRole("button", { name: /^Saved drafts \d+$/ });
+    await user.click(heading);
+    expect(heading).toHaveAttribute("aria-expanded", "false");
     expect(group.queryByRole("button", { name: /Draft: Review/ })).toBeNull();
-    await user.click(group.getByRole("button", { name: "Expand saved drafts" }));
+    await user.click(heading);
+    expect(heading).toHaveAttribute("aria-expanded", "true");
 
     // Mod+S in the new draft's composer keeps that one too.
     await user.type(next, "Tidy the README");
@@ -827,7 +830,7 @@ describe("New thread's drafts", () => {
     await user.type(within(dialog).getByRole("searchbox"), "design");
     await user.click(within(dialog).getByRole("button", { name: /^Delete saved draft/ }));
     const confirm = await screen.findByRole("dialog", { name: "Delete this saved draft?" });
-    await user.click(within(confirm).getByRole("button", { name: "Delete" }));
+    await user.click(within(confirm).getByRole("button", { name: "Delete draft" }));
     expect(await within(dialog).findByText("No saved drafts")).toBeVisible();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
@@ -1217,7 +1220,7 @@ describe("New thread's drafts", () => {
     await user.click(
       within(await screen.findByRole("dialog", { name: "Discard this draft?" })).getByRole(
         "button",
-        { name: "Discard" },
+        { name: "Discard draft" },
       ),
     );
 
