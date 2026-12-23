@@ -124,6 +124,37 @@ function smtp(env: Environment, readFile: (path: string) => string): SmtpConfig 
   };
 }
 
+/**
+ * Resend's own mail server, so an API key and a sender are all it takes. Its
+ * port 2465 speaks TLS from the first byte, and is open on hosts that close
+ * the usual mail ports.
+ */
+function resend(env: Environment, readFile: (path: string) => string): SmtpConfig | undefined {
+  const apiKey = secret(env, "OCTANT_CONNECT_RESEND_API_KEY", readFile);
+  if (apiKey === undefined) return undefined;
+  const from = email(env, "OCTANT_CONNECT_RESEND_FROM");
+  if (from === undefined) throw new Refused("OCTANT_CONNECT_RESEND_FROM is needed to send mail.");
+  return {
+    host: "smtp.resend.com",
+    port: 2465,
+    security: "tls",
+    user: "resend",
+    password: apiKey,
+    from,
+  };
+}
+
+function mail(env: Environment, readFile: (path: string) => string): SmtpConfig | undefined {
+  const own = smtp(env, readFile);
+  const throughResend = resend(env, readFile);
+  if (own !== undefined && throughResend !== undefined) {
+    throw new Refused(
+      "Set OCTANT_CONNECT_SMTP_HOST or OCTANT_CONNECT_RESEND_API_KEY to send mail, not both.",
+    );
+  }
+  return own ?? throughResend;
+}
+
 function provider(
   env: Environment,
   readFile: (path: string) => string,
@@ -201,11 +232,11 @@ export function readConnectConfig(
         "OCTANT_CONNECT_ADDRESS must be an https origin such as https://octant.example.com, or http on a loopback address.",
       );
     }
-    const mail = smtp(env, readFile);
+    const sender = mail(env, readFile);
     const oidc = provider(env, readFile);
-    if (mail === undefined && oidc === undefined && env["OCTANT_CONNECT_SERVER_CODES"] !== "1") {
+    if (sender === undefined && oidc === undefined && env["OCTANT_CONNECT_SERVER_CODES"] !== "1") {
       throw new Refused(
-        "Set up mail (OCTANT_CONNECT_SMTP_HOST) or a sign-in provider (OCTANT_CONNECT_OIDC_ISSUER). To sign in only with codes printed on this server, set OCTANT_CONNECT_SERVER_CODES=1.",
+        "Set up mail (OCTANT_CONNECT_SMTP_HOST or OCTANT_CONNECT_RESEND_API_KEY) or a sign-in provider (OCTANT_CONNECT_OIDC_ISSUER). To sign in only with codes printed on this server, set OCTANT_CONNECT_SERVER_CODES=1.",
       );
     }
     return {
@@ -216,7 +247,7 @@ export function readConnectConfig(
         address,
         dataDir,
         firstEmail: email(env, "OCTANT_CONNECT_FIRST_EMAIL"),
-        smtp: mail,
+        smtp: sender,
         provider: oidc,
         share: share(env, readFile),
         trustProxy: env["OCTANT_CONNECT_TRUST_PROXY"] === "1",

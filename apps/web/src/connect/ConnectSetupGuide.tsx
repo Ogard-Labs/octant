@@ -25,7 +25,9 @@ export function ConnectSetupGuide(props: {
         <li>
           From the repository root, run these commands in a shell with your own values. Only the
           address in <code>FIRST_EMAIL</code> may sign in until you add others. The file holds your
-          mail password, so only you may read it.
+          mail password, so only you may read it. To send through Resend, put{" "}
+          <code>RESEND_API_KEY</code> and <code>RESEND_FROM</code> in place of the four{" "}
+          <code>SMTP_</code> lines.
           <pre className="settings-setup-command">
             <code>{`cat > apps/connect/.env <<'EOF'
 CONNECT_DOMAIN=octant.example.com

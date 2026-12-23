@@ -232,10 +232,35 @@ describe("starting", () => {
         OCTANT_CONNECT_SMTP_FROM: "a@example.com",
         OCTANT_CONNECT_SMTP_SECURITY: "none",
       },
+      { ...env, OCTANT_CONNECT_RESEND_API_KEY: "re_key" },
+      {
+        ...env,
+        OCTANT_CONNECT_RESEND_API_KEY: "re_key",
+        OCTANT_CONNECT_RESEND_FROM: "a@example.com",
+        OCTANT_CONNECT_SMTP_HOST: "mail.example.com",
+        OCTANT_CONNECT_SMTP_FROM: "a@example.com",
+      },
       { ...env, OCTANT_CONNECT_SHARE_ORIGIN: "https://share.octant.example.com" },
     ]) {
       expect(readConnectConfig(wrong).status).toBe("refused");
     }
+  });
+
+  test("sends through Resend with only a key and a sender, always over TLS", () => {
+    const result = readConnectConfig({
+      ...env,
+      OCTANT_CONNECT_SERVER_CODES: undefined,
+      OCTANT_CONNECT_RESEND_API_KEY: "re_key",
+      OCTANT_CONNECT_RESEND_FROM: "octant@example.com",
+    });
+    expect(result.status === "ok" && result.config.smtp).toEqual({
+      host: "smtp.resend.com",
+      port: 2465,
+      security: "tls",
+      user: "resend",
+      password: "re_key",
+      from: "octant@example.com",
+    });
   });
 
   test("reads a secret from its file and never repeats it in a refusal", () => {

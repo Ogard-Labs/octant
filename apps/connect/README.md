@@ -15,8 +15,8 @@ computer, once, on your own network or over Tailscale.
 - A domain with two names under it, all three pointing at the server:
   `octant.example.com`, `share.octant.example.com` and
   `content.octant.example.com`.
-- A way to sign in: a mail account that can send (SMTP), a client you register
-  with Google or another OpenID Connect provider, or both.
+- A way to sign in: a mail account that can send (SMTP or Resend), a client you
+  register with Google or another OpenID Connect provider, or both.
 
 ## Set it up
 
@@ -42,6 +42,21 @@ window. Git and Docker builds both ignore the `.env` file.
 
 `SMTP_SECURITY` is `starttls` (port 587) unless you set it to `tls` (port 465).
 Mail is never sent without encryption.
+
+### Resend
+
+Instead of the `SMTP_` lines, set an API key and a sender. Verify the sender's
+domain with Resend first. The key needs only **Sending access**, for that one
+domain:
+
+```sh
+RESEND_API_KEY=re_...
+RESEND_FROM=octant@example.com
+```
+
+Mail goes to `smtp.resend.com` on port 2465, which stays open on hosts that
+close the usual mail ports. Whichever mail service you use can read the codes it
+carries, so protect that account as you protect the server.
 
 ### Google
 
@@ -125,6 +140,8 @@ on `http://127.0.0.1:4110`.
 | `OCTANT_CONNECT_SMTP_SECURITY`          | `starttls`              | `starttls` or `tls`. `none` only for a mail server on the same computer.                    |
 | `OCTANT_CONNECT_SMTP_USER`, `_PASSWORD` | unset                   | Its sign-in. `_PASSWORD_FILE` reads the password from a file.                               |
 | `OCTANT_CONNECT_SMTP_FROM`              | required with SMTP      | The sender.                                                                                 |
+| `OCTANT_CONNECT_RESEND_API_KEY`         | unset                   | Sends mail through Resend instead. `_API_KEY_FILE` reads the key from a file.               |
+| `OCTANT_CONNECT_RESEND_FROM`            | required with Resend    | The sender, at a domain verified with Resend.                                               |
 | `OCTANT_CONNECT_OIDC_ISSUER`            | unset                   | The sign-in provider.                                                                       |
 | `OCTANT_CONNECT_OIDC_CLIENT_ID`         | required with an issuer | Its client. `_CLIENT_SECRET` or `_CLIENT_SECRET_FILE` holds the secret.                     |
 | `OCTANT_CONNECT_OIDC_NAME`              | `Google`, or its host   | What the button says.                                                                       |
