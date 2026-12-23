@@ -361,7 +361,7 @@ describe("host control routes", () => {
     expect(requestOwnerStop).not.toHaveBeenCalled();
   });
 
-  it("accepts restart for a managed service owner as one graceful drain", async () => {
+  it("refuses restart on a service without a restart handoff instead of stopping it", async () => {
     const { handler, requestOwnerStop } = setup({
       diagnostics: () => makeDiagnostics("service"),
     });
@@ -369,8 +369,12 @@ describe("host control routes", () => {
       makeRequest("/api/host-control/lifecycle", { capability, body: { action: "restart" } }),
     );
     const outcome = decodeHostLifecycleOutcome(await response!.json());
-    expect(outcome).toMatchObject({ kind: "accepted", action: "restart" });
-    expect(requestOwnerStop).toHaveBeenCalledTimes(1);
+    expect(outcome).toMatchObject({
+      kind: "refused",
+      code: "restart-unavailable",
+      guidance: expect.stringContaining("octant server restart"),
+    });
+    expect(requestOwnerStop).not.toHaveBeenCalled();
   });
 
   it("persists enable and disable through the service policy store", async () => {
@@ -765,6 +769,28 @@ describe("host control from a paired device", () => {
     });
     return request;
   }
+
+  it("hands a supervised restart only to the service for a directly paired person", async () => {
+    const path = "/api/host-control/lifecycle";
+    const body = { action: "restart", requireSupervisedRestart: true };
+    const requestOwnerRestart = vi.fn();
+    const { handler, requestOwnerStop } = setup({
+      diagnostics: () => makeDiagnostics("service"),
+      requestOwnerRestart,
+    });
+    for (const admission of ["hub-roster", undefined] as const) {
+      const denied = await handler(await fromDevice(path, admission, { body }));
+      expect(denied?.status).toBe(403);
+    }
+    expect(requestOwnerRestart).not.toHaveBeenCalled();
+    const accepted = await handler(await fromDevice(path, "host-person", { body }));
+    expect(decodeHostLifecycleOutcome(await accepted?.json())).toMatchObject({
+      kind: "accepted",
+      action: "restart",
+    });
+    expect(requestOwnerRestart).toHaveBeenCalledOnce();
+    expect(requestOwnerStop).not.toHaveBeenCalled();
+  });
 
   function deviceSetup() {
     const set = vi.fn(() => ({ kind: "saved", limits: custom }) as const);

@@ -7,7 +7,7 @@ import type {
 } from "@octant/contracts/host-update";
 import { channelNameForRing } from "@octant/domain";
 import { redactHostRuntimeText } from "@octant/host-runtime";
-import type { PairedHostDescriptor } from "./remoteHostCommand";
+import type { PairedHostDescriptor, RemoteHostCliCommand } from "./remoteHostCommand";
 
 export interface HostOutputWriter {
   readonly columns?: number;
@@ -123,13 +123,60 @@ export function writeHostProgress(
   writeHostLine(output, `--request-id ${requestId}`, 2);
 }
 
+export function writeHostReview(
+  output: HostOutputWriter,
+  host: PairedHostDescriptor,
+  snapshot: HostUpdateManagementSnapshot,
+  command: RemoteHostCliCommand,
+): void {
+  const { policy, runningVersion, availableVersion, workInFlightCount, pendingApprovalCount } =
+    snapshot;
+  const channel = channelNameForRing(policy.ring);
+  const name = host.label ? `${host.label} (${host.hostId})` : host.hostId;
+  writeHostLine(output, hostDiagnostic(`Eligible for ${command.action}: ${name}`, host));
+  const detail = (line: string) => writeHostLine(output, hostDiagnostic(line, host), 2);
+  detail(`Running: ${runningVersion}  Available at last check: ${availableVersion ?? "unknown"}`);
+  detail(`Owner: ${snapshot.capabilities.owner}  Channel: ${channel}  Policy: ${policy.mode}`);
+  detail(`Active work: ${workInFlightCount}  Pending approvals: ${pendingApprovalCount}`);
+  if (command.action === "policy") {
+    detail(`New policy: ${command.mode ?? policy.mode}  Channel: ${command.channel ?? channel}`);
+    detail("Saving the policy does not restart the host.");
+  } else if (command.action === "restart") {
+    detail("Restart the service. Active work and connections may be interrupted.");
+  } else {
+    detail(
+      command.action === "rollback"
+        ? `Roll back to ${command.toVersion}.`
+        : `Update to ${command.version ?? "an eligible signed release"} on ${command.channel ?? channel}.`,
+    );
+    if (
+      command.action === "update" &&
+      !command.version &&
+      snapshot.capabilities.hostKind === "headless"
+    ) {
+      detail("The host may use a verified cached build.");
+    }
+    detail(
+      command.stopNow
+        ? "Stop active work now and restart to install."
+        : `Wait up to ${command.waitMinutes ?? 10} minutes for active work, then restart to install.`,
+    );
+  }
+}
+
 export function writeHostOutcome(output: HostOutputWriter, outcome: HostOutcome): void {
   const { hostId, label, data, message } = outcome;
   const name = label === undefined ? hostId : `${label} (${hostId})`;
   writeHostLine(output, `${outcome.ok ? "OK" : "FAIL"}  ${name}`);
   const detail = (line: string) => writeHostLine(output, line, 2);
   if (data === undefined || "mode" in data) {
-    detail(message);
+    if (outcome.requestId && message === droppedConnectionMessage(outcome.requestId)) {
+      detail("Connection dropped. Check with octant host update, --id and");
+      detail(`--request-id ${outcome.requestId}`);
+    } else {
+      detail(message);
+      if (outcome.requestId) detail(`--request-id ${outcome.requestId}`);
+    }
     return;
   }
   if ("runningVersion" in data) {
@@ -173,6 +220,8 @@ export function writeHostOutcome(output: HostOutputWriter, outcome: HostOutcome)
   }
   if (requestId === undefined) return;
   if (
+    message === droppedConnectionMessage(requestId) ||
+    (!outcome.ok && state === "update-available") ||
     state === "preparing" ||
     state === "running" ||
     state === "waiting-for-work" ||

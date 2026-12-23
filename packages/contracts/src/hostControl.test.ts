@@ -171,6 +171,15 @@ describe("HostLifecycleRequest", () => {
     expect(() => decodeHostLifecycleRequest({ action: "start" })).toThrow();
     expect(() => decodeHostLifecycleRequest({ action: "stop", force: true })).toThrow();
   });
+
+  it("allows a supervised restart requirement only on restart", () => {
+    const request = { action: "restart", requireSupervisedRestart: true };
+    expect(decodeHostLifecycleRequest(request)).toEqual(request);
+    expect(() => decodeHostLifecycleRequest({ ...request, action: "stop" })).toThrow();
+    expect(() =>
+      decodeHostLifecycleRequest({ ...request, requireSupervisedRestart: false }),
+    ).toThrow();
+  });
 });
 
 describe("HostLifecycleOutcome", () => {
