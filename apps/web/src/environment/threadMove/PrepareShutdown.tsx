@@ -410,7 +410,8 @@ export function PrepareShutdown(props: PrepareShutdownProps) {
                         {result.phoneRequired &&
                           (result.phoneRequestId ? (
                             <span>
-                              Approve this thread on the selected phone in Home, then move it here.
+                              Open Threads on the selected phone, or Overview on an iPad, and
+                              approve this thread. Then move it here.
                             </span>
                           ) : (
                             <OctantButton

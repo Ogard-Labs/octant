@@ -19,7 +19,15 @@ export interface BrowserApprovalAnswer {
 }
 
 export interface BrowserApprovalView {
-  readonly kind: "site" | "terminal" | "upload" | "download" | "sign-in" | "script" | "page-tool";
+  readonly kind:
+    | "site"
+    | "terminal"
+    | "upload"
+    | "download"
+    | "sign-in"
+    | "secret"
+    | "script"
+    | "page-tool";
   readonly label: string;
   /** The question, as the desktop card asks it. */
   readonly summary: string;
@@ -99,6 +107,19 @@ function browserApprovalViewOf(
     ? [{ id: "always", label: "Always allow", decision: { decision: "approved", remember: true } }]
     : [];
 
+  if (approval.secretInput !== undefined) {
+    return {
+      kind: "secret",
+      label: "Browser secret",
+      summary: `Let the agent fill “${approval.secretInput.label}” on ${site} once?`,
+      detail:
+        "Octant types the secret directly into the page field. The agent never sees the value, and this answer covers this field once",
+      site,
+      profile,
+      files: [],
+      answers: [deny("Cancel"), once("Fill secret")],
+    };
+  }
   if (approval.pageTool !== undefined) {
     return {
       kind: "page-tool",
@@ -241,6 +262,8 @@ export function browserApprovalNote(
       return `The agent's download from ${view.site} ${ended}, so nothing was saved.`;
     case "sign-in":
       return `The agent's sign-in request for ${view.site} ${ended}.`;
+    case "secret":
+      return `The agent's request to fill a secret on ${view.site} ${ended}, so nothing was typed.`;
     case "terminal":
       return `The terminal's request to open ${view.site} ${ended}, so nothing was let through.`;
     default:
