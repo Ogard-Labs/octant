@@ -13,7 +13,7 @@ export interface FirstRunReadinessStepProps {
   readonly options: ReactNode;
   readonly children: ReactNode;
   readonly computerUse: ReactNode;
-  /** Signing in to Octant Connect, offered where this window may; absent hides it. */
+  /** Signing in to Octant Connect, its own section where this window may; absent hides it. */
   readonly connect?: ReactNode;
   /** Moving Octant's data folder, offered where this window may; absent hides it. */
   readonly dataFolder?: ReactNode;
@@ -213,6 +213,8 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
         </section>
       )}
 
+      {props.connect}
+
       <section
         aria-label="Optional setup"
         className="settings-card-section settings-card-section--open first-run__options"
@@ -220,7 +222,6 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
         <h2>Optional setup</h2>
         <div className="setgroup">
           {props.computerUse}
-          {props.connect}
           {props.options}
           {props.dataFolder}
           {props.sessionImport}

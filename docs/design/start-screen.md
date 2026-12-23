@@ -25,9 +25,11 @@ finishes or skips.
 The readiness view is drawn in Settings' grouped rows. What a thread needs
 is one group of rows, each ending in **Ready** or a **Set up** button (the
 ordinary 28px button with 12px sides, so every Set up in the list is as
-wide); Updates is a switch row right under it; **Optional setup** is one
-group of folds whose heads are as tall as a row, last. Updates stands above
-the folds because its switch is the one answer on this step a person must
+wide); Updates is a switch row right under it. **Your other devices** is one
+row that opens signing in to [Octant Connect](octant-connect.md#where-it-appears),
+in a window on that computer. **Optional setup** is one
+group of folds whose heads are as tall as a row, last. Updates stands first
+because its switch is the one answer on this step a person must
 see: in a window about 700px tall it stays in view at first paint, while
 the folds may scroll. What opens inside a fold, such as Computer
 use's guide or the list of capabilities, is that fold's rows and text, with
@@ -185,8 +187,7 @@ folder** once first run is back in view.
 
 ## Optional capability card in Your first task
 
-On **Your first thread**, **Computer use** comes first under **Optional setup**,
-with [Octant Connect](#first-run) after it where the window offers it.
+On **Your first thread**, **Computer use** comes first under **Optional setup**.
 It stays visible when **Memory and capabilities** is closed or the
 **Explore capabilities** card is dismissed.
 That disclosure starts closed and holds the memory explanation and the card.
@@ -1552,19 +1553,21 @@ again clears it. Going back clears the choice, and a different Project or
 folder binding never inherits it. **Start a thread** opens the chosen Project’s
 draft with the selected text, if any. Only sending the draft starts a run.
 
-**Optional setup** groups the remaining choices in a flat list, after
-Updates. Each disclosure is a fold with a leading chevron. Opening one keeps
-its siblings and their selections intact. **Computer use** shows the current
+**Your other devices** stands between Updates and Optional setup, in a window on
+the computer itself; a paired browser and the managed Nightly do not show it.
+It is one row, **Octant Connect**, that says what it is for and ends in **Set
+up**. Opened, the group comes into view and asks for the address of the service
+the person runs, then for a sign-in, then shows the code this computer is
+accepted by, unless it is the first, and the same switches as Settings: reach it
+through Connect, which is on, and sync the profile. Nothing is contacted before
+the person continues from the address, and until it is opened it says nothing
+about signing in. The rules are in
+[Octant Connect](octant-connect.md#where-it-appears).
+
+**Optional setup** groups the remaining choices in a flat list, last. Each
+disclosure is a fold with a leading chevron. Opening one keeps its siblings and their selections intact. **Computer use** shows the current
 desktop status; opened, it shows the same guided permissions and working test
 as Settings. Merely opening it requests no access. Progress survives relaunch.
-
-**Octant Connect** follows Computer use, in a window on the computer itself; a
-paired browser and the managed Nightly do not show it. Opened, it asks for the
-address of the service the person runs, then for a sign-in, then offers the same
-switches as Settings: show this computer on the list, reach it through Connect,
-and sync the profile. Nothing is contacted before the person continues from the
-address, and closed it says nothing about signing in. The rules are in
-[Octant Connect](octant-connect.md#where-it-appears).
 
 **Personalize Octant** offers theme mode, UI font and size, density and a live
 sample. Changes use the usual appearance settings and settle before setup

@@ -110,6 +110,7 @@
     "./canvas-network": "./src/canvasNetwork.ts",
     "./canvas-public-share": "./src/canvasPublicShare.ts",
     "./octant-connect": "./src/octantConnect.ts",
+    "./octant-connect-circle": "./src/octantConnectCircle.ts",
     "./guardrail-lowering": "./src/guardrailLowering.ts",
     "./provider-tooling": "./src/providerTooling.ts",
     "./sandbox-policy": "./src/sandboxPolicy.ts",

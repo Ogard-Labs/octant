@@ -1,4 +1,5 @@
 import type { EmbeddedBrowserBridge } from "@octant/contracts/desktop-bridge";
+import type { ConnectHostAddRequest } from "@octant/contracts/octant-connect-circle";
 import type { CodeOperationApprovalRequest } from "@octant/contracts/code-operations";
 import type {
   AppReleaseRing,
@@ -70,7 +71,6 @@ import type {
   PairedComputerIdentity,
   PairedComputerRelaySignature,
   PairedComputerRelaySigningRequest,
-  PairedHostAwayRoute,
   PrivateListenerEnableRequest,
   PrivateListenerPublicStatus,
   ProjectRootPickerResult,
@@ -134,7 +134,6 @@ export type {
   PairedComputerAnswer,
   PairedComputerOutcome,
   PairedComputerRequest,
-  PairedHostAwayRoute,
   PrivateListenerEnableRequest,
   PrivateListenerAddressStatus,
   PrivateListenerPublicStatus,
@@ -226,8 +225,6 @@ export interface PairedComputersBridge {
       readonly readBrowserChunk?: (cancel: boolean) => Promise<Uint8Array | null>;
     }
   >;
-  /** This app's choice of how to reach a computer when away; absent where the app cannot relay. */
-  readonly setPairedComputerAwayRoute?: PairedComputerRelayBridge["setPairedComputerAwayRoute"];
   readonly setPairedComputerRouteOrder?: (
     origin: string,
     order: ReadonlyArray<string> | "automatic",
@@ -235,16 +232,11 @@ export interface PairedComputersBridge {
 }
 
 /**
- * This desktop app's own choice of how to reach a paired computer when away,
- * and the window's part in it: main relays, and asks this window, which holds
- * the device key, which pairing to look for and to sign the admission. A
- * browser has none.
+ * The window's part in reaching a paired computer when away: main relays, and
+ * asks this window, which holds the device key, which pairing to look for and
+ * to sign the admission. A browser has none.
  */
 export interface PairedComputerRelayBridge {
-  readonly setPairedComputerAwayRoute: (
-    origin: string,
-    route: PairedHostAwayRoute,
-  ) => Promise<boolean>;
   readonly answerPairedComputerRelaySigning: (
     sign: (
       request: PairedComputerRelaySigningRequest,
@@ -262,6 +254,15 @@ export interface HubComputersBridge {
   readonly introduceWindowToHub: (
     request: HubWindowIntroductionRequest,
   ) => Promise<HubWindowIntroductionOutcome>;
+}
+
+/**
+ * The person's own computers, added through Octant Connect without a pairing
+ * code. Main keeps the pin from that computer's signed answer; the rest of it
+ * is read here with the contract's decoder. Desktop app only.
+ */
+export interface ConnectComputersBridge {
+  readonly addComputerThroughConnect: (request: ConnectHostAddRequest) => Promise<unknown>;
 }
 
 const pairedComputersByBridge = new WeakMap<OctantHostBridge, PairedComputersBridge>();
@@ -306,9 +307,6 @@ function pairedComputersFrom(bridge: OctantHostBridge): PairedComputersBridge | 
     ...(bridge.setPairedComputerRouteOrder === undefined
       ? {}
       : { setPairedComputerRouteOrder: bridge.setPairedComputerRouteOrder }),
-    ...(bridge.setPairedComputerAwayRoute === undefined
-      ? {}
-      : { setPairedComputerAwayRoute: bridge.setPairedComputerAwayRoute }),
   };
 }
 
@@ -526,6 +524,7 @@ export interface OctantHostBridge
     Partial<PairedComputersBridge>,
     Partial<PairedComputerRelayBridge>,
     Partial<HubComputersBridge>,
+    Partial<ConnectComputersBridge>,
     Partial<HubAdministrationBridge>,
     Partial<AgentAccessAdministrationBridge>,
     Partial<ProviderDeviceSignInBridge>,

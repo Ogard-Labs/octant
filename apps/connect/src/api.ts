@@ -21,6 +21,14 @@ import {
   decodeConnectSignOutRequest,
 } from "@octant/contracts/octant-connect";
 import {
+  CONNECT_CIRCLE_ROUTES,
+  decodeConnectCircleLastRequest,
+  decodeConnectCircleWrite,
+  decodeConnectComputerClaim,
+  decodeConnectIntroductionRequest,
+  decodeConnectJoinStep,
+} from "@octant/contracts/octant-connect-circle";
+import {
   CONNECT_SHARE_PASS_LIFETIME_MS,
   type ConnectAct,
   connectRoleMay,
@@ -28,6 +36,7 @@ import {
   formatConnectSharePass,
 } from "@octant/domain/octant-connect-policy";
 import { answer, refusal } from "./answers.ts";
+import type { Circles } from "./circles.ts";
 import type { ShareServiceConfig } from "./config.ts";
 import { hmacBase64Url, isP256PublicKey } from "./keys.ts";
 import type { Clock, NetworkBucket, NetworkLimits } from "./limits.ts";
@@ -44,6 +53,7 @@ export interface ApiContext {
   readonly signIn: SignIn;
   readonly proofs: Proofs;
   readonly relay: ConnectRelay;
+  readonly circles: Circles;
   readonly network: NetworkLimits;
   readonly clock: Clock;
 }
@@ -201,6 +211,45 @@ async function route(
       else if (!store.signOut(entry.accountId, asked.entryId)) throw new Refused("not-found");
       context.relay.sweep();
       return answer(DONE);
+    }
+
+    case `GET ${CONNECT_CIRCLE_ROUTES.circle}`:
+      return answer(context.circles.state(signedBy().accountId));
+
+    case `POST ${CONNECT_CIRCLE_ROUTES.circle}`: {
+      // Who may write what is the circle's own rule: a device only takes itself out.
+      const entry = signedBy();
+      const refused = await context.circles.write(entry, read(decodeConnectCircleWrite, body));
+      if (refused !== undefined) throw new Refused(refused);
+      return answer(context.circles.state(entry.accountId));
+    }
+
+    case `PUT ${CONNECT_CIRCLE_ROUTES.computer}`: {
+      const entry = signedBy("be-listed");
+      const refused = context.circles.prove(entry, read(decodeConnectComputerClaim, body));
+      if (refused !== undefined) throw new Refused(refused);
+      return answer(context.circles.state(entry.accountId));
+    }
+
+    case `POST ${CONNECT_CIRCLE_ROUTES.last}`: {
+      const asked = read(decodeConnectCircleLastRequest, body);
+      const last = context.circles.last(asked, context.address);
+      if (last.status === "refused") throw new Refused(last.kind);
+      return answer(last);
+    }
+
+    case `POST ${CONNECT_CIRCLE_ROUTES.join}`: {
+      const entry = signedBy();
+      const refused = await context.circles.step(entry, read(decodeConnectJoinStep, body));
+      if (refused !== undefined) throw new Refused(refused);
+      context.relay.sweep();
+      return answer(context.circles.state(entry.accountId));
+    }
+
+    case `POST ${CONNECT_CIRCLE_ROUTES.introduction}`: {
+      const entry = signedBy("open-connection");
+      const asked = read(decodeConnectIntroductionRequest, body);
+      return answer(await context.relay.introduce(entry.accountId, asked));
     }
 
     case `POST ${CONNECT_ROUTES.providerLink}`: {

@@ -325,6 +325,7 @@ export * from "./hubProvisionPolicy";
 export * from "./hubSignInPolicy";
 export * from "./hubPublicPolicy";
 export * from "./octantConnectPolicy";
+export * from "./octantConnectCircle";
 export * from "./webhookRoutineRules";
 export * from "./hubPushPolicy";
 export * from "./hubWakePolicy";

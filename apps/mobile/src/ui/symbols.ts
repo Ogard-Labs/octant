@@ -19,6 +19,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "archive-outline": "archivebox",
   "arrow-undo-outline": "arrow.uturn.backward",
   "arrow-up": "arrow.up",
+  "arrow-up-circle-outline": "arrow.up.circle",
   "bookmark-outline": "bookmark",
   "briefcase-outline": "briefcase",
   "browsers-outline": "sidebar.left",

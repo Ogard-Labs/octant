@@ -6,7 +6,7 @@ import { createConnectHostRouteHandler } from "./connectHostRoutes";
 
 const capability = "A".repeat(43);
 const secret = "desktop-secret";
-const status = { listed: false } as never;
+const status = { reachable: false } as never;
 
 function routes(change: { readonly withoutBridge?: boolean } = {}) {
   const asked: unknown[] = [];
@@ -33,6 +33,10 @@ function routes(change: { readonly withoutBridge?: boolean } = {}) {
       open: async (request) => {
         asked.push(request);
         return { status: "refused", kind: "no-sign-in" };
+      },
+      addComputer: async (request) => {
+        asked.push(request);
+        return { status: "refused", kind: "offline" };
       },
     },
   });
@@ -73,7 +77,9 @@ describe("Octant Connect routes on this computer", () => {
       pairingKeyFingerprint: "b".repeat(64),
     };
     await ask(CONNECT_HOST_ROUTES.open, wanted);
-    expect(asked).toEqual([command, address, wanted]);
+    const add = { hostId: wanted.hostId, devicePublicKey: "A".repeat(124) };
+    await ask(CONNECT_HOST_ROUTES.addComputer, add);
+    expect(asked).toEqual([command, address, wanted, add]);
     expect(await ask("/api/desktop/other")).toBeUndefined();
   });
 

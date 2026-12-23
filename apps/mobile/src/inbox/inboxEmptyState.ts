@@ -3,12 +3,11 @@ import { MOBILE_COPY } from "../copy";
 export interface InboxEmptyState {
   readonly title: string;
   readonly body: string;
-  readonly actionLabel: string;
 }
 
 /**
- * With no paired computer the Inbox has nothing to count or compose against, so
- * it shows one next step instead. Undefined until the saved hosts have been
+ * With no computer on the phone there is nothing to count or compose against, so
+ * the ways to bring one stand there instead. Undefined until the saved hosts have been
  * read, so a returning person never sees the first-run card flash.
  */
 export function inboxEmptyState(input: {
@@ -16,9 +15,5 @@ export function inboxEmptyState(input: {
   readonly hostsLoaded: boolean;
 }): InboxEmptyState | undefined {
   if (!input.hostsLoaded || input.hosts.length > 0) return undefined;
-  return {
-    title: "Pair your first computer",
-    body: MOBILE_COPY.pairWhere,
-    actionLabel: "Scan QR code",
-  };
+  return { title: MOBILE_COPY.homeNoComputerTitle, body: MOBILE_COPY.homeNoComputerBody };
 }

@@ -51,10 +51,6 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
           padding: mobileSpacing.md,
           gap: mobileSpacing.sm,
         },
-        title: {
-          ...mobileTypography.title,
-          color: colors.textStrong,
-        },
         meta: {
           ...mobileTypography.body,
           color: colors.textSecondary,
@@ -118,14 +114,11 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
   }
 
   return (
-    <View style={styles.card} testID={`mobile-host-updates-${hostId}`}>
-      <Text
-        accessibilityRole="header"
-        accessibilityLabel={`Updates for ${hostLabel}`}
-        style={styles.title}
-      >
-        Updates
-      </Text>
+    <View
+      accessibilityLabel={`Updates for ${hostLabel}`}
+      style={styles.card}
+      testID={`mobile-host-updates-${hostId}`}
+    >
       {message === undefined ? null : (
         <Text accessibilityLiveRegion="polite" style={styles.meta}>
           {message}

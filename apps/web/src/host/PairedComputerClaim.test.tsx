@@ -22,7 +22,8 @@ const pairing = {
 const HOST_ID = "11111111-1111-4111-8111-111111111111";
 
 function stack(): HostFederationStack {
-  const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+  const storage = createInMemoryClientHostRegistryStorage();
+  const registry = createClientHostRegistry(storage);
   const deviceKeyStore = createInMemoryDeviceKeyStore();
   const transports = createHostFederationTransports({
     registry,
@@ -46,6 +47,7 @@ function stack(): HostFederationStack {
     lifecycle: createHostFederationLifecycle({ registry, transports, deviceKeyStore }),
     transports,
     registry,
+    storage,
     deviceKeyStore,
     cache: createHostReadModelCache(),
   };

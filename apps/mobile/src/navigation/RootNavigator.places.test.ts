@@ -1820,6 +1820,29 @@ describe("the phone's navigation", () => {
     context.session = session;
   });
 
+  it("opens where the code is shown while a phone without computers waits to be accepted", async () => {
+    const session = context.session as object;
+    const waiting = { signedIn: { standing: { kind: "waiting", code: "418 052" } } };
+    context.session = {
+      ...session,
+      hosts: [],
+      health: [],
+      connect: { status: async () => waiting },
+    };
+    await render();
+    expect(container.querySelector('[data-testid="settings"][data-page="connect"]')).not.toBeNull();
+    context.session = session;
+  });
+
+  it("leaves a phone that has computers where it was while it waits to be accepted", async () => {
+    const session = context.session as object;
+    const waiting = { signedIn: { standing: { kind: "waiting", code: "418 052" } } };
+    context.session = { ...session, connect: { status: async () => waiting } };
+    await render();
+    expect(container.querySelector('[data-testid="settings"]')).toBeNull();
+    context.session = session;
+  });
+
   it("opens the Computers link in the Settings place, and Back returns to the threads", async () => {
     await render({ pendingComputersLink: { hostId: studio } as never });
     expect(seen("settings")).toBeDefined();
