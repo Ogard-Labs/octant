@@ -52,6 +52,23 @@ interface PdfObject {
   readonly stream: Uint8Array | undefined;
 }
 
+// The scan below cannot follow incremental or hybrid references into object
+// streams. A later page dictionary can point to entirely different content
+// without changing its page number or object number. Require one complete
+// revision with a classic cross-reference table before offering a drawing.
+function hasSinglePdfRevision(view: string) {
+  const start = view.indexOf("startxref");
+  if (start < 0 || view.indexOf("%%EOF") < start) return false;
+  const footer = /^startxref\s+(\d+)\s+%%EOF\s*$/.exec(view.slice(start));
+  if (!footer) return false;
+  const offset = Number(footer[1]);
+  if (offset >= start || !view.startsWith("xref", offset)) return false;
+  const trailer = view.indexOf("trailer", offset + 4);
+  if (trailer < 0 || trailer >= start) return false;
+  // A name escape in the trailer can also spell /Prev or /XRefStm.
+  return !/\/(?:Prev|XRefStm)\b|#[\da-fA-F]{2}/.test(view.slice(trailer, start));
+}
+
 /**
  * Parse the cross-reference-free object table by scanning for
  * `N 0 obj ... endobj` markers. This avoids relying on the xref table,
@@ -98,12 +115,12 @@ function parsePdfObjects(bytes: Uint8Array) {
         stream = Buffer.from(body.slice(dataStart, dataEnd), "latin1");
       }
     }
-    if (objects.has(number)) revised = true;
+    if (objects.has(number) || /\/ObjStm\b/.test(dict)) revised = true;
     if (/\/Type\s*\/Catalog\b/.test(dict)) catalogs++;
     objects.set(number, { number, dict, stream });
     count += 1;
   }
-  return { objects, unambiguous: !revised && catalogs === 1 };
+  return { objects, unambiguous: !revised && catalogs === 1 && hasSinglePdfRevision(view) };
 }
 
 /**

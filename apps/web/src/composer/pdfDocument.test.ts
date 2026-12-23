@@ -49,7 +49,11 @@ const ports = vi.hoisted(() => {
 vi.mock("./pdfWorkerPort", () => ({ startPdfWorker: ports.startPdfWorker }));
 
 function document(pageCount: number) {
-  return { numPages: pageCount, loadingTask: { destroy: vi.fn(async () => undefined) } };
+  return {
+    numPages: pageCount,
+    cleanup: vi.fn(async () => undefined),
+    loadingTask: { destroy: vi.fn(async () => undefined) },
+  };
 }
 
 function task(promise: Promise<unknown>): FakeTask {
@@ -169,6 +173,104 @@ describe("opening a PDF attachment", () => {
     expect(page.cleanup).toHaveBeenCalledTimes(2);
     opened.pages.close();
     expect(page.cleanup).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases shared images only when all pages are idle and waits before drawing again", async () => {
+    const { openPdf } = await import("./pdfDocument");
+    const first = Promise.withResolvers<void>();
+    const second = Promise.withResolvers<void>();
+    const cleaning = Promise.withResolvers<void>();
+    const text = Promise.withResolvers<{ items: { str: string }[] }>();
+    const sharedImages = new Set<string>();
+    const page = (promise: Promise<void>) => ({
+      getViewport: () => ({ width: 400, height: 600 }),
+      render: vi.fn(() => {
+        sharedImages.add("shared photo");
+        return { promise, cancel: vi.fn() };
+      }),
+      getTextContent: () => text.promise,
+      cleanup: vi.fn(() => true),
+    });
+    const a = page(first.promise);
+    const b = page(second.promise);
+    const pdf = {
+      ...document(2),
+      getPage: vi.fn(async (number: number) => (number === 1 ? a : b)),
+      cleanup: vi.fn(async () => {
+        await cleaning.promise;
+        sharedImages.clear();
+      }),
+    };
+    pdfjs.getDocument.mockReturnValueOnce(task(Promise.resolve(pdf)));
+    const opened = await openPdf(new Uint8Array([1]));
+    if (opened.status !== "open") throw Error("Expected PDF");
+    const draw = (number: number) => opened.pages.draw(number, {} as HTMLCanvasElement, 400);
+    const one = draw(1);
+    const two = draw(2);
+    const words = opened.pages.text(2);
+    first.resolve();
+    expect(await one.done).toMatchObject({ status: "drawn" });
+    expect(a.cleanup).toHaveBeenCalledOnce();
+    expect(pdf.cleanup).not.toHaveBeenCalled();
+    second.resolve();
+    expect(await two.done).toMatchObject({ status: "drawn" });
+    expect(b.cleanup).toHaveBeenCalledOnce();
+    expect(sharedImages.size).toBe(1);
+    expect(pdf.cleanup).not.toHaveBeenCalled();
+    text.resolve({ items: [{ str: "Second" }] });
+    expect(await words).toBe("Second");
+    expect(pdf.cleanup).toHaveBeenCalledOnce();
+
+    const skipped = draw(1);
+    const back = draw(2);
+    skipped.cancel();
+    expect(await skipped.done).toEqual({ status: "cancelled" });
+    expect(pdf.getPage).toHaveBeenCalledTimes(3);
+    expect(b.render).toHaveBeenCalledOnce();
+    cleaning.resolve();
+    expect(await back.done).toMatchObject({ status: "drawn" });
+    expect(a.render).toHaveBeenCalledOnce();
+    expect(b.render).toHaveBeenCalledTimes(2);
+    expect(pdf.cleanup).toHaveBeenCalledTimes(2);
+    expect(sharedImages.size).toBe(0);
+    opened.pages.close();
+  });
+
+  it("retries cleanup after a cancelled stream drains and stops retrying on close", async () => {
+    vi.useFakeTimers();
+    const { openPdf } = await import("./pdfDocument");
+    const pending = Promise.withResolvers<void>();
+    const page = {
+      getViewport: () => ({ width: 400, height: 600 }),
+      render: vi
+        .fn()
+        .mockReturnValueOnce({
+          promise: pending.promise,
+          cancel: () => pending.reject(Error("cancelled")),
+        })
+        .mockReturnValueOnce({ promise: Promise.resolve(), cancel: vi.fn() }),
+      cleanup: vi.fn().mockReturnValueOnce(false).mockReturnValue(true),
+    };
+    const pdf = { ...document(1), getPage: async () => page };
+    pdf.cleanup.mockRejectedValueOnce(Error("still draining"));
+    pdfjs.getDocument.mockReturnValueOnce(task(Promise.resolve(pdf)));
+    const opened = await openPdf(new Uint8Array([1]));
+    if (opened.status !== "open") throw Error("Expected PDF");
+    const draw = () => opened.pages.draw(1, {} as HTMLCanvasElement, 400);
+    const drawing = draw();
+    await Promise.resolve();
+    drawing.cancel();
+    expect(await drawing.done).toEqual({ status: "cancelled" });
+    expect(pdf.cleanup).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(pdf.cleanup).toHaveBeenCalledTimes(2);
+    pdf.cleanup.mockRejectedValueOnce(Error("closing"));
+    expect(await draw().done).toMatchObject({ status: "drawn" });
+    expect(pdf.cleanup).toHaveBeenCalledTimes(3);
+    opened.pages.close();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(pdf.cleanup).toHaveBeenCalledTimes(3);
+    expect(pdf.loadingTask.destroy).toHaveBeenCalledOnce();
   });
 
   it("cancels a pending open without retiring the shared worker", async () => {

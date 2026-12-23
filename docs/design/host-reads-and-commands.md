@@ -625,8 +625,11 @@ in quote order. Count their encoded list, the encoded source and all
 extracted page text together against the existing 4 MiB render limit.
 Omit the list and source if they do not fit, extraction was truncated,
 the catalog is missing or ambiguous, or the scan found redefined objects.
-An incremental save can reorder pages without changing the page count.
-The 8 MiB file limit still applies.
+Draw only a single complete revision with a classic cross-reference table
+and an unambiguous trailer. Keep the extracted text alone for incremental
+saves, hybrid references, object streams and cross-reference streams.
+A compressed update can replace a page's content without changing its
+number or object identity. The 8 MiB file limit still applies.
 
 ## Hand off
 

@@ -1632,7 +1632,9 @@ canvases, including [local file previews](workspace.md#panes-and-content-navigat
 Count drawings in progress as well as finished pages and release the
 space on cancellation, failure or close. Release the page's decoded images
 and drawing instructions after the last overlapping draw finishes or is
-cancelled. The pages scroll in one focusable region named
+cancelled. Clear the document cache of images shared across pages once
+all draws and text reads are idle. Later reads wait for that cleanup and
+can redraw a previously visited page. The pages scroll in one focusable region named
 for the file and its page count. A PDF past 8 MiB (the host's file preview
 limit), one that asks for a password, and one that cannot be parsed each say
 so in a compact, left-aligned dialog with the filename and **Download**.

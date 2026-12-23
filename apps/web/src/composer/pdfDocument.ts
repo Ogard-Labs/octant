@@ -225,6 +225,34 @@ function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
   // PDF.js caches each page's operator list and decoded images beyond the
   // lifetime of the canvas. A resize can overlap another draw of that proxy.
   const users = new Map<PDFPageProxy, number>();
+  // Images reused across pages also live in the document cache. PDF.js
+  // requires every draw to stop before clearing it. Count pending page
+  // requests and accessibility reads, but not already painted canvases.
+  let jobs = 0;
+  let needsCleanup = false;
+  let cleaning: Promise<void> | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  function cleanWhenIdle(allowRetry = true) {
+    if (closed || jobs !== 0 || !needsCleanup || cleaning) return;
+    clearTimeout(retry);
+    needsCleanup = false;
+    cleaning = pdf.cleanup().then(
+      () => {
+        cleaning = undefined;
+      },
+      () => {
+        // A cancelled operator stream may still be draining. Retry once
+        // after PDF.js's cancellation delay, or when the next read ends.
+        cleaning = undefined;
+        needsCleanup = true;
+        if (allowRetry && !closed) retry = setTimeout(() => cleanWhenIdle(false), 250);
+      },
+    );
+  }
+  function finishJob() {
+    jobs--;
+    cleanWhenIdle();
+  }
   return {
     pageCount: pdf.numPages,
     draw(pageNumber, canvas, cssWidth, selection) {
@@ -262,8 +290,10 @@ function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
         }
       }
       drawings.add(cancel);
+      jobs++;
       const work = (async (): Promise<PdfDrawOutcome> => {
-        if (closed) return { status: "cancelled" };
+        if (cleaning) await cleaning;
+        if (closed || signal.aborted) return { status: "cancelled" };
         const page = await pdf.getPage(pageNumber);
         if (signal.aborted) return { status: "cancelled" };
         active = page;
@@ -295,6 +325,7 @@ function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
         canvas.width = width;
         canvas.height = height;
         layer = selection && selectableText(page, selection.layer, cssWidth / unit.width);
+        needsCleanup = true;
         rendering = page.render({ canvas, viewport });
         await Promise.all([rendering.promise, layer?.render()]);
         if (signal.aborted) return { status: "cancelled" };
@@ -323,12 +354,20 @@ function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
           return { status: "failed" };
         },
       );
-      return { done, cancel };
+      return { done: done.finally(finishJob), cancel };
     },
     async text(pageNumber) {
+      jobs++;
+      let current = true;
       try {
-        const read = await bounded(pdf.getPage(pageNumber).then((page) => page.getTextContent()));
-        if (read.status === "timed-out") return "";
+        const work = async () => {
+          if (cleaning) await cleaning;
+          if (closed || !current) return;
+          const page = await pdf.getPage(pageNumber);
+          if (!closed && current) return page.getTextContent();
+        };
+        const read = await bounded(work());
+        if (read.status === "timed-out" || !read.value) return "";
         return read.value.items
           .map((item) => ("str" in item ? item.str : ""))
           .join(" ")
@@ -336,11 +375,15 @@ function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
           .trim();
       } catch {
         return "";
+      } finally {
+        current = false;
+        finishJob();
       }
     },
     close() {
       if (closed) return;
       closed = true;
+      clearTimeout(retry);
       for (const cancel of drawings) cancel();
       void pdf.loadingTask.destroy().catch(() => undefined);
       releaseWorker(worker);
