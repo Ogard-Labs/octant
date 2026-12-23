@@ -247,14 +247,16 @@ These rules hold for every phase and are not reopened by any slice:
   since a code for another one is refused. A sign-in that waits for its code
   survives the app's lock and opens again there. It then shows the six digits a
   computer accepts the phone by, and the page opens again after a lock while no
-  computer is there yet. Until the phone is accepted, its row in Settings says so.
+  computer is there yet. When a computer is signed in and its Octant is too old to
+  accept anyone, the page names it and says to update it. Until the phone is
+  accepted, its row in Settings says so.
   Accepted, the phone adds the person's computers by itself. The steps end on
   those computers and one tap that turns notifications on for each that can
-  send them, and then the threads. After that the page lists the computers and
-  the other devices. Tapping a computer opens its page. Holding it takes it off
-  this phone or signs it out. The phone follows the list while the app is open:
-  every three seconds while it waits, every minute after that. The demo has no
-  Octant Connect.
+  send them, and then the threads. After that the page lists the computers, those not
+  accepted yet included, and the other devices. Tapping a computer opens its
+  page. Holding it takes it off this phone or signs it out. The phone follows the
+  list while the app is open: every three seconds while it waits, every minute
+  after that. The demo has no Octant Connect.
 - **Changing layout.** When a window crosses 640 points, keep the open
   thread's Model, Attach, Thread details or Mode sheet in memory. Carry search,
   account and pending Chat choices. Recheck pairing, transport, session

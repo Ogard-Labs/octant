@@ -703,7 +703,7 @@ one already filled in.
 A paired computer has no route to choose. The app takes a direct address while one
 answers, and otherwise [Octant Connect](octant-connect.md#reaching-a-computer-when-away)
 or the computer's public entrance. While a connection is carried the row adds
-**Through its public entrance** or **Through Connect**.
+**Through a relay**.
 
 **Hub settings** remain available to existing members in Settings › Remote
 access. Pair each new computer directly. Keep pending approvals, removal and
