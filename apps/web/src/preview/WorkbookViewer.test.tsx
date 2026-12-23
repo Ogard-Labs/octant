@@ -154,6 +154,29 @@ describe("Workbook frozen panes", () => {
     expect(cell.getBoundingClientRect().left).toBe(208);
   });
 
+  it("keeps keyboard focus visible when the cell is wider than the scrolling area", async () => {
+    size(300, 35);
+    const user = userEvent.setup();
+    const { rerender } = render(workbook({ rows: 1, columns: 1 }));
+    const panel = screen.getByRole("tabpanel");
+    fireEvent.scroll(panel, { target: { scrollTop: 498 * 35 } });
+    const first = screen.getByRole("gridcell", { name: "A500" });
+    const cell = screen.getByRole("gridcell", { name: "B500" });
+    cell.getBoundingClientRect = () =>
+      new DOMRect(128 - panel.scrollLeft, 500 * 35 - panel.scrollTop, 220, 35);
+    await user.click(first);
+    await user.keyboard("{ArrowRight}");
+    expect(cell).toHaveFocus();
+    expect(cell.getBoundingClientRect().top).toBe(70);
+    rerender(workbook({ rows: 2, columns: 1 }));
+    expect(cell).toHaveFocus();
+    expect(cell.getBoundingClientRect().top).toBe(105);
+    expect(panel.scrollLeft).toBe(0);
+    fireEvent.scroll(panel, { target: { scrollLeft: 40 } });
+    rerender(workbook({ rows: 1, columns: 1 }));
+    expect(panel.scrollLeft).toBe(40);
+  });
+
   it("reveals a focused cell covered by a refreshed pane without following ordinary scrolls", async () => {
     size(390, 35);
     const { rerender } = render(workbook({ rows: 1, columns: 0 }));

@@ -115,14 +115,15 @@ export function useWorkbookPane(
       const bounds = panel.getBoundingClientRect();
       const rect = focused.getBoundingClientRect();
       const top = focused.hasAttribute("data-frozen-row") ? 0 : layout.paddingTop;
-      const left = focused.hasAttribute("data-frozen-column") ? 0 : layout.paddingLeft;
-      // Preserve an unobscured focus. A partially scrolled cell should not
-      // snap back each time the virtual window measures new column widths.
+      const left =
+        bounds.left + (focused.hasAttribute("data-frozen-column") ? 0 : layout.paddingLeft);
+      // revealWorkbookCell aligns oversized cells to the left edge. Preserve
+      // that position without snapping back after a partial horizontal scroll.
       if (
         rect.top >= bounds.top + top &&
         rect.bottom <= bounds.top + panel.clientHeight &&
-        rect.left >= bounds.left + left &&
-        rect.right <= bounds.left + panel.clientWidth
+        rect.left >= left &&
+        (rect.left === left || rect.right <= bounds.left + panel.clientWidth)
       ) {
         visibleFocus.current = focused;
       }
