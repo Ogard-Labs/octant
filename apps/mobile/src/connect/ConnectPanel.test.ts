@@ -12,6 +12,7 @@ import {
 } from "@octant/contracts/octant-connect";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { ThemeProvider } from "../../design-system/theme";
+import { messageTime } from "../ui/turnTime";
 import { ConnectPanel, type ConnectPanelProps, type PhoneConnect } from "./ConnectPanel";
 import { groupedCode } from "./ConnectSignIn";
 
@@ -331,11 +332,15 @@ describe("signing this phone in to Octant Connect", () => {
     const props = { connect, computers, hosts: [paired], notifications: "Notifications", onDone };
     await show(props);
     expect(seen("mobile-connect-arrival")).toBeNull();
-    const accepted = { by: FINGERPRINT, at: new Date().toISOString() };
+    // Opened again long after, so it says when and not how many minutes ago.
+    const at = new Date(Date.now() - 26 * 3_600_000).toISOString();
+    const accepted = { by: FINGERPRINT, at };
     await act(async () => become(signedInAnd({ kind: "in", ...accepted })));
     const arrival = seen("mobile-connect-arrival");
     // A phone follows its first list without asking, so it says whose computer let it in.
-    expect(arrival?.textContent).toContain("Accepted on Studio Mac just now.");
+    expect(arrival?.textContent).toContain(
+      `Accepted on Studio Mac, ${messageTime(at, new Date())}.\nYour computers connect by themselves, at home and away.`,
+    );
     await press("mobile-connect-not-you");
     expect(alerts.at(-1)?.title).toBe("Sign out of Octant Connect?");
     expect(arrival?.textContent).toContain("Your computers are here");
@@ -502,16 +507,35 @@ describe("the person's computers on this phone", () => {
     );
     act(() => root.unmount());
     root = createRoot(container);
+    // It waited while the last one on the list signed out, and is not too old at all.
+    // It is not named either: the first one on the account could be a stranger's.
+    const left = signedInAnd({ kind: "no-computer", left: true });
+    const waited = phone(left, [entry("a", { computer: { ...computer, reachable: true } })]);
+    await show({ connect: waited.connect });
+    const nobodyLeft = seen("mobile-connect-no-computer")?.textContent;
+    expect(nobodyLeft).toContain("No computer is on your list");
+    expect(nobodyLeft).toContain(
+      "Open Octant on one of your computers. Settings › Octant Connect says there how to go on.",
+    );
+    expect(nobodyLeft).not.toContain("Studio");
+    act(() => root.unmount());
+    root = createRoot(container);
+    await show({ connect: phone(left).connect });
+    expect(seen("mobile-connect-no-computer")?.textContent).toContain(
+      "On one, open Octant › Settings › Octant Connect and sign in as me@example.com.",
+    );
+    act(() => root.unmount());
+    root = createRoot(container);
     await show({ connect: phone(signedInAnd({ kind: "service-older" })).connect });
     expect(seen("mobile-connect-older")?.textContent).toContain("Update it where it runs");
   });
 
-  it("asks whether the person typed the code when the list was started over, and signs out when not", async () => {
+  it("asks whether the person typed the code when another list took the place of theirs, and signs out when not", async () => {
     const again = signedInAnd({ kind: "confirm", code: "418 052" });
     const { calls, connect } = phone(again);
     await show({ connect });
     expect(seen("mobile-connect-confirm")?.textContent).toContain(
-      "Say yes only if you typed 418 052 on one of your computers.",
+      "Your list of computers is another one now. Say yes only if you typed 418 052 on one of your computers.",
     );
     await press("mobile-connect-accepted-it");
     expect(calls).toEqual([["confirm", "418 052"]]);
@@ -533,12 +557,15 @@ describe("the person's computers on this phone", () => {
       expect(seen("mobile-connect-waiting")?.textContent).toContain("Asking your computers…");
       await act(async () => vi.advanceTimersByTime(10_000));
       expect(seen("mobile-connect-waiting")?.textContent).toContain(
-        "Turn on one of your computers",
+        "No computer has answered yet. Open Octant on one you already use. After several tries, a new code can take ten minutes.",
       );
       await act(async () => become(signedInAnd({ kind: "waiting", code: "123 456" })));
       expect(seen("mobile-connect-waiting")?.textContent).toContain("Give this code to nobody.");
       await act(async () => become(signedInAnd({ kind: "stopped" })));
       expect(seen("mobile-connect-stopped")?.textContent).toContain("The code kept changing");
+      expect(seen("mobile-connect-stopped")?.textContent).toContain(
+        "Try again when you are at your computer. If it happens again, ask whoever runs your Octant Connect to look at that server.",
+      );
       expect(seen("mobile-connect-join-code")).toBeNull();
       await press("mobile-connect-try-again");
       expect(calls).toEqual([["try-again"]]);

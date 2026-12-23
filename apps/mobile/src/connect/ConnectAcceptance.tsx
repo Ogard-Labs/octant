@@ -5,15 +5,12 @@ import type {
   ConnectComputers,
 } from "@octant/client-runtime/connect-computers";
 import type { ConnectDevice, ConnectDeviceStatus } from "@octant/client-runtime/connect-device";
-import {
-  connectAddRefusalWords,
-  connectAddressName,
-  connectAskedAgo,
-} from "@octant/client-runtime/connect-words";
+import { connectAddRefusalWords, connectAddressName } from "@octant/client-runtime/connect-words";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { MobileHostRegistration } from "../hosts/HostRegistry";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
+import { messageTime } from "../ui/turnTime";
 import { CONNECT_STEPS, ConnectStep, StepButton, StepLinks } from "./ConnectStep";
 import { askSignOutHere, signOutHere } from "./signOutHere";
 import { refusalWords, useStep } from "./useStep";
@@ -38,7 +35,7 @@ export function ConnectAcceptance(props: {
       const { code } = standing;
       return (
         <ConnectStep
-          body={`Your list of computers was started over. Say yes only if you typed ${code} on one of your computers.`}
+          body={`Your list of computers is another one now. Say yes only if you typed ${code} on one of your computers.`}
           step={CONNECT_STEPS}
           testID="mobile-connect-confirm"
           title="Did you just accept this phone again?"
@@ -71,7 +68,7 @@ export function ConnectAcceptance(props: {
     case "stopped":
       return (
         <ConnectStep
-          body="Octant stopped showing new ones. Try again when you are at your computer. If it happens again, check your Octant Connect."
+          body="Octant stopped showing new ones. Try again when you are at your computer. If it happens again, ask whoever runs your Octant Connect to look at that server."
           step={CONNECT_STEPS}
           testID="mobile-connect-stopped"
           title="The code kept changing"
@@ -87,7 +84,14 @@ export function ConnectAcceptance(props: {
         </ConnectStep>
       );
     case "no-computer":
-      return <NoComputer connect={connect} email={signedIn.email} signOut={signOut} />;
+      return (
+        <NoComputer
+          connect={connect}
+          email={signedIn.email}
+          left={standing.left === true}
+          signOut={signOut}
+        />
+      );
     case "service-older":
       return (
         <ConnectStep
@@ -145,7 +149,7 @@ function NoAnswerYet(props: {
     <ConnectStep
       body={
         late
-          ? "None of them has answered. Open Octant on one, and it asks for this phone's code."
+          ? "No computer has answered yet. Open Octant on one you already use. After several tries, a new code can take ten minutes."
           : "Octant on a computer you already use asks for this phone's code. Type it there. You do this once."
       }
       step={CONNECT_STEPS}
@@ -161,23 +165,27 @@ function NoAnswerYet(props: {
 const LOOK_MS = 30_000;
 
 /**
- * No computer began the list this phone could be accepted on. One that is
- * signed in all the same runs an Octant that knows no such list, so signing in
- * again there would change nothing.
+ * No computer is on the list this phone could be accepted on. Where the last
+ * one on it signed out, one that is signed in all the same says how to go on,
+ * and none is named, since it could be a stranger's. Where there never was a
+ * list, it runs an Octant that knows of none, so signing in again would change
+ * nothing.
  */
 function NoComputer(props: {
   readonly connect: Pick<ConnectDevice, "account">;
   readonly email: string;
+  /** There was a computer on the list, and the last one signed out. */
+  readonly left: boolean;
   readonly signOut: Link;
 }) {
-  const { connect } = props;
-  const [older, setOlder] = useState<string>();
+  const { connect, left } = props;
+  const [signedIn, setSignedIn] = useState<string>();
   useEffect(() => {
     let live = true;
     const look = async () => {
       const reply = await connect.account();
       if (!live || reply.status !== "ok") return;
-      setOlder(reply.value.entries.find(({ computer }) => computer !== undefined)?.name);
+      setSignedIn(reply.value.entries.find(({ computer }) => computer !== undefined)?.name);
     };
     void look();
     const timer = setInterval(() => void look(), LOOK_MS);
@@ -186,22 +194,27 @@ function NoComputer(props: {
       clearInterval(timer);
     };
   }, [connect]);
-  return (
-    <ConnectStep
-      body={
-        older === undefined
-          ? `None of your computers is signed in yet. On one, open Octant › Settings › Octant Connect and sign in as ${props.email}. Then type this phone's code there.`
-          : `${older} is signed in, but its Octant is older than this app. Update it, and it asks for this phone's code.`
-      }
-      step={CONNECT_STEPS}
-      testID="mobile-connect-no-computer"
-      title={older === undefined ? "Sign in on a computer" : "Update Octant on your computer"}
-    >
-      <Waiting
-        words={
-          older === undefined ? "Waiting for your first computer…" : "Waiting for the new version…"
+  const { body, title, waiting } =
+    signedIn === undefined
+      ? {
+          title: "Sign in on a computer",
+          body: `None of your computers is signed in yet. On one, open Octant › Settings › Octant Connect and sign in as ${props.email}. Then type this phone's code there.`,
+          waiting: "Waiting for your first computer…",
         }
-      />
+      : left
+        ? {
+            title: "No computer is on your list",
+            body: "Open Octant on one of your computers. Settings › Octant Connect says there how to go on.",
+            waiting: "Waiting for your computer…",
+          }
+        : {
+            title: "Update Octant on your computer",
+            body: `${signedIn} is signed in, but its Octant is older than this app. Update it, and it asks for this phone's code.`,
+            waiting: "Waiting for the new version…",
+          };
+  return (
+    <ConnectStep body={body} step={CONNECT_STEPS} testID="mobile-connect-no-computer" title={title}>
+      <Waiting words={waiting} />
       <StepLinks links={[props.signOut]} />
     </ConnectStep>
   );
@@ -313,11 +326,11 @@ export function ConnectArrival(props: {
   const accepted =
     accepter === undefined || at === undefined
       ? ""
-      : `Accepted on ${nameOf(accepter)} ${connectAskedAgo(at, Date.now())}.\n`;
+      : `Accepted on ${nameOf(accepter)}, ${messageTime(at, new Date())}.\n`;
   return (
     <View testID="mobile-connect-arrival">
       <ConnectStep
-        body={`${accepted}They connect by themselves, at home and away. A computer you sign in later comes here too.`}
+        body={`${accepted}Your computers connect by themselves, at home and away. A computer you sign in later comes here too.`}
         step={CONNECT_STEPS}
         title={arrived ? "Your computers are here" : "This phone is accepted"}
       />
