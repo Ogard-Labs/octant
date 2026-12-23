@@ -4,7 +4,7 @@ Status: Proposed, not built. Maintainer decisions of 2026-12-23 are marked in
 place; the choices under [Open decisions](#open-decisions) wait for him.
 Size: Medium. One settings document, one context block, one input each on
 `start` and `delegate`, a name on a model role, a coordinator's own model
-choices, and two Settings sections.
+choices, a thread's helper choice, and two Settings sections.
 Owner: maintainer · Started: 2026-12-23
 
 This topic specification owns review flows: the stages a person wants a kind of
@@ -144,12 +144,14 @@ block's size beside the section's title once it passes half the limit.
   ([Thread view: Choosing a subagent model in a prompt](thread-view.md#choosing-a-subagent-model-in-a-prompt)),
   and their instruction files and the provider's own subagent definitions
   apply as they do in the provider's own app.
-- **Two settings open them to those threads.** In Model roles, **Helpers of
+- **Three settings open them to those threads.** In Model roles, **Helpers of
   threads you start** is **Use the thread's model** (the default) or **Use
-  model roles**. In Review flows, **Use flows in** is **Coordinator threads**
-  (the default) or **Every Code thread**; the second can be chosen only while
-  helpers of those threads use model roles, since a check needs its role. Both
-  are a person's choices with no authority, read at each start.
+  model roles**, for every such thread. **Choose helpers per thread** (off by
+  default) lets one thread differ ([A thread's helper choice](#a-threads-helper-choice)).
+  In Review flows, **Use flows in** is **Coordinator threads** (the default) or
+  **Every Code thread**; a thread the person starts then reads flows only while
+  its helpers use model roles, since flows are part of the same logic. All are
+  a person's choices with no authority, read at each start.
 - **What does not change.** A provider's own subagents are never routed by
   roles. Octant Harness's own model calls (a summary, an image description,
   the Advisor) keep their roles in every thread, since they are not helpers.
@@ -181,8 +183,8 @@ threads to the provider and coordinators to Octant leaves one answer in each.
   waiting for its coordinator, which does it when the worker reports.
 - **A coordinator that changes files itself** runs the flow for that change
   as a worker would.
-- **An ordinary Code thread**, where **Use flows in** includes it, chooses the
-  flow and runs it itself: it builds on its own model, runs the checks through
+- **An ordinary Code thread**, where **Use flows in** includes it and its
+  helpers use model roles, chooses the flow and runs it itself: it builds on its own model, runs the checks through
   its helpers, and does a check by the lead itself.
 - **Helpers and a provider's own subagents get nothing.** A check that started
   its own checks would never end.
@@ -305,8 +307,8 @@ The block follows the rules the person's texts follow
   session that holds it is not sent it again, so a provider's prompt cache
   keeps its prefix. A change reaches a running session once, at its next turn,
   as a keyed revision. Deleting every flow, turning flows off for the Project
-  or the coordinator, or narrowing **Use flows in** withdraws it by restating
-  the standing context without it.
+  or the coordinator, narrowing **Use flows in**, or moving a thread's helpers
+  off model roles withdraws it by restating the standing context without it.
 - **Stable text.** The block names roles, never models, a model's state or a
   worker. A change to a role's models, a usage limit or a provider outage
   therefore sends nothing. Only a change to the flows, to a named role's name
@@ -413,6 +415,54 @@ for this coordinator instead:
   coordinating** drops them with the role. A new thread's creation command may
   not carry them.
 
+## A thread's helper choice
+
+A person can give one thread they start its own answer to which model its
+helpers use (maintainer decision, 2026-12-23). The feature is a setting the
+person turns on or off.
+
+- **The switch.** **Choose helpers per thread**, in Model roles, is off by
+  default. On, the model picker of a thread the person starts gains a
+  **Helpers** row. Off, the row is not shown and every such thread follows
+  **Helpers of threads you start**. A choice stored on a thread is kept while
+  the switch is off and is not read, so no thread behaves by a choice the
+  person cannot see; turning the switch on again restores it.
+- **The row.** **Helpers** is a row in the picker's footer, above the model's
+  own settings, in the footer's row pattern: the name, then the value and a
+  chevron, opening a menu
+  ([Thread view: Model picker](thread-view.md#model-picker)). Its choices:
+  - **Use Settings** (the default), named with what Settings says now, as "Use
+    Settings (the thread's model)";
+  - **The thread's model**: helpers follow the thread's provider, model and
+    options, also after the person changes the thread's model;
+  - **Model roles**, offered once roles are set up: a helper is routed by the
+    role for its job, with a Project's choice per role first;
+  - **Choose a model…**: the picker's list opens titled "Helpers' model" with a
+    Back control, and choosing a row returns to the footer. The row then names
+    that model and its reasoning level, which is set in that list's own
+    footer. It holds one provider account, one model and a reasoning level, as
+    a role's candidate does.
+- **What wins.** A helper started with a named model (a tag, or the person's
+  words) runs on that model. Otherwise the thread's choice applies, and
+  otherwise Settings'.
+- **A picked model that cannot start.** It is checked as any named target is:
+  ready, allowed by the Project's policy, with proven tools. A helper it cannot
+  run is refused with the reason, and nothing falls back to another model,
+  since the person named one.
+- **Flows.** A thread reads flows only while its helpers use model roles, by
+  this choice or by Settings, and **Use flows in** is **Every Code thread**.
+- **Where it is shown.** In Chat, Work and Code threads a person starts, since
+  each has helpers. Never on a coordinator or its worker, whose helpers follow
+  roles; a coordinator's choices are in its
+  [Model routing dialog](#a-coordinators-own-choices).
+- **Kept on the thread.** The choice is a field on the thread's own record,
+  journaled under the thread's expected version and changed by whoever may
+  change the thread's model, never by an agent. It is not remembered for new
+  threads, which start at **Use Settings**: a remembered choice would be a
+  second default nobody set in Settings.
+- **The composer's trigger** keeps reading "Model · Level". A helper's model
+  shows on the helper, in the Agents dock, as today.
+
 ## A Project's choice
 
 A Code Project's overview, under **Models**, gains **Review flows**: **Use
@@ -454,10 +504,17 @@ change is journaled with its principal, as the Project's start setting is.
 ### Model roles
 
 The section's line under its title says what uses the roles: coordinators,
-their workers and the helpers of both. It gains one row, **Helpers of threads
-you start**, with the select **Use the thread's model** or **Use model
-roles**. Its sentence says a helper there otherwise runs on the model picked
-in the thread, and that a model tagged in a message always wins.
+their workers and the helpers of both. It gains two rows:
+
+- **Helpers of threads you start**, with the select **Use the thread's model**
+  or **Use model roles**. Its sentence says a helper there otherwise runs on
+  the model picked in the thread, and that a model tagged in a message always
+  wins.
+- **Choose helpers per thread**, a switch. Its sentence says what on does: the
+  model picker of a thread you start gains a Helpers row.
+
+Both are host settings, journaled with their principal and read by the server
+at each helper start, never sent with a call.
 
 ### Review flows
 
@@ -499,9 +556,9 @@ workers follow them as guidance." The page's contents and controls follow
   when one applies, whatever the flow." Each check is a stage box with its
   "when" line beside it, and opens as a stage does.
 - **Use flows in.** A row with the select **Coordinator threads** or **Every
-  Code thread**. While helpers of threads the person starts use the thread's
-  model, the select is held at Coordinator threads with that reason under it.
-  Its sentence says that checks run as helper agents and use model requests.
+  Code thread**. Its sentence says that checks run as helper agents and use
+  model requests, and that a thread you start reads flows only while its
+  helpers use model roles.
 - **Empty.** With no flow the group's first row is the grey line "No flows
   yet.", with **Add flow** and **Start from examples**. The examples are a
   preview the person accepts or cancels, as Suggest all is for model roles;
@@ -545,7 +602,9 @@ Each slice lands on its own:
    a stage.
 6. A coordinator's own choices: the Model routing dialog and the resolution
    order.
-7. Flows in ordinary Code threads, under **Use flows in**.
+7. A thread's helper choice: **Choose helpers per thread**, the picker's
+   Helpers row, and the resolution order.
+8. Flows in ordinary Code threads, under **Use flows in**.
 
 Slice 3 is useful before 4 only for stages that name Reviewer or Builder, which
 a Code helper's own role already reaches; the block names `modelRole` only once
@@ -573,7 +632,9 @@ slice 4 has landed.
   transcript. The thread says which flow it uses, and helpers show in the
   Agents dock as they do today.
 - **Playbooks and Workflows from a flow.** A flow makes neither.
-- **The phone.** Flows are edited in Settings at a window or a paired browser.
+- **The phone.** Flows are edited in Settings at a window or a paired browser,
+  and a thread's helper choice in the desktop and web model picker. A choice
+  made there applies to the thread on every device.
 
 ## Open decisions
 
@@ -600,11 +661,16 @@ When built:
   under **Use model roles**; a helper of a coordinator and of its worker runs
   on the role in both; a tagged model wins in each; a harness summary keeps
   its role.
+- A thread's helper choice: with the switch off the thread follows Settings
+  and a stored choice is not read; with it on, each of the four choices
+  decides the helper's model, a tagged model still wins, and a picked model
+  that cannot start refuses the helper without a fallback; a coordinator and
+  its worker have no choice to set; a new thread starts at Use Settings.
 - Server: the block reaches a new Code session of a coordinator and of a
   worker started with a flow, on a provider that keeps its own conversation
   and on Octant Harness, in its place; a worker started without one, a helper,
   and a Chat or Work thread get none; an ordinary thread gets it only under
-  **Every Code thread**; a held session is not sent it again; an edit reaches a
+  **Every Code thread** and while its helpers use model roles; a held session is not sent it again; an edit reaches a
   running session once as a keyed revision; a deleted flow, the Project's Off
   and the coordinator's Off each withdraw it at the next turn; a change to a
   role's models sends nothing.
@@ -621,8 +687,10 @@ When built:
   of the flows.
 - Web: the Review flows section renders the strip, opens a stage, saves each
   edit, rereads on a stale version, edits a role through the model roles'
-  command, shows the examples as a preview, holds **Use flows in** with its
-  reason, and reads read-only where the window cannot change it. The Model
-  routing dialog shows the role card, saves a coordinator's choice, refuses a
-  model Settings does not list, and is gone after Stop coordinating. Render
-  both at desktop and narrow widths, with a keyboard-only pass.
+  command, shows the examples as a preview, and reads read-only where the
+  window cannot change it. The Model routing dialog shows the role card, saves
+  a coordinator's choice, refuses a model Settings does not list, and is gone
+  after Stop coordinating. The model picker shows the Helpers row only with
+  the switch on and only on a thread the person started, saves each choice,
+  and opens and leaves the "Helpers' model" list by keyboard. Render all three
+  at desktop and narrow widths, with a keyboard-only pass.
