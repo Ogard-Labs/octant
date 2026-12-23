@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { LOCAL_HOST_ID, decodeHostId } from "@octant/contracts/host";
 import type {
@@ -128,9 +128,48 @@ describe("FederatedHostsLifecyclePanel", () => {
     };
     const lifecycle = createLifecycle([LOCAL, readyRemote]);
     render(<FederatedHostsLifecyclePanel lifecycle={lifecycle} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Revoke" }));
+    const revoke = await screen.findByRole("button", { name: "Revoke" });
+    expect(revoke).toHaveAttribute("data-variant", "destructive");
+    fireEvent.click(revoke);
+    const dialog = screen.getByRole("dialog", { name: "Revoke access to Office?" });
+    expect(dialog).toHaveTextContent(
+      "This device loses access to Office immediately and must pair again to return.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(lifecycle.revoke).not.toHaveBeenCalled();
+
+    fireEvent.click(revoke);
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Revoke access" }),
+    );
     await waitFor(() => {
-      expect(lifecycle.revoke).toHaveBeenCalledWith(readyRemote.hostId);
+      expect(lifecycle.revoke).toHaveBeenCalledExactlyOnceWith(readyRemote.hostId);
+    });
+  });
+
+  it("asks before Remove deletes a key that still works, and clears a dead entry at once", async () => {
+    const lifecycle = createLifecycle([LOCAL, LAPTOP, OFFICE]);
+    render(<FederatedHostsLifecyclePanel lifecycle={lifecycle} />);
+    const [laptop, office] = await screen.findAllByRole("button", { name: "Remove" });
+    if (laptop === undefined || office === undefined) throw new Error("Both rows offer Remove.");
+
+    fireEvent.click(office);
+    const dialog = screen.getByRole("dialog", { name: "Remove Office?" });
+    expect(dialog).toHaveTextContent(
+      "This device forgets its key for Office and must pair again to return.",
+    );
+    expect(lifecycle.removeLocal).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove computer" }));
+    await waitFor(() => {
+      expect(lifecycle.removeLocal).toHaveBeenCalledExactlyOnceWith(OFFICE.hostId);
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+    fireEvent.click(laptop);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(lifecycle.removeLocal).toHaveBeenLastCalledWith(LAPTOP.hostId);
     });
   });
 

@@ -62,7 +62,7 @@ describe("the workflow run detail", () => {
   );
 
   it.each(SCRIPTED_WORKFLOW_PAUSE_REASONS)(
-    "a %s pause fills one button, the first the pause offers, and never Cancel",
+    "a %s pause fills one button, the first the pause offers, and never Stop run",
     (reason) => {
       const answer = workflowPausedRunFixture(reason, { validReset: true });
       renderDetail(answer);
@@ -76,7 +76,7 @@ describe("the workflow run detail", () => {
     },
   );
 
-  it("a pause that offers only Cancel fills no button", () => {
+  it("a pause that offers only Stop run fills no button", () => {
     renderDetail(workflowPausedRunFixture("limit", { limitAtMaximum: true }));
     expect(
       within(screen.getByRole("group", { name: "Run actions" }))
@@ -155,19 +155,47 @@ describe("the workflow run detail", () => {
     expect(props.onButton).toHaveBeenCalledWith("run-again");
   });
 
-  it("a limit pause links to Settings to raise it, and offers Cancel alone at the maximum", async () => {
+  it("Stop run says it ends the run and sends only once that is confirmed", async () => {
+    const user = userEvent.setup();
+    const props = renderDetail(workflowPausedRunFixture("step-failed"));
+    await user.click(screen.getByRole("button", { name: "Stop run" }));
+    const dialog = screen.getByRole("dialog", { name: "Stop run?" });
+    expect(within(dialog).getByText("Ends the run. Nothing more of it runs.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Stop run" })).toHaveAttribute(
+      "data-variant",
+      "destructive",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(props.onButton).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Stop run" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop run" }));
+    expect(props.onButton).toHaveBeenCalledExactlyOnceWith("cancel");
+  });
+
+  it("Stop run stands last and quiet, whatever order the host lists its buttons in", () => {
+    const answer = workflowPausedRunFixture("step-failed");
+    renderDetail({ ...answer, run: { ...answer.run, admits: ["cancel", "retry"] } });
+    expect(buttonNames()).toEqual(["Retry", "Stop run"]);
+    expect(screen.getByRole("button", { name: "Stop run" })).toHaveAttribute(
+      "data-variant",
+      "ghost",
+    );
+  });
+
+  it("a limit pause links to Settings to raise it, and offers Stop run beside Continue", async () => {
     const user = userEvent.setup();
     const first = renderDetail(workflowPausedRunFixture("limit"));
-    expect(buttonNames()).toEqual(["Continue", "Cancel"]);
+    expect(buttonNames()).toEqual(["Continue", "Stop run"]);
     await user.click(screen.getByRole("button", { name: "Open Limits in Settings" }));
     expect(first.onOpenLimits).toHaveBeenCalledOnce();
   });
 
-  it("a limit pause at its maximum offers Cancel alone and no link", () => {
+  it("a limit pause at its maximum offers Stop run alone and no link", () => {
     renderDetail(workflowPausedRunFixture("limit", { limitAtMaximum: true }));
-    expect(buttonNames()).toEqual(["Cancel"]);
+    expect(buttonNames()).toEqual(["Stop run"]);
     expect(screen.queryByRole("button", { name: "Open Limits in Settings" })).toBeNull();
-    expect(screen.getByText(/only Cancel is left/i)).toBeTruthy();
+    expect(screen.getByText(/only Stop run is left/i)).toBeTruthy();
   });
 
   it("a suspended run keeps its pause underneath and a revoked run offers Reauthorize", () => {
@@ -179,7 +207,7 @@ describe("the workflow run detail", () => {
     unmount();
     render(<WorkflowRunDetail {...baseProps(workflowRunFixture("revoked"))} />);
     expect(screen.getByRole("heading", { name: "Revoked" })).toBeTruthy();
-    expect(buttonNames()).toEqual(["Reauthorize", "Cancel"]);
+    expect(buttonNames()).toEqual(["Reauthorize", "Stop run"]);
   });
 
   it("answers a question in place, asking for a reason where the choice needs one", async () => {

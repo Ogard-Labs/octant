@@ -330,7 +330,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "workflow-steps-per-run",
           label: "Steps per workflow run",
           description: "A run that reaches this many steps pauses until you continue it.",
-          more: "Continue resumes a run paused at this limit once it is raised. At the top of the range only Cancel is left.",
+          more: "Continue resumes a run paused at this limit once it is raised. At the top of the range only Stop run is left.",
           defaultValue: DEFAULT_WORKFLOW_STEPS_PER_RUN,
           min: MIN_WORKFLOW_STEPS_PER_RUN_SETTING,
           max: MAX_WORKFLOW_STEPS_PER_RUN_SETTING,

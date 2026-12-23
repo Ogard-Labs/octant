@@ -21,7 +21,7 @@ export const WORKFLOW_PAUSE_WORDS: Readonly<
 > = {
   "step-failed": {
     label: "Step failed",
-    explanation: "A step failed. Retry starts it over, or cancel the run.",
+    explanation: "A step failed. Retry starts it over, or stop the run.",
   },
   "unknown-outcome": {
     label: "Outcome unknown",
@@ -39,7 +39,7 @@ export const WORKFLOW_PAUSE_WORDS: Readonly<
   diverged: {
     label: "Run no longer matches its file",
     explanation:
-      "The workflow no longer does what its history recorded, so the run cannot go on. Cancel it and start a new one.",
+      "The workflow no longer does what its history recorded, so the run cannot go on. Stop it and start a new one.",
   },
   "authority-changed": {
     label: "Authority changed",
@@ -101,7 +101,7 @@ export const WORKFLOW_BUTTON_WORDS: Readonly<
     label: "Reauthorize",
     effect: "Review this run's own revision and approve it again.",
   },
-  cancel: { label: "Cancel", effect: "Ends the run. Nothing more of it runs." },
+  cancel: { label: "Stop run", effect: "Ends the run. Nothing more of it runs." },
 };
 
 /** What a button does for this pause, which can add to its plain effect. */

@@ -430,8 +430,12 @@ describe("the Workflows page", () => {
             name: WORKFLOW_BUTTON_WORDS[button].label,
           }),
         );
-        if (button === "retry" && reason === "cut-off") {
-          await user.click(await screen.findByRole("button", { name: "Retry" }));
+        if (button === "cancel" || (button === "retry" && reason === "cut-off")) {
+          const dialog = await screen.findByRole("dialog");
+          expect(client.command).not.toHaveBeenCalled();
+          await user.click(
+            within(dialog).getByRole("button", { name: WORKFLOW_BUTTON_WORDS[button].label }),
+          );
         }
         await waitFor(() => expect(client.command).toHaveBeenCalled());
         const [command] = commandsOf(client);
