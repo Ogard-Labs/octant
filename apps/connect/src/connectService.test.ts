@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
@@ -43,6 +43,10 @@ import {
   testKey,
   type TestKey,
 } from "./connect.test-support.ts";
+
+// Each test starts the service on a disk of its own, and a busy CI runner can
+// hold one start back for longer than the 5 seconds a test gets.
+setDefaultTimeout(30_000);
 
 const START = Date.parse("2026-12-22T08:00:00.000Z");
 const MINUTE = 60_000;

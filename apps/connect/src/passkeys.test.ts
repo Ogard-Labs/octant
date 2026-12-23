@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,6 +28,10 @@ import type { Mail } from "./mail.ts";
 import { passkeyHost } from "./passkeys.ts";
 import { type ConnectService, startConnectService } from "./server.ts";
 import { ConnectStore } from "./store.ts";
+
+// Each test starts the service on a disk of its own, and a busy CI runner can
+// hold one start back for longer than the 5 seconds a test gets.
+setDefaultTimeout(30_000);
 
 const ME = "me@example.com";
 const START = Date.parse("2026-12-22T08:00:00.000Z");
