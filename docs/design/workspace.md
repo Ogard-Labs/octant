@@ -2349,13 +2349,22 @@ existing positions and patches only the corresponding XML in memory.
   complex fields are unsupported.
 - **Excel** uses the existing CSV view of the first visible, first-listed
   worksheet at `xl/worksheets/sheet1.xml`. It accepts changes to existing
-  plain inline or shared strings, numbers within Excel's precision and range,
-  and booleans of the same type. A shared string must contain a single plain
-  text node. The host checks references on every sheet before it reuses or
-  adds a string. Other cells keep their original references and text. Text
-  starting with `=` stays text. The host refuses edits to rich or phonetic
-  strings, formulas, cached results or grid structure, and edits on a sheet
-  with table definitions.
+  inline or shared strings, numbers within Excel's precision and range,
+  and booleans of the same type. The CSV view includes all visible text runs
+  and excludes phonetic annotations. Preview and revision normalize literal
+  XML line endings before decoding character references. A change to
+  formatted text must fit one unambiguous stretch of runs with byte-identical
+  or absent `rPr` properties. The host checks supported font attributes
+  and their values, keeps each run and marks new edge spaces for
+  preservation. Text starting with `=` stays text.
+  The host checks references on every sheet before it reuses or adds a
+  shared string. It splits off an edited copy when another cell needs the
+  original. Later splits can reuse unreferenced, supported entries without
+  renumbering other cells. Reuse of formatted text requires identical markup,
+  so matching words cannot transfer a different style. Other cells keep their
+  references, text and formatting. The host refuses changes across styles, ambiguous
+  insertions, edits to phonetic strings, unsupported run properties, formulas,
+  cached results or grid structure, and edits on a sheet with table definitions.
   The host clears cached formula values and nonnumeric result types on every
   sheet and requests full recalculation on open. A cleared result is missing,
   even when the old formula value was an error. Literal errors and cell styles

@@ -66,7 +66,11 @@ interface Visitor {
 // Match namespaces, not publisher-specific prefixes. Only direct text and
 // ordinary attributes are exposed. No DTD, entity declarations or DOM.
 export function visitOfficeXml(bytes: Uint8Array, root: string, visitor: Visitor): void {
-  const xml = decoder.decode(bytes);
+  const decoded = decoder.decode(bytes);
+  // Match workbook revisions. Normalize literal line endings before decoding
+  // character references so an explicit &#13; remains a carriage return.
+  const xml =
+    root === "x:worksheet" || root === "x:sst" ? decoded.replace(/\r\n?/g, "\n") : decoded;
   const stack: Element[] = [];
   let rootSeen = false;
   const token =
