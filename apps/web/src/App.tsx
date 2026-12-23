@@ -132,7 +132,6 @@ import {
 } from "@octant/client-runtime";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
 import { useCloudDocuments } from "./cloudDocuments/useCloudDocuments";
-import type { CloudDocumentContext } from "@octant/contracts/cloud-documents";
 import { createLaunchedShellClients } from "./app/createLaunchedShellClients";
 import { DockContainer, type DockOverviewThread } from "./app/DockContainer";
 import { dockToolReads } from "./shell/dockModuleRegistry";
@@ -4897,31 +4896,44 @@ function LaunchedShell(
       (activeCodeThreadDisplayReady && dockCheckoutId === overviewCodeThread.checkoutId));
   const workDocumentId = overviewWorkThread?.id;
   const codeDocumentId = overviewCodeThread?.id;
-  const cloudContext = useMemo<CloudDocumentContext | undefined>(() => {
-    if (!cloudEligible || !activeProjectId) return undefined;
-    if (workDocumentId)
-      return { mode: "work", projectId: activeProjectId, threadId: workDocumentId };
-    if (codeDocumentId && dockCheckoutId)
-      return {
-        mode: "code",
-        projectId: activeProjectId,
-        threadId: codeDocumentId,
-        checkoutId: dockCheckoutId,
-      };
-    return undefined;
-  }, [activeProjectId, cloudEligible, workDocumentId, codeDocumentId, dockCheckoutId]);
-  const cloud = useCloudDocuments({
-    baseUrl: props.launch.serverUrl,
-    windowCapability: props.projectWindowCapability,
-    context: cloudContext,
-    scopeKey: JSON.stringify([
-      documentScope,
-      documentThread?.bindingRevisionId,
-      documentThread?.workingFolderId,
-      overviewWorkThread?.access,
-      overviewCodeThread?.executionPolicy,
-    ]),
-  });
+  const cloudScopeKey = JSON.stringify([
+    documentScope,
+    documentThread?.bindingRevisionId,
+    documentThread?.workingFolderId,
+    overviewWorkThread?.access,
+    overviewCodeThread?.executionPolicy,
+  ]);
+  const cloudBinding = useMemo(() => {
+    const context =
+      !cloudEligible || !activeProjectId
+        ? undefined
+        : workDocumentId
+          ? { mode: "work" as const, projectId: activeProjectId, threadId: workDocumentId }
+          : codeDocumentId && dockCheckoutId
+            ? {
+                mode: "code" as const,
+                projectId: activeProjectId,
+                threadId: codeDocumentId,
+                checkoutId: dockCheckoutId,
+              }
+            : undefined;
+    return {
+      baseUrl: props.launch.serverUrl,
+      windowCapability: props.projectWindowCapability,
+      context,
+      scopeKey: cloudScopeKey,
+    };
+  }, [
+    activeProjectId,
+    cloudEligible,
+    workDocumentId,
+    codeDocumentId,
+    dockCheckoutId,
+    props.launch.serverUrl,
+    props.projectWindowCapability,
+    cloudScopeKey,
+  ]);
+  const cloud = useCloudDocuments(cloudBinding);
   const observedDockToolCapabilities = useDockToolCapabilities({
     enabled: activeMode !== "code" || activeCodeThreadDisplayReady,
     agentRunClient,
