@@ -23,6 +23,7 @@ type Props = Pick<
   | "requestedAgentReview"
   | "requestedCodeReviewFile"
   | "onAgentReviewBack"
+  | "onFullReview"
 >;
 
 const LINE_NOTES_REFUSED: CodeLineNotesSendResult = {
@@ -94,6 +95,7 @@ export default function ReviewModule(props: Props) {
   return (
     <Suspense fallback={<OctantEmpty state="loading" title="Loading review" />}>
       <ReviewWorkspace
+        {...(props.onFullReview === undefined ? {} : { onFullReview: props.onFullReview })}
         {...(props.requestedCodeReviewFile === undefined
           ? {}
           : { requestedCodeReviewFile: props.requestedCodeReviewFile })}

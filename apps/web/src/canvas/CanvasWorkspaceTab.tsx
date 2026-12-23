@@ -127,6 +127,10 @@ import type {
 } from "@octant/contracts/canvas-export";
 import { CanvasExportPanel, type CanvasExportPanelFrames } from "./CanvasExportPanel";
 import {
+  CanvasPowerPointDownloadDialog,
+  type CanvasPowerPointDownload,
+} from "./CanvasPowerPointDownloadDialog";
+import {
   CanvasSpreadsheetDownloadDialog,
   type CanvasSpreadsheetDownload,
 } from "./CanvasSpreadsheetDownloadDialog";
@@ -267,6 +271,7 @@ const CANVAS_TOOL_DIALOGS = [
   "save-copy",
   "save-csv",
   "save-xlsx",
+  "save-pptx",
   "design-system",
   "page-setup",
   "save-template",
@@ -2036,6 +2041,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         | "save-docx"
         | "save-csv"
         | CanvasSpreadsheetDownload
+        | CanvasPowerPointDownload
+        | "save-pptx"
         | "save-xlsx",
     ) => {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
@@ -2051,7 +2058,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           return;
         }
       }
-      if (action === "save-csv" || action === "save-xlsx") {
+      if (action === "save-csv" || action === "save-xlsx" || action === "save-pptx") {
         setHtmlFileBusy(false);
         setDialog(action);
         return;
@@ -2297,11 +2304,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // both loaded, which version Share would send is not settled.
   const versionSettled = !loading && tipVersionId !== "";
   const sharingHead = versionSettled && String(selectedVersionId) === tipVersionId;
-  // The picker owns the pinned workbook choice. Once its source disappears,
+  // The picker owns the pinned download choice. Once its source disappears,
   // a later successful load must not reopen it with a different default.
   useEffect(() => {
     if (
-      (dialog === "save-xlsx" || dialog === "save-csv") &&
+      (dialog === "save-xlsx" || dialog === "save-csv" || dialog === "save-pptx") &&
       (selectedVersionId === undefined || htmlFile === undefined)
     )
       setDialog(undefined);
@@ -3163,9 +3170,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               ]),
         ];
   const foldsTools = toolsFold && props.renderArtifactHeader !== undefined;
-  const workbooks = canvasShareActiveBlocks(definition).filter(
-    (block) => block.kind === "spreadsheet",
-  );
+  const activeBlocks = canvasShareActiveBlocks(definition);
+  const workbooks = activeBlocks.filter((block) => block.kind === "spreadsheet");
+  const decks = activeBlocks.filter((block) => block.kind === "deck");
   const overflowItems = [
     ...(foldsTools && commentsAvailable
       ? [
@@ -3313,6 +3320,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             label: "Print / Save PDF",
             value: "print-pdf" as const,
           },
+          ...(decks.length === 0
+            ? []
+            : [
+                {
+                  label: "Save as PowerPoint (.pptx)…",
+                  value: "save-pptx" as const,
+                  ...(htmlFileBusy || !versionSettled ? { disabled: true } : {}),
+                },
+              ]),
           ...(workbooks.length === 0
             ? []
             : [
@@ -3926,6 +3942,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               value === "copy-html" ||
               value === "save-tsx" ||
               value === "save-docx" ||
+              value === "save-pptx" ||
               value === "save-csv" ||
               value === "save-xlsx"
             ) {
@@ -4572,6 +4589,24 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               />
             ) : null}
           </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "save-pptx" && selectedVersionId !== undefined && htmlFile !== undefined ? (
+          <CanvasPowerPointDownloadDialog
+            source={{
+              versionId: selectedVersionId,
+              sequence: expectedSequence,
+              blocks: activeBlocks,
+              decks,
+            }}
+            headVersionId={tipVersionId}
+            onClose={() => setDialog(undefined)}
+            onDownload={(choice) => {
+              setDialog(undefined);
+              void takeHtmlFile(choice);
+            }}
+          />
         ) : null}
       </OctantDialogPresence>
       <OctantDialogPresence>

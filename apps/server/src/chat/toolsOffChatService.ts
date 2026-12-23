@@ -108,9 +108,15 @@ export class ToolsOffChatService {
   }
 
   create(input: unknown): ChatThread {
-    const creation = decodeInput(decodeToolsOffChatCreation, input);
+    const { reviewedEndpointDigest, ...creation } = decodeInput(decodeToolsOffChatCreation, input);
     this.#authorize(undefined);
     const endpoint = this.#endpoint(creation);
+    if (
+      reviewedEndpointDigest !== undefined &&
+      reviewedEndpointDigest !== (endpoint.digest ?? null)
+    ) {
+      return refuse("stale", "The account destination changed. Review the model before sending.");
+    }
     const { persistence, clock, uuid } = this.#options;
     const now = decodeUtcTimestamp(clock());
     const thread = decodeChatThread({

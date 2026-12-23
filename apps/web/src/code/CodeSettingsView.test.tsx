@@ -265,7 +265,7 @@ describe("CodeSettingsView", () => {
 
     const requirement = screen.getByRole("switch", { name: "Require a Git repository" });
     expect(requirement).toBeChecked();
-    expect(screen.getByText(/including the default folder/)).toBeVisible();
+    expect(screen.getByText(/in a plain folder or without a Project/)).toBeVisible();
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
 
     await userEvent.setup().click(requirement);

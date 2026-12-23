@@ -172,6 +172,7 @@ export function RemoteCodeReview(props: {
   readonly controller: CodeController;
   readonly listingClient?: CodeFileListingClient;
   readonly requestedFile?: CodeReviewFileRequest;
+  readonly onFullReview: () => void;
   readonly requestApproval?: DeviceApprovals["operation"];
 }) {
   const view = props.controller.activeView;
@@ -179,6 +180,7 @@ export function RemoteCodeReview(props: {
   return (
     <Suspense fallback={<OctantEmpty state="loading" title="Loading changes" />}>
       <DockReviewTool
+        onFullReview={props.onFullReview}
         checkoutId={view.checkout.id}
         client={props.controller.client}
         createUuid={() => crypto.randomUUID()}

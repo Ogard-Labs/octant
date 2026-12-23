@@ -1,7 +1,7 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunId } from "./agentRun";
-import { AutomationId } from "./automation";
+import { AutomationId } from "./automationSchedule";
 import { StoredBrowserProfile } from "./browserProfiles";
 import { UtcTimestamp } from "./events";
 import { TerminalBrowserGrantId } from "./terminalBrowserGrants";

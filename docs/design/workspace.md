@@ -1799,7 +1799,9 @@ malformed or unavailable storage falls back to the current visible surface. Clos
 observation, while only Cancel job cancels generation on the host. Editor cursor/scroll state is restored only for the same thread, checkout, file
 identity and digest. Review retains its selected file and scroll for the exact
 captured diff; an absent selected file stays explicit rather than retargeting.
-Transcript offsets require the same first loaded row and viewport width. These
+Transcript positions keep a row key and offset at the same viewport width,
+including the previous end of a streaming reply. Older positions with only a
+page offset require the same first loaded row. These
 presentation references share the endpoint/window/context boundary, retain at
 most 64 entries and 128 KiB, and write no document text, native process identity,
 approval or authority. They never take focus or perform a host operation during
@@ -4000,6 +4002,10 @@ start-up: the card and comment schemas the window decodes at start-up live in
 modules of their own, and the host export's schemas and assembly load with the
 first export. `bun run renderer:check` fails when the contract is in
 the first load (maintainer decision, 2026-12-20).
+The same check keeps the full automation contract off the first load. Browser
+grants and thread receipts read the routine id, name limit and scheduled
+triggers from `automationSchedule.ts`. The command, run and event schemas load
+with the clients and views that use them.
 Settings loads the full registry of controls and search terms when it opens.
 Continue on phone and Continue elsewhere load their dialogs and read paired
 devices only when chosen.
@@ -4456,12 +4462,22 @@ user's home, and stored by its real path when chosen; see
 [host reads of a bound root](code-worktrees.md#host-reads-of-a-bound-root)), and artifact files
 mirror under its `Artifacts` subfolder until a mirror setting says otherwise. It sits at the top of home rather than in
 `~/Documents`, which macOS guards with a privacy prompt. Work always offers its
-default Project. Code has one choice, the `requireGitRepository` setting ("Code
-needs a Git repository", off by default; maintainer decision, 2026-12-07). Off, a Code thread may start in a
+default Project. Code has one choice, the `requireGitRepository` setting ("Require
+a Git repository", off by default; maintainer decision, 2026-12-07). Off, a Code thread may start in a
 folder that is not a repository on a `plain-folder` checkout whose head is
 `none`, and that includes the Code default Project; every Git-backed feature
 reports itself unavailable there rather than inventing a revision. On, both are
 refused.
+
+The setting was on by default until 2026-12-08, and Code settings are journaled
+whole, so any save before then, first run's included, stored it as on without
+anyone choosing it. The host turns such a stored value off once, at start. It
+treats the value as inherited only when the journal never recorded the setting
+off and first recorded it on before that date.
+The correction is an ordinary `code.settings-updated@1` event from the system
+actor. A person who turns the setting on afterwards keeps it, as does one who had
+turned it off and on again. A first save made after that date by a build that
+still had the old default looks like a choice, so it stays on.
 
 The default-folder wire value preserves the host's native absolute spelling:
 POSIX paths or Windows drive-absolute paths. Drive-relative paths, UNC/device
@@ -4480,7 +4496,7 @@ was in effect stored it. Default Projects already bound under the old folder
 stay ordinary Projects with their threads, and a changed folder creates a new
 default Project beside them. Settings, journal events, and update commands that
 still carry `allowDefaultFolderThreads` decode, and the switch is dropped: the
-Git requirement each install stored is the one choice it keeps. The host only
+Git requirement each install chose is the one choice it keeps. The host only
 ever stored that switch on with Git not required, so on-and-on never existed;
 an install that had Git off and the switch off now also offers the Code
 default Project, which is the one combination the single choice cannot keep.
@@ -4559,7 +4575,7 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   A policy refusal or ambiguous response never triggers that retry.
   Existing scratch folders stay out of Project pickers.
   The host checks the requested mode before making a folder. Work switched off
-  refuses Work. Code refuses when **Code needs a Git repository** is on. A
+  refuses Work. Code refuses when **Require a Git repository** is on. A
   scratch root inside a Git repository triggers a warning in Work or a refusal
   with Work's Strict default on. Code always refuses that location because Git
   would resolve a checkout outside the private folder. Until promotion, the

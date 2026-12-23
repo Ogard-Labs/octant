@@ -7,6 +7,7 @@ const offset = Schema.Number.pipe(
 const position = Schema.Int.pipe(
   Schema.check(Schema.isBetween({ minimum: 1, maximum: 10_000_000 })),
 );
+const rowKey = Schema.String.pipe(Schema.check(Schema.isMaxLength(1024)));
 const ViewState = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("editor"),
@@ -24,7 +25,10 @@ const ViewState = Schema.Union([
     kind: Schema.Literal("transcript"),
     offset,
     following: Schema.Boolean,
-    firstKey: Schema.String.pipe(Schema.check(Schema.isMaxLength(1024))),
+    firstKey: rowKey,
+    // The previous end of the last row when following, or the reader's
+    // offset into the row at the top of the frame when detached.
+    anchor: Schema.optional(Schema.Struct({ key: rowKey, offset })),
     width: offset,
   }),
 ]);

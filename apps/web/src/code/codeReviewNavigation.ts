@@ -10,7 +10,7 @@ export interface CodeReceiptFileRequest {
 }
 
 /** A working-tree file has no completed turn to answer or saved capture to read. */
-export type CodeReviewFileRequest =
+export type CodeReviewPathRequest =
   | CodeReceiptFileRequest
   | {
       readonly checkoutId: CodeCheckoutId;
@@ -19,3 +19,13 @@ export type CodeReviewFileRequest =
       readonly receiptOperationId?: never;
       readonly turnCapture?: never;
     };
+
+/** A message spans the checkout. A missing binding stays unknown even after a move. */
+export interface CodeMessageReviewRequest {
+  readonly checkoutId: CodeCheckoutId | undefined;
+  readonly sinceOperationId: CodeOperationId;
+  readonly receiptOperationId?: never;
+  readonly path?: never;
+}
+
+export type CodeReviewFileRequest = CodeReviewPathRequest | CodeMessageReviewRequest;

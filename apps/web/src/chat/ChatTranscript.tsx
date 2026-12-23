@@ -516,6 +516,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
       compactionSubject={threadCompactionSubject("chat-thread", String(props.view.thread.id))}
       itemAt={turnEndedAt}
       itemKey={chatTurnKey}
+      awaitingRefresh={windowState?.awaitingRefresh === true}
       items={turns}
       outlineMarks={everyTurn}
       outlinePreview={outlinePreview}

@@ -2443,6 +2443,48 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.getByText("## Not a heading, I typed this")).toBeVisible();
   });
 
+  it("opens a cumulative review from my own message and keeps its checkout after a move", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const prompt = {
+      id: "turn-1:user",
+      role: "user",
+      text: "review from here",
+      operationId: "turn-1",
+      checkoutId: "20000000-0000-4000-8000-0000000000aa",
+    };
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          conversation: [
+            prompt,
+            {
+              ...prompt,
+              id: "turn-2:user",
+              text: "inherited",
+              operationId: "turn-2",
+              sourceThreadId: anotherThreadId,
+            },
+          ],
+        } as never)}
+        onOpenReview={open}
+        threadId={threadId}
+      />,
+    );
+    await chooseTurnAction(user, "Review changes since this message", prompt.text);
+    expect(open).toHaveBeenCalledWith({
+      checkoutId: prompt.checkoutId,
+      sinceOperationId: prompt.operationId,
+    });
+    await user.click(
+      within(turnArticle("inherited")).getByRole("button", { name: "More actions" }),
+    );
+    expect(await screen.findByRole("menuitem", { name: "Copy message" })).toBeVisible();
+    expect(
+      screen.queryByRole("menuitem", { name: "Review changes since this message" }),
+    ).toBeNull();
+  });
+
   it("restores the checkout to a message's checkpoint only after a confirmation and an approval", async () => {
     const user = userEvent.setup();
     const executeOperation = vi.fn(async () => ({

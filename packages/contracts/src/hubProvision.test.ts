@@ -33,6 +33,21 @@ describe("a hub offer", () => {
     expect(decodeHubOfferBody(profile)).toMatchObject({ kind: "agent-profile" });
   });
 
+  it("checks both the prompt and the schedule of a routine offer", () => {
+    const offer = {
+      kind: "routine",
+      mode: "work",
+      displayName: "Weekly review",
+      taskPrompt: "Summarize the week.",
+      trigger: { kind: "weekly-local", weekdays: [5], localTime: "14:00", timeZone: "Europe/Oslo" },
+    };
+    expect(decodeHubOfferBody(offer)).toEqual(offer);
+    expect(() => decodeHubOfferBody({ ...offer, taskPrompt: "" })).toThrow();
+    expect(() =>
+      decodeHubOfferBody({ ...offer, trigger: { ...offer.trigger, weekdays: [5, 5] } }),
+    ).toThrow();
+  });
+
   it("refuses an endpoint row with any field a key could ride in", () => {
     for (const extra of [
       { apiKey: "anything" },

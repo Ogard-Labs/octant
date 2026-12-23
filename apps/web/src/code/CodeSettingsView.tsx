@@ -889,7 +889,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Turn this off to start a thread in a plain folder, including the default folder."
+            description="When this is off, a thread can start in a plain folder or without a Project."
             more="Branches, diffs, and pull requests are not available there."
             label="Require a Git repository"
             focused={props.focusedSetting === "code-require-git"}

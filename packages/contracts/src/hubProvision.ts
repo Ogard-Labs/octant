@@ -29,7 +29,9 @@ export function looksLikeSecret(text: string): boolean {
   return SECRET_SHAPE.test(text);
 }
 
-const offeredText = (maxLength: number) =>
+// Constructing a text schema has no side effects. A window reading membership
+// metadata can skip the offer bodies and their automation dependencies.
+const offeredText = /* @__NO_SIDE_EFFECTS__ */ (maxLength: number) =>
   Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(maxLength),

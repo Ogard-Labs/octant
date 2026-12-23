@@ -18537,6 +18537,7 @@ function runtimeFixture(options: {
     ...(options.probeProvider === undefined ? {} : { probeProvider: options.probeProvider }),
     windowAccess: {
       canAccessProject: access,
+      retainProjectAccess: (scope) => hostAccess?.retain(scope),
       currentProjectAccess: (scope, project) => {
         if (options.hunkCurrent !== undefined) return options.hunkCurrent();
         if (hostAccess !== undefined)
@@ -24045,6 +24046,285 @@ it("keeps a turn that entered Plan in place at Plan when the person raises the l
     await f.runtime.close();
     f.close();
   }
+});
+
+describe("changes since a Code message", () => {
+  const query = { threadId, checkoutId, turnOperationId: operationId(8102) };
+  const call = { signal: new AbortController().signal, admissionCurrent: () => true };
+  const checkpoint = { worktree: "2".repeat(40), index: "e".repeat(40), head: "a".repeat(40) };
+  const completed = { kind: "operation-state", state: "completed" };
+
+  it("uses a Full paired device's request for the comparison and rechecks its Project", async () => {
+    let active = true;
+    let revoke = false;
+    const access = new CodeProjectAccess({
+      readWorkspace: () => undefined,
+      isWindowLive: () => false,
+      hasActiveCodeProject: (id) => active && id === thread().projectId,
+    });
+    const f = runtimeFixture({
+      codeProjectAccess: access,
+      resolveCheckoutRoot: async () => ({
+        checkoutRoot: "/private/exact",
+        rootIdentity: { device: "1", inode: "1" },
+        rootCurrent: () => true,
+        shell: "/bin/sh",
+        credentialReferences: [],
+        environment: {},
+      }),
+      gitTreeChanges: [],
+      gitTreeDiff: async () => {
+        if (revoke) active = false;
+        return { status: "ready", paths: [], diff: { text: "", byteLength: 0, truncated: false } };
+      },
+    });
+    const unused = () => {
+      throw new Error("Unused route");
+    };
+    const route = createCodeRouteHandler({
+      windowAuthorityStore: new WindowAuthorityStore(),
+      service: withCodeOperationRuntime(
+        {
+          bootstrap: unused,
+          navigation: unused,
+          settings: unused,
+          read: unused,
+          execute: unused,
+          subscribe: unused,
+          readContent: unused,
+          saveFile: unused,
+          openFile: unused,
+        },
+        f.runtime,
+      ),
+    });
+    const dispatch = createAuthenticatedProductDispatch({
+      dispatch: (request, context) => access.run(context, () => route(request)),
+    });
+    const read = () =>
+      dispatch({
+        request: new Request("https://octant.example/api/code/git/changes-since-message", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(query),
+        }),
+        principal: createRemoteDevicePrincipal({
+          hostId: Schema.decodeUnknownSync(StableHostId)(operationId(80)),
+          deviceId: Schema.decodeUnknownSync(DeviceId)(String(windowId)),
+          sessionId: Schema.decodeUnknownSync(RemoteSessionId)(operationId(82)),
+          credentialGeneration: 1,
+          origin: "https://octant.example",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          admittedBy: "host-person",
+          accessLevel: "full",
+        }),
+        abortSignal: new AbortController().signal,
+      });
+    try {
+      journalTurn(f, query.turnOperationId, [
+        { ...turnStarted(f), checkoutId, checkpoint },
+        completed,
+      ]);
+      const result = await read();
+      expect(result?.status).toBe(200);
+      expect(await result?.json()).toMatchObject({
+        status: "ready",
+        baseline: checkpoint.worktree,
+      });
+      expect(access.canAccessProject(windowId, thread().projectId)).toBe(false);
+      revoke = true;
+      expect((await read())?.status).toBe(401);
+      expect(f.releasedCheckpoints()).toBe(2);
+    } finally {
+      f.close();
+    }
+  });
+
+  it("uses the selected start and a fresh tree without replacing single-turn evidence", async () => {
+    const gitIncoming = vi.fn();
+    const text = "diff --git a/changed.txt b/changed.txt\n";
+    const gitTreeDiff = vi.fn(async () => ({
+      status: "ready" as const,
+      paths: ["changed.txt"],
+      diff: { text, byteLength: text.length, truncated: true },
+    }));
+    const f = runtimeFixture({
+      hunkCurrent: () => true,
+      gitTreeChanges: [{ path: "changed.txt", insertions: 1, deletions: 0, binary: false }],
+      gitIncoming,
+      gitTreeDiff,
+    });
+    try {
+      const original = storedEvidence(8104, "original single-turn evidence");
+      f.evidenceValues.set(original.contentId, "original single-turn evidence");
+      for (const n of [1, 2, 3]) {
+        const baseline = String(n).repeat(40);
+        journalTurn(f, operationId(8100 + n), [
+          { ...turnStarted(f), checkoutId, checkpoint: { ...checkpoint, worktree: baseline } },
+          {
+            kind: "conversation-turn-review-preview",
+            preview: {
+              status: "ready",
+              explanation: "Captured during this turn.",
+              capture: {
+                checkoutId,
+                cursor: 2,
+                version: 1,
+                baseline,
+                tree: "b".repeat(40),
+                diff: original,
+                changedFiles: { files: [], total: 0, truncated: false },
+                capturedAt: now,
+                final: true,
+              },
+            },
+          },
+          completed,
+        ]);
+      }
+      const before = f.conversation();
+      const oldEvidence = new Map(f.evidenceValues);
+      const result = await f.runtime.readChangesSinceMessage?.(windowId, query, call);
+      expect(result).toEqual({
+        status: "ready",
+        baseline: checkpoint.worktree,
+        tree: "d".repeat(40),
+        capturedAt: now,
+        changedFiles: {
+          files: [{ path: "changed.txt", insertions: 1, deletions: 0 }],
+          total: 1,
+          truncated: false,
+        },
+        diff: { text, truncated: true },
+      });
+      expect(gitTreeDiff).toHaveBeenCalledWith(
+        expect.objectContaining({ from: checkpoint.worktree, to: "d".repeat(40) }),
+        call.signal,
+      );
+      expect(gitIncoming).not.toHaveBeenCalled();
+      expect(f.releasedCheckpoints()).toBe(1);
+      expect(f.conversation()).toEqual(before);
+      expect(f.evidenceValues).toEqual(oldEvidence);
+    } finally {
+      f.close();
+    }
+  });
+
+  it("explains missing checkpoints, a changed checkout and Plan without taking a snapshot", async () => {
+    const f = runtimeFixture({ hunkCurrent: () => true, gitTreeChanges: [], gitTreeDiff: vi.fn() });
+    try {
+      journalTurn(f, operationId(8101), [{ ...turnStarted(f), checkoutId }, completed]);
+      journalTurn(f, query.turnOperationId, [
+        { ...turnStarted(f), checkoutId: "90000000-0000-4000-8000-000000000097", checkpoint },
+        completed,
+      ]);
+      const read = (turnOperationId: CodeOperationId) =>
+        f.runtime.readChangesSinceMessage?.(windowId, { ...query, turnOperationId }, call);
+      expect(await read(operationId(8101))).toMatchObject({
+        status: "unavailable",
+        explanation: expect.stringContaining("starting checkpoint"),
+      });
+      expect(await read(query.turnOperationId)).toMatchObject({
+        status: "unavailable",
+        explanation: expect.stringContaining("different"),
+      });
+      journalTurn(f, operationId(8103), [{ ...turnStarted(f), checkoutId, checkpoint }, completed]);
+      f.setThread(decodeCodeThread({ ...thread(), executionPolicy: "plan" }));
+      expect(await read(operationId(8103))).toMatchObject({
+        status: "unavailable",
+        explanation: expect.stringContaining("Plan"),
+      });
+      expect(f.snapshotPolicies).toEqual([]);
+    } finally {
+      f.close();
+    }
+  });
+
+  it("never substitutes a new baseline for an unreadable or rewound checkpoint", async () => {
+    const gitTreeDiff = vi.fn(async () => ({ status: "unavailable" as const }));
+    const f = runtimeFixture({ hunkCurrent: () => true, gitTreeChanges: [], gitTreeDiff });
+    try {
+      journalTurn(f, query.turnOperationId, [
+        { ...turnStarted(f), checkoutId, checkpoint },
+        completed,
+      ]);
+      const read = () => f.runtime.readChangesSinceMessage?.(windowId, query, call);
+      expect(await read()).toMatchObject({ status: "unavailable" });
+      expect(f.releasedCheckpoints()).toBe(1);
+      const rewind = operationId(8105);
+      journalTurn(f, rewind, [
+        {
+          kind: "operation-result",
+          result: {
+            kind: "thread-rewound",
+            operationId: rewind,
+            fromOperationId: query.turnOperationId,
+            scope: "conversation",
+            removedTurns: 1,
+            files: "not-requested",
+          },
+        },
+      ]);
+      expect(await read()).toMatchObject({ status: "unavailable" });
+      expect(gitTreeDiff).toHaveBeenCalledOnce();
+      expect(f.snapshotPolicies).toHaveLength(1);
+    } finally {
+      f.close();
+    }
+  });
+
+  it.each(["window", "project", "checkout", "binding", "Plan"] as const)(
+    "withholds a captured diff after a change to %s access",
+    async (change) => {
+      let current = true;
+      const f = runtimeFixture({
+        projectAccess: () => change !== "project" || current,
+        resolveCheckoutRoot: async () => ({
+          checkoutRoot: "/private/exact",
+          rootIdentity: { device: "1", inode: "1" },
+          rootCurrent: () => change !== "checkout" || current,
+          shell: "/bin/sh",
+          credentialReferences: [],
+          environment: {},
+        }),
+        gitTreeChanges: [],
+        gitTreeDiff: async () => {
+          current = false;
+          if (change === "binding")
+            f.setThread(
+              decodeCodeThread({
+                ...thread(),
+                bindingRevisionId: "90000000-0000-4000-8000-000000000097",
+              }),
+            );
+          if (change === "Plan")
+            f.setThread(decodeCodeThread({ ...thread(), executionPolicy: "plan" }));
+          return {
+            status: "ready",
+            paths: [],
+            diff: { text: "private", byteLength: 7, truncated: false },
+          };
+        },
+      });
+      try {
+        journalTurn(f, query.turnOperationId, [
+          { ...turnStarted(f), checkoutId, checkpoint },
+          completed,
+        ]);
+        await expect(
+          f.runtime.readChangesSinceMessage?.(windowId, query, {
+            ...call,
+            admissionCurrent: () => change !== "window" || current,
+          }),
+        ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+        expect(f.releasedCheckpoints()).toBe(1);
+        expect([...f.evidenceValues.values()]).not.toContain("private");
+      } finally {
+        f.close();
+      }
+    },
+  );
 });
 
 it("reviews saved checkout edits without a native checkpoint and protects subsequent changes", async () => {

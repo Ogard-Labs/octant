@@ -6,6 +6,12 @@ import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
 import { BACKGROUND_FETCH_TIME_LIMIT_MS } from "@octant/domain/code-checkout-fetch-policy";
 import { parseGithubRemote } from "@octant/domain/github-remote-identity";
 import type { ApprovalAnswerOffers, EventActor, ProviderDriverKind } from "@octant/contracts";
+import {
+  decodeCodeChangesSinceMessageResult,
+  MAX_CHANGES_SINCE_MESSAGE_BYTES,
+  type CodeChangesSinceMessageQuery,
+  type CodeChangesSinceMessageResult,
+} from "@octant/contracts/code-changes-since-message";
 import type { CodeOperationEventAuthor } from "./codeOperationEventStore";
 import type { ConnectorHistoryHandoffSource } from "../extensions/connectorHistoryHandoff";
 import {
@@ -371,13 +377,12 @@ export interface CodeOperationAuthorityPort {
     checkout: CodeCheckoutIdentity,
   ) => Promise<CleanedUpWorktreeStanding | undefined>;
   /**
-   * Keeps the running request's admission for a held stream, which must prove
-   * its window may still read after that request has returned. Called inside
-   * the request; absent where nothing outlives a request.
+   * Keeps the running request's principal for live Project rechecks during
+   * a queued comparison or a held stream. Each call checks access afresh.
    */
   readonly retainProjectAccess?: (
     windowId: WindowId,
-  ) => ((projectId: CodeThread["projectId"]) => Awaitable<boolean>) | undefined;
+  ) => ((projectId: CodeThread["projectId"]) => boolean) | undefined;
   readonly approvalContextDigest?: (
     windowId: WindowId,
     command: CodeOperationCommand,
@@ -1017,23 +1022,7 @@ export interface CodeOperationGitPort {
    * What differs between a checkpoint's working tree and the checkout now.
    * Optional so a host without it previews a rewind's files as unreadable.
    */
-  readonly changesSince?: (input: {
-    readonly checkoutId: string;
-    readonly checkoutRoot: string;
-    readonly from: string;
-    readonly executionPolicy: CodeThread["executionPolicy"];
-  }) => Promise<
-    | {
-        readonly status: "ready";
-        readonly changes: ReadonlyArray<{
-          readonly path: string;
-          readonly insertions: number;
-          readonly deletions: number;
-          readonly binary: boolean;
-        }>;
-      }
-    | { readonly status: "unavailable" }
-  >;
+  readonly changesSince?: GitService["changesSince"];
 }
 
 type GitMutationOutcome =
@@ -2719,7 +2708,7 @@ export class CodeOperationService {
         );
       else {
         if (hunkCommand)
-          hunkAdmissionCurrent = this.#hunkCurrent(
+          hunkAdmissionCurrent = this.#checkoutCurrent(
             windowId,
             scope.thread,
             scope.checkout,
@@ -4816,6 +4805,91 @@ export class CodeOperationService {
       throw new CodeOperationServiceError("unauthorized");
   }
 
+  /** Compare the selected turn's own start with one temporary tree, outside the journal. */
+  async readChangesSinceMessage(
+    windowId: WindowId,
+    query: CodeChangesSinceMessageQuery,
+    call: { readonly signal: AbortSignal; readonly admissionCurrent: () => boolean },
+    clock: () => string,
+  ): Promise<CodeChangesSinceMessageResult> {
+    const unavailable = (explanation: string) => ({ status: "unavailable" as const, explanation });
+    const changedCheckout = "This message belongs to a different or unavailable checkout.";
+    const admitted = () => !call.signal.aborted && call.admissionCurrent();
+    if (!admitted()) throw new CodeOperationServiceError("unauthorized");
+    // A paired device has no standing window binding. Keep this request's
+    // live Project check across the checkout queue, only for this read.
+    const requestAccess = this.#options.authority.retainProjectAccess?.(windowId);
+    const scope = await this.#scope(windowId, query);
+    if (!admitted()) throw new CodeOperationServiceError("unauthorized");
+    if ("failure" in scope) {
+      if (scope.failure === "unauthorized") throw new CodeOperationServiceError("unauthorized");
+      return unavailable(changedCheckout);
+    }
+    const { thread, checkout } = scope;
+    if (thread.executionPolicy === "plan")
+      return unavailable("Plan cannot capture the current checkout for this comparison.");
+    const readSource = () => this.#options.events.reviewSource?.(thread.id, query.turnOperationId);
+    const source = readSource();
+    if (source?.checkoutId !== undefined && source.checkoutId !== checkout.id)
+      return unavailable(changedCheckout);
+    if (source?.checkoutId === undefined || source.checkpoint === undefined)
+      return unavailable(
+        "This message has no readable starting checkpoint. Plan turns do not capture one.",
+      );
+    const compare = this.#options.git.changesSince;
+    if (checkout.kind === "remote-root" || checkout.kind === "plain-folder" || !compare)
+      return unavailable("This checkout does not support Git snapshots.");
+    const root = await this.#options.authority.resolveCheckoutRoot(
+      windowId,
+      thread,
+      checkout,
+      call.signal,
+    );
+    if (root?.rootIdentity === undefined) return unavailable(changedCheckout);
+    const current = this.#checkoutCurrent(
+      windowId,
+      thread,
+      checkout,
+      root,
+      admitted,
+      requestAccess,
+    );
+    const baseline = source.checkpoint.worktree;
+    const captureCurrent = () => {
+      if (!current()) return false;
+      const live = readSource();
+      return live?.checkoutId === checkout.id && live.checkpoint?.worktree === baseline;
+    };
+    // Omit startHead so this includes incoming commits. Comparing the two
+    // trees directly also drops edits reverted during the interval.
+    const result = await compare(
+      {
+        checkoutId: checkout.id,
+        checkoutRoot: root.checkoutRoot,
+        from: baseline,
+        includeDiff: true,
+        executionPolicy: thread.executionPolicy,
+        captureCurrent,
+      },
+      call.signal,
+    ).catch(() => undefined);
+    if (!captureCurrent()) throw new CodeOperationServiceError("unauthorized");
+    if (result?.status !== "ready" || result.capture?.from !== baseline)
+      return unavailable(
+        "The starting checkpoint or current checkout could not be read. No comparison was made.",
+      );
+    const { diff, to } = result.capture;
+    const bounded = boundReviewText(diff.text, MAX_CHANGES_SINCE_MESSAGE_BYTES);
+    return decodeCodeChangesSinceMessageResult({
+      status: "ready",
+      baseline,
+      tree: to,
+      capturedAt: clock(),
+      changedFiles: turnChangedFiles(result.changes) ?? { files: [], total: 0, truncated: false },
+      diff: { text: bounded.text, truncated: bounded.truncated || diff.truncated },
+    });
+  }
+
   async readEvidence(
     windowId: WindowId,
     threadId: CodeThreadId,
@@ -5947,7 +6021,7 @@ export class CodeOperationService {
                 thread,
                 operationId: command.operationId,
                 root: root.checkoutRoot,
-                current: this.#hunkCurrent(
+                current: this.#checkoutCurrent(
                   windowId,
                   thread,
                   checkout,
@@ -7111,12 +7185,13 @@ export class CodeOperationService {
     });
   }
 
-  #hunkCurrent(
+  #checkoutCurrent(
     windowId: WindowId,
     thread: CodeThread,
     checkout: CodeCheckoutIdentity,
     root: NonNullable<Awaited<ReturnType<CodeOperationAuthorityPort["resolveCheckoutRoot"]>>>,
     admissionCurrent?: () => boolean,
+    requestAccess?: (projectId: CodeThread["projectId"]) => boolean,
   ): () => boolean {
     const threadProof = JSON.stringify(thread);
     const checkoutProof = JSON.stringify(checkout);
@@ -7129,7 +7204,9 @@ export class CodeOperationService {
             : (this.#options.authority.effectiveThread?.(windowId, stored) ?? stored);
         return (
           admissionCurrent?.() === true &&
-          this.#options.authority.currentProjectAccess?.(windowId, thread.projectId) === true &&
+          (requestAccess === undefined
+            ? this.#options.authority.currentProjectAccess?.(windowId, thread.projectId)
+            : requestAccess(thread.projectId)) === true &&
           JSON.stringify(effective) === threadProof &&
           JSON.stringify(this.#options.authority.readCheckout(checkout.id)) === checkoutProof &&
           root.rootCurrent?.() === true &&
@@ -7159,7 +7236,7 @@ export class CodeOperationService {
     git: CodeOperationGitPort | undefined,
     admissionCurrent?: () => boolean,
   ): Promise<CodeOperationResult> {
-    const current = this.#hunkCurrent(windowId, thread, checkout, root, admissionCurrent);
+    const current = this.#checkoutCurrent(windowId, thread, checkout, root, admissionCurrent);
     if (root.rootIdentity === undefined)
       return this.#failed(
         command.operationId,

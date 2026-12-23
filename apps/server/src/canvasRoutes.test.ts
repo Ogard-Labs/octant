@@ -7,8 +7,9 @@ import {
 import {
   decodeCanvasSpreadsheetBlock,
   decodeCanvasVersion,
-  type CanvasSpreadsheetBlock,
+  type CanvasBlock,
 } from "@octant/contracts/canvas";
+import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
 import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
 import { createHash } from "node:crypto";
 import {
@@ -5720,7 +5721,7 @@ describe("keeping what a person chose", () => {
 });
 
 describe("editable Canvas downloads", () => {
-  function setup(extraBooks: ReadonlyArray<CanvasSpreadsheetBlock> = []) {
+  function setup(extraBlocks: ReadonlyArray<CanvasBlock> = []) {
     const projection = new CanvasProjection();
     const refreshCanvasExportTargets = vi.fn(async () => {});
     let active = projectId;
@@ -5779,7 +5780,7 @@ describe("editable Canvas downloads", () => {
             sheets: [{ ...budget.sheets[0], rows: [{ id: "old", cells: ["Discarded", 999] }] }],
           },
           budget,
-          ...extraBooks,
+          ...extraBlocks,
         ],
         directions: [
           {
@@ -5810,7 +5811,7 @@ describe("editable Canvas downloads", () => {
     const download = async (
       form: string,
       versionId = selected.versionId,
-      choice: { readonly csv?: unknown; readonly xlsx?: unknown } = {},
+      choice: { readonly csv?: unknown; readonly xlsx?: unknown; readonly pptx?: unknown } = {},
     ) => {
       const response = await route(
         new Request("http://127.0.0.1/api/canvas/html-file", {
@@ -6014,6 +6015,121 @@ describe("editable Canvas downloads", () => {
       { name: "Pending", columns: [{ label: "Net" }], rows: [] },
     ]);
     expect(projection.getById(canvasId)?.currentVersion.sequence).toBe(3);
+    expect(journal.headSequence()).toBe(before);
+    expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
+  });
+
+  it("reopens only the selected historical deck and keeps edits to the download independent", async () => {
+    const schemaVersion = CANVAS_SCHEMA_VERSION;
+    const blocks = [
+      { kind: "rich-text", blockId: "intro", text: "Sales & support" },
+      { kind: "metric", blockId: "ratio", label: "Volume", value: 0.45, format: "percent" },
+      { kind: "rich-text", blockId: "other", text: "Other deck" },
+      { kind: "metric", blockId: "other-ratio", label: "Old ratio", value: 0 },
+      {
+        kind: "deck",
+        blockId: "other-deck",
+        title: "Quarter",
+        slides: [
+          { slideId: "a", blockId: "other" },
+          { slideId: "b", blockId: "other-ratio" },
+        ],
+      },
+      {
+        kind: "deck",
+        blockId: "deck",
+        title: "Quarter",
+        slides: [
+          { slideId: "c", blockId: "intro", title: "First", notes: "Private notes" },
+          { slideId: "d", blockId: "ratio", title: "Second", takeaway: "/private/plan.txt" },
+        ],
+      },
+    ].map((block) => decodeCanvasBlock({ schemaVersion, ...block }));
+    const {
+      download,
+      selected,
+      head,
+      projection,
+      journal,
+      refreshCanvasExportTargets,
+      switchProject,
+    } = setup(blocks);
+    const before = journal.headSequence();
+    const choice = { pptx: { blockId: "deck" } };
+    const file = await download("pptx", selected.versionId, choice);
+    if (file.kind !== "ready-binary") throw new Error("Expected an editable deck.");
+    expect(file).toMatchObject({
+      canvasId,
+      versionId: selected.versionId,
+      fileName: "Costs Q3.pptx",
+      mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    });
+    const folder = mkdtempSync(join(realpathSync(tmpdir()), "octant-deck-"));
+    directories.push(folder);
+    const path = join(folder, file.fileName);
+    writeFileSync(path, Buffer.from(file.base64, "base64"), { flag: "wx" });
+    const bytes = readFileSync(path);
+    for (const omitted of [
+      "Other deck",
+      "Old ratio",
+      "Private notes",
+      "Café",
+      "/private/",
+      threadId,
+      canvasId,
+    ]) {
+      expect(bytes.includes(omitted)).toBe(false);
+    }
+    const reopened = readCanvasPowerPointImport(bytes, undefined);
+    expect(reopened).toMatchObject({
+      ok: true,
+      found: { images: 0 },
+      parts: [
+        { kind: "heading", text: "Slide 1: First" },
+        { kind: "text", markdown: expect.stringContaining("Sales & support") },
+        { kind: "heading", text: "Slide 2: Second" },
+        { kind: "text", markdown: expect.stringContaining("45%") },
+      ],
+    });
+    expect(bytes.includes("[redacted]")).toBe(true);
+    const replacement = await download("pptx", selected.versionId, {
+      pptx: { blockId: "other-deck" },
+    });
+    if (replacement.kind !== "ready-binary") throw new Error("Expected a second deck.");
+    writeFileSync(path, Buffer.from(replacement.base64, "base64"));
+    expect(readFileSync(path).includes("Other deck")).toBe(true);
+    expect(await download("pptx", selected.versionId, choice)).toEqual(file);
+    expect(projection.getById(canvasId)?.currentVersion).toEqual(head);
+    const unavailable = { kind: "refused", code: "unavailable" };
+    expect(
+      await download("pptx", selected.versionId, { pptx: { blockId: "budget" } }),
+    ).toMatchObject(unavailable);
+    const mixedDeck = selected.definition.blocks.map((block) =>
+      block.blockId === "ratio"
+        ? decodeCanvasBlock({
+            schemaVersion,
+            kind: "progress",
+            blockId: "ratio",
+            label: "Volume",
+            value: 0.45,
+          })
+        : block,
+    );
+    vi.spyOn(projection, "getVersion").mockReturnValueOnce({
+      ...selected,
+      definition: { ...selected.definition, blocks: mixedDeck },
+    });
+    expect(await download("pptx", selected.versionId, choice)).toMatchObject({
+      ...unavailable,
+      message: expect.stringMatching(/Slide 2.*PDF/),
+    });
+    vi.spyOn(projection, "getVersion").mockReturnValueOnce(head);
+    expect(await download("pptx", selected.versionId, choice)).toMatchObject(unavailable);
+    switchProject();
+    expect(await download("pptx", selected.versionId, choice)).toMatchObject({
+      kind: "refused",
+      code: "unauthorized",
+    });
     expect(journal.headSequence()).toBe(before);
     expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
   });

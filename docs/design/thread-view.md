@@ -748,9 +748,21 @@ Chat, Work, and Code all open at the end and follow new output while the
 reader is there; a reader who has scrolled up stays on their row while turns
 arrive below. A Code fork's own messages come first; below them the row goes on
 into the messages it was forked from, at the fork point, and up the thread it
-came from, so a fork reads as one conversation. Coming back to a thread puts
-the reader back on the row they left when its loaded messages still start where
-they did, and at the end otherwise. While a reader is scrolled away from the
+came from, so a fork reads as one conversation.
+
+Returning to a thread at the same width keeps the reader's row and offset
+through a change of page. For someone who left at the end, up to a screen of
+new output stays at the end. More opens at the first unseen passage, 16px
+below the top fade, and stays there as the reply continues. The mark follows
+the last message, including how far a streaming reply had grown, so a running
+indicator below it can disappear without moving the reader. A missing row or
+changed width falls back to the end. A cached page keeps the mark until the
+opening read arrives, and a hidden pane waits until it has room to show the
+passage. Scrolling or jumping takes precedence even during that wait.
+These [local positions](workspace.md) contain no message text and leave
+shared read state alone.
+
+While a reader is scrolled away from the
 end of a following transcript, **Jump to latest** stands in the gap between
 the transcript and the composer, centred on the thread column, its bottom edge
 8px above the composer's top edge: a small outline icon button with a down

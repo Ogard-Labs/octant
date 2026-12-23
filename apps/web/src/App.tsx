@@ -6632,6 +6632,10 @@ function LaunchedShell(
     setRequestedAgentReview(undefined);
     const key = threadUtilityDockKey("code", threadId);
     setRequestedCodeReviewFile(request === undefined ? undefined : { threadKey: key, request });
+    if (key === dockThreadKey && bottomHeldSurfaces.includes("review")) {
+      openBottomTool("review");
+      return;
+    }
     setDockVisible(true);
     setDockStatesByThread((current) => openThreadUtilityTab(current, key, "review"));
   }
@@ -11322,8 +11326,14 @@ function LaunchedShell(
           title: draft.title,
           providerInstanceId: selection.providerInstanceId,
           modelId: selection.modelId,
+          ...(draft.reviewed ? { reviewedEndpointDigest: draft.reviewed.digest ?? null } : {}),
         },
-        { silent: true },
+        {
+          silent: true,
+          onFailure: (category) => {
+            if (category === "stale" || category === "unsupported") draft.reviewed?.changed();
+          },
+        },
       );
       if (
         created?.kind !== "thread-created" ||
@@ -13464,7 +13474,12 @@ function LaunchedShell(
                     projectPullRequestReviewOpen={projectPullRequestReviewOpen}
                     {...(toolsPresented ? { providerController } : {})}
                     {...(requestedAgentReview === undefined ? {} : { requestedAgentReview })}
-                    {...(requestedCodeReviewFile === undefined ? {} : { requestedCodeReviewFile })}
+                    {...(requestedCodeReviewFile === undefined
+                      ? {}
+                      : {
+                          requestedCodeReviewFile,
+                          onFullReview: () => setRequestedCodeReviewFile(undefined),
+                        })}
                     {...(requestedCitedFile === undefined ? {} : { requestedCitedFile })}
                     {...(requestedAgentView === undefined ? {} : { requestedAgentView })}
                     {...(selectedProjectPullRequest === undefined
