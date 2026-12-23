@@ -23,6 +23,8 @@ export {
 import { personDecides } from "./hostAnswer";
 import { Schema } from "effect";
 import {
+  CANVAS_MAX_BLOCKS,
+  CANVAS_MAX_DECK_SLIDES,
   CanvasBlockId,
   CanvasFrameTheme,
   CanvasId,
@@ -79,9 +81,8 @@ export const CanvasExportTextFormat = Schema.Literals(["markdown", "html", "shar
 export type CanvasExportTextFormat = typeof CanvasExportTextFormat.Type;
 
 /**
- * The forms drawn as pictures: a PNG per design frame or deck slide (or one
- * of the whole document), one PDF of a page per frame or slide (or the
- * document paginated), or a deck's PowerPoint file of one picture per slide.
+ * The destination's file-based forms. Plugins receive slide pictures for
+ * PPTX. The built-in folder can also hold the selected editable deck.
  */
 export const CanvasExportPictureFormat = Schema.Literals(["png", "pdf", "pptx"]);
 export type CanvasExportPictureFormat = typeof CanvasExportPictureFormat.Type;
@@ -172,6 +173,18 @@ export type CanvasExportTargetStatus = typeof CanvasExportTargetStatus.Type;
 export const CanvasExportVisibility = Schema.Literals(["secret", "public"]);
 export type CanvasExportVisibility = typeof CanvasExportVisibility.Type;
 
+export const CANVAS_EXPORT_FOLDER_TARGET_ID = "folder-on-this-mac";
+
+// A host-only rendering choice. The folder still accepts one PPTX file on the
+// existing destination port. No plugin declares or receives an editable deck.
+const editableDeckChoice = Schema.Struct({ blockId: CanvasBlockId });
+const editableDeckTitle = canvasExportSafeBounded(512);
+const editableDeckOffer = Schema.Struct({
+  ...editableDeckChoice.fields,
+  title: editableDeckTitle,
+  unavailable: Schema.optional(CanvasExportMessage),
+});
+
 export const CanvasExportTargetOffer = Schema.Struct({
   targetId: CanvasExportTargetId,
   label: canvasExportSafeBounded(CANVAS_EXPORT_LABEL_MAX_CHARS),
@@ -183,7 +196,16 @@ export const CanvasExportTargetOffer = Schema.Struct({
   ),
   status: CanvasExportTargetStatus,
   message: Schema.optional(CanvasExportMessage),
+  /** Independent of the browser-drawn slide pictures in formats. */
+  editableDecks: Schema.optional(
+    Schema.NonEmptyArray(editableDeckOffer).check(Schema.isMaxLength(CANVAS_MAX_BLOCKS)),
+  ),
 }).check(
+  Schema.makeFilter(
+    (offer) =>
+      offer.editableDecks === undefined ||
+      (offer.targetId === CANVAS_EXPORT_FOLDER_TARGET_ID && offer.status === "ready"),
+  ),
   Schema.makeFilter((offer) => offer.status !== "ready" || offer.formats.length > 0, {
     message: "A ready export destination must accept a format this host can render.",
   }),
@@ -282,9 +304,9 @@ export const CanvasExportPictureMetadata = Schema.Struct({
 export type CanvasExportPictureMetadata = typeof CanvasExportPictureMetadata.Type;
 
 /**
- * A picture export: the files the host drew, in the order they are written.
+ * A file export: the files the host rendered, in the order they are written.
  * It never crosses the wire — the card carries names and sizes — so the bytes
- * travel as they are, from the host's browser to the destination.
+ * travel as they are, from the host to the destination.
  */
 export const CanvasExportRenderedPictures = Schema.Struct({
   schemaVersion: CanvasExportSchemaVersion,
@@ -503,6 +525,17 @@ function choosesFramesForPictures(value: {
   return value.frames === undefined || value.format === "png" || value.format === "pdf";
 }
 
+function choosesEditableDeck(value: {
+  readonly targetId: CanvasExportTargetId;
+  readonly format: CanvasExportFormat;
+  readonly editableDeck?: typeof editableDeckChoice.Type | undefined;
+}): boolean {
+  return (
+    value.editableDeck === undefined ||
+    (value.format === "pptx" && value.targetId === CANVAS_EXPORT_FOLDER_TARGET_ID)
+  );
+}
+
 export const CanvasExportApprovalCard = Schema.Struct({
   schemaVersion: CanvasExportSchemaVersion,
   kind: Schema.Literal("canvas-export-approval"),
@@ -565,6 +598,17 @@ export const CanvasExportApprovalCard = Schema.Struct({
   drawsDesignFrames: Schema.optional(Schema.Literal(true)),
   /** Present when the person chose which frames of one design to export. */
   frames: Schema.optional(CanvasExportChosenFrames),
+  /** Only the review carries the sanitized text of the held editable file. */
+  editableDeck: Schema.optional(
+    Schema.Struct({
+      ...editableDeckChoice.fields,
+      title: editableDeckTitle,
+      slideCount: Schema.Int.check(
+        Schema.isBetween({ minimum: 2, maximum: CANVAS_MAX_DECK_SLIDES }),
+      ),
+      preview: exportBody.check(Schema.makeFilter(isCanvasShareSafeText)),
+    }),
+  ),
   /**
    * The rendered document the person is approving, for a text form. Not a
    * summary of it. A picture form has no text to show and names its files.
@@ -636,6 +680,25 @@ export const CanvasExportApprovalCard = Schema.Struct({
   .check(
     Schema.makeFilter(
       (card) =>
+        card.editableDeck === undefined ||
+        (choosesEditableDeck(card) &&
+          card.files?.length === 1 &&
+          card.files[0].name.endsWith(".pptx") &&
+          card.files[0].byteLength === card.byteLength &&
+          card.destinationPath?.endsWith(`/${card.files[0].name}`) === true &&
+          !card.replacesExisting &&
+          card.alsoReplaces === undefined &&
+          card.destinationAccount === undefined &&
+          card.destinationVisibility === undefined &&
+          card.destinationLinkTerms === undefined &&
+          card.writesDesignMarkup === undefined &&
+          card.drawsDesignFrames === undefined &&
+          card.imagesLeftOut === undefined &&
+          card.pages === undefined),
+      { message: "An editable deck review names one new PowerPoint file in the chosen folder." },
+    ),
+    Schema.makeFilter(
+      (card) =>
         choosesFramesForPictures(card) &&
         (card.frames === undefined || card.drawsDesignFrames === true),
       { message: "Only a card for PNGs or a PDF of design frames names chosen frames." },
@@ -666,7 +729,12 @@ export const CanvasExportPrepareRequest = Schema.Struct({
   frameTheme: Schema.optional(CanvasExportFrameTheme),
   /** Limits a PNG or PDF export to these frames of one design. */
   frames: Schema.optional(CanvasExportChosenFrames),
+  /** Omitting the choice preserves the original slide-picture PPTX request. */
+  editableDeck: Schema.optional(editableDeckChoice),
 }).check(
+  Schema.makeFilter((request) => choosesEditableDeck(request), {
+    message: "Only a PowerPoint copy in a folder can select an editable deck.",
+  }),
   Schema.makeFilter((request) => choosesFramesForPictures(request), {
     message: "Only a PNG or PDF export chooses frames.",
   }),
@@ -749,7 +817,7 @@ export const CANVAS_PPTX_MIME_TYPE =
   "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 
 /** Editable downloads take exactly one deck from the named version. */
-export const CanvasHtmlFilePptx = Schema.Struct({ blockId: CanvasBlockId });
+export const CanvasHtmlFilePptx = editableDeckChoice;
 export type CanvasHtmlFilePptx = typeof CanvasHtmlFilePptx.Type;
 
 export const CanvasHtmlFileRequest = Schema.Struct({

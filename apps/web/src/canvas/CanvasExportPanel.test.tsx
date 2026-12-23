@@ -1,6 +1,7 @@
 import {
   decodeCanvasExportOfferList,
   decodeCanvasExportHistory,
+  decodeCanvasExportPrepareResult,
   type CanvasExportOfferList,
 } from "@octant/contracts/canvas-export";
 import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
@@ -830,6 +831,178 @@ describe("CanvasExportPanel", () => {
       currentSequence: 3,
       entries,
     });
+
+  const unsupported =
+    "Slide 2 cannot be made editable. Use Print / Save PDF for a fixed copy of this Canvas.";
+  const editableOffers = decodeCanvasExportOfferList({
+    ...folderOffers,
+    targets: [
+      {
+        ...folderOffers.targets[0],
+        formats: ["markdown", "pdf", "pptx"],
+        editableDecks: [
+          { blockId: "mixed", title: "Review", unavailable: unsupported },
+          { blockId: "review", title: "Review" },
+        ],
+      },
+    ],
+  });
+  const editablePath = "/Users/me/Delivery/Report (2).pptx";
+  const editableCard = {
+    ...reviewedCopy,
+    schemaVersion: 1,
+    kind: "canvas-export-approval",
+    format: "pptx",
+    destinationPath: editablePath,
+    payload: undefined,
+    files: [{ name: "Report (2).pptx", byteLength: 8 }],
+    payloadDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    expiresAt: "2026-08-01T21:10:00.000Z",
+    editableDeck: {
+      blockId: "review",
+      title: "Review",
+      slideCount: 2,
+      preview: "Sales\n[redacted]\n\nGrowth\n45%",
+    },
+  };
+
+  it("requires a supported deck, previews only the selected editable copy and confirms its path", async () => {
+    const user = userEvent.setup();
+    const onPrepare = vi.fn(async () =>
+      decodeCanvasExportPrepareResult({ kind: "approval", card: editableCard }),
+    );
+    const onDecide = vi.fn().mockResolvedValue({
+      kind: "exported",
+      record: {
+        ...recorded,
+        format: "pptx",
+        canvasId,
+        outcome: { kind: "receipt", receipt: { kind: "path", path: editablePath } },
+      },
+    });
+    render(
+      <CanvasExportPanel
+        folderOnly
+        offers={editableOffers}
+        onPrepare={onPrepare}
+        onDecide={onDecide}
+      />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    expect(await screen.findByRole("option", { name: "PDF" })).toBeVisible();
+    expect(
+      screen.getByRole("option", { name: "PowerPoint (slide pictures, not editable)" }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("option", { name: "PowerPoint (editable)" }));
+    expect(screen.getByText(unsupported)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    expect(onPrepare).not.toHaveBeenCalled();
+    const deck = screen.getByRole("combobox", { name: "Deck" });
+    expect(deck).toHaveTextContent("1. Review");
+    deck.focus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "2. Review" });
+    await user.keyboard("{End}{Enter}");
+    expect(deck).toHaveTextContent("2. Review");
+    expect(screen.queryByText(unsupported)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    expect(onPrepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        targetId: folderTarget,
+        versionId,
+        expectedSequence: 1,
+        format: "pptx",
+        editableDeck: { blockId: "review" },
+      }),
+    );
+    expect(await screen.findByRole("region", { name: "PowerPoint preview" })).toHaveTextContent(
+      "Sales [redacted] Growth 45%",
+    );
+    expect(screen.getByText("Review · 2 editable slides")).toBeVisible();
+    expect(screen.queryByTestId("canvas-export-pptx-pictures")).toBeNull();
+    expect(screen.getByTestId("canvas-export-destination")).toHaveTextContent(editablePath);
+    expect(onDecide).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save a copy" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      `Saved locally. Version 1 · PowerPoint (editable) · ${editablePath}`,
+    );
+    expect(onDecide).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["PDF", "pdf"],
+    ["PowerPoint (slide pictures, not editable)", "pptx"],
+  ])("clears the editable selection when the person chooses %s", async (label, format) => {
+    const user = userEvent.setup();
+    const onPrepare = vi
+      .fn()
+      .mockResolvedValue({ kind: "refused", code: "unavailable", message: "Unavailable" });
+    const loadHistory = vi.fn().mockResolvedValue(
+      history({
+        ...recorded,
+        format: "pptx",
+        outcome: { kind: "saved", path: editablePath },
+      }),
+    );
+    render(
+      <CanvasExportPanel
+        folderOnly
+        offers={editableOffers}
+        loadHistory={loadHistory}
+        onPrepare={onPrepare}
+        onDecide={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText(/Last saved locally/)).toHaveTextContent("PowerPoint (.pptx)");
+    const picker = screen.getByRole("combobox", { name: "Format" });
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: "PowerPoint (editable)" }));
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: label }));
+    expect(screen.queryByRole("combobox", { name: "Deck" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    expect(onPrepare).toHaveBeenCalledExactlyOnceWith({
+      schemaVersion: 1,
+      kind: "canvas-export-prepare",
+      canvasId,
+      versionId,
+      expectedSequence: 1,
+      targetId: folderTarget,
+      format,
+    });
+  });
+
+  it.each([undefined, { ...editableCard.editableDeck, blockId: "other" }])(
+    "rejects a substituted deck or picture approval even without a picture renderer (%j)",
+    async (editableDeck) => {
+      const user = userEvent.setup();
+      const onPrepare = vi.fn(async () =>
+        decodeCanvasExportPrepareResult({
+          kind: "approval",
+          card: { ...editableCard, editableDeck },
+        }),
+      );
+      const onDecide = vi.fn();
+      const offered = decodeCanvasExportOfferList({
+        ...folderOffers,
+        targets: [
+          { ...folderOffers.targets[0], editableDecks: [{ blockId: "review", title: "Review" }] },
+        ],
+      });
+      render(
+        <CanvasExportPanel folderOnly offers={offered} onPrepare={onPrepare} onDecide={onDecide} />,
+      );
+      await user.click(screen.getByRole("combobox", { name: "Format" }));
+      const option = await screen.findByRole("option", { name: "PowerPoint (editable)" });
+      expect(screen.queryByRole("option", { name: /slide pictures/ })).toBeNull();
+      await user.click(option);
+      await user.click(screen.getByRole("button", { name: "Review copy" }));
+      expect(await screen.findByRole("status")).toHaveTextContent("Review the copy again");
+      expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+      expect(onDecide).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["confirmed", "lost"])(
     "keeps the original copy receipt when the version changes during a save (%s reply)",

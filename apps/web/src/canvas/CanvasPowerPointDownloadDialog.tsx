@@ -1,6 +1,10 @@
 import type { CanvasBlock, CanvasDeckBlock, CanvasVersionId } from "@octant/contracts/canvas";
 import type { CanvasHtmlFilePptx } from "@octant/contracts/canvas-export";
-import { canvasDeckExportText, canvasEditableDeck, type CanvasEditableSlide } from "@octant/domain";
+import {
+  canvasDeckExportText,
+  canvasEditableDeck,
+  canvasEditableSlidePreview,
+} from "@octant/domain";
 import { useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -18,19 +22,6 @@ interface PowerPointSource {
   readonly sequence: number;
   readonly blocks: ReadonlyArray<CanvasBlock>;
   readonly decks: ReadonlyArray<CanvasDeckBlock>;
-}
-
-function preview(slide: CanvasEditableSlide): string {
-  const { body } = slide;
-  const content =
-    body.kind === "text"
-      ? body.lines
-      : body.kind === "number"
-        ? [body.value, body.label === slide.title ? "" : body.label]
-        : body.rows.map((cells) => cells.join(" · "));
-  return [slide.header, slide.title, ...content, slide.takeaway, slide.footer, slide.position]
-    .filter(Boolean)
-    .join("\n");
 }
 
 /** Keep the preview on the version the person chose even if a new head arrives. */
@@ -83,7 +74,7 @@ export function CanvasPowerPointDownloadDialog(props: {
               role="region"
               tabIndex={0}
             >
-              {deck.slides.map(preview).join("\n\n")}
+              {deck.slides.map(canvasEditableSlidePreview).join("\n\n")}
             </pre>
             <p className="canvas-export__note">
               Text and tables stay editable. Layout and fonts may differ. Detected paths and secrets
