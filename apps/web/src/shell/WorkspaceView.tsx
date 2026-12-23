@@ -1,5 +1,5 @@
 import "../styles/project-conversation.css";
-import { isLocalDocumentPath, localDocumentBinding } from "./writtenDocuments";
+import { localDocumentBinding } from "./writtenDocuments";
 import {
   rememberProjectDestination,
   type CodeProjectDestination,
@@ -3320,8 +3320,9 @@ function renderNonCodeTab(
     );
   }
   if (tab.kind === "preview") {
+    // A file can be a PDF regardless of its name. Drop its contents before reauthorization.
     const key =
-      tab.targetKind === "file" && isLocalDocumentPath(tab.displayName)
+      tab.targetKind === "file"
         ? JSON.stringify([
             tab.id,
             localDocumentBinding(props.projects.find((project) => project.id === tab.projectId)),
