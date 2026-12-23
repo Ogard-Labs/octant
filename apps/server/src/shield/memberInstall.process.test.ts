@@ -402,7 +402,7 @@ function setUp(
       : { unreadDownloadMs: options.unreadDownloadMs }),
   });
   const work = new MemberServerWork();
-  const serviceOptions: ConstructorParameters<typeof MemberInstallService>[0] = {
+  const serviceOptions = {
     servers: () => store.servers(),
     connection: server.connection,
     builds: headlessBuilds,
@@ -414,7 +414,7 @@ function setUp(
     journal: store,
     uuid: randomUUID,
     now: Date.now,
-  };
+  } satisfies ConstructorParameters<typeof MemberInstallService>[0];
   const service = new MemberInstallService(serviceOptions);
   const upkeepHub = standInUpkeepHub(server.state, server.home);
   const upkeep = new MemberUpkeepService({
