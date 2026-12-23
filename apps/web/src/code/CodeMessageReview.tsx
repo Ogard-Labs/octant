@@ -10,8 +10,11 @@ import type { CodeMessageReviewRequest } from "./codeReviewNavigation";
 import { parseUnifiedDiff } from "./unifiedDiff";
 
 interface Props {
-  readonly client: CodeClient;
-  readonly view: CodeThreadView;
+  readonly client: Pick<CodeClient, "readChangesSinceMessage">;
+  readonly view: {
+    readonly thread: Pick<CodeThreadView["thread"], "id" | "executionPolicy" | "checkoutId">;
+    readonly checkout: Pick<CodeThreadView["checkout"], "id">;
+  };
   readonly request: CodeMessageReviewRequest;
   readonly onFullReview: () => void;
 }
