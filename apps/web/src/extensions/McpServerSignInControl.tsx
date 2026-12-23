@@ -2,6 +2,8 @@ import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { McpServerSignInView } from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { McpClientSetupControl } from "./McpClientSetupControl";
+import { McpSignInLink } from "./McpSignInLink";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -52,6 +54,7 @@ const reachesEveryAgent = (computerName: string | undefined) =>
  * that never asked for a sign-in, shows nothing.
  */
 export function McpServerSignInControl(props: McpServerSignInControlProps) {
+  const display = useSettingsDisplay();
   const [view, setView] = useState<McpServerSignInView>();
   // A first read that failed shows Check sign-in with no attempt known, and
   // Cancel there would sign out the account the server already holds.
@@ -236,35 +239,44 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
       }}
     />
   );
+  const computerName =
+    props.computerName === undefined ? undefined : display.text(props.computerName, "host");
   const registration =
     props.registration === undefined ? null : (
       <span className="mcp-sign-in__account mcp-sign-in__state">
         <span>
           Use an eligible app you register with this service. Save client setup before signing in.
         </span>
-        <a href={props.registration.guideUrl} target="_blank" rel="noreferrer">
-          App registration guide
-        </a>
+        <McpSignInLink href={props.registration.guideUrl}>App registration guide</McpSignInLink>
         {props.registration.setupSteps === undefined ? null : (
           <ol className="mcp-sign-in__steps">
             {props.registration.setupSteps.map((step) => (
-              <li key={step}>{step}</li>
+              <li key={step}>{display.text(step)}</li>
             ))}
           </ol>
         )}
         {props.registration.writeRequestedScopes !== undefined &&
         props.registration.writeRequestedScopes.length > 0 ? (
           <>
-            <span>Read-write permission: {props.registration.writeRequestedScopes.join(", ")}</span>
+            <span>
+              Read-write permission:{" "}
+              {display.text(props.registration.writeRequestedScopes.join(", "), "account")}
+            </span>
             {props.registration.requestedScopes.length === 0 ? null : (
-              <span>Read-only permission: {props.registration.requestedScopes.join(", ")}</span>
+              <span>
+                Read-only permission:{" "}
+                {display.text(props.registration.requestedScopes.join(", "), "account")}
+              </span>
             )}
           </>
         ) : props.registration.requestedScopes.length === 0 ? null : (
-          <span>Requested permission: {props.registration.requestedScopes.join(", ")}</span>
+          <span>
+            Requested permission:{" "}
+            {display.text(props.registration.requestedScopes.join(", "), "account")}
+          </span>
         )}
         {props.registration.permissionNotice === undefined ? null : (
-          <span>{props.registration.permissionNotice}</span>
+          <span>{display.text(props.registration.permissionNotice)}</span>
         )}
       </span>
     );
@@ -272,7 +284,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
     return (
       <div className="mcp-sign-in">
         <span className="mcp-sign-in__state" role="status">
-          {view.message}
+          {display.enabled ? "Set up a client before signing in." : view.message}
         </span>
         {registration}
         {setup}
@@ -287,7 +299,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
           size="sm"
           type="button"
         >
-          {props.googleWriteLabel}
+          {display.text(props.googleWriteLabel)}
         </OctantButton>
       )}
       <OctantButton
@@ -309,7 +321,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
     return (
       <div className="mcp-sign-in">
         <span className="mcp-sign-in__state">Not signed in</span>
-        <span className="mcp-sign-in__state">{reachesEveryAgent(props.computerName)}</span>
+        <span className="mcp-sign-in__state">{reachesEveryAgent(computerName)}</span>
         {registration}
         {signIn}
         {setup}
@@ -319,7 +331,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
   if (view.kind === "sign-in-again") {
     return (
       <div className="mcp-sign-in">
-        <span className="mcp-sign-in__state">{reachesEveryAgent(props.computerName)}</span>
+        <span className="mcp-sign-in__state">{reachesEveryAgent(computerName)}</span>
         <span className="mcp-sign-in__state" role="status">
           {view.reason === "account-changed"
             ? "Check the connected account and sign in again"
@@ -344,16 +356,14 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
       <div className="mcp-sign-in">
         <span className="mcp-sign-in__account mcp-sign-in__state" role="status">
           <span>
-            Confirm this code at {view.issuerHost}:{" "}
-            <code className="mcp-sign-in__code">{view.userCode}</code>
+            Confirm this code at {display.text(view.issuerHost, "host")}:{" "}
+            <code className="mcp-sign-in__code">{display.text(view.userCode, "secret")}</code>
           </span>
-          <a
-            href={view.verificationUriComplete ?? view.verificationUri}
-            rel="noreferrer"
-            target="_blank"
-          >
-            Open verification page ({view.verificationUri})
-          </a>
+          <McpSignInLink href={view.verificationUriComplete ?? view.verificationUri}>
+            {display.enabled
+              ? "Open verification page"
+              : `Open verification page (${view.verificationUri})`}
+          </McpSignInLink>
         </span>
         <OctantButton
           disabled={props.disabled || busy}
@@ -379,23 +389,19 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
     return (
       <div className="mcp-sign-in">
         <span className="mcp-sign-in__state" role="status">
-          {view.kind !== "awaiting-consent" ? (
+          {view.kind === "awaiting-consent" ? (
+            <>
+              {showRelay
+                ? "Open the sign-in page, then copy the localhost callback address your browser lands on and paste it below."
+                : "Finish signing in in your browser."}{" "}
+              <McpSignInLink href={view.authorizationUrl}>Open the sign-in page</McpSignInLink>
+            </>
+          ) : !display.enabled ? (
             view.message
-          ) : showRelay ? (
-            <>
-              Open the sign-in page, then copy the localhost callback address your browser lands on
-              and paste it below.{" "}
-              <a href={view.authorizationUrl} rel="noreferrer" target="_blank">
-                Open the sign-in page
-              </a>
-            </>
+          ) : view.kind === "cancel-pending" ? (
+            "Sign-in cancellation is not confirmed."
           ) : (
-            <>
-              Finish signing in in your browser.{" "}
-              <a href={view.authorizationUrl} rel="noreferrer" target="_blank">
-                Open the sign-in page
-              </a>
-            </>
+            "Sign-in status is unavailable."
           )}
         </span>
         {showRelay ? (
@@ -405,11 +411,12 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
               autoComplete="off"
               className="mcp-sign-in__relay-input"
               disabled={props.disabled || busy}
-              onChange={(event) => setRelayInput(event.target.value)}
-              placeholder="http://127.0.0.1:.../oauth/callback?code=..."
+              placeholder={
+                display.enabled ? undefined : "http://127.0.0.1:.../oauth/callback?code=..."
+              }
               spellCheck={false}
               type="url"
-              value={relayInput}
+              {...display.field(relayInput, setRelayInput, "secret")}
             />
             <OctantButton
               disabled={props.disabled || busy || relayInput.trim().length === 0}
@@ -422,7 +429,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
             </OctantButton>
             {relayError === undefined ? null : (
               <span className="mcp-sign-in__relay-error" role="status">
-                {relayError}
+                {display.enabled ? "Try again or cancel sign-in." : relayError}
               </span>
             )}
           </div>
@@ -456,7 +463,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
     return (
       <div className="mcp-sign-in">
         <span className="mcp-sign-in__state" role="status">
-          {view.message}
+          {display.enabled ? "Sign-out is not confirmed." : view.message}
         </span>
         <OctantButton
           disabled={props.disabled || busy}
@@ -473,13 +480,13 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
     return (
       <div className="mcp-sign-in">
         <span className="mcp-sign-in__state" role="status">
-          Signed in through {view.issuer}
+          Signed in through {display.text(view.issuer, "host")}
         </span>
         {view.googleAccess === undefined ? null : (
           <span className="mcp-sign-in__state">
             {view.googleAccess === "read-only"
               ? "Read-only access"
-              : (props.googleWriteLabel ?? "Reads and writes")}
+              : display.text(props.googleWriteLabel ?? "Reads and writes")}
           </span>
         )}
         {view.account !== undefined ||
@@ -489,6 +496,8 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
               Reported workspace ID:{" "}
               {view.account?.workspaceId === undefined ? (
                 "Not reported"
+              ) : display.enabled ? (
+                display.text(view.account.workspaceId, "account")
               ) : (
                 <MaskedIdentity kind="account" value={view.account.workspaceId} />
               )}
@@ -497,12 +506,17 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
               Reported user ID:{" "}
               {view.account?.userId === undefined ? (
                 "Not reported"
+              ) : display.enabled ? (
+                display.text(view.account.userId, "account")
               ) : (
                 <MaskedIdentity kind="account" value={view.account.userId} />
               )}
             </span>
             <span>
-              Last reported permissions: {view.account?.grantedScopes?.join(", ") ?? "Not reported"}
+              Last reported permissions:{" "}
+              {view.account?.grantedScopes === undefined
+                ? "Not reported"
+                : display.text(view.account.grantedScopes.join(", "), "account")}
             </span>
             <span>Tools are checked when selected for an authorized thread.</span>
           </span>
@@ -523,7 +537,7 @@ export function McpServerSignInControl(props: McpServerSignInControlProps) {
   return (
     <div className="mcp-sign-in">
       <span className="mcp-sign-in__state" role="status">
-        {view.message}
+        {display.enabled ? "Sign-in is unavailable." : view.message}
       </span>
       {view.kind === "refused" && view.reason === "no-sign-in-offered" ? null : (
         <>

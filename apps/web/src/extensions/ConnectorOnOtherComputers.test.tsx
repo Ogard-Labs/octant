@@ -3,6 +3,7 @@ import { connectorById, connectorPackageName } from "@octant/domain";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ConnectorOnOtherComputers } from "./ConnectorOnOtherComputers";
 
 // Each linked computer is a fake extension client that records what reached it,
@@ -241,6 +242,72 @@ beforeEach(() => {
 });
 
 describe("connecting a connector on the person's other computers", () => {
+  it("names the same computer in rows and actions after reordering, including during sign-in", async () => {
+    const user = userEvent.setup();
+    const studio = computer({
+      name: "PrivateStudio",
+      hostId: STUDIO,
+      hasLinear: true,
+      signIn: "needs-sign-in",
+    });
+    const mini = computer({ name: "desk.outpost", hostId: MINI });
+    const live = liveTransports([studio.slot, mini.slot]);
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ConnectorOnOtherComputers entry={linear} transports={live.transports} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(pane(true));
+    const studioRow = await screen.findByRole("listitem", { name: "Linear on Computer 1" });
+    expect(
+      await screen.findByRole("button", { name: "Connect Linear on Computer 2" }),
+    ).toBeVisible();
+    act(() => live.replace([mini.slot, studio.slot]));
+    await user.click(
+      await within(studioRow).findByRole("button", { name: "Finish Linear sign-in on Computer 1" }),
+    );
+    expect(await within(studioRow).findByRole("code")).toHaveTextContent("••••");
+    expect(mounted.container.innerHTML).not.toMatch(/PrivateStudio|outpost|linear\.app|ABCD-1234/);
+    expect(mini.client.mcpServerSignIn).not.toHaveBeenCalled();
+    mounted.rerender(pane(false));
+    expect(studioRow).toHaveAccessibleName("Linear on PrivateStudio");
+    expect(within(studioRow).getByRole("code")).toHaveTextContent("ABCD-1234");
+    expect(studio.calls.filter((call) => call === "sign-in:begin")).toHaveLength(1);
+  });
+
+  it("keeps a connector key draft out of the markup and uses it only on the selected computer", async () => {
+    const user = userEvent.setup();
+    const mini = computer({ name: "desk.outpost", hostId: MINI });
+    const transports = transportsOf(mini.slot);
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ConnectorOnOtherComputers entry={catalogEntry("github")} transports={transports} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(pane(false));
+    const key = await screen.findByLabelText("Key for desk.outpost");
+    await user.type(key, "private-draft");
+    mounted.rerender(pane(true));
+    expect(screen.getByLabelText("Key for Computer 1")).toHaveValue("••••");
+    expect(key).toHaveAttribute("readonly");
+    expect(mounted.container.innerHTML).not.toMatch(/outpost|private-draft/);
+    mini.client.addUserMcpServer.mockRejectedValueOnce(
+      new Error("Account on desk.outpost declined."),
+    );
+    await user.click(screen.getByRole("button", { name: "Connect GitHub on Computer 1" }));
+    expect(await screen.findByRole("alert")).not.toHaveTextContent("outpost");
+    expect(mini.client.addUserMcpServer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        server: expect.objectContaining({
+          headers: [{ name: "Authorization", value: "Bearer private-draft", secret: true }],
+        }),
+      }),
+    );
+    mounted.rerender(pane(false));
+    expect(key).toHaveValue("private-draft");
+    expect(screen.getByRole("alert")).toHaveTextContent("Account on desk.outpost declined.");
+  });
+
   it("lists each linked computer with its own connector state", async () => {
     const studio = computer({
       name: "Studio",
