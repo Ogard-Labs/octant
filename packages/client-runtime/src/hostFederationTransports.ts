@@ -285,7 +285,9 @@ export function createHostFederationTransports(
           deviceKeyStore: options.deviceKeyStore,
           fetch: options.fetch ?? globalThis.fetch.bind(globalThis),
           webBuildVersion,
-        });
+        }).catch(() => undefined);
+        // A missing chunk leaves remote slots unavailable until the next
+        // sync. Still publish the local computer and its working session.
         if (pendingDisconnects !== disconnected) return;
       }
 

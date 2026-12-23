@@ -104,6 +104,39 @@ function createFactory(
 }
 
 describe("HostFederationTransports (Post-preview B2)", () => {
+  it("keeps the local host available and retries after remote session code fails to load", async () => {
+    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    await registry.upsertRemote(
+      remoteHost({
+        hostId: decodeHostId(HOST_A),
+        displayName: "Studio",
+        origin: ORIGIN,
+        credential: {
+          keyId: "key-a",
+          credentialGeneration: 1,
+          hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+        },
+      }),
+    );
+    const transports = createHostFederationTransports({
+      registry,
+      deviceKeyStore: createInMemoryDeviceKeyStore(),
+    });
+    vi.doMock("./remoteSessionBridge", () => {
+      throw new Error("Chunk unavailable");
+    });
+    try {
+      await transports.syncEnabledHosts();
+      expect(transports.get(LOCAL_HOST_ID)?.state.kind).toBe("local-ready");
+      expect(transports.get(HOST_A)).toBeUndefined();
+    } finally {
+      vi.doUnmock("./remoteSessionBridge");
+    }
+    await transports.syncEnabledHosts();
+    expect(transports.get(HOST_A)?.bridge).toBeDefined();
+    transports.disconnectAll();
+  });
+
   it("does not reconnect a removed computer when an older refresh finishes late", async () => {
     const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
     const registration = remoteHost({
