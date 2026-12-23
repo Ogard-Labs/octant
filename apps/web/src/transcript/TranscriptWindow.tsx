@@ -65,6 +65,8 @@ export interface TranscriptWindowProps<T> {
   readonly compactionSubject?: ContextSubjectRef;
   /** Identifies the thread so leaving and returning restores this scroll offset. */
   readonly restoreKey: string;
+  /** The visible page is from a previous visit while the opening read runs. */
+  readonly awaitingRefresh?: boolean;
   /** Identifies readable content in the trail before the thread has a first turn. */
   readonly emptyContentKey?: string;
   readonly estimateSize?: number;
@@ -299,6 +301,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     return view?.kind === "transcript" ? view : undefined;
   }, [viewKey, viewStore, loaded]);
   const settledRef = useRef<typeof restored>(undefined);
+  const awaitingRefresh = restored !== undefined && props.awaitingRefresh === true;
   const restoreRef = useRef<{ readonly stop: () => void; readonly place: () => void } | undefined>(
     undefined,
   );
@@ -348,7 +351,9 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     overscan,
     gap,
     scrollMargin,
-    scrollEndThreshold: followingRef.current ? FOLLOW_THRESHOLD_PX : 0,
+    // The virtual distance excludes the lead and clamps at zero. Even zero
+    // would follow a streaming resize there. Keep the prepend anchor only.
+    scrollEndThreshold: followingRef.current ? FOLLOW_THRESHOLD_PX : -1,
     // Follow appended rows only while this list is following. The virtualizer
     // on its own follows whenever the view sits at the end, which carried a
     // reader at the bottom of a jumped-to run to the newest message when the
@@ -467,7 +472,8 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       setTrailSize(trail === null ? 0 : trail.offsetHeight);
       // The frame itself can shrink under a following list, as when the
       // composer below it grows; the list stays at its end.
-      if (followingRef.current && align === "end") scrollEnd(scroll);
+      if (restoreRef.current) restoreRef.current.place();
+      else if (followingRef.current && align === "end") scrollEnd(scroll);
     };
     updateChrome();
     if (typeof ResizeObserver === "undefined") return;
@@ -501,6 +507,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       contentKey === undefined ||
       scroll.clientHeight === 0 ||
       scroll.clientWidth === 0 ||
+      (awaitingRefresh && restoreRef.current !== undefined) ||
       props.followOutput === false
     )
       return;
@@ -522,6 +529,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   }
 
   useLayoutEffect(() => {
+    settledRef.current = undefined;
     appliedRevealKeyRef.current = undefined;
     setStickyKeys(new Set());
     setLiveMessage("");
@@ -532,6 +540,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   // The first layout has estimates. Keep the same passage in place while
   // the row and the rows above it measure, until the reader chooses a place.
   useLayoutEffect(() => {
+    if (restored !== undefined && settledRef.current === restored) return;
     const scroll = scrollElementRef.current;
     followingRef.current = follows && loaded;
     userDetachedRef.current = false;
@@ -550,7 +559,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     const { anchor, following } = restored;
     if (anchor === undefined && (following || restored.firstKey !== contentKey)) return;
     const oldIndex = anchor && keyIndex.get(anchor.key);
-    if (anchor && oldIndex === undefined) return;
+    if (anchor && oldIndex === undefined && !awaitingRefresh) return;
     settledRef.current = undefined;
 
     // Only output already waiting on entry counts. A new turn arriving while
@@ -586,29 +595,28 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     let attempts = 0;
     let stable = 0;
     let lastOffset: number | undefined;
-    const stop = () => {
+    const cancel = () => {
       if (handle !== undefined) cancelAnimationFrame(handle);
       restoreRef.current = undefined;
-      settledRef.current = restored;
       for (const type of inputs) scroll.removeEventListener(type, stop);
     };
-    const place = () => {
-      if (scroll.clientHeight > 0 && scroll.clientWidth > 0) {
-        const offset = target();
-        followingRef.current = follows && offset === undefined;
-        userDetachedRef.current = offset !== undefined;
-        setAwayFromEnd(follows && offset !== undefined);
-        if (followingRef.current) scrollEnd(scroll);
-        else scroll.scrollTop = offset ?? 0;
-      }
+    const stop = () => {
+      cancel();
+      settledRef.current = restored;
     };
-    const apply = () => {
-      handle = undefined;
-      place();
-      stable =
-        scroll.clientHeight > 0 && scroll.clientWidth > 0 && lastOffset === scroll.scrollTop
-          ? stable + 1
-          : 0;
+    const place = () => {
+      // The frame observer resumes placement once a hidden pane has size.
+      if (scroll.clientHeight === 0 || scroll.clientWidth === 0) return;
+      const offset = target();
+      followingRef.current = follows && offset === undefined;
+      userDetachedRef.current = offset !== undefined;
+      setAwayFromEnd(follows && offset !== undefined);
+      if (followingRef.current) scrollEnd(scroll);
+      else scroll.scrollTop = offset ?? 0;
+      // Position the cached page, but leave the mark for the first fresh
+      // read. A reader's own movement still spends it immediately.
+      if (awaitingRefresh || handle !== undefined) return;
+      stable = lastOffset === scroll.scrollTop ? stable + 1 : 0;
       lastOffset = scroll.scrollTop;
       if (
         ++attempts >= RESTORE_ATTEMPT_FRAMES ||
@@ -616,13 +624,17 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
         typeof requestAnimationFrame !== "function"
       )
         stop();
-      else handle = requestAnimationFrame(apply);
+      else
+        handle = requestAnimationFrame(() => {
+          handle = undefined;
+          place();
+        });
     };
     restoreRef.current = { stop, place };
     for (const type of inputs) scroll.addEventListener(type, stop, { passive: true });
-    apply();
-    return stop;
-  }, [viewKey, viewStore, loaded, restored]);
+    place();
+    return cancel;
+  }, [viewKey, viewStore, loaded, restored, awaitingRefresh]);
 
   // Rows measure taller than their estimate once they mount, which moves the
   // end of the list after it was scrolled there. Following the total size

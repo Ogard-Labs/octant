@@ -42,6 +42,8 @@ export interface ChatDetachedRange {
  */
 export interface ChatTranscriptWindowState {
   readonly threadKey: string;
+  /** A recent snapshot is on screen before the opening read has answered. */
+  readonly awaitingRefresh?: true;
   readonly windowed: boolean;
   readonly hasEarlier: boolean;
   /** Stays set once earlier messages were offered, so the row keeps its place. */

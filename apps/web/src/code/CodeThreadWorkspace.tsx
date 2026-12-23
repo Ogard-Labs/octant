@@ -2913,6 +2913,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 compactionSubject={threadCompactionSubject("code-thread", String(props.threadId))}
                 itemAt={messageHappenedAt}
                 itemKey={codeMessageKey}
+                awaitingRefresh={props.controller.conversationHistory === "loading"}
                 items={messages}
                 outlineMarks={opensCodeTurn}
                 outlinePreview={codeTurnPreview}

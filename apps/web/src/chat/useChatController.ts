@@ -2137,11 +2137,17 @@ export function useChatController(options: ChatControllerOptions) {
     [restCommand],
   );
 
-  const visibleTranscriptWindow =
-    visibleActiveView !== undefined &&
-    transcriptWindow?.threadKey === String(visibleActiveView.thread.id)
-      ? transcriptWindow
-      : undefined;
+  const shownWindow =
+    visibleActiveView === activeView ? transcriptWindow : cachedActiveThread?.windowState;
+  const opening = releaseLoadedPages.current || visibleActiveView !== activeView;
+  const visibleTranscriptWindow = useMemo(() => {
+    if (
+      visibleActiveView === undefined ||
+      shownWindow?.threadKey !== String(visibleActiveView.thread.id)
+    )
+      return undefined;
+    return opening ? { ...shownWindow, awaitingRefresh: true as const } : shownWindow;
+  }, [opening, shownWindow, visibleActiveView]);
 
   // A dropped response may follow a committed turn. Only a person can send
   // again, and the same draft then names the original submission on the host.

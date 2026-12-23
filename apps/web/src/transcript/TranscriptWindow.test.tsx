@@ -1136,66 +1136,135 @@ describe("TranscriptWindow", () => {
       expect(topOf("Reply") + 240).toBe(16);
     });
 
-    it("holds the resumed passage as the same answer streams just outside the viewport", () => {
-      const reply = (height: number) =>
-        transcript("growing", [{ id: "reply", label: "Reply", height }]);
-      render(reply(180)).unmount();
-      let resize: (() => void) | undefined;
+    function watchLayout() {
+      const observers = new Map<Element, Set<ResizeObserverCallback>>();
       vi.stubGlobal(
         "ResizeObserver",
         class {
           readonly #callback: ResizeObserverCallback;
           constructor(callback: ResizeObserverCallback) {
-            this.#callback = callback;
+            this.#callback = (entries) => callback(entries, this);
           }
-          observe(target: HTMLElement) {
-            if (!target.hasAttribute("data-transcript-row")) return;
-            resize = () =>
-              this.#callback(
-                [
-                  {
-                    target,
-                    borderBoxSize: [{ blockSize: target.offsetHeight }],
-                  } as unknown as ResizeObserverEntry,
-                ],
-                this,
-              );
+          observe(target: Element) {
+            const callbacks = observers.get(target) ?? new Set();
+            callbacks.add(this.#callback);
+            observers.set(target, callbacks);
           }
-          disconnect() {}
-          unobserve() {}
+          unobserve(target: Element) {
+            observers.get(target)?.delete(this.#callback);
+          }
+          disconnect() {
+            for (const callbacks of observers.values()) callbacks.delete(this.#callback);
+          }
         },
       );
-      try {
-        const view = render(reply(690));
-        fireEvent.scroll(scroller());
-        expect(topOf("Reply") + 180).toBe(16);
-        // End any layout correction so it cannot hide the virtualizer
-        // moving a reader within the usual 72px follow threshold.
-        fireEvent.pointerDown(scroller());
-        view.rerender(reply(1300));
-        act(() => resize?.());
-        expect(list().style.height).toBe("1300px");
-        expect(topOf("Reply") + 180).toBe(16);
-      } finally {
-        vi.unstubAllGlobals();
+      vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+      return (target: HTMLElement) => {
+        const entry = {
+          target,
+          borderBoxSize: [{ blockSize: target.offsetHeight, inlineSize: target.offsetWidth }],
+        } as unknown as ResizeObserverEntry;
+        act(() => {
+          for (const callback of observers.get(target) ?? [])
+            callback([entry], {} as ResizeObserver);
+        });
+      };
+    }
+
+    function frames(count: number) {
+      act(() => {
+        for (let i = 0; i < count; i++) vi.advanceTimersToNextFrame();
+      });
+    }
+
+    function reply(height: number, awaitingRefresh = false) {
+      return (
+        <TranscriptWindow
+          estimateSize={80}
+          itemKey={(item) => item.id}
+          items={[...rows(9), { id: "reply", label: "Reply", height }]}
+          lead={<div data-row-height="32" />}
+          style={{ paddingTop: 12 }}
+          renderItem={(item) => <div data-row-height={item.height}>{item.label}</div>}
+          restoreKey="growing"
+          awaitingRefresh={awaitingRefresh}
+        />
+      );
+    }
+
+    function replyRow() {
+      const row = screen.getByText("Reply").closest("[data-transcript-row]");
+      if (!(row instanceof HTMLElement)) throw new Error("Expected the reply");
+      return row;
+    }
+
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it("holds the resumed passage through streaming resizes with a page control and padding", () => {
+      const resize = watchLayout();
+      render(reply(180)).unmount();
+      const view = render(reply(680));
+      fireEvent.scroll(scroller());
+      frames(9);
+      expect(scroller().scrollTop).toBe(9 * 80 + 44 + 180 - 16);
+      for (const height of [710, 750]) {
+        view.rerender(reply(height));
+        resize(replyRow());
+        expect(list().style.height).toBe(`${9 * 80 + height}px`);
+        expect(scroller().scrollTop).toBe(9 * 80 + 44 + 180 - 16);
       }
     });
 
-    it("waits for a frame with height and stops correcting when the reader scrolls", async () => {
-      render(transcript("late", rows(8))).unmount();
-      const hidden = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(0);
-      try {
-        render(transcript("late", rows(40)));
-      } finally {
-        hidden.mockRestore();
-      }
-      await waitFor(() => expect(scroller().scrollTop).toBe(8 * 80 - 16));
+    it("keeps the entry mark through a cached page until the first fresh answer arrives", () => {
+      const resize = watchLayout();
+      render(reply(180)).unmount();
+      const view = render(reply(180, true));
+      frames(9);
+      view.rerender(reply(1050));
+      resize(replyRow());
+      frames(9);
+      expect(scroller().scrollTop).toBe(9 * 80 + 44 + 180 - 16);
+      expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    });
+
+    it("lets the reader choose a position before a cached page refreshes", () => {
+      const resize = watchLayout();
+      render(reply(180)).unmount();
+      const view = render(reply(180, true));
+      frames(9);
       fireEvent.wheel(scroller(), { deltaY: -20 });
       scroller().scrollTop = 110;
       fireEvent.scroll(scroller());
-      await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+      view.rerender(reply(1050));
+      resize(replyRow());
+      frames(9);
       expect(scroller().scrollTop).toBe(110);
     });
+
+    it.each([true, false])(
+      "waits for a visible pane before restoring a following=%s position",
+      (following) => {
+        const resize = watchLayout();
+        const first = render(transcript("late", rows(10)));
+        if (!following) {
+          scroller().scrollTop = 110;
+          fireEvent.scroll(scroller());
+        }
+        first.unmount();
+        const hidden = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(0);
+        render(transcript("late", rows(40)));
+        frames(35);
+        expect(vi.getTimerCount()).toBe(0);
+        hidden.mockRestore();
+        resize(scroller());
+        frames(9);
+        expect(scroller().scrollTop).toBe(following ? 10 * 80 - 16 : 110);
+      },
+    );
 
     it("leaves the newest run at the end when returning from a detached search result", () => {
       render(transcript("latest", rows(8))).unmount();

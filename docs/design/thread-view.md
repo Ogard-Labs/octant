@@ -762,7 +762,9 @@ new output stays at the end. More opens at the first unseen passage, 16px
 below the top fade, and stays there as the reply continues. The mark follows
 the last message, including how far a streaming reply had grown, so a running
 indicator below it can disappear without moving the reader. A missing row or
-changed width falls back to the end. An explicit jump takes precedence.
+changed width falls back to the end. A cached page keeps the mark until the
+opening read arrives, and a hidden pane waits until it has room to show the
+passage. Scrolling or jumping takes precedence even during that wait.
 These [local positions](workspace.md) contain no message text and leave
 shared read state alone.
 
