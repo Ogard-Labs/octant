@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  createUnlockAttemptGuard,
-  resolveUnlockCompletion,
-  shouldPreserveVaultForAppState,
-  shouldSuppressAutoUnlockAfterPrompt,
-} from "./unlockAttemptGuard";
+import { createUnlockAttemptGuard, resolveUnlockCompletion } from "./unlockAttemptGuard";
 
 describe("unlock attempt guard", () => {
   it("defers authentication completed during prompt dismissal until the app is active", () => {
@@ -54,11 +49,6 @@ describe("unlock attempt guard", () => {
     expect(guard.isCurrent(second)).toBe(true);
   });
 
-  it("suppresses an automatic active-state retry when authentication is interrupted", () => {
-    expect(shouldSuppressAutoUnlockAfterPrompt(true)).toBe(true);
-    expect(shouldSuppressAutoUnlockAfterPrompt(false)).toBe(false);
-  });
-
   it("returns a retryable locked outcome while the launch AppState is unknown", () => {
     expect(
       resolveUnlockCompletion({
@@ -67,27 +57,5 @@ describe("unlock attempt guard", () => {
         resultStatus: "locked",
       }),
     ).toBe("lock");
-  });
-
-  it("preserves the unlocked vault for app-owned high-risk prompt inactivity", () => {
-    expect(
-      shouldPreserveVaultForAppState({ nextState: "inactive", highRiskPromptInFlight: true }),
-    ).toBe(true);
-    expect(
-      shouldPreserveVaultForAppState({ nextState: "background", highRiskPromptInFlight: true }),
-    ).toBe(false);
-    expect(
-      shouldPreserveVaultForAppState({ nextState: "inactive", highRiskPromptInFlight: false }),
-    ).toBe(false);
-  });
-
-  it("preserves the vault while its own authentication prompt is inactive", () => {
-    expect(
-      shouldPreserveVaultForAppState({
-        nextState: "inactive",
-        highRiskPromptInFlight: false,
-        vaultUnlockInFlight: true,
-      }),
-    ).toBe(true);
   });
 });

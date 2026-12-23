@@ -4,13 +4,23 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type JSX,
   type ReactNode,
+  type RefObject,
 } from "react";
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { Text } from "../ui/Text";
 import {
   createNavigationContainerRef,
@@ -102,7 +112,7 @@ import {
 import { PAD_CONTROLS_WIDTH } from "./PadControls";
 import { useSidebarWidth, type SidebarWidth } from "./SidebarWidth";
 import { OpenBesideContext } from "../inbox/openBeside";
-import { computersLinkOpening, deepLinkRefusal } from "./deepLinkNavigation";
+import { computersLinkOpening, deepLinkRefusal, threadRowForScreen } from "./deepLinkNavigation";
 import {
   KeyboardShortcutsProvider,
   phonePlace,
@@ -112,7 +122,13 @@ import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
 import { PlaceColumns } from "./PlaceColumns";
-import { MOBILE_PLACES, shippedMobilePlaces, type Destination, type MobilePlaceId } from "./places";
+import {
+  MOBILE_PLACES,
+  placeFor,
+  shippedMobilePlaces,
+  type Destination,
+  type MobilePlaceId,
+} from "./places";
 import { OnWorkbenchStage } from "./stageBar";
 import {
   StageEmptyState,
@@ -122,8 +138,10 @@ import {
   type StagePageActions,
 } from "./StageHeaderBar";
 import type { MobilePullRequestRouteParams, MobileStackParams } from "./routes";
+import { locationAfterUnlock, rememberLocation, type UnlockLocation } from "./unlockLocation";
 
 export interface RootNavigatorProps {
+  readonly unlockLocation?: RefObject<UnlockLocation | undefined> | undefined;
   readonly pendingDeepLinkRow?: PendingThreadLink | undefined;
   /** A tapped notification that a move waits for this phone. */
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
@@ -190,7 +208,7 @@ function PadOpenThreadView(props: {
    */
   readonly marksRead?: boolean | undefined;
 }) {
-  const { reading } = useMobileThreads();
+  const { reading, rows: listedRows } = useMobileThreads();
   const { row, focusTurnId, focusNonce } = props.open;
   // Read only while on screen: a page pushed over the stage (Settings, a pull
   // request) leaves the thread mounted, and its new turns were marked read
@@ -215,7 +233,7 @@ function PadOpenThreadView(props: {
       onOpenPullRequest={props.onOpenPullRequest}
       onOpenThread={props.onOpenThread}
       onScreen={onScreen}
-      selected={row}
+      selected={threadRowForScreen(row, listedRows)}
       stageBar={props.stageBar}
     />
   );
@@ -544,7 +562,7 @@ function CountedRoute({ navigation, route }: ScreenProps<"counted">) {
 
 function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
   useFollowThreadList();
-  const { reading } = useMobileThreads();
+  const { reading, rows: listedRows } = useMobileThreads();
   const { row, review } = route.params;
   const { rows, current } = useActivityRows(review?.collectionId);
   const step = review && reviewStep(review, rows, current, new Date());
@@ -587,7 +605,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       onOpenPullRequest={(pullRequest) => navigation.push("pullRequest", pullRequest)}
       onOpenThread={(row) => navigation.replace("thread", { row })}
       onScreen={onScreen}
-      selected={route.params.row}
+      selected={threadRowForScreen(row, listedRows)}
     />
   );
 }
@@ -1318,14 +1336,28 @@ function StagingNoticeBanner(props: { readonly isMock: boolean }) {
 }
 
 export function RootNavigator(props: RootNavigatorProps) {
+  const { hosts, hostsLoaded, hostsError } = useMobileSession();
+  const [saved] = useState(() => props.unlockLocation?.current);
+  // Decide once the pairings are known, before a quick action can be consumed.
+  if (saved && !hostsLoaded) return <ActivityIndicator style={styles.fill} />;
+  const incoming =
+    props.pendingDeepLinkRow ??
+    props.pendingComputersLink ??
+    props.pendingQuickAction ??
+    props.pendingPromptLink ??
+    props.pendingShareSignal;
+  const initialStack =
+    saved && incoming === undefined && !hostsError ? locationAfterUnlock(saved, hosts) : undefined;
   return (
     <GoToAnythingProvider>
-      <MobileNavigator {...props} />
+      <MobileNavigator {...props} initialStack={initialStack} />
     </GoToAnythingProvider>
   );
 }
 
-function MobileNavigator(props: RootNavigatorProps) {
+function MobileNavigator(
+  props: RootNavigatorProps & { readonly initialStack: PhoneStack | undefined },
+) {
   const openProjects = useOpenGoTo("projects");
   const { colors, scheme } = useTheme();
   const { width } = useWindowDimensions();
@@ -1336,9 +1368,24 @@ function MobileNavigator(props: RootNavigatorProps) {
   // container's own ready call, which left every link waiting for good.
   const [readyLayout, setReadyLayout] = useState<"pad" | "phone" | undefined>();
   const ready = readyLayout === (wide ? "pad" : "phone");
-  const [padPlace, setPadPlace] = useState<MobilePlaceId>("threads");
-  const [padThread, setPadThread] = useState<PadOpenThread | undefined>();
-  const [padPullRequest, setPadPullRequest] = useState<MobilePullRequestRouteParams | undefined>();
+  const [initial] = useState(() => {
+    const stack = props.initialStack;
+    if (!stack) return undefined;
+    if (wide) return { pad: padFromPhone(stack) };
+    return {
+      phone: {
+        place: placeFor(stack.place),
+        routes: [{ name: `${stack.place}Root`, params: stack.rootParams }, ...stack.pages],
+      },
+    };
+  });
+  const [padPlace, setPadPlace] = useState<MobilePlaceId>(initial?.pad?.place ?? "threads");
+  const [padThread, setPadThread] = useState<PadOpenThread | undefined>(
+    () => initial?.pad?.thread && { ...initial.pad.thread, focusNonce: 0 },
+  );
+  const [padPullRequest, setPadPullRequest] = useState<MobilePullRequestRouteParams | undefined>(
+    initial?.pad?.pullRequest,
+  );
   const [padPage, setPadPage] = useState<string>();
   const phoneTabs = useAppearance().preferences.navigation?.phone;
   const [padBeside, setPadBeside] = useState<PadOpenThread | undefined>();
@@ -1432,14 +1479,11 @@ function MobileNavigator(props: RootNavigatorProps) {
   const previousWide = useRef(wide);
   const phoneStack = useRef<PhoneStack | undefined>(undefined);
   const padPages = useRef<ReadonlyArray<CarriedPage>>([]);
-  const pendingPhone = useRef<ReturnType<typeof phoneFromPad> | undefined>(undefined);
-  const pendingPadPages = useRef<ReadonlyArray<CarriedPage>>([]);
-  useEffect(() => {
-    if (previousWide.current === wide) return;
-    const wasWide = previousWide.current;
-    previousWide.current = wide;
-    if (wasWide && !wide) {
-      const phone = phoneFromPad(
+  const pendingPhone = useRef<ReturnType<typeof phoneFromPad> | undefined>(initial?.phone);
+  const pendingPadPages = useRef<ReadonlyArray<CarriedPage>>(initial?.pad?.pages ?? []);
+  const phoneLayout = useCallback(
+    () =>
+      phoneFromPad(
         {
           place: padPlace === "inbox" ? "inbox" : padPlace === "prs" ? "prs" : "threads",
           thread: padThread,
@@ -1447,7 +1491,15 @@ function MobileNavigator(props: RootNavigatorProps) {
           pages: padPages.current,
         },
         phoneTabs,
-      );
+      ),
+    [padPlace, padPullRequest, padThread, phoneTabs],
+  );
+  useEffect(() => {
+    if (previousWide.current === wide) return;
+    const wasWide = previousWide.current;
+    previousWide.current = wide;
+    if (wasWide && !wide) {
+      const phone = phoneLayout();
       padPages.current = [];
       setPadPage(undefined);
       if (phone.routes.length > 1 || phone.place !== "threads") pendingPhone.current = phone;
@@ -1479,7 +1531,7 @@ function MobileNavigator(props: RootNavigatorProps) {
       setPadPlace(pad.place);
       pendingPadPages.current = pad.pages;
     }
-  }, [padPlace, padPullRequest, padThread, phoneTabs, wide]);
+  }, [phoneLayout, wide]);
   useEffect(() => {
     if (!ready) return;
     if (!wide && pendingPhone.current !== undefined) {
@@ -1544,6 +1596,18 @@ function MobileNavigator(props: RootNavigatorProps) {
     transports,
     connect,
   } = useMobileSession();
+  // The vault unmounts the navigator and disconnects even on a short app switch.
+  // Read the last committed layout before the navigation container is removed.
+  const rememberOnLock = useEffectEvent(() => {
+    if (!props.unlockLocation) return;
+    let stack = phoneStack.current;
+    if (wide) {
+      const { place, routes } = phoneLayout();
+      stack = { place, rootParams: routes[0]?.params, pages: routes.slice(1) };
+    }
+    props.unlockLocation.current = rememberLocation(stack, hosts);
+  });
+  useLayoutEffect(() => () => rememberOnLock(), []);
   const previousTodoHostId = useRef(transport?.hostId);
   const previousTodoHostIdValue = previousTodoHostId.current;
   const todoHostId =
