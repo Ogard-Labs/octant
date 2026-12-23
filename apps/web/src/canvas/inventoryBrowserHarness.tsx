@@ -1,5 +1,7 @@
 import "../styles.css";
 import "../styles/dock.css";
+import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
+import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { decodeCanvasPublicShareList } from "@octant/contracts/canvas-public-share";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
@@ -10,6 +12,9 @@ import { StrictMode, useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { IconDefaults } from "../ui/IconDefaults";
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
+import { CanvasSaveCopyPanel } from "./CanvasSaveCopyPanel";
+import { useCanvasExportFolder } from "./useCanvasExportFolder";
+import { earlierVersionId, folderCopyFixture } from "./folderCopyFixture";
 import { ProjectCanvasInventory } from "../projects/ProjectCanvasInventory";
 import {
   canvasInventoryEntries,
@@ -20,6 +25,7 @@ import {
 } from "../projects/canvasInventoryFixtures";
 import { canvasFixture } from "./test-fixtures";
 import { OctantButton } from "../ui/base/OctantButton";
+import "../styles/components.css";
 
 type CanvasTab = Extract<WorkspaceTab, { readonly kind: "canvas" }>;
 
@@ -258,13 +264,59 @@ function PairedCanvasHarness() {
   );
 }
 
+function FolderCopyHarness() {
+  const client = useMemo(() => ({ ...createHarnessCanvasClient(), ...folderCopyFixture() }), []);
+  const folder = useCanvasExportFolder({ client, canvasId: quarterlyCanvasId });
+  const [open, setOpen] = useState(true);
+  const close = () => setOpen(false);
+  return (
+    <ThemeSettingsProvider
+      rememberMode={false}
+      settings={{
+        ...DEFAULT_THEME_SETTINGS,
+        mode: params.get("folder-copy") === "light" ? "light" : "dark",
+        reducedMotion: true,
+      }}
+    >
+      <OctantButton type="button" onClick={() => setOpen(true)}>
+        Save a copy…
+      </OctantButton>
+      {open ? (
+        <OctantDialog
+          className="canvas-workspace-tab__share-dialog"
+          describedBy="canvas-export-description"
+          label="Save a copy"
+          labelledBy="canvas-export-title"
+          onClose={close}
+          open
+        >
+          <CanvasSaveCopyPanel
+            canvasId={quarterlyCanvasId}
+            versionId={earlierVersionId}
+            sequence={1}
+            folder={folder}
+            loadOffers={client.exportOffers}
+            loadHistory={client.exportHistory}
+            onPrepare={client.prepareExport}
+            onDecide={client.decideExport}
+            onClose={close}
+          />
+        </OctantDialog>
+      ) : null}
+    </ThemeSettingsProvider>
+  );
+}
+
+const params = new URL(location.href).searchParams;
 const root = document.getElementById("root");
 if (!root) throw new Error("Canvas inventory browser evidence root is missing");
 
 createRoot(root).render(
   <StrictMode>
     <IconDefaults>
-      {new URL(location.href).searchParams.has("public-links") ? (
+      {params.has("folder-copy") ? (
+        <FolderCopyHarness />
+      ) : params.has("public-links") ? (
         <PairedCanvasHarness />
       ) : (
         <CanvasInventoryHarness />
