@@ -214,7 +214,7 @@ export function signedInMail(input: {
     text: [
       `An app on ${input.platform} signed in at ${time(input.at)}, on the Octant Connect at ${new URL(input.address).host}.`,
       "",
-      "Signing in opens none of your computers. If this was not you, sign it out under Settings, Octant Connect, and check who can read this mailbox.",
+      "It opens none of your computers until you accept it on one of them. If this was not you, do not accept it. Sign it out under Settings, Octant Connect, and check who can read this mailbox.",
       "",
     ].join("\r\n"),
   };

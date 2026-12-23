@@ -45,7 +45,6 @@ describe("desktop preload bridge", () => {
       "requestPairedComputer",
       "setAppUpdateRing",
       "setAutomaticAppUpdateChecks",
-      "setPairedComputerAwayRoute",
       "setPairedComputerRouteOrder",
       "settlePairedComputer",
       "subscribeAppUpdateState",
@@ -63,7 +62,6 @@ describe("desktop preload bridge", () => {
       routeOrder: [lan, origin],
       manualRouteOrder: false,
       offlineRoutes: [lan],
-      away: { route: "connect", entranceKnown: false },
     };
     const invoke = vi.fn(async (channel: string) =>
       channel === IPC_CHANNELS.pairedComputerList ? [computer] : true,
@@ -73,9 +71,6 @@ describe("desktop preload bridge", () => {
       projectWindowCapability,
     );
     expect(await bridge.listPairedComputers?.()).toEqual([computer]);
-    expect(await bridge.setPairedComputerAwayRoute?.(origin, "connect")).toBe(true);
-    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.pairedComputerAwayRoute, origin, "connect");
-    expect(await bridge.setPairedComputerAwayRoute?.(origin, "anywhere" as never)).toBe(false);
     expect(await bridge.setPairedComputerRouteOrder?.(origin, [origin, lan])).toBe(true);
     expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.pairedComputerRouteOrder, origin, [
       origin,
@@ -1191,6 +1186,7 @@ describe("desktop preload bridge", () => {
     expect(Object.keys(bridge).sort()).toEqual([
       "acknowledgeCanvasPrototypeFrame",
       "acknowledgeWhatsNew",
+      "addComputerThroughConnect",
       "addProviderApiKey",
       "agentAccessRequest",
       "answerCanvasPrototypeAppCall",
@@ -1316,7 +1312,6 @@ describe("desktop preload bridge", () => {
       "setAutomaticAppUpdateChecks",
       "setManagedToolAutomaticUpdates",
       "setMenuBarOpenThread",
-      "setPairedComputerAwayRoute",
       "setPairedComputerRouteOrder",
       "setProviderCredential",
       "setQuitShortcutSecondPress",

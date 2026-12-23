@@ -25,7 +25,8 @@ export class ConnectKey {
   readonly #privateKey: KeyObject;
   /** DER SubjectPublicKeyInfo, base64url. */
   readonly publicKey: string;
-  readonly #fingerprint: string;
+  /** SHA-256 of that key, hex. */
+  readonly fingerprint: string;
 
   private constructor(privateKey: KeyObject) {
     this.#privateKey = privateKey;
@@ -34,7 +35,7 @@ export class ConnectKey {
       format: "der",
     });
     this.publicKey = der.toString("base64url");
-    this.#fingerprint = createHash("sha256").update(der).digest("hex");
+    this.fingerprint = createHash("sha256").update(der).digest("hex");
   }
 
   /** A new key, and the text the credential broker keeps it as. */
@@ -70,7 +71,7 @@ export class ConnectKey {
       key: this.#privateKey,
       dsaEncoding: "ieee-p1363",
     }).toString("base64url");
-    return formatConnectProof({ keyFingerprint: this.#fingerprint, at, nonce, signature });
+    return formatConnectProof({ keyFingerprint: this.fingerprint, at, nonce, signature });
   }
 
   /** The first message on a WebSocket to Connect: `value` with this key's proof over it. */

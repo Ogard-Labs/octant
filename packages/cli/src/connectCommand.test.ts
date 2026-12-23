@@ -8,26 +8,41 @@ import {
 
 const ADDRESS = "https://octant.example.com";
 const EMAIL = "me@example.com";
-const DEVICE = "11111111-1111-4111-8111-111111111111";
+const JOIN = "11111111-1111-4111-8111-111111111111";
 const REQUEST = "22222222-2222-4222-8222-222222222222";
 
 const signedOut: ConnectHostStatus = {
-  listed: false,
+  standing: { kind: "unknown" },
+  asking: [],
   reachable: false,
   remoteAccess: "on",
-  devices: [],
   profile: { kind: "off" },
 };
 const signedIn = {
   ...signedOut,
+  standing: { kind: "in" },
+  reachable: true,
   signedIn: {
     address: ADDRESS,
     email: EMAIL,
     entryId: REQUEST,
     name: "Build box",
     role: "computer",
-    contact: "idle",
+    contact: "connected",
   },
+} as unknown as ConnectHostStatus;
+const phoneAsks = {
+  ...signedIn,
+  asking: [
+    {
+      joinId: JOIN,
+      entryId: REQUEST,
+      name: "Ada's phone",
+      platform: "ios",
+      computer: false,
+      code: "123 456",
+    },
+  ],
 } as unknown as ConnectHostStatus;
 const waiting = (
   triesLeft: number,
@@ -68,6 +83,7 @@ async function run(
       },
     },
     ask: typed === "no-terminal" ? undefined : async () => lines.shift(),
+    pause: async () => undefined,
     stdout: { write: (chunk) => (stdout += chunk) },
     stderr: { write: (chunk) => (stderr += chunk) },
   });
@@ -92,15 +108,19 @@ describe("octant connect", () => {
       action: "reach",
       reachable: true,
     });
-    expect(resolveConnectCliCommand(["allow", DEVICE], {})).toEqual({
-      action: "allow",
-      deviceId: DEVICE,
-    });
+    for (const typed of ["123456", "123 456"]) {
+      expect(resolveConnectCliCommand(["accept", typed], {})).toEqual({
+        action: "accept",
+        code: "123 456",
+      });
+    }
     for (const [positional, flags] of [
       [[], {}],
       [["sign-in"], {}],
       [["sign-in", ADDRESS], { email: EMAIL, provider: true }],
       [["reach"], {}],
+      [["accept", "12345"], {}],
+      [["decline"], {}],
       [["status", "extra"], {}],
       [["sign-out"], { yes: true }],
     ] as const) {
@@ -108,16 +128,20 @@ describe("octant connect", () => {
     }
   });
 
-  it("signs the computer in alone with a code typed here, and says what is still off", async () => {
+  it("signs in with a code typed here, then waits to be accepted and asks about the code", async () => {
     const { code, sent, stdout, stderr } = await run(
       { action: "sign-in", address: "octant.example.com", provider: false },
       [
         looked,
         ok(waiting(5)),
         { status: "refused", kind: "code-refused", connect: waiting(4) },
+        ok({ ...signedIn, standing: { kind: "unknown" } }),
+        { ...signedIn, standing: { kind: "waiting" } },
+        { ...signedIn, standing: { kind: "waiting", code: "123 456" } },
+        { ...signedIn, standing: { kind: "confirm", code: "123 456" } },
         ok(signedIn),
       ],
-      [EMAIL, "0000 0000", "1234 5678"],
+      [EMAIL, "0000 0000", "1234 5678", "yes"],
     );
     expect(stderr).toBe("");
     expect(code).toBe(0);
@@ -129,10 +153,18 @@ describe("octant connect", () => {
       },
       { path: CONNECT_HOST_ROUTES.command, body: { kind: "enter-code", code: "0000 0000" } },
       { path: CONNECT_HOST_ROUTES.command, body: { kind: "enter-code", code: "1234 5678" } },
+      { path: CONNECT_HOST_ROUTES.status },
+      { path: CONNECT_HOST_ROUTES.status },
+      { path: CONNECT_HOST_ROUTES.status },
+      {
+        path: CONNECT_HOST_ROUTES.command,
+        body: { kind: "confirm", code: "123 456", matches: true },
+      },
     ]);
     expect(stdout).toContain("That code did not work");
-    expect(stdout).toContain("Reach when away   off");
-    expect(stdout).toContain("octant connect reach on");
+    expect(stdout.split("Code  123 456")).toHaveLength(2);
+    expect(stdout).toContain("octant connect accept");
+    expect(stdout).toContain("Accepted          yes");
   });
 
   it("shows the page of the account provider, and stops the sign-in when no code comes", async () => {
@@ -162,20 +194,45 @@ describe("octant connect", () => {
     });
   });
 
-  it("lets one device through and shows which may come", async () => {
-    const { code, sent, stdout } = await run({ action: "allow", deviceId: DEVICE }, [
-      ok({
-        ...signedIn,
-        listed: true,
-        reachable: true,
-        remoteAccess: "paused",
-        devices: [{ deviceId: DEVICE as never, label: "Phone" as never, allowed: true }],
-      }),
-    ]);
+  it("accepts a device by the code its own screen shows, and by no other", async () => {
+    const accept: ConnectCliCommand = { action: "accept" };
+    const { code, sent, stdout } = await run(accept, [phoneAsks, ok(signedIn)], ["123456"]);
     expect(code).toBe(0);
-    expect(sent[0]?.body).toEqual({ kind: "allow-device", deviceId: DEVICE, allowed: true });
-    expect(stdout).toContain(`yes  ${DEVICE}  Phone`);
+    expect(sent.at(-1)?.body).toEqual({ kind: "accept", joinId: JOIN, code: "123 456" });
+    // The person reads it off the other screen, so it is not printed here.
+    expect(stdout).not.toContain("123 456");
+    expect(stdout).toContain("Ada's phone is accepted");
+    const other = await run({ ...accept, code: "654 321" }, [phoneAsks]);
+    expect(other).toMatchObject({ code: 1, sent: [{ path: CONNECT_HOST_ROUTES.status }] });
+    expect(await run(accept, [phoneAsks], "no-terminal")).toMatchObject({ code: 1 });
+  });
+
+  it("signs out a device that is not the person's, and says who asks", async () => {
+    const paused = { ...phoneAsks, remoteAccess: "paused" };
+    const { stdout } = await run({ action: "status", json: false }, [paused]);
+    expect(stdout).toContain("Ada's phone (iPhone or iPad) asks to be accepted");
     expect(stdout).toContain("remote access is paused");
+    const declined = await run({ action: "decline", code: "123 456" }, [phoneAsks, ok(signedIn)]);
+    expect(declined.sent.at(-1)?.body).toEqual({ kind: "decline", joinId: JOIN });
+    expect(declined.code).toBe(0);
+  });
+
+  it("is signed out when the other computer showed another code", async () => {
+    const { code, sent, stderr } = await run(
+      { action: "accept" },
+      [{ ...signedIn, standing: { kind: "confirm", code: "123 456" } }, ok(signedOut)],
+      ["no"],
+    );
+    expect(code).toBe(1);
+    expect(sent.at(-1)?.body).toEqual({ kind: "confirm", code: "123 456", matches: false });
+    expect(stderr).toContain("signed out");
+  });
+
+  it("starts over only when told so", async () => {
+    const waits = { ...signedIn, standing: { kind: "waiting" } } as ConnectHostStatus;
+    expect(await run({ action: "start-over" }, [], ["n"])).toMatchObject({ code: 1, sent: [] });
+    const { sent } = await run({ action: "start-over" }, [ok(waits)], ["yes"]);
+    expect(sent[0]?.body).toEqual({ kind: "start-over" });
   });
 
   it("says so when Connect was not told of the sign-out", async () => {

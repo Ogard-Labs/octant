@@ -56,6 +56,7 @@ function setup(
     status: vi.fn(() => disabledStatus()),
     refreshRoutes: vi.fn(async () => undefined),
     enable: vi.fn(async () => readyStatus()),
+    resume: vi.fn(async () => readyStatus()),
     disable: vi.fn(async () => disabledStatus()),
     restart: vi.fn(async () => readyStatus()),
     transitionKey: vi.fn(async () => readyStatus()),

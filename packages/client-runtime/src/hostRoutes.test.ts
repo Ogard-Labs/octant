@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ListenerTrustRefused, ListenerUnreachable } from "./remoteListenerTrust";
 import {
   createHostRouteMemory,
@@ -6,8 +6,13 @@ import {
   DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS,
   HOST_ROUTE_STAGGER_MS,
 } from "./hostRouteChoice";
+import { RELAY_LOOK_HOME_MS, createRelayAwayMemory } from "./pairedHostRelay";
 import { dialledOriginOf, hostRoutesFromResponse, hostRoutesOf } from "./hostRoutes";
-import { diagnoseConnectionFailure, formatHostConnectionReport } from "./hostConnectionDiagnosis";
+import {
+  carriedByRelay,
+  diagnoseConnectionFailure,
+  formatHostConnectionReport,
+} from "./hostConnectionDiagnosis";
 
 const LAN = "https://192.168.1.20:9443";
 const TAILNET = "https://100.64.0.7:9443";
@@ -93,7 +98,7 @@ describe("reaching a host over its routes", () => {
       primary: LAN,
       routes: [LAN, TAILNET],
       directFor,
-      relayed: () => relay,
+      relays: () => [relay],
     });
     expect(await (await fetch(`${LAN}/api/remote/hello`)).text()).toBe("tailnet");
     expect(calls.map((each) => each.origin)).toEqual([LAN, TAILNET]);
@@ -106,7 +111,7 @@ describe("reaching a host over its routes", () => {
       primary: LAN,
       routes: [LAN, TAILNET],
       directFor: allMismatch.directFor,
-      relayed: () => relay,
+      relays: () => [relay],
     });
     await expect(refused(`${LAN}/api/remote/hello`)).rejects.toMatchObject({
       name: "ListenerTrustRefused",
@@ -118,19 +123,24 @@ describe("reaching a host over its routes", () => {
   it("never sends a request again on another route once it may have left", async () => {
     const relay = vi.fn<Fetch>(answered("relayed"));
     const { calls, directFor } = routeFetches({
-      [LAN]: () => Promise.reject(new TypeError("The listener connection failed.")),
+      [LAN]: answered("lan"),
       [TAILNET]: answered("tailnet"),
     });
     const fetch = createRouteFallbackFetch({
       primary: LAN,
       routes: [LAN, TAILNET],
-      directFor,
-      relayed: () => relay,
+      directFor: (origin) => (input, init) =>
+        init?.method === "POST"
+          ? directFor(origin)(input, init).then(() => {
+              throw new TypeError("The listener connection failed.");
+            })
+          : directFor(origin)(input, init),
+      relays: () => [relay],
     });
     await expect(fetch(`${LAN}/api/chat/threads`, { method: "POST", body: "{}" })).rejects.toThrow(
       "The listener connection failed.",
     );
-    expect(calls.map((each) => each.origin)).toEqual([LAN]);
+    expect(calls.map((each) => each.url)).toEqual([`${LAN}/health`, `${LAN}/api/chat/threads`]);
     expect(relay).not.toHaveBeenCalled();
   });
 
@@ -147,7 +157,7 @@ describe("reaching a host over its routes", () => {
       primary: LAN,
       routes: [LAN, TAILNET, OTHER_LAN],
       directFor,
-      relayed: () => relay,
+      relays: () => [relay],
     });
     const response = await fetch(`${LAN}/api/remote/hello`);
     expect(await response.text()).toBe("another host's hello");
@@ -162,7 +172,7 @@ describe("reaching a host over its routes", () => {
       primary: LAN,
       routes: [LAN, TAILNET],
       directFor,
-      relayed: () => relay,
+      relays: () => [relay],
     });
     const response = await fetch(`${LAN}/api/remote/hello`);
     expect(await response.text()).toBe("relayed");
@@ -193,7 +203,7 @@ describe("reaching a host over its routes", () => {
         primary: LAN,
         routes: [LAN, TAILNET],
         directFor,
-        relayed: () => relay,
+        relays: () => [relay],
       });
       const started = Date.now();
       const answer = fetch(`${LAN}/api/remote/hello`, { signal: AbortSignal.timeout(15_000) });
@@ -213,58 +223,108 @@ describe("reaching a host over its routes", () => {
     }
   });
 
-  it("waits past the relay's share for a slow address when the relay is off", async () => {
-    vi.useFakeTimers();
-    try {
-      const relayed = vi.fn<() => Fetch | undefined>(() => undefined);
+  describe("with an address that answers slowly", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+    const slowly = (outcome: () => Promise<Response>, after = 8_000): Fetch => {
+      return (_input, init) =>
+        new Promise<Response>((resolve, reject) => {
+          setTimeout(() => void outcome().then(resolve, reject), after);
+          init?.signal?.addEventListener("abort", () => reject(new ListenerUnreachable("reach")));
+        });
+    };
+    const hello = (relays: () => ReadonlyArray<Fetch>, direct = slowly(answered("slow"))) => {
+      const away = createRelayAwayMemory();
+      const memory = createHostRouteMemory();
       const fetch = createRouteFallbackFetch({
         primary: LAN,
         routes: [LAN],
-        directFor: () => () =>
-          new Promise<Response>((resolve) => {
-            setTimeout(() => resolve(new Response("slow")), 8_000);
-          }),
-        relayed,
+        directFor: () => direct,
+        relays,
+        away,
+        memory,
       });
-      const answer = fetch(`${LAN}/api/remote/hello`, { signal: AbortSignal.timeout(15_000) });
+      const outcome = fetch(`${LAN}/api/remote/hello`).then(
+        async (response) => ({ text: await response.text(), relayed: carriedByRelay(response) }),
+        (error: unknown) => error,
+      );
+      return { away, memory, outcome };
+    };
+
+    it("waits for it when there is no other way", async () => {
+      const relays = vi.fn<() => ReadonlyArray<Fetch>>(() => []);
+      const { outcome } = hello(relays);
       await vi.advanceTimersByTimeAsync(8_000);
-      expect(await (await answer).text()).toBe("slow");
+      expect(await outcome).toEqual({ text: "slow", relayed: false });
       // Asked once, when the direct share ran out, and never again.
-      expect(relayed).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
+      expect(relays).toHaveBeenCalledTimes(1);
+    });
+
+    it("still takes its answer when the relay fails, or is slower", async () => {
+      for (const relay of [
+        () => Promise.reject(new ListenerUnreachable("relay")),
+        slowly(answered("relayed"), 6_000),
+      ]) {
+        const { away, outcome } = hello(() => [relay]);
+        await vi.advanceTimersByTimeAsync(8_000);
+        expect(await outcome).toEqual({ text: "slow", relayed: false });
+        await vi.advanceTimersByTimeAsync(8_000);
+        expect(away.away).toBe(false);
+      }
+    });
+
+    it("takes the relay's answer when that comes first, and lets the slow one go", async () => {
+      const { away, memory, outcome } = hello(() => [answered("relayed")]);
+      await vi.advanceTimersByTimeAsync(DIRECT_ROUTES_BUDGET_BEFORE_RELAY_MS);
+      expect(await outcome).toEqual({ text: "relayed", relayed: true });
+      expect(away.away).toBe(true);
+      expect(memory.offline).toEqual([LAN]);
+    });
+
+    it("ends with the computer's key refused, even beside a relay that is still trying", async () => {
+      const refused = new ListenerTrustRefused("pin-mismatch");
+      const { outcome } = hello(
+        () => [slowly(answered("relayed"), 30_000)],
+        slowly(() => Promise.reject(refused)),
+      );
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(await outcome).toBe(refused);
+    });
   });
 
   it("never asks for the relay when an address answers or refuses the computer's key", async () => {
-    const relayed = vi.fn<() => Fetch | undefined>(() => vi.fn<Fetch>(answered("relayed")));
+    const relays = vi.fn<() => ReadonlyArray<Fetch>>(() => [answered("relayed")]);
     const answering = createRouteFallbackFetch({
       primary: LAN,
       routes: [LAN, TAILNET],
       directFor: (origin) => () => (origin === LAN ? unreachable() : answered("tailnet")()),
-      relayed,
+      relays,
     });
     expect(await (await answering(`${LAN}/api/remote/hello`)).text()).toBe("tailnet");
     const refusing = createRouteFallbackFetch({
       primary: LAN,
       routes: [LAN],
       directFor: () => () => Promise.reject(new ListenerTrustRefused("pin-mismatch")),
-      relayed,
+      relays,
     });
     await expect(refusing(`${LAN}/api/remote/hello`)).rejects.toBeInstanceOf(ListenerTrustRefused);
-    expect(relayed).not.toHaveBeenCalled();
+    expect(relays).not.toHaveBeenCalled();
   });
 
   it("asks for the relay once when every address is unreachable", async () => {
-    const relayed = vi.fn<() => Fetch | undefined>(() => vi.fn<Fetch>(answered("relayed")));
+    const relays = vi.fn<() => ReadonlyArray<Fetch>>(() => [answered("relayed")]);
     const fetch = createRouteFallbackFetch({
       primary: LAN,
       routes: [LAN, TAILNET],
       directFor: () => unreachable,
-      relayed,
+      relays,
     });
     expect(await (await fetch(`${LAN}/api/remote/hello`)).text()).toBe("relayed");
-    expect(relayed).toHaveBeenCalledTimes(1);
+    expect(relays).toHaveBeenCalledTimes(1);
   });
 
   it("stops following the caller's deadline on every address that failed", async () => {
@@ -299,7 +359,7 @@ describe("reaching a host over its routes", () => {
                   reject(new ListenerUnreachable("reach")),
                 );
               }),
-        relayed: () => relay,
+        relays: () => [relay],
       });
       const answer = fetch(`${LAN}/api/remote/hello`).then(
         () => "answered",
@@ -324,7 +384,7 @@ describe("reaching a host over its routes", () => {
       primary: LAN,
       routes: [LAN, TAILNET],
       directFor,
-      relayed: () => relay,
+      relays: () => [relay],
     });
     const failure = await fetch(`${LAN}/api/remote/hello`).catch((error: unknown) => error);
     const diagnosis = diagnoseConnectionFailure(failure, "direct");
@@ -368,11 +428,39 @@ describe("reaching a host over its routes", () => {
       primary: LAN,
       routes: [LAN, TAILNET],
       directFor,
-      relayed: () => relay,
+      relays: () => [relay],
       memory,
     });
     expect(await (await fetch(`${LAN}/api/chat/threads`)).text()).toBe("relayed");
     expect(calls.map((each) => each.origin)).toEqual([LAN]);
+  });
+
+  it("connects on another private address once it answers, when the primary stays out of reach", async () => {
+    const relay = vi.fn<Fetch>(answered("relayed"));
+    let tailnetUp = false;
+    const { directFor } = routeFetches({
+      [LAN]: unreachable,
+      [TAILNET]: () => (tailnetUp ? answered("tailnet")() : unreachable()),
+    });
+    const away = createRelayAwayMemory();
+    let now = 0;
+    const fetch = createRouteFallbackFetch({
+      primary: LAN,
+      routes: [LAN, TAILNET],
+      directFor,
+      relays: () => [relay],
+      away,
+      now: () => now,
+    });
+    const read = async (path: string) => (await fetch(`${LAN}${path}`)).text();
+    expect(await read("/api/remote/hello")).toBe("relayed");
+    tailnetUp = true;
+    now += RELAY_LOOK_HOME_MS;
+    expect(await read("/api/chat/threads")).toBe("relayed");
+    await vi.waitFor(() => expect(away.elsewhere).toBe(true));
+    // The open session keeps its origin; the next connection takes the private address.
+    expect(await read("/api/chat/threads")).toBe("relayed");
+    expect(await read("/api/remote/hello")).toBe("tailnet");
   });
 
   it("sends a request on another of the host's origins to that route alone", async () => {

@@ -1,10 +1,11 @@
 import { connectAddressName } from "@octant/client-runtime/connect-words";
 import type { ShellSettings } from "@octant/contracts/shell";
 import type { UserProfile } from "@octant/contracts/user-profile";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ConnectComputerChoices } from "../connect/ConnectComputerChoices";
 import { ConnectSignIn } from "../connect/ConnectSignIn";
-import { useConnectHost } from "../connect/useConnectHost";
+import { ConnectStandingRows } from "../connect/ConnectStandingRows";
+import { useConnectPage } from "../connect/useConnectHost";
 import { SettingRow, SettingsPageScope, SettingsState } from "../settings/primitives";
 import {
   hubAdministrationOf,
@@ -13,8 +14,8 @@ import {
   type OctantHostBridge,
 } from "../shell/hostBridge";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
-import { FirstRunOption } from "./FirstRunOption";
 
 export interface FirstRunConnectProps {
   readonly bridge: OctantHostBridge | undefined;
@@ -25,12 +26,21 @@ export interface FirstRunConnectProps {
 }
 
 /**
- * Optional setup › Octant Connect: the same sign-in and choices as its
- * Settings page. Leaving it closed is how to go without it.
+ * Your other devices: one row that opens the same sign-in and choices as
+ * Settings › Octant Connect. It stands in view rather than among the folds,
+ * since on a second computer it is the answer that brings the others here.
+ * Leaving it is how to go without it, and nothing is read before it is opened.
  */
 export function FirstRunConnect(props: FirstRunConnectProps) {
-  const [opened, setOpened] = useState(false);
   const [open, setOpen] = useState(false);
+  const group = useRef<HTMLDivElement>(null);
+  // The button that opened the steps is gone, so the keyboard goes on in their
+  // group, and the group comes up to where the steps have room to be read.
+  useEffect(() => {
+    if (!open) return;
+    group.current?.focus({ preventScroll: true });
+    group.current?.scrollIntoView?.({ block: "start" });
+  }, [open]);
   const { bridge, settings } = props;
   const hub = hubAdministrationOf(bridge);
   if (
@@ -42,23 +52,42 @@ export function FirstRunConnect(props: FirstRunConnectProps) {
     return null;
   }
   return (
-    <FirstRunOption
-      label="Octant Connect"
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (next) setOpened(true);
-      }}
-      open={open}
+    <section
+      aria-label="Your other devices"
+      className="settings-card-section settings-card-section--open"
     >
-      {opened ? (
-        <ConnectSteps
-          externalUrlHost={bridge}
-          hub={hub}
-          onSettingsChange={(patch) => props.track(props.onSettingsChange(patch))}
-          profile={settings.userProfile}
-        />
-      ) : null}
-    </FirstRunOption>
+      <h2>Your other devices</h2>
+      <div className="setgroup" ref={group} tabIndex={open ? -1 : undefined}>
+        <div className="setrow">
+          <span className="setrow-label">Octant Connect</span>
+          <p className="setrow-hint">
+            Sign in once and accept this computer, and your computers and phone reach each other at
+            home and away.
+            {open ? null : " It needs an Octant Connect of your own, or of someone you trust."}
+          </p>
+          {open ? null : (
+            <div className="setrow-control">
+              <OctantButton
+                aria-label="Set up Octant Connect"
+                onClick={() => setOpen(true)}
+                type="button"
+                variant="outline"
+              >
+                Set up
+              </OctantButton>
+            </div>
+          )}
+        </div>
+        {open ? (
+          <ConnectSteps
+            externalUrlHost={bridge}
+            hub={hub}
+            onSettingsChange={(patch) => props.track(props.onSettingsChange(patch))}
+            profile={settings.userProfile}
+          />
+        ) : null}
+      </div>
+    </section>
   );
 }
 
@@ -68,15 +97,11 @@ function ConnectSteps(props: {
   readonly profile: UserProfile;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
 }) {
-  const connect = useConnectHost(props.hub);
+  const connect = useConnectPage(props.hub);
   const { status } = connect;
   const signedIn = status?.signedIn;
   return (
     <SettingsPageScope.Provider value="host">
-      <p className="first-run__caveat" role="note">
-        If you run an Octant Connect, sign in to find your computers, reach them when away and carry
-        your profile between them. You can also set one up later in Settings › Octant Connect.
-      </p>
       {status === undefined ? (
         <SettingsState kind={connect.unread === undefined ? "loading" : "error"}>
           {connect.unread ?? "Reading Octant Connect…"}
@@ -99,6 +124,7 @@ function ConnectSteps(props: {
               Signed in
             </OctantStatusChip>
           </SettingRow>
+          <ConnectStandingRows connect={connect} status={status} />
           <ConnectComputerChoices
             connect={connect}
             onSettingsChange={props.onSettingsChange}

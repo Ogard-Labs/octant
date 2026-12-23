@@ -9,7 +9,7 @@ import type {
   MobileHostRegistry,
   MobileHostRegistryRead,
 } from "../hosts/HostRegistry";
-import type { RelayChoiceStore } from "../hosts/relayChoiceStore";
+import type { EntranceStore } from "../hosts/entranceStore";
 import type { MobileHostSessionHub } from "./MobileHostSessionHub";
 
 export function disconnectLiveMobileSession(input: {
@@ -54,12 +54,11 @@ export interface RemoveMobileHostResult {
 
 /**
  * Take a host off the phone's list and delete what the phone holds for it: its
- * relay choice and address, its device key in secure storage, and the live
- * session on its bridge. Other hosts' keys stay. The relay choice goes first,
- * so a removal that fails there leaves the host listed to try again, and a
- * later pairing at the same origin never starts out relaying. The host leaves
- * the list and its bridge stops before the key is deleted, so nothing reconnects with a key that is going away. A key that
- * cannot be deleted is reported, not thrown, because the host is already gone
+ * public entrance's address, its device key in secure storage, and the live
+ * session on its bridge. Other hosts' keys stay. The address goes first, so a
+ * removal that fails there leaves the host listed to try again. The host leaves
+ * the list and its bridge stops before the key is deleted, so nothing
+ * reconnects with a key that is going away. A key that cannot be deleted is reported, not thrown, because the host is already gone
  * from the list and the person cannot retry from there.
  */
 export async function removeMobileHost(input: {
@@ -68,14 +67,14 @@ export async function removeMobileHost(input: {
   readonly registry: Pick<MobileHostRegistry, "get" | "list" | "remove">;
   readonly hub: Pick<MobileHostSessionHub, "syncRegistrations">;
   readonly deviceKeyStore: Pick<RemoteDeviceKeyStore, "remove">;
-  readonly relayChoices: Pick<RelayChoiceStore, "forget">;
+  readonly entrances: Pick<EntranceStore, "forget">;
   readonly onLastHostRemoved?: (() => Promise<void> | void) | undefined;
 }): Promise<RemoveMobileHostResult> {
   const registration = await input.registry.get(input.hostId);
   if (input.expectedKeyId !== undefined && registration?.keyId !== input.expectedKeyId) {
     return { localCredentialRemoved: true };
   }
-  if (registration !== undefined) await input.relayChoices.forget(registration.origin);
+  if (registration !== undefined) await input.entrances.forget(registration.origin);
   await input.registry.remove(input.hostId, input.expectedKeyId);
   const remaining = await input.registry.list();
   if (remaining.kind === "ok") {

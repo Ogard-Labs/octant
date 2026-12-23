@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { carriedByRelay, hostConnectionStoppedAt } from "@octant/client-runtime";
+import { hostConnectionStoppedAt } from "@octant/client-runtime";
 import { Text } from "../ui/Text";
 import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPanel";
 import { NavigationSettings } from "../navigation/NavigationSettings";
 import { ConnectPanel } from "../connect/ConnectPanel";
 import { PHONE_OFFERS_PROVIDER } from "../connect/phoneConnect";
-import { DeviceRevokePanel } from "../approvals/DeviceRevokePanel";
-import { MOBILE_COPY, MOBILE_SCREEN_TITLES, mobileHostHealthLabel } from "../copy";
+import { useConnectStatus } from "../connect/useConnectStatus";
+import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { useThreadViews } from "../inbox/useThreadViews";
 import { useTheme } from "../../design-system";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -16,12 +16,11 @@ import { forgetPhoneNotificationsForHost } from "../notifications/enablePhoneNot
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
+import { NotificationsOffer } from "../notifications/NotificationsOffer";
 import { PushNotificationsPanel } from "../notifications/PushNotificationsPanel";
 import { createUnavailableDeviceIntegrityPort } from "../security/deviceIntegrityPort";
 import { mobileKeyStorageProtection, mobileScreenshotPrivacy } from "../security/deviceProtection";
-import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { PrivacySecurityPanel } from "../security/PrivacySecurityPanel";
-import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { createMobileHostRemover } from "../session/mobileSessionLifecycle";
 import { mobileShareStagingFs } from "../share/mobileShareStaging";
@@ -29,12 +28,9 @@ import { clearAllStagedShares } from "../share/shareStagingStore";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import type { MobileIconName } from "../ui/IconButton";
 import { ListRow, ListSection } from "../ui/NativeChrome";
-import { AccessActivityPanel } from "./AccessActivityPanel";
-import { ConnectionHealth, connectionLabel } from "./ConnectionHealth";
-import { ConnectorSignInPanel } from "./ConnectorSignInPanel";
-import { DesktopSettingsPanel } from "./DesktopSettingsPanel";
+import { COMPUTER_SECTIONS, ComputerPage, type ComputerSection } from "./ComputerPage";
+import { connectionLabel, updateGuidance } from "./ConnectionHealth";
 import { HostFleetUpdates } from "./HostFleetUpdates";
-import { HostUpdatesPanel } from "./HostUpdatesPanel";
 import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
 import { GuestHubRefusals } from "./GuestHubPanel";
 import { hostHealthTone } from "./hostHealthTone";
@@ -42,18 +38,15 @@ import type { GuestSpokeRefusal } from "./hubGuestFlow";
 import { NewDevicesPanel } from "./NewDevicesPanel";
 import { OwnerAlertsPanel } from "./OwnerAlertsPanel";
 import { PairingPanel, type PairedHost } from "./PairingPanel";
-import { RemoveHostPanel } from "./RemoveHostPanel";
-import { RelayChoicePanel } from "./RelayChoicePanel";
-import { useRelayChoice } from "./useRelayChoice";
-
-function updateGuidance(status: MobileHostHealth | undefined) {
-  if (status?.kind !== "incompatible") return undefined;
-  return status.diagnosis?.nextSteps.join(" ") ?? status.detail;
-}
 
 /** One page of Settings: a paired computer's own, or a topic's. */
 export type SettingsPage =
-  | { readonly kind: "computer"; readonly hostId: string }
+  | {
+      readonly kind: "computer";
+      readonly hostId: string;
+      /** One part of the computer's page on its own. */
+      readonly section?: ComputerSection | undefined;
+    }
   | { readonly kind: "appearance" }
   | { readonly kind: "navigation" }
   | { readonly kind: "connect" }
@@ -90,6 +83,10 @@ export function HostsScreen(props: {
   /** Opens Add computer; Settings lists it for a phone that pairs. */
   readonly onAddComputer?: (() => void) | undefined;
   readonly onPaired: () => void;
+  /** Opens pairing at the camera, for a person who has no Octant Connect. */
+  readonly onPairWithCode?: (() => void) | undefined;
+  /** Leaves for the threads once Octant Connect has brought the computers here. */
+  readonly onConnected?: (() => void) | undefined;
   /** Opens the Usage screen; Settings lists it when the phone has a computer. */
   readonly onOpenUsage?: (() => void) | undefined;
   /** Opens the Clone repositories screen to clone GitHub repos onto a paired computer. */
@@ -109,7 +106,6 @@ export function HostsScreen(props: {
     health,
     registry,
     refreshHosts,
-    resumeHost,
     bridge,
     deviceKeyStore,
     hub,
@@ -118,8 +114,9 @@ export function HostsScreen(props: {
     transports,
     placementHostId,
     setPlacementHostId,
-    relayChoices,
+    entrances,
     connect,
+    computers,
   } = useMobileSession();
   const offlineDemo = environment.kind === "mock" && environment.offlineDemo;
   const pairedHostIds = useMemo(() => hosts.map((host) => host.hostId), [hosts]);
@@ -155,10 +152,10 @@ export function HostsScreen(props: {
         registry,
         hub,
         deviceKeyStore,
-        relayChoices,
+        entrances,
         onLastHostRemoved: () => clearAllStagedShares(mobileShareStagingFs),
       }),
-    [deviceKeyStore, hub, registry, relayChoices],
+    [deviceKeyStore, hub, registry, entrances],
   );
   const notificationPermission = mobileNotificationPort;
   const { focus } = useThreadViews();
@@ -199,7 +196,30 @@ export function HostsScreen(props: {
       transportForHost,
     ],
   );
-  const authenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
+  const deviceIdOf = useCallback(
+    (host: { readonly hostId: string; readonly origin: string }) =>
+      deviceKeyStore
+        .findByOrigin(host.origin)
+        .then((found) => (found?.hostId === host.hostId ? found.deviceId : undefined)),
+    [deviceKeyStore],
+  );
+  const reachableComputers = useMemo(
+    () =>
+      hosts.flatMap((host) => {
+        const transport = transports.find(({ hostId }) => hostId === host.hostId);
+        return transport === undefined
+          ? []
+          : [
+              {
+                hostId: host.hostId,
+                label: host.label,
+                transport,
+                deviceId: () => deviceIdOf(host),
+              },
+            ];
+      }),
+    [deviceIdOf, hosts, transports],
+  );
   const unlockKey = useMemo(() => createExpoPhoneUnlockKey(), []);
   const deviceIntegrity = useMemo(() => createUnavailableDeviceIntegrityPort(), []);
   const healthTint = {
@@ -215,7 +235,6 @@ export function HostsScreen(props: {
   const page = props.entryMode === "manage" ? props.page : undefined;
   const pageHost =
     page?.kind === "computer" ? hosts.find((host) => host.hostId === page.hostId) : undefined;
-  const awayChoice = useRelayChoice(relayChoices, pageHost?.origin);
   // Every typed word must be in a row's name or among its topic's words.
   const wanted = search
     .trim()
@@ -266,23 +285,25 @@ export function HostsScreen(props: {
           maxWidth: 720,
           alignSelf: "center",
         },
-        hostPanels: {
-          gap: mobileSpacing.sm,
-          paddingHorizontal: mobileSpacing.md,
-          width: "100%",
-          maxWidth: 720,
-          alignSelf: "center",
-        },
-        awayGap: { height: mobileSpacing.lg },
-        hostPanelsTitle: {
-          color: colors.textSecondary,
-          fontSize: mobileTypography.section.fontSize,
-          fontWeight: mobileTypography.section.fontWeight,
-        },
       }),
     [colors],
   );
 
+  const connectStanding = useConnectStatus(connect)?.signedIn?.standing.kind;
+  // One sign-in brings every computer, so it stands before pairing one of them.
+  const connectBeside =
+    connect === undefined || props.onOpenPage === undefined ? null : (
+      <ListSection footer={MOBILE_COPY.connectBesidePairing}>
+        <ListRow
+          icon="cloud-outline"
+          iconTone={colors.paletteTeal}
+          label={MOBILE_COPY.settingsConnect}
+          last
+          onPress={() => props.onOpenPage?.({ kind: "connect" })}
+          testID="mobile-pair-connect"
+        />
+      </ListSection>
+    );
   const removalNotices = (
     <>
       {removeFailed ? (
@@ -313,6 +334,7 @@ export function HostsScreen(props: {
     readonly words: string;
     readonly icon: MobileIconName;
     readonly tone: string;
+    readonly detail?: string | undefined;
     readonly onPress: (() => void) | undefined;
   }> = [
     {
@@ -359,6 +381,10 @@ export function HostsScreen(props: {
       words: SETTINGS_WORDS.connect,
       icon: "cloud-outline",
       tone: colors.paletteTeal,
+      detail:
+        connectStanding === "waiting" || connectStanding === "confirm"
+          ? MOBILE_COPY.connectNotAccepted
+          : undefined,
       onPress:
         connect === undefined || props.onOpenPage === undefined
           ? undefined
@@ -402,7 +428,9 @@ export function HostsScreen(props: {
             : page === undefined
               ? MOBILE_SCREEN_TITLES.settings
               : page.kind === "computer"
-                ? (pageHost?.label ?? MOBILE_SCREEN_TITLES.settings)
+                ? page.section === undefined
+                  ? (pageHost?.label ?? MOBILE_SCREEN_TITLES.settings)
+                  : COMPUTER_SECTIONS[page.section]
                 : page.kind === "appearance"
                   ? MOBILE_COPY.settingsAppearance
                   : page.kind === "navigation"
@@ -411,8 +439,17 @@ export function HostsScreen(props: {
                       ? MOBILE_COPY.settingsConnect
                       : MOBILE_COPY.settingsPrivacy
         }
+        {...(page?.kind === "computer" && page.section !== undefined
+          ? { subtitle: pageHost?.label }
+          : {})}
       />
-      <ScrollView contentContainerStyle={styles.body} contentInsetAdjustmentBehavior="automatic">
+      <ScrollView
+        automaticallyAdjustKeyboardInsets
+        contentContainerStyle={styles.body}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+      >
         {props.entryMode !== "manage" ? (
           environment.kind === "mock" ? (
             <ListSection
@@ -444,6 +481,7 @@ export function HostsScreen(props: {
             </ListSection>
           ) : (
             <>
+              {props.entryMode === "scan" ? null : connectBeside}
               <View style={styles.gutter}>
                 <PairingPanel
                   registry={registry}
@@ -460,13 +498,7 @@ export function HostsScreen(props: {
                             permission={notificationPermission}
                             transport={transportForHost(paired.hostId)}
                             book={pushRegistrations}
-                            resolveDeviceId={() =>
-                              deviceKeyStore
-                                .findByOrigin(paired.origin)
-                                .then((found) =>
-                                  found?.hostId === paired.hostId ? found.deviceId : undefined,
-                                )
-                            }
+                            resolveDeviceId={() => deviceIdOf(paired)}
                           />
                         ),
                       }
@@ -480,18 +512,7 @@ export function HostsScreen(props: {
                   }}
                 />
               </View>
-              {connect === undefined || props.onOpenPage === undefined ? null : (
-                <ListSection footer={MOBILE_COPY.connectBesidePairing}>
-                  <ListRow
-                    icon="cloud-outline"
-                    iconTone={colors.paletteTeal}
-                    label={MOBILE_COPY.settingsConnect}
-                    last
-                    onPress={() => props.onOpenPage?.({ kind: "connect" })}
-                    testID="mobile-pair-connect"
-                  />
-                </ListSection>
-              )}
+              {props.entryMode === "scan" ? connectBeside : null}
             </>
           )
         ) : page?.kind === "appearance" ? (
@@ -499,12 +520,25 @@ export function HostsScreen(props: {
         ) : page?.kind === "navigation" ? (
           <NavigationSettings />
         ) : page?.kind === "connect" ? (
-          connect === undefined ? null : (
+          connect === undefined || computers === undefined ? null : (
             <ConnectPanel
+              computers={computers}
               connect={connect}
               hosts={hosts}
+              notifications={
+                environment.kind === "live" ? (
+                  <NotificationsOffer
+                    book={pushRegistrations}
+                    computers={reachableComputers}
+                    decisionsOnly={focus.decisionsOnly}
+                    onRegistrationChange={focus.notifications?.retry}
+                    permission={notificationPermission}
+                  />
+                ) : undefined
+              }
               offersProvider={PHONE_OFFERS_PROVIDER}
-              onAddComputer={props.onAddComputer}
+              onDone={props.onConnected}
+              onPairInstead={props.onPairWithCode}
               onOpenComputer={
                 props.onOpenPage && ((hostId) => props.onOpenPage?.({ kind: "computer", hostId }))
               }
@@ -522,145 +556,21 @@ export function HostsScreen(props: {
               {removalNotices}
             </>
           ) : (
-            (() => {
-              const host = pageHost;
-              const status = healthByHostId.get(host.hostId);
-              const transport = transportForHost(host.hostId);
-              const relayed = carriedByRelay(
-                hub.bridgeForOrigin(host.origin)?.connection()?.session(),
-              );
-              return (
-                <>
-                  {environment.kind === "mock" ? (
-                    <ListSection
-                      footer={MOBILE_COPY.settingsComputerSample}
-                      testID={`mobile-settings-computer-${host.hostId}`}
-                    >
-                      <ListRow
-                        detail={mobileHostHealthLabel(status?.kind ?? "idle")}
-                        icon="desktop-outline"
-                        iconTone={colors.paletteBlue}
-                        label={host.label}
-                        last
-                      />
-                    </ListSection>
-                  ) : (
-                    <ConnectionHealth
-                      key={host.keyId}
-                      hostId={host.hostId}
-                      status={status}
-                      through={
-                        !relayed || awayChoice === undefined
-                          ? undefined
-                          : awayChoice.via === "connect"
-                            ? "Through Connect"
-                            : "Through its public entrance"
-                      }
-                      transport={transport}
-                      refreshKey={healthRefreshKey}
-                      onRefresh={() => setHealthChecks((count) => count + 1)}
-                      onReconnect={() => resumeHost(host.origin)}
-                      onPairAgain={props.onAddComputer}
-                    />
-                  )}
-                  {keyNotDeleted || removeFailed || notificationKeyKept ? removalNotices : null}
-                  <View style={styles.hostPanels}>
-                    {environment.kind === "live" &&
-                    status?.kind === "ready" &&
-                    transport !== undefined ? (
-                      <>
-                        <PushNotificationsPanel
-                          key={host.keyId}
-                          healthRefreshKey={healthRefreshKey}
-                          hostLabel={host.label}
-                          decisionsOnly={focus.decisionsOnly}
-                          onRegistrationChange={focus.notifications?.retry}
-                          permission={notificationPermission}
-                          transport={transport}
-                          book={pushRegistrations}
-                          resolveDeviceId={() =>
-                            deviceKeyStore
-                              .findByOrigin(host.origin)
-                              .then((found) =>
-                                found?.hostId === host.hostId ? found.deviceId : undefined,
-                              )
-                          }
-                        />
-                        <ConnectorSignInPanel transport={transport} />
-                        <DesktopSettingsPanel transport={transport} />
-                        <AccessActivityPanel transport={transport} />
-                        <DeviceRevokePanel
-                          authenticator={authenticator}
-                          bridge={hub.bridgeForOrigin(host.origin) ?? bridge}
-                          onRevoked={() => {
-                            removeHost(host.hostId);
-                          }}
-                          onRotated={async (result) => {
-                            await registry.upsert({
-                              ...host,
-                              ...(result.keyId === undefined ? {} : { keyId: result.keyId }),
-                              credentialGeneration: result.credentialGeneration,
-                            });
-                            await refreshHosts();
-                          }}
-                          onSignedOut={async () => {
-                            await refreshHosts();
-                          }}
-                          transport={transport}
-                        />
-                      </>
-                    ) : null}
-                    {environment.kind === "live" && status?.kind === "stale" ? (
-                      <DeviceRevokePanel
-                        authenticator={authenticator}
-                        bridge={hub.bridgeForOrigin(host.origin) ?? bridge}
-                        transport={transport}
-                        onRevoked={() => {
-                          removeHost(host.hostId);
-                        }}
-                      />
-                    ) : null}
-                    {environment.kind === "live" ? (
-                      <HostUpdatesPanel
-                        hostId={host.hostId}
-                        hostKeyFingerprint={host.hostKeyFingerprint}
-                        hostLabel={host.label}
-                        connectionState={status?.kind ?? "idle"}
-                        incompatibleMessage={updateGuidance(status)}
-                        transport={transport}
-                        refreshKey={healthRefreshKey}
-                      />
-                    ) : null}
-                  </View>
-                  {environment.kind === "live" ? (
-                    <>
-                      <View style={styles.awayGap} />
-                      <RelayChoicePanel
-                        choices={relayChoices}
-                        connect={connect}
-                        onSignIn={
-                          props.onOpenPage === undefined
-                            ? undefined
-                            : () => props.onOpenPage?.({ kind: "connect" })
-                        }
-                        hostLabel={host.label}
-                        origin={host.origin}
-                        testIdSuffix={host.hostId}
-                      />
-                      <View style={styles.hostPanels}>
-                        <RemoveHostPanel
-                          hostLabel={host.label}
-                          onRemove={() => {
-                            removeHost(host.hostId);
-                          }}
-                          testIdSuffix={host.hostId}
-                        />
-                      </View>
-                    </>
-                  ) : null}
-                </>
-              );
-            })()
+            <ComputerPage
+              host={pageHost}
+              notices={removalNotices}
+              onOpenSection={
+                props.onOpenPage &&
+                ((section) =>
+                  props.onOpenPage?.({ kind: "computer", hostId: pageHost.hostId, section }))
+              }
+              onPairAgain={props.onAddComputer}
+              onRefresh={() => setHealthChecks((count) => count + 1)}
+              onRemove={() => removeHost(pageHost.hostId)}
+              refreshKey={healthRefreshKey}
+              resolveDeviceId={() => deviceIdOf(pageHost)}
+              section={page.section}
+            />
           )
         ) : (
           <>
@@ -714,7 +624,7 @@ export function HostsScreen(props: {
                 title={MOBILE_COPY.workspaces}
                 footer={
                   environment.kind === "live" && computerRows.length > 0 && props.onOpenPage
-                    ? "Choose a computer to check connection health."
+                    ? "Choose one for its connection, notifications and access."
                     : undefined
                 }
               >
@@ -791,6 +701,7 @@ export function HostsScreen(props: {
                 {topicRows.map((topic, index) => (
                   <ListRow
                     accessory="chevron"
+                    detail={topic.detail}
                     icon={topic.icon}
                     iconTone={topic.tone}
                     key={topic.id}

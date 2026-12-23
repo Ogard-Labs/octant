@@ -5,11 +5,11 @@ import {
   decodeConnectHostLookAnswer,
   decodeConnectHostStatus,
   type ConnectAbout,
-  type ConnectAccount,
+  type ConnectHostAccount,
   type ConnectHostCommand,
   type ConnectHostStatus,
 } from "@octant/contracts/octant-connect";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
 
@@ -31,103 +31,172 @@ export interface ConnectHost {
   /** Why the state could not be read, until it can. */
   readonly unread: string | undefined;
   readonly busy: boolean;
+  /** Its own page is open, which asks everything the window would ask over it. */
+  readonly pageOpen: boolean;
   readonly run: (command: ConnectHostCommand) => Promise<ConnectOutcome>;
   /** What answers at an address, or why nothing usable does. */
   readonly look: (address: string) => Promise<ConnectAbout | string>;
   /** The person's computers and devices, or why they cannot be shown. */
-  readonly readAccount: () => Promise<ConnectAccount | string>;
+  readonly readAccount: () => Promise<ConnectHostAccount | string>;
 }
 
 const UNREAD = "Octant could not read this computer's Octant Connect state.";
 const NOT_DONE = "Octant could not do that right now. Try again.";
-const REFRESH_MS = 5_000;
+export const CONNECT_REFRESH_MS = 5_000;
 
-export function useConnectHost(hub: HubAdministrationBridge | undefined): ConnectHost {
-  const [status, setStatus] = useState<ConnectHostStatus>();
-  const [unread, setUnread] = useState<string>();
-  const [running, setRunning] = useState(0);
-  const bridge = useRef(hub);
-  bridge.current = hub;
+type Operation = "connect-status" | "connect-look" | "connect-command" | "connect-account";
+type Send = HubAdministrationBridge["hubAdministrationRequest"];
+
+/** One for the window, so what its page changes, the rest of the window sees at once. */
+export class ConnectHostStore {
+  readonly #send: Send;
+  readonly #listeners = new Set<() => void>();
+  #current: ConnectHost;
+  #running = 0;
+  #pages = 0;
   // A read that began before a command ended describes the state before it.
-  const change = useRef(0);
+  #changes = 0;
+  #reading: Promise<ConnectHostStatus | undefined> | undefined;
 
-  const request = useCallback(
-    async (
-      operation: "connect-status" | "connect-look" | "connect-command" | "connect-account",
-      body?: unknown,
-    ): Promise<unknown> => {
-      const send = bridge.current?.hubAdministrationRequest;
-      if (send === undefined) throw new Error("This computer cannot be asked.");
-      const reply = body === undefined ? await send(operation) : await send(operation, body);
-      if (reply.status !== 200) throw new Error("This computer refused.");
-      return reply.body;
-    },
-    [],
-  );
+  constructor(send: Send) {
+    this.#send = send;
+    this.#current = {
+      status: undefined,
+      unread: undefined,
+      busy: false,
+      pageOpen: false,
+      run: (command) => this.#run(command),
+      look: (address) => this.#look(address),
+      readAccount: () => this.#readAccount(),
+    };
+  }
 
-  const refresh = useCallback(async () => {
-    const before = change.current;
+  readonly current = (): ConnectHost => this.#current;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => void this.#listeners.delete(listener);
+  };
+
+  /** The state now, or undefined when the host could not be asked. */
+  readonly refresh = (): Promise<ConnectHostStatus | undefined> => {
+    this.#reading ??= this.#read().finally(() => {
+      this.#reading = undefined;
+    });
+    return this.#reading;
+  };
+
+  readonly openPage = (): (() => void) => {
+    this.#countPages(1);
+    return () => this.#countPages(-1);
+  };
+
+  #countPages(by: 1 | -1): void {
+    this.#pages += by;
+    this.#show({ pageOpen: this.#pages > 0 });
+  }
+
+  #show(change: Partial<Pick<ConnectHost, "status" | "unread" | "busy" | "pageOpen">>): void {
+    this.#current = { ...this.#current, ...change };
+    for (const listener of this.#listeners) listener();
+  }
+
+  async #request(operation: Operation, body?: unknown): Promise<unknown> {
+    const send = this.#send;
+    const reply = body === undefined ? await send(operation) : await send(operation, body);
+    if (reply.status !== 200) throw new Error("This computer refused.");
+    return reply.body;
+  }
+
+  async #read(): Promise<ConnectHostStatus | undefined> {
+    const before = this.#changes;
     try {
-      const next = decodeConnectHostStatus(await request("connect-status"));
-      if (before !== change.current) return;
-      setStatus(next);
-      setUnread(undefined);
+      const status = decodeConnectHostStatus(await this.#request("connect-status"));
+      if (before !== this.#changes) return this.#current.status;
+      this.#show({ status, unread: undefined });
+      return status;
     } catch {
-      if (before === change.current) setUnread(UNREAD);
+      if (before === this.#changes) this.#show({ unread: UNREAD });
+      return undefined;
     }
-  }, [request]);
+  }
 
-  const present = hub !== undefined;
-  useEffect(() => {
-    if (!present) return;
-    return scheduleVisibleInterval(() => void refresh(), REFRESH_MS, { runImmediately: true });
-  }, [present, refresh]);
+  async #busily<A>(work: () => Promise<A>): Promise<A> {
+    this.#running += 1;
+    this.#show({ busy: true });
+    try {
+      return await work();
+    } finally {
+      this.#running -= 1;
+      this.#show({ busy: this.#running > 0 });
+    }
+  }
 
-  const run = useCallback(
-    async (command: ConnectHostCommand): Promise<ConnectOutcome> => {
-      change.current += 1;
-      setRunning((count) => count + 1);
+  #run(command: ConnectHostCommand): Promise<ConnectOutcome> {
+    this.#changes += 1;
+    return this.#busily(async () => {
       try {
-        const answer = decodeConnectHostAnswer(await request("connect-command", command));
-        change.current += 1;
-        setStatus(answer.connect);
-        setUnread(undefined);
+        const answer = decodeConnectHostAnswer(await this.#request("connect-command", command));
+        this.#changes += 1;
+        this.#show({ status: answer.connect, unread: undefined });
         return {
           status: answer.connect,
           ...(answer.status === "ok" ? {} : { refused: connectRefusalWords(answer.kind) }),
         };
       } catch {
         return { refused: NOT_DONE };
-      } finally {
-        setRunning((count) => count - 1);
       }
-    },
-    [request],
-  );
+    });
+  }
 
-  const look = useCallback(
-    async (address: string) => {
-      setRunning((count) => count + 1);
+  #look(address: string): Promise<ConnectAbout | string> {
+    return this.#busily(async () => {
       try {
-        const answer = decodeConnectHostLookAnswer(await request("connect-look", { address }));
+        const answer = decodeConnectHostLookAnswer(
+          await this.#request("connect-look", { address }),
+        );
         return answer.status === "ok" ? answer.about : connectRefusalWords(answer.kind);
       } catch {
         return NOT_DONE;
-      } finally {
-        setRunning((count) => count - 1);
       }
-    },
-    [request],
-  );
+    });
+  }
 
-  const readAccount = useCallback(async () => {
+  async #readAccount(): Promise<ConnectHostAccount | string> {
     try {
-      const answer = decodeConnectHostAccountAnswer(await request("connect-account"));
+      const answer = decodeConnectHostAccountAnswer(await this.#request("connect-account"));
       return answer.status === "ok" ? answer : connectRefusalWords(answer.kind);
     } catch {
       return "Octant could not read your computers and devices.";
     }
-  }, [request]);
+  }
+}
 
-  return { status, unread, busy: running > 0, run, look, readAccount };
+const stores = new WeakMap<Send, ConnectHostStore>();
+
+export function connectHostOf(hub: HubAdministrationBridge): ConnectHostStore {
+  const send = hub.hubAdministrationRequest;
+  const store = stores.get(send) ?? new ConnectHostStore(send);
+  stores.set(send, store);
+  return store;
+}
+
+/** Reads the state while something shows it, every five seconds unless told otherwise. */
+export function useConnectHost(
+  hub: HubAdministrationBridge,
+  everyMs: number = CONNECT_REFRESH_MS,
+): ConnectHost {
+  const store = connectHostOf(hub);
+  useEffect(
+    () => scheduleVisibleInterval(() => void store.refresh(), everyMs, { runImmediately: true }),
+    [store, everyMs],
+  );
+  return useSyncExternalStore(store.subscribe, store.current);
+}
+
+/** The same for a page that asks for itself what the window would otherwise ask over it. */
+export function useConnectPage(hub: HubAdministrationBridge): ConnectHost {
+  const { openPage } = connectHostOf(hub);
+  useEffect(openPage, [openPage]);
+  return useConnectHost(hub);
 }

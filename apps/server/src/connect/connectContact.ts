@@ -12,15 +12,20 @@ import {
   CONNECT_CONNECTIONS_PER_COMPUTER,
   CONNECT_REACH_MAX_DEVICES,
   CONNECT_ROUTES,
-  decodeConnectContactMessage,
   decodeConnectDeviceAnswer,
   decodeConnectJoined,
   type ConnectCarryMessage,
-  type ConnectContactMessage,
   type ConnectDeviceChallenge,
   type ConnectHostRefusalKind,
   type ConnectReach,
 } from "@octant/contracts/octant-connect";
+import {
+  decodeConnectCircleContactMessage,
+  type ConnectCircleContactMessage,
+  type ConnectIntroduced,
+  type ConnectIntroduction,
+  type ConnectIntroductionAnswer,
+} from "@octant/contracts/octant-connect-circle";
 import { connectDevicePayload } from "@octant/domain";
 import { publicKeyFingerprint, verifySignature } from "../hub/hubCrypto";
 import { drainRelayedConnection } from "../relayedConnection";
@@ -42,6 +47,10 @@ export interface ConnectContactOptions {
   readonly introduce: () => Promise<"ok" | ConnectHostRefusalKind>;
   /** Connect no longer knows this key. */
   readonly ended: () => void;
+  /** The circle, or a request to be let into it, changed. */
+  readonly circleChanged: () => void;
+  /** An accepted device asks this computer to add it. */
+  readonly answer: (introduction: ConnectIntroduction) => Promise<ConnectIntroductionAnswer>;
   /** Serves one device's bytes as the private listener does; false while it is off. */
   readonly serve: (stream: Duplex, facts: RequestTransportFacts) => boolean;
   /** Only tests shorten these. */
@@ -215,9 +224,9 @@ export class ConnectContact {
     });
     socket.addEventListener("message", (event) => {
       if (this.#socket !== socket) return;
-      let message: ConnectContactMessage;
+      let message: ConnectCircleContactMessage;
       try {
-        message = decodeConnectContactMessage(event.data);
+        message = decodeConnectCircleContactMessage(event.data);
       } catch {
         socket.close();
         lost("not-connect");
@@ -232,6 +241,17 @@ export class ConnectContact {
         this.#tellReach();
       } else if (message.kind === "connection") {
         this.#open(message.connectionId, message.pairingKeyFingerprint);
+      } else if (message.kind === "circle") {
+        this.#options.circleChanged();
+      } else if (message.kind === "introduction") {
+        const { introductionId } = message;
+        void this.#options.answer(message.introduction).then(
+          (answer) => {
+            const introduced: ConnectIntroduced = { kind: "introduced", introductionId, answer };
+            if (this.#socket === socket) socket.send(JSON.stringify(introduced));
+          },
+          () => undefined,
+        );
       }
     });
     socket.addEventListener("close", ({ code }) => {
@@ -300,7 +320,7 @@ export class ConnectContact {
             signature: answer.signature,
             publicKey: answer.deviceSpki,
           });
-        // Asked again: the person may have unticked the device meanwhile.
+        // Asked again: the person may have removed the device meanwhile.
         if (!proved || !this.#allows(fingerprint)) return end();
       } catch {
         return end();

@@ -38,6 +38,8 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
   const { colors } = useTheme();
   const [allowed, setAllowed] = useState(props.actsAsHostPerson === true);
   const [servers, setServers] = useState<ReadonlyArray<McpServerConnection>>([]);
+  // Nothing is said to be missing before the computer has answered.
+  const [reading, setReading] = useState<"open" | "read" | "failed">("open");
   const [views, setViews] = useState<Readonly<Record<string, McpServerSignInView>>>({});
   const [busyKey, setBusyKey] = useState<string | undefined>();
   const [relayInputs, setRelayInputs] = useState<Readonly<Record<string, string>>>({});
@@ -102,8 +104,11 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
           }
         }
         setViews(next);
+        setReading("read");
       } catch {
-        if (!cancelled) setServers([]);
+        if (cancelled) return;
+        setServers([]);
+        setReading("failed");
       }
     });
     return () => {
@@ -283,28 +288,17 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        panel: {
-          marginTop: mobileSpacing.md,
-          gap: mobileSpacing.sm,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.border,
-          paddingTop: mobileSpacing.md,
-        },
-        title: {
-          ...mobileTypography.title,
-          color: colors.textStrong,
-        },
+        panel: { gap: mobileSpacing.sm },
         card: {
           gap: mobileSpacing.xs,
-          padding: mobileSpacing.sm,
-          borderRadius: radii.sm,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          padding: mobileSpacing.md,
+          borderRadius: radii.md,
           backgroundColor: colors.surface,
         },
         serverName: {
-          ...mobileTypography.section,
+          ...mobileTypography.body,
           color: colors.textPrimary,
+          fontWeight: "500",
         },
         detail: {
           ...mobileTypography.detail,
@@ -321,7 +315,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
         },
         input: {
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.hairlineStrong,
           borderRadius: radii.sm,
           paddingHorizontal: mobileSpacing.sm,
           paddingVertical: mobileSpacing.xs,
@@ -349,7 +343,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
         },
         secondaryButton: {
           borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
+          borderColor: colors.hairlineStrong,
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: mobileSpacing.xs,
           borderRadius: radii.sm,
@@ -365,11 +359,19 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
   );
 
   const visibleServers = servers.filter((server) => views[connectorKey(server)] !== undefined);
-  if (!allowed || visibleServers.length === 0) return null;
+  if (!allowed || (reading === "open" && visibleServers.length === 0)) return null;
+  if (visibleServers.length === 0) {
+    return (
+      <Text style={styles.detail} testID="mobile-connector-none">
+        {reading === "failed"
+          ? "This computer's connectors could not be read."
+          : "No connector on this computer needs you to sign in."}
+      </Text>
+    );
+  }
 
   return (
     <View style={styles.panel} testID="mobile-connector-sign-in-panel">
-      <Text style={styles.title}>Connector sign-ins</Text>
       {visibleServers.map((server) => {
         const key = connectorKey(server);
         const view = views[key];

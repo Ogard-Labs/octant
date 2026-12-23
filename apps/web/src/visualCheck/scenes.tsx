@@ -24,7 +24,7 @@ import { CANVAS_WHITEBOARD_RENDERERS } from "./canvasWhiteboardScenes";
 import { DESIGN_STUDIO_RENDERERS } from "./designStudioScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
-import { OctantConnectScene } from "./octantConnectScene";
+import { OctantConnectQuestionScene, OctantConnectScene } from "./octantConnectScene";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import {
   browserFallbackNotice,
@@ -1115,6 +1115,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     render: () => <OctantConnectScene />,
     settled: drawn('[data-setting-id^="connect-entry-00000003"]'),
   },
+  { id: "octant-connect-question", render: () => <OctantConnectQuestionScene /> },
   {
     id: "settings-octant-connect-sign-in",
     render: () => <OctantConnectScene ended />,

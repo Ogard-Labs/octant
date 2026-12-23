@@ -3,7 +3,7 @@ import {
   ListenerTrustRefused,
   ListenerUnreachable,
   createInMemoryDeviceKeyStore,
-  type PairedHostRelayChoice,
+  type PairedHostEntrance,
   type ListenerOriginTrust,
   type PinnedListenerTransportPort,
   type RemoteDeviceKeyStore,
@@ -202,8 +202,9 @@ describe("the phone's session fetch", () => {
     const pinned = { [PINNED_ORIGIN]: { current: { kind: "pinned", pin: PIN } } } as const;
 
     function away(
-      choice: PairedHostRelayChoice | undefined,
+      entrance: PairedHostEntrance | undefined,
       failure: Error = new ListenerUnreachable(),
+      signedIn = false,
     ) {
       const relayedFetch = vi.fn(async () => new Response("relayed"));
       const relayTransport = vi.fn<RelayedListenerTransportPort>(() => ({
@@ -213,63 +214,52 @@ describe("the phone's session fetch", () => {
       const directFetch = vi.fn(async (): Promise<Response> => {
         throw failure;
       });
-      const connect = vi.fn(async () => ({
-        address: "https://connect.example.com",
-        hello: "signed",
-      }));
-      let chosen = choice;
+      const connect = {
+        signedIn: vi.fn(async () => signedIn),
+        open: vi.fn(async () => ({ address: "https://connect.example.com", hello: "signed" })),
+      };
+      let known = entrance;
       const fetch = createMobileListenerFetch({
         deviceKeyStore: storeWith(pinned),
         pinnedTransport: () => ({ status: "available", fetch: directFetch }),
         platformFetch: vi.fn(async () => new Response("platform")),
         relay: {
-          choiceFor: async () => chosen,
+          entranceFor: async () => known,
           transport: relayTransport,
           admit: async () => ({ signature: "s", deviceSpki: "k" }),
           connect,
         },
       });
-      const choose = (next: PairedHostRelayChoice) => {
-        chosen = next;
+      const learn = (next: PairedHostEntrance) => {
+        known = next;
       };
-      return { fetch, directFetch, relayedFetch, relayTransport, connect, choose };
+      return { fetch, directFetch, relayedFetch, relayTransport, connect, learn };
     }
 
     it("goes to the relay first for the next request, without dialing home again", async () => {
-      const phone = away({ enabled: true, address: ADDRESS });
+      const phone = away({ address: ADDRESS });
       await phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`);
       await phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`);
       expect(phone.directFetch).toHaveBeenCalledTimes(1);
       expect(phone.relayedFetch).toHaveBeenCalledTimes(2);
     });
 
-    it("dials home first again once the choice or the address changes", async () => {
-      const phone = away({ enabled: true, address: ADDRESS });
+    it("dials home first again once the entrance's address changes", async () => {
+      const phone = away({ address: ADDRESS });
       await phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`);
-      phone.choose({
-        enabled: true,
-        address: { ...ADDRESS, relayUrl: "wss://other.example.com/relay/v1" },
-      });
+      phone.learn({ address: { ...ADDRESS, relayUrl: "wss://other.example.com/relay/v1" } });
       await phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`);
       expect(phone.directFetch).toHaveBeenCalledTimes(2);
     });
 
-    it("never relays while the phone's choice for that computer is off", async () => {
-      const phone = away({ enabled: false, address: ADDRESS });
-      await expect(phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`)).rejects.toBeInstanceOf(
-        ListenerUnreachable,
-      );
-      expect(phone.relayTransport).not.toHaveBeenCalled();
-    });
-
-    it("never relays without the address the computer told it at home", async () => {
-      const phone = away({ enabled: true });
+    it("relays nowhere while signed out, with no entrance known", async () => {
+      const phone = away(undefined);
       await expect(phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`)).rejects.toThrow();
       expect(phone.relayTransport).not.toHaveBeenCalled();
     });
 
-    it("relays to the computer's own host id once its choice is on and home is out of reach", async () => {
-      const phone = away({ enabled: true, address: ADDRESS });
+    it("relays to the computer's own host id once home is out of reach", async () => {
+      const phone = away({ address: ADDRESS });
       expect(await (await phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`)).text()).toBe("relayed");
       expect(phone.relayTransport).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -284,23 +274,21 @@ describe("the phone's session fetch", () => {
       );
     });
 
-    it("goes through Octant Connect alone once that is chosen, though it knows an entrance too", async () => {
-      const phone = away({ enabled: true, via: "connect", address: ADDRESS });
+    it("goes through Octant Connect first while signed in, though it knows an entrance too", async () => {
+      const phone = away({ address: ADDRESS }, undefined, true);
       expect(await (await phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`)).text()).toBe("relayed");
-      expect(phone.relayTransport).toHaveBeenCalledTimes(1);
+      expect(phone.relayedFetch).toHaveBeenCalledTimes(1);
+      expect(phone.relayTransport).toHaveBeenCalledTimes(2);
       const route = phone.relayTransport.mock.calls[0]?.[0].route;
       if (route === undefined || !("open" in route)) throw new Error("Not a Connect route.");
       expect(route.hostId).toBe("11111111-1111-4111-8111-111111111111");
-      expect(phone.connect).not.toHaveBeenCalled();
+      expect(phone.connect.open).not.toHaveBeenCalled();
       await route.open();
-      expect(phone.connect).toHaveBeenCalledWith(PINNED_ORIGIN, route.hostId);
+      expect(phone.connect.open).toHaveBeenCalledWith(PINNED_ORIGIN, route.hostId);
     });
 
     it("never relays after the computer's key was refused", async () => {
-      const phone = away(
-        { enabled: true, address: ADDRESS },
-        new ListenerTrustRefused("pin-mismatch"),
-      );
+      const phone = away({ address: ADDRESS }, new ListenerTrustRefused("pin-mismatch"), true);
       await expect(phone.fetch(`${PINNED_ORIGIN}/api/remote/hello`)).rejects.toBeInstanceOf(
         ListenerTrustRefused,
       );

@@ -4,7 +4,12 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConnectAccount, ConnectRole } from "@octant/contracts/octant-connect";
+import { decodeStableHostId } from "@octant/contracts/remote-access";
 import type { UserProfile } from "@octant/contracts/user-profile";
+import {
+  connectCircleLastText,
+  connectComputerClaimText,
+} from "@octant/domain/octant-connect-circle";
 import { runAdmin } from "./adminCli.ts";
 import { type ConnectConfig, readConnectConfig } from "./config.ts";
 import { AddressLimits, networkKey } from "./limits.ts";
@@ -15,6 +20,7 @@ import {
   FakeProvider,
   proofFor,
   registration,
+  signText,
   symmetricToken,
   testKey,
   type TestKey,
@@ -147,12 +153,26 @@ async function signIn(role: ConnectRole = "device", email = ME): Promise<TestKey
 }
 
 const HOST_ID = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a11";
-const IDENTITY = "a".repeat(64);
+/** The key a computer is known by. */
+const HOST_KEY = testKey();
+const IDENTITY = HOST_KEY.fingerprint;
 const PAIRING = "b".repeat(64);
 
 async function listComputer(key: TestKey, name = "Studio") {
   const update = { name, computer: { hostId: HOST_ID, identityFingerprint: IDENTITY } };
   expect((await ask("PUT", "/v1/account/this", update, key)).body.status).toBe("done");
+}
+
+/** The computer shows that the identity it is listed under is its own. */
+async function proveComputer(key: TestKey) {
+  const member = {
+    role: "computer",
+    publicKey: HOST_KEY.spki,
+    hostId: decodeStableHostId(HOST_ID),
+  } as const;
+  const text = connectComputerClaimText({ connectKeyFingerprint: key.fingerprint, member });
+  const claim = { member, signature: signText(HOST_KEY, text) };
+  return await ask("PUT", "/v1/circle/computer", claim, key);
 }
 
 interface TestSocket {
@@ -594,6 +614,105 @@ describe("the account", () => {
     const again = await signIn();
     expect((await ask("GET", "/v1/profile", undefined, again)).body.profile).toEqual(profile);
     expect(admin("restore", join(folder(), "nothing")).code).toBe(1);
+  });
+});
+
+describe("adding a computer on an accepted device", () => {
+  const introduction = {
+    hostId: HOST_ID,
+    circleId: "c".repeat(64),
+    by: "d".repeat(64),
+    devicePublicKey: testKey().spki,
+    platform: "ios",
+    name: "Phone",
+    sealTo: testKey().spki,
+    at: START,
+    signature: "s".repeat(86),
+  };
+  const request = { identityFingerprint: IDENTITY, introduction };
+  const introduce = (key: TestKey) => ask("POST", "/v1/introduction", request, key);
+  const offline = { status: "refused", kind: "offline" };
+
+  test("passes the ask to that computer and its answer back, and nothing to an older one", async () => {
+    start();
+    const device = await signIn();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    expect((await introduce(computer)).body.kind).toBe("not-allowed");
+    expect((await introduce(device)).body).toEqual(offline);
+    const older = contact(computer);
+    await older.next();
+    expect((await introduce(device)).body).toEqual(offline);
+    expect((await proveComputer(device)).body.kind).toBe("not-allowed");
+    expect((await proveComputer(computer)).body.members).toContainEqual({
+      entryId: expect.any(String),
+      key: IDENTITY,
+    });
+    // Another sign-in that only calls itself this computer is not asked instead, or reached.
+    const rogue = await signIn("computer");
+    await listComputer(rogue);
+    const loud = { fingerprints: [], reachable: true, circle: true };
+    const listening = open("/v1/computer/contact", rogue, loud);
+    await listening.next();
+    expect((await introduce(device)).body).toEqual(offline);
+    older.socket.close();
+    await older.closed;
+    expect(await reachFor(device).closed).toBe(4404);
+    const waiting = open("/v1/computer/contact", computer, {
+      fingerprints: [],
+      reachable: true,
+      circle: true,
+    });
+    expect(await waiting.next()).toEqual({ kind: "ready" });
+    const answered = introduce(device);
+    const heard = (await waiting.next()) as { readonly introductionId: string };
+    expect(heard).toMatchObject({ kind: "introduction", introduction });
+    const answer = {
+      status: "added",
+      sealedBy: introduction.sealTo,
+      sealed: "x".repeat(60),
+      signature: "s".repeat(86),
+    };
+    waiting.socket.send(
+      JSON.stringify({ kind: "introduced", introductionId: heard.introductionId, answer }),
+    );
+    expect((await answered).body).toEqual(answer);
+    const lost = introduce(device);
+    await waiting.next();
+    waiting.socket.close();
+    expect((await lost).body).toEqual(offline);
+  });
+
+  test("tells an account's computers when somebody asks to be accepted", async () => {
+    start();
+    const computer = await signIn("computer");
+    await listComputer(computer);
+    const waiting = open("/v1/computer/contact", computer, {
+      fingerprints: [],
+      reachable: true,
+      circle: true,
+    });
+    await waiting.next();
+    const device = await signIn();
+    const member = { role: "device", publicKey: device.spki };
+    const step = { kind: "ask", member, commitment: "e".repeat(64) };
+    const state = (await ask("POST", "/v1/circle/join", step, device)).body;
+    expect(state.joins).toHaveLength(1);
+    expect(await waiting.next()).toEqual({ kind: "circle" });
+    expect((await ask("GET", "/v1/circle", undefined, computer)).body).toEqual(state);
+  });
+});
+
+describe("a computer whose sign-in ended", () => {
+  test("asks for its last list without a sign-in, and is told nothing it cannot sign for", async () => {
+    start();
+    const request = { circleId: "c".repeat(64), publicKey: HOST_KEY.spki, at: now };
+    const text = connectCircleLastText({ ...request, address: service?.address ?? "" });
+    const signed = { ...request, signature: signText(HOST_KEY, text) };
+    expect((await ask("POST", "/v1/circle/last", signed)).body.kind).toBe("not-found");
+    const other = { ...signed, circleId: "d".repeat(64) };
+    expect((await ask("POST", "/v1/circle/last", other)).body.kind).toBe("bad-proof");
+    expect((await ask("POST", "/v1/circle/last", { circleId: "c" })).body.kind).toBe("invalid");
   });
 });
 

@@ -6,7 +6,7 @@ import {
   relayRoutesFor,
   type HostRouteMemory,
   type ListenerOriginTrust,
-  type PairedHostRelayChoice,
+  type PairedHostEntrance,
   type PinnedListenerTransportPort,
   type RelayAdmissionSignature,
   type RelayAwayMemory,
@@ -41,22 +41,23 @@ export function createMobileListenerFetch(input: {
   readonly pinnedTransport: PinnedListenerTransportPort;
   readonly platformFetch: typeof globalThis.fetch;
   /**
-   * Reaching a paired computer when away, by this phone's own choice for that
-   * computer: its public entrance or Octant Connect. Absent, nothing relays.
+   * Reaching a paired computer when away: Octant Connect while the phone is
+   * signed in, or the computer's public entrance. Absent, nothing relays.
    */
   readonly relay?: {
-    readonly choiceFor: (origin: string) => Promise<PairedHostRelayChoice | undefined>;
+    readonly entranceFor: (origin: string) => Promise<PairedHostEntrance | undefined>;
     readonly transport: RelayedListenerTransportPort;
     /** Signs an admission with this phone's key for that computer, and only that text. */
     readonly admit: (
       origin: string,
       payload: string,
     ) => Promise<RelayAdmissionSignature | undefined>;
-    /** Starts a connection through Octant Connect; undefined while the phone is not signed in. */
-    readonly connect?: (
-      origin: string,
-      hostId: StableHostId,
-    ) => Promise<ConnectOpening | undefined>;
+    readonly connect?: {
+      /** Asked only when the direct way fails. */
+      readonly signedIn: () => Promise<boolean>;
+      /** Starts a connection through Octant Connect. */
+      readonly open: (origin: string, hostId: StableHostId) => Promise<ConnectOpening | undefined>;
+    };
   };
   /**
    * The computer an origin belongs to and its routes, primary first. Absent,
@@ -66,8 +67,8 @@ export function createMobileListenerFetch(input: {
     origin: string,
   ) => Promise<{ readonly primary: string; readonly routes: ReadonlyArray<string> } | undefined>;
 }): typeof globalThis.fetch {
-  // Per computer, until when its requests go to the relay first. `basis` is
-  // the pairing, choice, and address it was learned under.
+  // Per computer, whether its requests go through the relay. `basis` is
+  // the pairing and the entrance it was learned under.
   const awayByOrigin = new Map<
     string,
     { readonly basis: string; readonly memory: RelayAwayMemory }
@@ -127,19 +128,20 @@ export function createMobileListenerFetch(input: {
     // the computer's origins goes to that route alone, never to the relay.
     if (requested !== origin) return directFor(requested)(request, init);
     const relay = input.relay;
-    const choice = relay === undefined ? undefined : await relay.choiceFor(origin);
+    const entrance = await relay?.entranceFor(origin);
     return createRouteFallbackFetch({
       primary: origin,
       routes: known?.routes ?? [origin],
       directFor,
       memory: routeMemoryFor(origin),
-      away: awayFor(origin, JSON.stringify([record.keyId, record.hostId, trust, choice])),
-      relayedCandidates: () => {
+      away: awayFor(origin, JSON.stringify([record.keyId, record.hostId, trust, entrance])),
+      relays: async () => {
         if (relay === undefined) return [];
         const { connect } = relay;
+        const viaConnect = connect !== undefined && (await connect.signedIn());
         const routes = relayRoutesFor({
-          choice,
-          ...(connect === undefined ? {} : { connect: () => connect(origin, record.hostId) }),
+          entrance,
+          ...(viaConnect ? { connect: () => connect.open(origin, record.hostId) } : {}),
           signer: {
             targetMemberId: String(record.hostId),
             admit: async (payload) => {

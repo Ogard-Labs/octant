@@ -33,8 +33,8 @@ import {
   type PinnedTlsStreamPort,
   parseRelayAdmissionPayload,
   relayAddressFromResponse,
-  relayRouteFor,
-  type PairedHostRelayChoice,
+  relayRoutesFor,
+  type PairedHostEntrance,
 } from "@octant/client-runtime";
 import { decodeRelayAddress, type RelayAddress } from "@octant/contracts";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -415,13 +415,12 @@ describe("your own devices through the hub", () => {
     await expect(relayedFetch()(new URL("/api/remote/hello", spoke.origin))).rejects.toThrow();
   }, 30_000);
 
-  it("the desktop's client path learns the address at home, and relays only away and only by choice", async () => {
+  it("the desktop's client path learns the address at home, and relays only when away", async () => {
     const { spoke, device, registered, network, pin, relayAddress } = await setUp();
     if (relayAddress === undefined) throw new Error("The hub names no relay address.");
     const trust = { current: { kind: "pinned", pin } } as const;
     let home = true;
-    // The device's own choice for this host; off until the person turns it on.
-    let choice: PairedHostRelayChoice = { enabled: false };
+    let entrance: PairedHostEntrance | undefined;
     // The private network as the device sees it: away, the host does not answer.
     const direct = testOnlyListenerTls.createListenerFetchOver(
       { origin: spoke.origin, trust },
@@ -446,24 +445,25 @@ describe("your own devices through the hub", () => {
     let relayedRequests = 0;
     const fetch = createRelayFallbackFetch({
       direct,
-      relayed: () => {
-        const route = relayRouteFor({
-          choice,
+      lookHome: (signal) => direct(`${spoke.origin}/health`, { signal }),
+      relays: () =>
+        relayRoutesFor({
+          entrance,
           signer: { targetMemberId: spoke.hostId, admit: windowSigner },
-        });
-        if (route === undefined) return undefined;
-        // The device took the hub's `wss:` address; the test's entrance has no
-        // front to terminate it, so only this dial goes to it unencrypted.
-        const relayed = createRelayedListenerFetch({
-          origin: spoke.origin,
-          trust,
-          relay: { ...route, url: route.url.replace(/^wss:/, "ws:"), timeoutMs: 5_000 },
-        });
-        return (input, init) => {
-          relayedRequests += 1;
-          return relayed(input, init);
-        };
-      },
+        }).map((route) => {
+          if (!("url" in route)) throw new Error("The device is signed in to no Connect service.");
+          // The device took the hub's `wss:` address; the test's entrance has no
+          // front to terminate it, so only this dial goes to it unencrypted.
+          const relayed = createRelayedListenerFetch({
+            origin: spoke.origin,
+            trust,
+            relay: { ...route, url: route.url.replace(/^wss:/, "ws:"), timeoutMs: 5_000 },
+          });
+          return (input, init) => {
+            relayedRequests += 1;
+            return relayed(input, init);
+          };
+        }),
     });
     const connection = createRemoteConnection({
       origin: spoke.origin,
@@ -495,18 +495,17 @@ describe("your own devices through the hub", () => {
     const address = await relayAddressFromResponse(learned);
     expect(address).toEqual(relayAddress);
     if (address === undefined || address === "unchanged") throw new Error("No address learned.");
-    choice = { ...choice, address };
     expect(relayedRequests).toBe(0);
 
-    // Away with the choice off: nothing goes through the hub.
+    // Away without the address: nothing goes through the hub.
     home = false;
     connection.disconnect();
     await expect(connection.reconnect()).rejects.toThrow();
     expect(relayedRequests).toBe(0);
     expect(signed).toEqual([]);
 
-    // Away with the choice on: the same client signs in through the relay.
-    choice = { ...choice, enabled: true };
+    // Away with the address: the same client signs in through the relay.
+    entrance = { address };
     await connection.reconnect();
     expect(relayedRequests).toBeGreaterThan(0);
     expect(

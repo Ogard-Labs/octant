@@ -80,10 +80,17 @@ export interface PrivateListenerConfig {
    * configurations keep the default remote admission limits.
    */
   readonly admissionLimits?: Partial<RemoteAdmissionLimits>;
+  /**
+   * This computer does not have the address now, as a laptop away from home:
+   * be ready without binding it, so what arrives relayed is served.
+   */
+  readonly waits?: true;
 }
 
 export interface PrivateListenerFacts {
   readonly state: "disabled" | "ready" | "failed";
+  /** Ready, with its own address still to bind. */
+  readonly waiting?: true;
   readonly addressClass: "lan-private" | "tailscale";
   readonly origin: string;
   readonly port: number;
@@ -135,6 +142,8 @@ export interface PrivateListener {
   readonly start: () => Promise<void>;
   readonly stop: () => Promise<void>;
   readonly restart: (config: PrivateListenerConfig) => Promise<void>;
+  /** The address is back: binds it. Still waiting when it does not bind. */
+  readonly stopWaiting: () => Promise<void>;
   /**
    * Serves one connection a paired device made through a hub's device relay or
    * Octant Connect, with this listener's certificate and boundary. False, and nothing served,
@@ -172,9 +181,11 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
   let activeServer: OctantServer | undefined;
   let state: PrivateListenerFacts["state"] = "disabled";
   let errorCode: PrivateListenerFailureCode | undefined;
+  let waiting = false;
 
   const facts = (): PrivateListenerFacts => ({
     state,
+    ...(waiting ? { waiting } : {}),
     addressClass: classifyPrivateAddress(config.hostname),
     origin: listenerOrigin(config, activeServer?.url),
     port:
@@ -187,6 +198,7 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
 
   const stop = async (): Promise<void> => {
     const server = activeServer;
+    waiting = false;
     if (server === undefined) {
       state = "disabled";
       errorCode = undefined;
@@ -213,8 +225,17 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
       throw new PrivateListenerError("cancelled");
     }
     if (activeServer !== undefined) return;
-    state = "disabled";
     errorCode = undefined;
+    if (config.waits === true) {
+      waiting = true;
+      state = "ready";
+      return;
+    }
+    state = "disabled";
+    await bind();
+  };
+
+  const bind = async (): Promise<void> => {
     try {
       activeServer = await serveWithCancellation(
         () =>
@@ -252,6 +273,16 @@ export function createPrivateListener(options: PrivateListenerOptions): PrivateL
   return {
     facts,
     start,
+    stopWaiting: async () => {
+      if (!waiting) return;
+      try {
+        await bind();
+        waiting = false;
+      } catch {
+        state = "ready";
+        errorCode = undefined;
+      }
+    },
     stop: async () => {
       options.signal?.removeEventListener("abort", onAbort);
       await stop();

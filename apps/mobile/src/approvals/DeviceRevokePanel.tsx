@@ -1,6 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
-import { Text } from "../ui/Text";
+import { useEffect, useState } from "react";
+import { View } from "react-native";
 import {
   clearMobilePushToken,
   fetchRemoteOwnDeviceMetadata,
@@ -18,8 +17,8 @@ import {
   requireBiometricConfirmation,
   type BiometricAuthenticator,
 } from "../security/BiometricGate";
-import { mobileSpacing, mobileTypography } from "../theme/tokens";
-import { radii, useTheme } from "../../design-system";
+import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { useTheme } from "../../design-system";
 
 export interface DeviceRevokePanelProps {
   readonly bridge: RemoteSessionBridge;
@@ -133,104 +132,44 @@ export function DeviceRevokePanel(props: DeviceRevokePanelProps) {
     }
   };
 
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        panel: {
-          marginTop: mobileSpacing.lg,
-          gap: mobileSpacing.sm,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.border,
-          paddingTop: mobileSpacing.md,
-        },
-        title: {
-          ...mobileTypography.title,
-          color: colors.textStrong,
-        },
-        help: {
-          ...mobileTypography.body,
-          color: colors.textSecondary,
-        },
-        meta: {
-          ...mobileTypography.caption,
-          color: colors.textSecondary,
-        },
-        secondaryButton: {
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.hairlineStrong,
-          paddingVertical: mobileSpacing.sm,
-          borderRadius: radii.sm,
-          alignItems: "center",
-        },
-        secondaryLabel: {
-          ...mobileTypography.body,
-          color: colors.textPrimary,
-          fontWeight: "500",
-        },
-        button: {
-          backgroundColor: colors.danger,
-          paddingVertical: mobileSpacing.md,
-          borderRadius: radii.sm,
-          alignItems: "center",
-        },
-        buttonDisabled: {
-          opacity: 0.45,
-        },
-        buttonLabel: {
-          ...mobileTypography.body,
-          color: colors.statusForeground,
-          fontWeight: "500",
-        },
-        message: {
-          ...mobileTypography.body,
-          color: colors.textPrimary,
-        },
-      }),
-    [colors],
-  );
-
   return (
-    <View style={styles.panel} testID="mobile-device-revoke">
-      <Text style={styles.title}>This device</Text>
-      {ownDevice === undefined ? null : (
-        <Text style={styles.meta} testID="mobile-device-self-metadata">
-          {ownDevice.deviceLabel} · key gen {String(ownDevice.credentialGeneration)} ·{" "}
-          {String(ownDevice.deviceId).slice(0, 12)}
-        </Text>
-      )}
-      <Text style={styles.help}>
-        Rotate this phone’s key if you want a fresh credential, sign out to end the active session,
-        or revoke to remove this phone’s registration.
-      </Text>
-      <Pressable
-        disabled={busy}
-        onPress={() => void rotateKey()}
-        style={[styles.secondaryButton, busy ? styles.buttonDisabled : null]}
-        testID="mobile-device-rotate-key"
-      >
-        <Text style={styles.secondaryLabel}>Rotate device key</Text>
-      </Pressable>
-      <Pressable
-        disabled={busy}
-        onPress={() => void signOut()}
-        style={[styles.secondaryButton, busy ? styles.buttonDisabled : null]}
-        testID="mobile-device-sign-out"
-      >
-        <Text style={styles.secondaryLabel}>Sign out session</Text>
-      </Pressable>
-      <Pressable
-        disabled={busy}
-        onPress={() => void revoke()}
-        style={[styles.button, busy ? styles.buttonDisabled : null]}
-        testID="mobile-device-revoke-confirm"
-      >
-        {busy ? (
-          <ActivityIndicator color={colors.statusForeground} />
-        ) : (
-          <Text style={styles.buttonLabel}>Revoke with biometrics</Text>
+    <View testID="mobile-device-revoke">
+      <ListSection footer="A new key replaces the one this phone signs in with. Signing out ends this session, and the phone can connect again.">
+        {ownDevice === undefined ? null : (
+          <ListRow
+            detail={`key gen ${String(ownDevice.credentialGeneration)} · ${String(ownDevice.deviceId).slice(0, 12)}`}
+            label={ownDevice.deviceLabel}
+            testID="mobile-device-self-metadata"
+          />
         )}
-      </Pressable>
-      {message !== undefined ? <Text style={styles.message}>{message}</Text> : null}
+        <ListRow
+          accessory="none"
+          disabled={busy}
+          label="Rotate device key"
+          onPress={() => void rotateKey()}
+          testID="mobile-device-rotate-key"
+        />
+        <ListRow
+          accessory="none"
+          disabled={busy}
+          label="Sign out session"
+          last={message === undefined}
+          onPress={() => void signOut()}
+          testID="mobile-device-sign-out"
+        />
+        {message === undefined ? null : <ListNote last text={message} />}
+      </ListSection>
+      <ListSection footer="The computer forgets this phone. To use it here again, pair it again.">
+        <ListRow
+          accessory="none"
+          disabled={busy}
+          label="Revoke with biometrics"
+          labelTone={colors.danger}
+          last
+          onPress={() => void revoke()}
+          testID="mobile-device-revoke-confirm"
+        />
+      </ListSection>
     </View>
   );
 }

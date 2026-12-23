@@ -3,6 +3,7 @@ import {
   clearMobilePushToken,
   readMobilePushStatus,
   registerMobilePushToken,
+  type MobilePushStatusResult,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { LiveStatusPreferencesStore } from "./liveStatusPreferences";
@@ -457,6 +458,22 @@ async function clearNotifications(input: ForgetPhoneNotificationsInput) {
     }
   }
   return { clearedOnComputer, localCleared };
+}
+
+/** Why a computer cannot send to this phone; undefined when it can, or was not asked yet. */
+export function hostDeliveryBlock(
+  status: MobilePushStatusResult | undefined,
+  platform: MobileNotificationPermissionPort["platform"],
+): EnablePhoneNotificationsRefusalReason | undefined {
+  if (status === undefined) return undefined;
+  if (status.status === "rejected") return "host-rejected";
+  if (status.status === "unavailable") return "host-unreachable";
+  if (status.status === "update-host") return "update-host";
+  if (status.push.status === "unavailable")
+    return status.push.reason === "no-credentials" ? "host-no-credentials" : "host-push-off";
+  if (status.push.platforms?.[platform] === false)
+    return platform === "ios" ? "host-missing-ios-credential" : "host-missing-android-credential";
+  return undefined;
 }
 
 export function formatEnableRefusal(

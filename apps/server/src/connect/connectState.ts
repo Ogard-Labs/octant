@@ -1,7 +1,8 @@
 // What this computer remembers about Octant Connect: where it is signed in,
-// what its person turned on, and which paired devices may come through. The
-// key itself is in the credential broker. A file that does not read back
-// exactly counts as signed out, so nothing is reachable by mistake.
+// its own copy of the circle, the devices it added for others in it, and what
+// its person chose. The key itself is in the credential broker. A file that
+// does not read back exactly counts as signed out, so nothing is reachable by
+// mistake.
 
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,6 +12,10 @@ import {
   ConnectName,
   ConnectRole,
 } from "@octant/contracts/octant-connect";
+import {
+  CONNECT_CIRCLE_MAX_ENTRIES,
+  ConnectCircleEntry,
+} from "@octant/contracts/octant-connect-circle";
 import {
   CanvasPublicShareServiceUrl,
   UserEmailAddress,
@@ -41,12 +46,32 @@ const ConnectHostSignedIn = Schema.Struct({
 });
 export type ConnectHostSignedIn = typeof ConnectHostSignedIn.Type;
 
+/** A request to be accepted that is under way, and what its code was made from once answered. */
+const ConnectHostJoining = Schema.Struct({
+  joinId: Uuid,
+  nonce: Schema.String,
+  answered: Schema.optional(Schema.Struct({ circleId: Schema.String, random: Schema.String })),
+});
+export type ConnectHostJoining = typeof ConnectHostJoining.Type;
+
+/** The device this computer added for one member of the circle. */
+const ConnectHostAdded = Schema.Struct({
+  member: Schema.String,
+  deviceId: Schema.String,
+  /** The person had paired it with a code already, so signing out here keeps it. */
+  paired: Schema.optional(Schema.Literal(true)),
+});
+export type ConnectHostAdded = typeof ConnectHostAdded.Type;
+
 const ConnectHostState = Schema.Struct({
   signedIn: Schema.optional(ConnectHostSignedIn),
-  listed: Schema.Boolean,
   reachable: Schema.Boolean,
-  /** The paired devices the person ticked. */
-  deviceIds: Schema.Array(Schema.String).check(Schema.isMaxLength(1_000)),
+  /** Present once this computer is in, by its own person's word. */
+  circle: Schema.optional(
+    Schema.Array(ConnectCircleEntry).check(Schema.isMaxLength(CONNECT_CIRCLE_MAX_ENTRIES)),
+  ),
+  joining: Schema.optional(ConnectHostJoining),
+  added: Schema.optional(Schema.Array(ConnectHostAdded).check(Schema.isMaxLength(1_000))),
   /** Present while the profile is kept in step. */
   profile: Schema.optional(
     Schema.Struct({
@@ -61,12 +86,7 @@ const ConnectHostState = Schema.Struct({
 });
 export type ConnectHostState = typeof ConnectHostState.Type;
 
-export const SIGNED_OUT: ConnectHostState = {
-  listed: false,
-  reachable: false,
-  deviceIds: [],
-  unusedKeys: [],
-};
+export const SIGNED_OUT: ConnectHostState = { reachable: false, unusedKeys: [] };
 
 const decode = Schema.decodeUnknownSync(ConnectHostState);
 const encode = Schema.encodeSync(ConnectHostState);

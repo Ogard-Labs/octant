@@ -32,8 +32,8 @@ legal assessment still owns their final store presentation.
    are not offered in the demo. No real model call, host or account is involved.
 4. Choose **Leave demo** in the banner, or **Leave demo and connect** on the
    demo's Add computer page. Re-entering starts with the original sample data.
-   **Connect a computer** leaves the demo route and uses the normal vault and
-   pairing requirements. A phone with saved computers keeps its normal vault
+   On the first screen, **Sign in to Octant Connect** and **Pair with a code** use
+   the normal vault, sign-in and pairing requirements. A phone with saved computers keeps its normal vault
    startup rather than silently switching to sample data.
 
 This path is an assessment candidate. Apple's review guidance requires usable

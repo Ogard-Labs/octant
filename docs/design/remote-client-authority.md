@@ -951,8 +951,10 @@
       on the next route 300 ms after the one before or as soon as it fails;
       the first answer wins and the others are aborted, so dead addresses do
       not each spend a full dial timeout. When the relay can follow, the
-      direct routes have 6 seconds together, leaving the relay most of the
-      15-second handshake. It moves to the next direct route only when the
+      direct routes have 3 seconds together, leaving the relay most of the
+      15-second handshake. While requests go through the relay, the hello does
+      too, unless a look found the computer on another of its private
+      addresses. It moves to the next direct route only when the
       attempt sent nothing: the address did not answer,
       was not private, or served another pin. A pin mismatch never leads to
       the relay, and the relay is tried only when every direct route was
@@ -1364,9 +1366,11 @@
   documents that setup, and the listener's address rules, certificate pinning and
   device-key proofs apply unchanged through it. They may run
   [Octant Connect](octant-connect.md) on a server (maintainer decision,
-  2026-12-22): the computer dials out to it, and it joins a ticked paired device
-  to the listener as ciphertext, after the computer itself checked the device's
-  key. The person's own computer may also act as their
+  2026-12-22): the computer dials out to it, and it joins a paired device to the
+  listener as ciphertext, after the computer itself checked the device's key. A
+  device the person [accepted](octant-connect.md#accept-once) on one of their
+  computers is added by the others without a code. The host records it as
+  approved by the person, with the reason `connect-accepted`. The person's own computer may also act as their
   relay (maintainer decision, 2026-11-26; partly built and run only on
   loopback; desktop and phone apps use the device relay, with no WebSocket
   routes inside a relay or relay through a standby yet): its
@@ -1377,8 +1381,8 @@
   listener, pairing, administration, or a member-to-member route. A device
   relayed through it runs its ordinary pinned TLS to the host inside, so the
   hub and the front see only ciphertext, and pairing stays on the private
-  network. For each computer a device uses at most one of the entrance and
-  Connect, as the person chose on that device. Webhook payloads are outside content, a run a
+  network. A device tries its direct routes, then Connect, then the entrance, by
+  itself. Webhook payloads are outside content, a run a
   webhook starts runs at its routine's level as any routine does, and Pause remote access closes
   the entrance.
 
@@ -1620,7 +1624,8 @@ deployment each need a separate decision.
    or changed identity. Explain why and require explicit reauthorization.
 
 **Optional Connect.** The self-hosted Connect design lists identities without
-listener addresses and its relay requires an existing pairing. Offer
+listener addresses, and a computer adds only a device the person
+[accepted](octant-connect.md#accept-once). Offer
 **Sign in with Octant Connect** only after approval of a browser contract for
 sign-in, discovery and first contact. Show named computers and availability.
 Match a saved selection by host id and fingerprint. For a new computer the
@@ -1628,7 +1633,7 @@ contract must explain how to reach a verified endpoint for direct pairing.
 Manual address entry remains available independently. Sign-in grants no workspace rights.
 Apply the same approval, return and revocation rules on either path.
 Keep direct access independent through Connect outage or logout. Never
-silently switch routes or send workspace traffic through the directory.
+silently switch a browser's route or send workspace traffic through the directory.
 
 ### Publisher trust and privacy review
 

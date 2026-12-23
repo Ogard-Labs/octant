@@ -1,7 +1,7 @@
 import { decodeRelayAddress } from "@octant/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryMobileHostRegistryStorage } from "../hosts/HostRegistry";
-import { createRelayChoiceStore } from "../hosts/relayChoiceStore";
+import { createEntranceStore } from "../hosts/entranceStore";
 import { createRelayAddressLookup, RELAY_ADDRESS_REFRESH_MS } from "./relayAddressLookup";
 
 const ORIGIN = "https://100.101.102.103:8443";
@@ -40,10 +40,8 @@ function pairedComputer() {
   const emit = () => {
     for (const listener of listeners) listener();
   };
-  const lookup = createRelayAddressLookup({
-    hub,
-    choices: createRelayChoiceStore(createInMemoryMobileHostRegistryStorage()),
-  });
+  const entrances = createEntranceStore(createInMemoryMobileHostRegistryStorage());
+  const lookup = createRelayAddressLookup({ hub, entrances });
   return {
     lookup,
     emit,
@@ -57,7 +55,7 @@ function pairedComputer() {
       connected = true;
       emit();
     },
-    address: async () => (await lookup.choices.read(ORIGIN))?.address,
+    address: async () => (await entrances.read(ORIGIN))?.address,
   };
 }
 
@@ -82,14 +80,6 @@ describe("learning where a computer's hub relays", () => {
     computer.allow();
     return { ...computer, stop };
   }
-
-  it("asks again when the person picks the public entrance", async () => {
-    const computer = await connectedBeforeApproval();
-    await computer.lookup.choices.setAwayRoute(ORIGIN, "entrance");
-    await settle();
-    expect(await computer.address()).toEqual(ADDRESS);
-    computer.stop();
-  });
 
   it("asks again when the connection comes back", async () => {
     const computer = await connectedBeforeApproval();
@@ -135,7 +125,7 @@ describe("learning a computer's routes", () => {
         ],
         subscribe: () => () => undefined,
       },
-      choices: createRelayChoiceStore(createInMemoryMobileHostRegistryStorage()),
+      entrances: createEntranceStore(createInMemoryMobileHostRegistryStorage()),
       rememberRoutes: async (origin, routes) => {
         remembered.push([origin, routes]);
       },

@@ -278,7 +278,8 @@ describe("MachineConnectionsMap", () => {
     "routes",
   ] as const)("reviews both computers for %s and reports a partial refusal", async (entry) => {
     const user = userEvent.setup();
-    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const storage = createInMemoryClientHostRegistryStorage();
+    const registry = createClientHostRegistry(storage);
     const deviceKeyStore = createInMemoryDeviceKeyStore();
     const transports = createHostFederationTransports({ registry, deviceKeyStore });
     const cache = createHostReadModelCache();
@@ -405,7 +406,7 @@ describe("MachineConnectionsMap", () => {
     });
     render(
       <HostFederationStackContext.Provider
-        value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
+        value={{ registry, storage, deviceKeyStore, transports, cache, lifecycle }}
       >
         {entry === "Move" ? (
           <MoveLinkReview
@@ -673,7 +674,8 @@ describe("MachineConnectionsMap", () => {
 
   it("disconnects this window in Map and reconnects in List without forgetting the pairing", async () => {
     const user = userEvent.setup();
-    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const storage = createInMemoryClientHostRegistryStorage();
+    const registry = createClientHostRegistry(storage);
     const deviceKeyStore = createInMemoryDeviceKeyStore();
     const bridge = await readyPairedBridge([]);
     const transports = createHostFederationTransports({
@@ -705,7 +707,7 @@ describe("MachineConnectionsMap", () => {
     await lifecycle.sync();
     const { unmount } = render(
       <HostFederationStackContext.Provider
-        value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
+        value={{ registry, storage, deviceKeyStore, transports, cache, lifecycle }}
       >
         <MachineConnectionsMap />
       </HostFederationStackContext.Provider>,
@@ -732,7 +734,8 @@ describe("MachineConnectionsMap", () => {
 
   it("retries only the chosen computer and explains when a new pairing is needed", async () => {
     const user = userEvent.setup();
-    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const storage = createInMemoryClientHostRegistryStorage();
+    const registry = createClientHostRegistry(storage);
     const deviceKeyStore = createInMemoryDeviceKeyStore();
     const transports = createHostFederationTransports({ registry, deviceKeyStore });
     const cache = createHostReadModelCache();
@@ -769,7 +772,7 @@ describe("MachineConnectionsMap", () => {
     });
     render(
       <HostFederationStackContext.Provider
-        value={{ registry, deviceKeyStore, transports, cache, lifecycle }}
+        value={{ registry, storage, deviceKeyStore, transports, cache, lifecycle }}
       >
         <MachineConnectionsMap />
       </HostFederationStackContext.Provider>,
