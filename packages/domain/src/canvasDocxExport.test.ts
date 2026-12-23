@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
-import { buildCanvasDocx } from "./canvasDocxExport";
+import { buildCanvasDocx, canvasDocxPreview } from "./canvasDocxExport";
 
 function sampleDocument(blocks: ReadonlyArray<unknown>, document?: unknown) {
   return decodeCanvasDefinition({
@@ -71,6 +71,155 @@ describe("buildCanvasDocx", () => {
     expect(text).toContain("<w:i/>");
     expect(text).toContain("Latency");
     expect(text).toContain("42ms");
+  });
+
+  it("reviews the outgoing Word runs, fields, links and table cells after filtering", () => {
+    const schemaVersion = CANVAS_SCHEMA_VERSION;
+    const chart = {
+      schemaVersion,
+      kind: "chart",
+      chartType: "line",
+      series: [
+        {
+          seriesId: "s",
+          label: "Private series",
+          points: [
+            { x: 1, y: 2 },
+            { x: 2, y: 3 },
+          ],
+        },
+      ],
+    };
+    const source = sampleDocument(
+      [
+        { schemaVersion, kind: "heading", blockId: "one", level: 1, text: "North & South" },
+        { schemaVersion, kind: "heading", blockId: "old", level: 2, text: "Discarded heading" },
+        { schemaVersion, kind: "heading", blockId: "two", level: 2, text: "Costs" },
+        {
+          schemaVersion,
+          kind: "rich-text",
+          blockId: "secret",
+          text: "Discarded text.[^old]\n\n[^old]: Discarded note.",
+        },
+        {
+          schemaVersion,
+          kind: "rich-text",
+          blockId: "p",
+          text: "- [x] **Review** [chart](#block-trend).[^n]\n[Report](https://example.org/a?x=1&b=2)\n/private/details.txt\n\n[^n]: See [source](https://example.org/n).",
+        },
+        { schemaVersion, kind: "rich-text", blockId: "notes", text: "[^extra]: Other note." },
+        { ...chart, blockId: "trend", figure: { caption: "Price <trend>" } },
+        { ...chart, blockId: "other", title: "Left behind" },
+        { schemaVersion, kind: "metric", blockId: "metric", label: "Private metric", value: 2345 },
+        {
+          schemaVersion,
+          kind: "table",
+          blockId: "t",
+          figure: { caption: "Teams" },
+          columns: [
+            { id: "name", label: "Team", type: "text" },
+            { id: "code", label: "Code", type: "text" },
+          ],
+          rows: [["Café", "sk-1234567890abcdefghijklmnop"]],
+        },
+      ],
+      {
+        subtitle: "Q3",
+        contents: true,
+        page: { size: "letter", header: "For review", footer: "/private/report.txt" },
+      },
+    );
+    const definition = decodeCanvasDefinition({
+      ...source,
+      directions: [
+        {
+          directionId: "old",
+          name: "Discarded idea",
+          status: "discarded",
+          origin: {
+            versionId: "22222222-2222-4222-8222-222222222222",
+            sequence: 1,
+            blockId: "one",
+          },
+          blockIds: ["old", "secret"],
+          createdAt: source.provenance.createdAt,
+        },
+      ],
+    });
+    const preview = canvasDocxPreview(definition);
+    expect(preview.kind).toBe("ready");
+    if (preview.kind !== "ready") return;
+    expect(preview.text).toEqual(
+      [
+        "Header · For review",
+        "Q3 Launch Plan",
+        "Q3",
+        "Contents",
+        "North & South",
+        "Costs",
+        "North & South",
+        "Costs",
+        "☑ Review Figure 1.[1]",
+        "Report (https://example.org/a?x=1&b=2)",
+        "[redacted]",
+        "Figure 1. Price <trend>",
+        "Table 1. Teams",
+        "Team | Code",
+        "Café | [redacted]",
+        "Notes",
+        "2. Other note.",
+        "[1] See source (https://example.org/n).",
+        "Footer · [redacted]",
+      ].join("\n"),
+    );
+    expect(preview.captionOnly).toEqual(["chart"]);
+    expect(preview.omitted).toEqual(["chart", "metric"]);
+    expect(preview.discarded).toBe(2);
+    const bytes = buildCanvasDocx(definition);
+    expect(preview.byteLength).toBe(bytes.byteLength);
+    expect(preview.matches(bytes)).toBe(true);
+    const changed = buildCanvasDocx({ ...definition, title: "Q4 Launch Plan" });
+    expect(changed.byteLength).toBe(bytes.byteLength);
+    expect(preview.matches(changed)).toBe(false);
+    expect(new TextDecoder().decode(bytes)).not.toMatch(
+      /Discarded|Private series|Left behind|Private metric|private\/|sk-1234567890/,
+    );
+  });
+
+  it("checks the final reading across formatting and removes links belonging to redacted text", () => {
+    const definition = {
+      ...sampleDocument([
+        {
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "rich-text",
+          blockId: "p",
+          text: "**/Users/alice/private/report.pdf**\n*sk-12**3456789012345678* [link](https://example.org/dropped)\n[Keep](https://example.org/kept)",
+        },
+      ]),
+      title: "**/Users/alice/report.pdf**",
+    };
+    const preview = canvasDocxPreview(definition);
+    expect(preview).toMatchObject({
+      kind: "ready",
+      fileName: "canvas.docx",
+      text: "[redacted]\n[redacted]\n[redacted]\nKeep (https://example.org/kept)",
+    });
+    const file = new TextDecoder().decode(buildCanvasDocx(definition));
+    expect(file).not.toMatch(/alice|sk-12|dropped/);
+    expect(file).toContain("https://example.org/kept");
+  });
+
+  it("refuses an oversized Word file instead of offering a truncated review", () => {
+    const definition = sampleDocument(
+      Array.from({ length: 48 }, (_, index) => ({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "code-excerpt",
+        blockId: `snippet-${String(index)}`,
+        language: "text",
+        code: "&".repeat(32_768),
+      })),
+    );
+    expect(canvasDocxPreview(definition)).toEqual({ kind: "too-large" });
   });
 
   it("writes a look's faces and colours into the styles, links, and tables", () => {

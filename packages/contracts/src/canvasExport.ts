@@ -818,6 +818,9 @@ export type CanvasHtmlFileCsv = typeof CanvasHtmlFileCsv.Type;
 export const CanvasHtmlFileXlsx = Schema.Struct({ blockId: CanvasBlockId });
 export type CanvasHtmlFileXlsx = typeof CanvasHtmlFileXlsx.Type;
 
+export const CANVAS_DOCX_MIME_TYPE =
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
 export const CANVAS_PPTX_MIME_TYPE =
   "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 

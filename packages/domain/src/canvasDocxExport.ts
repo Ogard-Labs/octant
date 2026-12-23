@@ -16,7 +16,18 @@ import {
   canvasResolveCrossReferences,
   type CanvasDocumentProse,
 } from "./canvasDocumentPolicy";
-import type { CanvasPaperLook } from "./canvasLooks";
+import { CANVAS_HTML_FILE_MAX_BYTES } from "@octant/contracts/canvas-export";
+import { canvasExportStem } from "./canvasExportFolderPolicy";
+import { canvasPaperLook, type CanvasPaperLook } from "./canvasLooks";
+import {
+  ooxmlAttribute,
+  ooxmlTags,
+  ooxmlText,
+  ooxmlTexts,
+  readOoxmlArchive,
+} from "./canvasOoxmlArchive";
+import { CANVAS_WORD_IMPORT_LIMITS } from "./canvasWordImport";
+import { canvasShareActiveBlocks } from "./canvasSharePolicy";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 import { spreadsheetTotalsRowValues } from "./canvasSpreadsheetSheetTools";
 import { spreadsheetSummaryTables } from "./canvasSpreadsheetSummary";
@@ -30,8 +41,15 @@ function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
+function xmlText(value: string): string {
+  // Strip characters XML cannot carry before checking the remaining text.
+  // oxlint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/gu, "");
+}
+
 function safeText(value: string): string {
-  return isCanvasShareSafeText(value) ? value : "[redacted]";
+  const clean = xmlText(value);
+  return isCanvasShareSafeText(clean) ? clean : "[redacted]";
 }
 
 /**
@@ -61,8 +79,10 @@ function isSafeHttpHref(value: string): boolean {
  * using a linear single-pass scanner (no backtracking regexes).
  * All literal text is XML-escaped and redacted for secrets/paths.
  */
-function renderInlineRuns(raw: string, links: DocxLinkRef[]): string {
-  const text = safeText(raw);
+function safeInlineRuns(raw: string, links: DocxLinkRef[]): string | undefined {
+  const text = xmlText(raw);
+  if (!isCanvasShareSafeText(text)) return undefined;
+  const firstLink = links.length;
   const runs: string[] = [];
 
   const plainRun = (value: string, style?: "bold" | "italic" | "code"): string => {
@@ -181,7 +201,27 @@ function renderInlineRuns(raw: string, links: DocxLinkRef[]): string {
   }
 
   flushPlain(text.length);
-  return runs.length === 0 ? '<w:r><w:t xml:space="preserve"></w:t></w:r>' : runs.join("");
+  const xml = runs.length === 0 ? '<w:r><w:t xml:space="preserve"></w:t></w:r>' : runs.join("");
+  // Removing markup can expose a bold path or join pieces of a credential.
+  // A redacted paragraph must leave no hyperlink in the relationship part.
+  if (
+    (plainStart > 0 || FOOTNOTE_CALL.test(text)) &&
+    !isCanvasShareSafeText(ooxmlTexts(xml, "w:t").join(""))
+  ) {
+    links.length = firstLink;
+    return undefined;
+  }
+  return xml;
+}
+
+function renderInlineRuns(raw: string, links: DocxLinkRef[]): string {
+  return safeInlineRuns(raw, links) ?? '<w:r><w:t xml:space="preserve">[redacted]</w:t></w:r>';
+}
+
+export function canvasDocxFileName(title: string): string {
+  return safeInlineRuns(title, []) === undefined
+    ? "canvas.docx"
+    : `${canvasExportStem(title)}.docx`;
 }
 
 type ParagraphStyle =
@@ -274,23 +314,11 @@ function captionXml(
   ];
 }
 
-function renderBlockXml(
-  block: CanvasBlock,
-  links: DocxLinkRef[],
-  prose: CanvasDocumentProse,
-): ReadonlyArray<string> {
-  const own = renderOwnBlockXml(block, links, prose);
-  // A table's caption sits above it, as Word sets one; a figure's below.
-  return prose.figures.get(String(block.blockId))?.numbering === "table"
-    ? [...captionXml(block, prose, links), ...own]
-    : [...own, ...captionXml(block, prose, links)];
-}
-
 function renderOwnBlockXml(
   block: CanvasBlock,
   links: DocxLinkRef[],
   prose: CanvasDocumentProse,
-): ReadonlyArray<string> {
+): ReadonlyArray<string> | undefined {
   switch (block.kind) {
     case "heading": {
       const style =
@@ -400,7 +428,9 @@ function renderOwnBlockXml(
     case "divider":
       return [paragraphXml("──────────", links)];
     default:
-      return [];
+      // An unsupported block may still have a numbered caption. An empty
+      // paragraph list, in contrast, can mean prose moved into footnotes.
+      return undefined;
   }
 }
 
@@ -574,20 +604,30 @@ function pageFooterXml(text: string | undefined, pageNumbers: boolean, rightTab:
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${WORD_NS}><w:p><w:pPr><w:pStyle w:val="Footer"/><w:tabs><w:tab w:val="right" w:pos="${String(rightTab)}"/></w:tabs></w:pPr>${own}${numbers}</w:p></w:ftr>`;
 }
 
-/**
- * Build a pure, dependency-free OOXML `.docx` archive from a Canvas definition.
- * Every text field is XML-escaped and redacted through the share safety filter.
- */
-export function buildCanvasDocx(
-  definition: Pick<CanvasDefinition, "title" | "blocks" | "document">,
-  modifiedAt: Date = new Date("2026-01-01T00:00:00.000Z"),
-  look: CanvasPaperLook = {},
-): Uint8Array {
+type WordSource = Pick<CanvasDefinition, "title" | "blocks" | "document" | "directions">;
+
+/** Resolve every block once, before either packaging the file or reviewing its text. */
+function wordParts(source: WordSource, look: CanvasPaperLook) {
+  const definition = { ...source, blocks: canvasShareActiveBlocks(source) };
   const links: DocxLinkRef[] = [];
   const prose = canvasDocumentProse(definition.blocks);
   const bodyNodes: string[] = [...headerXml(definition, links), ...contentsXml(definition, links)];
+  const captionOnly: CanvasBlock["kind"][] = [];
+  const omitted: CanvasBlock["kind"][] = [];
   for (const block of definition.blocks) {
-    bodyNodes.push(...renderBlockXml(block, links, prose));
+    const own = renderOwnBlockXml(block, links, prose);
+    const caption = captionXml(block, prose, links);
+    if (own === undefined) {
+      if (caption.length === 0) omitted.push(block.kind);
+      else captionOnly.push(block.kind);
+    } else if (block.kind === "image" || block.kind === "video") {
+      captionOnly.push(block.kind);
+    }
+    // A table's caption sits above it, as Word sets one; a figure's below.
+    const above = prose.figures.get(String(block.blockId))?.numbering === "table";
+    if (above) bodyNodes.push(...caption);
+    if (own !== undefined) bodyNodes.push(...own);
+    if (!above) bodyNodes.push(...caption);
   }
   // A note the text calls is a Word footnote; one it never calls has no place
   // to hang from, so it is written under Notes at the end instead.
@@ -676,8 +716,16 @@ export function buildCanvasDocx(
           ];
         })();
 
-  return buildSupportBundleZip(
-    [
+  return {
+    captionOnly,
+    omitted,
+    discarded: source.blocks.length - definition.blocks.length,
+    links,
+    noteLinks,
+    documentXml,
+    notes,
+    pageParts,
+    files: [
       {
         path: "[Content_Types].xml",
         contents: contentTypesXml({ notes: notes !== undefined, page: page !== undefined }),
@@ -697,6 +745,109 @@ export function buildCanvasDocx(
           ]),
       ...pageParts,
     ],
-    modifiedAt,
-  );
+  };
+}
+
+const defaultModifiedAt = new Date("2026-01-01T00:00:00.000Z");
+
+/** The same redacted OOXML parts that the reader reviews, stored in a DOCX archive. */
+export function buildCanvasDocx(
+  definition: WordSource,
+  modifiedAt: Date = defaultModifiedAt,
+  look: CanvasPaperLook = {},
+): Uint8Array {
+  return buildSupportBundleZip(wordParts(definition, look).files, modifiedAt);
+}
+
+/** Read the writer's runs in order, including link destinations and note numbers.
+ * Only field results are visible. Never render markup or follow a link. */
+function wordText(xml: string, links: ReadonlyArray<DocxLinkRef> = []): string {
+  const targets = new Map(links.map(({ id, href }) => [id, href]));
+  let from = 0;
+  let target: string | undefined;
+  let inRow = false;
+  const text: string[] = [];
+  for (const tag of ooxmlTags(xml)) {
+    const attribute = (name: string) => ooxmlAttribute(xml.slice(tag.start, tag.end), name);
+    if (tag.name === "w:t") {
+      if (tag.kind === "open") from = tag.end;
+      else if (tag.kind === "close") text.push(ooxmlText(xml.slice(from, tag.start)));
+    } else if (tag.name === "w:hyperlink") {
+      if (tag.kind === "open") target = targets.get(attribute("r:id") ?? "");
+      else if (target !== undefined) text.push(` (${target})`);
+    } else if (
+      tag.name === "w:footnoteReference" ||
+      (tag.name === "w:footnote" && tag.kind === "open")
+    ) {
+      const id = attribute("w:id");
+      if (id !== undefined && Number(id) > 0) text.push(`[${id}]`);
+    } else if (tag.name === "w:tr") {
+      inRow = tag.kind === "open";
+      if (!inRow) text.push("\n");
+    } else if (tag.name === "w:tc" && tag.kind === "open") {
+      if (text.length > 0 && text.at(-1) !== "\n") text.push(" | ");
+    } else if (tag.name === "w:tab" && attribute("w:val") === undefined) {
+      text.push(" ");
+    } else if (
+      tag.name === "w:p" &&
+      tag.kind === "close" &&
+      !inRow &&
+      text.length > 0 &&
+      text.at(-1) !== "\n"
+    ) {
+      text.push("\n");
+    }
+  }
+  return text.join("").trimEnd();
+}
+
+export type CanvasDocxPreview =
+  | { readonly kind: "too-large" }
+  | {
+      readonly kind: "ready";
+      readonly fileName: string;
+      readonly byteLength: number;
+      readonly text: string;
+      readonly captionOnly: ReadonlyArray<CanvasBlock["kind"]>;
+      readonly omitted: ReadonlyArray<CanvasBlock["kind"]>;
+      readonly discarded: number;
+      readonly matches: (bytes: Uint8Array) => boolean;
+    };
+
+export function canvasDocxPreview(definition: CanvasDefinition): CanvasDocxPreview {
+  const parts = wordParts(definition, canvasPaperLook(definition.designSystem));
+  // The stored ZIP's timestamp changes no lengths. Skip packaging an already
+  // oversized body, which can happen with large spreadsheets.
+  if (parts.documentXml.length > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
+  const byteLength = buildSupportBundleZip(parts.files, defaultModifiedAt).byteLength;
+  if (byteLength > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
+  const header = wordText(parts.pageParts[0]?.contents ?? "");
+  const footer = wordText(parts.pageParts[1]?.contents ?? "");
+  return {
+    kind: "ready",
+    fileName: canvasDocxFileName(definition.title),
+    byteLength,
+    text: [
+      header && `Header · ${header}`,
+      wordText(parts.documentXml, parts.links),
+      parts.notes && wordText(parts.notes, parts.noteLinks),
+      footer && `Footer · ${footer}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    captionOnly: parts.captionOnly,
+    omitted: parts.omitted,
+    discarded: parts.discarded,
+    // Only the host knows the version's ZIP timestamp. Compare each part,
+    // including relationships, instead of trusting the file name or MIME type.
+    matches: (bytes) => {
+      if (bytes.byteLength !== byteLength) return false;
+      const archive = readOoxmlArchive(bytes, CANVAS_WORD_IMPORT_LIMITS, undefined);
+      return (
+        archive.ok &&
+        archive.xml.size === parts.files.length &&
+        parts.files.every(({ path, contents }) => archive.xml.get(path) === contents)
+      );
+    },
+  };
 }
