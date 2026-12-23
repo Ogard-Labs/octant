@@ -304,6 +304,37 @@ describe("thread settings across computers", () => {
     expect(sameConnectThreadSettings(local, shared)).toBe(true);
   });
 
+  it("does not ask to reconcile two copies that differ only in retired settle switches", () => {
+    const old = {
+      ...mine,
+      threadSettleRules: {
+        ...mine.threadSettleRules,
+        whenMarkedDone: false,
+        whenFinishedReport: false,
+      },
+    };
+    const here = connectThreadSettingsPart(mine, "settle");
+    const there = connectThreadSettingsPart(old, "settle");
+    expect(sameConnectThreadSettings(mine, old)).toBe(true);
+    expect(sameThreadSettingsPart(here, there)).toBe(true);
+    expect(connectThreadSettingsText("list", 3, there)).not.toBe(
+      connectThreadSettingsText("list", 3, here),
+    );
+    expect(
+      decideConnectThreadSettingsStep({
+        mine: here,
+        synced: undefined,
+        theirs: { revision: 3, settings: there },
+      }),
+    ).toBe("take");
+    expect(
+      sameConnectThreadSettings(mine, {
+        ...old,
+        threadSettleRules: { ...old.threadSettleRules, whenPullRequestMerges: false },
+      }),
+    ).toBe(false);
+  });
+
   it("writes only selected groups and leaves unselected local choices untouched", () => {
     const settle = connectThreadSettingsPart(mine, "settle");
     const limits = connectThreadSettingsPart(mine, "limits");

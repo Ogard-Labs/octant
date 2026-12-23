@@ -364,6 +364,10 @@ never enable sync.
 | **Stalled-turn limits** | The ordinary and Full access limits, tool-call pause limit and background session idle limit.                                                                                                                                |
 | **Compaction defaults** | Global [compaction](automatic-compaction.md) choices for Octant and runtime windows, idle time, account limits, background summaries and Claude Code quiet and scheduled runs. Automatic summaries can use paid model calls. |
 
+An older computer may have stored preferences for a Done mark or a finished
+report. Keep those values in the signed copy for compatibility. A difference
+in those two hidden preferences alone never prompts someone to pick a side.
+
 Each host asks for, sends and journals only selected groups. Provider accounts,
 overrides, paths, permissions, sign-ins, secrets, appearance and other settings
 stay local. The service operator can read shared settings. Only a signed-in

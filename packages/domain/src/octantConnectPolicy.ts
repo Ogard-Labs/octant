@@ -571,9 +571,22 @@ export function connectThreadSettingsText(
   ].join("|");
 }
 
+/** Keep older peers' signed payloads intact, but only ask the person to
+ * reconcile switches they can see and change on this computer. */
+function comparableSettings(settings: ConnectThreadSettings | ReturnType<typeof fieldsOf>) {
+  if (!("threadSettleRules" in settings)) return settings;
+  const {
+    whenMarkedDone: _done,
+    whenFinishedReport: _report,
+    ...active
+  } = settings.threadSettleRules;
+  return { ...settings, threadSettleRules: active };
+}
+
 export function sameConnectThreadSettings(left: LocalRules, right: LocalRules): boolean {
   return (
-    JSON.stringify(connectThreadSettingsOf(left)) === JSON.stringify(connectThreadSettingsOf(right))
+    JSON.stringify(comparableSettings(connectThreadSettingsOf(left))) ===
+    JSON.stringify(comparableSettings(connectThreadSettingsOf(right)))
   );
 }
 
@@ -581,7 +594,11 @@ export function sameThreadSettingsPart(
   a: ConnectThreadSettingsPart,
   b: ConnectThreadSettingsPart,
 ): boolean {
-  return a.group === b.group && JSON.stringify(fieldsOf(a)) === JSON.stringify(fieldsOf(b));
+  return (
+    a.group === b.group &&
+    JSON.stringify(comparableSettings(fieldsOf(a))) ===
+      JSON.stringify(comparableSettings(fieldsOf(b)))
+  );
 }
 
 export type ConnectThreadSettingsStep = "stop" | "nothing" | "send" | "ask" | "take";
