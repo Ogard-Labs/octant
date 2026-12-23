@@ -6,7 +6,7 @@
 
 import type { UtcTimestamp } from "@octant/contracts/events";
 import {
-  CONNECT_CIRCLE_MAX_ENTRIES,
+  CONNECT_CIRCLE_MAX_ACCEPTED,
   CONNECT_INTRODUCTION_WINDOW_MS,
   CONNECT_JOIN_LIFETIME_MS,
   type ConnectCircleEntry,
@@ -49,7 +49,7 @@ const FIRST = "0".repeat(64);
 const memberText = (member: ConnectCircleMember): string =>
   [member.role, member.role === "computer" ? member.hostId : "-", member.publicKey].join("|");
 
-/** The text a computer signs for one entry. */
+/** The text its signer signs for one entry. */
 export function connectCircleEntryText(entry: UnsignedConnectCircleEntry): string {
   return [
     "octant/connect-circle/v1",
@@ -61,9 +61,9 @@ export function connectCircleEntryText(entry: UnsignedConnectCircleEntry): strin
   ].join("|");
 }
 
-/** The next entry on a circle, or the first of a new one, for its computer to sign. */
+/** The next entry on a circle, or the first of a new one, to be signed. */
 export function nextConnectCircleEntry(input: {
-  readonly circle: ConnectCircle | undefined;
+  readonly circle: Pick<ConnectCircle, "digests"> | undefined;
   readonly by: string;
   readonly change:
     | { readonly kind: "start" | "accept"; readonly member: ConnectCircleMember }
@@ -78,13 +78,14 @@ export function nextConnectCircleEntry(input: {
  * Checks a whole list and answers who is in it, or nothing when any entry
  * does not hold. Each entry names the one before it, and is signed by a
  * computer that was in at that point, so nobody can add to, reorder or leave
- * out a part of a list; a service can only hold back its end.
+ * out a part of a list; a service can only hold back its end. A device signs
+ * one thing: that it is out itself.
  */
 export async function readConnectCircle(
   entries: ReadonlyArray<ConnectCircleEntry>,
   crypto: ConnectCircleCrypto,
 ): Promise<ConnectCircle | undefined> {
-  if (entries.length === 0 || entries.length > CONNECT_CIRCLE_MAX_ENTRIES) return undefined;
+  if (entries.length === 0 || acceptedIn(entries) > CONNECT_CIRCLE_MAX_ACCEPTED) return undefined;
   const members = new Map<string, ConnectCircleMember>();
   const digests: string[] = [];
   for (const [index, entry] of entries.entries()) {
@@ -102,7 +103,9 @@ export async function readConnectCircle(
       }
       members.set(fingerprint, entry.member);
     }
-    if (signer?.role !== "computer") return undefined;
+    if (signer === undefined) return undefined;
+    const leaves = entry.kind === "remove" && entry.member === entry.by;
+    if (signer.role !== "computer" && !leaves) return undefined;
     const payload = connectCircleEntryText(entry);
     const { signature } = entry;
     if (!(await crypto.holds({ payload, signature, publicKey: signer.publicKey }))) {
@@ -112,6 +115,76 @@ export async function readConnectCircle(
     digests.push(await crypto.digest({ text: payload }));
   }
   return { id: digests[0] ?? FIRST, entries, digests, members };
+}
+
+const acceptedIn = (entries: ReadonlyArray<ConnectCircleEntry>): number =>
+  entries.filter(({ kind }) => kind !== "remove").length;
+
+/** Nobody more can be let in. Taking someone out always fits. */
+export function connectCircleIsFull({ entries }: Pick<ConnectCircle, "entries">): boolean {
+  return acceptedIn(entries) >= CONNECT_CIRCLE_MAX_ACCEPTED;
+}
+
+/** Whether the last one to take this member out was itself, as it signed out. */
+export function connectMemberLeft(circle: Pick<ConnectCircle, "entries">, member: string): boolean {
+  const last = circle.entries.findLast(
+    (entry) => entry.kind === "remove" && entry.member === member,
+  );
+  return last?.by === member;
+}
+
+/** When a member was let in, by whoever signed it. */
+export function connectAcceptedAt(
+  circle: Pick<ConnectCircle, "entries">,
+  { publicKey }: ConnectCircleMember,
+): UtcTimestamp | undefined {
+  return circle.entries.findLast(
+    (entry) => entry.kind !== "remove" && entry.member.publicKey === publicKey,
+  )?.at;
+}
+
+/**
+ * What a computer may still read of a circle it was in: all of it while it is
+ * in, and up to its own removal after that. Undefined when it never was.
+ */
+export function connectCircleUntil(
+  entries: ReadonlyArray<ConnectCircleEntry>,
+  computer: { readonly publicKey: string; readonly fingerprint: string },
+): ReadonlyArray<ConnectCircleEntry> | undefined {
+  const added = entries.findLastIndex(
+    (entry) =>
+      entry.kind !== "remove" &&
+      entry.member.role === "computer" &&
+      entry.member.publicKey === computer.publicKey,
+  );
+  if (added < 0) return undefined;
+  const removed = entries.findIndex(
+    (entry, index) =>
+      index > added && entry.kind === "remove" && entry.member === computer.fingerprint,
+  );
+  return removed < 0 ? entries : entries.slice(0, removed + 1);
+}
+
+/** The text a computer's identity key signs, for one sign-in, to show the identity is its own. */
+export function connectComputerClaimText(input: {
+  /** Of the Connect key the sign-in was made with. */
+  readonly connectKeyFingerprint: string;
+  readonly member: ConnectCircleMember;
+}): string {
+  return ["octant/connect-computer/v1", input.connectKeyFingerprint, memberText(input.member)].join(
+    "|",
+  );
+}
+
+/** The text its identity key signs to read, once its sign-in ended, the circle it was in. */
+export function connectCircleLastText(input: {
+  readonly address: string;
+  readonly circleId: string;
+  readonly at: number;
+}): string {
+  return ["octant/connect-circle-last/v1", input.address, input.circleId, String(input.at)].join(
+    "|",
+  );
 }
 
 /**
@@ -135,15 +208,20 @@ export function connectCircleIsLive(circle: ConnectCircle | undefined): circle i
   return [...(circle?.members.values() ?? [])].some(({ role }) => role === "computer");
 }
 
-/** The computers of a circle, by host id and identity fingerprint, as a device looks them up. */
+/**
+ * The computers of a circle, by host id and identity fingerprint, as a device
+ * looks them up. A host has one identity at a time, so of two the one accepted
+ * last is it.
+ */
 export function connectCircleComputers(
   circle: ConnectCircle,
 ): ReadonlyArray<{ readonly hostId: string; readonly fingerprint: string; readonly key: string }> {
-  return [...circle.members].flatMap(([fingerprint, member]) =>
+  const computers = [...circle.members].flatMap(([fingerprint, member]) =>
     member.role === "computer"
-      ? [{ hostId: member.hostId, fingerprint, key: member.publicKey }]
+      ? [{ hostId: String(member.hostId), fingerprint, key: member.publicKey }]
       : [],
   );
+  return [...new Map(computers.map((computer) => [computer.hostId, computer])).values()];
 }
 
 // Asking to be accepted.

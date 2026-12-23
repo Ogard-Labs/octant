@@ -1,9 +1,11 @@
 import { createHash, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
-import type {
-  ConnectCircleEntry,
-  ConnectCircleMember,
-  ConnectJoin,
+import {
+  CONNECT_CIRCLE_MAX_ACCEPTED,
+  CONNECT_CIRCLE_MAX_ENTRIES,
+  type ConnectCircleEntry,
+  type ConnectCircleMember,
+  type ConnectJoin,
 } from "@octant/contracts/octant-connect-circle";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { describe, expect, it } from "vitest";
@@ -11,10 +13,13 @@ import {
   compareConnectCircles,
   connectCircleComputers,
   connectCircleEntryText,
+  connectCircleIsFull,
   connectCircleIsLive,
+  connectCircleUntil,
   connectJoinAnswerText,
   connectJoinCode,
   connectJoinCommitmentText,
+  connectMemberLeft,
   nextConnectCircleEntry,
   readConnectCircle,
   readConnectJoin,
@@ -92,7 +97,7 @@ async function add(
   return read;
 }
 
-function signed(circle: ConnectCircle | undefined, signer: Party, change: Change) {
+function signed(circle: Pick<ConnectCircle, "digests"> | undefined, signer: Party, change: Change) {
   const entry = nextConnectCircleEntry({ circle, by: signer.key, change, at });
   return {
     ...entry,
@@ -172,6 +177,71 @@ describe("the circle", () => {
     expect(connectCircleIsLive(alone)).toBe(false);
     expect(connectCircleIsLive(back)).toBe(true);
     expect(connectCircleIsLive(undefined)).toBe(false);
+  });
+});
+
+describe("taking someone out", () => {
+  it("lets a device sign that it is out itself, and nothing else", async () => {
+    const circle = await withPhone();
+    const out = await add(circle, phone, { kind: "remove", member: phone.key });
+    expect(out.members.has(phone.key)).toBe(false);
+    expect(connectMemberLeft(out, phone.key)).toBe(true);
+    for (const change of [
+      { kind: "remove", member: studio.key },
+      { kind: "accept", member: mini.member },
+    ] as const) {
+      const entries = [...circle.entries, signed(circle, phone, change)];
+      expect(await readConnectCircle(entries, crypto)).toBeUndefined();
+    }
+    const taken = await add(circle, studio, { kind: "remove", member: phone.key });
+    expect(connectMemberLeft(taken, phone.key)).toBe(false);
+  });
+
+  it("always has room, also on a list that takes nobody more", async () => {
+    const entries: ConnectCircleEntry[] = [];
+    const digests: string[] = [];
+    const write = async (change: Change) => {
+      const entry = signed({ digests }, studio, change);
+      entries.push(entry);
+      digests.push(await crypto.digest({ text: connectCircleEntryText(entry) }));
+    };
+    await write({ kind: "start", member: studio.member });
+    // Each new phone in place of the last one.
+    for (let phones = 2; phones < CONNECT_CIRCLE_MAX_ACCEPTED; phones += 1) {
+      await write({ kind: "accept", member: phone.member });
+      await write({ kind: "remove", member: phone.key });
+    }
+    expect(connectCircleIsFull({ entries })).toBe(false);
+    await write({ kind: "accept", member: phone.member });
+    expect(connectCircleIsFull({ entries })).toBe(true);
+    const full = await readConnectCircle(entries, crypto);
+    expect(full?.members.size).toBe(2);
+    const more = signed({ digests }, studio, { kind: "accept", member: mini.member });
+    expect(await readConnectCircle([...entries, more], crypto)).toBeUndefined();
+    await write({ kind: "remove", member: phone.key });
+    await write({ kind: "remove", member: studio.key });
+    expect((await readConnectCircle(entries, crypto))?.members.size).toBe(0);
+    expect(entries.length).toBeLessThanOrEqual(CONNECT_CIRCLE_MAX_ENTRIES);
+  });
+
+  it("shows a computer the list up to its own removal, and one that never was in it nothing", async () => {
+    const both = await add(await withPhone(), studio, { kind: "accept", member: mini.member });
+    const asked = { publicKey: mini.member.publicKey, fingerprint: mini.key };
+    expect(connectCircleUntil(both.entries, asked)).toEqual(both.entries);
+    const out = await add(both, studio, { kind: "remove", member: mini.key });
+    const later = await add(out, studio, { kind: "remove", member: phone.key });
+    expect(connectCircleUntil(later.entries, asked)).toEqual(out.entries);
+    const back = await add(later, studio, { kind: "accept", member: mini.member });
+    expect(connectCircleUntil(back.entries, asked)).toEqual(back.entries);
+    const device = { publicKey: phone.member.publicKey, fingerprint: phone.key };
+    expect(connectCircleUntil(both.entries, device)).toBeUndefined();
+    const stranger = party("99999999-9999-4999-8999-999999999999");
+    expect(
+      connectCircleUntil(both.entries, {
+        publicKey: stranger.member.publicKey,
+        fingerprint: stranger.key,
+      }),
+    ).toBeUndefined();
   });
 });
 

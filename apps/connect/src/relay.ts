@@ -192,9 +192,9 @@ export class ConnectRelay {
     const target = this.#store
       .entries(accountId)
       .find(
-        ({ computer, entryId }) =>
+        ({ computer, entryId, memberKey }) =>
           computer?.hostId === introduction.hostId &&
-          computer.identityFingerprint === identityFingerprint &&
+          memberKey === identityFingerprint &&
           this.#contacts.get(entryId)?.reach.circle === true,
       );
     const contact = target === undefined ? undefined : this.#contacts.get(target.entryId);
@@ -362,8 +362,11 @@ export class ConnectRelay {
           computer?.hostId === wanted.hostId &&
           computer.identityFingerprint === wanted.identityFingerprint,
       );
-    // A computer signed in twice (an old key left behind) has one entry in contact.
-    const target = computers.find(({ entryId }) => this.#contacts.has(entryId));
+    // A computer signed in twice (an old key left behind) has one entry in contact,
+    // and one that showed who it is comes before one that only says so.
+    const waiting = computers.filter(({ entryId }) => this.#contacts.has(entryId));
+    const target =
+      waiting.find(({ memberKey }) => memberKey === wanted.identityFingerprint) ?? waiting[0];
     const contact = target === undefined ? undefined : this.#contacts.get(target.entryId);
     if (target === undefined || contact === undefined) {
       return this.#close(socket, CONNECT_CLOSE.offline);

@@ -18,6 +18,7 @@ const PIN = `sha256-${"p".repeat(43)}`;
 function computer(name: string, change: Partial<ConnectComputer> = {}): ConnectComputer {
   return {
     hostId: randomUUID(),
+    entryId: randomUUID() as never,
     identityFingerprint: FINGERPRINT,
     name,
     platform: "macos",

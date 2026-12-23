@@ -30,13 +30,15 @@ const base64Url = (minimum: number, maximum: number) =>
 /** Thirty-two random bytes, base64url. */
 const ConnectNonce = base64Url(43, 43);
 
+/** A computer signs with its host identity key, the one a paired device already checks. */
+const ComputerMember = Schema.Struct({
+  role: Schema.Literal("computer"),
+  publicKey: ConnectPublicKey,
+  hostId: StableHostId,
+});
+
 export const ConnectCircleMember = Schema.Union([
-  /** A computer signs with its host identity key, the one a paired device already checks. */
-  Schema.Struct({
-    role: Schema.Literal("computer"),
-    publicKey: ConnectPublicKey,
-    hostId: StableHostId,
-  }),
+  ComputerMember,
   /** A phone or tablet signs with its Connect key. */
   Schema.Struct({ role: Schema.Literal("device"), publicKey: ConnectPublicKey }),
 ]);
@@ -45,7 +47,7 @@ export type ConnectCircleMember = typeof ConnectCircleMember.Type;
 const entryBase = {
   /** The entry before this one, as the SHA-256 of what it signed; zeros on the first. */
   previous: digest,
-  /** The computer that signed, by its key's fingerprint. */
+  /** Who signed, by its key's fingerprint: a computer, or anyone that takes itself out. */
   by: digest,
   at: UtcTimestamp,
   signature: ConnectSignature,
@@ -61,8 +63,10 @@ export const ConnectCircleEntry = Schema.Union([
 ]);
 export type ConnectCircleEntry = typeof ConnectCircleEntry.Type;
 
-/** Years of new phones; a person who fills it starts over. */
-export const CONNECT_CIRCLE_MAX_ENTRIES = 300;
+/** Years of new phones; a person who fills it signs out everywhere and begins again. */
+export const CONNECT_CIRCLE_MAX_ACCEPTED = 150;
+/** Room to take out everyone who was ever let in, so a full list never keeps a lost phone in. */
+export const CONNECT_CIRCLE_MAX_ENTRIES = 2 * CONNECT_CIRCLE_MAX_ACCEPTED;
 const Entries = Schema.Array(ConnectCircleEntry).check(
   Schema.isMaxLength(CONNECT_CIRCLE_MAX_ENTRIES),
 );
@@ -100,8 +104,12 @@ export const ConnectCircleState = Schema.Struct({
   status: Schema.Literal("ok"),
   entries: Entries,
   joins: Schema.Array(ConnectJoin).check(Schema.isMaxLength(20)),
-  /** Which entry on the account each device's key belongs to. */
-  devices: Schema.Array(Schema.Struct({ entryId: ConnectEntryId, key: digest })).check(
+  /**
+   * The key each entry on the account signs the circle with: a device's own,
+   * or the identity a computer proved to have. A computer that only says who
+   * it is has none.
+   */
+  members: Schema.Array(Schema.Struct({ entryId: ConnectEntryId, key: digest })).check(
     Schema.isMaxLength(200),
   ),
 });
@@ -124,6 +132,40 @@ export const ConnectCircleWrite = Schema.Struct({
 export type ConnectCircleWrite = typeof ConnectCircleWrite.Type;
 export const decodeConnectCircleWrite = Schema.decodeUnknownSync(
   ConnectCircleWrite,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** A computer shows that the identity its entry names is its own. */
+export const ConnectComputerClaim = Schema.Struct({
+  member: ComputerMember,
+  signature: ConnectSignature,
+});
+export type ConnectComputerClaim = typeof ConnectComputerClaim.Type;
+export const decodeConnectComputerClaim = Schema.decodeUnknownSync(
+  ConnectComputerClaim,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * A computer whose sign-in ended asks how the circle it was in stood when it
+ * was taken out, so it can take off who came in through it. It has no Connect
+ * key any more, so its identity key signs.
+ */
+export const ConnectCircleLastRequest = Schema.Struct({
+  circleId: digest,
+  publicKey: ConnectPublicKey,
+  at: Schema.Int.check(Schema.isGreaterThan(0)),
+  signature: ConnectSignature,
+});
+export type ConnectCircleLastRequest = typeof ConnectCircleLastRequest.Type;
+export const decodeConnectCircleLastRequest = Schema.decodeUnknownSync(
+  ConnectCircleLastRequest,
+  STRICT_DECODE_OPTIONS,
+);
+export const ConnectCircleLast = Schema.Struct({ status: Schema.Literal("ok"), entries: Entries });
+export type ConnectCircleLast = typeof ConnectCircleLast.Type;
+export const decodeConnectCircleLast = Schema.decodeUnknownSync(
+  ConnectCircleLast,
   STRICT_DECODE_OPTIONS,
 );
 
@@ -287,5 +329,7 @@ export const CONNECT_CIRCLE_ROUTES = {
   /** GET reads it, POST adds to it. */
   circle: "/v1/circle",
   join: "/v1/circle/join",
+  computer: "/v1/circle/computer",
+  last: "/v1/circle/last",
   introduction: "/v1/introduction",
 } as const;

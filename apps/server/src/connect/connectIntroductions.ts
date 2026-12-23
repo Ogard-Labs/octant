@@ -4,7 +4,12 @@
 // adds the device, and seals what it needs so Connect reads none of it.
 // Rules: docs/design/octant-connect.md, "Accept once".
 
-import type { ConnectEntryId, ConnectName, ConnectPlatform } from "@octant/contracts";
+import type {
+  ConnectEntryId,
+  ConnectLeftBehind,
+  ConnectName,
+  ConnectPlatform,
+} from "@octant/contracts";
 import {
   CONNECT_CIRCLE_ROUTES,
   decodeConnectAddedComputer,
@@ -17,9 +22,11 @@ import {
   type ConnectIntroductionRefusal,
 } from "@octant/contracts/octant-connect-circle";
 import {
+  connectAcceptedAt,
   connectCircleComputers,
   connectIntroductionIsTimely,
   connectIntroductionText,
+  connectMemberLeft,
   connectSealContext,
   connectSealedText,
   type ConnectCircle,
@@ -36,6 +43,8 @@ import type { ConnectHostAdded } from "./connectState";
 
 export interface ConnectPairedDevice {
   readonly deviceId: string;
+  /** What it called itself when it was added. */
+  readonly label: string;
   /** SHA-256 of the key it paired with, as Connect and the device name it. */
   readonly fingerprint: string;
   readonly origin: string;
@@ -178,19 +187,53 @@ export class ConnectIntroductions {
   }
 
   /**
-   * Takes off what this computer added for whoever is no longer in. With no
-   * circle at all, because this computer signed out, what the person paired
-   * with a code stays.
+   * Takes off what this computer added for whoever is no longer in. What the
+   * person paired with a code stays when nobody took it off: the device
+   * signed itself out, or this computer did and has no circle at all.
    */
   settle(circle: ConnectCircle | undefined): void {
     const { added, devices, keepAdded } = this.#options;
     const gone = added().filter(({ member }) => circle?.members.has(member) !== true);
-    // With the listener off no device is known and none gets in; it waits.
-    if (gone.length === 0 || devices.list().length === 0) return;
-    for (const { deviceId, paired } of gone) {
-      if (circle !== undefined || paired !== true) this.#revoke(deviceId);
+    if (gone.length === 0) return;
+    const stays = ({ member, paired }: ConnectHostAdded) =>
+      paired === true && (circle === undefined || connectMemberLeft(circle, member));
+    if (devices.list().length === 0) {
+      // With the listener off no device is known and none gets in, so it waits.
+      // Who was taken off is known now, and goes then whatever is signed later.
+      const takenOff = gone.filter((each) => each.paired === true && !stays(each));
+      if (takenOff.length === 0) return;
+      keepAdded(
+        added().map((each) =>
+          takenOff.includes(each) ? { member: each.member, deviceId: each.deviceId } : each,
+        ),
+      );
+      return;
     }
+    for (const each of gone) if (!stays(each)) this.#revoke(each.deviceId);
     keepAdded(added().filter((each) => !gone.includes(each)));
+  }
+
+  /** Who is in the circle with no sign-in on the account any more, and what this computer calls it. */
+  leftBehind(circle: ConnectCircle, signedIn: ReadonlySet<string>): ConnectLeftBehind[] {
+    const { added, devices, identity } = this.#options;
+    const own = identity().identityFingerprint;
+    const labels = new Map(devices.list().map(({ deviceId, label }) => [deviceId, label]));
+    return [...circle.members].flatMap(([key, member]) => {
+      const acceptedAt = connectAcceptedAt(circle, member);
+      if (key === own || signedIn.has(key) || acceptedAt === undefined) return [];
+      const name = added()
+        .filter((each) => each.member === key)
+        .map(({ deviceId }) => labels.get(deviceId)?.trim() ?? "")
+        .findLast((label) => label !== "");
+      return [
+        {
+          member: key,
+          computer: member.role === "computer",
+          acceptedAt,
+          ...(name === undefined ? {} : { name: name.slice(0, 200) }),
+        },
+      ];
+    });
   }
 
   #revoke(deviceId: string): void {

@@ -42,6 +42,8 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
     "That Octant Connect was set up with another address. Use the one it was set up with.",
   "no-key-storage": "There is no protected place here to keep the sign-in key.",
   "no-sign-in": "Nothing is waiting for a code, or it ran out. Start again.",
+  "list-full":
+    "The list of your computers and devices is full. Sign out everywhere, then sign in again.",
 };
 
 export function connectRefusalWords(kind: ConnectHostRefusalKind): string {

@@ -18,9 +18,12 @@ import {
   CONNECT_CIRCLE_ROUTES,
   decodeConnectCircleState,
   type ConnectCircleEntry,
+  type ConnectCircleLast,
+  type ConnectCircleLastRequest,
   type ConnectCircleMember,
   type ConnectCircleState,
   type ConnectCircleWrite,
+  type ConnectComputerClaim,
   type ConnectJoin,
   type ConnectJoinStep,
 } from "@octant/contracts/octant-connect-circle";
@@ -28,7 +31,10 @@ import {
   compareConnectCircles,
   connectCircleComputers,
   connectCircleEntryText,
+  connectCircleIsFull,
   connectCircleIsLive,
+  connectCircleLastText,
+  connectComputerClaimText,
   connectJoinAnswerText,
   connectJoinCode,
   connectJoinCommitmentText,
@@ -54,9 +60,11 @@ export interface ConnectComputerIdentity {
 export interface ConnectCircleKeeperOptions {
   readonly identity: () => ConnectComputerIdentity;
   readonly entryId: () => ConnectEntryId | undefined;
+  /** Of the Connect key this sign-in was made with; undefined while it cannot be read. */
+  readonly connectKeyFingerprint: () => Promise<string | undefined>;
   /** Signed with this computer's Connect key. */
   readonly ask: (request: {
-    readonly method: "GET" | "POST";
+    readonly method: "GET" | "POST" | "PUT";
     readonly path: string;
     readonly body?: unknown;
     readonly decode: (value: unknown) => ConnectCircleState;
@@ -69,12 +77,25 @@ export interface ConnectCircleKeeperOptions {
     readonly circle?: ReadonlyArray<ConnectCircleEntry> | undefined;
     readonly joining?: ConnectHostJoining | undefined;
   }) => void;
-  /** Who is in changed, by what this computer now holds. */
+  /** Who is in changed, by a list that goes on from the one this computer held. */
   readonly changed: (circle: ConnectCircle) => void;
+  /**
+   * Another of the person's computers signed this one out of the circle. Its
+   * sign-in ends with it, unless it is one the person just made.
+   */
+  readonly takenOut: (input: { readonly endsSignIn: boolean }) => Promise<void>;
   readonly now: () => number;
 }
 
 type Refusal = ConnectHostRefusalKind | undefined;
+type Change = Parameters<typeof nextConnectCircleEntry>[0]["change"];
+type Request =
+  | { readonly method: "GET"; readonly path: string }
+  | {
+      readonly method: "POST" | "PUT";
+      readonly path: string;
+      readonly body: ConnectCircleWrite | ConnectJoinStep | ConnectComputerClaim;
+    };
 type Asking = ConnectHostAsking & { readonly member: ConnectCircleMember };
 
 /** Each answer is one try at a code for a service that lies, so there are few of them. */
@@ -99,7 +120,11 @@ export class ConnectCircleKeeper {
   #read: { readonly entries: ReadonlyArray<ConnectCircleEntry>; circle: ConnectCircle } | undefined;
   /** What Connect said last, whether or not this computer is in. */
   #theirs: ConnectCircle | undefined;
-  #devices: ConnectCircleState["devices"] = [];
+  #members: ConnectCircleState["members"] = [];
+  /** The entry Connect was shown this computer's identity for. */
+  #shownFor: ConnectEntryId | undefined;
+  /** The person signed in a moment ago, so a removal from before says nothing about it. */
+  #justSignedIn = false;
   #asking: ReadonlyArray<Asking> = [];
   #service: "unknown" | "keeps-circles" | "older" = "unknown";
   #standing: ConnectHostStanding = { kind: "unknown" };
@@ -123,16 +148,18 @@ export class ConnectCircleKeeper {
     return this.#service;
   }
 
-  /** The key each device on the account signs with, by its entry. */
-  get devices(): ConnectCircleState["devices"] {
-    return this.#devices;
+  /** The key each entry on the account signs the circle with, as Connect was shown them. */
+  get members(): ReadonlyMap<ConnectEntryId, string> {
+    return new Map(this.#members.map(({ entryId, key }) => [entryId, key]));
   }
 
-  /** Forgets what was heard, not what is kept: another sign-in begins. */
-  reset(): void {
+  /** Forgets what was heard, not what is kept: another sign-in begins, or this one ended. */
+  reset(options: { readonly justSignedIn?: true } = {}): void {
+    this.#justSignedIn = options.justSignedIn === true;
     this.#read = undefined;
     this.#theirs = undefined;
-    this.#devices = [];
+    this.#members = [];
+    this.#shownFor = undefined;
     this.#asking = [];
     this.#service = "unknown";
     this.#standing = { kind: "unknown" };
@@ -165,7 +192,9 @@ export class ConnectCircleKeeper {
     for (let turn = 0; turn < 2; turn += 1) {
       const asking = asked();
       if (asking === undefined) return "not-found";
-      refusal = await this.#sign({ kind: "accept", member: asking.member });
+      const held = await this.held();
+      if (held !== undefined && connectCircleIsFull(held)) return "list-full";
+      refusal = await this.#sign([{ kind: "accept", member: asking.member }]);
       if (refusal !== "circle-changed") return refusal;
       await this.#look();
     }
@@ -185,11 +214,56 @@ export class ConnectCircleKeeper {
     let refusal: Refusal;
     for (let turn = 0; turn < 2; turn += 1) {
       if ((await this.held())?.members.has(member) !== true) return undefined;
-      refusal = await this.#sign({ kind: "remove", member });
+      refusal = await this.#sign([{ kind: "remove", member }]);
       if (refusal !== "circle-changed") return refusal;
       await this.#look();
     }
     return refusal;
+  }
+
+  /**
+   * Takes everyone out, this computer last, in one write. A computer may read
+   * no further than its own removal, so the devices go before any of them.
+   */
+  async removeEveryone(): Promise<Refusal> {
+    this.#asks = 0;
+    const own = this.#options.identity().identityFingerprint;
+    let refusal: Refusal;
+    for (let turn = 0; turn < 2; turn += 1) {
+      const circle = await this.held();
+      if (circle === undefined) return undefined;
+      const place = (member: string): number =>
+        member === own ? 2 : circle.members.get(member)?.role === "computer" ? 1 : 0;
+      const out = [...circle.members.keys()].sort((one, other) => place(one) - place(other));
+      refusal = await this.#sign(out.map((member) => ({ kind: "remove", member })));
+      if (refusal !== "circle-changed") return refusal;
+      await this.#look();
+    }
+    return refusal;
+  }
+
+  /**
+   * Once the sign-in ended, asks how the list stood when this computer was
+   * taken out, and takes off who was taken out before it. A service that
+   * answers nothing, or something older, changes nothing here.
+   */
+  async readLast(at: {
+    readonly address: string;
+    readonly ask: (body: ConnectCircleLastRequest) => Promise<ConnectReply<ConnectCircleLast>>;
+  }): Promise<void> {
+    const held = await this.held();
+    if (held === undefined) return;
+    const { identityFingerprint, publicKey, sign } = this.#options.identity();
+    const asked = { circleId: held.id, at: this.#options.now() };
+    const signature = sign(connectCircleLastText({ ...asked, address: at.address }));
+    const reply = await at.ask({ ...asked, publicKey, signature });
+    if (reply.status === "refused") return;
+    const last = await readConnectCircle(reply.value.entries, connectCircleCrypto);
+    if (last === undefined || compareConnectCircles(held, last) !== "newer") return;
+    if (!last.members.has(identityFingerprint)) return await this.#leaveAfter(last, false);
+    this.#options.keep({ circle: last.entries });
+    this.#read = { entries: last.entries, circle: last };
+    this.#options.changed(last);
   }
 
   /** The person saw the same code on the computer that accepted this one. */
@@ -215,7 +289,7 @@ export class ConnectCircleKeeper {
     for (let turn = 0; turn < 2; turn += 1) {
       const circle = (await this.held()) ?? this.#theirs;
       if (circle?.members.has(member) !== true) break;
-      const refusal = await this.#push({ circle, change: { kind: "remove", member } });
+      const refusal = await this.#push({ circle, changes: [{ kind: "remove", member }] });
       if (refusal !== "circle-changed") break;
       await this.#look();
     }
@@ -229,14 +303,35 @@ export class ConnectCircleKeeper {
     );
   }
 
-  async #ask(request: {
-    readonly method: "GET" | "POST";
-    readonly path: string;
-    readonly body?: ConnectCircleWrite | ConnectJoinStep;
-  }): Promise<ConnectReply<ConnectCircleState>> {
+  /** Before anything else a sign-in asks, it shows whose computer it is; the answer is the circle. */
+  async #ask(request: Request): Promise<ConnectReply<ConnectCircleState>> {
+    const entryId = this.#options.entryId();
+    if (this.#shownFor !== entryId) {
+      const claim = await this.#claim();
+      if (claim === undefined) return { status: "refused", kind: "no-key-storage" };
+      const shown = await this.#send({
+        method: "PUT",
+        path: CONNECT_CIRCLE_ROUTES.computer,
+        body: claim,
+      });
+      if (shown.status === "ok") this.#shownFor = entryId;
+      if (shown.status === "refused" || request.method === "GET") return shown;
+    }
+    return await this.#send(request);
+  }
+
+  async #send(request: Request): Promise<ConnectReply<ConnectCircleState>> {
     this.#asks += 1;
     if (this.#asks > ASKS_A_TURN) return { status: "refused", kind: "circle-changed" };
     return await this.#options.ask({ ...request, decode: decodeConnectCircleState });
+  }
+
+  async #claim(): Promise<ConnectComputerClaim | undefined> {
+    const connectKeyFingerprint = await this.#options.connectKeyFingerprint();
+    if (connectKeyFingerprint === undefined) return undefined;
+    const { hostId, publicKey, sign } = this.#options.identity();
+    const member = { role: "computer", publicKey, hostId } as const;
+    return { member, signature: sign(connectComputerClaimText({ connectKeyFingerprint, member })) };
   }
 
   async #follow(reply: ConnectReply<ConnectCircleState>): Promise<Refusal> {
@@ -247,12 +342,14 @@ export class ConnectCircleKeeper {
       return undefined;
     }
     this.#service = "keeps-circles";
-    const { devices, entries, joins } = reply.value;
+    const { entries, joins, members } = reply.value;
     const theirs = await readConnectCircle(entries, connectCircleCrypto);
     if (theirs === undefined && entries.length > 0) return "not-connect";
     this.#theirs = theirs;
-    this.#devices = devices;
+    this.#members = members;
     const held = await this.held();
+    const justSignedIn = this.#justSignedIn;
+    this.#justSignedIn = false;
     if (held !== undefined) {
       const stands = theirs === undefined ? "older" : compareConnectCircles(held, theirs);
       if (stands === "older") return await this.#putBack(held, theirs?.entries.length ?? 0);
@@ -262,15 +359,28 @@ export class ConnectCircleKeeper {
         this.#standing = { kind: "in" };
         return await this.#hear(joins);
       }
-      // Another computer took this one out, or another circle stands there now.
-      // Nothing in it is trusted before the person compared a code, so this
-      // computer asks like any other.
-      this.#options.keep({ circle: undefined, joining: undefined });
-      this.#read = undefined;
+      if (theirs !== undefined && stands === "newer") {
+        await this.#leaveAfter(theirs, !justSignedIn);
+        if (!justSignedIn) return "not-signed-in";
+      } else {
+        // Another circle stands there now. Nothing in it is trusted before the
+        // person compared a code, so this computer asks like any other.
+        this.#options.keep({ circle: undefined, joining: undefined });
+        this.#read = undefined;
+      }
     }
     this.#asking = [];
     if (!connectCircleIsLive(theirs)) return await this.#start(theirs !== undefined);
     return await this.#join(theirs, joins);
+  }
+
+  /** Its own removal is signed by one of the person's computers: who left before it goes, then the rest. */
+  async #leaveAfter(circle: ConnectCircle, endsSignIn: boolean): Promise<void> {
+    this.#options.changed(circle);
+    this.#options.keep({ circle: undefined, joining: undefined });
+    this.#read = undefined;
+    if (endsSignIn) this.reset();
+    await this.#options.takenOut({ endsSignIn });
   }
 
   /** A service restored from a backup is behind; what it lacks is signed and still here. */
@@ -283,46 +393,60 @@ export class ConnectCircleKeeper {
   async #start(startOver: boolean): Promise<Refusal> {
     const { hostId, publicKey } = this.#options.identity();
     const refusal = await this.#push({
-      change: { kind: "start", member: { role: "computer", publicKey, hostId } },
+      changes: [{ kind: "start", member: { role: "computer", publicKey, hostId } }],
       ...(startOver ? { startOver: true } : {}),
     });
     // Another computer was first; the next look asks it.
     return refusal === "circle-changed" ? await this.#look() : refusal;
   }
 
-  async #sign(change: Parameters<typeof nextConnectCircleEntry>[0]["change"]): Promise<Refusal> {
+  async #sign(changes: ReadonlyArray<Change>): Promise<Refusal> {
     const circle = await this.held();
-    return circle === undefined ? "not-allowed" : await this.#push({ circle, change });
+    if (circle === undefined) return "not-allowed";
+    return await this.#push({ circle, changes });
   }
 
   async #push(input: {
     readonly circle?: ConnectCircle;
-    readonly change: Parameters<typeof nextConnectCircleEntry>[0]["change"];
+    readonly changes: ReadonlyArray<Change>;
     readonly startOver?: true;
   }): Promise<Refusal> {
-    const { change, circle, startOver } = input;
+    const { changes, circle, startOver } = input;
     const { identityFingerprint, sign } = this.#options.identity();
-    const unsigned = nextConnectCircleEntry({
-      circle,
-      by: identityFingerprint,
-      change,
-      at: decodeUtcTimestamp(new Date(this.#options.now()).toISOString()),
-    });
-    const entry = { ...unsigned, signature: sign(connectCircleEntryText(unsigned)) };
-    const next = [...(circle?.entries ?? []), entry as ConnectCircleEntry];
+    const at = decodeUtcTimestamp(new Date(this.#options.now()).toISOString());
+    const digests = [...(circle?.digests ?? [])];
+    const added: ConnectCircleEntry[] = [];
+    for (const change of changes) {
+      const next = nextConnectCircleEntry({
+        circle: { digests },
+        by: identityFingerprint,
+        change,
+        at,
+      });
+      const text = connectCircleEntryText(next);
+      added.push({ ...next, signature: sign(text) } as ConnectCircleEntry);
+      digests.push(await connectCircleCrypto.digest({ text }));
+    }
     const written = await this.#ask({
       method: "POST",
       path: CONNECT_CIRCLE_ROUTES.circle,
       body: {
         after: circle?.entries.length ?? 0,
-        entries: [entry as ConnectCircleEntry],
+        entries: added,
         ...(startOver === undefined ? {} : { startOver }),
       },
     });
     if (written.status === "refused") return written.kind;
-    const read = await readConnectCircle(next, connectCircleCrypto);
+    const read = await readConnectCircle(
+      [...(circle?.entries ?? []), ...added],
+      connectCircleCrypto,
+    );
     if (read === undefined) return "invalid";
-    if (change.kind === "remove" && change.member === identityFingerprint) return undefined;
+    if (!read.members.has(identityFingerprint)) {
+      // Out by its own hand. A list it never held says nothing about its devices.
+      if (circle === (await this.held())) this.#options.changed(read);
+      return undefined;
+    }
     this.#hold(read);
     return await this.#follow(written);
   }
@@ -369,7 +493,7 @@ export class ConnectCircleKeeper {
       // proves nothing, so it steps out and asks again.
       const refusal = await this.#push({
         circle: theirs,
-        change: { kind: "remove", member: identityFingerprint },
+        changes: [{ kind: "remove", member: identityFingerprint }],
       });
       if (refusal !== undefined) return refusal;
       const others = connectCircleComputers(theirs).length > 1;

@@ -5,6 +5,7 @@ import type {
   ConnectCircleEntry,
   ConnectCircleMember,
   ConnectCircleState,
+  ConnectCircleWrite,
   ConnectJoin,
   ConnectJoinStep,
 } from "@octant/contracts/octant-connect-circle";
@@ -23,6 +24,7 @@ import {
   connectWebCrypto,
   followConnectCircle,
   introduceConnectDevice,
+  leaveConnectCircle,
   signWithConnectKey,
   type ConnectDeviceCirclePort,
 } from "./connectDeviceCircle";
@@ -92,7 +94,7 @@ function phone(keys: Keys, kept: Pick<SignedIn, "circle" | "joining"> = {}) {
   let now = kept;
   const steps: ConnectJoinStep[] = [];
   const service: { state: ConnectCircleState } = {
-    state: { status: "ok", entries: [], joins: [], devices: [] },
+    state: { status: "ok", entries: [], joins: [], members: [] },
   };
   const port = (): ConnectDeviceCirclePort => ({
     signedIn: {
@@ -220,6 +222,47 @@ describe("a phone and a service that lies about the circle", () => {
     expect(await confirmConnectCircle(made.port(), standing.code)).toBeUndefined();
     expect((await made.look()).standing).toEqual({ kind: "in" });
     expect(made.kept().circle?.id).toBe(id);
+  });
+});
+
+describe("a phone that signs out", () => {
+  it("signs that it is out itself, on top of what a computer signed meanwhile", async () => {
+    const keys = await keyPair();
+    const first = await computer();
+    const members = [deviceMember(keys), (await computer()).member];
+    let entries = await circleOf(first, members.slice(0, 1));
+    const later = await circleOf(first, members);
+    const written: ConnectCircleWrite[] = [];
+    const leave = () =>
+      leaveConnectCircle({
+        key: keys.key,
+        now: Date.parse(AT),
+        ask: async ({ body }) => {
+          if (body === undefined) {
+            const state = { status: "ok", entries, joins: [], members: [] };
+            return { status: "ok", value: state as never };
+          }
+          const write = body as ConnectCircleWrite;
+          written.push(write);
+          if (write.after !== later.length) {
+            entries = later;
+            return { status: "refused", kind: "circle-changed" };
+          }
+          entries = [...entries, ...write.entries];
+          return { status: "ok", value: undefined as never };
+        },
+      });
+    expect(await leave()).toBeUndefined();
+    expect(written.map(({ after, entries: signed }) => [after, signed.length])).toEqual([
+      [2, 1],
+      [3, 1],
+    ]);
+    const left = await readConnectCircle(entries, connectWebCrypto);
+    expect(left?.members.size).toBe(2);
+    expect(left?.members.has(keys.fingerprint)).toBe(false);
+    // Out already, it signs nothing more.
+    expect(await leave()).toBeUndefined();
+    expect(written).toHaveLength(2);
   });
 });
 

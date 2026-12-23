@@ -6,12 +6,15 @@ import type {
   ConnectCircleEntry,
   ConnectCircleState,
   ConnectCircleWrite,
+  ConnectComputerClaim,
   ConnectIntroduction,
   ConnectJoin,
   ConnectJoinStep,
 } from "@octant/contracts/octant-connect-circle";
 import {
   connectCircleEntryText,
+  connectCircleLastText,
+  connectComputerClaimText,
   connectIntroductionText,
   nextConnectCircleEntry,
   readConnectCircle,
@@ -29,6 +32,7 @@ import type { ConnectHostAdded } from "./connectState";
 const NOW = Date.parse("2026-12-22T09:00:00.000Z");
 const AT = new Date(NOW).toISOString() as never;
 const ENTRY = randomUUID() as never;
+const CONNECT_KEY = "f".repeat(64);
 
 function person() {
   const key = pairingKey();
@@ -46,32 +50,50 @@ function person() {
 }
 type Person = ReturnType<typeof person>;
 
+/** One more entry on a circle, signed by somebody in it. */
+async function after(
+  entries: ReadonlyArray<ConnectCircleEntry>,
+  by: { readonly fingerprint: string; readonly sign: (payload: string) => string },
+  change: Parameters<typeof nextConnectCircleEntry>[0]["change"],
+): Promise<ReadonlyArray<ConnectCircleEntry>> {
+  const unsigned = nextConnectCircleEntry({
+    circle: await readConnectCircle(entries, connectCircleCrypto),
+    by: by.fingerprint,
+    change,
+    at: AT,
+  });
+  const signature = by.sign(connectCircleEntryText(unsigned));
+  return [...entries, { ...unsigned, signature } as ConnectCircleEntry];
+}
+
 /** A circle signed by its first computer. */
 async function circleOf(first: Person, ...others: ReadonlyArray<ConnectJoin["member"]>) {
-  const entries: ConnectCircleEntry[] = [];
-  for (const [index, member] of [first.member, ...others].entries()) {
-    const unsigned = nextConnectCircleEntry({
-      circle: await readConnectCircle(entries, connectCircleCrypto),
-      by: first.key.fingerprint,
-      change: { kind: index === 0 ? "start" : "accept", member },
-      at: AT,
-    });
-    const signature = first.key.sign(connectCircleEntryText(unsigned));
-    entries.push({ ...unsigned, signature } as ConnectCircleEntry);
+  let entries: ReadonlyArray<ConnectCircleEntry> = [];
+  for (const member of [first.member, ...others]) {
+    const kind = entries.length === 0 ? "start" : "accept";
+    entries = await after(entries, first.key, { kind, member });
   }
   return entries;
 }
 
 function keeper(who: Person, held?: ReadonlyArray<ConnectCircleEntry>) {
-  const said: ConnectCircleState = { status: "ok", entries: [], joins: [], devices: [] };
-  const service = { state: said, asked: [] as unknown[], late: false };
+  const said: ConnectCircleState = { status: "ok", entries: [], joins: [], members: [] };
+  const service = {
+    state: said,
+    asked: [] as unknown[],
+    claims: [] as ConnectComputerClaim[],
+    late: false,
+  };
+  const heard = { changed: 0, takenOut: [] as boolean[] };
   let kept: ReturnType<ConnectCircleKeeperOptions["kept"]> =
     held === undefined ? {} : { circle: held };
   const made = new ConnectCircleKeeper({
     identity: () => who.identity,
     entryId: () => ENTRY,
-    ask: async ({ body }) => {
-      if (body !== undefined) {
+    connectKeyFingerprint: async () => CONNECT_KEY,
+    ask: async ({ body, method }) => {
+      if (method === "PUT") service.claims.push(body as ConnectComputerClaim);
+      else if (body !== undefined) {
         service.asked.push(body);
         if (service.late) {
           service.late = false;
@@ -84,10 +106,15 @@ function keeper(who: Person, held?: ReadonlyArray<ConnectCircleEntry>) {
     keep: (change) => {
       kept = { ...kept, ...change };
     },
-    changed: () => undefined,
+    changed: () => {
+      heard.changed += 1;
+    },
+    takenOut: async ({ endsSignIn }) => {
+      heard.takenOut.push(endsSignIn);
+    },
     now: () => NOW,
   });
-  return { made, service, kept: () => kept };
+  return { made, service, heard, kept: () => kept };
 }
 
 const join = (member: ConnectJoin["member"], change: Partial<ConnectJoin> = {}): ConnectJoin => ({
@@ -185,21 +212,121 @@ describe("a computer that signs out", () => {
     const other = person();
     const entries = await circleOf(me, other.member);
     const { kept, made, service } = keeper(me, entries);
-    const unsigned = nextConnectCircleEntry({
-      circle: await readConnectCircle(entries, connectCircleCrypto),
-      by: other.key.fingerprint,
-      change: { kind: "remove", member: other.key.fingerprint },
-      at: AT,
-    });
-    const left = { ...unsigned, signature: other.key.sign(connectCircleEntryText(unsigned)) };
+    const left = { kind: "remove", member: other.key.fingerprint } as const;
     service.late = true;
-    service.state = { ...service.state, entries: [...entries, left as ConnectCircleEntry] };
+    service.state = { ...service.state, entries: await after(entries, other.key, left) };
     await made.leave();
     expect(service.asked.at(-1)).toMatchObject({
       after: 3,
       entries: [{ kind: "remove", member: me.key.fingerprint }],
     });
     expect(kept().circle).toBeUndefined();
+  });
+});
+
+describe("a computer another one took out", () => {
+  const setUp = async () => {
+    const me = person();
+    const other = person();
+    const phone = device();
+    const entries = await circleOf(me, other.member, phone);
+    const out = await after(entries, other.key, { kind: "remove", member: me.key.fingerprint });
+    return { me, other, entries, out, ...keeper(me, entries) };
+  };
+
+  it("ends its sign-in, and asks nobody to let it back in by itself", async () => {
+    const { heard, kept, made, out, service } = await setUp();
+    service.state = { ...service.state, entries: out };
+    expect(await made.sync()).toBe("not-signed-in");
+    expect(heard).toEqual({ changed: 1, takenOut: [true] });
+    expect(kept().circle).toBeUndefined();
+    expect(service.asked).toEqual([]);
+  });
+
+  it("asks like any other once its person signed it in again", async () => {
+    const { heard, made, out, service } = await setUp();
+    service.state = { ...service.state, entries: out };
+    made.reset({ justSignedIn: true });
+    await made.sync();
+    expect(heard.takenOut).toEqual([false]);
+    expect(service.asked).toMatchObject([{ kind: "ask" }]);
+  });
+
+  it("learns it from its last list after the sign-in ended, and believes nothing older or other", async () => {
+    const { entries, heard, kept, made, me, other, out } = await setUp();
+    let answer: ReadonlyArray<ConnectCircleEntry> = [];
+    const address = "https://connect.example.com";
+    const read = () =>
+      made.readLast({
+        address,
+        ask: async ({ at, circleId, publicKey, signature }) => {
+          const text = connectCircleLastText({ address, circleId, at });
+          expect(connectCircleCrypto.holds({ payload: text, signature, publicKey })).toBe(true);
+          expect(publicKey).toBe(me.key.spki);
+          return { status: "ok", value: { status: "ok", entries: answer } };
+        },
+      });
+    const untouched = [entries, entries.slice(0, 1), await circleOf(other), out.slice(1), []];
+    for (const each of untouched) {
+      answer = each;
+      await read();
+    }
+    expect(heard).toEqual({ changed: 0, takenOut: [] });
+    expect(kept().circle).toEqual(entries);
+    // One more was let in, and this computer is in still.
+    answer = await after(entries, other.key, { kind: "accept", member: device() });
+    await read();
+    expect(heard).toEqual({ changed: 1, takenOut: [] });
+    expect(kept().circle).toEqual(answer);
+    answer = await after(answer, other.key, { kind: "remove", member: me.key.fingerprint });
+    await read();
+    expect(heard).toEqual({ changed: 2, takenOut: [false] });
+    expect(kept().circle).toBeUndefined();
+  });
+});
+
+describe("a computer that signs everyone out", () => {
+  it("takes the devices out first, then the computers, itself last, in one write", async () => {
+    const me = person();
+    const other = person();
+    const [one, two] = [device(), device()];
+    const entries = await circleOf(me, one, other.member, two);
+    const { made, service } = keeper(me, entries);
+    service.state = { ...service.state, entries };
+    expect(await made.removeEveryone()).toBeUndefined();
+    expect(service.asked).toHaveLength(1);
+    const { after: from, entries: written } = service.asked[0] as ConnectCircleWrite;
+    expect(from).toBe(4);
+    const devices = [one, two].map(({ publicKey }) =>
+      connectCircleCrypto.digest({ key: publicKey }),
+    );
+    expect(written.map(({ member }) => member)).toEqual([
+      ...devices,
+      other.key.fingerprint,
+      me.key.fingerprint,
+    ]);
+    const read = await readConnectCircle([...entries, ...written], connectCircleCrypto);
+    expect(read?.members.size).toBe(0);
+  });
+});
+
+describe("a computer at a service", () => {
+  it("shows whose it is once for each sign-in, before it asks anything", async () => {
+    const me = person();
+    const { made, service } = keeper(me);
+    await made.sync();
+    await made.sync();
+    expect(service.claims).toHaveLength(1);
+    const [claim] = service.claims;
+    if (claim === undefined) throw new Error("It showed nothing.");
+    const { member, signature } = claim;
+    expect(member).toEqual(me.member);
+    const payload = connectComputerClaimText({ connectKeyFingerprint: CONNECT_KEY, member });
+    const { publicKey } = member;
+    expect(connectCircleCrypto.holds({ payload, signature, publicKey })).toBe(true);
+    made.reset({ justSignedIn: true });
+    await made.sync();
+    expect(service.claims).toHaveLength(2);
   });
 });
 

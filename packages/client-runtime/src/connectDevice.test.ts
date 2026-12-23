@@ -4,6 +4,7 @@ import {
   CONNECT_ROUTES,
   type ConnectAbout,
 } from "@octant/contracts/octant-connect";
+import { CONNECT_CIRCLE_ROUTES } from "@octant/contracts/octant-connect-circle";
 import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
 import { connectProofPayload, parseConnectProof } from "@octant/domain/octant-connect-policy";
 import { describe, expect, it } from "vitest";
@@ -39,6 +40,7 @@ function phone(answers: Readonly<Record<string, Answer>> = {}) {
     },
     [CONNECT_ROUTES.signInComplete]: { status: "signed-in", entryId: ENTRY, email: EMAIL },
     [CONNECT_ROUTES.signOut]: { status: "done" },
+    [CONNECT_CIRCLE_ROUTES.circle]: { status: "ok", entries: [], joins: [], members: [] },
     ...answers,
   };
   const storage = createInMemoryExpoSecureStringStorage();
@@ -236,6 +238,17 @@ describe("a phone signed in to Octant Connect", () => {
     expect(await app.device.signOut()).toBe("unreachable");
     expect(await app.device.status()).toEqual({});
     expect(await app.device.open(request)).toBeUndefined();
+  });
+
+  it("asks an address that is away once, and signs out at a service older than the circle", async () => {
+    const away = await signedIn();
+    away.say(CONNECT_CIRCLE_ROUTES.circle, "offline");
+    expect(await away.device.signOut()).toBe("unreachable");
+    expect(away.asked.map(({ path }) => path)).toEqual([CONNECT_CIRCLE_ROUTES.circle]);
+    const older = await signedIn();
+    older.say(CONNECT_CIRCLE_ROUTES.circle, refusal("not-found"));
+    expect(await older.device.signOut()).toBeUndefined();
+    expect(older.asked.at(-1)?.path).toBe(CONNECT_ROUTES.signOut);
   });
 
   it("opens nothing after the service ended the sign-in, and keeps the address to sign in again", async () => {

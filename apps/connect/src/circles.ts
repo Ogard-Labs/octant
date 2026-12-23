@@ -5,9 +5,12 @@ import type {
   ConnectRefusalKind,
 } from "@octant/contracts/octant-connect";
 import type {
+  ConnectCircleLast,
+  ConnectCircleLastRequest,
   ConnectCircleMember,
   ConnectCircleState,
   ConnectCircleWrite,
+  ConnectComputerClaim,
   ConnectJoin,
   ConnectJoinStep,
 } from "@octant/contracts/octant-connect-circle";
@@ -15,11 +18,14 @@ import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   type ConnectCircle,
   type ConnectCircleCrypto,
+  connectCircleLastText,
+  connectCircleUntil,
+  connectComputerClaimText,
   connectJoinIsOpen,
   readConnectCircle,
   readConnectJoin,
 } from "@octant/domain/octant-connect-circle";
-import { connectRoleMay } from "@octant/domain/octant-connect-policy";
+import { connectProofIsTimely, connectRoleMay } from "@octant/domain/octant-connect-policy";
 import { isP256PublicKey, keyFingerprint, sha256Hex, signatureHolds } from "./keys.ts";
 import type { Clock } from "./limits.ts";
 import type { ConnectStore, StoredEntry } from "./store.ts";
@@ -62,28 +68,80 @@ export class Circles {
       status: "ok",
       entries: [...this.#store.circle(accountId)],
       joins: this.#open(accountId),
-      devices: this.#store
+      members: this.#store
         .entries(accountId)
-        .filter(({ role }) => role === "device")
-        .map((entry) => ({ entryId: entry.entryId as ConnectEntryId, key: entry.keyFingerprint })),
+        .flatMap(({ entryId, memberKey }) =>
+          memberKey === undefined ? [] : [{ entryId: entryId as ConnectEntryId, key: memberKey }],
+        ),
     };
   }
 
+  /**
+   * Lists a computer under an identity whose key signed for this very
+   * sign-in. Anyone signed in to the account can name an identity; the circle
+   * goes by the ones that were shown.
+   */
+  prove(asking: StoredEntry, { member, signature }: ConnectComputerClaim): Outcome {
+    const { publicKey } = member;
+    const payload = connectComputerClaimText({
+      connectKeyFingerprint: asking.keyFingerprint,
+      member,
+    });
+    if (!isP256PublicKey(publicKey) || !signatureHolds({ payload, signature, publicKey })) {
+      return "invalid";
+    }
+    const identityFingerprint = keyFingerprint(publicKey);
+    this.#store.proveComputer(asking, { hostId: member.hostId, identityFingerprint });
+    return undefined;
+  }
+
+  /**
+   * The circle as a computer that was in it may still read it, once its
+   * sign-in ended. Its identity key asks, since it has no other left, and
+   * learns nothing written after it was taken out.
+   */
+  last(
+    request: ConnectCircleLastRequest,
+    address: string,
+  ): ConnectCircleLast | { readonly status: "refused"; readonly kind: ConnectRefusalKind } {
+    const { at, circleId, publicKey, signature } = request;
+    if (!connectProofIsTimely(at, this.#clock())) {
+      return { status: "refused", kind: "clock-differs" };
+    }
+    const payload = connectCircleLastText({ address, circleId, at });
+    if (!signatureHolds({ payload, signature, publicKey })) {
+      return { status: "refused", kind: "bad-proof" };
+    }
+    const fingerprint = keyFingerprint(publicKey);
+    const [longest] = this.#store
+      .circlesNamed(circleId)
+      .flatMap((entries) => {
+        const seen = connectCircleUntil(entries, { publicKey, fingerprint });
+        return seen === undefined ? [] : [seen];
+      })
+      .sort((one, other) => other.length - one.length);
+    return longest === undefined
+      ? { status: "refused", kind: "not-found" }
+      : { status: "ok", entries: [...longest] };
+  }
+
   async write(asking: StoredEntry, write: ConnectCircleWrite): Promise<Outcome> {
-    if (!connectRoleMay(asking.role, "accept-others")) return "not-allowed";
+    if (!connectRoleMay(asking.role, "accept-others") && !takesItselfOut(asking, write)) {
+      return "not-allowed";
+    }
     const { accountId } = asking;
     const held = this.#store.circle(accountId);
     if (write.startOver === true) {
       const first = write.entries[0];
       // Its own computer starts it, so nobody is put at the head of a circle by another.
-      if (write.after !== 0 || first?.by !== asking.computer?.identityFingerprint) return "invalid";
+      if (write.after !== 0 || first?.by !== asking.memberKey) return "invalid";
     } else if (write.after !== held.length) {
       return "circle-changed";
     }
     const entries = [...(write.startOver === true ? [] : held), ...write.entries];
     const circle = await readConnectCircle(entries, crypto);
     if (circle === undefined) return "invalid";
-    if (!this.#store.writeCircle(accountId, held, entries)) return "circle-changed";
+    if (!this.#store.writeCircle(accountId, held, circle)) return "circle-changed";
     for (const [entryId, { accountId: owner, join }] of this.#joins) {
       if (owner !== accountId) continue;
       const isIn = circle.members.has(keyFingerprint(join.member.publicKey));
@@ -167,18 +225,32 @@ export class Circles {
   }
 }
 
-/** The key a sign-in asks with is the one its entry names, so the list can say which entry is in. */
+/** The one thing a device writes: that it is out, as it signs out. */
+function takesItselfOut(
+  { memberKey }: StoredEntry,
+  { entries, startOver }: ConnectCircleWrite,
+): boolean {
+  return (
+    startOver !== true &&
+    entries.length > 0 &&
+    entries.every(
+      (entry) => entry.kind === "remove" && entry.member === memberKey && entry.by === memberKey,
+    )
+  );
+}
+
+/** The key a sign-in asks with is the one it was shown to have, so the list can say which entry is in. */
 function isItsOwn(asking: StoredEntry, member: ConnectCircleMember): boolean {
   if (member.role === "device") {
     return asking.role === "device" && member.publicKey === asking.publicKey;
   }
   return (
+    asking.role !== "device" &&
     asking.computer?.hostId === member.hostId &&
-    asking.computer.identityFingerprint === keyFingerprint(member.publicKey)
+    asking.memberKey === keyFingerprint(member.publicKey)
   );
 }
 
-function isComputerOf(circle: ConnectCircle, asking: StoredEntry): boolean {
-  const key = asking.computer?.identityFingerprint;
-  return key !== undefined && circle.members.get(key)?.role === "computer";
+function isComputerOf(circle: ConnectCircle, { memberKey }: StoredEntry): boolean {
+  return memberKey !== undefined && circle.members.get(memberKey)?.role === "computer";
 }

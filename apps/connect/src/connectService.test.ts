@@ -4,7 +4,12 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ConnectAccount, ConnectRole } from "@octant/contracts/octant-connect";
+import { decodeStableHostId } from "@octant/contracts/remote-access";
 import type { UserProfile } from "@octant/contracts/user-profile";
+import {
+  connectCircleLastText,
+  connectComputerClaimText,
+} from "@octant/domain/octant-connect-circle";
 import { runAdmin } from "./adminCli.ts";
 import { type ConnectConfig, readConnectConfig } from "./config.ts";
 import { AddressLimits, networkKey } from "./limits.ts";
@@ -15,6 +20,7 @@ import {
   FakeProvider,
   proofFor,
   registration,
+  signText,
   symmetricToken,
   testKey,
   type TestKey,
@@ -147,12 +153,26 @@ async function signIn(role: ConnectRole = "device", email = ME): Promise<TestKey
 }
 
 const HOST_ID = "3f0e7a52-6e0f-4c57-9c3b-0a1f9f1f2a11";
-const IDENTITY = "a".repeat(64);
+/** The key a computer is known by. */
+const HOST_KEY = testKey();
+const IDENTITY = HOST_KEY.fingerprint;
 const PAIRING = "b".repeat(64);
 
 async function listComputer(key: TestKey, name = "Studio") {
   const update = { name, computer: { hostId: HOST_ID, identityFingerprint: IDENTITY } };
   expect((await ask("PUT", "/v1/account/this", update, key)).body.status).toBe("done");
+}
+
+/** The computer shows that the identity it is listed under is its own. */
+async function proveComputer(key: TestKey) {
+  const member = {
+    role: "computer",
+    publicKey: HOST_KEY.spki,
+    hostId: decodeStableHostId(HOST_ID),
+  } as const;
+  const text = connectComputerClaimText({ connectKeyFingerprint: key.fingerprint, member });
+  const claim = { member, signature: signText(HOST_KEY, text) };
+  return await ask("PUT", "/v1/circle/computer", claim, key);
 }
 
 interface TestSocket {
@@ -598,6 +618,18 @@ describe("adding a computer on an accepted device", () => {
     const older = contact(computer);
     await older.next();
     expect((await introduce(device)).body).toEqual(offline);
+    expect((await proveComputer(device)).body.kind).toBe("not-allowed");
+    expect((await proveComputer(computer)).body.members).toContainEqual({
+      entryId: expect.any(String),
+      key: IDENTITY,
+    });
+    // Another sign-in that only calls itself this computer is not asked instead.
+    const rogue = await signIn("computer");
+    await listComputer(rogue);
+    const loud = { fingerprints: [], reachable: true, circle: true };
+    const listening = open("/v1/computer/contact", rogue, loud);
+    await listening.next();
+    expect((await introduce(device)).body).toEqual(offline);
     const waiting = open("/v1/computer/contact", computer, {
       fingerprints: [],
       reachable: true,
@@ -640,6 +672,19 @@ describe("adding a computer on an accepted device", () => {
     expect(state.joins).toHaveLength(1);
     expect(await waiting.next()).toEqual({ kind: "circle" });
     expect((await ask("GET", "/v1/circle", undefined, computer)).body).toEqual(state);
+  });
+});
+
+describe("a computer whose sign-in ended", () => {
+  test("asks for its last list without a sign-in, and is told nothing it cannot sign for", async () => {
+    start();
+    const request = { circleId: "c".repeat(64), publicKey: HOST_KEY.spki, at: now };
+    const text = connectCircleLastText({ ...request, address: service?.address ?? "" });
+    const signed = { ...request, signature: signText(HOST_KEY, text) };
+    expect((await ask("POST", "/v1/circle/last", signed)).body.kind).toBe("not-found");
+    const other = { ...signed, circleId: "d".repeat(64) };
+    expect((await ask("POST", "/v1/circle/last", other)).body.kind).toBe("bad-proof");
+    expect((await ask("POST", "/v1/circle/last", { circleId: "c" })).body.kind).toBe("invalid");
   });
 });
 

@@ -77,11 +77,11 @@ function computer(options: Partial<ConnectHostServiceOptions> = {}, name = "Stud
       platform: "macos",
       devices: {
         list: () => (held.remoteAccess === "off" ? [] : devices),
-        admit: ({ publicKeyPem }) => {
+        admit: ({ label, publicKeyPem }) => {
           const deviceId = randomUUID();
           const der = createPublicKey(publicKeyPem).export({ format: "der", type: "spki" });
           const fingerprint = createHash("sha256").update(der).digest("hex");
-          devices.push({ deviceId, fingerprint, origin, state: "active" });
+          devices.push({ deviceId, label, fingerprint, origin, state: "active" });
           return deviceId;
         },
         revoke: (deviceId) => setDevice(deviceId, "revoked"),
@@ -193,7 +193,13 @@ async function reachable() {
   const pairing = pairingKey();
   const deviceId = randomUUID();
   const { fingerprint } = pairing;
-  host.devices.push({ deviceId, fingerprint, origin: host.origin, state: "active" });
+  host.devices.push({
+    deviceId,
+    label: "Phone",
+    fingerprint,
+    origin: host.origin,
+    state: "active",
+  });
   await signIn(host, at);
   await connected(host);
   const phone = await signPhoneIn(at, ME);
@@ -533,6 +539,168 @@ describe("accept once", () => {
     TEST_MS,
   );
 
+  /** A phone on both computers: a new device on the first, and paired with a code before on the second. */
+  async function phoneOnBoth() {
+    const { at, first, second } = await twoComputers();
+    const paired = pairingKey();
+    second.devices.push({
+      deviceId: randomUUID(),
+      label: "Ada's iPhone",
+      fingerprint: paired.fingerprint,
+      origin: second.origin,
+      state: "active",
+    });
+    const phone = await acceptPhone(at, first);
+    const keys = [pairingKey(), paired] as const;
+    for (const [index, host] of [first, second].entries()) {
+      const devicePublicKey = keys[index]?.spki as never;
+      const added = await phone.add({ hostId: host.identity.hostId as never, devicePublicKey });
+      expect(added).toMatchObject({ status: "added" });
+    }
+    expect([...first.devices, ...second.devices].map(({ state }) => state)).toEqual([
+      "active",
+      "active",
+    ]);
+    return { at, first, second, phone };
+  }
+  const states = (...hosts: ReadonlyArray<Computer>) =>
+    hosts.map(({ devices }) => devices.map(({ state }) => state));
+
+  it(
+    "takes a phone that signs itself out off every computer, but not what was paired with a code",
+    async () => {
+      const { first, phone, second } = await phoneOnBoth();
+      expect(await phone.signOut()).toBeUndefined();
+      await vi.waitFor(() => expect(states(first)).toEqual([["revoked"]]), 10_000);
+      await vi.waitFor(() => expect(second.held.state.added).toEqual([]), 10_000);
+      expect(states(second)).toEqual([["active"]]);
+      const account = await first.connect.account();
+      expect(account).toMatchObject({ status: "ok", leftBehind: [] });
+    },
+    TEST_MS,
+  );
+
+  it(
+    "signs everyone out everywhere, and no computer keeps what any of them was given",
+    async () => {
+      const { at, first, phone, second } = await phoneOnBoth();
+      const out = await run(first, { kind: "sign-out-everywhere" });
+      expect(out.signedIn).toBeUndefined();
+      await vi.waitFor(
+        () => expect(second.connect.status().signedIn?.contact).toBe("ended"),
+        10_000,
+      );
+      await vi.waitFor(() => expect(states(first, second)).toEqual([["revoked"], ["revoked"]]));
+      expect(second.held.state.circle).toBeUndefined();
+      expect(await phone.follow()).toBe("not-signed-in");
+      expect(at.admin("sign-out", ME)).toContain("Signed out 0 ");
+      // Nobody is left to accept anyone, so the next computer begins again.
+      expect((await signIn(second, at)).standing).toEqual({ kind: "in" });
+    },
+    TEST_MS,
+  );
+
+  it(
+    "signs nobody out everywhere while Connect is away, so the person can try again",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      await at.stop();
+      const answer = await first.connect.command({ kind: "sign-out-everywhere" });
+      expect(answer).toMatchObject({ status: "refused", kind: "unreachable" });
+      expect(answer.connect.signedIn).toBeDefined();
+      expect(first.held.state.circle).toHaveLength(2);
+      await at.start();
+      await connected(second);
+      expect(second.connect.status().standing).toEqual({ kind: "in" });
+    },
+    TEST_MS,
+  );
+
+  it(
+    "tells a computer that was away it was signed out, and who went before it",
+    async () => {
+      const { at, first, phone, second } = await phoneOnBoth();
+      second.connect.stop();
+      const account = await first.connect.account();
+      if (account.status !== "ok") throw new Error(account.kind);
+      const entryOf = (name: string) => {
+        const entry = account.entries.find((each) => each.name === name);
+        if (entry === undefined) throw new Error(`${name} is not on the account.`);
+        return { kind: "sign-out-entry", entryId: entry.entryId } as const;
+      };
+      await run(first, entryOf("Phone"));
+      await run(first, entryOf("Laptop"));
+      expect(await phone.follow()).toBe("not-signed-in");
+      expect(states(second)).toEqual([["active"]]);
+      // Its key is unknown now, so only its last list can say what happened.
+      const back = second.make();
+      back.start();
+      await vi.waitFor(() => expect(back.status().signedIn?.contact).toBe("ended"), 10_000);
+      await vi.waitFor(() => expect(states(second)).toEqual([["revoked"]]), 10_000);
+      expect(second.held.state).toMatchObject({ added: [] });
+      expect(second.held.state.circle).toBeUndefined();
+      await back.command({ kind: "sign-out" });
+      expect(at.admin("sign-out", ME)).toContain("Signed out 1 ");
+    },
+    TEST_MS,
+  );
+
+  it(
+    "shows who is accepted with no sign-in left, by name, and takes them off",
+    async () => {
+      const { at, first, phone, second } = await phoneOnBoth();
+      // Ended by the service, as one unused for long is: no computer signed anything.
+      const signedIn = (await phone.status()).signedIn;
+      if (signedIn === undefined) throw new Error("The phone is not signed in.");
+      expect(await phone.signOutEntry(signedIn.entryId)).toBeUndefined();
+      const account = await second.connect.account();
+      if (account.status !== "ok") throw new Error(account.kind);
+      expect(account.accepted).toHaveLength(2);
+      const [left] = account.leftBehind;
+      expect(account.leftBehind).toMatchObject([{ computer: false, name: "Ada's iPhone" }]);
+      expect(states(first, second)).toEqual([["active"], ["active"]]);
+      const own = { kind: "take-off", member: second.identity.identityFingerprint } as const;
+      expect(await second.connect.command(own)).toMatchObject({ kind: "not-allowed" });
+      await run(second, { kind: "take-off", member: left?.member ?? "" });
+      await vi.waitFor(() => expect(states(first, second)).toEqual([["revoked"], ["revoked"]]));
+      expect(await second.connect.account()).toMatchObject({ leftBehind: [] });
+      expect(at.admin("sign-out", ME)).toContain("Signed out 2 ");
+    },
+    TEST_MS,
+  );
+
+  it(
+    "goes by who proved to be a computer, not by who calls itself one",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const phone = await acceptPhone(at, first);
+      // Someone in the person's mail signs in and claims to be the second computer.
+      const rogue = computer({}, "Rogue");
+      Object.assign(rogue.identity, second.identity);
+      await run(rogue, { kind: "ask-email-code", address: at.address as never, email: ME });
+      await run(rogue, { kind: "enter-code", code: at.code(ME) });
+      const account = await first.connect.account();
+      if (account.status !== "ok") throw new Error(account.kind);
+      const claims = account.entries.filter(
+        ({ computer: listed }) => listed?.hostId === second.identity.hostId,
+      );
+      expect(claims.map(({ name }) => name).sort()).toEqual(["Laptop", "Rogue"]);
+      const accepted = claims.filter(({ entryId }) => account.accepted.includes(entryId));
+      expect(accepted.map(({ name }) => name)).toEqual(["Laptop"]);
+      const listed = await phone.computers();
+      expect(listed.status === "ok" && listed.value.map(({ name }) => name).sort()).toEqual([
+        "Laptop",
+        "Studio",
+      ]);
+      // Signing it out leaves the computer it named alone.
+      const entry = claims.find(({ name }) => name === "Rogue");
+      await run(first, { kind: "sign-out-entry", entryId: entry?.entryId as never });
+      expect(first.held.state.circle).toHaveLength(3);
+      expect(second.connect.status().standing).toEqual({ kind: "in" });
+    },
+    TEST_MS,
+  );
+
   it(
     "adds a window of one computer to another, with the first one's word",
     async () => {
@@ -600,7 +768,13 @@ describe("accept once", () => {
       const paired = pairingKey();
       const { fingerprint } = paired;
       const deviceId = randomUUID();
-      first.devices.push({ deviceId, fingerprint, origin: first.origin, state: "active" });
+      first.devices.push({
+        deviceId,
+        label: "Phone",
+        fingerprint,
+        origin: first.origin,
+        state: "active",
+      });
       const phone = await acceptPhone(at, first);
       const hostId = first.identity.hostId as never;
       await phone.add({ hostId, devicePublicKey: paired.spki as never });
@@ -763,6 +937,7 @@ describe("a Connect service that lies", () => {
       const { fingerprint } = pairing;
       host.devices.push({
         deviceId: randomUUID(),
+        label: "Phone",
         fingerprint,
         origin: host.origin,
         state: "active",

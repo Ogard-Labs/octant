@@ -593,9 +593,14 @@ export const ConnectHostRefusalKind = Schema.Union([
     "no-key-storage",
     /** Nothing is signed in, or no code is waited for. */
     "no-sign-in",
+    /** The circle has no room for one more. */
+    "list-full",
   ]),
 ]);
 export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;
+
+/** SHA-256 of the key a member of the circle signs with. */
+export const ConnectMemberKey = digest;
 
 export const ConnectJoinCode = Schema.String.check(Schema.isPattern(/^\d{3} \d{3}$/));
 
@@ -703,6 +708,8 @@ export const ConnectHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("delete-profile-copy") }),
   Schema.Struct({ kind: Schema.Literal("sign-out-entry"), entryId: ConnectEntryId }),
   Schema.Struct({ kind: Schema.Literal("sign-out-everywhere") }),
+  /** Takes out one that is in the circle and signed in no more, by its key's fingerprint. */
+  Schema.Struct({ kind: Schema.Literal("take-off"), member: ConnectMemberKey }),
   Schema.Struct({ kind: Schema.Literal("unlink-provider"), linkId: GuidString }),
 ]);
 export type ConnectHostCommand = typeof ConnectHostCommand.Type;
@@ -746,12 +753,26 @@ export const decodeConnectHostLookAnswer = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+/**
+ * One that is in the circle though its sign-in is gone: unused for long, or
+ * ended where Connect runs. It still reaches the person's computers directly.
+ */
+export const ConnectLeftBehind = Schema.Struct({
+  member: ConnectMemberKey,
+  computer: Schema.Boolean,
+  acceptedAt: UtcTimestamp,
+  /** What this computer calls it, when it was added here. */
+  name: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
+});
+export type ConnectLeftBehind = typeof ConnectLeftBehind.Type;
+
 export const ConnectHostAccount = Schema.Struct({
   ...ConnectAccount.fields,
   /** The entries that are in the circle, by this computer's own copy of it. */
   accepted: Schema.Array(ConnectEntryId).check(Schema.isMaxLength(200)),
   /** Of those, the ones the person removed on this computer. */
   removedHere: Schema.Array(ConnectEntryId).check(Schema.isMaxLength(200)),
+  leftBehind: Schema.Array(ConnectLeftBehind).check(Schema.isMaxLength(200)),
 });
 export type ConnectHostAccount = typeof ConnectHostAccount.Type;
 

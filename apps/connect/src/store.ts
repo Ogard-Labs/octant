@@ -11,6 +11,7 @@ import type {
 } from "@octant/contracts/octant-connect";
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
 import type { UserProfile } from "@octant/contracts/user-profile";
+import type { ConnectCircle } from "@octant/domain/octant-connect-circle";
 import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
 import type { Clock } from "./limits.ts";
@@ -46,14 +47,19 @@ const TABLES = `
     host_id TEXT, identity_fingerprint TEXT
   ) STRICT;
   CREATE INDEX IF NOT EXISTS entries_by_account ON entries(account_id);
+  CREATE TABLE IF NOT EXISTS computer_proofs (
+    entry_id TEXT PRIMARY KEY REFERENCES entries(entry_id) ON DELETE CASCADE,
+    identity_fingerprint TEXT NOT NULL
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS profiles (
     account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
     revision INTEGER NOT NULL, profile TEXT, updated_at INTEGER NOT NULL
   ) STRICT;
   CREATE TABLE IF NOT EXISTS circles (
     account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
-    entries TEXT NOT NULL, updated_at INTEGER NOT NULL
+    circle_id TEXT NOT NULL, entries TEXT NOT NULL, updated_at INTEGER NOT NULL
   ) STRICT;
+  CREATE INDEX IF NOT EXISTS circles_by_id ON circles(circle_id);
   CREATE TABLE IF NOT EXISTS server_codes (
     email TEXT PRIMARY KEY, digest TEXT NOT NULL, expires_at INTEGER NOT NULL
   ) STRICT;
@@ -82,7 +88,10 @@ export interface StoredEntry {
   readonly signedInAt: number;
   readonly signedInBy: ConnectSignInMethod;
   readonly lastUsedAt: number;
+  /** What the entry says; only `memberKey` was shown to be true. */
   readonly computer: ConnectListedComputer | undefined;
+  /** The key it signs the circle with: a device's own, or the identity a computer proved to have. */
+  readonly memberKey: string | undefined;
 }
 
 export interface StoredProviderLink {
@@ -107,10 +116,13 @@ interface EntryRow {
   readonly last_used_at: number;
   readonly host_id: string | null;
   readonly identity_fingerprint: string | null;
+  readonly proven_identity: string | null;
 }
 
-const ENTRY_COLUMNS = `entries.*, accounts.email AS email
+const ENTRY_COLUMNS = `entries.*, accounts.email AS email,
+    computer_proofs.identity_fingerprint AS proven_identity
   FROM entries
+  LEFT JOIN computer_proofs ON computer_proofs.entry_id = entries.entry_id
   JOIN accounts ON accounts.account_id = entries.account_id
   JOIN listed_addresses ON listed_addresses.email = accounts.email`;
 
@@ -134,6 +146,12 @@ function entryOf(row: EntryRow): StoredEntry {
             hostId: row.host_id as ConnectListedComputer["hostId"],
             identityFingerprint: row.identity_fingerprint,
           },
+    memberKey:
+      row.role === "device"
+        ? row.key_fingerprint
+        : row.proven_identity !== null && row.proven_identity === row.identity_fingerprint
+          ? row.proven_identity
+          : undefined,
   };
 }
 
@@ -436,6 +454,27 @@ export class ConnectStore {
       );
   }
 
+  /** Lists a computer under the identity it proved. An earlier sign-in of the same one no longer stands for it. */
+  proveComputer({ accountId, entryId }: StoredEntry, computer: ConnectListedComputer): void {
+    const { hostId, identityFingerprint } = computer;
+    this.#db.transaction(() => {
+      this.#db
+        .query(
+          `DELETE FROM computer_proofs WHERE identity_fingerprint = ?
+             AND entry_id IN (SELECT entry_id FROM entries WHERE account_id = ?)`,
+        )
+        .run(identityFingerprint, accountId);
+      this.#db
+        .query(
+          "INSERT OR REPLACE INTO computer_proofs (entry_id, identity_fingerprint) VALUES (?, ?)",
+        )
+        .run(entryId, identityFingerprint);
+      this.#db
+        .query("UPDATE entries SET host_id = ?, identity_fingerprint = ? WHERE entry_id = ?")
+        .run(hostId, identityFingerprint, entryId);
+    })();
+  }
+
   signOut(accountId: string, entryId: string): boolean {
     return (
       this.#db
@@ -542,17 +581,28 @@ export class ConnectStore {
     return row === null ? [] : (JSON.parse(row.entries) as ReadonlyArray<ConnectCircleEntry>);
   }
 
+  /** Every copy of one circle; a list could have been written to another account as well. */
+  circlesNamed(circleId: string): ReadonlyArray<ReadonlyArray<ConnectCircleEntry>> {
+    return this.#db
+      .query<{ entries: string }, [string]>("SELECT entries FROM circles WHERE circle_id = ?")
+      .all(circleId)
+      .map((row) => JSON.parse(row.entries) as ReadonlyArray<ConnectCircleEntry>);
+  }
+
   /** Writes in place of the list the caller checked; false when another came first. */
   writeCircle(
     accountId: string,
     held: ReadonlyArray<ConnectCircleEntry>,
-    entries: ReadonlyArray<ConnectCircleEntry>,
+    { entries, id }: Pick<ConnectCircle, "entries" | "id">,
   ): boolean {
     return this.#db.transaction(() => {
       if (JSON.stringify(this.circle(accountId)) !== JSON.stringify(held)) return false;
       this.#db
-        .query("INSERT OR REPLACE INTO circles (account_id, entries, updated_at) VALUES (?, ?, ?)")
-        .run(accountId, JSON.stringify(entries), this.#clock());
+        .query(
+          `INSERT OR REPLACE INTO circles (account_id, circle_id, entries, updated_at)
+           VALUES (?, ?, ?, ?)`,
+        )
+        .run(accountId, id, JSON.stringify(entries), this.#clock());
       return true;
     })();
   }

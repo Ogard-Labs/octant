@@ -1786,6 +1786,7 @@ export function wireRemote(deps: RemoteDependencies) {
       list: () =>
         (currentRemoteGateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({
           deviceId: String(device.deviceId),
+          label: device.deviceLabel,
           fingerprint: device.deviceKeyFingerprint,
           origin: device.origin,
           state: device.revokedReason === "self-revoked" ? "left" : device.state,

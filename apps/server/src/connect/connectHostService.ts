@@ -10,7 +10,6 @@ import {
   decodeUtcTimestamp,
   type ConnectAbout,
   type ConnectAccount,
-  type ConnectAccountEntry,
   type ConnectEntryId,
   type ConnectHostAccountAnswer,
   type ConnectHostAnswer,
@@ -44,9 +43,11 @@ import {
   decodeConnectSharePass,
   decodeConnectSignedIn,
 } from "@octant/contracts/octant-connect";
-import type {
-  ConnectHostAddAnswer,
-  ConnectHostAddRequest,
+import {
+  CONNECT_CIRCLE_ROUTES,
+  decodeConnectCircleLast,
+  type ConnectHostAddAnswer,
+  type ConnectHostAddRequest,
 } from "@octant/contracts/octant-connect-circle";
 import {
   connectEmailKey,
@@ -106,6 +107,8 @@ export interface ConnectHostServiceOptions {
 /** How often the profile is read again; Connect does not say when it changed. */
 const CONNECT_PROFILE_LOOK_MS = 10 * 60_000;
 const CONNECT_PROFILE_RETRY_MS = 60_000;
+/** How often a computer whose sign-in ended asks who has been taken off since. */
+const CONNECT_LAST_LOOK_MS = 10 * 60_000;
 /** Connect waits fifteen seconds for the other computer. */
 const CONNECT_INTRODUCTION_WAIT_MS = 20_000;
 
@@ -154,6 +157,7 @@ export class ConnectHostService {
   #suggestedName: ConnectSignedIn["suggestedName"];
   #choice: { readonly theirs: UserProfile; readonly revision: number } | undefined;
   #profileDueAt = 0;
+  #lastDueAt = 0;
   /** Commands and the regular look run one at a time, so none acts on a state another is changing. */
   #turn: Promise<unknown> = Promise.resolve();
   #stopped = false;
@@ -169,10 +173,12 @@ export class ConnectHostService {
     this.#circle = new ConnectCircleKeeper({
       identity: options.computer,
       entryId: () => this.#state.signedIn?.entryId,
+      connectKeyFingerprint: async () => (await this.#signingKey())?.fingerprint,
       ask: (request) => this.#signed(request),
       kept: () => this.#state,
       keep: (change) => this.#save(change),
       changed: (circle) => this.#introductions.settle(circle),
+      takenOut: ({ endsSignIn }) => this.#takenOut(endsSignIn),
       now: this.#now,
     });
     this.#introductions = new ConnectIntroductions({
@@ -268,33 +274,30 @@ export class ConnectHostService {
 
   async account(): Promise<ConnectHostAccountAnswer> {
     return await this.#next(async () => {
-      const reply = await this.#readAccount();
-      if (reply.status === "refused") return reply;
-      const standing = connectAcceptedEntries({
-        circle: await this.#circle.held(),
-        keys: this.#memberKeys(reply.value.entries),
-        removedHere: (member) => this.#introductions.wasRemovedHere(member),
+      const reply: ConnectReply<ConnectAccount> = await this.#signed({
+        method: "GET",
+        path: CONNECT_ROUTES.account,
+        decode: decodeConnectAccount,
       });
-      return { ...reply.value, ...standing };
+      if (reply.status === "refused") return reply;
+      const read = await this.#circle.sync();
+      if (read === "not-signed-in") return refused(read);
+      const circle = await this.#circle.held();
+      const { members, standing } = this.#circle;
+      return {
+        ...reply.value,
+        ...connectAcceptedEntries({
+          circle,
+          keys: members,
+          removedHere: (member) => this.#introductions.wasRemovedHere(member),
+        }),
+        // Only what Connect just said tells who has no sign-in; a guess would alarm.
+        leftBehind:
+          circle === undefined || read !== undefined || standing.kind !== "in"
+            ? []
+            : this.#introductions.leftBehind(circle, new Set(members.values())),
+      };
     });
-  }
-
-  #readAccount(): Promise<ConnectReply<ConnectAccount>> {
-    return this.#signed({
-      method: "GET",
-      path: CONNECT_ROUTES.account,
-      decode: decodeConnectAccount,
-    });
-  }
-
-  /** The key each entry is known by in the circle: a computer's identity, a device's own. */
-  #memberKeys(entries: ReadonlyArray<ConnectAccountEntry>): ReadonlyMap<ConnectEntryId, string> {
-    return new Map([
-      ...this.#circle.devices.map(({ entryId, key }) => [entryId, key] as const),
-      ...entries.flatMap(({ computer, entryId }) =>
-        computer === undefined ? [] : [[entryId, computer.identityFingerprint] as const],
-      ),
-    ]);
   }
 
   /** Has another of the person's computers add a window here. Not in turn: the other one may take a while. */
@@ -407,11 +410,14 @@ export class ConnectHostService {
         return await this.#circle.confirm(command.code);
       case "start-over":
         return await this.#circle.startOver();
+      case "take-off":
+        // This computer signs itself out by signing out, never by this.
+        if (command.member === this.#options.computer().identityFingerprint) return "not-allowed";
+        return await this.#circle.remove(command.member);
       case "let-back-in": {
-        const account = await this.#readAccount();
-        if (account.status === "refused") return account.kind;
-        const member = this.#memberKeys(account.value.entries).get(command.entryId);
-        if (member === undefined) return "not-found";
+        const read = await this.#circle.sync();
+        const member = this.#circle.members.get(command.entryId);
+        if (member === undefined) return read ?? "not-found";
         this.#introductions.letBackIn(member);
         return undefined;
       }
@@ -434,19 +440,17 @@ export class ConnectHostService {
       }
       case "sign-out-entry": {
         if (command.entryId === signedIn.entryId) return await this.#signOut();
-        const removal = await this.#removeFromCircle(command.entryId);
-        const refusal = await this.#asked(CONNECT_ROUTES.signOut, {
+        const kept = await this.#removeFromCircle(command.entryId);
+        // Signed out but still accepted, it would go on reaching every computer directly.
+        if (kept !== undefined) return kept;
+        return await this.#asked(CONNECT_ROUTES.signOut, {
           kind: "one",
           entryId: command.entryId,
         });
-        return removal ?? refusal;
       }
       case "sign-out-everywhere": {
-        // Nobody is accepted any more, whoever holds a copy of the old circle.
-        if (this.#circle.standing.kind === "in") {
-          await this.#circle.startOver();
-          await this.#circle.leave();
-        }
+        const kept = await this.#circle.removeEveryone();
+        if (kept !== undefined) return kept;
         const refusal = await this.#asked(CONNECT_ROUTES.signOut, { kind: "all" });
         if (refusal === undefined) await this.#forgetSignIn();
         return refusal;
@@ -466,10 +470,18 @@ export class ConnectHostService {
   /** Out of the circle first, so each computer takes the device off as well. */
   async #removeFromCircle(entryId: ConnectEntryId): Promise<ConnectHostRefusalKind | undefined> {
     if ((await this.#circle.held()) === undefined) return undefined;
-    const account = await this.#readAccount();
-    if (account.status === "refused") return account.kind;
-    const member = this.#memberKeys(account.value.entries).get(entryId);
-    return member === undefined ? undefined : await this.#circle.remove(member);
+    const read = await this.#circle.sync();
+    const member = this.#circle.members.get(entryId);
+    return member === undefined ? read : await this.#circle.remove(member);
+  }
+
+  /** Whoever took this computer out meant to sign it out, so it does that itself at once. */
+  async #takenOut(endsSignIn: boolean): Promise<void> {
+    this.#introductions.settle(undefined);
+    const { signedIn } = this.#state;
+    if (!endsSignIn || signedIn === undefined || signedIn.ended === true) return;
+    await this.#asked(CONNECT_ROUTES.signOut, { kind: "one", entryId: signedIn.entryId });
+    this.#markEnded(signedIn);
   }
 
   // Signing in.
@@ -619,7 +631,7 @@ export class ConnectHostService {
       connectEmailKey(before.email) === connectEmailKey(answer.email);
     if (!same && before !== undefined) await this.#leaveCircle(before);
     this.#endContact();
-    this.#circle.reset();
+    this.#circle.reset({ justSignedIn: true });
     this.#key = { ref: keyRef, key };
     this.#suggestedName =
       this.#options.profile.read().displayName === undefined ? answer.suggestedName : undefined;
@@ -675,7 +687,8 @@ export class ConnectHostService {
         ? undefined
         : await this.#asked(CONNECT_ROUTES.signOut, { kind: "one", entryId: signedIn.entryId });
     await this.#forgetSignIn();
-    return refusal === undefined || refusal === "not-signed-in" ? undefined : refusal;
+    // Ended already, by the service or by the computer that took this one out.
+    return refusal === "not-signed-in" || refusal === "no-sign-in" ? undefined : refusal;
   }
 
   async #forgetSignIn(): Promise<void> {
@@ -768,6 +781,25 @@ export class ConnectHostService {
     if (this.#state.signedIn?.entryId !== signedIn.entryId) return;
     this.#endContact();
     this.#save({ signedIn: { ...signedIn, ended: true } });
+    this.#lastDueAt = 0;
+    this.#later(() => this.#reconcile());
+  }
+
+  /** The person may have taken someone off, or this computer itself, as its sign-in ended or later. */
+  async #readLast({ address }: NonNullable<ConnectHostState["signedIn"]>): Promise<void> {
+    if (this.#now() < this.#lastDueAt || this.#state.circle === undefined) return;
+    this.#lastDueAt = this.#now() + CONNECT_LAST_LOOK_MS;
+    await this.#circle.readLast({
+      address,
+      ask: (body) =>
+        this.#client.ask({
+          address,
+          method: "POST",
+          path: CONNECT_CIRCLE_ROUTES.last,
+          body,
+          decode: decodeConnectCircleLast,
+        }),
+    });
   }
 
   #endContact(): void {
@@ -825,8 +857,8 @@ export class ConnectHostService {
     if (this.#pending !== undefined && this.#livePending() === undefined) this.#pending = undefined;
     await this.#deleteUnusedKeys();
     const { signedIn } = this.#state;
-    if (signedIn === undefined) this.#introductions.settle(undefined);
-    if (signedIn === undefined || signedIn.ended === true) return;
+    if (signedIn === undefined) return this.#introductions.settle(undefined);
+    if (signedIn.ended === true) return await this.#readLast(signedIn);
     const circle = await this.#circle.held();
     if (circle !== undefined) this.#introductions.settle(circle);
     if (this.#contact === undefined) {

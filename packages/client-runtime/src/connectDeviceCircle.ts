@@ -1,6 +1,7 @@
 // A phone's part in "Accept once": asking to be let in, showing the code,
-// following who is in, and asking a computer to add it. It holds a key and no
-// authority: only computers sign who is in. The sealing matches
+// following who is in, asking a computer to add it, and saying that it left.
+// Only computers sign who is in; a phone signs nobody out but itself. The
+// sealing matches
 // apps/server/src/connect/connectSeal.ts. Rules: docs/design/octant-connect.md.
 
 import type {
@@ -12,6 +13,7 @@ import type {
   ConnectName,
   ConnectPlatform,
 } from "@octant/contracts/octant-connect";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   CONNECT_CIRCLE_ROUTES,
   decodeConnectAddedComputer,
@@ -25,12 +27,14 @@ import {
 } from "@octant/contracts/octant-connect-circle";
 import {
   connectCircleComputers,
+  connectCircleEntryText,
   connectCircleIsLive,
   connectIntroductionText,
   connectJoinCode,
   connectJoinCommitmentText,
   connectSealContext,
   connectSealedText,
+  nextConnectCircleEntry,
   readConnectCircle,
   type ConnectCircle,
   type ConnectCircleCrypto,
@@ -59,22 +63,26 @@ export type ConnectDeviceStanding =
 type SignedIn = NonNullable<ConnectDeviceRecord["signedIn"]>;
 type Kept = Pick<SignedIn, "circle" | "joining">;
 
+/** One request signed with the phone's Connect key. */
+type Ask = <A>(request: {
+  readonly method: "GET" | "POST";
+  readonly path: string;
+  readonly body?: unknown;
+  readonly timeoutMs?: number;
+  readonly decode: (value: unknown) => A;
+}) => Promise<ConnectReply<A>>;
+
 export interface ConnectDeviceCirclePort {
   readonly signedIn: SignedIn;
   readonly keep: (change: Kept) => Promise<void>;
-  readonly ask: <A>(request: {
-    readonly method: "GET" | "POST";
-    readonly path: string;
-    readonly body?: unknown;
-    readonly timeoutMs?: number;
-    readonly decode: (value: unknown) => A;
-  }) => Promise<ConnectReply<A>>;
+  readonly ask: Ask;
 }
 
 export interface ConnectDeviceCircleReading {
   readonly standing: ConnectDeviceStanding;
-  /** Present once this phone is in. */
+  /** Present once this phone is in, with which entry on the account is whose. */
   readonly circle?: ConnectCircle;
+  readonly members?: ConnectCircleState["members"];
   readonly refusal?: ConnectHostRefusalKind;
 }
 
@@ -129,7 +137,7 @@ export async function followConnectCircle(
     if (reply.kind === "not-found") return { standing: { kind: "service-older" } };
     return { standing: standingOf(signedIn), refusal: reply.kind };
   }
-  const { entries, joins } = reply.value;
+  const { entries, joins, members } = reply.value;
   const circle = await readConnectCircle(entries, connectWebCrypto);
   if (circle === undefined && entries.length > 0) {
     return { standing: standingOf(signedIn), refusal: "not-connect" };
@@ -152,9 +160,49 @@ export async function followConnectCircle(
     circle.members.has(own)
   ) {
     if (circle.digests.length > held.length) await keepCircle(port, circle);
-    return { standing: { kind: "in" }, circle };
+    return { standing: { kind: "in" }, circle, members };
   }
-  return await join(port, circle, joins, own);
+  const reading = await join(port, circle, joins, own);
+  return reading.circle === undefined ? reading : { ...reading, members };
+}
+
+/**
+ * Takes this phone out of the circle as it signs out, so that every computer
+ * takes it off. Whatever circle it is shown, all it signs is that it is out.
+ */
+export async function leaveConnectCircle(input: {
+  readonly key: ConnectDeviceKey;
+  readonly ask: Ask;
+  readonly now: number;
+}): Promise<ConnectHostRefusalKind | undefined> {
+  const { ask, key, now } = input;
+  const own = await connectWebCrypto.digest({ key: key.publicKey });
+  const path = CONNECT_CIRCLE_ROUTES.circle;
+  let refusal: ConnectHostRefusalKind | undefined;
+  // A computer may sign something in between; then once more, on top of it.
+  for (let turn = 0; turn < 2; turn += 1) {
+    const reply = await ask({ method: "GET", path, decode: decodeConnectCircleState });
+    // An older service has no circle to leave.
+    if (reply.status === "refused") return reply.kind === "not-found" ? undefined : reply.kind;
+    const circle = await readConnectCircle(reply.value.entries, connectWebCrypto);
+    if (circle?.members.has(own) !== true) return undefined;
+    const next = nextConnectCircleEntry({
+      circle,
+      by: own,
+      change: { kind: "remove", member: own },
+      at: decodeUtcTimestamp(new Date(now).toISOString()),
+    });
+    const signature = await signWithConnectKey(key, connectCircleEntryText(next));
+    const written = await ask({
+      method: "POST",
+      path,
+      body: { after: circle.entries.length, entries: [{ ...next, signature }] },
+      decode: decodeConnectCircleState,
+    });
+    refusal = written.status === "ok" ? undefined : written.kind;
+    if (refusal !== "circle-changed") return refusal;
+  }
+  return refusal;
 }
 
 const standingOf = ({ circle, joining }: SignedIn): ConnectDeviceStanding =>

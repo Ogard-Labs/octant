@@ -6,7 +6,7 @@
 // where its pairings are kept. Rules: docs/design/octant-connect.md, "Accept
 // once".
 
-import type { ConnectPlatform } from "@octant/contracts/octant-connect";
+import type { ConnectEntryId, ConnectPlatform } from "@octant/contracts/octant-connect";
 import type {
   ConnectAddedComputer,
   ConnectAddRefusal,
@@ -20,6 +20,8 @@ import type { RemoteDeviceKeyPair, RemoteDeviceKeyStore } from "./remotePairingC
 /** One of the person's own computers, by the circle, with what Connect says of it now. */
 export interface ConnectComputer {
   readonly hostId: string;
+  /** Its own sign-in on the account; another could carry its name and host id. */
+  readonly entryId: ConnectEntryId;
   readonly identityFingerprint: string;
   readonly name: string;
   readonly platform: ConnectPlatform;
@@ -123,8 +125,10 @@ export class ConnectComputers {
   }
 
   async #sync(): Promise<void> {
-    const listed = await this.#port.list();
-    if (listed === undefined) return;
+    const answer = await this.#port.list();
+    if (answer === undefined) return;
+    // One host is one computer here, however often it signed in; the newest stands.
+    const listed = [...new Map(answer.map((each) => [each.hostId, each])).values()];
     let kept = await this.#read();
     const theirs = new Set(listed.map(({ hostId }) => hostId));
     for (const [hostId, how] of Object.entries(kept.known)) {

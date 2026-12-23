@@ -16,7 +16,6 @@ import {
   decodeConnectSignedIn,
   type ConnectAbout,
   type ConnectAccount,
-  type ConnectAccountEntry,
   type ConnectDeviceKey,
   type ConnectDeviceRecord,
   type ConnectEntryId,
@@ -29,6 +28,7 @@ import {
   type ConnectSocketHello,
 } from "@octant/contracts/octant-connect";
 import type {
+  ConnectCircleState,
   ConnectHostAddAnswer,
   ConnectHostAddRequest,
 } from "@octant/contracts/octant-connect-circle";
@@ -48,6 +48,7 @@ import {
   confirmConnectCircle,
   followConnectCircle,
   introduceConnectDevice,
+  leaveConnectCircle,
   signWithConnectKey,
   type ConnectDeviceCirclePort,
   type ConnectDeviceStanding,
@@ -110,6 +111,7 @@ export class ConnectDevice {
         readonly entryId: ConnectEntryId;
         readonly standing: ConnectDeviceStanding;
         readonly circle?: ConnectCircle;
+        readonly members?: ConnectCircleState["members"];
       }
     | undefined;
 
@@ -265,10 +267,9 @@ export class ConnectDevice {
     return this.#command(async () => {
       const { signedIn } = await this.#read();
       if (signedIn === undefined || signedIn.ended === true) return "no-sign-in";
-      const { circle, refusal, standing } = await followConnectCircle(this.#circlePort(signedIn));
+      const { refusal, standing, ...read } = await followConnectCircle(this.#circlePort(signedIn));
       const before = JSON.stringify(this.#seen?.standing);
-      const { entryId } = signedIn;
-      this.#seen = { entryId, standing, ...(circle === undefined ? {} : { circle }) };
+      this.#seen = { entryId: signedIn.entryId, standing, ...read };
       if (JSON.stringify(standing) !== before) this.#tell();
       return refusal;
     });
@@ -287,22 +288,23 @@ export class ConnectDevice {
   /** The person's computers this phone may add, once it is accepted. */
   async computers(): Promise<ConnectReply<ReadonlyArray<ConnectComputer>>> {
     const refusal = await this.follow();
-    const circle = this.#seen?.circle;
+    const { circle, members = [] } = this.#seen ?? {};
     if (circle === undefined) return refused(refusal ?? "not-found");
     const account = await this.account();
     if (account.status === "refused") return account;
-    const listed = new Map(
-      account.value.entries.flatMap((entry: ConnectAccountEntry) =>
-        entry.computer === undefined ? [] : [[entry.computer.identityFingerprint, entry] as const],
-      ),
-    );
-    // The circle says which computers are the person's; Connect only names them.
+    const entryOf = new Map(members.map(({ entryId, key }) => [key, entryId]));
+    // The circle says which computers are the person's; Connect only names them,
+    // and by the entry that proved to be the computer, not one that says so.
     const computers = connectCircleComputers(circle).flatMap(({ fingerprint, hostId }) => {
-      const entry = listed.get(fingerprint);
+      const entry = account.value.entries.find(
+        ({ entryId }) => entryId === entryOf.get(fingerprint),
+      );
       if (entry?.computer?.hostId !== hostId) return [];
       const { online, reachable } = entry.computer;
-      const { name, platform } = entry;
-      return [{ hostId, identityFingerprint: fingerprint, name, platform, online, reachable }];
+      const { entryId, name, platform } = entry;
+      return [
+        { hostId, entryId, identityFingerprint: fingerprint, name, platform, online, reachable },
+      ];
     });
     return { status: "ok", value: computers };
   }
@@ -368,7 +370,11 @@ export class ConnectDevice {
     });
   }
 
-  /** Forgets the key here whether or not Connect hears of it; the answer says when it did not. */
+  /**
+   * Forgets the key here whether or not Connect hears of it; the answer says
+   * when it did not. While it still can, the phone signs that it left, so no
+   * computer keeps it.
+   */
   signOut(): Promise<Refusal> {
     return this.#command(async () => {
       const { signedIn } = await this.#read();
@@ -435,12 +441,20 @@ export class ConnectDevice {
   }
 
   async #leave(entry: NonNullable<ConnectDeviceRecord["signedIn"]>): Promise<Refusal> {
+    const { address, entryId, key } = entry;
+    const left = await leaveConnectCircle({
+      key,
+      ask: (request) => this.#ask({ ...request, address, key }),
+      now: this.#now(),
+    });
+    // The person waits for this, so an address that is away is asked once.
+    if (left === "unreachable") return left;
     const reply = await this.#ask({
-      address: entry.address,
+      address,
       method: "POST",
       path: CONNECT_ROUTES.signOut,
-      body: { kind: "one", entryId: entry.entryId } satisfies ConnectSignOutRequest,
-      key: entry.key,
+      body: { kind: "one", entryId } satisfies ConnectSignOutRequest,
+      key,
       decode: decodeConnectDone,
     });
     return reply.status === "ok" ? undefined : reply.kind;

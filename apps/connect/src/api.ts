@@ -22,7 +22,9 @@ import {
 } from "@octant/contracts/octant-connect";
 import {
   CONNECT_CIRCLE_ROUTES,
+  decodeConnectCircleLastRequest,
   decodeConnectCircleWrite,
+  decodeConnectComputerClaim,
   decodeConnectIntroductionRequest,
   decodeConnectJoinStep,
 } from "@octant/contracts/octant-connect-circle";
@@ -215,10 +217,25 @@ async function route(
       return answer(context.circles.state(signedBy().accountId));
 
     case `POST ${CONNECT_CIRCLE_ROUTES.circle}`: {
-      const entry = signedBy("accept-others");
+      // Who may write what is the circle's own rule: a device only takes itself out.
+      const entry = signedBy();
       const refused = await context.circles.write(entry, read(decodeConnectCircleWrite, body));
       if (refused !== undefined) throw new Refused(refused);
       return answer(context.circles.state(entry.accountId));
+    }
+
+    case `PUT ${CONNECT_CIRCLE_ROUTES.computer}`: {
+      const entry = signedBy("be-listed");
+      const refused = context.circles.prove(entry, read(decodeConnectComputerClaim, body));
+      if (refused !== undefined) throw new Refused(refused);
+      return answer(context.circles.state(entry.accountId));
+    }
+
+    case `POST ${CONNECT_CIRCLE_ROUTES.last}`: {
+      const asked = read(decodeConnectCircleLastRequest, body);
+      const last = context.circles.last(asked, context.address);
+      if (last.status === "refused") throw new Refused(last.kind);
+      return answer(last);
     }
 
     case `POST ${CONNECT_CIRCLE_ROUTES.join}`: {
