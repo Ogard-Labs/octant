@@ -37,12 +37,14 @@ const sources = preview.sources;
 const recheck = (
   order: typeof sources = sources,
 ): Extract<BranchIntegrationRecheck, { kind: "checked" }> => {
+  let previousTree: string | undefined;
   const trees = new Map(
-    order.flatMap((source, i) =>
-      source.state === "clean"
-        ? [[source.threadId, { kind: "simulated", tree: oid(20 + i) }] as const]
-        : [],
-    ),
+    order.flatMap((source, i) => {
+      if (source.state === "included") return [];
+      const result = { kind: "simulated", tree: oid(20 + i), previousTree } as const;
+      previousTree = result.tree;
+      return [[source.threadId, result] as const];
+    }),
   );
   return { kind: "checked", preview: { ...preview, sources: order }, trees };
 };
@@ -157,6 +159,7 @@ describe("ordered integration recovery from host observations", () => {
     const assess = (review: typeof resolution) => {
       const trees = new Map(reviewed.trees);
       trees.set(second.threadId, review);
+      trees.set(third.threadId, { kind: "simulated", previousTree: review.tree, tree: oid(100) });
       return assessBranchIntegrationProgress({ ...reviewed, trees }, facts);
     };
     expect(assessBranchIntegrationProgress(reviewed, facts)).toMatchObject({
@@ -167,6 +170,44 @@ describe("ordered integration recovery from host observations", () => {
       expect(assess({ ...resolution, ...changes })).toMatchObject({ kind: "refused", step: 2 });
     }
     expect(assess(resolution)).toEqual({ kind: "remaining", step: 3, head: resolved.commit });
+  });
+
+  it("refuses downstream results simulated before a repair until they use the repaired tree", () => {
+    const trees = new Map(reviewed.trees);
+    const resolved = { ...second, tree: oid(99) };
+    trees.set(second.threadId, {
+      kind: "resolution",
+      parent: first.commit,
+      attempt: resolved.attempt,
+      tree: resolved.tree,
+    });
+    const current = { ...reviewed, trees };
+    const stale = progress([first, resolved, third], third.commit);
+    expect(assessBranchIntegrationProgress(current, stale)).toEqual({
+      kind: "refused",
+      reason: "selection",
+    });
+    expect(
+      assessBranchIntegrationProgress(current, progress([first, resolved], resolved.commit)),
+    ).toEqual({ kind: "refused", reason: "selection" });
+
+    const updated = { ...third, tree: oid(100) };
+    trees.set(third.threadId, {
+      kind: "simulated",
+      previousTree: resolved.tree,
+      tree: updated.tree,
+    });
+    expect(assessBranchIntegrationProgress(current, stale)).toEqual({
+      kind: "refused",
+      reason: "evidence",
+      step: 3,
+    });
+    expect(
+      assessBranchIntegrationProgress(
+        current,
+        progress([first, resolved, updated], updated.commit),
+      ),
+    ).toEqual({ kind: "verified", head: updated.commit });
   });
 
   it("requires fresh tree evidence for every clean source before accepting a prefix", () => {

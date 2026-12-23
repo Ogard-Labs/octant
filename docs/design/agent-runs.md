@@ -892,8 +892,10 @@ only for the matching attempt, commit and selection. Included sources keep
 the same head. A conflict, uncertain outcome, failed or interrupted check,
 pause or cancellation stops progress. A replacement must match a separately
 reviewed resolution for that source, parent and attempt and pass its checks.
-A plan-run selection, **Integrate**, durable recovery and execution remain
-proposed.
+Each simulation starts from the preceding result tree, skipping included
+sources. If a resolution changes that tree, repeat the affected simulations
+before accepting progress. A plan-run selection, **Integrate**, durable
+recovery and execution remain proposed.
 
 From the [Board](workspace.md#boards-and-integrations) or plan run, review
 2–6 ordered source branches, their full commits, base and acceptance criteria.

@@ -412,7 +412,12 @@ export type BranchIntegrationStep = Pick<OrderedSources[number], "commit" | "dep
   ({ readonly state: "included" } | { readonly state: "clean"; readonly tree: string });
 
 type ReviewedTree =
-  | { readonly kind: "simulated"; readonly tree: string }
+  | {
+      readonly kind: "simulated";
+      /** The previous result, or undefined when starting at the pinned base. */
+      readonly previousTree: string | undefined;
+      readonly tree: string;
+    }
   | {
       readonly kind: "resolution";
       readonly tree: string;
@@ -437,6 +442,7 @@ export function reviewBranchIntegrationOrder(
   if (steps.length !== selection.sources.length) return refuse("invalid-order");
   const sources: Array<OrderedSources[number]> = [];
   const trees = new Map<CodeThreadId, ReviewedTree>();
+  let previousTree: string | undefined;
   for (const [index, source] of selection.sources.entries()) {
     const step = steps[index];
     if (
@@ -449,7 +455,10 @@ export function reviewBranchIntegrationOrder(
     )
       return refuse("invalid-order", index + 1);
     sources.push({ ...source, state: step.state, dependsOn: step.dependsOn });
-    if (step.state === "clean") trees.set(source.threadId, { kind: "simulated", tree: step.tree });
+    if (step.state === "clean") {
+      trees.set(source.threadId, { kind: "simulated", previousTree, tree: step.tree });
+      previousTree = step.tree;
+    }
   }
   return orderRefusal(selection.base, sources) ?? { kind: "checked" as const, sources, trees };
 }
@@ -502,6 +511,25 @@ export type BranchIntegrationAssessment =
   | { readonly kind: "remaining"; readonly step: number; readonly head: string }
   | { readonly kind: "verified" | "unchanged"; readonly head: string };
 
+/** A resolution can invalidate later simulations even when all source pins still match. */
+function validTreeChain({
+  preview,
+  trees,
+}: Extract<BranchIntegrationRecheck, { kind: "checked" }>) {
+  let previousTree: string | undefined;
+  for (const source of preview.sources) {
+    const result = trees.get(source.threadId);
+    if (source.state === "included") {
+      if (result) return false;
+      continue;
+    }
+    if (!result || !validObject(result.tree, preview.base.commit.length)) return false;
+    if (result.kind === "simulated" && result.previousTree !== previousTree) return false;
+    previousTree = result.tree;
+  }
+  return true;
+}
+
 /**
  * Reconstruct a contiguous prefix from a fresh host Board recheck and observed
  * results. A missing reply is uncertain, never a reason to repeat the operation.
@@ -518,12 +546,7 @@ export function assessBranchIntegrationProgress(
     current.revision !== revision ||
     selectionRefusal(current) ||
     orderRefusal(current.base, current.sources) ||
-    current.sources.some(({ state, threadId }) => {
-      const expected = trees.get(threadId);
-      return state === "included"
-        ? expected !== undefined
-        : !expected || !validObject(expected.tree, current.base.commit.length);
-    })
+    !validTreeChain(recheck)
   ) {
     return { kind: "refused", reason: "selection" };
   }
