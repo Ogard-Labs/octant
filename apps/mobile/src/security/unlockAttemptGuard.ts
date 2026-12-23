@@ -4,23 +4,8 @@ export interface UnlockAttemptGuard {
   readonly isCurrent: (attempt: number) => boolean;
 }
 
-export function shouldSuppressAutoUnlockAfterPrompt(promptInFlight: boolean): boolean {
-  return promptInFlight;
-}
-
 /** React Native types its state as a plain string; null means it is not known. */
 export type UnlockAppState = string | null;
-
-export function shouldPreserveVaultForAppState(input: {
-  readonly nextState: UnlockAppState;
-  readonly highRiskPromptInFlight: boolean;
-  readonly vaultUnlockInFlight?: boolean;
-}): boolean {
-  return (
-    input.nextState === "inactive" &&
-    (input.highRiskPromptInFlight || input.vaultUnlockInFlight === true)
-  );
-}
 
 export function resolveUnlockCompletion(input: {
   readonly appState: UnlockAppState;

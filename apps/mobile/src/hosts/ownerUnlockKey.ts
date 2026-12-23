@@ -93,8 +93,8 @@ export function createPhoneUnlockKey(ports: PhoneUnlockKeyPorts): PhoneUnlockKey
   // `close` drops it, so a confirmation and the proof for its action never ask twice.
   const open = async (): Promise<UnlockAttempt<RawUnlockSession>> => {
     // The system prompt comes first, and the store is read only after it passes.
-    // On iOS each of them moves the app to `inactive`; without the guard the
-    // vault gate locks the owner screen and asks for a second app unlock.
+    // If the app comes back from the background during either step, keep
+    // the vault from opening another system prompt over this one.
     const releasePrompt = beginMobileHighRiskPrompt();
     let present: Awaited<ReturnType<typeof ports.presence.authenticate>>;
     let read: UnlockKeyRead;

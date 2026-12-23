@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { type KeyboardEvent, useLayoutEffect, useMemo, useRef } from "react";
 import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
 import { usePreviewGridCell } from "./usePreviewGridCell";
+import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { buildTableViewModel } from "./previewChunkModel";
 
@@ -25,6 +26,7 @@ export function TableViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
+  const title = useFileDisplay().text(props.manifest.target.displayName);
   const model = useMemo(() => buildTableViewModel(props.chunks), [props.chunks]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const rowCount = model.rows.length;
@@ -148,8 +150,8 @@ export function TableViewer(props: {
     <section className="preview-viewer" aria-label="Table preview">
       <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
       <div className="preview-viewer__chrome">
-        <h2 className="preview-viewer__title" title={props.manifest.target.displayName}>
-          {props.manifest.target.displayName}
+        <h2 className="preview-viewer__title" title={title}>
+          {title}
         </h2>
         <div className="preview-viewer__meta">
           <span>{DELIMITER_LABEL[model.delimiter] ?? "Delimited"}</span>
@@ -159,13 +161,13 @@ export function TableViewer(props: {
       </div>
       <div className="preview-viewer__body preview-viewer__body--flush" ref={scrollRef}>
         <table
-          aria-label={props.manifest.target.displayName}
+          aria-label={title}
           className="preview-table datatable"
           onKeyDown={handleTableKeyDown}
         >
           <caption>
-            {DELIMITER_LABEL[model.delimiter] ?? "Delimited"} preview of{" "}
-            {props.manifest.target.displayName}: {rowCount} rows, {columnCount} columns.
+            {DELIMITER_LABEL[model.delimiter] ?? "Delimited"} preview of {title}: {rowCount} rows,{" "}
+            {columnCount} columns.
           </caption>
           <thead>
             <tr>

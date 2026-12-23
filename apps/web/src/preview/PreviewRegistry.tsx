@@ -5,6 +5,7 @@ import {
   isPreviewViewerAvailable,
   type FirstPartyPluginComponentId,
 } from "../shell/contributionRegistry";
+import { useFileDisplay } from "../privacy/displayMask";
 import { PdfViewer } from "./PdfViewer";
 import { TableViewer } from "./TableViewer";
 import { WorkbookViewer } from "./WorkbookViewer";
@@ -26,7 +27,7 @@ export function renderPreviewViewer(props: {
 }): ReactNode {
   const kind = props.manifest.kind;
   if (!isPreviewViewerAvailable(kind, props.effectivePlugins ?? FIRST_PARTY_PLUGINS_EFFECTIVE)) {
-    return renderUnsupported(props.manifest);
+    return <UnsupportedPreview manifest={props.manifest} />;
   }
   return renderForKind(kind, props.manifest, props.chunks);
 }
@@ -64,15 +65,16 @@ function renderForKind(
     }
     case "unsupported":
     default:
-      return renderUnsupported(manifest);
+      return <UnsupportedPreview manifest={manifest} />;
   }
 }
 
-function renderUnsupported(manifest: PreviewManifest): ReactNode {
+function UnsupportedPreview({ manifest }: { readonly manifest: PreviewManifest }) {
+  const display = useFileDisplay();
   return (
     <section className="preview-viewer" aria-label="Unsupported preview">
       <div className="preview-viewer__chrome">
-        <h2 className="preview-viewer__title">{manifest.target.displayName}</h2>
+        <h2 className="preview-viewer__title">{display.text(manifest.target.displayName)}</h2>
         <div className="preview-viewer__meta">
           <span>No structured viewer for this format.</span>
         </div>

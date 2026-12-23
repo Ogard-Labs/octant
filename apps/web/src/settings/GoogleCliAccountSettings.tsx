@@ -1,3 +1,4 @@
+import { useSettingsDisplay } from "../privacy/displayMask";
 import type { SecretStoresClient } from "@octant/client-runtime/secret-stores-client";
 import {
   decodeGoogleCliAccountReference,
@@ -37,6 +38,7 @@ export function GoogleCliAccountSettings({
   readonly linkedStore: SecretStoreSummary | undefined;
   readonly focusedSetting?: string | undefined;
 }) {
+  const display = useSettingsDisplay();
   const current = useRef(client);
   current.current = client;
   const active = useRef(true);
@@ -202,7 +204,7 @@ export function GoogleCliAccountSettings({
               {saved?.reference === undefined || saved.reference === null ? null : (
                 <ul className="break-words">
                   {saved.reference.scopes.map((scope) => (
-                    <li key={scope}>{scope}</li>
+                    <li key={scope}>{display.text(scope)}</li>
                   ))}
                 </ul>
               )}
@@ -232,8 +234,11 @@ export function GoogleCliAccountSettings({
               "No Google Cloud account configured."
             ) : (
               <>
-                <MaskedIdentity kind="email" value={saved.reference.serviceAccountEmail} />
-                {` · ${saved.reference.reference}`}
+                <MaskedIdentity
+                  kind="email"
+                  value={display.text(saved.reference.serviceAccountEmail, "account")}
+                />
+                {` · ${display.text(saved.reference.reference, "secret")}`}
               </>
             )
           }
@@ -274,8 +279,11 @@ export function GoogleCliAccountSettings({
             maxLength={256}
             disabled={busy || linkedStore === undefined}
             placeholder="name@….iam.gserviceaccount.com"
-            value={fields.email}
-            onChange={(event) => setDraft({ ...fields, email: event.target.value })}
+            {...display.field(
+              fields.email,
+              (value) => setDraft({ ...fields, email: value }),
+              "account",
+            )}
           />
         </SettingRow>
         <SettingRow
@@ -297,8 +305,11 @@ export function GoogleCliAccountSettings({
             maxLength={512}
             placeholder="op://Vault/Google/service account JSON"
             disabled={busy || linkedStore === undefined}
-            value={fields.reference}
-            onChange={(event) => setDraft({ ...fields, reference: event.target.value })}
+            {...display.field(
+              fields.reference,
+              (value) => setDraft({ ...fields, reference: value }),
+              "secret",
+            )}
           />
         </SettingRow>
         <SettingRow
@@ -316,8 +327,11 @@ export function GoogleCliAccountSettings({
             autoComplete="off"
             spellCheck={false}
             disabled={busy || linkedStore === undefined}
-            value={fields.scopes}
-            onChange={(event) => setDraft({ ...fields, scopes: event.target.value })}
+            {...display.field(
+              fields.scopes,
+              (value) => setDraft({ ...fields, scopes: value }),
+              "account",
+            )}
           />
         </SettingRow>
         <SettingRow
@@ -344,7 +358,7 @@ export function GoogleCliAccountSettings({
       </form>
       <div aria-live="polite">
         {shown?.problem === undefined ? null : (
-          <SettingsState kind="error">{shown.problem}</SettingsState>
+          <SettingsState kind="error">{display.text(shown.problem)}</SettingsState>
         )}
       </div>
       <OctantDialogPresence>
@@ -359,11 +373,14 @@ export function GoogleCliAccountSettings({
             details={
               <div className="break-words">
                 <p>
-                  <MaskedIdentity kind="email" value={selection.serviceAccountEmail} />
+                  <MaskedIdentity
+                    kind="email"
+                    value={display.text(selection.serviceAccountEmail, "account")}
+                  />
                 </p>
                 <ul>
                   {selection.scopes.map((scope) => (
-                    <li key={scope}>{scope}</li>
+                    <li key={scope}>{display.text(scope)}</li>
                   ))}
                 </ul>
               </div>

@@ -1,3 +1,4 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import { Component, useRef, type ReactNode, type RefObject } from "react";
 import type { PreviewHandoffKind, PreviewTarget } from "@octant/contracts/previews";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -21,6 +22,12 @@ export interface PreviewShellProps {
 
 export function PreviewShell(props: PreviewShellProps): ReactNode {
   const { model } = props;
+  const display = useFileDisplay();
+  // A prefix can look harmless until the rest of the file arrives.
+  const waiting =
+    display.enabled &&
+    model.status === "streaming" &&
+    (model.manifestKind === "text" || model.manifestKind === "markdown");
   const bodyRef = useRef<HTMLDivElement>(null);
   const refreshing = model.status === "refreshing";
   const showRefresh =
@@ -38,7 +45,7 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
   return (
     <section aria-label="Preview" className="preview-shell">
       <header className="preview-shell__header">
-        {props.heading ?? <h2>{props.target?.displayName ?? "Preview"}</h2>}
+        {props.heading ?? <h2>{display.text(props.target?.displayName ?? "Preview")}</h2>}
         <div className="preview-shell__actions">
           {props.onOpenTab && showRefresh && !refreshing ? (
             <OctantButton type="button" variant="secondary" onClick={props.onOpenTab}>
@@ -144,10 +151,23 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
       </header>
       {props.handoffMessage === undefined ? null : (
         <p role="status" className="preview-shell__handoff-status">
-          {props.handoffMessage}
+          {display.text(props.handoffMessage)}
         </p>
       )}
-      <PreviewBody key={model.manifestKind} bodyRef={bodyRef} {...props} />
+      {waiting ? (
+        <p role="status">Loading preview…</p>
+      ) : (
+        <PreviewBody
+          key={model.manifestKind}
+          bodyRef={bodyRef}
+          {...props}
+          model={
+            model.message === undefined || !display.enabled
+              ? model
+              : { ...model, message: display.text(model.message) }
+          }
+        />
+      )}
     </section>
   );
 }
