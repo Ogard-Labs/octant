@@ -3,7 +3,11 @@ import { decisionWakeTimes, inboxWaitingThreads } from "../decisions/decisionAcc
 import type { OtherComputerAsk } from "../home/board/reads/sources";
 import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { useSnoozeClock } from "../polling/useSnoozeClock";
-import { collectThreadAttention, type ThreadAttentionSources } from "./collectThreadAttention";
+import {
+  collectThreadAttention,
+  indexThreadAttention,
+  type ThreadAttentionSources,
+} from "./collectThreadAttention";
 import { nextWaitingThread } from "./nextWaitingThread";
 import { inboxThreadKey, type ThreadAttentionSignal } from "./threadAttention";
 import {
@@ -34,9 +38,9 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     paired,
     currentThreadKey,
   } = input;
-  const { signals, stops, failed, snoozeUntil } = useMemo(
+  const index = useMemo(
     () =>
-      collectThreadAttention({
+      indexThreadAttention({
         chatThreads,
         workThreads,
         codeThreads,
@@ -46,10 +50,14 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
   );
 
   const wakeTimes = useMemo(
-    () => [...snoozeUntil, ...decisionWakeTimes(pending, paired)],
-    [snoozeUntil, pending, paired],
+    () => [...index.wakeTimes, ...decisionWakeTimes(pending, paired)],
+    [index, pending, paired],
   );
   const snoozeClockNow = useSnoozeClock(wakeTimes);
+  const { signals, stops, failed } = useMemo(
+    () => collectThreadAttention(index, snoozeClockNow.getTime()),
+    [index, snoozeClockNow],
+  );
   const mode = input.visible?.mode;
   const threadId = input.visible?.threadId;
   const waiting = useMemo(
@@ -79,7 +87,10 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     attentionSignals: waiting.signals,
     attentionNotifications,
     waitingCount: waiting.inbox,
-    nextWaiting,
+    nextWaiting:
+      input.visible && nextWaiting && inboxThreadKey(nextWaiting) === inboxThreadKey(input.visible)
+        ? undefined
+        : nextWaiting,
     snoozeClockNow,
   };
 }

@@ -4097,7 +4097,7 @@ function LaunchedShell(
   const jumpToNextWaiting = (): boolean => {
     // A send can finish while Settings covers the workspace.
     if (controller.settingsOpen) return false;
-    if (nextWaiting === undefined || inboxThreadKey(nextWaiting) === currentThreadKey) return false;
+    if (nextWaiting === undefined) return false;
     openCommandThread({
       threadId: nextWaiting.threadId,
       title: nextWaiting.title,

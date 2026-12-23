@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { CodeThread, CodeThreadId } from "@octant/contracts/code";
 import type { CodeApprovalId } from "@octant/contracts";
-import { collectThreadAttention, type ThreadAttentionSources } from "./collectThreadAttention";
+import {
+  collectThreadAttention as resolveAttention,
+  indexThreadAttention,
+  type ThreadAttentionSources,
+} from "./collectThreadAttention";
 
+const collectThreadAttention = (sources: ThreadAttentionSources, now = Date.now()) =>
+  resolveAttention(indexThreadAttention(sources), now);
 const collectThreadAttentionSignals = (sources: ThreadAttentionSources) =>
   collectThreadAttention(sources).signals;
 const collectThreadStops = (sources: ThreadAttentionSources, now: number) =>
@@ -556,6 +562,29 @@ describe("collecting thread stops", () => {
       },
       { threadId: "chat-b", title: "Billing stop", source: "chat", reason: "usage-limited" },
     ]);
+  });
+
+  it("wakes early for the end of an active turn and never treats a limit reset as a reply", () => {
+    const snooze = { until: at("2026-12-08T09:00:00.000Z"), at: at("2026-12-07T11:00:00.000Z") };
+    const result = collectThreadAttention(
+      {
+        chatThreads: [
+          {
+            threadId: "ended",
+            title: "Ended",
+            unread: true,
+            snooze: { ...snooze, duringTurn: true },
+          },
+          { threadId: "held", title: "Held", unread: true, snooze },
+          { threadId: "limited", title: "Reset", unread: true, limited: { resetsAt: snooze.at } },
+        ],
+        workThreads: [],
+        codeThreads: [],
+      },
+      now,
+    );
+    expect(result.signals.map((signal) => signal.threadId)).toEqual(["ended"]);
+    expect(result.stops).toEqual([]);
   });
 
   it("raises no stop for a snoozed or put-away thread", () => {
