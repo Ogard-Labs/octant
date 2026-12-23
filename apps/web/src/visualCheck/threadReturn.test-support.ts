@@ -46,6 +46,26 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
     await page.screenshot({ path: resolve(artifacts, `thread-return-${width}.png`) });
     await page.keyboard.press("Enter");
     await expect.poll(atEnd).toBeLessThan(2);
+    await page.evaluate(() => window.showThreadReturn("conflicts"));
+    const warning = probe.getByRole("status", { name: "Branch conflicts" });
+    await warning.waitFor();
+    expect(await warning.getByRole("button").count()).toBe(1);
+    expect(await warning.innerText()).toContain("PreviousReleaseAndDownloadHistoryPanel.tsx");
+    expect(await warning.innerText()).toContain("src/index.ts");
+    const preview = warning.getByRole("button", {
+      name: "Preview branches for Review release notes and Prepare downloads",
+    });
+    await preview.focus();
+    expect(await warning.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await probe.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({
+      path: resolve(artifacts, `board-branch-conflicts-${width}.png`),
+      animations: "disabled",
+    });
+    await page.keyboard.press("Enter");
+    expect(await probe.getAttribute("data-preview-pair")).toBe(
+      `return-${width} release feature/notes feature/downloads`,
+    );
     await page.evaluate(() => window.showThreadReturn("snooze"));
     const dialog = page.getByRole("dialog", { name: "Snooze" });
     const request = dialog.getByRole("button", { name: /^Until checks finish GitLab !27/ });
