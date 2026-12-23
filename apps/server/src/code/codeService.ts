@@ -2255,12 +2255,14 @@ export class CodeService {
         }
       }
     }
-    const checkoutIds = new Set(
-      threads.flatMap((thread) => [
-        String(thread.checkoutId),
-        ...(thread.linkedCheckouts ?? []).map((entry) => String(entry.checkoutId)),
-      ]),
-    );
+    const checkoutIdsFor = (listed: ReadonlyArray<CodeThread>) =>
+      new Set(
+        listed.flatMap((thread) => [
+          String(thread.checkoutId),
+          ...(thread.linkedCheckouts ?? []).map((entry) => String(entry.checkoutId)),
+        ]),
+      );
+    const checkoutIds = checkoutIdsFor(threads);
     // D2: Orphan checkout recovery. If a managed thread creation failed after
     // journaling checkout-observed but the compensating checkout-removed append
     // also failed, the projection retains an available checkout with no
@@ -2274,25 +2276,21 @@ export class CodeService {
     // checkouts with ownership/receipt facts can be orphans from failed managed
     // binding; existing-worktree checkouts are ordinary observations from
     // prepare-code-project-checkout and must survive recovery.
-    const allThreadCheckoutIds = new Set(
-      this.#persistence
-        .readCodeThreads()
-        .flatMap((thread) => [
-          String(thread.checkoutId),
-          ...(thread.linkedCheckouts ?? []).map((entry) => String(entry.checkoutId)),
-        ]),
-    );
+    let allThreadCheckoutIds: ReadonlySet<string> | undefined;
+    let attemptedRemoval = false;
     const allCheckouts = this.#persistence.readCodeCheckouts();
     for (const checkout of allCheckouts) {
       if (checkout.availability !== "available") continue;
       if (checkout.kind !== "managed-worktree") continue;
-      if (allThreadCheckoutIds.has(String(checkout.id))) continue;
       if (this.#bindingCheckoutIds.has(String(checkout.id))) continue;
+      allThreadCheckoutIds ??= checkoutIdsFor(this.#persistence.readCodeThreads());
+      if (allThreadCheckoutIds.has(String(checkout.id))) continue;
       // This is a managed-worktree checkout that is available in the projection
       // but has no corresponding thread across ALL persisted threads — it is an
       // orphan from a failed managed thread binding whose compensation append
       // also failed. Append a checkout-removed event to compensate it.
       try {
+        attemptedRemoval = true;
         this.#append(
           "code-checkout",
           checkout.id,
@@ -2306,8 +2304,8 @@ export class CodeService {
         // restart will retry the compensation.
       }
     }
-    return this.#persistence
-      .readCodeCheckouts()
+    const current = attemptedRemoval ? this.#persistence.readCodeCheckouts() : allCheckouts;
+    return current
       .filter((checkout) => checkoutIds.has(String(checkout.id)))
       .map((checkout) => recoveredCheckouts.get(String(checkout.id)) ?? checkout);
   }
@@ -2535,15 +2533,17 @@ export class CodeService {
     // A provider turn parked on a question keeps its `running` work record,
     // so the live read is what tells a waiting turn from an executing one.
     const asked = this.#turnAwaiting?.(String(threadId));
-    const activity = boardRuntimeActivityFromWorks(works, {
-      turnParkedOnPerson: asked !== undefined,
-    });
+    const executing =
+      works.length > 0 &&
+      boardRuntimeActivityFromWorks(works, {
+        turnParkedOnPerson: asked !== undefined,
+      }).executing;
     // A turn parked on the agent's own approval is owed by the person, not
     // executing, the same as the board reads it. The thread keeps saying so
     // after a restart took the turn: the approval stays until it is resumed.
     const awaitingKind =
       this.#awaitsHarnessApproval?.(String(threadId)) === true ? ("approval" as const) : asked;
-    return { executing: activity.executing && awaitingKind === undefined, awaitingKind };
+    return { executing: executing && awaitingKind === undefined, awaitingKind };
   }
 
   #visibleRuntime(
@@ -2613,29 +2613,37 @@ export class CodeService {
         thread.completedAt !== undefined
           ? undefined
           : readWaitingSince(waits, thread.id);
-      return {
+      // Only add facts this authorized row carries. Most threads have no
+      // live work, and constructing empty spreads for each fact dominated
+      // the cost of joining those rows.
+      const row: { -readonly [K in keyof CodeNavigationRuntime]: CodeNavigationRuntime[K] } = {
         threadId: thread.id,
         executing,
-        // Only what the person is asked now. The board's `awaitingInput` also
-        // counts a turn stopped at a usage limit and an unconfirmed Git step;
-        // here it would list them as approvals and end the thread's snooze.
-        ...(parked ? { awaitingInput: true as const, awaitingKind } : {}),
-        ...(checkoutChip === undefined ? {} : { checkoutChip }),
-        ...(hasPullRequests ? { pullRequestSummaries, threadPullRequests } : {}),
-        ...(withoutChildOrIssueEvents.has(thread.id)
-          ? {}
-          : this.#touchedIssuesFor(thread, touchedIssueContext)),
-        ...this.#linkedIssuesFor(thread, linkedIssuesByThread),
-        ...this.#limitedFact(thread, works),
-        ...latestTurnFailedFact(works),
-        // Rides on the row the caller was already allowed to see: `threads`
-        // is the authority-filtered list, so a window never learns what a
-        // thread it cannot browse is running.
-        ...(parked ? {} : live),
-        ...(waitingSince === undefined ? {} : { waitingSince }),
-        ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
-        ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
       };
+      // Only the current ask ends a snooze, not a usage limit or a Git step.
+      if (parked) {
+        row.awaitingInput = true;
+        row.awaitingKind = awaitingKind;
+      }
+      if (checkoutChip !== undefined) row.checkoutChip = checkoutChip;
+      if (hasPullRequests) {
+        row.pullRequestSummaries = pullRequestSummaries;
+        row.threadPullRequests = threadPullRequests;
+      }
+      if (!withoutChildOrIssueEvents.has(thread.id))
+        Object.assign(row, this.#touchedIssuesFor(thread, touchedIssueContext));
+      const linked = this.#linkedIssuesFor(thread, linkedIssuesByThread);
+      if (linked !== undefined) row.linkedIssues = linked;
+      if (works.length > 0) {
+        Object.assign(row, this.#limitedFact(thread, works), latestTurnFailedFact(works));
+      } else {
+        this.#limitStops.delete(thread.id);
+      }
+      if (live !== undefined) Object.assign(row, live);
+      if (waitingSince !== undefined) row.waitingSince = waitingSince;
+      if (runningTerminalCount > 0) row.runningTerminalCount = runningTerminalCount;
+      if (runningSubagentCount > 0) row.runningSubagentCount = runningSubagentCount;
+      return row;
     });
   }
 
@@ -2649,7 +2657,7 @@ export class CodeService {
     thread: CodeThread,
     works: ReadonlyArray<ProjectedCodeRuntimeWork>,
   ): { readonly limited?: ThreadUsageLimited; readonly stoppedTurnId?: CodeRuntimeWorkId } {
-    const latest = works.filter(({ work }) => work.kind === "provider-turn").at(-1)?.work;
+    const latest = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
     if (latest === undefined || latest.state !== "waiting") {
       this.#limitStops.delete(String(thread.id));
       return {};
@@ -2684,15 +2692,12 @@ export class CodeService {
   #linkedIssuesFor(
     thread: CodeThread,
     listed?: ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>>,
-  ): {
-    readonly linkedIssues?: ReadonlyArray<ThreadLinkedIssue>;
-  } {
+  ): ReadonlyArray<ThreadLinkedIssue> | undefined {
     try {
-      const linkedIssues =
-        listed?.get(String(thread.id)) ?? this.#linkedIssues?.list(String(thread.id)) ?? [];
-      return linkedIssues.length === 0 ? {} : { linkedIssues };
+      const linkedIssues = listed?.get(thread.id) ?? this.#linkedIssues?.list(thread.id);
+      return linkedIssues?.length ? linkedIssues : undefined;
     } catch {
-      return {};
+      return undefined;
     }
   }
 
@@ -9244,6 +9249,6 @@ function latestTurnFailedFact(works: ReadonlyArray<ProjectedCodeRuntimeWork>): {
   readonly latestTurnFailed?: true;
   readonly stoppedTurnId?: CodeRuntimeWorkId;
 } {
-  const latest = works.filter(({ work }) => work.kind === "provider-turn").at(-1)?.work;
+  const latest = works.findLast(({ work }) => work.kind === "provider-turn")?.work;
   return latest?.state === "failed" ? { latestTurnFailed: true, stoppedTurnId: latest.id } : {};
 }

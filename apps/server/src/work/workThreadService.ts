@@ -305,6 +305,7 @@ export interface WorkThreadServiceDependencies {
    */
   readonly observeRuntime?: (
     threadId: WorkThreadId,
+    latestTurn?: WorkTurnState,
   ) => WorkThreadRuntimeActivity | Promise<WorkThreadRuntimeActivity>;
   /**
    * Reads the most urgent dated line in a Work Project's `STATUS.md`, when
@@ -773,43 +774,9 @@ export class WorkThreadService {
             (accessible.has(String(thread.projectId)) ||
               this.#serverProjects?.holdsThread(thread) === true),
         );
-      const reminders = await this.#dueRemindersByThread(threads);
-      const waits = this.#visibleWaits(threads);
-      const runningSubagents = this.#runningSubagentCounts?.();
-      const runningTerminals = this.#runningTerminalCounts?.();
-      const runtime = [];
-      if (
-        this.#observeRuntime !== undefined ||
-        reminders.size > 0 ||
-        (waits?.size ?? 0) > 0 ||
-        (runningSubagents?.size ?? 0) > 0 ||
-        (runningTerminals?.size ?? 0) > 0
-      ) {
-        for (const thread of threads) {
-          if (thread.lifecycle === "archived" || thread.lifecycle === "deleted") continue;
-          const observation = this.#observeRuntime?.(thread.id) ?? { executing: false };
-          const activity = observation instanceof Promise ? await observation : observation;
-          const due = reminders.get(String(thread.id));
-          const turn = this.#latestTurn(thread.id);
-          const waitingFacts = this.#waitingFacts(thread, activity, turn);
-          const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
-          const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
-          const runningTerminalCount = runningTerminals?.get(String(thread.id)) ?? 0;
-          runtime.push({
-            threadId: thread.id,
-            executing: activity.executing,
-            ...waitingFacts,
-            ...liveTurnFacts(activity),
-            ...(due === undefined ? {} : { followUpDue: due }),
-            ...(waitingSince === undefined ? {} : { waitingSince }),
-            ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
-            ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
-            ...this.#lastTurnFacts(thread.id, turn),
-          });
-        }
-      }
+      const runtime = await this.#runtimeRows(threads, "bootstrap");
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
-      const activity = this.#visibleActivity(threads);
+      const activity = this.#visibleActivity(threads, runtime);
       return decodeWorkThreadBootstrap({
         threads,
         runtime,
@@ -844,25 +811,62 @@ export class WorkThreadService {
     this.#projection.apply({ kind: "thread-updated", thread: updated });
   }
 
-  /**
-   * Where a thread's turns stand: the journal position a read cursor compares
-   * with, and when its latest turn last moved. A turn leaves the thread's own
-   * `updatedAt` where it was, so a list ages the row by this time, the one the
-   * Board, the inactivity sweep and a snooze already read.
-   */
-  #lastTurnFacts(
-    threadId: WorkThreadId,
-    turn: WorkTurnState | undefined,
-  ): {
-    readonly lastSequence?: GlobalSequence;
-    readonly lastTurnAt?: UtcTimestamp;
-  } {
-    const lastSequence = this.#turnProjection.lastSequenceOf?.(threadId);
-    const lastTurnAt = turn?.updatedAt;
-    return {
-      ...(lastSequence === undefined ? {} : { lastSequence: decodeTurnSequence(lastSequence) }),
-      ...(lastTurnAt === undefined ? {} : { lastTurnAt }),
-    };
+  async #runtimeRows(
+    threads: ReadonlyArray<WorkThread>,
+    kind: "navigation" | "bootstrap",
+    projects?: ReadonlyMap<string, Project | undefined>,
+  ): Promise<ReadonlyArray<WorkThreadNavigationRuntime>> {
+    const reminders = await this.#dueRemindersByThread(threads, projects);
+    const waits = this.#visibleWaits(threads);
+    const runningSubagents = this.#runningSubagentCounts?.();
+    const runningTerminals = this.#runningTerminalCounts?.();
+    if (
+      kind === "bootstrap" &&
+      this.#observeRuntime === undefined &&
+      reminders.size === 0 &&
+      !waits?.size &&
+      !runningSubagents?.size &&
+      !runningTerminals?.size
+    )
+      return [];
+    const runtime: WorkThreadNavigationRuntime[] = [];
+    for (const thread of threads) {
+      let turn = this.#latestTurn(thread.id);
+      let activity: WorkThreadRuntimeActivity | Promise<WorkThreadRuntimeActivity> =
+        this.#observeRuntime?.(thread.id, turn) ?? { executing: false };
+      if (activity instanceof Promise) {
+        activity = await activity;
+        // Only an asynchronous observer can yield to a newer turn mid-row.
+        turn = this.#latestTurn(thread.id);
+      }
+      // Most rows have only a position and a timestamp. Set optional fields
+      // directly to avoid spreading several empty records per idle thread.
+      const row: {
+        -readonly [K in keyof WorkThreadNavigationRuntime]: WorkThreadNavigationRuntime[K];
+      } = {
+        threadId: thread.id,
+        executing: activity.executing,
+        ...this.#waitingFacts(thread, activity, turn),
+      };
+      if (activity.turnStartedAt !== undefined)
+        row.turnStartedAt = decodeTimestamp(activity.turnStartedAt);
+      if (activity.liveStep !== undefined) row.liveStep = activity.liveStep;
+      if (activity.turnProgress !== undefined) row.turnProgress = activity.turnProgress;
+      const due = reminders.get(thread.id);
+      if (due !== undefined) row.followUpDue = due;
+      const waitingSince = this.#waitingSinceFor(thread, activity, row, waits);
+      if (waitingSince !== undefined) row.waitingSince = waitingSince;
+      const subagents = runningSubagents?.get(thread.id) ?? 0;
+      if (subagents > 0) row.runningSubagentCount = subagents;
+      const terminals = runningTerminals?.get(thread.id) ?? 0;
+      if (terminals > 0) row.runningTerminalCount = terminals;
+      // A turn advances the read position and list age without touching the thread's updatedAt.
+      const sequence = this.#turnProjection.lastSequenceOf?.(thread.id);
+      if (sequence !== undefined) row.lastSequence = decodeTurnSequence(sequence);
+      if (turn?.updatedAt !== undefined) row.lastTurnAt = turn.updatedAt;
+      runtime.push(row);
+    }
+    return runtime;
   }
 
   /**
@@ -872,9 +876,18 @@ export class WorkThreadService {
    */
   #visibleActivity(
     threads: ReadonlyArray<WorkThread>,
+    runtime: ReadonlyArray<WorkThreadNavigationRuntime>,
   ): ReadonlyArray<{ readonly threadId: WorkThreadId; readonly lastSequence: number }> | undefined {
     if (this.#turnProjection.lastSequenceOf === undefined) return undefined;
     const activity = [];
+    // A turn may advance while bootstrap awaits the rows. Keep each position
+    // paired with the turn observed in that row, even if it had no position.
+    if (runtime.length > 0) {
+      for (const { threadId, lastSequence } of runtime) {
+        if (lastSequence !== undefined) activity.push({ threadId, lastSequence });
+      }
+      return activity;
+    }
     for (const thread of threads) {
       const lastSequence = this.#turnProjection.lastSequenceOf(thread.id);
       if (lastSequence !== undefined) activity.push({ threadId: thread.id, lastSequence });
@@ -886,7 +899,7 @@ export class WorkThreadService {
     threads: ReadonlyArray<WorkThread>,
   ): ReadonlyArray<WorkThreadId> | undefined {
     const raw = this.#coordinatorThreadIds?.();
-    if (raw === undefined) return undefined;
+    if (raw === undefined || raw.length === 0) return raw;
     const listed = new Set(
       threads
         .filter(
@@ -925,6 +938,13 @@ export class WorkThreadService {
     WorkThreadNavigationRuntime,
     "awaitingInput" | "awaitingKind" | "limited" | "latestTurnFailed" | "stoppedTurnId"
   > {
+    if (
+      turn?.status !== "waiting" &&
+      turn?.status !== "failed" &&
+      activity.awaitingInput !== true &&
+      activity.awaitingKind === undefined
+    )
+      return {};
     const stop = currentUsageLimitStop(
       thread,
       turn === undefined
@@ -1052,16 +1072,26 @@ export class WorkThreadService {
    */
   listActiveThreads(_authenticatedWindowId: WindowId): ReadonlyArray<WorkThread> {
     this.#assertReady();
-    // One read per Project for the whole list, not one per thread.
+    return this.#activeThreads().threads;
+  }
+
+  #activeThreads() {
+    // Use the same Project snapshot for eligibility and STATUS.md reminders.
     const projects = new Map<string, Project | undefined>();
-    return this.#projection.list().filter((thread) => {
+    const threads = this.#projection.list().filter((thread) => {
       if (thread.lifecycle !== "active") return false;
-      if (this.#serverProjects?.holdsThread(thread) === true) return true;
       const key = String(thread.projectId);
-      if (!projects.has(key)) projects.set(key, this.#persistence.readProject(thread.projectId));
-      const project = projects.get(key);
-      return project?.type === "work" && project.lifecycle === "active";
+      if (projects.get(key) !== undefined) return true;
+      // A server Project's binding is specific to the thread. Never let a
+      // missing local Project suppress a later thread with a valid binding.
+      if (this.#serverProjects?.holdsThread(thread) === true) return true;
+      if (projects.has(key)) return false;
+      const project = this.#persistence.readProject(thread.projectId);
+      const active = project?.type === "work" && project.lifecycle === "active";
+      projects.set(key, active ? project : undefined);
+      return active;
     });
+    return { threads, projects };
   }
 
   /**
@@ -1101,33 +1131,8 @@ export class WorkThreadService {
   async navigation(_authenticatedWindowId: WindowId): Promise<WorkThreadNavigation> {
     this.#assertReady();
     try {
-      const threads = this.listActiveThreads(_authenticatedWindowId);
-      const reminders = await this.#dueRemindersByThread(threads);
-      const waits = this.#visibleWaits(threads);
-      const runningSubagents = this.#runningSubagentCounts?.();
-      const runningTerminals = this.#runningTerminalCounts?.();
-      const runtime = [];
-      for (const thread of threads) {
-        const observation = this.#observeRuntime?.(thread.id) ?? { executing: false };
-        const activity = observation instanceof Promise ? await observation : observation;
-        const due = reminders.get(String(thread.id));
-        const turn = this.#latestTurn(thread.id);
-        const waitingFacts = this.#waitingFacts(thread, activity, turn);
-        const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
-        const runningSubagentCount = runningSubagents?.get(String(thread.id)) ?? 0;
-        const runningTerminalCount = runningTerminals?.get(String(thread.id)) ?? 0;
-        runtime.push({
-          threadId: thread.id,
-          executing: activity.executing,
-          ...waitingFacts,
-          ...liveTurnFacts(activity),
-          ...(due === undefined ? {} : { followUpDue: due }),
-          ...(waitingSince === undefined ? {} : { waitingSince }),
-          ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
-          ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
-          ...this.#lastTurnFacts(thread.id, turn),
-        });
-      }
+      const { threads, projects } = this.#activeThreads();
+      const runtime = await this.#runtimeRows(threads, "navigation", projects);
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);
       // The projection already checked the thread records. Only the current
       // runtime facts above are assembled here.
@@ -2758,6 +2763,7 @@ export class WorkThreadService {
    */
   async #dueRemindersByThread(
     threads: ReadonlyArray<WorkThread>,
+    projects?: ReadonlyMap<string, Project | undefined>,
   ): Promise<ReadonlyMap<string, WorkStatusDatedItem>> {
     const port = this.#projectDueReminder;
     const reminders = new Map<string, WorkStatusDatedItem>();
@@ -2773,7 +2779,9 @@ export class WorkThreadService {
     }
     await Promise.all(
       [...newestByProject.values()].map(async (thread) => {
-        const project = this.#persistence.readProject(thread.projectId);
+        const project =
+          projects?.get(String(thread.projectId)) ??
+          this.#persistence.readProject(thread.projectId);
         if (project?.type !== "work" || !workProjectKeepsStatusFile(project)) return;
         try {
           const item = await port(project.id, project.binding.canonicalRoot);
@@ -3552,16 +3560,6 @@ export interface WorkThreadRuntimeActivity {
   readonly turnStartedAt?: string;
   readonly liveStep?: ThreadLiveStep;
   readonly turnProgress?: ThreadTurnProgress;
-}
-
-function liveTurnFacts(activity: WorkThreadRuntimeActivity) {
-  return {
-    ...(activity.turnStartedAt === undefined
-      ? {}
-      : { turnStartedAt: decodeTimestamp(activity.turnStartedAt) }),
-    ...(activity.liveStep === undefined ? {} : { liveStep: activity.liveStep }),
-    ...(activity.turnProgress === undefined ? {} : { turnProgress: activity.turnProgress }),
-  };
 }
 
 const WORK_COMPLETE_REFUSALS = {

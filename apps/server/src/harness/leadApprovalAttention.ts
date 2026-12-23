@@ -96,6 +96,8 @@ export function leadQuestionFor(
   sources: LeadQuestionSources,
   threadId: string,
 ): LeadQuestion | undefined {
+  const pending = sources.sessions.pendingLeadQuestions(threadId);
+  if (pending === undefined) return undefined;
   const waiting = new Set(
     sources.questions
       .waiting()
@@ -103,9 +105,8 @@ export function leadQuestionFor(
       .map((entry) => entry.questionId),
   );
   if (waiting.size === 0) return undefined;
-  const pending = sources.sessions.pendingLeadQuestions(threadId);
-  const question = pending?.questions.find((entry) => waiting.has(String(entry.id)));
-  if (pending === undefined || question === undefined) return undefined;
+  const question = pending.questions.find((entry) => waiting.has(String(entry.id)));
+  if (question === undefined) return undefined;
   return {
     threadId,
     mode: pending.session.mode,

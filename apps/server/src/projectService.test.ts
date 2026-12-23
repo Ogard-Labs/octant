@@ -748,25 +748,30 @@ describe("a thread started with No project", () => {
 });
 
 describe("ProjectService", () => {
-  it("projects a credential-free GitHub identity for an available Code Project", async () => {
+  it("observes a shared Code folder once and shows its credential-free identity on both Projects", async () => {
     const project = codeProject();
+    const other = {
+      ...project,
+      id: decodeProjectId("00000000-0000-4000-8000-000000000642"),
+      name: "Second Project",
+    };
     const observeCodeProjectRepository = vi.fn(async (root: string) => {
       expect(root).toBe(project.binding.canonicalRoot);
       return {
         connectedRepository: { host: "github.com" as const, owner: "acme", repository: "octant" },
       };
     });
-    const fixture = fixtureService({ projects: [project], observeCodeProjectRepository });
+    const fixture = fixtureService({ projects: [project, other], observeCodeProjectRepository });
 
     const bootstrap = await fixture.service.bootstrap(windowId);
 
-    expect(bootstrap.active).toEqual([
-      expect.objectContaining({
-        id: project.id,
+    expect(bootstrap.active).toMatchObject(
+      [project, other].map(({ id }) => ({
+        id,
         type: "code",
         connectedRepository: { host: "github.com", owner: "acme", repository: "octant" },
-      }),
-    ]);
+      })),
+    );
     expect(JSON.stringify(bootstrap)).not.toContain("https://");
     expect(observeCodeProjectRepository).toHaveBeenCalledTimes(1);
   });

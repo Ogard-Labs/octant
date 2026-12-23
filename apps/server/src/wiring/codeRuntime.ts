@@ -4699,9 +4699,19 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     onPullRequestSnapshotRefreshed((rows) => {
       void failingChecksFollowUps.observe(rows);
     });
-    const boardMetadata = (ids: ReadonlyArray<CodeThreadId>) => {
+    const boardMetadata = (
+      ids: ReadonlyArray<CodeThreadId>,
+      scope: "board" | "phone" = "board",
+    ) => {
       try {
-        return metadataFor(codeBoardEventStore.summariesForThreads(ids));
+        return metadataFor(
+          scope === "phone"
+            ? codeBoardEventStore.threadListPullRequestHistories(
+                ids,
+                persistence.readCodeThreadActivity(),
+              )
+            : codeBoardEventStore.summariesForThreads(ids),
+        );
       } catch {
         // A failed batch still permits recovery for individual threads.
         return codeThreadMetadataService;
@@ -5153,7 +5163,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 navigation,
                 await hostCodeService.checkoutsForListedThreads(windowId, navigation.threads),
               );
-        const metadata = boardMetadata(entries.map(({ thread }) => thread.id));
+        const metadata = boardMetadata(
+          entries.map(({ thread }) => thread.id),
+          "phone",
+        );
         return threadListBoardCards(
           entries,
           metadata,

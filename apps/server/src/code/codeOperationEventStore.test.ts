@@ -116,6 +116,56 @@ describe("CodeOperationEventStore", () => {
     }
   });
 
+  it("skips only proven empty phone pull request histories and reloads a new observation", () => {
+    const { journal, connection } = openJournal();
+    try {
+      const store = createStore(journal);
+      const heads = vi.spyOn(journal, "aggregateTypeThreadHeads");
+      const read = (lastSequence: number) =>
+        store
+          .threadListPullRequestHistories(
+            [threadId],
+            [decodeCodeThreadActivity({ threadId, lastSequence })],
+          )
+          .get(threadId);
+      store.append({ threadId, operationId, expectedCursor: 0, event: stateEvent("running") });
+      expect(read(1)?.status).toBe("ok");
+      heads.mockClear();
+      expect(read(1)).toEqual({ status: "ok", frames: [] });
+      expect(heads).not.toHaveBeenCalled();
+      store.append({
+        threadId,
+        operationId,
+        expectedCursor: 1,
+        event: decodeCodeOperationEvent({
+          kind: "operation-result",
+          result: {
+            kind: "pull-request-state",
+            operationId,
+            state: "existing",
+            number: 7,
+            url: "https://github.com/acme/repo/pull/7",
+            baseRepository: "acme/repo",
+            baseBranch: "main",
+            headBranch: "feature/x",
+            headRepository: "acme/repo",
+          },
+        }),
+      });
+      expect(read(2)).toMatchObject({
+        status: "ok",
+        frames: expect.arrayContaining([
+          expect.objectContaining({ event: expect.objectContaining({ kind: "operation-result" }) }),
+        ]),
+      });
+      expect(heads).toHaveBeenCalledTimes(1);
+      read(2);
+      expect(heads).toHaveBeenCalledTimes(2);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("shares operation heads only within one synchronous navigation read", () => {
     const { journal, connection } = openJournal();
     try {

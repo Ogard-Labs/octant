@@ -693,6 +693,10 @@ describe("CodeService reads", () => {
 
     // One read for the checkout recovery and one for the rows' chips.
     expect(fixture.persistence.readCodeCheckoutsById).toHaveBeenCalledTimes(2);
+    // With no managed worktrees to recover there is no reason to scan
+    // archived and inaccessible threads for ownership.
+    expect(fixture.persistence.readCodeThreads).not.toHaveBeenCalled();
+    expect(fixture.persistence.readCodeCheckouts).toHaveBeenCalledTimes(1);
   });
 
   it("leaves an archived thread out of navigation and bootstrap, still lists it for search, and pages it through the archive read", async () => {

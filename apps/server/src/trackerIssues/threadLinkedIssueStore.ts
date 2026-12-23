@@ -111,10 +111,15 @@ export class ThreadLinkedIssueStore {
   ): ReadonlyMap<string, ReadonlyArray<ThreadLinkedIssue>> {
     const versions = new Map<string, number>();
     if (threadIds.length > 0) {
+      // The first index probe skips the entire join on a store that never
+      // linked an issue. Otherwise probe the same index once per listed id.
       const rows = this.#connection
         .prepare(
-          `SELECT aggregate_id, aggregate_version FROM aggregate_heads
-           WHERE aggregate_type = ? AND aggregate_id IN (SELECT value FROM json_each(?))`,
+          `SELECT head.aggregate_id, head.aggregate_version
+           FROM (SELECT aggregate_type FROM aggregate_heads WHERE aggregate_type = ? LIMIT 1) AS links
+           CROSS JOIN json_each(?) AS thread
+           CROSS JOIN aggregate_heads AS head
+             ON head.aggregate_type = links.aggregate_type AND head.aggregate_id = thread.value`,
         )
         .all(
           THREAD_LINKED_ISSUES_AGGREGATE,
@@ -125,12 +130,9 @@ export class ThreadLinkedIssueStore {
       }>;
       for (const row of rows) versions.set(row.aggregate_id, row.aggregate_version);
     }
-    return new Map(
-      threadIds.map((threadId) => [
-        threadId,
-        this.#linkedAt(threadId, versions.get(threadId) ?? 0),
-      ]),
-    );
+    const linked = new Map<string, ReadonlyArray<ThreadLinkedIssue>>();
+    for (const id of threadIds) linked.set(id, this.#linkedAt(id, versions.get(id) ?? 0));
+    return linked;
   }
 
   #linkedAt(threadId: string, version: number): ReadonlyArray<ThreadLinkedIssue> {

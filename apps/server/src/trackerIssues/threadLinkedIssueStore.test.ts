@@ -42,6 +42,29 @@ function openJournal() {
 }
 
 describe("ThreadLinkedIssueStore", () => {
+  it("lists a repeated thread once and sees its first issue link and subsequent unlink", () => {
+    const { store } = openJournal();
+    const reader = store();
+    const writer = store();
+    const other = randomUUID();
+    const ids = [threadId, other, threadId];
+    const issue = { forge: "github", owner: "acme", repository: "app", number: 12 } as const;
+    expect([...reader.listForThreads(ids)]).toEqual([
+      [threadId, []],
+      [other, []],
+    ]);
+
+    writer.link(threadId, issue, "person");
+    expect([...reader.listForThreads(ids)]).toMatchObject([
+      [threadId, [{ issue }]],
+      [other, []],
+    ]);
+    expect([...reader.listForThreads([other])]).toEqual([[other, []]]);
+
+    writer.unlink(threadId, issue);
+    expect(reader.listForThreads(ids).get(threadId)).toEqual([]);
+  });
+
   it("reads issue links journaled before hosts were recorded as github.com issues", () => {
     const { store } = openJournal();
     // A link made before hosts were recorded names none.

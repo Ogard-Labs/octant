@@ -678,6 +678,25 @@ describe("ShellProjection", () => {
     connection.close();
   });
 
+  it("shares immutable settings only while the stored row still matches", () => {
+    const connection = openConnection();
+    try {
+      appendShellEvents(connection);
+      const first = readShellSettings(connection);
+      expect(readShellSettings(connection)).toBe(first);
+      expect(Object.isFrozen(first?.settings.mobileThreadViews?.filters)).toBe(true);
+      connection
+        .prepare("UPDATE shell_settings_projection SET settings_json = ?")
+        .run(JSON.stringify({ ...settings, sidebarWidth: 340 }));
+      expect(readShellSettings(connection)?.settings.sidebarWidth).toBe(340);
+      expect(first?.settings.sidebarWidth).toBe(320);
+      connection.exec("DELETE FROM shell_settings_projection");
+      expect(readShellSettings(connection)).toBeUndefined();
+    } finally {
+      connection.close();
+    }
+  });
+
   it("restores a same-authority split of two thread panes after replay", () => {
     const connection = openConnection();
     const projection = new ShellProjection();

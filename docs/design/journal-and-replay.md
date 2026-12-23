@@ -542,8 +542,16 @@ flowchart LR
   Every Code operation advances the thread's activity sequence. When a kept
   summary at that sequence contains neither provider child reports nor forge
   references, navigation can skip the history for both waits and touched issues.
-  A purge cannot add either fact. Work checks the current turn projection for
-  child reports before loading observations. Both modes still read live waits
+  The phone can also skip history for its pull request fields if the summary
+  has no pull request state or review result. A purge cannot add any of these
+  facts. Committed provider text advances the activity sequence and turn time
+  without changing those negative answers. The host tracks the latest text
+  per existing activity row for lists of up to 4,096 rows. New threads, other
+  operation frames, gaps in publication, external writes, purges and rebuilds
+  force a fresh projection read. An unpublished head bypasses the retained
+  list. Histories read inside a journal transaction are never retained.
+  Work checks the current turn projection for child reports before loading
+  observations. Both modes still read live waits
   and check visibility on every refresh. The list answers each Project once
   and batches mode checks, linked-issue versions and touched issues. No
   Code list read runs a statement per listed thread (at 6,000 threads the Code

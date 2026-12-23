@@ -87,7 +87,8 @@ function serviceFixture(options: {
   readonly remoteLookup?: (
     root: string,
   ) => Promise<
-    ReadonlyArray<{ readonly name: string; readonly fetchUrl: string; readonly pushUrl: string }>
+    | ReadonlyArray<{ readonly name: string; readonly fetchUrl: string; readonly pushUrl: string }>
+    | undefined
   >;
   readonly list?: (
     request: { readonly owner: string; readonly name: string; readonly limit: number },
@@ -252,13 +253,14 @@ describe("CodeProjectPullRequestService", () => {
         _root: string,
       ): Promise<ReadonlyArray<{ name: string; fetchUrl: string; pushUrl: string }>> => [],
     );
-    const { service } = serviceFixture({
+    const { service, listThreads } = serviceFixture({
       remoteLookup,
       clock: () => new Date(nowMs).toISOString(),
     });
 
     await service.query(windowId, { version: 1 });
-    await service.boardSnapshot(windowId);
+    expect((await service.boardSnapshot(windowId)).rows).toEqual([]);
+    expect(listThreads).not.toHaveBeenCalled();
     await service.query(windowId, { version: 1 });
     expect(remoteLookup.mock.calls.map(([root]) => root)).toEqual([
       "/repos/octant",
@@ -268,6 +270,35 @@ describe("CodeProjectPullRequestService", () => {
     nowMs += 61_000;
     await service.query(windowId, { version: 1 });
     expect(remoteLookup).toHaveBeenCalledTimes(4);
+  });
+
+  it("shares an unreadable folder within one board read and picks up its pull requests on retry", async () => {
+    const projects = Array.from({ length: 8 }, (_, index) =>
+      codeProject({
+        id: decodeProjectId(`10000000-0000-4000-8000-00000000000${index + 1}`),
+        name: `Project ${index + 1}`,
+        root: "/repos/octant",
+      }),
+    );
+    let available = false;
+    const url = "https://github.com/octant/octant.git";
+    const remoteLookup = vi.fn(async () =>
+      available ? [{ name: "origin", fetchUrl: url, pushUrl: url }] : undefined,
+    );
+    const { service } = serviceFixture({
+      projects,
+      remoteLookup,
+      knownPullRequests: [{ number: 11, observedAt: now }],
+    });
+
+    expect((await service.boardSnapshot(windowId)).rows).toEqual([]);
+    expect(remoteLookup).toHaveBeenCalledTimes(1);
+
+    available = true;
+    expect((await service.boardSnapshot(windowId)).rows).toMatchObject([
+      { projectId: projectA, number: 11 },
+    ]);
+    expect(remoteLookup).toHaveBeenCalledTimes(2);
   });
 
   it("drops the cached list after a merge so the merged row cannot stay open", async () => {

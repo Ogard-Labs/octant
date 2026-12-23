@@ -218,7 +218,7 @@ import type { DesktopLeaseProjection } from "../computerUse/desktopLeaseProjecti
 import type { ReplicaMembershipProjection } from "../replica/replicaMembershipProjection";
 import type { ReplicaArtifactProjection } from "../replica/replicaArtifactProjection";
 import { readChatAndCodeThreadIdsAmong, readThreadIdModes } from "./threadIdentity";
-import { forgetKeptAggregate, keptRowsOf } from "./keptRows";
+import { forgetKeptAggregate, forgetKeptRows, keptRowsOf } from "./keptRows";
 
 export interface VerifiedStoreBackupReceipt extends StoreBackupReceipt {
   readonly path: string;
@@ -579,7 +579,7 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     let publishedHead = 0;
     journal.subscribeCommitted(({ events, firstSequence, lastSequence }) => {
       // A gap or a reused sequence leaves the list's intervening writes unknown.
-      if (firstSequence !== publishedHead + 1) keptRowsOf(connection).codeThreads.clear();
+      if (firstSequence !== publishedHead + 1) forgetKeptRows(connection);
       for (const event of events) forgetKeptAggregate(connection, event);
       publishedHead = lastSequence;
     });
@@ -874,13 +874,13 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
     const navigationHead = connection.prepare(
       "SELECT coalesce(max(global_sequence), 0) AS sequence FROM event_journal",
     );
-    const navigationThreads = () => {
+    const activity = () => readCodeThreadActivity(connection);
+    const navigationPublished = () => {
       // A transaction publishes one append at a time. An earlier listener
       // already sees all its writes, including ones we have yet to invalidate.
       // Inside an open journal transaction the new head is unpublished too.
       const head = navigationHead.get() as { readonly sequence: number };
-      if (head.sequence !== publishedHead) return listed();
-      return keptRowsOf(connection).codeThreads.navigation(connection, listed);
+      return head.sequence === publishedHead;
     };
     return {
       dataDirectory: store.directory,
@@ -955,7 +955,10 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
       readChatAndCodeThreadIdsAmong: (threadIds) =>
         readChatAndCodeThreadIdsAmong(connection, threadIds),
       readCodeThreads: () => readCodeThreads(connection),
-      readListedCodeThreads: (scope) => (scope === "navigation" ? navigationThreads() : listed()),
+      readListedCodeThreads: (scope) =>
+        scope === "navigation" && navigationPublished()
+          ? keptRowsOf(connection).codeThreads.navigation(connection, listed)
+          : listed(),
       readArchivedCodeThreads: (page) => readArchivedCodeThreads(connection, page),
       searchCodeTranscript: (query, visibleThreadIds) =>
         searchCodeTranscript(connection, query, visibleThreadIds),
@@ -965,7 +968,10 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         const designation = readCodePlannerDesignation(connection, projectId);
         return designation?.kind === "designated" ? designation.plannerThreadId : undefined;
       },
-      readCodeThreadActivity: () => readCodeThreadActivity(connection),
+      readCodeThreadActivity: () =>
+        navigationPublished()
+          ? keptRowsOf(connection).navigationActivity.navigation(connection, activity)
+          : activity(),
       readCodeThreadActivityTime: (threadId) => readCodeThreadActivityTime(connection, threadId),
       readCodeCheckout: (checkoutId) => readCodeCheckout(connection, checkoutId),
       readCodeCheckoutAggregateVersion: (checkoutId) =>
