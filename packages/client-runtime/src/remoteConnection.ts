@@ -192,6 +192,8 @@ export interface RemoteConnectionConfig {
 export interface AuthenticatedRequestInput {
   readonly method: string;
   readonly path: string;
+  /** A reviewed operation can become stale during renewal or signing. */
+  readonly sessionCurrent?: () => boolean;
   readonly query?: string;
   /** JSON string or raw bytes (attachment upload). */
   readonly body?: string | Uint8Array;
@@ -1036,7 +1038,10 @@ export function createRemoteConnection(config: RemoteConnectionConfig): RemoteCo
     });
     // Signing can span a background renewal. Never send a reviewed update
     // with the replacement session, even on the same connection.
-    if (input.path === "/api/host-control/update" && session !== requestedSession) {
+    if (
+      (input.path === "/api/host-control/update" && session !== requestedSession) ||
+      input.sessionCurrent?.() === false
+    ) {
       return new Response(null, { status: 401 });
     }
     // Apply caller headers first (filtered to exclude reserved names), then

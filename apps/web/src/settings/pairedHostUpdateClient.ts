@@ -41,8 +41,7 @@ export function pairedHostUpdateClient(
     );
   };
   const fetch = createRemoteProductFetch({ bridge });
-  const session = productFetchSession(fetch);
-  const current = () => {
+  const matches = (session: object | undefined) => {
     const host = snapshot();
     return (
       host !== undefined &&
@@ -54,14 +53,13 @@ export function pairedHostUpdateClient(
       verified()
     );
   };
-  const authorized = async () => {
+  const hasFullAccess = async (session: object | undefined) => {
     const transport = transports.remoteTransportFor(hostId);
-    if (transport?.hostId !== hostId || !current()) return false;
+    if (transport?.hostId !== hostId || !matches(session)) return false;
     const { standing } = await askRemoteSessionStanding(transport);
     return (
       standing.actsAsHostPerson &&
-      (standing.accessLevel === undefined || standing.accessLevel === "full") &&
-      current()
+      (standing.accessLevel === undefined || standing.accessLevel === "full")
     );
   };
   const observationPort = {
@@ -80,39 +78,98 @@ export function pairedHostUpdateClient(
     windowCapability: "",
   };
   const observation = createHostUpdateClient(observationPort);
-  const port = {
-    ...observationPort,
-    fetch: (async (input, init) => {
-      if (current()) await renewProductSessionIfSpent(fetch);
-      return current()
-        ? fetch(input, init)
-        : Response.json(
-            { error: "The paired session changed. Check for updates again." },
-            { status: 403 },
-          );
-    }) satisfies typeof globalThis.fetch,
+  const bindSession = () => {
+    const session = productFetchSession(fetch);
+    const sessionCurrent = () => matches(session);
+    const send = createRemoteProductFetch({ bridge, sessionCurrent });
+    const port = (
+      refusal:
+        | { readonly error: string }
+        | { readonly category: "unauthorized"; readonly message: string },
+    ) => ({
+      ...observationPort,
+      fetch: (async (input, init) => {
+        try {
+          if (sessionCurrent()) await renewProductSessionIfSpent(fetch);
+          if (sessionCurrent()) {
+            const response = await send(input, init);
+            if (response.status !== 401 || sessionCurrent()) return response;
+          }
+        } catch (error) {
+          // Renewal can invalidate the session before it throws. A timeout on
+          // a still-current session must keep its normal observation path.
+          if (sessionCurrent()) throw error;
+        }
+        return Response.json(refusal, { status: 403 });
+      }) satisfies typeof globalThis.fetch,
+    });
+    return {
+      session,
+      client: createHostUpdateClient(
+        port({ error: "The paired session changed. Check for updates again." }),
+      ),
+      providerPort: port({
+        category: "unauthorized",
+        message:
+          "The paired session changed. Close and reopen Update all computers to check again.",
+      }),
+    };
   };
-  const client = createHostUpdateClient(port);
-  const change = async <T>(send: () => Promise<T>): Promise<T> => {
-    if (!(await authorized()) || !current()) {
-      throw new HostUpdateClientError(
-        "Check this computer’s connection and Full access before updating.",
-        403,
-      );
+  let reviewed = bindSession();
+  const authorized = async (session: object | undefined) =>
+    (await hasFullAccess(session)) && matches(session);
+  const inspectionSession = async () => {
+    if (!matches(productFetchSession(fetch))) return undefined;
+    try {
+      await renewProductSessionIfSpent(fetch);
+    } catch {
+      return undefined;
     }
-    return send();
+    const target = bindSession();
+    if (!(await hasFullAccess(target.session))) return undefined;
+    if (matches(target.session)) return target;
+    // The standing read can itself renew a spent session. Verify the new
+    // session once, without carrying forward the original access decision.
+    const next = bindSession();
+    return (await authorized(next.session)) ? next : undefined;
   };
-  // Only observations of an existing request can cross a session replacement.
+  const denied = () =>
+    new HostUpdateClientError(
+      "Check this computer’s connection and Full access before updating.",
+      403,
+    );
+  const change = async <T>(send: (client: HostUpdateClient) => Promise<T>): Promise<T> => {
+    const { session, client } = reviewed;
+    if (!(await authorized(session))) throw denied();
+    return send(client);
+  };
   const guarded: HostUpdateClient = {
-    ...client,
+    capabilities: () => reviewed.client.capabilities(),
+    inspect: async (options) => {
+      // Only a fresh inspection can adopt a renewed session. Keep confirmations
+      // and any changes already under way on the session that offered them.
+      const fresh = !options?.forConfirmation;
+      const target = fresh ? await inspectionSession() : reviewed;
+      if (!target || (!fresh && !(await authorized(target.session)))) throw denied();
+      const result = await target.client.inspect(options);
+      if (!matches(target.session)) {
+        throw new HostUpdateClientError(
+          "The paired session changed. Check for updates again.",
+          403,
+        );
+      }
+      if (fresh) reviewed = target;
+      return result;
+    },
     update: (request) =>
       request.action === "status"
         ? observation.update(request)
-        : change(() => client.update(request)),
-    rollback: (request) => change(() => client.rollback(request)),
-    setPolicy: (policy) => change(() => client.setPolicy(policy)),
-    clearQuarantine: (version) => change(() => client.clearQuarantine(version)),
+        : change((client) => client.update(request)),
+    rollback: (request) => change((client) => client.rollback(request)),
+    setPolicy: (policy) => change((client) => client.setPolicy(policy)),
+    clearQuarantine: (version) => change((client) => client.clearQuarantine(version)),
   };
+  const current = () => matches(reviewed.session);
   const reconnectAfterRestart = () => {
     if (current()) bridge.reconnect();
   };
@@ -120,10 +177,18 @@ export function pairedHostUpdateClient(
     ...guarded,
     current,
     verified,
-    authorized,
+    authorizeInventory: async () => {
+      const target = await inspectionSession();
+      if (!target || !matches(target.session)) return false;
+      reviewed = target;
+      return true;
+    },
+    authorized: () => authorized(reviewed.session),
     reconnectAfterRestart,
     replacementCapabilities: observation.capabilities,
-    port,
+    get providerPort() {
+      return reviewed.providerPort;
+    },
   };
 }
 

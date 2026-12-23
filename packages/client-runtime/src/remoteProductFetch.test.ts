@@ -71,6 +71,37 @@ async function readyBridge(
 }
 
 describe("remote product fetch", () => {
+  it("withholds a reviewed provider update if the session changes while signing", async () => {
+    const { bridge, server } = await readyBridge(() => Response.json({}));
+    const connection = bridge.connection();
+    if (!connection) throw new Error("Expected a paired connection");
+    const reviewed = connection.session();
+    const fetch = createRemoteProductFetch({
+      bridge,
+      sessionCurrent: () => connection.session() === reviewed,
+    });
+    const sign = crypto.subtle.sign.bind(crypto.subtle);
+    const signing = vi.spyOn(crypto.subtle, "sign").mockImplementationOnce(async (...args) => {
+      await connection.refresh();
+      return sign(...args);
+    });
+    try {
+      const response = await fetch(new URL("/api/providers/commands", ORIGIN), {
+        method: "POST",
+        body: JSON.stringify({ kind: "update-provider-cli", instanceId: TICKET_ID }),
+      });
+      expect(connection.session()).not.toBe(reviewed);
+      const paths = vi
+        .mocked(server.fetch)
+        .mock.calls.map(([input]) => new URL(String(input)).pathname);
+      expect(paths).not.toContain("/api/providers/commands");
+      expect(response.status).toBe(401);
+    } finally {
+      signing.mockRestore();
+      bridge.disconnect();
+    }
+  });
+
   it("keeps observing an update after the terminal session expires without transferring its offer", async () => {
     const { bridge } = await readyBridge(() =>
       Response.json({ hostKind: "headless", state: "running", fromVersion: "0.1.0" }),

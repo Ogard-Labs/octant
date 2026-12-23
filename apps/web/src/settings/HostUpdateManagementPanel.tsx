@@ -53,7 +53,7 @@ function accessGuidance(error: unknown): string | undefined {
   if (!(error instanceof HostUpdateClientError)) return undefined;
   if (error.statusCode === 401) return "Reconnect to the remote computer, then try again.";
   if (error.statusCode === 403)
-    return "This device needs Full access. Check its pairing on the remote computer.";
+    return "Retry to check the current session. If access is still denied, check Full access for this device’s pairing on the remote computer.";
   return undefined;
 }
 

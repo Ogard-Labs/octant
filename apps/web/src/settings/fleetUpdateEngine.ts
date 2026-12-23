@@ -791,7 +791,7 @@ export async function collectFleetUpdateInventory(
         sources.hostFederationTransports?.remoteTransportFor(hostId) !== undefined
       ) {
         const client = pairedHostUpdateClient(sources, hostId);
-        if (client !== undefined && (await client.authorized())) {
+        if (client !== undefined && (await client.authorizeInventory())) {
           actsAsHostPerson = true;
           if (matchedSsh === undefined) {
             preparedHostControl = await prepareHostControlOctantInventory({
@@ -822,7 +822,7 @@ export async function collectFleetUpdateInventory(
             preparedHostControl?.octant.state !== "no-permission" &&
             client.current()
           ) {
-            const remoteClient = createProviderClient(client.port);
+            const remoteClient = createProviderClient(client.providerPort);
             remoteProviderClients.set(hostId, remoteClient);
             providers = await readProvidersInventory({ client: remoteClient });
           }
@@ -899,7 +899,11 @@ export async function collectFleetUpdateInventory(
 async function runProviderCliStep(input: {
   readonly step: Extract<FleetUpdateStep, { readonly phase: "provider-cli" }>;
   readonly client: Pick<ProviderClient, "bootstrap" | "execute"> | undefined;
-}): Promise<{ readonly status: "succeeded" | "failed"; readonly message: string }> {
+}): Promise<{
+  readonly status: "succeeded" | "failed";
+  readonly message: string;
+  readonly retryable?: boolean;
+}> {
   const { step, client } = input;
   if (client === undefined) {
     return {
@@ -953,7 +957,14 @@ async function runProviderCliStep(input: {
           status: resolved.status === "observed-updated" ? "succeeded" : "failed",
           message: resolved.message,
         };
-      } catch {
+      } catch (readError) {
+        if (
+          step.hostKind === "remote" &&
+          readError instanceof ProviderClientFailure &&
+          readError.category === "unauthorized"
+        ) {
+          return { status: "failed", message: readError.message, retryable: false };
+        }
         return {
           status: "failed",
           message: `The connection timed out while updating ${step.providerDisplayName}.`,
@@ -963,6 +974,7 @@ async function runProviderCliStep(input: {
     return {
       status: "failed",
       message: error.message,
+      retryable: step.hostKind !== "remote" || error.category !== "unauthorized",
     };
   }
 }
@@ -1172,7 +1184,9 @@ async function runHostControlUpdateStep(input: {
     if (paired !== undefined && !(await paired.authorized()))
       return {
         status: "failed",
-        message: "Check this computer’s connection and Full access before updating.",
+        message: paired.current()
+          ? "Check this computer’s connection and Full access before updating."
+          : "The paired session changed.",
       };
     try {
       const serving = servingHost ? await client.inspect?.({ forConfirmation: true }) : undefined;
@@ -1598,6 +1612,31 @@ export interface RunFleetUpdateInput {
   readonly onStepStatesChange: (states: ReadonlyArray<FleetUpdateStepState>) => void;
 }
 
+function remoteUpdateResult(
+  step: Extract<
+    FleetUpdateStep,
+    { readonly phase: "remote-octant-ssh" | "remote-octant-host-control" }
+  >,
+  inventory: FleetUpdateInventorySnapshot,
+  outcome: Awaited<ReturnType<typeof runHostControlUpdateStep>>,
+) {
+  const client = inventory.remoteHostControlClients.get(step.hostId);
+  if (
+    step.phase === "remote-octant-host-control" &&
+    outcome.status !== "succeeded" &&
+    client !== undefined &&
+    "current" in client &&
+    !client.current()
+  ) {
+    return {
+      status: outcome.status,
+      message: `${outcome.message} Close and reopen Update all computers to check again.`,
+      retryable: false,
+    };
+  }
+  return { ...outcome, retryable: outcome.status !== "succeeded" };
+}
+
 /**
  * Execute the fleet update plan in strict phase order:
  * 1. Provider CLIs (per host, isolated so one host failing never stops another)
@@ -1652,7 +1691,7 @@ export async function runFleetUpdatePlan(
           step.hostKind === "local"
             ? input.sources.localProviderClient
             : input.inventory.remoteProviderClients.get(hostId);
-        let outcome: { readonly status: "succeeded" | "failed"; readonly message: string };
+        let outcome: Awaited<ReturnType<typeof runProviderCliStep>>;
         try {
           outcome = await runProviderCliStep({ step, client });
         } catch (error) {
@@ -1667,7 +1706,7 @@ export async function runFleetUpdatePlan(
         updateState(step.stepId, {
           status: outcome.status,
           message: outcome.message,
-          retryable: outcome.status === "failed",
+          retryable: outcome.retryable ?? outcome.status === "failed",
         });
       }
     }),
@@ -1722,11 +1761,7 @@ export async function runFleetUpdatePlan(
         };
       }
       if (outcome.status !== "succeeded") anyRemoteServerFailed = true;
-      updateState(step.stepId, {
-        status: outcome.status,
-        message: outcome.message,
-        retryable: outcome.status !== "succeeded",
-      });
+      updateState(step.stepId, remoteUpdateResult(step, input.inventory, outcome));
     }),
   );
 
@@ -1778,7 +1813,7 @@ export async function retryFleetUpdateStep(input: {
     return {
       status: outcome.status,
       message: outcome.message,
-      retryable: outcome.status === "failed",
+      retryable: outcome.retryable ?? outcome.status === "failed",
     };
   }
   if (input.step.phase === "remote-octant-ssh") {
@@ -1806,11 +1841,7 @@ export async function retryFleetUpdateStep(input: {
       sleep,
       pollMs,
     });
-    return {
-      status: outcome.status,
-      message: outcome.message,
-      retryable: outcome.status !== "succeeded",
-    };
+    return remoteUpdateResult(input.step, input.inventory, outcome);
   }
   const outcome = await runLocalAppStep({
     step: input.step,

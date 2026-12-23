@@ -16,6 +16,8 @@ const WINDOW_CAPABILITY_HEADER = "x-octant-window-capability";
 
 export interface RemoteProductFetchOptions {
   readonly bridge: RemoteSessionBridge;
+  /** Recheck the identity that authorized a reviewed request just before dispatch. */
+  readonly sessionCurrent?: () => boolean;
 }
 
 /**
@@ -74,6 +76,7 @@ export function createRemoteProductFetch(
     return connection.authenticatedFetch({
       method,
       path: url.pathname,
+      ...(options.sessionCurrent === undefined ? {} : { sessionCurrent: options.sessionCurrent }),
       ...(url.search === "" ? {} : { query: url.search }),
       ...(body === undefined ? {} : { body }),
       ...(Object.keys(forwarded).length === 0 ? {} : { headers: forwarded }),
