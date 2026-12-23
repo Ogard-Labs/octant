@@ -30,7 +30,7 @@ export function CodeMessageReview({ client, view, request, onFullReview }: Props
         : view.thread.executionPolicy === "plan"
           ? "Plan cannot capture a new checkout snapshot. You can still review saved turn captures."
           : client.readChangesSinceMessage === undefined
-            ? "This host does not support reviewing changes since a message."
+            ? "This version of Octant cannot show changes since a message."
             : undefined;
   // Reopening the same message asks for a new snapshot. Never display a prior
   // response during a switch, even for the frame before the effect runs.

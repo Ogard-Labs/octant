@@ -87,6 +87,16 @@ describe("Review beside the active thread", () => {
     expect(read).toHaveBeenCalledTimes(1);
   });
 
+  it("offers Full review when the client cannot compare changes since a message", () => {
+    const props = bound();
+    render(<DockReviewTool {...props} requestedCodeReviewFile={since} />);
+    expect(
+      screen.getByText("This version of Octant cannot show changes since a message."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Full review" })).toBeEnabled();
+    expect(props.client.executeOperation).not.toHaveBeenCalled();
+  });
+
   it("never substitutes the working tree for a missing checkpoint, lost access or Plan", async () => {
     const read = vi
       .fn()
