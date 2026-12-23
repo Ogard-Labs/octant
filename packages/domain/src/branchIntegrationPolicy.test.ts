@@ -94,8 +94,13 @@ describe("branch integration preflight", () => {
     });
   });
 
-  it("rejects a repeated branch even across checkouts, and a checkout claimed by two branches", () => {
-    for (const duplicate of [{ branch: parser.branch }, { checkoutId: parser.checkoutId }]) {
+  it("rejects the base as a source and any repeated branch, checkout or thread", () => {
+    for (const duplicate of [
+      base,
+      { branch: parser.branch },
+      { checkoutId: parser.checkoutId },
+      { threadId: parser.threadId },
+    ]) {
       expect(check({ ...review, sources: [parser, { ...formatter, ...duplicate }] })).toMatchObject(
         {
           kind: "refused",

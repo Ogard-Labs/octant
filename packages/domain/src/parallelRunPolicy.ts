@@ -211,7 +211,8 @@ const integrationRefusals = {
   "base-unavailable": "The base branch could not be resolved.",
   "base-moved": "The base branch or its commit changed. Review the base again.",
   "invalid-source": "Choose a named source branch and review its full commit ID.",
-  "duplicate-source": "Select each branch and worktree only once.",
+  "duplicate-source": "Choose distinct threads, branches and worktrees, separate from the base.",
+  "invalid-order": "Git could not verify this source in the reviewed order.",
   "source-unavailable": "The source branch could not be resolved.",
   "source-moved": "The source branch moved. Review its new commit.",
   "worktree-unavailable": "The source worktree or its status could not be read.",
@@ -265,6 +266,12 @@ function validPin({ branch, commit }: BranchPin): boolean {
   );
 }
 
+function sourcePinRefusal(base: BranchPin, source: BranchPin) {
+  if (!validPin(source) || source.commit.length !== base.commit.length) return "invalid-source";
+  if (source.branch === base.branch) return "duplicate-source";
+  return undefined;
+}
+
 /** Shared by an explicit ordered review and the Board's idle conflict check. */
 export function branchIntegrationSourceRefusal(
   base: BranchPin,
@@ -272,7 +279,15 @@ export function branchIntegrationSourceRefusal(
   worktree: BranchIntegrationSourceObservation["worktree"],
 ) {
   if (!validPin(base)) return "invalid-base";
-  if (!validPin(source) || source.commit.length !== base.commit.length) return "invalid-source";
+  const invalid = sourcePinRefusal(base, source);
+  if (invalid) return invalid;
+  return worktreeRefusal(source, worktree);
+}
+
+function worktreeRefusal(
+  source: BranchPin,
+  worktree: BranchIntegrationSourceObservation["worktree"],
+) {
   if (worktree === undefined) return "worktree-unavailable";
   const { head, status } = worktree;
   if (head.kind !== "branch" || head.name !== source.branch || head.oid !== source.commit)
@@ -281,15 +296,38 @@ export function branchIntegrationSourceRefusal(
   return undefined;
 }
 
-/** Check fresh host facts against the review. A ready snapshot grants no authority to act. */
+function selectionRefusal({ base, acceptanceCriteria, sources }: BranchIntegrationReview) {
+  if (sources.length < 2 || sources.length > 6) return refuse("source-count");
+  if (!acceptanceCriteria.trim()) return refuse("missing-criteria");
+  if (!validPin(base)) return refuse("invalid-base");
+  for (const [index, source] of sources.entries()) {
+    if (!source) return refuse("source-unavailable", index + 1);
+    const invalid = sourcePinRefusal(base, source);
+    if (invalid) return refuse(invalid, index + 1);
+    if (
+      sources
+        .slice(0, index)
+        .some(
+          (prior) =>
+            prior.threadId === source.threadId ||
+            prior.branch === source.branch ||
+            prior.checkoutId === source.checkoutId,
+        )
+    )
+      return refuse("duplicate-source", index + 1);
+  }
+  return undefined;
+}
+
+/** A ready selection has clean, current pins. Git must still simulate the whole order. */
 export function preflightBranchIntegration(
   reviewed: BranchIntegrationReview,
   current: BranchIntegrationFacts,
 ): BranchIntegrationPreflight {
   const { projectId, bindingRevisionId, repositoryId, base, acceptanceCriteria, sources } =
     reviewed;
-  if (sources.length < 2 || sources.length > 6) return refuse("source-count");
-  if (!acceptanceCriteria.trim()) return refuse("missing-criteria");
+  const invalid = selectionRefusal(reviewed);
+  if (invalid) return invalid;
   if (!sameScope(reviewed, current)) return refuse("scope-changed");
   if (
     current.acceptanceCriteria !== acceptanceCriteria ||
@@ -297,7 +335,6 @@ export function preflightBranchIntegration(
   ) {
     return refuse("selection-changed");
   }
-  if (!validPin(base)) return refuse("invalid-base");
   if (current.base === undefined) return refuse("base-unavailable");
   if (base.branch !== current.base.branch || base.commit !== current.base.commit) {
     return refuse("base-moved");
@@ -307,9 +344,6 @@ export function preflightBranchIntegration(
   for (const [index, source] of sources.entries()) {
     const step = index + 1;
     const { branch, commit, threadId, checkoutId } = source;
-    if (ordered.some((prior) => prior.branch === branch || prior.checkoutId === checkoutId)) {
-      return refuse("duplicate-source", step);
-    }
     const live = current.sources[index];
     if (live === undefined) return refuse("source-unavailable", step);
     if (!sameScope(reviewed, live)) return refuse("scope-changed", step);
@@ -317,7 +351,7 @@ export function preflightBranchIntegration(
       return refuse("selection-changed", step);
     }
     if (commit !== live.commit) return refuse("source-moved", step);
-    const refusal = branchIntegrationSourceRefusal(base, source, live.worktree);
+    const refusal = worktreeRefusal(source, live.worktree);
     if (refusal) return refuse(refusal, step);
     ordered.push({ branch, commit, threadId, checkoutId });
   }
@@ -330,6 +364,68 @@ export function preflightBranchIntegration(
     acceptanceCriteria,
     sources: ordered,
   };
+}
+
+type OrderedSources = Extract<CodeBranchPreview, { kind: "preview" }>["sources"];
+
+/** Git reports all selected ancestors, even those selected after their descendants. */
+function orderRefusal(base: BranchPin, sources: OrderedSources) {
+  const inBase = new Set([base.commit]);
+  const included = new Set<string>();
+  for (const [index, source] of sources.entries()) {
+    const { commit, state, dependsOn } = source;
+    const invalid = refuse("invalid-order", index + 1);
+    if ((included.has(commit) || inBase.has(commit)) && state !== "included") return invalid;
+    // An included commit that no earlier step brought in was already in the base.
+    // Git excludes it and its ancestors from the selected dependencies.
+    if (state === "included" && !included.has(commit)) {
+      if (dependsOn.length) return invalid;
+      inBase.add(commit);
+      continue;
+    }
+    if (new Set(dependsOn).size !== dependsOn.length) return invalid;
+    for (const step of dependsOn) {
+      const ancestor = sources[step - 1];
+      if (
+        !ancestor ||
+        ancestor.commit === commit ||
+        inBase.has(ancestor.commit) ||
+        (step > index + 1 && ancestor.state !== "included") ||
+        // A missing transitive ancestor also rules out cycles, since a step cannot depend on itself.
+        ancestor.dependsOn.some((parent) => !dependsOn.includes(parent))
+      )
+        return invalid;
+      included.add(ancestor.commit);
+    }
+    included.add(commit);
+  }
+  return undefined;
+}
+
+export type BranchIntegrationStep = Pick<OrderedSources[number], "commit" | "dependsOn"> &
+  ({ readonly state: "included" } | { readonly state: "clean"; readonly tree: string });
+
+/** Match each simulated step to its pin. The temporary trees stay on the host. */
+export function reviewBranchIntegrationOrder(
+  selection: Extract<BranchIntegrationPreflight, { kind: "ready" }>,
+  steps: ReadonlyArray<BranchIntegrationStep>,
+) {
+  if (steps.length !== selection.sources.length) return refuse("invalid-order");
+  const sources: Array<OrderedSources[number]> = [];
+  for (const [index, source] of selection.sources.entries()) {
+    const step = steps[index];
+    if (
+      !step ||
+      step.commit !== source.commit ||
+      !Array.isArray(step.dependsOn) ||
+      (step.state === "clean"
+        ? !step.tree || !validObject(step.tree, selection.base.commit.length)
+        : step.state !== "included")
+    )
+      return refuse("invalid-order", index + 1);
+    sources.push({ ...source, state: step.state, dependsOn: step.dependsOn });
+  }
+  return orderRefusal(selection.base, sources) ?? { kind: "checked" as const, sources };
 }
 
 type IntegrationObservation = {
@@ -392,7 +488,12 @@ export function assessBranchIntegrationProgress(
   progress: BranchIntegrationProgress,
 ): BranchIntegrationAssessment {
   const { revision, destination, checkout, control, steps } = progress;
-  if (current.kind !== "preview" || current.revision !== revision) {
+  if (
+    current.kind !== "preview" ||
+    current.revision !== revision ||
+    selectionRefusal(current) ||
+    orderRefusal(current.base, current.sources)
+  ) {
     return { kind: "refused", reason: "selection" };
   }
   if (control !== "active") return { kind: "held", reason: control };

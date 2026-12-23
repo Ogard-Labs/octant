@@ -1305,8 +1305,9 @@ read access cannot inspect worktrees. Start from the caller's listed, idle
 Code threads and resolve their current checkouts through the host's root
 authority. Require one active Project binding and one Git common directory.
 An alternate working folder, linked repository set, remote root or plain
-folder cannot stand in for a source. Even with Strict off, an ambiguous
-root or missing status cannot establish which work a preview covers.
+folder cannot stand in for a source. Even with Strict off, a root whose
+identity cannot be rechecked, a missing common Git directory or an
+incomplete status cannot establish which work a preview covers.
 
 [Board conflict warnings](workspace.md#boards-and-integrations) use this
 same authority through a separate read. A pass takes up to six distinct
@@ -1336,13 +1337,18 @@ with Git's read confinement, using a temporary object directory for trees
 and synthetic parents. This preserves ancestry across steps without
 writing to the repository. Mark a commit already reachable from the base
 or earlier steps as included. Show selected ancestors in either order,
-excluding commits already in the base. Recheck eligibility and pins before
-reporting success or the first conflicting step. The review digest includes
-the local Git common directory, resolved worktree paths, devices and inodes,
-checkout kinds and managed ownership receipts. Two paths to the same physical
-worktree cannot count as distinct sources. Only the digest crosses the
-boundary for these facts. An unavailable Git answer never counts as a clean
-result.
+excluding commits already in the base. A later ancestor is already included
+by its earlier descendant. Require one result per pinned commit in order,
+with consistent dependencies and a full tree ID for each clean merge.
+Recheck eligibility and pins before reporting success or the first
+conflicting step.
+
+Two paths to the same physical worktree cannot count as distinct sources.
+The review digest covers the local Git common directory, resolved worktree
+paths, devices and inodes, checkout kinds, managed ownership receipts and
+ordered simulation results. Only the digest crosses the boundary for host
+identities and temporary tree IDs. An unavailable Git answer never counts
+as a clean result.
 
 ## Host reads of a bound root
 

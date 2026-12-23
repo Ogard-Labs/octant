@@ -239,4 +239,61 @@ describe("ordered integration recovery from host observations", () => {
       ),
     ).toEqual({ kind: "unchanged", head: preview.base.commit });
   });
+
+  it("refuses an inconsistent plan even when the observed prefix and revision match", () => {
+    const [parser, formatter, examples] = sources;
+    if (!parser || !formatter || !examples) throw new Error("Missing fixture source");
+    for (const plan of [
+      [parser],
+      [parser, { ...formatter, branch: preview.base.branch }],
+      [parser, { ...formatter, checkoutId: parser.checkoutId }],
+      [parser, { ...formatter, threadId: parser.threadId }],
+      [parser, { ...formatter, commit: preview.base.commit }],
+      [parser, { ...formatter, commit: parser.commit }],
+      [parser, { ...formatter, dependsOn: [2] }],
+      [parser, { ...formatter, dependsOn: [3] }],
+      [parser, { ...formatter, dependsOn: [1, 1] }],
+      [
+        { ...parser, state: "included" as const },
+        { ...formatter, dependsOn: [1] },
+      ],
+      [parser, { ...formatter, state: "included" as const, dependsOn: [1] }],
+      [{ ...parser, dependsOn: [2] }, formatter],
+      [
+        { ...parser, dependsOn: [3] },
+        { ...formatter, dependsOn: [1] },
+        { ...examples, state: "included" as const, dependsOn: [2] },
+      ],
+    ]) {
+      expect(
+        assessBranchIntegrationProgress({ ...preview, sources: plan }, progress([first])),
+      ).toEqual({
+        kind: "refused",
+        reason: "selection",
+      });
+    }
+  });
+
+  it("accepts a later ancestor and another branch at the same commit as included", () => {
+    const [parser, formatter, examples] = sources;
+    if (!parser || !formatter || !examples) throw new Error("Missing fixture source");
+    const current = {
+      ...preview,
+      sources: [
+        { ...parser, dependsOn: [2] },
+        { ...formatter, state: "included" as const },
+        { ...examples, state: "included" as const, commit: formatter.commit },
+      ],
+    };
+    expect(
+      assessBranchIntegrationProgress(
+        current,
+        progress([
+          first,
+          { threadId: formatter.threadId, kind: "included" },
+          { threadId: examples.threadId, kind: "included" },
+        ]),
+      ),
+    ).toEqual({ kind: "verified", head: first.commit });
+  });
 });

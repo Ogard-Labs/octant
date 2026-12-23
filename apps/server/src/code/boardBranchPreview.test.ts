@@ -75,7 +75,12 @@ function fixture() {
   });
   const previewBranchOrder = vi.fn(async () => ({
     kind: "checked" as const,
-    steps: threads.map(() => ({ state: "clean" as const, dependsOn: [] })),
+    steps: ["b", "c", "d"].map((pin, index) => ({
+      state: "clean" as const,
+      commit: pin.repeat(40),
+      tree: String(index + 1).repeat(40),
+      dependsOn: [],
+    })),
   }));
   const access: Parameters<typeof previewBoardBranches>[1] = {
     windowId: decodeWindowId(id(90)),
@@ -199,6 +204,110 @@ describe("Board branch preview", () => {
     });
     expect(result).toMatchObject({ kind: "refused", step: 2 });
     expect(observeIntegrationSource).not.toHaveBeenCalled();
+  });
+
+  it("binds Recheck to the ordered results even when the source pins stay the same", async () => {
+    const { access, previewBranchOrder } = fixture();
+    const reviewed = await previewBoardBranches(query, access);
+    if (reviewed.kind !== "preview") throw new Error(reviewed.message);
+    const { steps } = await previewBranchOrder();
+    const [first, second, third] = steps;
+    if (!first || !second || !third) throw new Error("Missing fixture step");
+    for (const replacement of [
+      { ...second, tree: "e".repeat(40) },
+      { ...second, dependsOn: [1] },
+      { state: "included" as const, commit: second.commit, dependsOn: [] },
+    ]) {
+      const git = {
+        ...access.git,
+        previewBranchOrder: async () => ({
+          kind: "checked" as const,
+          steps: [first, replacement, third],
+        }),
+      };
+      const fresh = await previewBoardBranches(query, { ...access, git });
+      expect(fresh.kind).toBe("preview");
+      expect(fresh).not.toHaveProperty("revision", reviewed.revision);
+      expect(
+        await previewBoardBranches(
+          { ...query, expectedRevision: reviewed.revision },
+          { ...access, git },
+        ),
+      ).toMatchObject({ kind: "refused" });
+    }
+  });
+
+  it("never returns a partial, misordered or contradictory simulation as a clean preview", async () => {
+    const { access, previewBranchOrder } = fixture();
+    const { steps } = await previewBranchOrder();
+    const [first, second, third] = steps;
+    if (!first || !second || !third) throw new Error("Missing fixture step");
+    const partial = steps.slice();
+    delete partial[1];
+    for (const invalid of [
+      partial,
+      [first, third, second],
+      [first, { ...second, tree: "" }, third],
+      [first, { ...second, tree: "0".repeat(40) }, third],
+      [first, { ...second, dependsOn: [4] }, third],
+      [first, { ...second, dependsOn: [3] }, third],
+    ]) {
+      const git = {
+        ...access.git,
+        previewBranchOrder: async () => ({ kind: "checked" as const, steps: invalid }),
+      };
+      expect(await previewBoardBranches(query, { ...access, git })).toMatchObject({
+        kind: "refused",
+        step: 2,
+      });
+    }
+  });
+
+  it("rechecks the listed thread's eligibility and binding after simulating the order", async () => {
+    for (const change of [
+      { markedDoneAt: now },
+      { checkoutId: id(99) },
+      { version: 2 },
+      { executionPolicy: "plan" },
+    ]) {
+      const { access, previewBranchOrder } = fixture();
+      const listed = async () =>
+        previewBranchOrder.mock.calls.length === 0
+          ? threads
+          : threads.map((thread, index) =>
+              index === 1 ? decodeCodeThread({ ...thread, ...change }) : thread,
+            );
+      expect(await previewBoardBranches(query, { ...access, listed })).toMatchObject({
+        kind: "refused",
+        step: 2,
+      });
+    }
+  });
+
+  it("requires a current worktree identity and a known common Git directory", async () => {
+    const { access, resolve, observeIntegrationSource, previewBranchOrder } = fixture();
+    expect(
+      await previewBoardBranches(query, {
+        ...access,
+        resolve: async (thread) => {
+          const { rootPath, rootIdentity } = await resolve(thread);
+          return { rootPath, rootIdentity };
+        },
+      }),
+    ).toMatchObject({ kind: "refused", step: 1 });
+    expect(observeIntegrationSource).not.toHaveBeenCalled();
+    const git = {
+      ...access.git,
+      observeIntegrationSource: async (path: string, base: string, branch: string) => ({
+        ...(await observeIntegrationSource(path, base, branch)),
+        commonDirectory: "",
+      }),
+    };
+    expect(await previewBoardBranches(query, { ...access, git })).toMatchObject({
+      kind: "refused",
+      step: 1,
+    });
+    expect(previewBranchOrder).not.toHaveBeenCalled();
   });
 
   it("rebuilds the next step from a restarted host only after it rechecks all reviewed inputs", async () => {

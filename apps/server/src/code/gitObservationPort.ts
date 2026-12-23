@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { lstat, mkdir, mkdtemp, realpath, readlink, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, sep } from "node:path";
 import { decodeCodeRelativePath } from "@octant/contracts/code";
-import { folderContainsPath } from "@octant/domain";
+import { folderContainsPath, type BranchIntegrationStep } from "@octant/domain";
 import { createGitCommandEnvironment } from "../gitEnvironmentPort";
 import {
   createGitSeatbeltConfinement,
@@ -1191,7 +1191,13 @@ export class GitObservationPort {
           signal,
           { localOnly: true },
         );
-        if (result.exitCode !== 0 || result.utf8Valid === false) throw new Error("Git read failed");
+        if (
+          result.exitCode !== 0 ||
+          result.utf8Valid === false ||
+          result.truncatedStdout !== undefined ||
+          (args.includes("-z") && result.stdout !== "" && !result.stdout.endsWith("\0"))
+        )
+          throw new Error("Git read failed");
         return result.stdout;
       };
       const [top, common] = (
@@ -1328,10 +1334,7 @@ export class GitObservationPort {
           quarantine,
           localOnly: true,
         });
-      const steps: Array<{
-        readonly state: "clean" | "included";
-        readonly dependsOn: ReadonlyArray<number>;
-      }> = [];
+      const steps: BranchIntegrationStep[] = [];
       const mergeBase = async (a: string, b: string) => {
         const result = await run("merge-base", a, b);
         const oid = result.stdout.trim();
@@ -1370,7 +1373,7 @@ export class GitObservationPort {
                 commit === source || dependencies[prior]?.has(commits.indexOf(source) + 1),
             );
         if (included) {
-          steps.push({ state: "included", dependsOn });
+          steps.push({ state: "included", commit: source, dependsOn });
           continue;
         }
         // Step one already checks the first source alone. Step two can only
@@ -1406,7 +1409,7 @@ export class GitObservationPort {
           return { kind: "conflict" as const, step, paths: names.filter(Boolean) };
         }
         if (merged.exitCode !== 0) return undefined;
-        steps.push({ state: "clean", dependsOn });
+        steps.push({ state: "clean", commit: source, tree, dependsOn });
         if (step === commits.length) continue;
         // Preserve both parents for the next merge-base calculation, including stacked branches.
         const parent = await run(

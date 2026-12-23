@@ -870,17 +870,23 @@ The host resolves the base and the ordered sources from local Git, then
 [checks their pins](../../packages/domain/src/parallelRunPolicy.ts) before
 and after [simulating the order](code-worktrees.md#previewing-branches).
 It checks the caller, Project binding, repository, checkout and source
-threads throughout. A refusal names the affected step when known.
-**Recheck** compares the caller's reviewed revision, including the order,
-criteria, full commit IDs and resolved worktree identities. Replacing a
-managed checkout or moving the worktree requires a fresh review even when
-the commits are unchanged.
+threads throughout. Choose distinct threads, branches and worktrees, with
+the base branch separate. Clean, matching worktrees let the host simulate
+the order. It returns a preview only after Git accounts for every source
+and the host confirms each thread is still eligible and unchanged. A
+refusal names the affected step when known.
+
+**Recheck** compares the order, criteria, full commit IDs and resolved
+worktree identities before simulation. It then compares each source's
+inclusion, dependencies and simulated result tree with the reviewed order.
+A change to either part requires a fresh review.
 
 This preview grants no authority, runs no checks from the criteria and
 creates no run or journal entry. A [recovery simulation](../../packages/domain/src/branchIntegrationProgress.test.ts)
-pairs a fresh Board recheck with in-memory observations. It reconstructs
-the completed steps in order, checks the destination receipt, branch, head,
-parents and reviewed trees, and accepts checks only for the matching attempt,
+pairs a fresh Board recheck with in-memory observations. It validates the
+entire selection and dependency order before reconstructing the completed
+steps. It checks the destination receipt, branch, head, parents and
+reviewed trees, and accepts checks only for the matching attempt,
 commit and selection. Included sources keep the same head. A conflict,
 uncertain outcome, failed or interrupted check, pause or cancellation stops
 progress. A replacement resolution must match the reviewed tree and pass
