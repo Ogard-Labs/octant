@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { AppStateStatus } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileHostRegistration, MobileHostRegistryRead } from "../hosts/HostRegistry";
 import { AppVaultGate } from "../security/AppVaultGate";
+import { beginMobileHighRiskPrompt } from "../security/mobileAuthPromptState";
 import type { DeviceAuthenticator } from "../security/AppVault";
 import { MobileEntryGate, WelcomeReturnLink } from "./MobileEntryGate";
 
@@ -13,8 +15,16 @@ interface ElementProps {
   readonly onPress?: () => void;
   readonly disabled?: boolean;
 }
+const appState = vi.hoisted(() => ({
+  currentState: "active" as AppStateStatus,
+  listeners: new Set<(next: AppStateStatus) => void>(),
+  addEventListener(_event: "change", listener: (next: AppStateStatus) => void) {
+    this.listeners.add(listener);
+    return { remove: () => this.listeners.delete(listener) };
+  },
+}));
 vi.mock("react-native", () => ({
-  AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+  AppState: appState,
   ScrollView: (props: ElementProps) =>
     createElement("div", { "data-testid": props.testID }, props.children),
   Text: (props: ElementProps) => createElement("span", null, props.children),
@@ -42,6 +52,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 let root: Root | undefined;
 afterEach(async () => {
   await act(async () => root?.unmount());
+  appState.currentState = "active";
   document.body.replaceChildren();
   vi.useRealTimers();
 });
@@ -95,6 +106,96 @@ async function click(id: string) {
 function shown(id: string): boolean {
   return document.querySelector(`[data-testid="${id}"]`) !== null;
 }
+
+async function changeAppState(next: AppStateStatus) {
+  await act(async () => {
+    appState.currentState = next;
+    for (const listener of appState.listeners) listener(next);
+  });
+}
+
+async function mountVault(first: Promise<"confirmed"> = Promise.resolve("confirmed")) {
+  const authenticate = vi.fn<DeviceAuthenticator["authenticate"]>().mockReturnValueOnce(first);
+  authenticate.mockResolvedValue("confirmed");
+  const { container } = await mount(
+    async () => ({ kind: "ok", hosts: [SAVED_COMPUTER] }),
+    createElement(AppVaultGate, {
+      authenticator: { hasDeviceCredential: async () => true, authenticate },
+      children: createElement("input"),
+    }),
+  );
+  return { authenticate, container };
+}
+
+describe("the vault on a paired phone", () => {
+  it("waits for a foreground launch before asking once", async () => {
+    appState.currentState = "inactive";
+    const { authenticate } = await mountVault();
+    expect(authenticate).not.toHaveBeenCalled();
+    await changeAppState("active");
+    await changeAppState("active");
+    expect(authenticate).toHaveBeenCalledOnce();
+  });
+
+  it("tears down the session in the background and waits for a manual retry after cancellation", async () => {
+    const { authenticate, container } = await mountVault();
+    authenticate.mockResolvedValueOnce("denied");
+    await changeAppState("inactive");
+    await changeAppState("background");
+    expect(container.querySelector("input")).toBeNull();
+    expect(shown("mobile-vault-locked")).toBe(true);
+    await changeAppState("inactive");
+    await changeAppState("active");
+    await changeAppState("active");
+    expect(authenticate).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("Authentication cancelled.");
+    await click("mobile-vault-unlock");
+    expect(container.querySelector("input")).not.toBeNull();
+  });
+
+  it("locks in the background without stacking an unlock over an approval prompt", async () => {
+    const { authenticate, container } = await mountVault();
+    const finish = beginMobileHighRiskPrompt();
+    try {
+      await changeAppState("inactive");
+      await changeAppState("active");
+      expect(container.querySelector("input")).not.toBeNull();
+      await changeAppState("background");
+      await changeAppState("active");
+      expect(container.querySelector("input")).toBeNull();
+      expect(authenticate).toHaveBeenCalledOnce();
+    } finally {
+      finish();
+    }
+    await click("mobile-vault-unlock");
+    expect(container.querySelector("input")).not.toBeNull();
+  });
+
+  it("waits for the prompt to finish dismissing before showing the workspace", async () => {
+    const prompt = Promise.withResolvers<"confirmed">();
+    const { authenticate, container } = await mountVault(prompt.promise);
+    await changeAppState("inactive");
+    await act(async () => prompt.resolve("confirmed"));
+    expect(container.querySelector("input")).toBeNull();
+    await changeAppState("active");
+    expect(container.querySelector("input")).not.toBeNull();
+    expect(authenticate).toHaveBeenCalledOnce();
+  });
+
+  it("discards a late success from a prompt interrupted by backgrounding", async () => {
+    const prompt = Promise.withResolvers<"confirmed">();
+    const { authenticate, container } = await mountVault(prompt.promise);
+    await changeAppState("background");
+    await changeAppState("active");
+    expect(container.querySelector("input")).toBeNull();
+    expect(authenticate).toHaveBeenCalledOnce();
+    authenticate.mockResolvedValueOnce("denied");
+    await click("mobile-vault-unlock");
+    await act(async () => prompt.resolve("confirmed"));
+    expect(container.textContent).toContain("Authentication cancelled.");
+    expect(container.querySelector("input")).toBeNull();
+  });
+});
 
 describe("public offline entry", () => {
   it("never mounts a live session while browsing or leaving the demo", async () => {

@@ -217,6 +217,12 @@ physical Android phone, plus the Android items at its end.
   breaks only between words and its buttons and the vault's Unlock grow with
   their text. On a phone with no passcode and no paired computer, confirm Back
   to start on the Unlock screen returns to the welcome choice.
+- Open a thread and take a screenshot where allowed. Dismiss the preview
+  and confirm the same thread and draft stay open without another prompt.
+  Repeat with Control Center on iOS. Switch to another app and back, cancel
+  authentication and confirm the thread stays hidden. Unlock and confirm
+  the same thread reopens. Repeat with a notification for a different
+  thread and confirm that thread opens instead.
 - Lock and unlock the vault; exercise passcode fallback and cancel paths.
 - Read Chat, Work, and Code threads and send only mutations the host advertises
   as remotely available.

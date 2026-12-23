@@ -64,6 +64,16 @@ phone more authority than the host grants:
 
 These rules hold for every phase and are not reopened by any slice:
 
+- **Unlock and return.** Ask for device authentication on launch and after
+  the app goes into the background. An interruption that only makes the app
+  inactive, such as the screenshot preview or a system prompt, keeps the
+  current screen and session. The native capture protections still apply.
+  Backgrounding closes the session immediately and invalidates any pending
+  unlock. After a successful unlock in the same run, reopen the active place
+  and its pages once the saved computers have been read. Keep only navigation
+  details in memory, discard destinations whose pairing changed and reload
+  content through the new session. Never replay a prompt, approval or pairing
+  flow. A link, quick action or share takes precedence.
 - **Thread views.** The sliders beside the computer filter open List and
   Projects. The device remembers its arrangement, and one that had stored
   Activity, which grouped the same rows by day, opens on List (maintainer

@@ -17,8 +17,6 @@ import { unlockAppVault, type AppVaultUnlockResult, type DeviceAuthenticator } f
 import {
   createUnlockAttemptGuard,
   resolveUnlockCompletion,
-  shouldPreserveVaultForAppState,
-  shouldSuppressAutoUnlockAfterPrompt,
   type UnlockAppState,
 } from "./unlockAttemptGuard";
 import { isMobileHighRiskPromptActive } from "./mobileAuthPromptState";
@@ -35,7 +33,6 @@ export function AppVaultGate(props: {
   const [message, setMessage] = useState(UNLOCK_MESSAGE);
   const unlockGuard = useRef(createUnlockAttemptGuard()).current;
   const unlockInFlight = useRef(false);
-  const suppressNextActiveUnlock = useRef(false);
 
   const pendingCompletion = useRef<
     { readonly attempt: number; readonly result: AppVaultUnlockResult } | undefined
@@ -65,6 +62,7 @@ export function AppVaultGate(props: {
   );
 
   const unlock = useCallback(async () => {
+    if (unlockInFlight.current) return;
     const attempt = unlockGuard.begin();
     pendingCompletion.current = undefined;
     unlockInFlight.current = true;
@@ -73,53 +71,41 @@ export function AppVaultGate(props: {
       const result = await unlockAppVault(props.authenticator);
       completeUnlock(attempt, result, AppState.currentState ?? null);
     } finally {
-      unlockInFlight.current = false;
+      if (unlockGuard.isCurrent(attempt)) unlockInFlight.current = false;
     }
   }, [props.authenticator, completeUnlock, unlockGuard]);
 
   useEffect(() => {
-    void unlock();
-  }, [unlock]);
-
-  useEffect(() => {
+    // Ask once at launch or after a real lock. iOS can become inactive for
+    // a screenshot or a system prompt without ever entering the background.
+    let unlockOnActive = AppState.currentState !== "active";
+    if (!unlockOnActive) void unlock();
     const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "inactive") return;
       if (next === "active") {
         const pending = pendingCompletion.current;
         if (pending !== undefined) {
           pendingCompletion.current = undefined;
-          suppressNextActiveUnlock.current = false;
           completeUnlock(pending.attempt, pending.result, next);
-          return;
+        } else if (unlockOnActive) {
+          unlockOnActive = false;
+          if (!isMobileHighRiskPromptActive()) void unlock();
         }
-        if (suppressNextActiveUnlock.current) {
-          suppressNextActiveUnlock.current = false;
-          return;
-        }
-        if (unlockInFlight.current) return;
-        void unlock();
         return;
       }
-      if (
-        shouldPreserveVaultForAppState({
-          nextState: next,
-          highRiskPromptInFlight: isMobileHighRiskPromptActive(),
-          vaultUnlockInFlight: unlockInFlight.current,
-        })
-      ) {
-        suppressNextActiveUnlock.current = true;
-        return;
-      }
-      suppressNextActiveUnlock.current = shouldSuppressAutoUnlockAfterPrompt(
-        unlockInFlight.current,
-      );
+      // An interrupted prompt needs an explicit retry. A late success
+      // cannot unlock the next session.
+      unlockOnActive = !unlockInFlight.current;
       pendingCompletion.current = undefined;
       unlockGuard.invalidate();
+      unlockInFlight.current = false;
       setMessage(UNLOCK_MESSAGE);
       setState("locked");
     });
     return () => {
       pendingCompletion.current = undefined;
       unlockGuard.invalidate();
+      unlockInFlight.current = false;
       subscription.remove();
     };
   }, [unlock, unlockGuard, completeUnlock]);
