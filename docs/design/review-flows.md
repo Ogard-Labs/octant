@@ -4,8 +4,8 @@ Status: Proposed, not built. Maintainer decisions of 2026-12-23 are marked in
 place; the choices under [Open decisions](#open-decisions) wait for him.
 Size: Medium. One settings document, one context block, one input each on
 `start` and `delegate`, a name on a model role, a helper's route across
-providers, a coordinator's own model choices, a thread's helper choice, and a
-Settings page.
+providers, a coordinator's own model choices, a thread's helper choice, and two
+Settings pages.
 Owner: maintainer · Started: 2026-12-23
 
 This topic specification owns review flows: the stages a person wants a kind of
@@ -563,44 +563,64 @@ change is journaled with its principal, as the Project's start setting is.
 
 ## Settings
 
-### The Orchestration page
+### Settings pages
 
 The Octant Harness page holds only what configures the built-in harness. A
 capability that works on every provider is never placed there (maintainer
-decision, 2026-12-23). Model roles choose the models of coordinator workers and
-helpers on any provider, and helper agents and playbooks run on any provider,
-so they move off that page, and Review flows is not added to it.
+decision, 2026-12-23). Of the settings on that page today only the Advisor is
+the harness's own, so every other one moves:
 
-- **A page of its own.** Settings gains **Orchestration** in the AI group,
-  after Providers & Models, since its roles choose among those models
-  ([Settings](settings.md)). Its line under the title says: "Which model does
-  each job for coordinators, workers and helpers, and which checks a change
-  gets." It holds, in order, Model roles, Review flows, Agents and Coordinator
-  playbooks, and follows
-  [DESIGN.md: Settings page](../../DESIGN.md#settings-page), with the row of
-  section links a page of four sections carries.
-- **What moves.** Model roles, Agents (helper agents) and Coordinator playbooks
-  sit on Octant Harness today. They move as they are: their settings, journal
-  records, routes and authority do not change.
-- **What stays on Octant Harness.** What only the built-in harness reads. The
-  Advisor leaves the roles table for a section of its own there, over the same
+| On Octant Harness today                                   | Where it goes                |
+| --------------------------------------------------------- | ---------------------------- |
+| Model roles, without the Advisor                          | Orchestration                |
+| Agents: helper agents on or off, and five more settings   | Orchestration                |
+| Coordinator playbooks: three bounds                       | Orchestration                |
+| Navigator: its default model                              | Navigator & background tasks |
+| Automatic model calls: thread titles and three other jobs | Navigator & background tasks |
+| The Advisor                                               | Stays                        |
+
+- **Orchestration** is a new page in the AI group, after Providers & Models,
+  since its roles choose among those models ([Settings](settings.md)). Its line
+  under the title says: "How coordinators, workers and helpers run, which model
+  does each job, and which checks a change gets." It holds, in order,
+  Coordinators, Model roles, Review flows, Agents and Coordinator playbooks.
+- **Coordinators** moves there from Threads & files: Starting workers, Show
+  workers and Open workers per coordinator
+  ([Coordinator threads: The start setting](coordinator-threads.md#the-start-setting)).
+  It was never on Octant Harness, and moves so that a coordinator's settings
+  are on one page. Coordinators per Project stays on Limits with the other
+  counts, and the Orchestration text stays on Instructions & replies with Your
+  instructions (maintainer decision, 2026-12-17); the section links to both.
+- **Navigator & background tasks** is a new page after Orchestration. Its line
+  says: "Which model Navigator chats on, and which models Octant uses for
+  background tasks." It holds Navigator and Automatic model calls as they are.
+  Neither is orchestration, and neither configures the harness: Navigator
+  chats on the model the person picks for it, and an automatic call uses the
+  thread's own provider unless the person chooses another model.
+- **What stays on Octant Harness.** The Advisor, which only a harness thread
+  has. It leaves the roles table for a section of its own, over the same
   record and saved through the model roles' command. Model endpoints, the
-  harness's own models, stay on Providers & Models.
+  harness's own models, stay on Providers & Models, and its compaction rules on
+  Compaction, each with the other settings of its question.
+- **Nothing else changes.** Each setting moves as it is: its value, journal
+  record, route and authority are the same.
 - **Old links keep working.** A link, a search result or a remote client that
-  names a moved setting on Octant Harness lands on it on Orchestration, as
-  other moved settings do. Words that name the old place (the refusal when
-  helper agents are off, an empty state, the guide) change in the same slice.
-- **A paired computer.** Orchestration shares the Computer selector Octant
-  Harness has, since roles, agents and flows are each computer's own.
-- **Not decided here.** Navigator's models and Automatic model calls also sit
-  on Octant Harness and are neither orchestration nor configuration of the
-  harness ([Open decisions](#open-decisions)).
+  names a moved setting on its old page lands on it on the new one, as other
+  moved settings do. Words that name the old place (the refusal when helper
+  agents are off, an empty state, the guide) change in the same slice.
+- **A paired computer.** Both new pages share the Computer selector Octant
+  Harness has, for the sections that are each computer's own.
+- **The pages follow** [DESIGN.md: Settings page](../../DESIGN.md#settings-page).
+  Orchestration carries the row of section links a page of four sections or
+  more has.
 
 Rationale: most threads run on a provider's own runtime, and a person looking
 for which model reviews their coordinator's work does not look on a page named
-after a harness they are not using. Its own line already read "Which model
-does each job, and how agents and playbooks run", which is not a description
-of the harness.
+after a harness they are not using. The page's own line read "Which model does
+each job, and how agents and playbooks run", which does not describe the
+harness. Octant Harness is left with one section, below the size at which a
+page is folded into another; whether it stays a page is an
+[open decision](#open-decisions).
 
 ### Model roles
 
@@ -695,9 +715,10 @@ Each slice lands on its own:
 1. The contract, the journal event, the route, the bounds as settings, and the
    domain policy: validation, and the block's text as a pure function of the
    document, the role names and the framing.
-2. The Orchestration page: Model roles, Agents and Coordinator playbooks move
-   to it, the Advisor keeps a section on Octant Harness, and old links land on
-   the new page. It needs no other slice and lands before slice 7.
+2. The Settings pages: Orchestration and Navigator & background tasks.
+   Everything on Octant Harness but the Advisor moves, the Coordinators
+   section joins Orchestration, and old links land on the new pages. It needs
+   no other slice and lands before slice 7.
 3. Which models a helper may run on: a routed helper, and a helper on its
    thread's model, on any provider's model that passes a named target's
    checks. This slice changes built behavior.
@@ -750,17 +771,21 @@ endpoint, so it lands before any slice that runs one.
 
 For the maintainer. The design above takes the first option in each.
 
-1. **The names.** Review flows for the feature and Orchestration for the page,
-   or others.
+1. **The names.** Review flows for the feature, and Orchestration and Navigator
+   & background tasks for the pages; or others.
 2. **New roles from the flows editor.** A named role made from a stage, saved
    in model roles; or flows limited to the built-in roles until Model roles
    gets its own way to add one.
 3. **Hosts that already set up roles.** Their ordinary threads' helpers return
    to the thread's model when slice 4 lands; or such a host starts at **Use
    model roles** and only a new host starts at the thread's model.
-4. **Navigator's models and Automatic model calls.** They stay on Octant
-   Harness until they have a page that fits, though neither configures the
-   harness; or they move with this design, to a page still to be named.
+4. **The Octant Harness page.** It stays a page with the Advisor alone, as the
+   one place for the built-in harness; or, being below the size at which a
+   page is folded into another, the Advisor joins Model endpoints on Providers
+   & Models and the page goes.
+5. **The Coordinators section.** It moves to Orchestration; or it stays on
+   Threads & files, since the rule for Octant Harness does not require the
+   move.
 
 ## Verification
 
@@ -807,11 +832,12 @@ When built:
   host's paired person are refused a change to the flows, to a Project's
   choice and to a coordinator's choices, and an agent grant's session a read
   of the flows.
-- Settings pages: Orchestration holds Model roles, Review flows, Agents and
-  Coordinator playbooks, and Octant Harness shows none of them; the Advisor is
-  set on Octant Harness and resolves as before; a link, a search and a remote
-  client that name a moved setting on Octant Harness land on it; a paired
-  computer's Orchestration page edits that computer's settings.
+- Settings pages: Orchestration holds Coordinators, Model roles, Review flows,
+  Agents and Coordinator playbooks; Navigator & background tasks holds
+  Navigator and Automatic model calls; Octant Harness shows only the Advisor,
+  which is set there and resolves as before; a link, a search and a remote
+  client that name a moved setting on its old page land on it; a paired
+  computer's new pages edit that computer's settings.
 - Web: the Review flows section renders the strip, opens a stage, saves each
   edit, rereads on a stale version, edits a role through the model roles'
   command, shows the examples as a preview, changes a bound in its Limits fold,
