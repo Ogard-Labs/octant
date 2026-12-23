@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect, useState } from "react";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import type { WorkbookFrozenPane } from "@octant/contracts/previews";
 
 interface PaneLayout {
@@ -11,7 +11,7 @@ interface PaneLayout {
 }
 
 const scrolling: PaneLayout = { rows: 0, rowHeight: 0, left: [], paddingLeft: 0, paddingTop: 0 };
-const unavailable = { ...scrolling, notice: "This sheet’s pane layout is unavailable." };
+const noFreeze = { rows: 0, columns: 0 };
 
 function measure(
   panel: HTMLElement,
@@ -67,27 +67,46 @@ export function useWorkbookPane(
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const header = panel?.querySelector<HTMLTableRowElement>("thead tr");
-    if (
-      !pane ||
-      pane === "unsupported" ||
-      !panel ||
-      !header ||
-      pane.rows > rows ||
-      pane.columns > columns
-    ) {
-      setLayout(pane ? unavailable : scrolling);
+    if (!panel || !header) {
+      setLayout(scrolling);
       return;
     }
-    const update = () => setLayout(measure(panel, header, pane));
+    // A refreshed workbook can add or remove a pane. Keep measuring the
+    // header in either case so distant virtual rows retain their offsets.
+    const supported =
+      pane && pane !== "unsupported" && pane.rows <= rows && pane.columns <= columns
+        ? pane
+        : undefined;
+    const update = () => {
+      const measured = measure(panel, header, supported ?? noFreeze);
+      setLayout(
+        pane && !supported
+          ? { ...measured, notice: "This sheet’s pane layout is unavailable." }
+          : measured,
+      );
+    };
     update();
     if (typeof ResizeObserver === "undefined") return;
     // Auto-sized columns can change when a different row window mounts.
     const observer = new ResizeObserver(update);
     observer.observe(panel);
     observer.observe(header);
-    for (const cell of Array.from(header.cells).slice(0, pane.columns + 1)) observer.observe(cell);
+    for (const cell of Array.from(header.cells).slice(0, (supported?.columns ?? 0) + 1)) {
+      observer.observe(cell);
+    }
     return () => observer.disconnect();
   }, [panelRef, sheet, pane, rows, columns]);
+  const previous = useRef(layout);
+  useLayoutEffect(() => {
+    const before = previous.current;
+    previous.current = layout;
+    // Only a changed pane can cover an existing focus here. In particular,
+    // never pull a reader back when scrolling mounts another set of rows.
+    if (before.rows === layout.rows && before.left.length === layout.left.length) return;
+    const panel = panelRef.current;
+    const cell = panel?.querySelector<HTMLElement>("[data-cell-coord]:focus");
+    if (panel && cell) revealWorkbookCell(panel, cell, layout);
+  }, [layout, panelRef]);
   return layout;
 }
 

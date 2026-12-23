@@ -35,24 +35,54 @@ function workbook(frozenPane: WorkbookFrozenPane | undefined) {
   return <WorkbookViewer manifest={manifest} chunks={chunks} />;
 }
 
-function size(width: number) {
+function size(width: number, height = 32) {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
     function (this: HTMLElement) {
-      return this.tagName === "TR" ? 32 : 320;
+      return this.tagName === "TR" ? height : 320;
     },
   );
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
     function (this: HTMLElement) {
-      return new DOMRect(0, 0, this.classList.contains("rownum") ? 48 : 80, 32);
+      return new DOMRect(0, 0, this.classList.contains("rownum") ? 48 : 80, height);
     },
   );
 }
 
 describe("Workbook frozen panes", () => {
   afterEach(() => vi.restoreAllMocks());
+
+  it("reveals a focused cell covered by a refreshed pane without following ordinary scrolls", async () => {
+    size(390, 35);
+    const { rerender } = render(workbook({ rows: 1, columns: 0 }));
+    const panel = screen.getByRole("tabpanel");
+    fireEvent.scroll(panel, { target: { scrollTop: 498 * 35 } });
+    const cell = screen.getByRole("gridcell", { name: "A500" });
+    cell.getBoundingClientRect = () => new DOMRect(48, 500 * 35 - panel.scrollTop, 80, 35);
+    await userEvent.setup().click(cell);
+    rerender(workbook({ rows: 2, columns: 0 }));
+    expect(cell).toHaveFocus();
+    expect(cell.getBoundingClientRect().top).toBe(105);
+    fireEvent.scroll(panel, { target: { scrollTop: 700 * 35 } });
+    expect(panel.scrollTop).toBe(700 * 35);
+    cell.blur();
+    rerender(workbook({ rows: 3, columns: 0 }));
+    expect(cell).not.toHaveFocus();
+    expect(panel.scrollTop).toBe(700 * 35);
+  });
+
+  it("keeps the same visible rows when a refresh removes the frozen pane", () => {
+    size(390, 35);
+    const { rerender } = render(workbook({ rows: 1, columns: 0 }));
+    const panel = screen.getByRole("tabpanel");
+    fireEvent.scroll(panel, { target: { scrollTop: 498 * 35 } });
+    expect(screen.getByRole("gridcell", { name: "A505" })).toBeInTheDocument();
+    rerender(workbook(undefined));
+    expect(screen.getByRole("gridcell", { name: "A505" })).toBeInTheDocument();
+    expect(panel.scrollTop).toBe(498 * 35);
+  });
 
   it("keeps the frozen rows, labels and one selected cell across windows and a refreshed layout", async () => {
     size(390);
