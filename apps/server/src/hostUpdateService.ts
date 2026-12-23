@@ -1209,10 +1209,9 @@ export class HostUpdateService {
         this.#latestRequestId = key;
         return status;
       }
-      if (
-        transition.kind === "hold-until-newer" &&
-        (requestedVersion !== undefined || requestedRing !== ring)
-      ) {
+      // Only an exact request can be refused on the strength of this
+      // archive alone. The channel may already list a compatible successor.
+      if (transition.kind === "hold-until-newer" && requestedVersion !== undefined) {
         const status: HostUpdateStatus = {
           requestId,
           hostKind: "headless",
@@ -1226,22 +1225,6 @@ export class HostUpdateService {
               ? "downgrade-refused"
               : "channel-downgrade-blocked",
           message: transition.message.slice(0, 512),
-        };
-        this.#statuses.set(key, status);
-        this.#latestRequestId = key;
-        return status;
-      }
-      if (transition.kind === "hold-until-newer" && transition.reason === "older-store-version") {
-        const status: HostUpdateStatus = {
-          requestId,
-          hostKind: "headless",
-          state: "refused",
-          fromVersion: currentVersion,
-          toVersion: checked.version,
-          ring: checked.ring,
-          step: "verify",
-          failureReason: "downgrade-refused",
-          message: "Refused an older store version that would downgrade this computer's store.",
         };
         this.#statuses.set(key, status);
         this.#latestRequestId = key;

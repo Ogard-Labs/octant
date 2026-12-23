@@ -1387,17 +1387,22 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       lastHealthyStoreVersion: 1,
     });
     const keys = makeKeyPair();
-    const signedRelease = (version: string) =>
+    const candidateKeys = makeKeyPair();
+    const signedRelease = (
+      version: string,
+      ring: "stable" | "candidate" = "stable",
+      storeVersion = 2,
+    ) =>
       buildSignedHeadlessFixture({
         version,
-        storeVersion: 2,
-        ring: "stable",
-        privateKeyBase64: keys.privateKeyBase64,
+        storeVersion,
+        ring,
+        privateKeyBase64: (ring === "stable" ? keys : candidateKeys).privateKeyBase64,
       });
     let release = signedRelease("0.2.0");
     const baseUrl = "https://updates.octant.example";
-    const listingUrl = `${baseUrl}/stable/${TARGET}.octant-headless.json`;
     const fetchRelease = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+      const listingUrl = `${baseUrl}/${release.feedDocument.release.ring}/${TARGET}.octant-headless.json`;
       if (String(input) === listingUrl) return Response.json(release.feedDocument);
       if (String(input) === release.artifactUrl)
         return new Response(new Uint8Array(release.tarBytes));
@@ -1475,7 +1480,11 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         launchUpgrade,
         builds: createHeadlessBuilds({
           folder: join(dir, "builds"),
-          trustedKeys: { stable: [keys.publicKeyBase64], candidate: [], preview: [] },
+          trustedKeys: {
+            stable: [keys.publicKeyBase64],
+            candidate: [candidateKeys.publicKeyBase64],
+            preview: [],
+          },
           feed: {
             baseUrl,
             ring: () => "stable",
@@ -1528,8 +1537,13 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       answerApproval,
       fetchRelease,
       launchUpgrade,
-      offer: (version: string) => {
-        release = signedRelease(version);
+      offer: (version: string, ring: "stable" | "candidate" = "stable") => {
+        release = signedRelease(version, ring);
+      },
+      cache: (version: string, ring: "stable" | "candidate", storeVersion: number) => {
+        const build = signedRelease(version, ring, storeVersion);
+        mkdirSync(join(dir, "builds"), { recursive: true });
+        writeFileSync(join(dir, "builds", `octant-${version}-${TARGET}.tar.gz`), build.tarBytes);
       },
       advance: (seconds: number) => {
         now += seconds * 1000;
@@ -1563,6 +1577,40 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
     expect((await host.stateStore.read()).availableVersion).toBe("0.3.0");
     expect(fixture.fetchRelease).toHaveBeenCalledTimes(5);
     expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+  });
+
+  it("lifts the drain and backs off after a full disk prevents runner handoff", async () => {
+    const fixture = await setup();
+    const host = fixture.boot("0.1.0");
+    const client = host.connect(owner);
+    await client.post({ action: "set-policy", policy: { mode: "install-when-idle" } });
+    client.disconnect();
+    const history = host.replay();
+    fixture.launchUpgrade.mockRejectedValueOnce(
+      Object.assign(new Error(`No space for the runner in ${fixture.dir}`), { code: "ENOSPC" }),
+    );
+    expect(await host.scheduler.tick()).toMatchObject({ kind: "install" });
+    await expect.poll(() => host.service.isUpdateInFlight(), { timeout: 5000 }).toBe(false);
+    expect(host.drain.status()).toEqual({ state: "not-draining" });
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+    expect(await host.connect(owner).post({ action: "status" })).toMatchObject({
+      state: "failed",
+      fromVersion: "0.1.0",
+      failureReason: "install-failed",
+    });
+    const replayed = host.replay();
+    expect(replayed.slice(0, history.length)).toEqual(history);
+    expect(replayed.slice(history.length)).toMatchObject([
+      { eventName: HOST_UPDATE_REQUESTED_EVENT_NAME },
+      { eventName: HOST_UPDATE_STEP_EVENT_NAME },
+    ]);
+    expectRedacted(JSON.stringify(replayed.slice(history.length)), fixture.dir);
+    host.stop();
+    const restarted = fixture.boot("0.1.0");
+    await restarted.service.reconcileStartupResult();
+    expect(await restarted.scheduler.tick()).toMatchObject({ kind: "idle", reason: "backoff" });
+    expect(restarted.replay()).toEqual(replayed);
+    expect(fixture.launchUpgrade).toHaveBeenCalledOnce();
   });
 
   it("preserves installation failures across successful cached retries and quarantines on the third failure", async () => {
@@ -1684,6 +1732,50 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
     expect(String(fixture.fetchRelease.mock.calls.at(-1)?.[0])).toContain("/candidate/");
     expect(fixture.launchUpgrade).not.toHaveBeenCalled();
   });
+
+  it.each([
+    { cached: "0.1.0-candidate.20261218.1", storeVersion: 2 },
+    { cached: "0.3.0-candidate.20261218.1", storeVersion: 1 },
+  ])(
+    "checks the channel feed when cached $cached is ineligible",
+    async ({ cached, storeVersion }) => {
+      const fixture = await setup();
+      const host = fixture.boot("0.2.0");
+      const client = host.connect(owner);
+      const offered = "0.3.0-candidate.20261218.2";
+      fixture.cache("0.2.0", "stable", 2);
+      fixture.cache(cached, "candidate", storeVersion);
+      fixture.offer(offered, "candidate");
+      if (storeVersion === 1) {
+        expect(
+          await client.post({
+            action: "prepare",
+            requestId: decodeAggregateId(randomUUID()),
+            expectedCurrentVersion: "0.2.0",
+            ring: "candidate",
+            targetVersion: cached,
+          }),
+        ).toMatchObject({ state: "refused", failureReason: "downgrade-refused" });
+        expect(fixture.fetchRelease).not.toHaveBeenCalled();
+      }
+      const requestId = decodeAggregateId(randomUUID());
+      await client.post({
+        action: "prepare",
+        requestId,
+        expectedCurrentVersion: "0.2.0",
+        ring: "candidate",
+      });
+      await expect
+        .poll(() => client.post({ action: "status", requestId }))
+        .toMatchObject({
+          state: "update-available",
+          toVersion: offered,
+          ring: "candidate",
+        });
+      expect(fixture.fetchRelease).toHaveBeenCalledTimes(2);
+      expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+    },
+  );
 
   it("selects the saved channel before comparing cached versions on a direct start", async () => {
     const fixture = await setup();
