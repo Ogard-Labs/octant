@@ -46,6 +46,40 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
     await page.screenshot({ path: resolve(artifacts, `thread-return-${width}.png`) });
     await page.keyboard.press("Enter");
     await expect.poll(atEnd).toBeLessThan(2);
+    await page.evaluate(() => window.showThreadReturn("plan"));
+    await probe.getByRole("button", { name: "Gantt" }).focus();
+    await page.keyboard.press("ArrowRight");
+    const openPlan = probe.getByRole("button", { name: "Preview task execution" });
+    await expect.poll(() => openPlan.evaluate((el) => document.activeElement === el)).toBe(true);
+    await page.keyboard.press("Enter");
+    const limit = probe.getByRole("combobox", { name: "Agents at once" });
+    expect(await limit.textContent()).toBe("3");
+    await page.keyboard.press("Tab");
+    const hasFocus = () => limit.evaluate((el) => document.activeElement === el);
+    expect(await hasFocus()).toBe(true);
+    const summary = probe.getByRole("status");
+    for (const [key, count] of [
+      ["Home", "1"],
+      ["End", "8"],
+    ] as const) {
+      await page.keyboard.press("Enter");
+      await page.getByRole("option", { name: count, exact: true }).waitFor();
+      await page.keyboard.press(key);
+      await page.keyboard.press("Enter");
+      await expect.poll(hasFocus).toBe(true);
+      expect(await limit.textContent()).toBe(count);
+      expect(await summary.textContent()).toBe(
+        count === "1"
+          ? "2 ready · 1 could start · 1 would queue · 1 waiting on prerequisites"
+          : "2 ready · 2 could start together · 1 waiting on prerequisites",
+      );
+      expect(await probe.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      if (count === "1")
+        await page.screenshot({
+          path: resolve(artifacts, `plan-queue-${width}.png`),
+          animations: "disabled",
+        });
+    }
     await page.evaluate(() => window.showThreadReturn("conflicts"));
     const warning = probe.getByRole("status", { name: "Branch conflicts" });
     await warning.waitFor();
