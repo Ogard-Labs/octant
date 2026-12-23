@@ -24,6 +24,9 @@ import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { RemotePairingView } from "./RemotePairingView";
 import { RemoteShellView } from "./RemoteShellView";
 import { canvasFixture } from "../canvas/test-fixtures";
+// The first Providers visit renders through Suspense. Load its module graph
+// during test collection so a cold transform cannot outlast the first query.
+import "../shell/SettingsView";
 
 // The Canvas these tests open holds code, which colours itself through the
 // editor's engine. The engine does not run in jsdom, and starting it can
