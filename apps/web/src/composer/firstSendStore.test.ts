@@ -3,6 +3,7 @@ import { composerStashRecoveryKey } from "./composerStashDraft";
 import { withFirstSendDrafts, type SavedComposerDraft } from "./composerStashStore";
 import { startBatchCreatedNothing } from "./draftStartStay";
 import { useFirstSendDisk } from "./firstSend.test-fixtures";
+import { holdFirstSend } from "./firstSendLock";
 import {
   beginFirstSend,
   discardFirstSend,
@@ -206,6 +207,29 @@ describe("private first-send recovery", () => {
       { draft: { text: source.prompt, files: source.images } },
     ]);
     expect(disk.get(composerStashRecoveryKey(origin))?.revision).toBe(next.revision);
+  });
+
+  it("releases the earlier locks and keeps the draft if one model cannot be reserved", async () => {
+    const { input, revision } = fixture();
+    const other = {
+      ...input,
+      threadId: crypto.randomUUID(),
+      identity: { ...input.identity, operationId: crypto.randomUUID() },
+    };
+    const queue = () =>
+      queueFirstSends({ ...input, source: { ...input.source, background: true } }, [input, other]);
+    const release = await holdFirstSend(other.threadId);
+    if (!release) throw new Error("expected an available thread");
+    try {
+      await expect(queue()).rejects.toThrow("already sending");
+      expect(disk.size).toBe(1);
+      expect(disk.get(composerStashRecoveryKey(origin))?.revision).toBe(revision);
+    } finally {
+      release();
+    }
+    const batch = await queue();
+    batch.finish();
+    expect(await pendingFirstSends()).toHaveLength(2);
   });
 
   it("reserves each model before queueing and adopts each operation only once", async () => {
