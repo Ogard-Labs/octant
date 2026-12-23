@@ -230,3 +230,28 @@ export function connectorAppLeftOutNote(leftOut: KeptConnectorApp["leftOut"]): s
   if (result) return LEFT_OUT_WORDS.result;
   return undefined;
 }
+
+interface ScreenFrame {
+  readonly pageX: number;
+  readonly pageY: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Clip the native page at the transcript edges without resizing its document.
+ * The stage and the transcript have different origins in a tablet split view. */
+export function connectorAppFrame(stage: ScreenFrame, viewport: ScreenFrame, slot: ScreenFrame) {
+  "worklet";
+  const left = Math.max(viewport.pageX, slot.pageX);
+  const top = Math.max(viewport.pageY, slot.pageY);
+  return {
+    left: left - stage.pageX,
+    top: top - stage.pageY,
+    width: Math.max(0, Math.min(viewport.pageX + viewport.width, slot.pageX + slot.width) - left),
+    height: Math.max(0, Math.min(viewport.pageY + viewport.height, slot.pageY + slot.height) - top),
+    pageLeft: slot.pageX - left,
+    pageTop: slot.pageY - top,
+    pageWidth: slot.width,
+    pageHeight: slot.height,
+  };
+}

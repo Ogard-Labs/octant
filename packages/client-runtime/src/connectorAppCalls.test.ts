@@ -30,6 +30,7 @@ describe("a connector app page's tool calls", () => {
     });
     expect(readConnectorAppCall({ ...call(1), channel: "other" })).toBeUndefined();
     expect(readConnectorAppCall({ ...call(1), type: "app-result" })).toBeUndefined();
+    expect(readConnectorAppCall(call(0))).toBeUndefined();
     expect(readConnectorAppCall(call(-1))).toBeUndefined();
     expect(readConnectorAppCall(call(1, "not json"))).toBeUndefined();
     expect(readConnectorAppCall(call(1, '{"arguments":{}}'))).toBeUndefined();

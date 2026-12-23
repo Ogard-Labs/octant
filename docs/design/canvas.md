@@ -3824,8 +3824,8 @@ that version and block, as one asset named `image`, under the window
 authorization `get` runs and the version's own provenance. A generated image
 resolves only when the image job's thread belongs to the Canvas's Project, or
 is the Canvas's own thread when a Chat thread owns it. A kept copy and a
-capture are refused in Chat (`image-source-refused`), and a design never names
-a kept copy (`design-asset-refused`). The definition holds only the reference,
+capture are refused in Chat (`image-source-refused`). Among designs, only a
+published inline document can name a kept copy (`design-asset-refused`). The definition holds only the reference,
 so a replayed version keeps it and a reader is asked again each time the block
 is drawn. The image is named on the block rather than in the source manifest
 because a manifest entry names a Project, and a Canvas its Chat thread owns
@@ -4287,7 +4287,7 @@ requests as `{ request }` payloads of six kinds: `read-resource` (from
 `save-files` (`ui/download-file`, embedded text or bytes or a resource
 address per file), `open-link` (`ui/open-link`) and `display-mode`
 (`ui/request-display-mode`); its `ui/initialize` names the matching host
-capabilities, and offers only the inline mode on the phone. The wire method
+capabilities and offers inline and full-screen modes on every client. The wire method
 names stop at the adapter. It answers every other request "not
 supported". The host decides each call
 ([Connectors: connector apps](connectors.md#connector-apps)). Its policy is the running policy with
@@ -5260,6 +5260,56 @@ with `octant_html` when available. An interactive connector app stays with
 its tool result and uses the [connector rules](connectors.md). It has no
 implicit authority to call tools or save files. A document, design or other
 deliverable the person will revise belongs in a versioned Artifact.
+
+### Preview and publication
+
+`octant_html` accepts a self-contained page or a confined HTML file up to
+256 KiB. In Work and Code a local image path needs Full access outside Strict,
+both for a preview and when the host publishes the visual. The ordinary
+Project boundary, protected-file checks, raster formats and design image
+budgets still apply. Otherwise use embedded data URIs. At publication the
+host keeps a verified copy of each picture with the Project, outside the
+journal, as it does for an image block. The visual names it by digest and
+length. Renaming a file, editing it or removing a checkout leaves the reply
+intact. The sweep counts design references in every retained version.
+
+Previews run offline by default. For a preview that uses a public CDN the
+agent can list up to eight exact HTTPS URLs from the page in `publicAssets`.
+Outside Strict an attended turn asks once with the whole list. No remembered
+decision authorizes a new preview. This protects the rule that nothing
+leaves without the person's choice. The host rechecks authority and uses
+the [Canvas network proxy](#allow-network) for anonymous GETs, pinned to
+public addresses. A private or mixed DNS answer, this host, redirects and
+unlisted requests are refused. Only JavaScript, CSS, images and web fonts
+up to 5 MiB total reach the preview, served from memory. Chromium retains
+its network isolation. Approval grants no access to the published page.
+Inline dependencies or use a supported bundled library for publication.
+
+At creation the host renders the imported page with its kept pictures and
+records up to 16,384 characters of visible text for
+[thread search](host-reads-and-commands.md). This snapshot includes labels
+created by scripts. A host without Chromium can still publish a visual.
+Replaying the journal never executes a page, and editing a visual retires
+its snapshot. Earlier replies without a snapshot retain ordinary Canvas search.
+
+### Visual reply acceptance
+
+For each tool-enabled provider in Chat, Work and Code, ask for an interactive
+cost comparison and verify the controls, theme, mobile width, and **Stop**.
+Search for a label created by a script, open the hit from another thread,
+and check the outlined visual after reopening the thread. In Work and Code
+verify a screenshot survives moving its source and that a path is refused
+below Full access. Verify denial and approval for a public preview asset
+and that the published answer makes no outside request.
+
+On desktop, in a paired browser and on a phone, open a connector result,
+change a value, expand and return, and confirm that the same value remains.
+Exercise a read, a declined write, a permitted write, a message and a save.
+An approval must be visible immediately. Check the phone's link confirmation,
+navigation away, and a disconnected connector. Keep the saved result viewable.
+The Chromium fixtures are `htmlVisualBrowser.smoke.ts` and
+`canvasConnectorAppBrowser.smoke.ts` under `apps/server/src/canvas/`.
+Live provider and native device checks remain separate.
 
 ## Unified Artifacts, rich documents, spreadsheets, and interactive design
 

@@ -27,7 +27,7 @@ import {
   placeDeckPrintPictures,
   readSlidesPrintAsDrawn,
 } from "./canvasDeckPrint";
-import { canvasDesignPageHeaders } from "./canvasDesignPage";
+import { CANVAS_DESIGN_PAGE_POLICY, canvasDesignPageHeaders } from "./canvasDesignPage";
 import {
   boundedAnimationNames,
   readPreviewDesignFrames,
@@ -121,7 +121,13 @@ export type CanvasPreviewRenderOutcome =
       readonly reason: "no-browser" | "no-renderer" | "failed";
     };
 
+export interface PreviewAsset {
+  readonly contentType: string;
+  readonly bytes: Uint8Array;
+}
+
 export type StandaloneHtmlPreviewOutcome =
+  | { readonly kind: "measured"; readonly renderedText: string }
   | {
       readonly kind: "rendered";
       readonly png: Uint8Array;
@@ -138,6 +144,10 @@ export interface CanvasPreviewRenderer {
   render(request: CanvasPreviewRenderRequest): Promise<CanvasPreviewRenderOutcome>;
   previewStandaloneHtml?(input: {
     readonly html: string;
+    /** For publication the host supplies the actual imported, themed document. */
+    readonly publishedPage?: boolean;
+    readonly signal?: AbortSignal | undefined;
+    readonly publicAssets?: ReadonlyMap<string, PreviewAsset>;
     readonly width: number;
     readonly appearance: "dark" | "light";
   }): Promise<StandaloneHtmlPreviewOutcome>;
@@ -1066,18 +1076,51 @@ export function createPlaywrightCanvasPreviewRenderer(
       }
     },
     previewStandaloneHtml: async (input) => {
+      if (input.signal?.aborted) return { kind: "unavailable", reason: "failed" };
       const executable = await resolveExecutable();
-      if (executable === undefined) return { kind: "unavailable", reason: "no-browser" };
+      if (executable === undefined && (options.executableCandidates || options.launch)) {
+        return { kind: "unavailable", reason: "no-browser" };
+      }
       const width = Math.min(
         CANVAS_PREVIEW_MAX_IMAGE_WIDTH,
         Math.max(240, Math.round(input.width)),
       );
-      const documentHtml = standaloneHtmlPreviewDocument(input.html, input.appearance);
+      const documentHtml = input.publishedPage
+        ? input.html
+        : standaloneHtmlPreviewDocument(input.html, input.appearance);
+      // Chromium has no network. Only exact, already fetched resources can
+      // be fulfilled from memory. Never continue a request to the browser.
+      const policy = input.publicAssets?.size
+        ? CANVAS_DESIGN_PAGE_POLICY.replace(
+            "script-src 'unsafe-inline'",
+            "script-src 'unsafe-inline' https:",
+          )
+            .replace("style-src 'unsafe-inline'", "style-src 'unsafe-inline' https:")
+            .replace("img-src data: blob:", "img-src data: blob: https:")
+            .replace("font-src data:", "font-src data: https:")
+        : CANVAS_DESIGN_PAGE_POLICY;
       const hasScript = /<script[\s>]/i.test(input.html);
       const consoleOutput: string[] = [];
       let browser: Browser | undefined;
+      let deadline: ReturnType<typeof setTimeout> | undefined;
+      const stop = () => {
+        void browser?.close().catch(() => undefined);
+      };
       try {
-        browser = await launch(executable);
+        if (executable !== undefined) {
+          browser = await launch(executable);
+        } else {
+          // Playwright can also use a locally installed headless shell.
+          // Launch only looks for existing binaries, never downloads one.
+          const { chromium } = await import("playwright-core");
+          browser = await chromium
+            .launch({ headless: true, args: [...CANVAS_PREVIEW_BROWSER_ARGS] })
+            .catch(() => undefined);
+          if (browser === undefined) return { kind: "unavailable", reason: "no-browser" };
+        }
+        if (input.signal?.aborted) return { kind: "unavailable", reason: "failed" };
+        input.signal?.addEventListener("abort", stop, { once: true });
+        deadline = setTimeout(stop, SETTLE_TIMEOUT_MS);
         // Start with a minimal height so `scrollHeight` cannot inflate compact
         // visuals to an arbitrary initial viewport height.
         const context = await browser.newContext({
@@ -1092,8 +1135,25 @@ export function createPlaywrightCanvasPreviewRenderer(
           if (url === `${CANVAS_PREVIEW_ORIGIN}/inline-visual.html`) {
             await route.fulfill({
               status: 200,
-              headers: canvasDesignPageHeaders("text/html; charset=utf-8"),
+              headers: canvasDesignPageHeaders("text/html; charset=utf-8", undefined, policy),
               body: documentHtml,
+            });
+            return;
+          }
+          const asset = input.publicAssets?.get(url);
+          if (
+            asset !== undefined &&
+            route.request().method() === "GET" &&
+            ["script", "stylesheet", "image", "font"].includes(route.request().resourceType())
+          ) {
+            await route.fulfill({
+              status: 200,
+              headers: {
+                "content-type": asset.contentType,
+                "access-control-allow-origin": "*",
+                "x-content-type-options": "nosniff",
+              },
+              body: Buffer.from(asset.bytes),
             });
             return;
           }
@@ -1134,12 +1194,15 @@ export function createPlaywrightCanvasPreviewRenderer(
           const bodyHeight = body !== null ? body.getBoundingClientRect().height + padY : 0;
           const height = Math.max(bodyHeight, body?.scrollHeight ?? 0, doc?.scrollHeight ?? 0, 80);
           const scrollWidth = Math.max(body?.scrollWidth ?? 0, doc?.scrollWidth ?? 0);
-          return { height, scrollWidth };
+          return { height, scrollWidth, renderedText: body?.innerText.slice(0, 16_384) ?? "" };
         });
         const contentHeight = Math.min(
           20_000,
           Math.max(80, Math.ceil(Number.isFinite(measured.height) ? measured.height : 400)),
         );
+        if (input.publishedPage) {
+          return { kind: "measured", renderedText: measured.renderedText };
+        }
         const screenshotHeight = Math.min(CANVAS_PREVIEW_MAX_IMAGE_HEIGHT, contentHeight);
         const overflowWidth =
           Number.isFinite(measured.scrollWidth) && Math.ceil(measured.scrollWidth) > width + 1
@@ -1171,6 +1234,8 @@ export function createPlaywrightCanvasPreviewRenderer(
       } catch {
         return { kind: "unavailable", reason: "failed" };
       } finally {
+        if (deadline !== undefined) clearTimeout(deadline);
+        input.signal?.removeEventListener("abort", stop);
         await browser?.close().catch(() => undefined);
       }
     },

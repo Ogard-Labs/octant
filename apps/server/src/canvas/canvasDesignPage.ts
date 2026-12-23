@@ -19,7 +19,10 @@ import {
   type CanvasVersionId,
 } from "@octant/contracts/canvas";
 import { CANVAS_NETWORK_PROXY_PATH_PREFIX } from "@octant/contracts/canvas-network";
-import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
+import {
+  CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
+  CONNECTOR_APP_CONTEXT_ID,
+} from "@octant/contracts/connector-apps";
 import type { CanvasStaticExportDocument } from "@octant/contracts/canvas-share";
 import {
   canvasDesignDataScript,
@@ -1371,11 +1374,12 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
     if (given === "light" || given === "dark") return given;
     try { return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; } catch (_) { return "light"; }
   };
+  var displayMode = "inline";
   var context = function () {
     return {
       theme: scheme(),
-      displayMode: "inline",
-      availableDisplayModes: read().platform === "mobile" ? ["inline"] : ["inline", "fullscreen"],
+      displayMode: displayMode,
+      availableDisplayModes: ["inline", "fullscreen"],
       containerDimensions: { width: Math.round(window.innerWidth || 0) },
       platform: read().platform === "mobile" ? "mobile" : read().platform === "desktop" ? "desktop" : "web",
       locale: (navigator.language || "en").slice(0, 35)
@@ -1461,6 +1465,15 @@ const CONNECTOR_APP_ADAPTER_SCRIPT = `(function () {
   var settle = function (data) {
     if (typeof data === "string") { try { data = JSON.parse(data); } catch (_) { return; } }
     if (!data || data.channel !== channel || data.type !== "app-result" || typeof data.payload !== "string") return;
+    if (data.id === ${String(CONNECTOR_APP_CONTEXT_ID)}) {
+      var update = parsed(data.payload);
+      var mode = update && update.displayMode;
+      if ((mode === "inline" || mode === "fullscreen") && mode !== displayMode) {
+        displayMode = mode;
+        notify("ui/notifications/host-context-changed", { displayMode: mode });
+      }
+      return;
+    }
     if (!Object.prototype.hasOwnProperty.call(waiting, data.id)) return;
     var id = waiting[data.id];
     delete waiting[data.id];

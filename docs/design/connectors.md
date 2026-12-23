@@ -457,11 +457,12 @@ with the call and draws it under the tool row
   policy that named more would run the page everywhere but there.
 - **Drawing.** The page is served as stored with the bridge, a host-written
   adapter that answers `ui/initialize` with the theme, the inline and
-  full-screen display modes, the frame's width, the platform and the locale,
-  delivers the call's input and result (none for a part left out), passes
-  the app's `tools/call` to the host (below), and answers every other request
-  "not supported"; and an inert
-  island holding the input and result. The sandbox is
+  full-screen display modes, the frame's width, the platform and the locale.
+  The adapter reports each change of display mode through
+  `ui/notifications/host-context-changed`, including when a pending request
+  returns the app inline. An inert data island holds the call's input and result.
+  The adapter delivers them once, omitting any part left out, passes
+  `tools/call` to the host and rejects unsupported requests. The sandbox is
   `allow-scripts allow-forms`; the policy adds the declared domains and
   nothing else, and in Strict no network
   ([Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md#frame-tiers)).
@@ -486,7 +487,7 @@ with the call and draws it under the tool row
   nothing else, and its proxy is direct for them alone. The host grants only
   the declared permissions
   ([Canvas: design block](canvas.md#design-block)).
-- **Phone.** The phone draws a Work or Code call's app under the turn's calls
+- **Phone.** The phone draws a Chat, Work or Code call's app under the turn's calls
   in a `react-native-webview` WebView, asked for through the gateway with
   `platform: "mobile"`, under the same policy and gate, once the turn's run
   of calls is open, so a settled turn's folded calls start no WebView. The
@@ -501,8 +502,8 @@ with the call and draws it under the tool row
   which its policy already admits. It shares no cookies, keeps a private store, has no file
   access and opens no windows. It asks for the camera or microphone only when
   the app declared one and enables location only when declared (the app holds
-  no location permission, so location stays unavailable). The page is 360pt
-  tall and scrolls inside. **Stop** is a native control outside the WebView.
+  no location permission, so location stays unavailable). Inline, the page is 360pt
+  tall and scrolls inside. It can also expand to the available screen. **Stop** is a native control outside the WebView.
 
 - **An app's tool calls.** The adapter turns the app's `tools/call` into an
   `app-call` message `{ id, payload }` (payload at most 512 KiB) and the
@@ -525,15 +526,11 @@ with the call and draws it under the tool row
   `input-invalid` (the tool's input schema), `declined`, `timed-out`,
   `failed`, and `result-too-large` (a result over 2 MiB less room for its
   wrapping).
-- **Approval.** A tool that marks itself read-only runs. Otherwise the call
-  asks in a Plan turn, when the connector's access is Ask, in Strict, and
-  below Full access; in Full access it runs. An app's call never inherits a
-  thread or connector "always allow": the page's script can click for itself,
-  and the host cannot tell a person's click from the page's, so it asks per
-  call under the hard line "Authority is checked on the host before any side
-  effect", and asks in Plan under "Plan mode is read-only". The card, in a
-  window and on the phone, says the app asked, not the model, and offers only
-  **Allow once** and **Decline**.
+- **Approval.** A tool that declares itself read-only runs without a prompt.
+  Every other app call needs **Allow once** or **Decline**, including at Full
+  access. A script can initiate a call without a person's gesture. To check
+  authority on the host before any side effect, no thread or connector grant
+  substitutes for the person's decision on this call.
 - **Stopping.** When the app's caller stops waiting (Stop, the view closing,
   the request withdrawn), the host sends the server MCP
   `notifications/cancelled` for that request id alone and keeps the thread's
@@ -558,8 +555,11 @@ with the call and draws it under the tool row
   forwards as it forwards an app's tool call and which, like it, carries no
   catalogued remote action, so only a device paired at Full reaches it. The
   host first checks the caller and the kept app as it does for a tool call
-  (`not-allowed`, `app-unavailable`). No answer is ever remembered, and no request connects,
-  signs in, or reaches another server.
+  (`not-allowed`, `app-unavailable`). Every host request, even after a turn
+  finishes, requires a live authorized connector session for this thread,
+  mode, Project, scope and package version and digest. The stored result
+  stays viewable after disconnection. An app cannot connect, sign in or
+  reach another server. Navigating away from its page stops the app.
   - **Read a resource.** Any address on the app's own server, through a live
     session of the same package version and digest
     (`connector-not-connected` otherwise), inside the tool call timeout, at
@@ -582,7 +582,7 @@ with the call and draws it under the tool row
     only (structured content is kept as its JSON text), at most 16 KiB
     (`too-large`). Each call keeps one note: the next replaces it and an empty
     one removes it. As for a message or a save, a note from an app whose
-    package is no longer enabled for the thread is refused
+    connector session is no longer active for the thread is refused
     (`connector-not-connected`), under "Authority is checked on the host
     before any side effect": a connector the person disabled or removed
     writes nothing into the thread. The note is kept in the host's store
@@ -636,9 +636,9 @@ with the call and draws it under the tool row
     system takes over before the view sees the finger move still counts as
     one touch.
     The desktop opens it in the default browser, the browser in a new tab with
-    `noopener,noreferrer`, the phone with the system's link handling. It never
-    asks.
-  - **Full screen.** On desktop and web the person can expand a running app
+    `noopener,noreferrer`, the phone with the system's link handling. The phone shows the address and asks
+    **Cancel** or **Open link** before leaving the app.
+  - **Full screen.** On desktop, web and phone the person can expand a running app
     from its own toolbar and return to the same page without reloading.
     A request from the app itself requires a recent click inside the frame.
     Both paths leave the app inline while an approval waits or another app
@@ -648,7 +648,7 @@ with the call and draws it under the tool row
     leaving the app, **Stop** or the **Exit full screen** control returns it
     inline, so an app can never cover
     a card that asks, under "Authority is checked on the host before any side
-    effect". The phone shows apps inline only and offers no full screen.
+    effect". Android Back also returns the same app inline.
     Picture-in-picture is answered inline. The page is not told when it
     returns inline.
 

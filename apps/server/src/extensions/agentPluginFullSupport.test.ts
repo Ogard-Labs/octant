@@ -3025,6 +3025,7 @@ describe("Agent Plugin MCP session manager", () => {
       const [session] = manager.sessions();
       const stop = new AbortController();
       const pending = manager.callToolForApp({
+        mode: "chat",
         windowId,
         thread: { id: threadId } as never,
         extensionId: app.extensionId,
@@ -3067,6 +3068,7 @@ describe("Agent Plugin MCP session manager", () => {
       const [session] = manager.sessions();
       const stop = new AbortController();
       const pending = manager.readResourceForApp({
+        mode: "chat",
         thread: { id: threadId } as never,
         extensionId: app.extensionId,
         componentId: app.componentId,
@@ -3133,7 +3135,6 @@ describe("Agent Plugin MCP session manager", () => {
               });
             },
           },
-          threadStrict: () => false,
         }) as never,
       });
       const pending = calls()({ scopeId: windowId, actsAsHostPerson: true }, request);

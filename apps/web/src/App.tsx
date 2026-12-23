@@ -1859,12 +1859,14 @@ function LaunchedShell(
     const hitProjectId = hit.projectId === undefined ? undefined : decodeProjectId(hit.projectId);
     const find = {
       ...(findText === undefined ? {} : { findText }),
+      ...(hit.canvasId === undefined ? {} : { focusVisualId: hit.canvasId }),
       ...(message ? { message } : {}),
     };
-    // A Canvas hit opens the Canvas, in its thread's mode and Project (none
+    // A measured visual opens in its turn with Find. Other Canvas hits
+    // open the Canvas, in its thread's mode and Project (none
     // for a Chat Canvas owned by a thread outside a Project), through the same
     // open every Canvas card uses.
-    if (hit.field === "canvas" && hit.canvasId !== undefined) {
+    if (hit.field === "canvas" && hit.canvasId !== undefined && hit.turnId === undefined) {
       setRevealTurn(undefined);
       void controller.openCanvas({
         mode: hit.mode,
@@ -13564,7 +13566,10 @@ function LaunchedShell(
             }}
             onOpenSearchHit={(hit) => {
               closeThreadSearch();
-              openSearchHit(hit);
+              openSearchHit(
+                hit,
+                hit.field === "canvas" && hit.turnId !== undefined ? searchQuery : undefined,
+              );
             }}
             zenActive={zen.active}
             {...(activeCodeThreadView === undefined ? {} : { activeCodeThreadView })}

@@ -1275,7 +1275,12 @@ export function wireCanvas(deps: CanvasDependencies) {
             !purged.has(String(entry.canvasId)) &&
             entry.versions.some((version) =>
               version.definition.blocks.some(
-                (block) => block.kind === "image" && block.keptImage?.sha256 === sha256,
+                (block) =>
+                  (block.kind === "image" && block.keptImage?.sha256 === sha256) ||
+                  (block.kind === "design" &&
+                    block.assets?.some(
+                      ({ source }) => source.kind === "kept-image" && source.sha256 === sha256,
+                    ) === true),
               ),
             ),
         );
@@ -1755,6 +1760,8 @@ export function wireCanvas(deps: CanvasDependencies) {
     artifactMirrorRoutes,
     canvasAgentToolPort,
     canvasPreviewRenderer,
+    canvasNetworkProxy,
+    canvasKeptImages,
     canvasChoiceAnswerService,
     canvasCommentService,
     canvasNetworkAccess,

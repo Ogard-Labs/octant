@@ -4,7 +4,7 @@ import { radii, space, typography, useTheme } from "../../../design-system";
 import { formatScreenshotSafeLabel } from "../../security/screenshotSafeLabel";
 import { Icon } from "../../ui/Icon";
 import { Text } from "../../ui/Text";
-import { ConnectorAppPage } from "./ConnectorAppPage";
+import { ConnectorAppSlot, useAppExpansion } from "./ConnectorAppStage";
 import type {
   ConnectorAppToolCall,
   ConnectorAppSurface,
@@ -136,6 +136,23 @@ export function ConnectorAppView(props: {
     [colors],
   );
 
+  const expansion = useAppExpansion(props.testID);
+  const page = useMemo(
+    () =>
+      state.kind !== "running"
+        ? undefined
+        : {
+            ask,
+            askHost,
+            frameOrigins: state.app.frameOrigins,
+            permissions: state.app.permissions,
+            src: state.page,
+            stop,
+            title: `App from ${formatScreenshotSafeLabel(state.app.serverName)}`,
+          },
+    [ask, askHost, state, stop],
+  );
+
   if (state.kind === "asking") return null;
   if (state.kind === "unavailable") {
     return (
@@ -154,6 +171,24 @@ export function ConnectorAppView(props: {
         <Text numberOfLines={1} style={styles.label}>
           {`${name} · outside content`}
         </Text>
+        {running && expansion !== undefined ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Full screen"
+            accessibilityState={{ disabled: expansion.blocked }}
+            disabled={expansion.blocked}
+            onPress={expansion.expand}
+            hitSlop={6}
+            style={styles.action}
+            testID={`${props.testID}-fullscreen`}
+          >
+            <Icon
+              color={expansion.blocked ? colors.textSecondary : colors.accent}
+              name="expand-outline"
+              size={16}
+            />
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ disabled: state.kind === "starting" }}
@@ -176,19 +211,9 @@ export function ConnectorAppView(props: {
           {state.note}
         </Text>
       ) : null}
-      {running ? (
-        <ConnectorAppPage
-          ask={ask}
-          askHost={askHost}
-          // A new ticket is a new page.
-          frameOrigins={app.frameOrigins}
-          key={state.page}
-          permissions={app.permissions}
-          src={state.page}
-          stop={stop}
-          title={name}
-        />
-      ) : null}
+      {page === undefined ? null : (
+        <ConnectorAppSlot key={page.src} id={props.testID} page={page} />
+      )}
     </View>
   );
 }

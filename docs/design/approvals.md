@@ -195,6 +195,14 @@ mechanisms are:
        inside it the confirmation of each billed or off-machine lease and
        each transfer to a cloud desktop is a setting, on by default.
     7. The one-time warning when a machine or a Project first picks it.
+    8. [Connector apps](connectors.md#connector-apps) need a one-time
+       decision to call a tool without a read-only declaration, send a
+       message or save a file. The page can run script on its own, so
+       agent access cannot establish the person's intent. A phone also
+       asks before opening an external link.
+    9. A [visual preview](canvas.md#preview-and-publication) can load a
+       list of public files only after the person approves the addresses
+       for that preview. Previewing a reply otherwise stays offline.
 
     Who is asking is not on the list. A device the host's own person paired
     sets a thread, a Project, or the default to Full access and starts a

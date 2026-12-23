@@ -1428,13 +1428,16 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       turnsMatching: async (mode, threadId, query, signal) => {
         const read = await findInThread({ mode, threadId }, query, { signal });
         if (read.status !== "ready") return undefined;
-        const turns: string[] = [];
+        const turns = new Set<string>();
+        const visuals = new Set<string>();
         // The host lists a thread-scoped read's hits oldest turn first, as Find steps.
         for (const hit of read.find.hits) {
           const turn = hit.mode === "code" ? hit.operationId : hit.turnId;
-          if (turn !== undefined && !turns.includes(turn)) turns.push(turn);
+          if (turn === undefined) continue;
+          turns.add(turn);
+          if (hit.canvasId !== undefined) visuals.add(hit.canvasId);
         }
-        return turns;
+        return { turns: [...turns], visuals };
       },
       reveal: (mode, threadId, turnId, query) => {
         if (mode === "chat") {

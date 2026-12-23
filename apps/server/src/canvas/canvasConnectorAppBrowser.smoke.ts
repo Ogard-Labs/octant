@@ -2,8 +2,8 @@
 //
 // Serves a connector app's page as `renderConnectorAppPage` writes it, under
 // its own policy, to a real Chromium in the two places an app runs: a frame
-// sandboxed to `allow-scripts allow-forms` (a browser and the phone), and a
-// top-level page that is its own parent (the desktop's prototype host). The
+// sandboxed to `allow-scripts allow-forms` (a browser), and a
+// top-level page that is its own parent (the desktop host and phone WebView). The
 // app speaks the MCP Apps wire the way the extension's own client does: it
 // posts JSON-RPC to `window.parent` and trusts only replies whose source is
 // `window.parent`. The smoke proves the adapter answers `ui/initialize`,
@@ -19,6 +19,10 @@
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
 import { createServer, type Server } from "node:http";
+import {
+  CONNECTOR_APP_BRIDGE_CHANNEL,
+  CONNECTOR_APP_CONTEXT_ID,
+} from "@octant/contracts/connector-apps";
 import { chromium, type Frame } from "playwright-core";
 import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/playwrightBrowserRuntime";
 import {
@@ -180,6 +184,31 @@ window.addEventListener("message", function (event) {
     const child = framed.frames().find((frame) => frame !== framed.mainFrame());
     if (child === undefined) throw new Error("The app frame did not load.");
     await child.waitForLoadState();
+    // The host can change layout after initialization. Repeating the current
+    // mode must not emit another transition or repeat the tool result.
+    await read(child);
+    await framed.evaluate(
+      ({ channel, id }) => {
+        const frame = document.querySelector("iframe")?.contentWindow;
+        for (const displayMode of ["fullscreen", "fullscreen", "inline"]) {
+          frame?.postMessage(
+            { channel, type: "app-result", id, payload: JSON.stringify({ displayMode }) },
+            "*",
+          );
+        }
+      },
+      { channel: CONNECTOR_APP_BRIDGE_CHANNEL, id: CONNECTOR_APP_CONTEXT_ID },
+    );
+    await child.waitForFunction(
+      () =>
+        (
+          window as { __seen?: { notifications: { method: string }[] } }
+        ).__seen?.notifications.filter(
+          (item) => item.method === "ui/notifications/host-context-changed",
+        ).length === 2,
+      undefined,
+      { timeout: 5000 },
+    );
     outcomes.framed = await read(child);
     outcomes.hostCalls = await framed.evaluate(() => (window as { __calls?: unknown }).__calls);
     // Escape pressed while the app's frame has the keyboard reaches only the
@@ -246,6 +275,15 @@ window.addEventListener("message", function (event) {
     if (value.replies.unbuilt?.error === undefined)
       failures.push(`${where}: an unbuilt request was not refused`);
     if (where === "framed") {
+      const changes = value.notifications
+        .filter((item) => item.method === "ui/notifications/host-context-changed")
+        .map((item) => item.params);
+      if (
+        JSON.stringify(changes) !==
+          JSON.stringify([{ displayMode: "fullscreen" }, { displayMode: "inline" }]) ||
+        methods.filter((method) => method === "ui/notifications/tool-result").length !== 1
+      )
+        failures.push("framed: layout changes did not reach the running app in order");
       if (
         JSON.stringify(value.replies.call?.result?.content) !==
         '[{"type":"text","text":"Saved hi"}]'

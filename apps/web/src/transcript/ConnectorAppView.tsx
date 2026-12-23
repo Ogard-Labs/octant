@@ -1,6 +1,7 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   answerConnectorAppCalls,
+  connectorAppDisplayContext,
   relayConnectorAppCalls,
   type ConnectorAppCall,
   type ConnectorAppToolCall,
@@ -642,6 +643,14 @@ function ConnectorAppSurface(props: {
   // The surface's page posts its calls through the prototype host; each
   // answer goes back through the main process to that page alone.
   const surfaceId = useRef<string | undefined>(undefined);
+  const [readySurface, setReadySurface] = useState<string>();
+  useEffect(() => {
+    if (readySurface === undefined) return;
+    const { id, payload } = connectorAppDisplayContext(props.fullScreen);
+    void getInjectedHostBridge()
+      ?.answerCanvasPrototypeAppCall?.(readySurface, id, payload)
+      .catch(() => undefined);
+  }, [readySurface, props.fullScreen]);
   const takeCall = useAppCalls(props.ask, (id, payload) => {
     const target = surfaceId.current;
     if (target === undefined) return;
@@ -651,7 +660,10 @@ function ConnectorAppSurface(props: {
   });
   const onBridge = useCallback(
     (payload: unknown, surface: string) => {
-      surfaceId.current = surface;
+      if (surfaceId.current !== surface) {
+        surfaceId.current = surface;
+        setReadySurface(surface);
+      }
       take(() => readDesignBridgePayload(payload));
       takeCall(payload);
     },
@@ -744,10 +756,15 @@ function ConnectorAppFrame(props: {
     return () => window.removeEventListener("message", onMessage);
   }, [take, takeCall]);
 
+  const shareMode = useCallback(() => {
+    frame.current?.contentWindow?.postMessage(connectorAppDisplayContext(props.fullScreen), "*");
+  }, [props.fullScreen]);
+  useEffect(shareMode, [shareMode]);
   const countLoad = useCallback(() => {
     loads.current += 1;
     if (loads.current > 1) stop("The app opened another page, so it was stopped.");
-  }, [stop]);
+    else if (props.fullScreen) shareMode();
+  }, [stop, props.fullScreen, shareMode]);
 
   // A click in the frame activates this window too, and leaves the frame focused.
   props.clicked.current = () =>

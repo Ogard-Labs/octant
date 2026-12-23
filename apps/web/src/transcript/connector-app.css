@@ -12,7 +12,6 @@
 .connector-app__bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--oct-space-2);
   min-width: 0;
 }
@@ -25,6 +24,7 @@
 }
 
 .connector-app__label {
+  margin-inline-end: auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -59,4 +59,10 @@
   margin: 0;
   padding: var(--oct-space-3);
   background: var(--oct-bg);
+}
+
+/* Retain the frame and let the toolbar take its actual height on resize. */
+.connector-app--full-screen > iframe.connector-app__frame {
+  flex: 1;
+  min-height: 0;
 }

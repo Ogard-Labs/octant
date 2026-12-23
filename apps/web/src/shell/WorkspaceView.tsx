@@ -392,7 +392,11 @@ export type RevealedThreadTurn = (
       readonly threadId: CodeThreadId;
       readonly operationId: CodeOperationId;
     }
-) & { readonly findText?: string; readonly message?: ContinuationMessage };
+) & {
+  readonly findText?: string;
+  readonly focusVisualId?: string;
+  readonly message?: ContinuationMessage;
+};
 
 export interface WorkspaceViewProps {
   readonly onOpenCodeWorkerBeside?: (
@@ -1184,7 +1188,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     };
   }, [props.mode, props.workspace.contextByMode, props.hosts, props.hostBridge]);
   return (
-    <TranscriptFindSeedContext value={props.revealTurn?.findText}>
+    <TranscriptFindSeedContext value={props.revealTurn}>
       <WorkspaceViewStateContext.Provider value={keptViews}>
         <ContinuityScreenContext.Provider value={continuityScreen}>
           <TabActivationProvider

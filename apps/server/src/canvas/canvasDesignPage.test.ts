@@ -1150,6 +1150,12 @@ describe("connector app page", () => {
     expect(island(without.html)).not.toHaveProperty("resultJson");
   });
 
+  it("offers the phone both inline and full-screen display modes", () => {
+    const { html } = renderConnectorAppPage(app({ platform: "mobile" }));
+    expect(island(html)).toMatchObject({ platform: "mobile" });
+    expect(html).toContain('availableDisplayModes: ["inline", "fullscreen"]');
+  });
+
   it("the bridge goes into the real head, not a head named inside a comment or script", () => {
     const bridgeAt = (html: string) => html.indexOf("<script>");
     const commented = renderConnectorAppPage(

@@ -901,8 +901,9 @@ find titles, messages, tool output, attachment names and Canvas text in the
 ordinary and archived threads this host makes available. Every word must
 appear and a quoted phrase must appear as written. Listed titles match at
 once. Host hits follow, marked `Tool output` when a tool's text matched and
-`Canvas` when a Canvas the thread made matched; a Canvas hit opens the Canvas
-itself, in its thread's mode and Project. A
+`Canvas` when a Canvas the thread made matched. A published visual hit
+with a turn scrolls to the visual and outlines it. Other Canvas hits open
+the Canvas itself in its thread's mode and Project. A
 message or tool hit names the turn that holds it and opens the thread
 scrolled to that turn in every mode: Chat reads the page that ends with the
 turn, and Work and Code read earlier pages, one at a time, until it arrives.

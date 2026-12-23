@@ -470,6 +470,8 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
       readonly threadId: string;
       readonly projectId: string;
       readonly workspaceRoot?: string;
+      readonly fullAccess: () => boolean;
+      readonly previewLead?: Pick<WorkThread, "providerInstanceId" | "modelId">;
       readonly allowed?: () => boolean;
     }) => AppManagedToolSet | undefined;
   };
@@ -1881,6 +1883,12 @@ export function wireWork(deps: WorkDependencies) {
               threadId: String(input.thread.id),
               projectId: String(input.thread.projectId),
               ...(input.projectRoot.length > 0 ? { workspaceRoot: input.projectRoot } : {}),
+              fullAccess: () =>
+                runningLevel().posture === "full-access" &&
+                workThreadProjection.read(input.thread.id)?.access === "full-access",
+              ...(input.routineRun === undefined && !isRoutineHostScope(input.windowId)
+                ? { previewLead: input.thread }
+                : {}),
               allowed: () => {
                 const active = runningWorkTurns.get(String(input.thread.id));
                 const thread = workThreadProjection.read(input.thread.id);

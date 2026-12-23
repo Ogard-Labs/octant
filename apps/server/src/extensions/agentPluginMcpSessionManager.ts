@@ -28,6 +28,7 @@ import {
   CONNECTOR_APP_TOOL_RESULT_MAX_BYTES,
   type ConnectorAppToolCallOutcome,
   type ConnectorAppToolCallRefusal,
+  type ConnectorAppToolCallRequest,
 } from "@octant/contracts/connector-apps";
 import type { ExtensionToolReach } from "@octant/domain/extension-tool-grant-policy";
 import { watchedTextOf, watchOutsideContent } from "@octant/domain/shield-watcher-policy";
@@ -810,25 +811,20 @@ export class AgentPluginMcpSessionManager {
    * marks the thread and passes the Watcher, and goes back to the page as the
    * server sent it: it never reaches the model.
    */
-  async callToolForApp(input: {
-    readonly windowId: WindowId;
-    readonly thread: ExtensionToolThread;
-    readonly extensionId: string;
-    readonly componentId: string;
-    readonly version: string;
-    readonly digest: string;
-    readonly name: string;
-    readonly inputJson: string;
-    readonly signal?: AbortSignal;
-  }): Promise<ConnectorAppToolCallOutcome> {
+  async callToolForApp(
+    input: AppSessionMatch & {
+      readonly windowId: WindowId;
+      readonly name: string;
+      readonly inputJson: string;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<ConnectorAppToolCallOutcome> {
     const refused = (reason: ConnectorAppToolCallRefusal): ConnectorAppToolCallOutcome => ({
       kind: "refused",
       reason,
     });
     const { thread, signal } = input;
-    const found = [...this.#sessions].find(
-      ([key, candidate]) => appOwns(candidate, input) && this.#currentRecord(key, candidate),
-    );
+    const found = this.#appSession(input);
     if (found === undefined) return refused("connector-not-connected");
     const [sessionKey, record] = found;
     const tool = record.tools.find((candidate) => candidate.listed.name === input.name);
@@ -865,20 +861,7 @@ export class AgentPluginMcpSessionManager {
     const approved = await this.#whileAuthorizing(sessionKey, record, authorize, call);
     if (!this.#currentRecord(sessionKey, record)) return refused("connector-not-connected");
     if (!approved || signal?.aborted) return refused("declined");
-    if (record.authentication !== undefined) {
-      const authentication = await record.authentication
-        .check()
-        .catch(() => "unavailable" as const);
-      if (authentication !== "unchanged") {
-        if (this.#currentRecord(sessionKey, record))
-          await this.invalidateAuthentication(record.extensionId, record.componentId);
-        return refused("connector-not-connected");
-      }
-    }
-    if (
-      (await this.#connectorCallsOff?.(record)) === true ||
-      !this.#currentRecord(sessionKey, record)
-    )
+    if (!(await this.#appSessionReady(sessionKey, record)))
       return refused("connector-not-connected");
     this.#touchIdle(sessionKey);
     const controller = new AbortController();
@@ -933,14 +916,64 @@ export class AgentPluginMcpSessionManager {
     }
   }
 
+  #appSession(input: AppSessionMatch): [string, AgentPluginMcpSessionRecord] | undefined {
+    return [...this.#sessions].find(
+      ([key, candidate]) => appOwns(candidate, input) && this.#currentRecord(key, candidate),
+    );
+  }
+
+  /** All app requests require the same live connection and current account. */
+  async #appSessionReady(key: string, record: AgentPluginMcpSessionRecord): Promise<boolean> {
+    if (record.authentication !== undefined) {
+      const authentication = await record.authentication
+        .check()
+        .catch(() => "unavailable" as const);
+      if (authentication !== "unchanged") {
+        if (this.#currentRecord(key, record))
+          await this.invalidateAuthentication(record.extensionId, record.componentId);
+        return false;
+      }
+    }
+    return this.#appConnected(key, record);
+  }
+
+  async #appConnected(key: string, record: AgentPluginMcpSessionRecord): Promise<boolean> {
+    return (
+      (await this.#connectorCallsOff?.(record).catch(() => true)) !== true &&
+      this.#currentRecord(key, record)
+    );
+  }
+
   /**
-   * The package an app came from, while it is still enabled for the thread's
-   * scope at the version and digest the app ran under; a live session is not
-   * needed. An app's message and saves are asked under its package's name.
+   * Displaying a stored page needs no session. Posting, saving and leaving
+   * notes require its original connector to be live and enabled. A pending
+   * prompt holds the session open and is withdrawn if it disconnects.
    */
-  appPackage(input: AppSessionMatch): { readonly packageId: string } | undefined {
-    const target = [...this.#desired.values()].find((candidate) => appOwns(candidate, input));
-    return target === undefined ? undefined : { packageId: target.packageId };
+  async authorizeAppRequest(
+    input: AppSessionMatch,
+    signal: AbortSignal | undefined,
+    approve?: (owner: {
+      readonly packageId: string;
+      readonly signal: AbortSignal;
+    }) => Promise<boolean>,
+  ): Promise<"approved" | "declined" | "connector-not-connected"> {
+    const found = this.#appSession(input);
+    if (!found) return "connector-not-connected";
+    const [key, record] = found;
+    if (signal?.aborted) return "declined";
+    if (approve !== undefined) {
+      // Check access before asking, then check credentials only on approval.
+      if (!(await this.#appConnected(key, record))) return "connector-not-connected";
+      const approved = await this.#whileAuthorizing(key, record, approve, {
+        packageId: record.packageId,
+        ...(signal === undefined ? {} : { signal }),
+      });
+      if (!this.#currentRecord(key, record)) return "connector-not-connected";
+      if (!approved || signal?.aborted) return "declined";
+    }
+    if (!(await this.#appSessionReady(key, record))) return "connector-not-connected";
+    this.#touchIdle(key);
+    return "approved";
   }
 
   /**
@@ -973,27 +1006,12 @@ export class AgentPluginMcpSessionManager {
     | { readonly kind: "refused"; readonly reason: ConnectorAppToolCallRefusal }
   > {
     const refused = (reason: ConnectorAppToolCallRefusal) => ({ kind: "refused", reason }) as const;
-    const found = [...this.#sessions].find(
-      ([key, candidate]) => appOwns(candidate, input) && this.#currentRecord(key, candidate),
-    );
+    const found = this.#appSession(input);
     if (found === undefined) return refused("connector-not-connected");
     const [sessionKey, record] = found;
     // As for an app's tool call: a connection whose account changed or whose
     // sign-in lapsed reads nothing until it is signed in again.
-    if (record.authentication !== undefined) {
-      const authentication = await record.authentication
-        .check()
-        .catch(() => "unavailable" as const);
-      if (authentication !== "unchanged") {
-        if (this.#currentRecord(sessionKey, record))
-          await this.invalidateAuthentication(record.extensionId, record.componentId);
-        return refused("connector-not-connected");
-      }
-    }
-    if (
-      (await this.#connectorCallsOff?.(record)) === true ||
-      !this.#currentRecord(sessionKey, record)
-    )
+    if (!(await this.#appSessionReady(sessionKey, record)))
       return refused("connector-not-connected");
     this.#touchIdle(sessionKey);
     const controller = new AbortController();
@@ -1776,11 +1794,11 @@ export class AgentPluginMcpSessionManager {
    * still close a session at once, and the caller's record check refuses the
    * call afterwards.
    */
-  async #whileAuthorizing(
+  async #whileAuthorizing<Request extends { readonly signal?: AbortSignal }>(
     key: string,
     record: AgentPluginMcpSessionRecord,
-    authorize: (call: ExtensionToolCall) => Promise<boolean>,
-    call: ExtensionToolCall,
+    authorize: (call: Request & { readonly signal: AbortSignal }) => Promise<boolean>,
+    call: Request,
   ): Promise<boolean> {
     const scope = authorityScopeKey(record.scope);
     const withdrawn = new AbortController();
@@ -1875,6 +1893,7 @@ export class AgentPluginMcpSessionManager {
 
 /** The package, version and thread scope a kept app came from. */
 interface AppSessionMatch {
+  readonly mode: ConnectorAppToolCallRequest["mode"];
   readonly thread: ExtensionToolThread;
   readonly extensionId: string;
   readonly componentId: string;
@@ -1889,6 +1908,7 @@ function appOwns(candidate: AgentPluginMcpSessionKey, app: AppSessionMatch): boo
     candidate.componentId === app.componentId &&
     candidate.version === app.version &&
     candidate.digest === app.digest &&
+    candidate.scope.mode === app.mode &&
     String(candidate.scope.threadId) === String(app.thread.id) &&
     String(candidate.scope.projectId ?? "") === String(app.thread.projectId ?? "")
   );

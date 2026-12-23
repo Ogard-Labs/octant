@@ -84,9 +84,9 @@ export function appTouches(now: () => number = Date.now) {
  * The phone's answers to an app's calls. A tool call, a read, a note, a
  * message and a save go to the computer, which checks and asks as it does for
  * its own windows; a saved file reaches the system's share sheet only after
- * the person allowed it there. A link opens in the system browser only while
- * a touch in the app is current, and one touch opens at most one link. The
- * phone draws an app inline only.
+ * the person allowed it there. One touch may ask to open a single link or
+ * expand the app. The page cannot use that touch again after the person
+ * declines the link or returns to the conversation.
  */
 export function phoneConnectorAppAnswers(options: {
   readonly tool: ConnectorAppSurface["tool"];
@@ -94,24 +94,32 @@ export function phoneConnectorAppAnswers(options: {
   readonly save: ConnectorAppSurface["save"];
   /** When the person last touched the app's page. */
   readonly touchedAt: () => number;
+  readonly confirmLink: (url: string) => Promise<boolean>;
   readonly openURL: (url: string) => Promise<unknown>;
+  readonly displayMode: ConnectorAppSurface["displayMode"];
   readonly now?: () => number;
 }) {
   const now = options.now ?? Date.now;
-  // The touch a link already used: the page could otherwise open a burst of
-  // links from one touch while it is current.
-  let spent = Number.NEGATIVE_INFINITY;
+  let spent = 0;
+  const takeTouch = () => {
+    const touchedAt = options.touchedAt();
+    if (now() - touchedAt >= TOUCH_CURRENT_MS || touchedAt <= spent) return false;
+    spent = touchedAt;
+    return true;
+  };
   return answerConnectorAppCalls({
     tool: options.tool,
     host: options.host,
     save: options.save,
-    openLink: (url) => {
-      const touchedAt = options.touchedAt();
-      if (now() - touchedAt >= TOUCH_CURRENT_MS || touchedAt <= spent) return false;
-      spent = touchedAt;
-      void options.openURL(url).catch(() => undefined);
-      return true;
+    openLink: async (url, signal) => {
+      if (signal.aborted || !takeTouch()) return false;
+      if (!(await options.confirmLink(url)) || signal.aborted) return false;
+      return options.openURL(url).then(
+        () => true,
+        () => false,
+      );
     },
-    displayMode: () => "inline",
+    displayMode: (mode) =>
+      mode === "fullscreen" && !takeTouch() ? "inline" : options.displayMode(mode),
   });
 }

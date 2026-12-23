@@ -228,6 +228,59 @@ describe("search across modes", () => {
     }
   });
 
+  it("finds a measured visual in its own turn after replay, ignoring markup and retired text", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Forecast", now);
+      store.turn(ids.thread, operation(1), "Chart", []);
+      store.thread(ids.otherThread, "Unrelated", now);
+      store.turn(ids.otherThread, operation(2), "Interleaved", []);
+      const blocks = [
+        {
+          blockId: "inline-visual",
+          kind: "design",
+          size: "document",
+          title: "Growth",
+          frames: [
+            { frameId: "page", title: "Chart", html: "<p class='invisible-marker'>Chart</p>" },
+          ],
+        },
+      ];
+      store.canvas(1, "Growth", blocks, "Ninety percent increase");
+      store.turn(ids.thread, operation(3), "Next question", []);
+      const visible = [code(ids.thread)];
+      const find = (query: string) =>
+        searchThreads(store.connection, query, visible, 50, "turn").matches;
+      const expected = [
+        expect.objectContaining({
+          field: "canvas",
+          anchorId: ids.canvas,
+          visualTurnId: operation(1),
+          snippet: expect.stringContaining("Ninety percent"),
+        }),
+      ];
+      expect(find("ninety")).toEqual(expected);
+      expect(find("invisible-marker")).toEqual([]);
+      expect(
+        searchThreads(store.connection, "ninety", [code(ids.otherThread)], 50).matches,
+      ).toEqual([]);
+      const projection = store.registries.projections.get("thread-search");
+      if (projection === undefined) throw new Error("Thread search must be registered");
+      rebuildProjection({
+        connection: store.connection,
+        journal: store.journal,
+        projection,
+        clock: () => now,
+      });
+      expect(find("ninety")).toEqual(expected);
+      store.canvas(2, "Growth", blocks);
+      expect(find("ninety")).toEqual([]);
+      expect(find("growth")[0]?.visualTurnId).toBeUndefined();
+    } finally {
+      store.connection.close();
+    }
+  });
+
   it("finds a Canvas by its title and block text under the thread that made it, and its newest version replaces its words", () => {
     const store = openStore();
     try {
@@ -685,7 +738,12 @@ function openStore() {
         },
       });
     },
-    canvas(sequence: number, title: string, blocks: ReadonlyArray<Record<string, unknown>>) {
+    canvas(
+      sequence: number,
+      title: string,
+      blocks: ReadonlyArray<Record<string, unknown>>,
+      renderedText?: string,
+    ) {
       const version = {
         schemaVersion: CANVAS_SCHEMA_VERSION,
         canvasId: ids.canvas,
@@ -714,7 +772,7 @@ function openStore() {
         { aggregateType: "canvas", aggregateId: ids.canvas },
         sequence - 1,
         sequence === 1 ? "canvas.created@1" : "canvas.version-appended@1",
-        { canvasId: ids.canvas, version },
+        { canvasId: ids.canvas, version, ...(renderedText === undefined ? {} : { renderedText }) },
       );
     },
     toolActivity(

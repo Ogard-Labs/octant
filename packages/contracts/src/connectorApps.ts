@@ -91,6 +91,8 @@ export const decodeConnectorAppRunOutcome = Schema.decodeUnknownSync(
  * equal.
  */
 export const CONNECTOR_APP_BRIDGE_CHANNEL = "octant-design-frame@1";
+/** Bridge calls start at one. Zero carries unsolicited host context on the reply channel. */
+export const CONNECTOR_APP_CONTEXT_ID = 0;
 export const CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES = 512 * 1024;
 export const CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES = 2 * 1024 * 1024;
 /** The calls one page may have waiting; the next is refused at once. */

@@ -1,5 +1,6 @@
 import {
   CONNECTOR_APP_BRIDGE_CHANNEL,
+  CONNECTOR_APP_CONTEXT_ID,
   CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
   CONNECTOR_APP_CALLS_IN_FLIGHT_MAX,
   CONNECTOR_APP_FILE_MAX_BYTES,
@@ -34,6 +35,16 @@ export type ConnectorAppCall =
 
 const encoder = new TextEncoder();
 
+/** Reuse the ticket's reply path to notify the live page without reloading it. */
+export function connectorAppDisplayContext(fullScreen: boolean) {
+  return {
+    channel: CONNECTOR_APP_BRIDGE_CHANNEL,
+    type: "app-result",
+    id: CONNECTOR_APP_CONTEXT_ID,
+    payload: JSON.stringify({ displayMode: fullScreen ? "fullscreen" : "inline" }),
+  } as const;
+}
+
 /** The `app-call` a page posted, or `undefined` for a forged, oversized or other message. */
 export function readConnectorAppCall(data: unknown): ConnectorAppCall | undefined {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return undefined;
@@ -42,7 +53,8 @@ export function readConnectorAppCall(data: unknown): ConnectorAppCall | undefine
     return undefined;
   }
   const { id, payload } = message;
-  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0) return undefined;
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= CONNECTOR_APP_CONTEXT_ID)
+    return undefined;
   if (typeof payload !== "string") return undefined;
   if (encoder.encode(payload).byteLength > CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES) return undefined;
   let parsed: unknown;
@@ -134,8 +146,8 @@ export interface ConnectorAppSurface {
     ask: ConnectorAppHostAsk,
     signal: AbortSignal,
   ) => Promise<ConnectorAppHostOutcome>;
-  /** Opens an http(s) link; false when no click in the app is current. */
-  readonly openLink: (url: string) => boolean;
+  /** The phone also waits for explicit consent. Closing the page withdraws the request. */
+  readonly openLink: (url: string, signal: AbortSignal) => boolean | Promise<boolean>;
   /** Sets the display mode the surface allows now, and says which it is. */
   readonly displayMode: (mode: "inline" | "fullscreen" | "pip") => "inline" | "fullscreen";
   /** Hands files the person allowed to the platform's own save. */
@@ -186,7 +198,7 @@ export function answerConnectorAppCalls(
     if (request.kind === "open-link") {
       const url = webAddress(request.url);
       if (url === undefined) return refusal("input-invalid");
-      return surface.openLink(url) ? result({}) : refusal("not-now");
+      return (await surface.openLink(url, signal)) ? result({}) : refusal("not-now");
     }
     if (request.kind === "display-mode") return result({ mode: surface.displayMode(request.mode) });
     const outcome = await surface.host(request, signal);

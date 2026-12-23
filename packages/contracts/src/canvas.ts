@@ -3475,7 +3475,7 @@ export type CanvasKeptImage = typeof CanvasKeptImage.Type;
  * names a screenshot the Browser kept for the Canvas's own thread; the Browser
  * is a Work and Code tool, so a Chat Canvas refuses it. A `kept-image` is a
  * copy the host kept with its Project when an image block was written (see
- * `CanvasKeptImage`); only an image block names one, so a design refuses it.
+ * `CanvasKeptImage`); an image block or published inline visual may name one.
  */
 export const CanvasDesignAssetSource = Schema.Union([
   Schema.Struct({
@@ -6294,9 +6294,14 @@ export const decodePublishedSnapshotRunOutcome = Schema.decodeUnknownSync(
 // only bounded Canvas data, provenance, and opaque source references — never
 // secrets, credentials, or executable code.
 
+export const CANVAS_VISUAL_TEXT_MAX_CHARS = 16_384;
 export const CanvasCreated = Schema.Struct({
   canvasId: CanvasId,
   version: CanvasVersion,
+  /** Visible text measured by the host for Find. Never supplied by a Canvas author. */
+  renderedText: Schema.optional(
+    Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(CANVAS_VISUAL_TEXT_MAX_CHARS)),
+  ),
 });
 export type CanvasCreated = typeof CanvasCreated.Type;
 

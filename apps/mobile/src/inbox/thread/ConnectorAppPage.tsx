@@ -4,8 +4,10 @@ import { typography, useTheme } from "../../../design-system";
 import { Text } from "../../ui/Text";
 
 export interface ConnectorAppPageProps {
+  readonly fullScreen: boolean;
   readonly src: string;
   readonly title: string;
+  readonly displayMode: ConnectorAppSurface["displayMode"];
   readonly permissions: ReadonlyArray<ConnectorAppPermission>;
   /** The origins the page's policy lets it frame, which a subframe may load. */
   readonly frameOrigins: ReadonlyArray<string>;

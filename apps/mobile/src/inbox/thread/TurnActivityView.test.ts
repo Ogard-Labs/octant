@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../../design-system/theme";
+import { ConnectorAppStage } from "./ConnectorAppStage";
 import type { ConnectorAppTurn } from "./connectorApp";
 import type { TurnActivity, TurnReview } from "./turnActivity";
 import { TurnActivityView, TurnFilesView, TurnPlanView } from "./TurnActivityView";
@@ -178,6 +179,52 @@ it("an app in a collapsed row on the phone asks for no page and starts no WebVie
   await settle();
   expect(authenticatedFetch).toHaveBeenCalled();
   expect(seen("app-webview")?.getAttribute("src")).toBe(`https://mac.tail1.ts.net${PAGE}`);
+});
+
+it("keeps the Chat page mounted when it expands, exits, or gives way to an approval", async () => {
+  const show = (blocked: boolean) =>
+    draw(
+      createElement(ConnectorAppStage, {
+        blocked,
+        top: 0,
+        bottom: 0,
+        children: createElement(TurnActivityView, {
+          activity: settled,
+          connectorApps: { ...turn, mode: "chat" },
+          live: false,
+          replyDetail: "low",
+          testID: "activity",
+        }),
+      }),
+    );
+  show(false);
+  await act(async () => seen("mobile-tool-activity-toggle")?.click());
+  await settle();
+  const page = seen("app-webview");
+  expect(page).toBeDefined();
+  expect(authenticatedFetch).toHaveBeenCalledWith(
+    expect.objectContaining({
+      body: expect.stringContaining('"mode":"chat"'),
+    }),
+  );
+  const expand = () => seen("activity-app-call-app-fullscreen")?.click();
+  await act(async () => expand());
+  expect(seen("mobile-app-exit-fullscreen")).toBeDefined();
+  expect(seen("app-webview")).toBe(page);
+  await act(async () => seen("mobile-app-exit-fullscreen")?.click());
+  expect(seen("mobile-app-exit-fullscreen")).toBeUndefined();
+  await act(async () => expand());
+  show(true);
+  expect(seen("mobile-app-exit-fullscreen")).toBeUndefined();
+  await act(async () => expand());
+  expect(seen("mobile-app-exit-fullscreen")).toBeUndefined();
+  expect(seen("app-webview")).toBe(page);
+  expect(authenticatedFetch).toHaveBeenCalledTimes(2);
+  show(false);
+  await act(async () => expand());
+  await act(async () => seen("mobile-app-stop")?.click());
+  expect(seen("app-webview")).toBeUndefined();
+  expect(seen("mobile-app-exit-fullscreen")).toBeUndefined();
 });
 
 it("draws a denied call as its review and never as a call that was done", () => {

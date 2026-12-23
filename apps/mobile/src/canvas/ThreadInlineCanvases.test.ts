@@ -13,7 +13,7 @@ import { canvasChoiceQuestionFingerprint } from "@octant/domain";
 import { ThemeProvider } from "../../design-system/theme";
 import { formatMobileCanvasChoiceMessage, reconcileChoiceAnswersState } from "./canvasChoiceState";
 import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
-import { ThreadInlineCanvases } from "./ThreadInlineCanvases";
+import { ThreadCanvasSlot, ThreadInlineCanvases } from "./ThreadInlineCanvases";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -66,6 +66,7 @@ vi.mock("@octant/client-runtime", async () => {
           {
             canvasId: CANVAS_ID,
             title: "Second turn visual",
+            canvasCreatedAt: "2026-12-12T10:12:00.000Z",
             presentation: "inline",
           },
         ],
@@ -210,6 +211,63 @@ describe("ThreadInlineCanvases and Decision Form choice lifecycle", () => {
     await act(async () => {
       root.unmount();
     });
+  });
+
+  it("places a visual above its reply and outlines its exact search match", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    clientState.calls = 1;
+    const draw = async (selected?: string) =>
+      act(async () => {
+        root.render(
+          createElement(ThemeProvider, {
+            preference: "light",
+            children: createElement(
+              ThreadInlineCanvases,
+              {
+                transport,
+                origin: "https://computer.test",
+                mode: "code",
+                threadId: THREAD_ID,
+                projectId: PROJECT_ID,
+                canMutate: true,
+                onOpenCanvases: () => undefined,
+                turns: [
+                  { id: "a", startedAt: "2026-12-12T10:00:00.000Z" },
+                  { id: "b", startedAt: "2026-12-12T10:10:00.000Z" },
+                ],
+                focusTurnId: selected,
+                focusVisualId: selected ? CANVAS_ID : undefined,
+              },
+              createElement(
+                "section",
+                { id: "a" },
+                createElement(ThreadCanvasSlot, { turnId: "a" }),
+                "First reply",
+              ),
+              createElement(
+                "section",
+                { id: "b" },
+                createElement(ThreadCanvasSlot, { turnId: "b" }),
+                "Second reply",
+              ),
+              createElement("aside", null, createElement(ThreadCanvasSlot)),
+            ),
+          }),
+        );
+      });
+    await draw();
+    expect(container.querySelector("#a")?.textContent).toBe("First reply");
+    expect(container.querySelector("#b")?.textContent).toBe("Second turn visualSecond reply");
+    expect(container.querySelector("aside")?.textContent).toBe("");
+    await draw("a");
+    expect(container.querySelector('#a [data-testid="mobile-focused-visual"]')?.textContent).toBe(
+      "Second turn visual",
+    );
+    expect(container.querySelector("#b")?.textContent).toBe("Second reply");
+    expect(clientState.calls).toBe(2);
+    await act(async () => root.unmount());
   });
 
   it("enqueues inline choice answers onto the owning thread only on Send and locks choices whose provenance mismatches", async () => {
