@@ -13,7 +13,9 @@ export const CloudDocumentOperationRecord = Schema.Struct({
   kind: Schema.Literals(["replace", "create", "copy"]),
   sourceKey: digest,
   scopeDigest: digest,
+  bindingDigest: digest,
   originalKey: Schema.optional(digest),
+  originalBindingDigest: Schema.optional(digest),
   expectedRevision: Schema.optional(id),
   outcome: Schema.Literals([
     "dispatch",
@@ -32,20 +34,27 @@ function journalId(value: string) {
   return `${digest.slice(0, 8)}-${digest.slice(8, 12)}-4${digest.slice(13, 16)}-8${digest.slice(17, 20)}-${digest.slice(20, 32)}`;
 }
 
-/** A source's head is its write barrier. Losing the process after dispatch leaves it closed. */
+/** Both sides of a copy point to one operation. Only its receipt releases the barriers. */
 export function createCloudDocumentJournal(journal: Journal): CloudDocumentJournal {
-  function latest(sourceKey: string) {
+  function latest(key: string) {
     const aggregate = {
       aggregateType: "cloud-document-operation",
-      aggregateId: journalId("cloud-source:" + sourceKey),
+      aggregateId: journalId(key),
     };
     const event = journal.latestAggregateEvent(aggregate);
     const record = event && decode(event.payload);
+    return { record, aggregate, expectedVersion: event?.aggregateVersion ?? 0 };
+  }
+
+  function sourceHead(sourceKey: string) {
+    const head = latest("cloud-source:" + sourceKey);
+    const receipt = head.record && latest("cloud-receipt:" + head.record.operationId);
+    const state = receipt?.record ?? head.record;
     const pending =
-      record?.outcome === "dispatch" || record?.outcome === "unconfirmed"
-        ? record.operationId
+      state?.outcome === "dispatch" || state?.outcome === "unconfirmed"
+        ? state.operationId
         : undefined;
-    return { record, aggregate, pending, expectedVersion: event?.aggregateVersion ?? 0 };
+    return { ...head, receipt, pending };
   }
 
   function append(
@@ -71,33 +80,59 @@ export function createCloudDocumentJournal(journal: Journal): CloudDocumentJourn
   }
   return {
     pending(sourceKey, scopeDigest) {
-      const head = latest(sourceKey);
+      const head = sourceHead(sourceKey);
       return scopeDigest === undefined || head.record?.scopeDigest === scopeDigest
         ? head.pending
         : undefined;
     },
+    completed(operationId, scopeDigest, bindingDigest) {
+      const { record } = latest("cloud-receipt:" + operationId);
+      if (
+        record?.operationId !== operationId ||
+        record.outcome !== "saved" ||
+        !record.verifiedRevision ||
+        record.scopeDigest !== scopeDigest ||
+        (record.bindingDigest !== bindingDigest && record.originalBindingDigest !== bindingDigest)
+      )
+        return undefined;
+      return { kind: record.kind, verifiedRevision: record.verifiedRevision };
+    },
     claim(input) {
       return journal.transaction(() => {
-        const head = latest(input.sourceKey);
+        if (
+          (input.kind === "copy") !== (input.originalKey !== undefined) ||
+          (input.kind === "copy") !== (input.originalBindingDigest !== undefined) ||
+          input.originalKey === input.sourceKey
+        )
+          return false;
+        const head = sourceHead(input.sourceKey);
+        const original = input.originalKey && sourceHead(input.originalKey);
         // Event identity deduplicates an operation even when presented for another source.
         const eventId = journalId("cloud-operation:" + input.operationId.toLowerCase());
-        if (head.pending !== undefined || journal.hasEventIdentity(eventId)) return false;
+        if (
+          head.pending !== undefined ||
+          (original && original.pending !== undefined) ||
+          journal.hasEventIdentity(eventId)
+        )
+          return false;
         append(head, { ...input, outcome: "dispatch" }, eventId);
+        if (original) append(original, { ...input, outcome: "dispatch" }, randomUUID());
         return true;
       });
     },
     finish(sourceKey, operationId, outcome, verifiedRevision) {
       journal.transaction(() => {
-        const head = latest(sourceKey);
+        const head = sourceHead(sourceKey);
         if (
+          !head.receipt ||
           head.pending !== operationId ||
           head.record?.sourceKey !== sourceKey ||
           (outcome === "saved") !== (verifiedRevision !== undefined)
         )
           throw new Error("Invalid cloud document operation transition.");
-        if (head.record.outcome === outcome) return;
+        if (head.receipt.record?.outcome === outcome) return;
         append(
-          head,
+          head.receipt,
           {
             ...head.record,
             outcome,

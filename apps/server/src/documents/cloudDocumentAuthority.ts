@@ -45,7 +45,9 @@ export function sourceKey(source: CloudDocumentSource) {
         source.drive,
         source.mailbox,
         source.message,
-        source.item,
+        // Picker and Drive browsing create in the same My Drive folder.
+        // A lost creation reply must block both routes for this account.
+        source.service === "drive" && source.item === "new" ? "root" : source.item,
         source.kind,
       ]),
     )

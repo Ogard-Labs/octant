@@ -235,6 +235,7 @@ import { wireContinuation } from "./wiring/continuation";
 import { wireZen } from "./wiring/zen";
 import { wireContext } from "./wiring/context";
 import { wireWorkFiles } from "./wiring/workFiles";
+import { wireCloudDocuments } from "./wiring/cloudDocuments";
 import { wireProviderCloudSessions } from "./wiring/providerCloudSessions";
 import { wireCanvas } from "./wiring/canvas";
 import { wireAutomation } from "./wiring/automation";
@@ -3991,6 +3992,19 @@ export function startOctantServer(
         settings: () => persistence.readShellSettings()?.settings.nextMessageSuggestions,
       }),
       providerCloudSessionRoutes: cloudSessions.routes,
+      cloudDocumentRoutes: wireCloudDocuments({
+        options,
+        persistence,
+        roots,
+        codeWorkingDirectoryProbePath,
+        windowAuthorityStore,
+        isPairedDeviceScope,
+        canOpenWorkOrCodeThread,
+        workThreadProjection,
+        workTurnService,
+        codeSessionAuthority,
+        codeOperationRuntime,
+      }),
       credentialRequestRoutes,
       commandCredentialRoutes: commandRoutes,
       threadSecretRoutes,

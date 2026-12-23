@@ -4174,6 +4174,8 @@ describe("Agent Plugins MCP protocol headers", () => {
     const seen: string[] = [];
     const fetchImpl = (async (_input, init) => {
       const headers = new Headers(init?.headers);
+      expect(headers.has("mcp-method")).toBe(false);
+      expect(headers.has("mcp-name")).toBe(false);
       seen.push(`${init?.method ?? "GET"}:${headers.get("mcp-protocol-version") ?? ""}`);
       const body = JSON.parse(String(init?.body ?? "{}")) as { method?: string; id?: number };
       if (body.method === "initialize") {
@@ -4218,8 +4220,8 @@ describe("Agent Plugins MCP protocol headers", () => {
     );
     expect(session.tools.map((tool) => tool.name)).toEqual(["echo"]);
     // initialize has no negotiated header yet; initialized + tools/list must carry it.
-    expect(seen.some((entry) => entry === "POST:2025-03-26")).toBe(true);
     await session.close();
+    expect(seen).toEqual(["POST:", "POST:2025-03-26", "POST:2025-03-26", "DELETE:2025-03-26"]);
   });
 });
 

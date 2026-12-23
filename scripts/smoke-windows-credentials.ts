@@ -59,6 +59,7 @@ const auxiliary = (value: typeof desktop) => [
   value.threadSecretCredentials,
   value.cloudMachineCredentials,
   value.connectKeys,
+  value.cloudDocuments,
 ];
 const auxiliaryStores = auxiliary(desktop);
 const otherAuxiliary = auxiliary(await backend(randomUUID()));

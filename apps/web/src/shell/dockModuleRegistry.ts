@@ -92,6 +92,7 @@ export const dockModuleInputs = {
     "workFileListingClient",
   ],
   document: [
+    "cloudDocuments",
     "codeClient",
     "onOpenFile",
     "serverUrl",

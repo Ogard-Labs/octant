@@ -42,16 +42,16 @@ export function googleWorkspaceMcpScopeAccess(
 }
 
 export function isGoogleWorkspaceMcpDescriptorBinding(value: {
-  readonly flow?: string;
-  readonly resource?: string;
-  readonly authorizationEndpoint?: string;
-  readonly tokenEndpoint?: string;
-  readonly clientId?: string;
+  readonly flow?: string | undefined;
+  readonly resource?: string | undefined;
+  readonly authorizationEndpoint?: string | undefined;
+  readonly tokenEndpoint?: string | undefined;
+  readonly clientId?: string | undefined;
   readonly scopes: ReadonlyArray<string>;
   readonly clientAuthentication?: unknown;
-  readonly redirectHostname?: string;
-  readonly mcpIssuer?: string;
-  readonly mcpTransportUrl?: string;
+  readonly redirectHostname?: string | undefined;
+  readonly mcpIssuer?: string | undefined;
+  readonly mcpTransportUrl?: string | undefined;
 }): boolean {
   return (
     (value.flow === undefined || value.flow === "authorization-code-pkce") &&
@@ -64,6 +64,10 @@ export function isGoogleWorkspaceMcpDescriptorBinding(value: {
     value.redirectHostname === undefined &&
     value.mcpIssuer === undefined &&
     value.mcpTransportUrl === undefined &&
+    Array.isArray(value.scopes) &&
+    value.scopes.every(
+      (scope) => typeof scope === "string" && scope.length > 0 && !/\s/.test(scope),
+    ) &&
     googleWorkspaceMcpScopeAccess(value.resource, value.scopes.join(" ")) !== undefined
   );
 }

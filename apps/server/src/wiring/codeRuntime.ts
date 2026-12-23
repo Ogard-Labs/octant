@@ -1,4 +1,10 @@
 import { selectedThreadRepositories } from "../code/threadRepositorySelections";
+import {
+  documentToolsForTurn,
+  type ResolveDocumentAgentBinding,
+} from "../documents/cloudDocumentAgentTools";
+import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
+import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { createThreadRepositoryTools } from "../code/threadRepositoryTools";
 import { inspectMovedCodeTurn } from "../environment/personalCodeMoves";
 import { projectConversationId } from "../code/projectConversationBinding";
@@ -546,6 +552,7 @@ import type { ProjectHookService } from "../projectHooks/projectHookService";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence"> & {
+  readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
   /** Each thread's durable folder for its runtime's own scratch. */
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
   readonly projectHooks: ProjectHookService;
@@ -1138,6 +1145,78 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       serverCodeToolContributors.push(contributor);
     };
     contributeServerCodeTools(({ thread }) => nativeHarnessComposition.forPlacedCode(thread));
+    if (deps.resolveDocumentAgentBinding) {
+      contributeCodeTools(
+        ({
+          windowId,
+          thread,
+          operationId,
+          readThread,
+          askPerson,
+          routineRun,
+          coordinatorHostTurn,
+        }) => {
+          if (!operationId || routineRun || coordinatorHostTurn || isRoutineHostScope(windowId))
+            return;
+          const owner = deps.windowAuthorityStore.currentAuthority(windowId);
+          if (!owner) return;
+          return documentToolsForTurn(deps.resolveDocumentAgentBinding, {
+            windowId,
+            context: {
+              mode: "code",
+              threadId: thread.id,
+              projectId: thread.projectId,
+              checkoutId: thread.checkoutId,
+            },
+            turnId: operationId,
+            providerInstanceId: thread.providerInstanceId,
+            providerRevision: () => {
+              const provider = persistence.readProviderInstance(thread.providerInstanceId);
+              return provider?.enabled ? String(provider.version) : undefined;
+            },
+            ...(thread.toolConstraints && { toolConstraints: thread.toolConstraints }),
+            turn: {
+              mode: "code",
+              inPlan: () =>
+                thread.executionPolicy === "plan" ||
+                readThread()?.executionPolicy === "plan" ||
+                persistence.readCodeThread(thread.id)?.executionPolicy === "plan",
+              fullAccess: () =>
+                thread.executionPolicy === "full-access" &&
+                readThread()?.executionPolicy === "full-access",
+              strict: () => resolveThreadStrict(String(thread.id)),
+              allowed: () => {
+                const current = readThread();
+                const authority = deps.windowAuthorityStore.currentAuthority(windowId);
+                return (
+                  authority !== undefined &&
+                  authority.generation === owner.generation &&
+                  !deps.isPairedDeviceScope(windowId) &&
+                  !deps.isRestrictedDeviceScope(windowId) &&
+                  canAccessCodeProject(windowId, thread.projectId) &&
+                  !threadMoveHeld(persistence.journal, String(thread.id)) &&
+                  current?.lifecycle === "active" &&
+                  current.id === thread.id &&
+                  current.markedDoneAt === undefined &&
+                  current.completedAt === undefined &&
+                  current.projectId === thread.projectId &&
+                  current.bindingRevisionId === thread.bindingRevisionId &&
+                  current.checkoutId === thread.checkoutId &&
+                  current.providerInstanceId === thread.providerInstanceId &&
+                  current.modelId === thread.modelId &&
+                  JSON.stringify(current.toolConstraints) === JSON.stringify(thread.toolConstraints)
+                );
+              },
+            },
+            running: () => codeOperationRuntime?.operationLive?.(operationId) === true,
+            journal: createCloudDocumentJournal(persistence.journal),
+            record: (mark) => externalContentIngestionStore.record(mark),
+            confirm: async (summary, signal) =>
+              (await askPerson(summary, signal, { personOnly: true })) === "approved",
+          });
+        },
+      );
+    }
     contributeCodeTools(({ windowId, thread, readThread, agentRepositoryRevision, askPerson }) => {
       const attended = () =>
         !isRoutineHostScope(windowId) &&

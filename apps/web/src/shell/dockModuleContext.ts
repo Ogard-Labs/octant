@@ -1,3 +1,4 @@
+import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";
 import type { LocalDocument } from "./writtenDocuments";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { PreviewTarget } from "@octant/contracts/previews";
@@ -157,6 +158,7 @@ export interface ThreadUtilityDockContentProps {
   readonly previewClient?: PreviewClient;
   readonly onOpenDocument?: (document: LocalDocument) => void;
   readonly onOpenPreview?: (target: PreviewTarget) => void;
+  readonly cloudDocuments?: CloudDocuments;
   readonly localDocuments?: ReadonlyArray<LocalDocument>;
   /** The Canvas the thread most recently wrote or handed off. */
   readonly writtenCanvasId?: string;

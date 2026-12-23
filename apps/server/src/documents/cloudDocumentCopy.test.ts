@@ -22,6 +22,7 @@ const formula = { kind: "formula", anchor: "Budget!A1", text: "=1+2" } as const;
 
 function copyFixture(edit: CloudDocumentEdit = file) {
   const office = edit.kind === "bytes";
+  const native = edit.kind === "paragraph" ? "docs" : edit.kind === "shape" ? "slides" : "sheets";
   const original: CloudDocumentSource = office
     ? {
         route: "microsoft",
@@ -35,7 +36,7 @@ function copyFixture(edit: CloudDocumentEdit = file) {
       }
     : {
         route: "personal",
-        service: "sheets",
+        service: native,
         account: "owner",
         kind: "document",
         item: "spreadsheet",
@@ -76,7 +77,7 @@ function copyFixture(edit: CloudDocumentEdit = file) {
   const source = {
     ...folder,
     kind: "document",
-    service: office ? "onedrive" : "sheets",
+    service: office ? "onedrive" : native,
     item: "new-id",
   } as const;
   const created = {
@@ -96,7 +97,10 @@ function copyFixture(edit: CloudDocumentEdit = file) {
   const read = vi.fn<CloudDocumentAdapter["read"]>(async (access) => ({
     source: access.source,
     version: access.source.item === source.item ? receipt.version : '"v1"',
-    content: access.source.item === original.item && !office ? { ...formula, text: "=1" } : edit,
+    content:
+      access.source.item === original.item && edit.kind !== "bytes"
+        ? { ...edit, text: "Previous" }
+        : edit,
     ...(office ? { copyFormat: "xlsx" } : {}),
   }));
   const write = vi.fn<CloudDocumentAdapter["write"]>(async () => receipt);
@@ -124,9 +128,9 @@ function copyFixture(edit: CloudDocumentEdit = file) {
     operationId: randomUUID(),
     destinationRef: "destination",
     name: office ? "Budget.xlsx" : "Budget",
-    format: office ? ("xlsx" as const) : ("sheets" as const),
+    format: office ? ("xlsx" as const) : native,
     edit,
-  };
+  } as const;
   async function prepare() {
     const opened = await service.open(scope, { opaqueRef: "input" });
     if (opened.outcome !== "opened") throw new Error("Expected a readable selection.");
@@ -248,8 +252,12 @@ it("reconciles a retained copy from its original ref only while both sides are a
   expect(copy.write).toHaveBeenCalledTimes(1);
 });
 
-it("revives a retained copy proposal under a fresh grant for the same source without silently rebasing", async () => {
-  const copy = copyFixture(formula);
+it.each([
+  formula,
+  { kind: "paragraph", anchor: "1", text: "Edit" },
+  { kind: "shape", anchor: "title", text: "Edit" },
+] as const)("copies $kind changes only at the explicitly compared revision", async (edit) => {
+  const copy = copyFixture(edit);
   const command = await copy.prepare();
   copy.write.mockResolvedValueOnce({ outcome: "conflict" });
   expect(await copy.service.saveCopy(scope, command)).toEqual({ outcome: "conflict" });
@@ -257,11 +265,12 @@ it("revives a retained copy proposal under a fresh grant for the same source wit
   if (!original) throw new Error("Missing original.");
   copy.grants.delete("input");
   copy.grants.set("reopened", { ...original, generation: 2 });
-  copy.read.mockResolvedValueOnce({
+  const newer = {
     source: copy.original,
     version: '"v3"',
-    content: { ...formula, text: "=42" },
-  });
+    content: { ...edit, text: "Collaborator content" },
+  };
+  copy.read.mockResolvedValueOnce(newer).mockResolvedValueOnce(newer).mockResolvedValueOnce(newer);
   const reopened = await copy.service.open(scope, { opaqueRef: "reopened" });
   if (reopened.outcome !== "opened" || !reopened.draft)
     throw new Error("Expected a retained proposal.");
@@ -271,11 +280,12 @@ it("revives a retained copy proposal under a fresh grant for the same source wit
     opaqueRef: "reopened",
     revision: reopened.draft.revision,
   };
-  expect(await copy.service.saveCopy(scope, next)).toMatchObject({ outcome: "saved" });
-  expect(copy.write.mock.calls.at(-1)?.[0]).toMatchObject({
-    expectedVersion: '"v1"',
-    edit: formula,
-  });
+  expect(await copy.service.saveCopy(scope, next)).toEqual({ outcome: "conflict" });
+  expect(copy.write).toHaveBeenCalledTimes(1);
+  expect(copy.service.draft(scope, next)).toMatchObject({ edit, outcome: "conflict" });
+  const compared = { ...next, operationId: randomUUID(), revision: reopened.revision };
+  expect(await copy.service.saveCopy(scope, compared)).toMatchObject({ outcome: "saved" });
+  expect(copy.write.mock.calls.at(-1)?.[0]).toMatchObject({ expectedVersion: '"v3"', edit });
 });
 
 it("serializes saves from the same source even to different destination folders", async () => {

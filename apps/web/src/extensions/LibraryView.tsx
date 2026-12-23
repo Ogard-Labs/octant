@@ -1144,6 +1144,7 @@ function LibraryDetail(props: LibraryDetailProps) {
   const signInExtension = ref?.extensionId ?? props.fresh?.extensionId;
   const google =
     item.address === undefined ? undefined : googleWorkspaceServiceForResource(item.address);
+  const composio = item.connectorId === "composio";
   const connectionChanged = () => {
     setAccessReload((previous) => previous + 1);
     props.onConnectionChanged();
@@ -1365,6 +1366,21 @@ function LibraryDetail(props: LibraryDetailProps) {
       {props.connectFailure === undefined ? null : (
         <OctantAlert tone="warning">{props.connectFailure.message}</OctantAlert>
       )}
+      {composio && item.connectorAuth?.kind === "sign-in" ? (
+        <section aria-label="Composio access" className="library-detail__review">
+          <p className="oct-meta">{item.connectorAuth.permissionNotice}</p>
+          <p className="library-detail__summary">
+            The Document pane cannot open or save files through Composio. Octant cannot verify the
+            Google account, available tools or file permissions.
+          </p>
+          {signInExtension === undefined ? null : (
+            <p className="oct-meta">
+              Signing out here removes this connection from Octant. Disconnect linked accounts in
+              Composio to revoke its access to those apps.
+            </p>
+          )}
+        </section>
+      ) : null}
       {item.connectorAuth?.kind === "sign-in" &&
       item.connection?.catalogSetupChanged !== true &&
       props.connectClient !== undefined &&
@@ -1486,6 +1502,7 @@ function LibraryDetail(props: LibraryDetailProps) {
         </form>
       ) : null}
       {connector &&
+      !composio &&
       item.connectorAuth?.kind === "sign-in" &&
       item.connectorAuth.clientSetup !== "registered" &&
       item.connectorAuth.permissionNotice !== undefined ? (

@@ -164,11 +164,20 @@ export interface CloudDocumentJournal {
     readonly actor: CloudDocumentScope["actor"];
     readonly sourceKey: string;
     readonly scopeDigest: string;
+    readonly bindingDigest: string;
     readonly originalKey?: string;
+    readonly originalBindingDigest?: string;
     readonly expectedRevision?: string;
     readonly kind: CloudDocumentMutation["kind"];
   }) => boolean;
   readonly pending: (sourceKey: string, scopeDigest?: string) => string | undefined;
+  readonly completed?: (
+    operationId: string,
+    scopeDigest: string,
+    bindingDigest: string,
+  ) =>
+    | { readonly kind: CloudDocumentMutation["kind"]; readonly verifiedRevision: string }
+    | undefined;
   readonly finish: (
     sourceKey: string,
     operationId: string,

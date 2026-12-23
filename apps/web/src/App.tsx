@@ -131,6 +131,8 @@ import {
   type OwnerUnlockNotGiven,
 } from "@octant/client-runtime";
 import type { AppleToolchainClient } from "@octant/client-runtime/apple-toolchain-client";
+import { useCloudDocuments } from "./cloudDocuments/useCloudDocuments";
+import type { CloudDocumentContext } from "@octant/contracts/cloud-documents";
 import { createLaunchedShellClients } from "./app/createLaunchedShellClients";
 import { DockContainer, type DockOverviewThread } from "./app/DockContainer";
 import { dockToolReads } from "./shell/dockModuleRegistry";
@@ -4854,6 +4856,72 @@ function LaunchedShell(
     () => new Map(),
   );
   const localDocuments = selectedDocuments.get(documentScope);
+  // What the dock's thread overview says about its thread, selected down to
+  // the words it shows, so a streaming turn that only moves the transcript
+  // does not redraw the dock. The Code view's record wins over the window's
+  // list while the two name the same thread, as the overview always read it.
+  const overviewCodeThread =
+    activeMode !== "code" || dockThreadId === undefined
+      ? undefined
+      : activeCodeThreadView !== undefined &&
+          String(activeCodeThreadView.thread.id) === String(dockThreadId)
+        ? activeCodeThreadView.thread
+        : codeController.bootstrap?.threads.find(
+            (thread) => String(thread.id) === String(dockThreadId),
+          );
+  const overviewWorkThread =
+    activeMode !== "work" || dockThreadId === undefined
+      ? undefined
+      : workNavigation.bootstrap?.threads.find(
+          (thread) => String(thread.id) === String(dockThreadId),
+        );
+  const dockThreadHostId =
+    dockThread !== undefined &&
+    activePaneSurface !== undefined &&
+    "threadId" in activePaneSurface &&
+    String(activePaneSurface.threadId) === dockThread.threadId
+      ? "hostId" in activePaneSurface && activePaneSurface.hostId !== undefined
+        ? String(activePaneSurface.hostId)
+        : String(LOCAL_HOST_ID)
+      : undefined;
+  const documentThread = overviewWorkThread ?? overviewCodeThread;
+  const cloudEligible =
+    dockThreadHostId === String(LOCAL_HOST_ID) &&
+    documentThread !== undefined &&
+    documentThread.projectId === activeProjectId &&
+    documentThread.lifecycle === "active" &&
+    documentThread.completedAt === undefined &&
+    documentThread.markedDoneAt === undefined &&
+    !overviewWorkThread?.completionConfirmed &&
+    (!overviewCodeThread ||
+      (activeCodeThreadDisplayReady && dockCheckoutId === overviewCodeThread.checkoutId));
+  const workDocumentId = overviewWorkThread?.id;
+  const codeDocumentId = overviewCodeThread?.id;
+  const cloudContext = useMemo<CloudDocumentContext | undefined>(() => {
+    if (!cloudEligible || !activeProjectId) return undefined;
+    if (workDocumentId)
+      return { mode: "work", projectId: activeProjectId, threadId: workDocumentId };
+    if (codeDocumentId && dockCheckoutId)
+      return {
+        mode: "code",
+        projectId: activeProjectId,
+        threadId: codeDocumentId,
+        checkoutId: dockCheckoutId,
+      };
+    return undefined;
+  }, [activeProjectId, cloudEligible, workDocumentId, codeDocumentId, dockCheckoutId]);
+  const cloud = useCloudDocuments({
+    baseUrl: props.launch.serverUrl,
+    windowCapability: props.projectWindowCapability,
+    context: cloudContext,
+    scopeKey: JSON.stringify([
+      documentScope,
+      documentThread?.bindingRevisionId,
+      documentThread?.workingFolderId,
+      overviewWorkThread?.access,
+      overviewCodeThread?.executionPolicy,
+    ]),
+  });
   const observedDockToolCapabilities = useDockToolCapabilities({
     enabled: activeMode !== "code" || activeCodeThreadDisplayReady,
     agentRunClient,
@@ -4863,7 +4931,8 @@ function LaunchedShell(
       appleProjects[0]?.projectPath !== undefined && appleToolchainClient !== undefined,
     hasWrittenDocument:
       dockThreadKey !== undefined &&
-      (localDocuments !== undefined ||
+      (cloud.documents !== undefined ||
+        localDocuments !== undefined ||
         writtenDocumentsByThread.get(dockThreadKey)?.current?.kind === "file"),
     mode: activeMode,
     planClient,
@@ -8199,25 +8268,6 @@ function LaunchedShell(
     setSidebarDrawerOpen(false);
   }, [drawerDestination]);
 
-  // What the dock's thread overview says about its thread, selected down to
-  // the words it shows, so a streaming turn that only moves the transcript
-  // does not redraw the dock. The Code view's record wins over the window's
-  // list while the two name the same thread, as the overview always read it.
-  const overviewCodeThread =
-    activeMode !== "code" || dockThreadId === undefined
-      ? undefined
-      : activeCodeThreadView !== undefined &&
-          String(activeCodeThreadView.thread.id) === String(dockThreadId)
-        ? activeCodeThreadView.thread
-        : codeController.bootstrap?.threads.find(
-            (thread) => String(thread.id) === String(dockThreadId),
-          );
-  const overviewWorkThread =
-    activeMode !== "work" || dockThreadId === undefined
-      ? undefined
-      : workNavigation.bootstrap?.threads.find(
-          (thread) => String(thread.id) === String(dockThreadId),
-        );
   const overviewAccess =
     overviewCodeThread !== undefined
       ? PERMISSION_MODE_LABEL[permissionModeOf(overviewCodeThread)]
@@ -8244,26 +8294,6 @@ function LaunchedShell(
           },
     [overviewAccess, overviewModelId, overviewProjectId, overviewProviderInstanceId],
   );
-  // Where the dock's thread runs, read the same way the pane header's
-  // environment mark reads it: from the pane showing the thread. Labelling
-  // every thread with this computer's name told people remote work ran
-  // locally; when the pane cannot say, the card says nothing rather than guess.
-  const dockThreadSurface =
-    controller.workspace === undefined
-      ? undefined
-      : findWorkspacePane(
-          controller.workspace.layouts[activeMode],
-          controller.workspace.activePaneIds[activeMode],
-        )?.surface;
-  const dockThreadHostId =
-    dockThread !== undefined &&
-    dockThreadSurface !== undefined &&
-    "threadId" in dockThreadSurface &&
-    String(dockThreadSurface.threadId) === dockThread.threadId
-      ? "hostId" in dockThreadSurface && dockThreadSurface.hostId !== undefined
-        ? String(dockThreadSurface.hostId)
-        : String(LOCAL_HOST_ID)
-      : undefined;
   const dockThreadHost =
     dockThreadHostId === undefined
       ? undefined
@@ -12838,6 +12868,7 @@ function LaunchedShell(
         }
       >
         <SettingsContainer
+          {...(cloud.setup === undefined ? {} : { cloudDocumentSetupClient: cloud.setup })}
           accessActivityRevisions={{
             activity: machineChanges.accessActivity,
             notices: machineChanges.changeNotices,
@@ -13473,6 +13504,7 @@ function LaunchedShell(
                     windowCapability={props.projectWindowCapability}
                     writtenDocumentsByThread={writtenDocumentsByThread}
                     documentScope={documentScope}
+                    {...(cloud.documents === undefined ? {} : { cloudDocuments: cloud.documents })}
                     {...(localDocuments === undefined ? {} : { localDocuments })}
                   />
                 </TabActivationProvider>

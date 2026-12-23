@@ -29,6 +29,7 @@ const WEB_SEARCH_CREDENTIAL_SERVICE = "web-search-credentials.v1";
 const THREAD_SECRET_CREDENTIAL_SERVICE = "thread-secret-credentials.v1";
 const CLOUD_MACHINE_CREDENTIAL_SERVICE = "cloud-machine-credentials.v1";
 const CONNECT_KEY_CREDENTIAL_SERVICE = "connect-keys.v1";
+const CLOUD_DOCUMENT_CREDENTIAL_SERVICE = "cloud-documents.v1";
 
 const ARTIFACT_DIRECTORIES: ReadonlyArray<{ readonly name: string; readonly relative: string }> = [
   { name: "Apple toolchain artifacts", relative: "artifacts" },
@@ -188,6 +189,7 @@ export function desktopCredentialStore(
       THREAD_SECRET_CREDENTIAL_SERVICE,
       CLOUD_MACHINE_CREDENTIAL_SERVICE,
       CONNECT_KEY_CREDENTIAL_SERVICE,
+      CLOUD_DOCUMENT_CREDENTIAL_SERVICE,
     ].map((service) => ({ service: `${prefix}${service}` })),
   };
 }

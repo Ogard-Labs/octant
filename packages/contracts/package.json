@@ -39,6 +39,7 @@
     "./code-branches-to-push": "./src/codeBranchesToPush.ts",
     "./home-widgets": "./src/homeWidgets.ts",
     "./code-branch-preview": "./src/codeBranchPreview.ts",
+    "./cloud-documents": "./src/cloudDocuments.ts",
     "./code-operations": "./src/codeOperations.ts",
     "./code-operation-events": "./src/codeOperationEvents.ts",
     "./code-debug": "./src/codeDebug.ts",

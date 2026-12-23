@@ -1,4 +1,5 @@
 import { resolveDraftExtensionReference, revalidateExtensionSelection } from "@octant/plugin-host";
+import { MAX_PROVIDER_TOOLS } from "@octant/contracts";
 import type {
   ExtensionSnapshot,
   ExtensionEffectiveSnapshot,
@@ -404,31 +405,42 @@ export function createSelectedExtensionResolver(options: {
         codeSets.flatMap((set) => set.definitions.map((definition) => definition.name)),
       );
       const mcpDefinitions = composed.tools.filter((definition) => !codeNames.has(definition.name));
+      // Each thread carries the level this turn actually runs under.
+      const level = "executionPolicy" in thread ? thread.executionPolicy : thread.access;
+      const toolThread = {
+        id: String(thread.id),
+        projectId: String(thread.projectId),
+        ...("toolConstraints" in thread && thread.toolConstraints !== undefined
+          ? { toolConstraints: thread.toolConstraints }
+          : {}),
+        planTurn: level === "plan",
+        fullAccessTurn: level === "full-access",
+      };
       const mcp =
         mcpDefinitions.length === 0
           ? undefined
           : selectedToolSet({
               execution: options.toolExecution,
-              thread: {
-                id: String(thread.id),
-                projectId: String(thread.projectId),
-                // A Code turn's thread carries the posture that turn runs under.
-                planTurn: "executionPolicy" in thread && thread.executionPolicy === "plan",
-                // A Work thread records its level as `access`, a Code thread
-                // as the posture its turn runs under.
-                fullAccessTurn:
-                  "executionPolicy" in thread
-                    ? thread.executionPolicy === "full-access"
-                    : thread.access === "full-access",
-              },
+              thread: toolThread,
               definitions: mcpDefinitions,
               windowId,
+              stillEffective,
             });
       if (mcpDefinitions.length > 0 && mcp === undefined) {
         return unavailable("Selected extension tools are not available for execution.");
       }
-      const combined = combineAppManagedToolSets(mcp, ...codeSets);
-      const selectedNames = new Set(composed.tools.map((definition) => definition.name));
+      const references =
+        mcp && stillEffective && composed.tools.length < MAX_PROVIDER_TOOLS
+          ? options.toolExecution?.references?.({
+              mode,
+              thread: toolThread,
+              windowId,
+              definitions: mcpDefinitions,
+              stillEffective,
+            })
+          : undefined;
+      const combined = combineAppManagedToolSets(mcp, references, ...codeSets);
+      const selectedNames = new Set(combined.definitions.map((definition) => definition.name));
       const tools: AppManagedToolSet = {
         ...combined,
         execute: (call) =>
@@ -554,16 +566,34 @@ function selectedToolSet(input: {
   readonly thread: ExtensionToolThread;
   readonly definitions: ReadonlyArray<ProviderToolDefinition>;
   readonly windowId: WindowId;
+  readonly stillEffective: (() => boolean) | undefined;
 }): AppManagedToolSet | undefined {
   const { execution, thread, definitions, windowId } = input;
   if (execution?.availability({ thread, definitions }) !== "available") return undefined;
   const selectedNames = new Set(definitions.map((definition) => definition.name));
+  const captured = new Map<string, () => boolean>();
+  for (const name of selectedNames) {
+    const current = execution.captureSession?.(name);
+    if (current) captured.set(name, current);
+  }
+  const turn = captured.size > 0 ? new AbortController() : undefined;
   return {
     definitions,
-    execute: (call) =>
-      selectedNames.has(call.name)
-        ? execution.execute({ thread, windowId, ...call })
-        : Promise.resolve({ result: { error: "extension-tool-not-selected" }, isError: true }),
+    ...(turn ? { close: async () => turn.abort() } : {}),
+    execute: async (call) => {
+      if (!selectedNames.has(call.name))
+        return { result: { error: "extension-tool-not-selected" }, isError: true };
+      const current = captured.get(call.name);
+      if (!turn || !current) return execution.execute({ thread, windowId, ...call });
+      const signal = call.signal ? AbortSignal.any([call.signal, turn.signal]) : turn.signal;
+      return execution.execute({
+        thread,
+        windowId,
+        ...call,
+        signal,
+        selectionCurrent: () => !signal.aborted && current() && input.stillEffective?.() === true,
+      });
+    },
   };
 }
 

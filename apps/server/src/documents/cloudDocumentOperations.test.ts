@@ -429,3 +429,105 @@ describe("OneDrive final condition and read-back", () => {
     },
   );
 });
+
+describe("bounded document proposals", () => {
+  it("releases refused reads, denied dispatches and journal failures before admitting the next save", async () => {
+    const file = documentCase();
+    const command = await file.prepare();
+    const next = () => ({ ...command, operationId: randomUUID() });
+    for (let attempt = 0; attempt < 70; attempt++) {
+      const rejected = next();
+      if (attempt % 3 === 0) file.read.mockResolvedValueOnce(undefined);
+      else if (attempt % 3 === 1)
+        vi.mocked(file.journal.claim).mockImplementationOnce(() => {
+          throw new Error("journal unavailable");
+        });
+      else file.write.mockResolvedValueOnce({ outcome: "refused" });
+      expect(await file.service.save(file.scope, rejected)).toEqual({ outcome: "refused" });
+      expect(file.service.draft(file.scope, rejected)).toBeUndefined();
+    }
+    expect(await file.service.save(file.scope, next())).toMatchObject({ outcome: "saved" });
+  });
+
+  it("retains only the latest conflicting edit to a selection and clears it after a corrected save", async () => {
+    const file = documentCase();
+    const command = await file.prepare();
+    const edit = (i: number) => ({
+      ...command,
+      operationId: randomUUID(),
+      edit: { ...paragraph, text: "Proposal " + i },
+    });
+    for (let i = 0; i < 70; i++) {
+      const proposed = edit(i);
+      file.read.mockResolvedValueOnce({ ...file.current(), version: "stale" });
+      expect(await file.service.save(file.scope, proposed)).toEqual({ outcome: "conflict" });
+    }
+    expect(await file.service.open(file.scope, command)).toMatchObject({
+      draft: { edit: { text: "Proposal 69" } },
+    });
+    expect(await file.service.save(file.scope, edit(70))).toMatchObject({ outcome: "saved" });
+    expect(await file.service.open(file.scope, command)).not.toHaveProperty("draft");
+  });
+
+  it("keeps a prior proposal when a corrected save fails before dispatch", async () => {
+    const file = documentCase();
+    const command = await file.prepare();
+    file.write.mockResolvedValueOnce({ outcome: "conflict" });
+    expect(await file.service.save(file.scope, command)).toEqual({ outcome: "conflict" });
+    file.read.mockResolvedValueOnce(undefined);
+    await file.service.save(file.scope, {
+      ...command,
+      operationId: randomUUID(),
+      edit: { ...paragraph, text: "Unverified" },
+    });
+    expect(await file.service.open(file.scope, command)).toMatchObject({
+      draft: { edit: paragraph, outcome: "conflict" },
+    });
+  });
+
+  it("does not keep a stale copy-only edit after a corrected proposal", async () => {
+    const file = documentCase(formula);
+    const command = await file.prepare();
+    for (let i = 0; i < 70; i++) {
+      const result = await file.service.save(file.scope, {
+        ...command,
+        operationId: randomUUID(),
+        edit: { ...formula, text: "=" + i },
+      });
+      expect(result.outcome).toBe("copy-only");
+    }
+    expect(await file.service.open(file.scope, command)).toMatchObject({
+      draft: { edit: { text: "=69" } },
+    });
+  });
+
+  it("admits a correction at capacity without evicting another selection or author", async () => {
+    const file = documentCase(formula);
+    const first = await file.prepare();
+    const { opaqueRef } = first;
+    expect(await file.service.save(file.scope, first)).toEqual({ outcome: "copy-only" });
+    const agent = { ...file.scope, actor: "agent" as const, turnId: randomUUID() };
+    const selected = await file.service.open(agent, { opaqueRef });
+    if (selected.outcome !== "opened") throw new Error("Expected an agent selection.");
+    const other = { ...first, operationId: randomUUID(), revision: selected.revision };
+    expect(await file.service.save(agent, other)).toEqual({ outcome: "copy-only" });
+    for (let row = 2; row <= 64; row++) {
+      const edit = { ...formula, anchor: "Budget!A" + row };
+      file.read.mockResolvedValueOnce({ ...file.current(), content: edit });
+      const opened = await file.service.open(file.scope, { opaqueRef, anchor: edit.anchor });
+      if (opened.outcome !== "opened") throw new Error("Expected a distinct selection.");
+      const result = await file.service.save(file.scope, {
+        opaqueRef,
+        revision: opened.revision,
+        operationId: randomUUID(),
+        edit,
+      });
+      expect(result.outcome).toBe(row === 64 ? "refused" : "copy-only");
+    }
+    const correction = { ...first, operationId: randomUUID(), edit: { ...formula, text: "=42" } };
+    expect(await file.service.save(file.scope, correction)).toEqual({ outcome: "copy-only" });
+    expect(file.service.draft(file.scope, first)).toBeUndefined();
+    expect(file.service.draft(agent, other)).toMatchObject({ edit: formula });
+    expect(file.service.draft(file.scope, correction)).toMatchObject({ edit: correction.edit });
+  });
+});

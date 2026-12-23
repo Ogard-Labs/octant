@@ -6,13 +6,20 @@
  * authorization server publishes PKCE S256 and, unless the entry needs a
  * registered client, dynamic client registration; a key server answers 401; an
  * open server answers without a credential. Each entry's vendor docs page must
- * load too. The Google preview servers answer `initialize` without a credential
- * and ask for one at the tool call (seen 2026-11-07), so a sign-in server that
- * answers 200 passes when its well-known resource metadata holds up, with a note.
+ * load too. Public Google Workspace listings use the app's stateless profile,
+ * then the exact service and issuer metadata a Desktop client requires.
+ * Use --google-discovery for just the credential-free discovery and listing.
  *
  * This reaches the network, so it runs on demand (`bun run connectors:probe`)
  * and on a weekly schedule in CI, never in `verify` or the app.
  */
+import { GOOGLE_WORKSPACE_MCP_OAUTH } from "../packages/host-runtime/src/googleWorkspaceMcpOAuth";
+import { connectAgentPluginMcpSession } from "../apps/server/src/extensions/agentPluginMcpClient";
+import {
+  GOOGLE_WORKSPACE_SERVICES,
+  googleWorkspaceServiceForResource,
+  isGoogleWorkspaceMcpHost,
+} from "../packages/domain/src/googleWorkspaceConnectors";
 import {
   connectorCatalog,
   type ConnectorCatalogEntry,
@@ -173,6 +180,12 @@ async function probeServer(
   entry: ConnectorCatalogEntry,
   fetcher: ProbeFetch,
 ): Promise<ProbeResult> {
+  if (
+    GOOGLE_WORKSPACE_SERVICES.some((service) => service.id === entry.id) ||
+    isGoogleWorkspaceMcpHost(entry.url)
+  ) {
+    return probeGoogleSignIn(entry, fetcher);
+  }
   switch (entry.auth.kind) {
     case "sign-in":
       return probeSignIn(entry, fetcher, entry.auth.clientSetup === "registered");
@@ -229,6 +242,92 @@ async function probeDocs(entry: ConnectorCatalogEntry, fetcher: ProbeFetch): Pro
   return { status: "refused", id: entry.id, reason: `docs page answered ${response.status}` };
 }
 
+/** The probe must stop at discovery and listing even if client setup changes. */
+export async function probeGoogleDiscovery(
+  resource: string,
+  fetcher: ProbeFetch = fetch,
+): Promise<ProbeResult> {
+  const service = googleWorkspaceServiceForResource(resource);
+  if (service === undefined) {
+    return { status: "refused", id: "google", reason: "unknown Google MCP resource" };
+  }
+  const id = service.id;
+  const discoveryFetch = Object.assign(
+    async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+      const headers = new Headers(init?.headers);
+      const method = headers.get("mcp-method");
+      if (
+        input !== resource ||
+        init?.method !== "POST" ||
+        init.redirect !== "error" ||
+        headers.has("authorization") ||
+        headers.has("cookie") ||
+        (method !== "server/discover" && method !== "tools/list") ||
+        JSON.parse(String(init.body)).method !== method
+      ) {
+        throw new Error("Unexpected Google MCP probe request.");
+      }
+      return fetcher(resource, { ...init, credentials: "omit" });
+    },
+    { preconnect: () => undefined },
+  );
+  try {
+    const session = await connectAgentPluginMcpSession(
+      { transport: "streamable-http", name: service.displayName, url: resource, headers: {} },
+      { fetch: discoveryFetch, signal: AbortSignal.timeout(TIMEOUT_MS) },
+    );
+    const count = session.tools.length;
+    await session.close();
+    if (count === 0) return { status: "refused", id, reason: "no Google MCP tools listed" };
+    return {
+      status: "ok",
+      id,
+      note: `discovered ${count} tool${count === 1 ? "" : "s"} without credentials`,
+    };
+  } catch {
+    return { status: "refused", id, reason: "Google MCP discovery or listing failed" };
+  }
+}
+
+async function probeGoogleSignIn(
+  entry: ConnectorCatalogEntry,
+  fetcher: ProbeFetch,
+): Promise<ProbeResult> {
+  const service = googleWorkspaceServiceForResource(entry.url);
+  if (service === undefined || service.id !== entry.id) {
+    return { status: "refused", id: entry.id, reason: "Google MCP resource mismatch" };
+  }
+  const listing = await probeGoogleDiscovery(service.resource, fetcher);
+  if (listing.status === "refused") return listing;
+  const direct: ProbeFetch = (url, init) =>
+    fetcher(url, { ...init, redirect: "error", credentials: "omit" });
+  const metadata = await readJson(direct, resourceMetadataUrl(service.resource, ""));
+  const servers = metadata?.authorization_servers;
+  const issuer = GOOGLE_WORKSPACE_MCP_OAUTH.issuer;
+  const scopes = metadata?.scopes_supported;
+  if (
+    metadata?.resource !== service.resource ||
+    !Array.isArray(servers) ||
+    (servers[0] !== issuer && servers[0] !== issuer + "/") ||
+    !Array.isArray(scopes) ||
+    ![...service.scopes, ...service.writeScopes].every((scope) => scopes.includes(scope))
+  ) {
+    return { status: "refused", id: entry.id, reason: "Google resource metadata mismatch" };
+  }
+  const server = await readJson(direct, issuer + "/.well-known/openid-configuration");
+  const methods = server?.code_challenge_methods_supported;
+  if (
+    server?.issuer !== issuer ||
+    server.authorization_endpoint !== GOOGLE_WORKSPACE_MCP_OAUTH.authorizationEndpoint ||
+    server.token_endpoint !== GOOGLE_WORKSPACE_MCP_OAUTH.tokenEndpoint ||
+    !Array.isArray(methods) ||
+    !methods.includes("S256")
+  ) {
+    return { status: "refused", id: entry.id, reason: "Google issuer metadata mismatch" };
+  }
+  return listing;
+}
+
 /** Checks one entry's server, then its docs page; a network failure is a refusal with its message. */
 export async function probeConnector(
   entry: ConnectorCatalogEntry,
@@ -251,7 +350,16 @@ export async function probeConnector(
 }
 
 if (import.meta.main) {
-  const results = await Promise.all(connectorCatalog().map((entry) => probeConnector(entry)));
+  const flags = process.argv.slice(2);
+  if (flags.length > 0 && (flags.length !== 1 || flags[0] !== "--google-discovery")) {
+    throw new Error("Usage: bun run connectors:probe [--google-discovery]");
+  }
+  const results =
+    flags[0] === "--google-discovery"
+      ? await Promise.all(
+          GOOGLE_WORKSPACE_SERVICES.map(({ resource }) => probeGoogleDiscovery(resource)),
+        )
+      : await Promise.all(connectorCatalog().map((entry) => probeConnector(entry)));
   const refused = results.filter((result) => result.status === "refused");
   for (const result of results) {
     if (result.status === "refused") console.log(`refused  ${result.id}: ${result.reason}`);

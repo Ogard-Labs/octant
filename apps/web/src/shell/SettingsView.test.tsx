@@ -2182,6 +2182,39 @@ describe("SettingsView", () => {
     expect(screen.getByRole("button", { name: "Reset theme" })).toHaveFocus();
   });
 
+  it("opens Cloud documents on Connectors only with a local browser and thread setup client", async () => {
+    const list = vi.fn(async () => []);
+    const start = vi.fn();
+    const props = {
+      initialDeepLink: { section: "skills", setting: "cloud-documents" },
+      extensionClient: {
+        snapshot: async () => {
+          throw new Error("The agent catalog is unavailable");
+        },
+        listDiscoveredTooling: async () => ({ servers: [], plugins: [], notes: [] }),
+      } as never,
+      cloudDocumentSetupClient: {
+        list,
+        start,
+        status: vi.fn(),
+        cancel: vi.fn(),
+        disconnect: vi.fn(),
+      },
+    } as const;
+    const browser = renderSettings(props);
+    fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
+    expect(screen.queryByRole("button", { name: "Choose files" })).toBeNull();
+    expect(list).not.toHaveBeenCalled();
+    browser.unmount();
+
+    const openBrowserExternal = vi.fn();
+    renderSettings({ ...props, hostBridge: { openBrowserExternal } as never });
+    expect(await screen.findByRole("button", { name: "Choose files" })).toHaveFocus();
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    expect(openBrowserExternal).not.toHaveBeenCalled();
+  });
+
   it("sends a link to a setting's old page to the page it moved to", () => {
     renderSettings({ initialDeepLink: { section: "general", setting: "marketplace-fetches" } });
     expect(screen.getByRole("button", { name: "Skills & Extensions" })).toHaveAttribute(

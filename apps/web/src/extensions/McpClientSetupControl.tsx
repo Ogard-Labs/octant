@@ -5,6 +5,9 @@ import {
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { McpClientSetupInput, McpServerSignInView } from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { GoogleClientGuidance } from "../settings/GoogleClientGuidance";
+import { SettingsSetupLink } from "../settings/SettingsSetupLink";
+import { getInjectedHostBridge } from "../shell/hostBridge";
 import { useSecretStoresClient } from "../settings/SecretStoresClientContext";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -102,6 +105,7 @@ function McpClientSetupDialog(
 ) {
   const google = googleWorkspaceServiceForResource(props.setup.resource);
   const ids = useId();
+  const heading = useRef<HTMLHeadingElement>(null);
   const clientIdInput = useRef<HTMLInputElement>(null);
   const secretInput = useRef<HTMLInputElement>(null);
   const secretStores = useSecretStoresClient();
@@ -227,7 +231,7 @@ function McpClientSetupDialog(
   return (
     <OctantDialog
       className="endpoint-add"
-      initialFocus={clientIdInput}
+      initialFocus={google === undefined ? clientIdInput : heading}
       label="Client setup"
       labelledBy={`${ids}-title`}
       onClose={() => {
@@ -235,7 +239,7 @@ function McpClientSetupDialog(
       }}
       open
     >
-      <h2 className="endpoint-add__title" id={`${ids}-title`}>
+      <h2 className="endpoint-add__title" id={`${ids}-title`} ref={heading} tabIndex={-1}>
         Client setup
       </h2>
       <form className="endpoint-flow" noValidate onSubmit={(event) => void submit(event)}>
@@ -246,8 +250,7 @@ function McpClientSetupDialog(
         {google === undefined ? null : (
           <>
             <p className="endpoint-flow__hint">
-              Google requires a Cloud project and an OAuth client for an AI agent. Your organization
-              may need to allow access.
+              <GoogleClientGuidance />
             </p>
             {props.setup.suggestedGoogleClientId === undefined ? null : (
               <p className="endpoint-flow__hint">
@@ -260,13 +263,31 @@ function McpClientSetupDialog(
               Create a Desktop app client with Use this client for an AI-powered agent selected.
               Enable {google.api} and {google.mcpApi}. No client secret is needed.
             </p>
-            <a
-              href="https://developers.google.com/workspace/guides/configure-mcp-servers"
-              rel="noreferrer"
-              target="_blank"
+            {google.id === "google-drive" ? (
+              <p className="endpoint-flow__hint">
+                This connector can read all your Drive files with drive.readonly. Write access adds
+                drive.file for files authorized for this app. To select individual files instead,
+                use Choose files in Cloud documents for Work or Code.
+              </p>
+            ) : google.id === "google-docs" ||
+              google.id === "google-sheets" ||
+              google.id === "google-slides" ? (
+              <p className="endpoint-flow__hint">
+                Read-only access requests{" "}
+                {google.scopes.map((scope) => scope.split("/").at(-1)).join(", ")}. Editing requests{" "}
+                {google.writeScopes.map((scope) => scope.split("/").at(-1)).join(", ")}. Both cover
+                this service across the account.
+              </p>
+            ) : null}
+            <SettingsSetupLink
+              host={getInjectedHostBridge()}
+              href={
+                google.setupGuide ??
+                "https://developers.google.com/workspace/guides/configure-mcp-servers"
+              }
             >
               Google Desktop client setup
-            </a>
+            </SettingsSetupLink>
           </>
         )}
         {props.setup.mcpPermissionProfile === "github-repositories-read-write" ? (

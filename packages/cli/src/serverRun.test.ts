@@ -379,16 +379,20 @@ describe("runServerRunCommand", () => {
 
   it("keeps public links' owner secrets in the Linux broker it starts", async () => {
     const namespaces: string[] = [];
-    const broker = await startSecretServiceCredentialBroker((options = {}) => {
-      namespaces.push(options.namespace ?? "provider");
-      const values = new Map<string, string>();
-      return {
-        set: async (id, value) => void values.set(id, value),
-        has: async (id) => values.has(id),
-        resolve: async (id) => values.get(id) ?? "",
-        delete: async (id) => void values.delete(id),
-      };
-    });
+    const broker = await startSecretServiceCredentialBroker(
+      (options = {}) => {
+        namespaces.push(options.namespace ?? "provider");
+        const values = new Map<string, string>();
+        return {
+          set: async (id, value) => void values.set(id, value),
+          has: async (id) => values.has(id),
+          resolve: async (id) => values.get(id) ?? "",
+          delete: async (id) => void values.delete(id),
+        };
+      },
+      undefined,
+      randomUUID(),
+    );
     try {
       const response = await broker.fetchForTest(
         new Request(new URL("/v1/canvas-public-share-secrets/set", broker.url), {
@@ -404,6 +408,7 @@ describe("runServerRunCommand", () => {
       expect(namespaces).toContain("canvas-public-share-secret");
       expect(namespaces).toContain("push-platform-credential");
       expect(namespaces).toContain("connect-key");
+      expect(namespaces).toContain("cloud-document");
     } finally {
       await broker.close();
     }

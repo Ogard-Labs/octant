@@ -570,6 +570,10 @@ plugins and connectors use the standard extension install/trust/enable flow.
 
 - [Extensions and skills](design/extensions.md#extensions-and-skills-1)
 - [Marketplace and MCP session policy](design/connectors.md#marketplace-and-mcp-session-policy)
+- [Cloud documents](design/connectors.md#cloud-document-access) stay with
+  their provider. The host brokers direct access separately from agent
+  grants. A selection in Work or Code confers no plugin authority and
+  creates no Canvas, artifact or replica.
 - [Canvas export destinations](design/canvas.md#canvas-export-destinations)
 - [Computer use plugin](design/computer-use.md#computer-use-plugin)
 - [Composer window capture](design/workspace.md#composer-window-capture)

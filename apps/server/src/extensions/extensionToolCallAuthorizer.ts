@@ -209,6 +209,8 @@ export function createExtensionToolCallAuthorizer(options: {
     if (connectorAccess === "off" || call.signal?.aborted) return false;
     const { decision } = judge(call, connectorAccess);
     if (decision.kind === "covered") return true;
+    // Reading a listing never asks to run its tool or records a wider grant.
+    if (call.referenceOnly) return false;
     const outsideContent = options.outsideContent?.(call.thread.id);
     const { windowId } = call;
     // Asked before the server is called: while it waits, the call's record

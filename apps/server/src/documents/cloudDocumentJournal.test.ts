@@ -8,6 +8,7 @@ import { Persistence, makePersistenceLive } from "../persistence/persistenceServ
 import { createCloudDocumentJournal } from "./cloudDocumentJournal";
 import { createCloudDocumentOperations } from "./cloudDocumentOperations";
 import type {
+  CloudDocumentAdapter,
   CloudDocumentJournal,
   CloudDocumentScope,
   CloudDocumentAccess,
@@ -46,6 +47,7 @@ it("replays only status, quarantines interrupted writes and deduplicates across 
     operationId: randomUUID(),
     actor: "person",
     scopeDigest: "c".repeat(64),
+    bindingDigest: "d".repeat(64),
     kind: "replace",
     sourceKey: "a".repeat(64),
     expectedRevision: randomUUID(),
@@ -68,6 +70,47 @@ it("replays only status, quarantines interrupted writes and deduplicates across 
     expect(journal.claim(command)).toBe(false);
     expect(journal.claim({ ...command, operationId: randomUUID() })).toBe(true);
   });
+});
+
+it("blocks another creation in My Drive through a different grant after a lost reply", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "octant-cloud-destination-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const scope: CloudDocumentScope = {
+    mode: "work",
+    principalId: randomUUID(),
+    projectId: randomUUID(),
+    threadId: randomUUID(),
+    bindingId: randomUUID(),
+    actor: "person",
+  };
+  const write = vi.fn<CloudDocumentAdapter["write"]>(async () => ({ outcome: "unconfirmed" }));
+  for (const item of ["new", "root"]) {
+    const access: CloudDocumentAccess = {
+      source: { route: "personal", service: "drive", account: "owner", kind: "folder", item },
+      generation: 1,
+      connectionId: randomUUID(),
+      permission: "read-write",
+      plan: false,
+      condition: "none",
+      exclusiveCreate: true,
+    };
+    await withJournal(directory, async (journal) => {
+      const service = createCloudDocumentOperations({
+        authorize: () => access,
+        journal,
+        adapter: { read: async () => undefined, write },
+      });
+      const answer = await service.create(scope, {
+        destinationRef: "chosen",
+        operationId: randomUUID(),
+        name: "Outline",
+        format: "docs",
+        edit: { kind: "paragraph", anchor: "1", text: "Heading" },
+      });
+      expect(answer.outcome).toBe(item === "new" ? "unconfirmed" : "refused");
+    });
+  }
+  expect(write).toHaveBeenCalledTimes(1);
 });
 
 it("keeps an interrupted edit unresolved after restart without storing the draft or provider identifiers", async () => {
@@ -166,3 +209,277 @@ it("keeps an interrupted edit unresolved after restart without storing the draft
     expect(write).toHaveBeenCalledTimes(1);
   });
 });
+
+it("holds both sides of an interrupted copy across restarts and releases them together", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "octant-copy-interruption-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const sourceKey = "a".repeat(64);
+  const originalKey = "b".repeat(64);
+  const otherKey = "c".repeat(64);
+  const copy = {
+    operationId: randomUUID(),
+    kind: "copy",
+    actor: "person",
+    sourceKey,
+    originalKey,
+    scopeDigest: "d".repeat(64),
+    bindingDigest: "e".repeat(64),
+    originalBindingDigest: "f".repeat(64),
+    expectedRevision: randomUUID(),
+  } as const;
+  await withJournal(directory, (journal) => {
+    expect(journal.claim(copy)).toBe(true);
+  });
+  await withJournal(directory, (journal) => {
+    expect(journal.pending(sourceKey)).toBe(copy.operationId);
+    expect(journal.pending(originalKey)).toBe(copy.operationId);
+    expect(journal.claim({ ...copy, operationId: randomUUID(), sourceKey: otherKey })).toBe(false);
+    expect(journal.claim({ ...copy, operationId: randomUUID(), originalKey: otherKey })).toBe(
+      false,
+    );
+    expect(journal.pending(otherKey)).toBeUndefined();
+    journal.finish(sourceKey, copy.operationId, "unconfirmed");
+  });
+  await withJournal(directory, (journal) => {
+    expect(journal.pending(originalKey)).toBe(copy.operationId);
+    expect(journal.pending(sourceKey)).toBe(copy.operationId);
+    expect(journal.pending(originalKey, "e".repeat(64))).toBeUndefined();
+    expect(() => journal.finish(originalKey, copy.operationId, "conflict")).toThrow();
+    journal.finish(sourceKey, copy.operationId, "saved", randomUUID());
+    expect(journal.pending(originalKey)).toBeUndefined();
+    expect(journal.pending(sourceKey)).toBeUndefined();
+    expect(journal.claim({ ...copy, operationId: randomUUID(), sourceKey: otherKey })).toBe(true);
+  });
+});
+
+it("recovers a verified save only for the authorized source and returns status alone after restart", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "octant-save-success-"));
+  onTestFinished(() => rm(directory, { recursive: true, force: true }));
+  const scope: CloudDocumentScope = {
+    mode: "work",
+    principalId: randomUUID(),
+    projectId: randomUUID(),
+    threadId: randomUUID(),
+    bindingId: randomUUID(),
+    actor: "person",
+  };
+  const access: CloudDocumentAccess = {
+    source: {
+      route: "personal",
+      service: "docs",
+      account: "account-a",
+      kind: "document",
+      item: "item-a",
+    },
+    generation: 3,
+    connectionId: randomUUID(),
+    permission: "read-write",
+    plan: false,
+    condition: "required-revision",
+    exclusiveCreate: false,
+  };
+  const edit = { kind: "paragraph", text: "Private edit", anchor: "anchor" } as const;
+  const command = { operationId: randomUUID(), opaqueRef: "selected" };
+  const authorize = vi.fn((): CloudDocumentAccess | undefined => access);
+  const read = vi.fn<CloudDocumentAdapter["read"]>(async () => ({
+    source: access.source,
+    version: "before",
+    content: { ...edit, text: "Earlier" },
+  }));
+  const write = vi.fn<CloudDocumentAdapter["write"]>();
+  const options = { authorize, adapter: { read, write } };
+  await withJournal(directory, async (journal) => {
+    const service = createCloudDocumentOperations({ ...options, journal });
+    const opened = await service.open(scope, command);
+    if (opened.outcome !== "opened") throw new Error("Expected document to open.");
+    const started = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    write.mockImplementationOnce(async () => {
+      started.resolve();
+      await release.promise;
+      read.mockResolvedValue({ source: access.source, version: "after", content: edit });
+      return { outcome: "committed", source: access.source, version: "after" };
+    });
+    const proposal = { ...command, revision: opened.revision, edit };
+    const saving = service.save(scope, proposal);
+    await started.promise;
+    const checking = service.reconcile(scope, command);
+    release.resolve();
+    const saved = await saving;
+    expect(saved.outcome).toBe("saved");
+    expect(await checking).toEqual(saved);
+    expect(await service.save(scope, proposal)).toEqual({ outcome: "refused" });
+    expect(service.draft(scope, command)).toBeUndefined();
+    expect(await service.reconcile(scope, command)).toEqual(saved);
+    authorize.mockReturnValueOnce(undefined);
+    expect(await service.reconcile(scope, command)).toEqual({ outcome: "refused" });
+    expect(await service.reconcile({ ...scope, bindingId: randomUUID() }, command)).toEqual({
+      outcome: "refused",
+    });
+    expect(await service.reconcile(scope, { ...command, operationId: randomUUID() })).toEqual({
+      outcome: "refused",
+    });
+    // A later write must not displace proof of the earlier successful operation.
+    const next = await service.open(scope, command);
+    if (next.outcome !== "opened") throw new Error("Expected another version.");
+    write.mockResolvedValueOnce({ outcome: "committed", source: access.source, version: "new" });
+    read.mockResolvedValueOnce({ source: access.source, version: "after", content: edit });
+    read.mockResolvedValueOnce({
+      source: access.source,
+      version: "new",
+      content: { ...edit, text: "Correction" },
+    });
+    expect(
+      (
+        await service.save(scope, {
+          ...command,
+          operationId: randomUUID(),
+          revision: next.revision,
+          edit: { ...edit, text: "Correction" },
+        })
+      ).outcome,
+    ).toBe("saved");
+  });
+  read.mockClear();
+  await withJournal(directory, async (journal, records) => {
+    const service = createCloudDocumentOperations({ ...options, journal });
+    for (const replacement of [
+      { ...access, generation: 4 },
+      { ...access, connectionId: randomUUID() },
+      { ...access, source: { ...access.source, item: "other" } },
+      { ...access, source: { ...access.source, account: "other" } },
+    ]) {
+      authorize.mockReturnValueOnce(replacement);
+      expect(await service.reconcile(scope, command)).toEqual({ outcome: "refused" });
+    }
+    expect(await service.reconcile(scope, { ...command, opaqueRef: "reopened" })).toEqual({
+      outcome: "confirmed",
+      operation: "replace",
+    });
+    expect(read).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledTimes(2);
+    for (const secret of [
+      "item-a",
+      "account-a",
+      "Private edit",
+      access.connectionId,
+      "before",
+      "after",
+      "Correction",
+    ])
+      expect(records()).not.toContain(secret);
+  });
+});
+
+it.each(["create", "copy"] as const)(
+  "recovers a %s through its original authorized selection without issuing another write",
+  async (operation) => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-document-created-"));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const scope: CloudDocumentScope = {
+      actor: "person",
+      mode: "work",
+      principalId: randomUUID(),
+      projectId: randomUUID(),
+      threadId: randomUUID(),
+      bindingId: randomUUID(),
+    };
+    const folder: CloudDocumentAccess = {
+      source: {
+        route: "personal",
+        service: "drive",
+        account: "owner",
+        kind: "folder",
+        item: "new",
+      },
+      generation: 1,
+      connectionId: randomUUID(),
+      permission: "read-write",
+      plan: false,
+      condition: "none",
+      exclusiveCreate: true,
+    };
+    const original: CloudDocumentAccess = {
+      ...folder,
+      exclusiveCreate: false,
+      source: { ...folder.source, service: "sheets", kind: "document", item: "original" },
+    };
+    const child: CloudDocumentAccess = {
+      ...original,
+      source: { ...original.source, item: "created" },
+    };
+    const grants = new Map([
+      ["original", original],
+      ["created", child],
+      ["destination", folder],
+    ]);
+    const edit = { kind: "formula", anchor: "Sheet1!B2", text: "=SUM(A1:A2)" } as const;
+    const input = {
+      operationId: randomUUID(),
+      destinationRef: "destination",
+      name: "Budget",
+      format: "sheets",
+      edit,
+    } as const;
+    const request = { operationId: input.operationId, opaqueRef: "destination" };
+    const sourceRequest = { ...request, opaqueRef: "original" };
+    const write = vi.fn<CloudDocumentAdapter["write"]>(async () => ({
+      outcome: "committed",
+      source: child.source,
+      version: "new-version",
+      parentItem: folder.source.item,
+      created: {
+        source: child.source,
+        title: "Budget",
+        canWrite: true,
+        condition: "none",
+        exclusiveCreate: false,
+      },
+    }));
+    const read = vi.fn<CloudDocumentAdapter["read"]>(async ({ source }) => ({
+      source,
+      version: source.item === "created" ? "new-version" : "previous-version",
+      content: edit,
+    }));
+    const options = {
+      authorize: (_scope: CloudDocumentScope, ref: string, action: string) =>
+        ref === "destination" && action !== "create" ? undefined : grants.get(ref),
+      issueRef: () => "created",
+      adapter: { read, write },
+    };
+    await withJournal(directory, async (journal) => {
+      const service = createCloudDocumentOperations({ ...options, journal });
+      const opened = await service.open(scope, sourceRequest);
+      if (opened.outcome !== "opened") throw new Error("Expected original.");
+      const saved =
+        operation === "create"
+          ? await service.create(scope, input)
+          : await service.saveCopy(scope, {
+              ...input,
+              ...sourceRequest,
+              revision: opened.revision,
+            });
+      expect(saved).toMatchObject({ outcome: "saved", opaqueRef: "created" });
+      expect(await service.reconcile(scope, request)).toEqual(saved);
+      expect(await service.reconcile(scope, sourceRequest)).toEqual(
+        operation === "copy" ? saved : { outcome: "refused" },
+      );
+      grants.delete("created");
+      expect(await service.reconcile(scope, request)).toEqual({ outcome: "confirmed", operation });
+    });
+    read.mockClear();
+    await withJournal(directory, async (journal) => {
+      const service = createCloudDocumentOperations({ ...options, journal });
+      expect(await service.reconcile(scope, request)).toEqual({ outcome: "confirmed", operation });
+      if (operation === "copy")
+        expect(await service.reconcile(scope, sourceRequest)).toEqual({
+          outcome: "confirmed",
+          operation,
+        });
+      grants.set("destination", { ...folder, generation: 2 });
+      expect(await service.reconcile(scope, request)).toEqual({ outcome: "refused" });
+      expect(read).not.toHaveBeenCalled();
+      expect(write).toHaveBeenCalledTimes(1);
+    });
+  },
+);

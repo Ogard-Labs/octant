@@ -1808,6 +1808,19 @@ and uses the existing bounded viewers, fidelity notices and permitted native
 handoffs. The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
+In an active local Work or Code thread with [cloud document access](connectors.md#operation-authority-and-handoff),
+**Document** also offers the connected accounts. Choosing one opens its files
+or primary mailbox. A search stays with that account and folder. Mail is plain
+text, attachments open read-only and a linked attachment requires separate
+Files access. The reader can open a Google paragraph, cell range or slide shape
+and edit that selection where allowed. **Save** applies one change to the
+original. On conflict, show the current selection beside the proposed change
+when access still permits. **Save a copy** requires a name and an authorized
+destination that supports the displayed format. **Check result** checks an
+unconfirmed operation without sending it again. Changing the active pane,
+binding or grant retires the previous view. Cloud documents stay out of
+Canvas, artifacts and replicas.
+
 For Word, keep one block per body paragraph in reading order, including
 empty paragraphs and each paragraph in a table cell. Recognize heading styles
 and outline levels, built-in list styles and explicit list numbering. Resolve
