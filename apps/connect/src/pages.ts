@@ -50,7 +50,7 @@ function page(text: string, type: string, { back, status = 200 }: PageOptions = 
 
 /**
  * A page of fixed sentences. Beside them it holds only a request id and a code,
- * both this service's own, so nothing here needs escaping.
+ * both this service's own, and the link that carries them back.
  */
 function message(title: string, body: string, options: PageOptions = {}): Response {
   return page(
@@ -65,7 +65,7 @@ function backButton(to: BackTo): string {
   const words = "Go back to Octant";
   if (to.kind === "app") {
     // The link holds the code, and somebody could be asked to copy it.
-    return `<a id="back" class="button" href="${to.url.replace("&", "&amp;")}">${words}</a><p>If someone sent you here, close this page and send its link to nobody.</p>`;
+    return `<a id="back" class="button" href="${Bun.escapeHTML(to.url)}">${words}</a><p>If someone sent you here, close this page and send its link to nobody.</p>`;
   }
   return `<form id="back" method="post" action="${to.action}"><input type="hidden" name="request" value="${to.requestId}"><input type="hidden" name="code" value="${to.code}"><button type="submit">${words}</button></form>`;
 }
