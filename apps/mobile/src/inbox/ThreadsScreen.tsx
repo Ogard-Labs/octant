@@ -48,6 +48,7 @@ import {
 } from "./threadArrangement";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ProjectActionsSheet } from "../surfaces/ProjectActionsSheet";
+import { IncomingMoveCards } from "../surfaces/ThreadMoveRequestCards";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 
@@ -418,6 +419,12 @@ export function ThreadsScreen(props: {
         header={
           <>
             <ThreadListNotices />
+            {/* A phone opens here. The iPad draws them on its overview, beside this sidebar. */}
+            {embedded
+              ? null
+              : transports.map((transport) => (
+                  <IncomingMoveCards key={transport.hostId} transport={transport} />
+                ))}
             {restricted && (ready || shared.focus.error) ? (
               <ListRow
                 label={

@@ -117,8 +117,9 @@ export function ThreadMoveRequestCards(props: {
 }
 
 /**
- * Each host shows only decisions assigned to this phone. They stand on Home,
- * which has no inset of its own.
+ * Each host shows only decisions assigned to this phone. They stand above the
+ * threads on a phone and on the iPad's overview, neither of which has an inset
+ * of its own.
  */
 export function IncomingMoveCards({
   transport,
@@ -168,7 +169,7 @@ export function IncomingMoveCards({
   }
   if (!cards.value?.length) return null;
   return (
-    <View style={styles.home}>
+    <View style={styles.place}>
       {cards.value.map((card) => (
         <AskCard key={card.requestId}>
           <AskCardHead kind="permission" label="Incoming thread" />
@@ -207,7 +208,7 @@ function refusalNote(reason: string): string {
 }
 
 const styles = StyleSheet.create({
-  home: { paddingHorizontal: mobileSpacing.md },
+  place: { paddingHorizontal: mobileSpacing.md },
   answers: { gap: mobileSpacing.sm, marginTop: mobileSpacing.xs },
   pair: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end" },
 });

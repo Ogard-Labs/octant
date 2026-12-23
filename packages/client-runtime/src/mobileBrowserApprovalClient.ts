@@ -11,8 +11,8 @@ const BROWSER_APPROVALS_PATH = "/api/browser/approvals";
 
 /**
  * The Browser approvals this paired device may see and answer for one thread:
- * a site, an upload, a download, a sign-in, a script or a page's tool, as
- * the host lists them for this session. A refused read throws, so a caller can
+ * a site, an upload, a download, a sign-in, a secret, a script or a page's
+ * tool, as the host lists them for this session. A refused read throws, so a caller can
  * tell "nothing is waiting" (an empty list) from "could not ask" and keep what
  * it last showed.
  */
