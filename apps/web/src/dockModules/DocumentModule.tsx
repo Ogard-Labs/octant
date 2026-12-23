@@ -3,6 +3,7 @@ import { unavailable } from "./moduleState";
 import { DockDocumentTool } from "../shell/DockDocumentTool";
 import { decodeCodeThreadId } from "@octant/contracts";
 import { useEffect, useRef } from "react";
+import { DocumentQuoteScope } from "../preview/DocumentQuote";
 import { PreviewShell } from "../preview/PreviewShell";
 import { usePreviewController } from "../preview/usePreviewController";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -113,19 +114,23 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
     </div>
   );
   return (
-    <PreviewShell
-      heading={heading}
-      target={target}
-      model={preview.model}
-      {...(props.onOpenPreview === undefined
-        ? {}
-        : { onOpenTab: () => props.onOpenPreview?.(target) })}
-      onRetry={preview.retry}
-      onCancel={preview.cancel}
-      onHandoff={preview.handoff}
-      handoffPending={preview.handoffPending}
-      onCancelHandoff={preview.cancelHandoff}
-      {...(preview.handoffMessage === undefined ? {} : { handoffMessage: preview.handoffMessage })}
-    />
+    <DocumentQuoteScope subject={props.subject} preview={preview}>
+      <PreviewShell
+        heading={heading}
+        target={target}
+        model={preview.model}
+        {...(props.onOpenPreview === undefined
+          ? {}
+          : { onOpenTab: () => props.onOpenPreview?.(target) })}
+        onRetry={preview.retry}
+        onCancel={preview.cancel}
+        onHandoff={preview.handoff}
+        handoffPending={preview.handoffPending}
+        onCancelHandoff={preview.cancelHandoff}
+        {...(preview.handoffMessage === undefined
+          ? {}
+          : { handoffMessage: preview.handoffMessage })}
+      />
+    </DocumentQuoteScope>
   );
 }

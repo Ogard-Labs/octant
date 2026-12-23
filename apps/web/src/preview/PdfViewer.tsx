@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
 import { OctantButton } from "../ui/base/OctantButton";
+import { DocumentQuote } from "./DocumentQuote";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { buildPdfViewModel } from "./previewChunkModel";
 
@@ -62,6 +63,12 @@ export function PdfViewer(props: {
             {currentPage} / {pageCount}
           </span>
         </div>
+        <DocumentQuote
+          manifest={props.manifest}
+          region={{ kind: "pdf", page: currentPage }}
+          label={`page ${currentPage}`}
+          text={pageText}
+        />
         <nav className="preview-nav" aria-label="PDF page navigation">
           <OctantButton
             aria-label="Previous page"

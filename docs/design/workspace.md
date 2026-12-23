@@ -1808,6 +1808,22 @@ and uses the existing bounded viewers, fidelity notices and permitted native
 handoffs. The host checks content independently of the file extension.
 Opening a file creates no output, Canvas, conversion or external request.
 
+In Document beside an editable local Work or Code thread, **Quote** copies
+one nonempty paragraph, cell, slide body or page of extracted PDF text to
+that thread's current draft. Include the target ID, content digest and
+location in the existing fenced quote. Keep formula and stored result
+status together. Leave out speaker notes and the opaque file reference.
+Label excerpts longer than 4,000 code units and cut them at a complete
+character. The quote is draft text the person can review or remove. It
+does not send anything, grant access or follow later document changes.
+
+Before copying, recheck the same target through the host and validate the
+selection against the original and returned versions, bounds and selection
+capabilities. Clear stale or refused content. Discard a pending copy if
+the pane, thread, Project, checkout, selection or preview changes, the
+composer locks or the view closes. Preserve text typed during the check.
+A full preview tab has no destination of its own.
+
 For Word, keep one block per body paragraph in reading order, including
 empty paragraphs and each paragraph in a table cell. Recognize heading styles
 and outline levels, built-in list styles and explicit list numbering. Resolve
@@ -1821,7 +1837,7 @@ In a workbook the first row is data. The reader can choose a sheet and select
 one cell by clicking or using the arrow keys. Home and End move across the row,
 Ctrl or Command with Home or End moves to the first or last cell in the grid,
 and Page Up or Page Down moves ten rows. Shift+Tab from the grid reaches the
-scrollable cell contents. Tab returns to the cell. Selection stays in this view. The
+scrollable cell contents. Tab returns to the cell. Only **Quote** copies a cell to the draft. The
 formula bar shows the stored expression when available. A shared formula may
 supply only a result. Distinguish cached results, missing results and errors,
 including a stored zero or false. A cached result may be stale. Never calculate
