@@ -3,6 +3,7 @@ import {
   CONNECT_NAME_MAX_CHARACTERS,
   type UserProfile,
 } from "@octant/contracts";
+import { defaultShellSettings } from "./shellPolicy";
 import { describe, expect, it } from "vitest";
 import {
   ConnectReceiveWindow,
@@ -17,6 +18,9 @@ import {
   connectProofIsTimely,
   connectProofPayload,
   connectRoleMay,
+  connectThreadSettingsOf,
+  sameConnectThreadSettings,
+  decideConnectThreadSettingsStep,
   connectServerCode,
   connectSharePassIsTimely,
   decideConnectProfileStep,
@@ -251,6 +255,67 @@ describe("a name on the list", () => {
     expect(connectNameFrom(" \u200b ", "Computer")).toBe("Computer");
     expect(connectNameFrom("🖥".repeat(200), "Computer")).toMatch(/^(?:🖥)+$/u);
     expect(connectNameFrom("a".repeat(500), "Computer").length).toBe(CONNECT_NAME_MAX_CHARACTERS);
+  });
+});
+
+describe("thread settings across computers", () => {
+  const mine = connectThreadSettingsOf(defaultShellSettings());
+  const edited = { ...mine, completedThreadArchiveAfterDays: null };
+  const synced = { revision: 3, settings: mine };
+
+  it("keeps only shared rules, including disabled triggers and the older quiet compaction choice", () => {
+    const local = {
+      ...defaultShellSettings(),
+      putAwayThreadsWhenDone: false,
+      threadSettleRules: { whenMarkedDone: false, keepWithOpenPullRequest: true },
+      claudeCacheCompaction: true,
+      claudeChrome: true,
+      providerSelfUpdate: true,
+      accountCompaction: {},
+    };
+    const shared = connectThreadSettingsOf(local);
+    expect(shared).toEqual({
+      ...mine,
+      putAwayThreadsWhenDone: false,
+      threadSettleRules: {
+        whenMarkedDone: false,
+        whenFinishedReport: true,
+        whenPullRequestMerges: true,
+        whenPullRequestClosesUnmerged: false,
+        keepWithOpenPullRequest: true,
+      },
+      claudeQuietCompaction: "before-cache-expiry",
+    });
+    expect(sameConnectThreadSettings(local, shared)).toBe(true);
+  });
+
+  it("asks about differing settings even at the same revision after a restore", () => {
+    for (const revision of [2, 3]) {
+      expect(
+        decideConnectThreadSettingsStep({
+          mine,
+          synced,
+          theirs: { revision, settings: edited },
+        }).kind,
+      ).toBe("ask");
+    }
+    expect(decideConnectThreadSettingsStep({ mine: edited, synced, theirs: synced }).kind).toBe(
+      "send",
+    );
+    expect(
+      decideConnectThreadSettingsStep({
+        mine,
+        synced,
+        theirs: { revision: 4, settings: edited },
+      }).kind,
+    ).toBe("take");
+  });
+
+  it("never republishes a deleted copy while the first choice is pending", () => {
+    const theirs = { revision: 4, settings: undefined };
+    expect(decideConnectThreadSettingsStep({ mine, theirs }).kind).toBe("send");
+    expect(decideConnectThreadSettingsStep({ mine, seen: true, theirs }).kind).toBe("stop");
+    expect(decideConnectThreadSettingsStep({ mine: edited, synced, theirs }).kind).toBe("stop");
   });
 });
 

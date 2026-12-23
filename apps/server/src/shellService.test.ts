@@ -17,6 +17,7 @@ import {
 } from "@octant/contracts";
 import {
   defaultEnvironmentPresentationState,
+  connectThreadSettingsOf,
   defaultShellSettings,
   defaultWindowWorkspace,
   resolveSurfaceDescriptors,
@@ -1907,6 +1908,34 @@ describe("ShellService", () => {
       expect.objectContaining({ failure: expect.objectContaining({ category: "invalid" }) }),
     );
     expect(append).toHaveBeenCalledTimes(1);
+  });
+
+  it("journals only changed thread preferences from Connect against the current host settings", () => {
+    const current = decodeShellSettings({
+      ...defaultShellSettings(),
+      providerTelemetry: true,
+      sidebarWidth: 310,
+      userProfile: { displayName: "Local", accent: "teal", avatar: { kind: "initials" } },
+    });
+    const { persistence, append } = persistenceStub({
+      settings: { settings: current, aggregateVersion: decodeAggregateVersion(12) },
+    });
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    const saved = connectThreadSettingsOf(current);
+    service.setThreadSettings(saved);
+    expect(append).not.toHaveBeenCalled();
+    const changed = {
+      ...saved,
+      putAwayThreadsWhenDone: false,
+      completedThreadArchiveAfterDays: null,
+    };
+    const fromConnect = { ...changed, providerTelemetry: false, sidebarWidth: 200 };
+    service.setThreadSettings(fromConnect);
+    expect(append).toHaveBeenCalledOnce();
+    expect(append.mock.calls[0]?.[0]).toMatchObject({
+      expectedVersion: 12,
+      events: [{ payload: { settings: { ...current, ...changed } } }],
+    });
   });
 
   it("records no settle-after-inactivity window for a store that already holds threads and never saved settings, and records the default for a new store", () => {

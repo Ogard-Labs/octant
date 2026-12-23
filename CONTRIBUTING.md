@@ -204,7 +204,7 @@ files. `bun run style:check` enforces the baseline in `scripts/code-style-baseli
 | `apps/mobile`             | Expo remote-control client                                                                   |
 | `Ogard-Labs/octant-site`  | External VitePress user guide in `docs/`. independent build and publication                  |
 | `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves) |
-| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of computers, the relay and one profile copy |
+| `apps/connect`            | Self-hosted sign-in, computer list, relay, and optional profile and thread settings sync     |
 | `packages/contracts`      | Schemas, commands, events, RPC, and versioned wire contracts. no runtime logic               |
 | `packages/domain`         | Pure policies and transitions. no Electron, React, database, filesystem, network, or I/O     |
 | `packages/provider-sdk`   | Driver interfaces, normalized runtime events, discovery, and conformance harness             |

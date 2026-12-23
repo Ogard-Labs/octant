@@ -1,4 +1,5 @@
 import { CONNECT_HOST_ROUTES, type ConnectHostStatus } from "@octant/contracts";
+import { connectThreadSettingsOf, defaultShellSettings } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import {
   resolveConnectCliCommand,
@@ -126,6 +127,38 @@ describe("octant connect", () => {
     ] as const) {
       expect(resolveConnectCliCommand(positional, flags)).toBeUndefined();
     }
+  });
+
+  it("enables sync on a headless computer and chooses between the two settings it saw", async () => {
+    const mine = connectThreadSettingsOf(defaultShellSettings());
+    const theirs = { ...mine, completedThreadArchiveAfterDays: null };
+    const conflict: ConnectHostStatus = {
+      ...signedIn,
+      threadSettings: { kind: "choose", mine, theirs, revision: 5 },
+    };
+    const off: ConnectHostStatus = { ...signedIn, threadSettings: { kind: "off" } };
+    expect(resolveConnectCliCommand(["thread-settings", "on"], {})).toEqual({
+      action: "thread-settings",
+      choice: "on",
+    });
+    expect(resolveConnectCliCommand(["thread-settings", "auto"], {})).toBeUndefined();
+    const start = await run({ action: "thread-settings", choice: "on" }, [off, ok(conflict)]);
+    expect(start.sent.at(-1)?.body).toEqual({ kind: "sync-thread-settings", enabled: true });
+    expect(start.stdout).toContain("connect thread-settings use-here");
+    const choose = await run({ action: "thread-settings", choice: "use-connect" }, [
+      conflict,
+      ok({ ...signedIn, threadSettings: { kind: "in-step" } }),
+    ]);
+    expect(choose.code).toBe(0);
+    expect(choose.sent.at(-1)?.body).toEqual({
+      kind: "choose-thread-settings",
+      keep: "connect",
+      revision: 5,
+      mine,
+    });
+    const stop = await run({ action: "thread-settings", choice: "off" }, [conflict, ok(off)]);
+    expect(stop.sent.at(-1)?.body).toEqual({ kind: "sync-thread-settings", enabled: false });
+    expect(stop.stdout).toContain("Thread settings   off");
   });
 
   it("signs in with a code typed here, then waits to be accepted and asks about the code", async () => {

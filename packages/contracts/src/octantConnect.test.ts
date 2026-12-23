@@ -4,6 +4,7 @@ import {
   decodeConnectAbout,
   decodeConnectHostCommand,
   decodeConnectOpenRequest,
+  decodeConnectThreadSettingsWrite,
   isConnectAddress,
 } from "./octantConnect";
 import { Schema } from "effect";
@@ -43,6 +44,46 @@ describe("Connect wire shapes", () => {
     expect(() => decodeConnectAbout({ ...about, addresses: ["a@example.com"] })).toThrow();
     expect(() => decodeConnectAbout({ ...about, wireVersion: 2 })).toThrow();
     expect(() => decodeConnectHostCommand({ kind: "pair" })).toThrow();
+  });
+
+  it("rejects authority, account, appearance and out-of-range fields in shared thread settings", () => {
+    const settings = {
+      putAwayThreadsWhenDone: true,
+      threadSettleRules: { afterInactiveDays: 14 },
+      completedThreadArchiveAfterDays: null,
+      stalledTurnLimitMinutes: 15,
+      fullAccessStalledTurnLimitMinutes: null,
+      providerToolCallPauseLimitMinutes: 60,
+      backgroundSessionIdleLimitMinutes: null,
+      autoCompactOctantWindowPercent: 85,
+      autoCompactRuntimeWindowPercent: null,
+      autoCompactIdleMinutes: 15,
+      autoCompactLimitPercent: null,
+      claudeQuietCompaction: "never",
+      backgroundCompaction: false,
+      claudeScheduleCompaction: true,
+    };
+    const write = (change: object) => ({
+      baseRevision: 0,
+      signed: {
+        settings: { ...settings, ...change },
+        by: "a".repeat(64),
+        signature: "b".repeat(86),
+      },
+    });
+    expect(decodeConnectThreadSettingsWrite(write({}))).toEqual(write({}));
+    for (const patch of [
+      { threadSettleRules: { afterInactiveDays: 2 } },
+      { threadSettleRules: { providerTelemetry: true } },
+      { completedThreadArchiveAfterDays: 0 },
+      { autoCompactIdleMinutes: 1 },
+      { fullAccessStalledTurnLimitMinutes: 999 },
+      { accountCompaction: {} },
+      { botsEnabled: true },
+      { sidebarMaterial: "opaque" },
+      { providerCredentialPassThrough: {} },
+    ])
+      expect(() => decodeConnectThreadSettingsWrite(write(patch))).toThrow();
   });
 
   it("reads a socket's first message from its signed text", () => {

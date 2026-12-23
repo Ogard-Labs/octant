@@ -11,7 +11,9 @@ import {
   CONNECT_CLOSE,
   CONNECT_ROUTES,
   decodeConnectOpenRequest,
+  decodeConnectThreadSettingsCopy,
 } from "@octant/contracts/octant-connect";
+import { connectThreadSettingsOf, defaultShellSettings } from "@octant/domain";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RequestTransportFacts } from "../server";
 import {
@@ -52,6 +54,7 @@ function computer(options: Partial<ConnectHostServiceOptions> = {}, name = "Stud
   const held = {
     state: SIGNED_OUT as ConnectHostState,
     profile: EMPTY as UserProfile,
+    threadSettings: connectThreadSettingsOf(defaultShellSettings()),
     remoteAccess: "on" as ConnectHostStatus["remoteAccess"],
   };
   const setDevice = (deviceId: string, state: ConnectPairedDevice["state"]) => {
@@ -97,6 +100,10 @@ function computer(options: Partial<ConnectHostServiceOptions> = {}, name = "Stud
         served.push({ stream, facts });
         stream.pipe(stream);
         return true;
+      },
+      threadSettings: {
+        read: () => held.threadSettings,
+        write: (settings) => void (held.threadSettings = settings),
       },
       profile: {
         read: () => held.profile,
@@ -490,6 +497,139 @@ describe("accept once", () => {
     return { at, first, second };
   }
 
+  it(
+    "shares only opted-in thread settings between accepted computers and preserves offline edits",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const on = { kind: "sync-thread-settings", enabled: true } as const;
+      const local = first.held.threadSettings;
+      const changed = {
+        ...local,
+        putAwayThreadsWhenDone: false,
+        threadSettleRules: { ...local.threadSettleRules, whenMarkedDone: false },
+        completedThreadArchiveAfterDays: null,
+        autoCompactIdleMinutes: 30,
+        backgroundCompaction: true,
+        stalledTurnLimitMinutes: 90,
+      };
+      first.held.threadSettings = changed;
+      expect((await run(first, on)).threadSettings?.kind).toBe("in-step");
+      expect(second.connect.status().threadSettings?.kind).toBe("off");
+      expect(second.held.threadSettings).toEqual(local);
+      const choosing = (await run(second, on)).threadSettings;
+      expect(choosing).toEqual({ kind: "choose", mine: local, theirs: changed, revision: 1 });
+      const choose = {
+        kind: "choose-thread-settings",
+        keep: "connect",
+        mine: local,
+        revision: 1,
+      } as const;
+      expect((await run(second, choose)).threadSettings?.kind).toBe("in-step");
+      expect(second.held.threadSettings).toEqual(changed);
+      expect(second.connect.status().profile.kind).toBe("off");
+
+      const edited = { ...changed, putAwayThreadsWhenDone: true };
+      second.held.threadSettings = edited;
+      second.connect.threadSettingsChanged();
+      await second.connect.look();
+      first.connect.stop();
+      const restarted = { ...first, connect: first.make() };
+      await restarted.connect.look();
+      expect(first.held.threadSettings).toEqual(edited);
+
+      const here = { ...edited, autoCompactIdleMinutes: 15 };
+      const there = { ...edited, completedThreadArchiveAfterDays: 15 };
+      first.held.threadSettings = here;
+      second.held.threadSettings = there;
+      second.connect.threadSettingsChanged();
+      await second.connect.look();
+      restarted.connect.threadSettingsChanged();
+      await restarted.connect.look();
+      expect(restarted.connect.status().threadSettings).toEqual({
+        kind: "choose",
+        mine: here,
+        theirs: there,
+        revision: 3,
+      });
+      expect((await run(restarted, choose)).threadSettings?.kind).toBe("choose");
+      expect(first.held.threadSettings).toEqual(here);
+      await run(restarted, { ...choose, keep: "this-computer", revision: 3, mine: here });
+      expect((await run(second, on)).threadSettings?.kind).toBe("in-step");
+      expect(second.held.threadSettings).toEqual(here);
+
+      const unaccepted = computer();
+      await signIn(unaccepted, at);
+      expect(await unaccepted.connect.command(on)).toMatchObject({
+        status: "refused",
+        kind: "not-allowed",
+      });
+      expect(unaccepted.held.state.threadSettings).toBeUndefined();
+      await run(second, { kind: "delete-thread-settings-copy" });
+      first.held.threadSettings = local;
+      restarted.connect.threadSettingsChanged();
+      await restarted.connect.look();
+      expect(restarted.connect.status().threadSettings?.kind).toBe("off");
+      expect(first.held.threadSettings).toEqual(local);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "pauses on a changed signed copy, retries and leaves settings local after an account change",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const on = { kind: "sync-thread-settings", enabled: true } as const;
+      await run(first, on);
+      const local = second.held.threadSettings;
+      second.connect.stop();
+      let tamper = true;
+      let raceDelete = false;
+      const next = {
+        ...second,
+        connect: second.make({
+          fetch: async (url, init) => {
+            if (raceDelete && init.method === "DELETE") {
+              first.held.threadSettings = { ...local, completedThreadArchiveAfterDays: 45 };
+              first.connect.threadSettingsChanged();
+              await first.connect.look();
+            }
+            const response = await fetch(url, init);
+            if (!tamper || !url.endsWith(CONNECT_ROUTES.threadSettings)) return response;
+            const body = decodeConnectThreadSettingsCopy(await response.json());
+            if (body.signed === undefined) throw new Error("Missing thread settings.");
+            return Response.json({
+              ...body,
+              signed: {
+                ...body.signed,
+                settings: { ...body.signed.settings, backgroundCompaction: true },
+              },
+            });
+          },
+        }),
+      };
+      await next.connect.look();
+      expect(await next.connect.command(on)).toMatchObject({
+        status: "refused",
+        kind: "thread-settings-unverified",
+        connect: { threadSettings: { kind: "paused" } },
+      });
+      expect(next.held.threadSettings).toEqual(local);
+      expect(next.held.state.threadSettings).toEqual({ seen: true });
+      tamper = false;
+      expect((await run(next, on)).threadSettings?.kind).toBe("in-step");
+      raceDelete = true;
+      expect(await next.connect.command({ kind: "delete-thread-settings-copy" })).toMatchObject({
+        status: "refused",
+        kind: "thread-settings-changed",
+      });
+      await run(next, on);
+      expect(next.held.threadSettings.completedThreadArchiveAfterDays).toBe(45);
+      await signIn(next, at, OTHER);
+      expect(next.connect.status().threadSettings?.kind).toBe("off");
+    },
+    TEST_MS,
+  );
+
   /** Accepts a phone on one computer; it is known on every one from then on. */
   async function acceptPhone(at: ConnectServiceProcess, host: Computer) {
     const phone = await signPhoneIn(at, ME);
@@ -872,10 +1012,12 @@ describe("accept once", () => {
         hostId: first.identity.hostId as never,
         devicePublicKey: key.spki as never,
       });
+      await run(first, { kind: "sync-thread-settings", enabled: true });
       const stranger = computer({}, "Stranger");
       await signIn(stranger, at);
       expect((await run(stranger, { kind: "start-over" })).standing).toEqual({ kind: "in" });
       await vi.waitFor(() => expect(first.connect.status().standing.kind).toBe("waiting"), 10_000);
+      expect(first.connect.status().threadSettings?.kind).toBe("off");
       expect(first.devices).toMatchObject([{ fingerprint: key.fingerprint, state: "active" }]);
       const code = await phoneCode(phone);
       const request = await vi.waitFor(() => {

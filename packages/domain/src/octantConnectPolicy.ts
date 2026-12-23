@@ -14,7 +14,11 @@ import {
   decodeConnectRefusal,
   type ConnectHostRefusalKind,
   type ConnectRole,
+  type ConnectThreadSettings,
 } from "@octant/contracts/octant-connect";
+import type { ShellSettings } from "@octant/contracts/shell";
+import { resolveAccountCompactionRules } from "./contextCompaction";
+import { effectiveThreadSettleRules } from "./threadCompletionPolicy";
 import type { UserProfile } from "@octant/contracts/user-profile";
 
 // A signed request.
@@ -284,6 +288,7 @@ export type ConnectAct =
   | "be-listed"
   | "accept-others"
   | "sync-profile"
+  | "sync-thread-settings"
   | "ask-share-pass";
 
 const DEVICE_ACTS: ReadonlySet<ConnectAct> = new Set([
@@ -297,6 +302,7 @@ const COMPUTER_ACTS: ReadonlySet<ConnectAct> = new Set([
   "be-listed",
   "accept-others",
   "sync-profile",
+  "sync-thread-settings",
   "ask-share-pass",
 ]);
 
@@ -450,6 +456,97 @@ export function decideConnectProfileStep(input: {
   if (!iChanged) return { kind: "take", profile: theirs.profile, revision: theirs.revision };
   if (!theyChanged) return { kind: "send", baseRevision: theirs.revision };
   return { kind: "ask", theirs: theirs.profile, revision: theirs.revision };
+}
+
+/**
+ * List every field that can leave a computer. Compare the saved triggers even
+ * while the main switch is off, and preserve the older store's inactivity off.
+ */
+export function connectThreadSettingsOf(
+  settings: Pick<ShellSettings, keyof ConnectThreadSettings>,
+): ConnectThreadSettings {
+  const rules = effectiveThreadSettleRules({
+    putAwayThreadsWhenDone: true,
+    threadSettleRules: settings.threadSettleRules,
+  });
+  const afterInactiveDays = settings.threadSettleRules?.afterInactiveDays;
+  return {
+    putAwayThreadsWhenDone: settings.putAwayThreadsWhenDone,
+    threadSettleRules: {
+      whenMarkedDone: rules.markedDone,
+      whenFinishedReport: rules.finishedReport,
+      whenPullRequestMerges: rules.merge,
+      whenPullRequestClosesUnmerged: rules.closed,
+      keepWithOpenPullRequest: rules.keepOpen,
+      ...(afterInactiveDays === undefined ? {} : { afterInactiveDays }),
+    },
+    completedThreadArchiveAfterDays: settings.completedThreadArchiveAfterDays,
+    stalledTurnLimitMinutes: settings.stalledTurnLimitMinutes,
+    fullAccessStalledTurnLimitMinutes: settings.fullAccessStalledTurnLimitMinutes,
+    providerToolCallPauseLimitMinutes: settings.providerToolCallPauseLimitMinutes,
+    backgroundSessionIdleLimitMinutes: settings.backgroundSessionIdleLimitMinutes,
+    ...resolveAccountCompactionRules(settings, undefined),
+  };
+}
+
+/** Bind each change to this group of accepted computers and one revision. */
+export function connectThreadSettingsText(
+  circleId: string,
+  revision: number,
+  settings: ConnectThreadSettings,
+): string {
+  return [
+    "octant/connect-thread-settings/v1",
+    circleId,
+    revision,
+    JSON.stringify(connectThreadSettingsOf(settings)),
+  ].join("|");
+}
+
+export function sameConnectThreadSettings(
+  left: Pick<ShellSettings, keyof ConnectThreadSettings>,
+  right: Pick<ShellSettings, keyof ConnectThreadSettings>,
+): boolean {
+  return (
+    JSON.stringify(connectThreadSettingsOf(left)) === JSON.stringify(connectThreadSettingsOf(right))
+  );
+}
+
+export type ConnectThreadSettingsStep =
+  | { readonly kind: "stop" | "nothing" | "send" }
+  | { readonly kind: "ask" | "take"; readonly settings: ConnectThreadSettings };
+
+/** Both a fresh and an older computer have meaningful defaults. Never guess
+ * which one wins when they first meet, after a restore or after concurrent edits. */
+export function decideConnectThreadSettingsStep(input: {
+  readonly mine: ConnectThreadSettings;
+  readonly synced?:
+    | { readonly revision: number; readonly settings: ConnectThreadSettings }
+    | undefined;
+  readonly seen?: boolean | undefined;
+  readonly theirs: {
+    readonly settings: ConnectThreadSettings | undefined;
+    readonly revision: number;
+  };
+}): ConnectThreadSettingsStep {
+  const { mine, synced, theirs } = input;
+  const { settings, revision } = theirs;
+  if (settings === undefined) {
+    return { kind: input.seen || synced !== undefined ? "stop" : "send" };
+  }
+  if (sameConnectThreadSettings(mine, settings)) {
+    return synced?.revision === revision && sameConnectThreadSettings(mine, synced.settings)
+      ? { kind: "nothing" }
+      : { kind: "take", settings };
+  }
+  if (synced === undefined || revision < synced.revision) return { kind: "ask", settings };
+  if (revision === synced.revision) {
+    // Even the same revision can name different settings after a restore.
+    return sameConnectThreadSettings(settings, synced.settings)
+      ? { kind: "send" }
+      : { kind: "ask", settings };
+  }
+  return { kind: sameConnectThreadSettings(mine, synced.settings) ? "take" : "ask", settings };
 }
 
 // Room on a carried connection.

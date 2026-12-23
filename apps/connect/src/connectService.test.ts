@@ -716,6 +716,18 @@ describe("a computer whose sign-in ended", () => {
   });
 });
 
+test("thread settings refuse devices and computers without an accepted identity", async () => {
+  start();
+  for (const role of ["device", "computer", "desktop"] as const) {
+    const key = await signIn(role);
+    for (const method of ["GET", "PUT", "DELETE"]) {
+      expect((await ask(method, "/v1/thread-settings", undefined, key)).body.kind).toBe(
+        "not-allowed",
+      );
+    }
+  }
+});
+
 describe("the profile", () => {
   const profile: UserProfile = { displayName: "Ada", accent: "teal", avatar: { kind: "initials" } };
 

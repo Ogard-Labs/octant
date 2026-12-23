@@ -2,7 +2,8 @@
 
 A small service you run on your own server. Each of your computers and phones
 signs in to it once and is accepted once, on a computer you already use. Then it
-has all your computers, at home and away, and they can share one profile. It runs beside the [Canvas share service](../share/README.md), so one
+has all your computers, at home and away. Computers can share a profile and
+[thread settings](../../docs/design/octant-connect.md#thread-settings) independently. It runs beside the [Canvas share service](../share/README.md), so one
 setup gives you both. Ogard Labs runs no such service and Octant works without
 one. The rules are in [Octant Connect](../../docs/design/octant-connect.md).
 
@@ -111,7 +112,7 @@ connect backup /data/backup.sqlite
 docker compose -f apps/connect/compose.yaml cp connect:/data/backup.sqlite .
 ```
 
-A backup holds email addresses, computer names and profiles. `connect restore
+A backup holds email addresses, computer names, profiles and shared thread settings. `connect restore
 <file>` puts it back without any app's key, so everyone signs in again and a
 device you signed out since stays out. After putting back a copy of the whole
 disk, run `connect sign-out-everyone` yourself.

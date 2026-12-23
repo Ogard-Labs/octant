@@ -248,8 +248,8 @@ import { VideoClipStore } from "../video/videoClipStore";
 import { VideoJobService } from "../video/videoJobService";
 import { createLocalUsageHistoryRouteHandler } from "../localUsageHistoryRoutes";
 import {
+  configuredUsageHistorySources,
   createLocalUsageHistorySourceForDriver,
-  localUsageHistorySourceKey,
 } from "../providers/providerUsageHistorySources";
 import { openCodeDataDirectory } from "../providers/openCodeUsageHistory";
 import {
@@ -2944,6 +2944,17 @@ export function wireProviders(deps: ProvidersDependencies) {
       ...(subscriptionOAuth === undefined ? {} : { subscriptionOAuth }),
       ...(directoryOAuth === undefined ? {} : { directoryOAuth }),
       ...(cloudIam === undefined ? {} : { cloudIam }),
+      get claudeInstances() {
+        return persistence.readProviderInstances();
+      },
+      get codexInstances() {
+        return persistence.readProviderInstances();
+      },
+    };
+    // Only a Usage request needs history readers. Keep normal turns and probes
+    // from constructing a reader for a runtime the person turned off.
+    const historyDriverOptions = (): ConfiguredProviderDriverOptions => ({
+      ...configuredDriverOptions,
       localUsageHistorySourceForInstance: (instance) => {
         const claudeConfigDirectory =
           instance.driverKind === "claude"
@@ -2971,13 +2982,7 @@ export function wireProviders(deps: ProvidersDependencies) {
           ),
         });
       },
-      get claudeInstances() {
-        return persistence.readProviderInstances();
-      },
-      get codexInstances() {
-        return persistence.readProviderInstances();
-      },
-    };
+    });
     const canAccessMentionProject = createThreadProviderMentionsAccess({
       listLiveWindowIds: () => windowAuthorityStore.listWindowIds(),
       readWorkspace: (windowId) => persistence.readWindowWorkspace(windowId)?.workspace,
@@ -3101,28 +3106,12 @@ export function wireProviders(deps: ProvidersDependencies) {
         openUsageCache,
       ),
       sources: () => {
-        const seen = new Set<string>();
-        const sources: ProviderLocalUsageHistorySource[] = [];
-        for (const instance of persistence.readProviderInstances()) {
-          if (!instance.enabled) continue;
-          let driver: ProviderDriver;
-          try {
-            driver = makeConfiguredProviderDriver(instance, configuredDriverOptions);
-          } catch {
-            continue;
-          }
-          const source = driver.localUsageHistory;
-          if (source === undefined) continue;
-          const sourceKey = localUsageHistorySourceKey({
-            driverKind: instance.driverKind,
-            instanceId: instance.id,
-            sourceKind: source.sourceKind,
-          });
-          if (seen.has(sourceKey)) continue;
-          seen.add(sourceKey);
-          sources.push(source);
-        }
-        return sources;
+        const options = historyDriverOptions();
+        return configuredUsageHistorySources(
+          persistence.readProviderInstances(),
+          persistence.readShellSettings()?.settings.disabledUsageHistoryDrivers,
+          (instance) => makeConfiguredProviderDriver(instance, options).localUsageHistory,
+        );
       },
       clock: () => new Date().toISOString(),
     });

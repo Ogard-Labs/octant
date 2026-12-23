@@ -11,6 +11,7 @@ import {
   ConnectEntryId,
   ConnectName,
   ConnectRole,
+  ConnectThreadSettings,
 } from "@octant/contracts/octant-connect";
 import {
   CONNECT_CIRCLE_MAX_ENTRIES,
@@ -72,6 +73,15 @@ const ConnectHostState = Schema.Struct({
   ),
   joining: Schema.optional(ConnectHostJoining),
   added: Schema.optional(Schema.Array(ConnectHostAdded).check(Schema.isMaxLength(1_000))),
+  /** A pending first choice survives a restart without reviving a deleted copy. */
+  threadSettings: Schema.optional(
+    Schema.Struct({
+      seen: Schema.optional(Schema.Literal(true)),
+      synced: Schema.optional(
+        Schema.Struct({ revision: Schema.Int, settings: ConnectThreadSettings, at: UtcTimestamp }),
+      ),
+    }),
+  ),
   /** Present while the profile is kept in step. */
   profile: Schema.optional(
     Schema.Struct({

@@ -70,6 +70,7 @@ import {
   type ConnectDevicesPort,
   type ConnectListenerFacts,
 } from "./connectIntroductions";
+import { ConnectThreadSettingsSync, type ThreadSettingsPort } from "./connectThreadSettings";
 import { ConnectKey } from "./connectKey";
 import { SIGNED_OUT, type ConnectHostState, type ConnectStatePort } from "./connectState";
 
@@ -89,6 +90,7 @@ export interface ConnectHostServiceOptions {
   };
   readonly remoteAccess: () => ConnectHostStatus["remoteAccess"];
   readonly serve: (stream: Duplex, facts: RequestTransportFacts) => boolean;
+  readonly threadSettings?: ThreadSettingsPort;
   readonly profile: {
     readonly read: () => UserProfile;
     /** False when the profile, or its picture, cannot be used here. */
@@ -145,6 +147,7 @@ export class ConnectHostService {
   readonly #options: ConnectHostServiceOptions;
   readonly #client: ConnectClient;
   readonly #circle: ConnectCircleKeeper;
+  readonly #threadSettings: ConnectThreadSettingsSync | undefined;
   readonly #introductions: ConnectIntroductions;
   readonly #now: () => number;
   #state: ConnectHostState;
@@ -176,11 +179,34 @@ export class ConnectHostService {
       connectKeyFingerprint: async () => (await this.#signingKey())?.fingerprint,
       ask: (request) => this.#signed(request),
       kept: () => this.#state,
-      keep: (change) => this.#save(change),
+      keep: (change) => {
+        // Replacing the list of accepted computers requires a fresh choice
+        // before this computer shares any settings with the new list.
+        if (
+          "circle" in change &&
+          change.circle?.[0]?.signature !== this.#state.circle?.[0]?.signature
+        ) {
+          this.#threadSettings?.reset();
+          this.#save({ ...change, threadSettings: undefined });
+        } else {
+          this.#save(change);
+        }
+      },
       changed: (circle) => this.#introductions.settle(circle),
       takenOut: ({ endsSignIn }) => this.#takenOut(endsSignIn),
       now: this.#now,
     });
+    if (options.threadSettings !== undefined) {
+      this.#threadSettings = new ConnectThreadSettingsSync({
+        local: options.threadSettings,
+        state: () => this.#state.threadSettings,
+        save: (threadSettings) => this.#save({ threadSettings }),
+        ask: (request) => this.#signed(request),
+        computer: options.computer,
+        circle: () => this.#circle.held(),
+        now: this.#now,
+      });
+    }
     this.#introductions = new ConnectIntroductions({
       identity: options.computer,
       keeper: this.#circle,
@@ -228,6 +254,7 @@ export class ConnectHostService {
       asking: this.#circle.asking,
       reachable,
       remoteAccess: this.#options.remoteAccess(),
+      threadSettings: this.#threadSettings?.status(),
       profile:
         profile === undefined
           ? { kind: "off" }
@@ -259,6 +286,11 @@ export class ConnectHostService {
   /** A device was paired, revoked or changed its key, or remote access was paused. */
   devicesChanged(mode?: "after-response"): void {
     this.#contact?.reachChanged(mode);
+  }
+
+  threadSettingsChanged(): void {
+    if (this.#state.threadSettings === undefined || this.#stopped) return;
+    this.#later(async () => this.#threadSettings?.sync());
   }
 
   /** The person edited their profile here. */
@@ -388,6 +420,10 @@ export class ConnectHostService {
         return await this.#signOut();
       default:
     }
+    // A local opt-out also works after the service ended this sign-in.
+    if (command.kind === "sync-thread-settings" && !command.enabled) {
+      return this.#threadSettings?.enable(false);
+    }
     const { signedIn } = this.#state;
     if (signedIn === undefined || signedIn.ended === true) return "no-sign-in";
     switch (command.kind) {
@@ -421,6 +457,18 @@ export class ConnectHostService {
         this.#introductions.letBackIn(member);
         return undefined;
       }
+      case "sync-thread-settings":
+        return this.#threadSettings === undefined
+          ? "not-offered"
+          : this.#threadSettings.enable(true);
+      case "choose-thread-settings":
+        return this.#threadSettings === undefined
+          ? "not-offered"
+          : this.#threadSettings.sync(command);
+      case "delete-thread-settings-copy":
+        return this.#threadSettings === undefined
+          ? "not-offered"
+          : this.#threadSettings.deleteCopy();
       case "sync-profile":
         this.#choice = undefined;
         this.#save({ profile: command.enabled ? {} : undefined });
@@ -632,11 +680,12 @@ export class ConnectHostService {
     if (!same && before !== undefined) await this.#leaveCircle(before);
     this.#endContact();
     this.#circle.reset({ justSignedIn: true });
+    this.#threadSettings?.reset();
     this.#key = { ref: keyRef, key };
     this.#suggestedName =
       this.#options.profile.read().displayName === undefined ? answer.suggestedName : undefined;
     this.#save({
-      ...(same ? {} : { profile: undefined }),
+      ...(same ? {} : { profile: undefined, threadSettings: undefined }),
       reachable: true,
       signedIn: {
         address: about.address,
@@ -704,6 +753,7 @@ export class ConnectHostService {
     const { added, signedIn, unusedKeys } = this.#state;
     this.#endContact();
     this.#circle.reset();
+    this.#threadSettings?.reset();
     this.#key = undefined;
     this.#choice = undefined;
     this.#suggestedName = undefined;
@@ -881,6 +931,7 @@ export class ConnectHostService {
       if (asking.length > 0 || standing.kind === "waiting") await this.#circle.sync();
     }
     if (this.#now() >= this.#profileDueAt) await this.#syncProfile();
+    await this.#threadSettings?.look();
   }
 
   async #keepContact(): Promise<void> {

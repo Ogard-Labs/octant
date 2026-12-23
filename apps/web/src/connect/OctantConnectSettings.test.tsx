@@ -2,8 +2,12 @@ import type {
   CanvasPublicLinkSettings,
   CanvasPublicLinkSettingsCommand,
 } from "@octant/contracts/canvas-public-share";
+import { connectThreadSettingsOf } from "@octant/domain/octant-connect-policy";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { decodeUserProfile } from "@octant/contracts/user-profile";
+import { SHELL_SETTINGS_WRITTEN } from "../shell/shellSettingsNotifications";
+import { ConnectHostStore } from "./useConnectHost";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -305,6 +309,71 @@ describe("Settings › Octant Connect", () => {
       screen.getByRole("switch", { name: "Reach this computer through Connect" }),
     );
     expect(commands).toEqual([{ kind: "reach", reachable: false }]);
+  });
+
+  it("refreshes open settings once when a new sync arrives between polls", async () => {
+    let at = minutesAgo(3);
+    const store = new ConnectHostStore(async () => ({
+      status: 200,
+      body: { ...connectStatus(), threadSettings: { kind: "in-step", at } },
+    }));
+    const refresh = vi.fn();
+    window.addEventListener(SHELL_SETTINGS_WRITTEN, refresh);
+    try {
+      await store.refresh();
+      await store.refresh();
+      expect(refresh).not.toHaveBeenCalled();
+      at = minutesAgo(1);
+      await store.refresh();
+      await store.refresh();
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener(SHELL_SETTINGS_WRITTEN, refresh);
+    }
+  });
+
+  it("shows only the differing rules and applies a choice to the reviewed copies", async () => {
+    const mine = connectThreadSettingsOf(defaultShellSettings());
+    const theirs = { ...mine, completedThreadArchiveAfterDays: null };
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs(), threadSettings: { kind: "off" } }),
+      account: () => account,
+      answer: (command, status) => ({
+        status: "ok",
+        connect: {
+          ...status,
+          threadSettings:
+            command.kind === "sync-thread-settings" && command.enabled
+              ? { kind: "choose", mine, theirs, revision: 5 }
+              : command.kind === "choose-thread-settings"
+                ? { kind: "in-step", at: minutesAgo(1) }
+                : { kind: "off" },
+        },
+      }),
+    });
+    show({ hub });
+    await userEvent.click(await screen.findByRole("switch", { name: "Sync thread settings" }));
+    expect(await screen.findByText("Archive settled threads")).toBeVisible();
+    expect(screen.getByText(/Octant Connect · Never/)).toBeVisible();
+    expect(screen.queryByText("Stalled-turn limit")).toBeNull();
+    const refresh = vi.fn();
+    window.addEventListener(SHELL_SETTINGS_WRITTEN, refresh, { once: true });
+    await userEvent.click(screen.getByRole("button", { name: "Use Octant Connect" }));
+    expect(await screen.findByText(/Last synced/)).toBeVisible();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("switch", { name: "Sync my profile" })).not.toBeChecked();
+    await userEvent.click(screen.getByRole("switch", { name: "Sync thread settings" }));
+    expect(commands).toEqual([
+      { kind: "sync-thread-settings", enabled: true },
+      { kind: "choose-thread-settings", keep: "connect", mine, revision: 5 },
+      { kind: "sync-thread-settings", enabled: false },
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "Delete settings copy…" }));
+    expect(commands).toHaveLength(3);
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete copy" }),
+    );
+    expect(commands.at(-1)).toEqual({ kind: "delete-thread-settings-copy" });
   });
 
   it("asks which profile to keep, and offers the account's name to one without", async () => {

@@ -12,6 +12,7 @@ import {
 import { useEffect, useSyncExternalStore } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
+import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
 
 export interface ConnectOutcome {
   /** Why it was refused, in words. Absent once done. */
@@ -97,7 +98,20 @@ export class ConnectHostStore {
   }
 
   #show(change: Partial<Pick<ConnectHost, "status" | "unread" | "busy" | "pageOpen">>): void {
+    const previous = this.#current.status;
+    const before = previous?.threadSettings;
+    const after = change.status?.threadSettings;
     this.#current = { ...this.#current, ...change };
+    // A choice here or a background sync can replace the settings while
+    // another page is open. Unchanged polls should never refresh the shell.
+    if (
+      previous !== undefined &&
+      after?.kind === "in-step" &&
+      after.at !== undefined &&
+      (before?.kind !== "in-step" || before.at !== after.at)
+    ) {
+      announceShellSettingsWritten();
+    }
     for (const listener of this.#listeners) listener();
   }
 

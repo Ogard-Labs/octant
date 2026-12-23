@@ -15,6 +15,8 @@ import {
   decodeConnectOwnEntryUpdate,
   decodeConnectProfileCopy,
   decodeConnectProfileWrite,
+  decodeConnectThreadSettingsCopy,
+  decodeConnectThreadSettingsWrite,
   decodeConnectProviderSignInRequest,
   decodeConnectProviderUnlinkRequest,
   decodeConnectSharePassRequest,
@@ -32,13 +34,14 @@ import {
   CONNECT_SHARE_PASS_LIFETIME_MS,
   type ConnectAct,
   connectRoleMay,
+  connectThreadSettingsText,
   connectSharePassPayload,
   formatConnectSharePass,
 } from "@octant/domain/octant-connect-policy";
 import { answer, refusal } from "./answers.ts";
 import type { Circles } from "./circles.ts";
 import type { ShareServiceConfig } from "./config.ts";
-import { hmacBase64Url, isP256PublicKey } from "./keys.ts";
+import { hmacBase64Url, isP256PublicKey, signatureHolds } from "./keys.ts";
 import type { Clock, NetworkBucket, NetworkLimits } from "./limits.ts";
 import type { Proofs } from "./proofs.ts";
 import type { ConnectRelay } from "./relay.ts";
@@ -302,6 +305,42 @@ async function route(
         store.writeProfile(entry.accountId, held.revision, undefined);
       }
       return answer(profileOf(store, entry));
+    }
+
+    case `GET ${CONNECT_ROUTES.threadSettings}`:
+    case `PUT ${CONNECT_ROUTES.threadSettings}`:
+    case `DELETE ${CONNECT_ROUTES.threadSettings}`: {
+      const entry = signedBy("sync-thread-settings");
+      const { accountId } = entry;
+      const circle = await context.circles.acceptedComputer(entry);
+      if (circle === undefined) throw new Refused("not-allowed");
+      if (method === "PUT") {
+        const { baseRevision, signed } = read(decodeConnectThreadSettingsWrite, body);
+        const member = circle.members.get(signed.by);
+        const payload = connectThreadSettingsText(circle.id, baseRevision + 1, signed.settings);
+        if (
+          member === undefined ||
+          signed.by !== entry.memberKey ||
+          !signatureHolds({ payload, signature: signed.signature, publicKey: member.publicKey })
+        ) {
+          throw new Refused("bad-proof");
+        }
+        if (!store.writeThreadSettings(accountId, baseRevision, signed)) {
+          throw new Refused("thread-settings-changed");
+        }
+      } else if (method === "DELETE") {
+        const held = store.threadSettings(accountId);
+        if (
+          url.search !== `?revision=${held.revision}` ||
+          (held.signed !== undefined &&
+            !store.writeThreadSettings(accountId, held.revision, undefined))
+        ) {
+          throw new Refused("thread-settings-changed");
+        }
+      }
+      return answer(
+        decodeConnectThreadSettingsCopy({ status: "ok", ...store.threadSettings(accountId) }),
+      );
     }
 
     case `POST ${CONNECT_ROUTES.sharePass}`: {

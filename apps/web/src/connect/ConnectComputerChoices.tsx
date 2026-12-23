@@ -2,6 +2,7 @@ import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import type { ShellSettings } from "@octant/contracts/shell";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import { useState } from "react";
+import { ConnectThreadSettingsRows } from "./ConnectThreadSettingsRows";
 import { UserAvatar } from "../profile/UserAvatar";
 import { SettingRow, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -48,7 +49,7 @@ export function ConnectComputerChoices(props: {
         description="Your name, email, color and picture, the same on each computer where this is on."
         focused={focused("connect-profile")}
         label="Sync my profile"
-        more="Nothing else syncs. Connect keeps one copy, which whoever runs it can read. It only shows who you are, and gives no access."
+        more="Connect keeps one profile copy, which whoever runs it can read. It only shows who you are, and gives no access."
         scope="host"
         settingId="connect-profile"
       >
@@ -59,6 +60,15 @@ export function ConnectComputerChoices(props: {
           onCheckedChange={(enabled) => void change({ kind: "sync-profile", enabled })}
         />
       </SettingRow>
+      {status.threadSettings === undefined ? null : (
+        <ConnectThreadSettingsRows
+          sync={status.threadSettings}
+          busy={connect.busy}
+          accepted={status.standing.kind === "in"}
+          focused={focused("connect-thread-settings")}
+          change={(command) => void change(command)}
+        />
+      )}
       {suggestedName === undefined ? null : (
         <SettingRow
           description={`${status.signedIn?.provider?.name ?? "Your account"} has ${suggestedName}, and your profile here has no name yet.`}

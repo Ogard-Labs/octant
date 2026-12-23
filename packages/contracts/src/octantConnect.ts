@@ -3,11 +3,24 @@ import { CanvasPublicShareId, CanvasPublicShareServiceUrl } from "./canvasPublic
 import { UtcTimestamp } from "./events";
 import { StableHostId } from "./remoteAccess";
 import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+import {
+  CompletedThreadArchiveAfterDays,
+  ThreadSettleRules,
+  BackgroundSessionIdleLimitMinutes,
+  ProviderToolCallPauseLimitMinutes,
+  StalledTurnLimitMinutes,
+} from "./threadSettings";
+import {
+  AutoCompactIdleMinutes,
+  AutoCompactLimitPercent,
+  AutoCompactWindowPercent,
+  ClaudeQuietCompaction,
+} from "./compactionSettings";
 import { UserDisplayName, UserEmailAddress, UserProfile } from "./userProfile";
 
 // Octant Connect is a service a person runs on their own server. Their apps
-// sign in once, see their computers by name, reach one when away and carry one
-// profile. These are the shapes between an app or a computer and that service,
+// sign in once, see their computers by name, reach one when away and optionally
+// sync a profile and thread settings. These shapes pass between the app and service,
 // and between a window and its own host about it. Rules live in
 // docs/design/octant-connect.md.
 
@@ -111,6 +124,7 @@ export const ConnectRefusalKind = Schema.Literals([
   "provider-not-linked",
   "too-many",
   "profile-changed",
+  "thread-settings-changed",
   /** Another computer added to the circle first. */
   "circle-changed",
   "not-found",
@@ -329,6 +343,46 @@ export const decodeConnectProfileWrite = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+/** Only these global choices can follow a person between computers. */
+export const ConnectThreadSettings = Schema.Struct({
+  putAwayThreadsWhenDone: Schema.Boolean,
+  threadSettleRules: ThreadSettleRules,
+  completedThreadArchiveAfterDays: Schema.NullOr(CompletedThreadArchiveAfterDays),
+  stalledTurnLimitMinutes: Schema.NullOr(StalledTurnLimitMinutes),
+  fullAccessStalledTurnLimitMinutes: Schema.NullOr(StalledTurnLimitMinutes),
+  providerToolCallPauseLimitMinutes: Schema.NullOr(ProviderToolCallPauseLimitMinutes),
+  backgroundSessionIdleLimitMinutes: Schema.NullOr(BackgroundSessionIdleLimitMinutes),
+  autoCompactOctantWindowPercent: Schema.NullOr(AutoCompactWindowPercent),
+  autoCompactRuntimeWindowPercent: Schema.NullOr(AutoCompactWindowPercent),
+  autoCompactIdleMinutes: Schema.NullOr(AutoCompactIdleMinutes),
+  autoCompactLimitPercent: Schema.NullOr(AutoCompactLimitPercent),
+  claudeQuietCompaction: ClaudeQuietCompaction,
+  backgroundCompaction: Schema.Boolean,
+  claudeScheduleCompaction: Schema.Boolean,
+});
+export type ConnectThreadSettings = typeof ConnectThreadSettings.Type;
+
+export const SignedConnectThreadSettings = Schema.Struct({
+  settings: ConnectThreadSettings,
+  by: digest,
+  signature: ConnectSignature,
+});
+export type SignedConnectThreadSettings = typeof SignedConnectThreadSettings.Type;
+export const ConnectThreadSettingsCopy = Schema.Struct({
+  status: Schema.Literal("ok"),
+  revision: NonNegativeInt,
+  signed: Schema.optional(SignedConnectThreadSettings),
+});
+export type ConnectThreadSettingsCopy = typeof ConnectThreadSettingsCopy.Type;
+export const decodeConnectThreadSettingsCopy = Schema.decodeUnknownSync(
+  ConnectThreadSettingsCopy,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeConnectThreadSettingsWrite = Schema.decodeUnknownSync(
+  Schema.Struct({ baseRevision: NonNegativeInt, signed: SignedConnectThreadSettings }),
+  STRICT_DECODE_OPTIONS,
+);
+
 /** A computer asks for a pass to create the one link it names on Connect's share service. */
 export const ConnectSharePassRequest = Schema.Struct({ shareId: CanvasPublicShareId });
 export const decodeConnectSharePassRequest = Schema.decodeUnknownSync(
@@ -360,6 +414,7 @@ export const CONNECT_ROUTES = {
   providerLinkComplete: "/v1/account/provider/complete",
   providerUnlink: "/v1/account/provider/remove",
   profile: "/v1/profile",
+  threadSettings: "/v1/thread-settings",
   sharePass: "/v1/share-pass",
   /** A listed computer's waiting WebSocket. */
   contact: "/v1/computer/contact",
@@ -593,6 +648,8 @@ export const ConnectHostRefusalKind = Schema.Union([
     "no-key-storage",
     /** Nothing is signed in, or no code is waited for. */
     "no-sign-in",
+    "thread-settings-unverified",
+    "thread-settings-unsupported",
     /** The circle has no room for one more. */
     "list-full",
   ]),
@@ -655,6 +712,20 @@ export const ConnectHostStatus = Schema.Struct({
   reachable: Schema.Boolean,
   /** A device comes through Connect to the same listener as at home, so it must be on. */
   remoteAccess: Schema.Literals(["on", "paused", "off"]),
+  /** Absent on a host from before thread settings could follow the person. */
+  threadSettings: Schema.optional(
+    Schema.Union([
+      Schema.Struct({ kind: Schema.Literal("off") }),
+      Schema.Struct({ kind: Schema.Literal("in-step"), at: Schema.optional(UtcTimestamp) }),
+      Schema.Struct({ kind: Schema.Literal("paused"), problem: ConnectHostRefusalKind }),
+      Schema.Struct({
+        kind: Schema.Literal("choose"),
+        mine: ConnectThreadSettings,
+        theirs: ConnectThreadSettings,
+        revision: NonNegativeInt,
+      }),
+    ]),
+  ),
   profile: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("off") }),
     Schema.Struct({ kind: Schema.Literal("in-step"), at: Schema.optional(UtcTimestamp) }),
@@ -700,6 +771,14 @@ export const ConnectHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("start-over") }),
   /** Lets a device back in that the person removed on this computer. */
   Schema.Struct({ kind: Schema.Literal("let-back-in"), entryId: ConnectEntryId }),
+  Schema.Struct({ kind: Schema.Literal("sync-thread-settings"), enabled: Schema.Boolean }),
+  Schema.Struct({
+    kind: Schema.Literal("choose-thread-settings"),
+    mine: ConnectThreadSettings,
+    keep: Schema.Literals(["this-computer", "connect"]),
+    revision: NonNegativeInt,
+  }),
+  Schema.Struct({ kind: Schema.Literal("delete-thread-settings-copy") }),
   Schema.Struct({ kind: Schema.Literal("sync-profile"), enabled: Schema.Boolean }),
   Schema.Struct({
     kind: Schema.Literal("choose-profile"),

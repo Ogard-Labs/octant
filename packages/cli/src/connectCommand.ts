@@ -21,6 +21,10 @@ export type ConnectCliCommand =
       readonly provider: boolean;
     }
   | { readonly action: "status"; readonly json: boolean }
+  | {
+      readonly action: "thread-settings";
+      readonly choice: "on" | "off" | "use-here" | "use-connect";
+    }
   | { readonly action: "reach"; readonly reachable: boolean }
   /** `code` is the one the new device shows; without it, a terminal is asked. */
   | { readonly action: "accept"; readonly code?: string }
@@ -58,6 +62,11 @@ export function resolveConnectCliCommand(
       if (target !== undefined || !only("json")) return undefined;
       return flags.json === undefined || flags.json === true
         ? { action, json: flags.json === true }
+        : undefined;
+    case "thread-settings":
+      return only() &&
+        (target === "on" || target === "off" || target === "use-here" || target === "use-connect")
+        ? { action, choice: target }
         : undefined;
     case "reach":
       if ((target !== "on" && target !== "off") || !only()) return undefined;
@@ -112,6 +121,26 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
         const status = await readStatus(input.session);
         say(command.json ? JSON.stringify(status, null, 2) : statusText(status, commandName));
         return 0;
+      }
+      case "thread-settings": {
+        const { choice } = command;
+        const current = (await readStatus(input.session)).threadSettings;
+        if (current === undefined)
+          return fail("Update Octant on this computer to sync thread settings.");
+        const connect =
+          choice === "on" || choice === "off"
+            ? await run(input.session, { kind: "sync-thread-settings", enabled: choice === "on" })
+            : current.kind === "choose"
+              ? await run(input.session, {
+                  kind: "choose-thread-settings",
+                  keep: choice === "use-here" ? "this-computer" : "connect",
+                  mine: current.mine,
+                  revision: current.revision,
+                })
+              : "There are no thread settings to choose between.";
+        if (typeof connect === "string") return fail(connect);
+        say(statusText(connect, commandName));
+        return connect.threadSettings?.kind === "choose" ? 1 : 0;
       }
       case "reach": {
         const connect = await run(input.session, { kind: "reach", reachable: command.reachable });
@@ -376,6 +405,18 @@ function statusText(status: ConnectHostStatus, commandName: string): string {
           : `on, but remote access is ${remoteAccess}, so nothing comes through`
     }`,
   );
+  const sync = status.threadSettings;
+  if (sync !== undefined) {
+    lines.push(`Thread settings   ${sync.kind === "in-step" ? "on" : sync.kind}`);
+    if (sync.kind === "paused") lines.push(connectRefusalWords(sync.problem));
+    if (sync.kind === "choose") {
+      lines.push(
+        `This computer     ${JSON.stringify(sync.mine)}`,
+        `Octant Connect    ${JSON.stringify(sync.theirs)}`,
+        `Choose with \`${commandName} connect thread-settings use-here\` or \`use-connect\`.`,
+      );
+    }
+  }
   if (!reachable) {
     lines.push("", `Turn it on with \`${commandName} connect reach on\`.`);
   }

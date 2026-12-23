@@ -309,6 +309,31 @@ export function ConnectAccountSection(props: {
               </OctantButton>
             </SettingRow>
           )}
+          {status.threadSettings === undefined ? null : (
+            <SettingRow
+              label="Thread settings copy"
+              description="Remove the shared rules and keep each computer’s current choices."
+              focused={props.focusedSetting === "connect-thread-settings-copy"}
+              scope="host"
+              settingId="connect-thread-settings-copy"
+            >
+              <OctantButton
+                aria-haspopup="dialog"
+                disabled={connect.busy}
+                onClick={ask({
+                  title: "Delete the thread settings copy?",
+                  body: "Octant Connect removes the shared settings. Computers stop syncing them when they next check. Each keeps its own rules.",
+                  confirm: "Delete copy",
+                  command: { kind: "delete-thread-settings-copy" },
+                })}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Delete settings copy…
+              </OctantButton>
+            </SettingRow>
+          )}
           <SettingRow
             description="Each computer keeps its own when you delete the copy on Octant Connect."
             focused={props.focusedSetting === "connect-profile-copy"}
