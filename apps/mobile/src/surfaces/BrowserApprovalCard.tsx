@@ -41,7 +41,8 @@ export interface BrowserApprovalCardProps {
 /**
  * A Browser prompt the agent's turn raised waits on the host until someone
  * answers it, here or at a window or another device that may drive the thread:
- * a site, an upload or a download, a sign-in, a script, or a page's own tool.
+ * a site, an upload or a download, a sign-in, a secret, a script, or a page's
+ * own tool.
  * The first answer settles it. The card shows what the desktop card shows (the
  * site, the profile, the direction and the files, the agent's reason) and
  * offers the answers the host keeps for this session, so a restricted session
@@ -167,7 +168,12 @@ function BrowserApprovalItem(props: {
   return (
     <AskSlot>
       <AskCard testID="mobile-browser-approval">
-        <AskCardHead kind="permission" label={view.label} />
+        {/* A sign-in or a secret hands the page to the person for one entry; the
+            rest ask permission for something the agent or a program would do. */}
+        <AskCardHead
+          kind={view.kind === "sign-in" || view.kind === "secret" ? "sign-in" : "permission"}
+          label={view.label}
+        />
         <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{view.summary}</Text>
         <Text
           style={[mobileTypography.caption, { color: colors.textSecondary }]}
