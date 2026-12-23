@@ -213,7 +213,7 @@ export function useProviderController(options: ProviderControllerOptions) {
   // but the provider registry must still clear that observation immediately
   // so no stale capability can authorize a turn. Keep this second projection
   // presentation-only and reconcile it whenever authoritative state changes.
-  const pendingProbes = useRef(new Set<ProviderInstanceId>());
+  const pendingProbes = useRef(new Map<ProviderInstanceId, symbol>());
   const presentationObserved = useRef(new Map<ProviderInstanceId, ProviderObservedState>());
   const mutationQueue = useRef(settledMutationQueue);
   const credentialCleanupRequired = useRef<Set<ProviderInstanceId>>(new Set());
@@ -261,7 +261,7 @@ export function useProviderController(options: ProviderControllerOptions) {
       nextObserved.set(observed.instanceId, withCatalogModelTags(observed, tags));
       nextPresentation.set(observed.instanceId, withCatalogModelTags(observed, tags));
     }
-    for (const instanceId of preserved) {
+    for (const instanceId of preserved.keys()) {
       if (!instanceIds.has(instanceId) || nextPresentation.has(instanceId)) continue;
       const prior = presentationObserved.current.get(instanceId);
       if (prior !== undefined) nextPresentation.set(instanceId, prior);
@@ -449,6 +449,32 @@ export function useProviderController(options: ProviderControllerOptions) {
     [client, install],
   );
 
+  const applyCommandResult = useCallback(
+    (result: ProviderRegistryCommandResult) => {
+      const current = authoritative.current;
+      if (current === undefined) return;
+      if (
+        result.kind !== "provider-authentication-completed" &&
+        result.kind !== "provider-cli-signed-out"
+      ) {
+        applyResult(result, current, install);
+        return;
+      }
+      // One login can change several rows. A late probe must not restore the
+      // previous account's readiness or models, even for presentation.
+      const ids = new Set(result.affectedInstanceIds ?? [result.instanceId]);
+      for (const id of ids) pendingProbes.current.delete(id);
+      if (mounted.current)
+        setProbingIds((current) => new Set([...current].filter((id) => !ids.has(id))));
+      install({
+        ...current,
+        catalogs: (current.catalogs ?? []).filter((item) => !ids.has(item.instanceId)),
+        observedStates: current.observedStates.filter((item) => !ids.has(item.instanceId)),
+      });
+    },
+    [install],
+  );
+
   const execute = useCallback(
     (build: (current: ProviderRegistrySnapshot) => ProviderRegistryCommand | undefined) =>
       queueProviderMutation(mutationQueue, mounted, setBusy, setMessage, async () => {
@@ -456,14 +482,14 @@ export function useProviderController(options: ProviderControllerOptions) {
         const command = build(authoritative.current);
         if (command === undefined) return false;
         try {
-          applyResult(await client.execute(command), authoritative.current, install);
+          applyCommandResult(await client.execute(command));
           return true;
         } catch (error) {
           await recoverRegistryFailure(error);
           return false;
         }
       }),
-    [client, install, recoverRegistryFailure],
+    [applyCommandResult, client, recoverRegistryFailure],
   );
 
   const create = useCallback(
@@ -1192,13 +1218,41 @@ export function useProviderController(options: ProviderControllerOptions) {
         if (result.kind !== "provider-authentication-completed") {
           throw new Error("Provider returned an invalid authentication result.");
         }
+        applyCommandResult(result);
         return "completed";
       } catch (error) {
         if (mounted.current) setMessage(failureMessage(error, PROVIDER_UNAVAILABLE));
         return "failed";
       }
     },
-    [client],
+    [applyCommandResult, client],
+  );
+  const cancelProviderAuthentication = useCallback(
+    async (
+      instanceId: ProviderInstanceId,
+      attemptId: ProviderAuthenticationAttempt["attemptId"],
+    ) => {
+      try {
+        const result = await client?.execute({
+          kind: "cancel-provider-authentication",
+          instanceId,
+          attemptId,
+        });
+        if (result?.kind === "provider-authentication-completed") applyCommandResult(result);
+      } catch {
+        // Closing a page can also close its connection. The host expires abandoned attempts.
+      }
+    },
+    [applyCommandResult, client],
+  );
+  const signOutProviderCli = useCallback(
+    (instance: ProviderInstance) =>
+      execute(() => ({
+        kind: "sign-out-provider-cli",
+        instanceId: instance.id,
+        expectedVersion: instance.version,
+      })),
+    [execute],
   );
   const updateProviderCli = useCallback(
     async (instanceId: ProviderInstanceId): Promise<boolean> => {
@@ -2586,7 +2640,9 @@ export function useProviderController(options: ProviderControllerOptions) {
   const probe = useCallback(
     async (instanceId: ProviderInstanceId, options?: { readonly quiet?: boolean }) => {
       if (client === undefined) return false;
-      pendingProbes.current.add(instanceId);
+      const request = Symbol();
+      pendingProbes.current.set(instanceId, request);
+      const isCurrent = () => pendingProbes.current.get(instanceId) === request;
       const current = authoritative.current;
       if (current !== undefined) {
         install({
@@ -2599,6 +2655,7 @@ export function useProviderController(options: ProviderControllerOptions) {
       if (!options?.quiet) setMessage(undefined);
       try {
         const observed = await client.probe(instanceId);
+        if (!isCurrent()) return false;
         const current = authoritative.current;
         if (current !== undefined) {
           install({
@@ -2611,10 +2668,14 @@ export function useProviderController(options: ProviderControllerOptions) {
         }
         return true;
       } catch (error) {
+        if (!isCurrent()) return false;
         try {
-          install(await client.bootstrap());
+          const loaded = await client.bootstrap();
+          if (!isCurrent()) return false;
+          install(loaded);
         } catch {
           // The locally cleared snapshot remains fail-closed when authority is unavailable.
+          if (!isCurrent()) return false;
         }
         // A probe can be interrupted while the host is restarting or while a
         // discovery sweep is being superseded. That transient lifecycle state
@@ -2631,23 +2692,25 @@ export function useProviderController(options: ProviderControllerOptions) {
         }
         return false;
       } finally {
-        pendingProbes.current.delete(instanceId);
-        // A failed probe and failed bootstrap must not leave a ready-looking
-        // presentation behind after Checking ends.
-        if (
-          !authoritative.current?.observedStates.some((state) => state.instanceId === instanceId)
-        ) {
-          presentationObserved.current.delete(instanceId);
-          if (mounted.current)
-            setPresentationObservedSnapshot(new Map(presentationObserved.current));
-        }
+        if (isCurrent()) {
+          pendingProbes.current.delete(instanceId);
+          // A failed probe and failed bootstrap must not leave a ready-looking
+          // presentation behind after Checking ends.
+          if (
+            !authoritative.current?.observedStates.some((state) => state.instanceId === instanceId)
+          ) {
+            presentationObserved.current.delete(instanceId);
+            if (mounted.current)
+              setPresentationObservedSnapshot(new Map(presentationObserved.current));
+          }
 
-        if (mounted.current) {
-          setProbingIds((current) => {
-            const next = new Set(current);
-            next.delete(instanceId);
-            return next;
-          });
+          if (mounted.current) {
+            setProbingIds((current) => {
+              const next = new Set(current);
+              next.delete(instanceId);
+              return next;
+            });
+          }
         }
       }
     },
@@ -2820,7 +2883,9 @@ export function useProviderController(options: ProviderControllerOptions) {
     providerCredentialStatus,
     clearProviderCredential,
     beginProviderAuthentication,
+    cancelProviderAuthentication,
     completeProviderAuthentication,
+    signOutProviderCli,
     updateProviderCli,
     probe,
     probeFailures,

@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { stripVTControlCharacters } from "node:util";
 import { randomUUID } from "node:crypto";
 import { Effect } from "effect";
 import {
@@ -9,16 +10,10 @@ import {
 import type { ProviderAuthenticationProgress, ProviderDriver } from "@octant/provider-sdk/driver";
 
 /**
- * Signing a Claude Code or Codex subscription account in from Settings.
- *
- * The host runs the account's own, unmodified sign-in command (`claude auth
- * login`, `codex login`) under that account's directory, exactly as the person
- * would in a terminal. The CLI opens the browser and keeps whatever it
- * receives; Octant reads only the sign-in page address the CLI prints, and,
- * when the person pastes the code a Claude sign-in page shows, hands that code
- * to the CLI's input. Measured on 17 Nov 2026 (Claude Code 2.1.322, Codex
- * 0.169.0) with no terminal attached: both open the browser themselves and
- * print a fallback address; Claude's fallback page shows a code to paste.
+ * The CLI owns the login and keeps the credentials. Octant relays the page
+ * and a short-lived code between the chosen computer and the person's browser.
+ * A CLI can echo pasted codes or credentials on failure, so no other output
+ * goes back to the caller.
  */
 
 /** How long a sign-in may wait for the person before the CLI is stopped. */
@@ -50,14 +45,21 @@ export interface AccountSignInCommand {
   readonly environment: NodeJS.ProcessEnv;
   /** The provider's sign-in page can show a code for the person to paste back. */
   readonly codeEntry: boolean;
+  readonly signOutArgs: ReadonlyArray<string>;
+  readonly deviceAuth?: true;
+  /** The personal Google login belongs to the computer, across provider rows. */
+  readonly sharedLogin?: "antigravity";
+  readonly onAuthenticated?: () => Promise<void>;
 }
 
 interface Attempt {
   readonly instanceId: string;
+  readonly login: string;
   readonly process: AccountSignInProcess;
   readonly timer: ReturnType<typeof setTimeout>;
-  output: string;
+  acceptsCode: boolean;
   exitCode: number | null | undefined;
+  notification?: "pending" | "reported" | "failed";
 }
 
 const attempts = new Map<string, Attempt>();
@@ -76,18 +78,33 @@ function forget(attemptId: string): void {
 }
 
 function stopAll(): void {
-  for (const attemptId of [...attempts.keys()]) forget(attemptId);
+  for (const attemptId of attempts.keys()) forget(attemptId);
 }
 
-/** The last line the CLI wrote, as a person-readable reason, without control characters. */
-function lastLine(output: string): string {
-  const lines = output
-    .replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "")
-    .split(/\r?\n/)
-    .map((line) => line.replace(/[\u0000-\u001f\u007f]/g, "").trim())
-    .filter((line) => line.length > 0);
-  const line = lines.at(-1);
-  return line === undefined ? "" : line.length > 200 ? `${line.slice(0, 199)}…` : line;
+function stopAccountSignIn(command: AccountSignInCommand): void {
+  for (const [id, attempt] of attempts) {
+    if (attempt.login === (command.sharedLogin ?? command.instanceId)) forget(id);
+  }
+}
+
+const CODEX_DEVICE_PAGE = "https://auth.openai.com/codex/device";
+
+function signInPrompt(output: string, deviceAuth: boolean) {
+  const text = stripVTControlCharacters(output);
+  if (deviceAuth) {
+    // A device code is meaningful only alongside the actual verification
+    // page. Require a complete line so a split code cannot be cut short.
+    const lines = text
+      .split(/\r?\n/)
+      .slice(0, -1)
+      .map((line) => line.trim());
+    const page = lines.indexOf(CODEX_DEVICE_PAGE);
+    if (page < 0) return undefined;
+    const userCode = lines.slice(page + 1).find((line) => /^[A-Z0-9]{4}-[A-Z0-9]{4,5}$/.test(line));
+    return userCode === undefined ? undefined : { signInUrl: CODEX_DEVICE_PAGE, userCode };
+  }
+  const signInUrl = SIGN_IN_PAGE.exec(text)?.[0];
+  return signInUrl !== undefined && URL.canParse(signInUrl) ? { signInUrl } : undefined;
 }
 
 const spawnSignIn: AccountSignInSpawn = (binaryPath, args, environment) => {
@@ -135,6 +152,7 @@ export type AccountSignInStart =
       readonly status: "started";
       readonly attemptId: string;
       readonly signInUrl: string;
+      readonly userCode?: string;
       readonly expiresAt: string;
     }
   | { readonly status: "failed"; readonly message: string };
@@ -152,16 +170,19 @@ export function startAccountSignIn(
     stopsOnHostExit = true;
     process.once("exit", stopAll);
   }
-  for (const [attemptId, attempt] of attempts) {
-    if (attempt.instanceId === String(command.instanceId)) forget(attemptId);
-  }
+  stopAccountSignIn(command);
+  const failureMessage = command.deviceAuth
+    ? "Codex could not start device sign-in. Check whether your account allows device codes and update the CLI if needed."
+    : "The CLI did not offer a sign-in page. Check its version or sign in from a terminal on the computer running it.";
   const attemptId = randomUUID();
   const expiresAt = new Date(now() + ACCOUNT_SIGN_IN_LIFETIME_MS).toISOString();
   return new Promise((resolve) => {
+    let output = "";
     let settled = false;
     const settle = (result: AccountSignInStart) => {
       if (settled) return;
       settled = true;
+      output = "";
       clearTimeout(pageWait);
       if (result.status === "failed") forget(attemptId);
       resolve(result);
@@ -175,36 +196,50 @@ export function startAccountSignIn(
     }
     const attempt: Attempt = {
       instanceId: String(command.instanceId),
+      login: command.sharedLogin ?? command.instanceId,
       process: child,
       // Unreferenced: a sign-in nobody checks again never keeps the host running.
       timer: setTimeout(() => forget(attemptId), ACCOUNT_SIGN_IN_LIFETIME_MS).unref(),
-      output: "",
+      acceptsCode: command.codeEntry,
       exitCode: undefined,
     };
     attempts.set(attemptId, attempt);
     const pageWait = setTimeout(
-      () =>
-        settle({ status: "failed", message: "The sign-in command did not offer a sign-in page." }),
+      () => settle({ status: "failed", message: failureMessage }),
       SIGN_IN_PAGE_WAIT_MS,
     ).unref();
     child.onOutput((chunk) => {
-      if (attempt.output.length < OUTPUT_LIMIT) attempt.output += chunk;
-      const page = SIGN_IN_PAGE.exec(attempt.output)?.[0];
-      if (page !== undefined) settle({ status: "started", attemptId, signInUrl: page, expiresAt });
+      if (settled || output.length >= OUTPUT_LIMIT) return;
+      output += chunk.slice(0, OUTPUT_LIMIT - output.length);
+      const prompt = signInPrompt(output, command.deviceAuth === true);
+      if (prompt !== undefined) settle({ status: "started", attemptId, ...prompt, expiresAt });
     });
     child.onExit((code) => {
+      if (attempt.exitCode !== undefined) return;
       attempt.exitCode = code;
+      // The CLI can save its login even when the client closes Settings or
+      // disconnects before the next poll. Cancellation only stops a live CLI.
+      if (code === 0 && command.onAuthenticated !== undefined) {
+        attempt.notification = "pending";
+        void command.onAuthenticated().then(
+          () => {
+            attempt.notification = "reported";
+          },
+          () => {
+            attempt.notification = "failed";
+          },
+        );
+      }
       settle({
         status: "failed",
-        message: lastLine(attempt.output) || "The sign-in command stopped before it began.",
+        message: failureMessage,
       });
     });
   });
 }
 
 export type AccountSignInCheck =
-  | { readonly status: "completed" }
-  | { readonly status: "pending" }
+  | { readonly status: ProviderAuthenticationProgress }
   | { readonly status: "failed"; readonly message: string };
 
 /**
@@ -221,14 +256,46 @@ export function checkAccountSignIn(input: {
     return { status: "failed", message: "This sign-in has ended. Start it again." };
   }
   if (attempt.exitCode === undefined) {
-    if (input.code !== undefined) attempt.process.writeLine(input.code);
+    if (input.code !== undefined) {
+      if (!attempt.acceptsCode) {
+        return { status: "failed", message: "This sign-in does not accept a code." };
+      }
+      attempt.acceptsCode = false;
+      attempt.process.writeLine(input.code);
+    }
     return { status: "pending" };
   }
-  const { exitCode, output } = attempt;
+  if (attempt.notification === "pending") return { status: "pending" };
+  const { exitCode } = attempt;
   forget(input.attemptId);
   return exitCode === 0
-    ? { status: "completed" }
-    : { status: "failed", message: lastLine(output) || "Sign-in did not finish." };
+    ? { status: attempt.notification === "reported" ? "reported" : "completed" }
+    : { status: "failed", message: "Sign-in did not finish. Start it again." };
+}
+
+function signOutCli(
+  command: AccountSignInCommand,
+  spawnProcess: AccountSignInSpawn,
+): Promise<boolean> {
+  stopAccountSignIn(command);
+  return new Promise((resolve) => {
+    let process: AccountSignInProcess;
+    try {
+      process = spawnProcess(command.binaryPath, command.signOutArgs, command.environment);
+    } catch {
+      resolve(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      process.stop();
+      resolve(false);
+    }, SIGN_IN_PAGE_WAIT_MS).unref();
+    process.onOutput(() => undefined);
+    process.onExit((code) => {
+      clearTimeout(timer);
+      resolve(code === 0);
+    });
+  });
 }
 
 /** The driver with Settings sign-in through the account's own CLI command. */
@@ -241,11 +308,52 @@ export function withAccountSignIn(
     String(instanceId) === String(command.instanceId);
   return {
     ...driver,
-    beginAuthentication: ({ instanceId }) =>
+    cancelAuthentication: ({ instanceId, attemptId }) => {
+      const attempt = attempts.get(attemptId);
+      if (!matches(instanceId) || attempt?.instanceId !== instanceId) {
+        return Effect.fail(failure("unauthenticated", "This sign-in has ended."));
+      }
+      return Effect.sync((): "reported" | "completed" | undefined => {
+        forget(attemptId);
+        if (attempt.exitCode !== 0) return undefined;
+        // A queued notification outlives the attempt. Let the host retry
+        // here if that notification already failed.
+        return attempt.notification === "failed" || attempt.notification === undefined
+          ? "completed"
+          : "reported";
+      });
+    },
+    signOutCli: ({ instanceId }) =>
       !matches(instanceId)
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
         : Effect.flatMap(
-            Effect.promise(() => startAccountSignIn(command, spawnProcess)),
+            Effect.promise(() => signOutCli(command, spawnProcess ?? spawnSignIn)),
+            (ok) =>
+              ok
+                ? Effect.void
+                : Effect.fail(
+                    failure(
+                      "unavailable",
+                      "The CLI could not sign out. Check the account on the computer running it.",
+                    ),
+                  ),
+          ),
+    beginAuthentication: ({ instanceId, remote, onAuthenticated }) =>
+      !matches(instanceId)
+        ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
+        : Effect.flatMap(
+            Effect.promise(() =>
+              startAccountSignIn(
+                {
+                  ...command,
+                  ...(onAuthenticated === undefined ? {} : { onAuthenticated }),
+                  ...(driver.kind === "codex" && remote
+                    ? { args: [...command.args, "--device-auth"], deviceAuth: true }
+                    : {}),
+                },
+                spawnProcess,
+              ),
+            ),
             (started) =>
               started.status === "failed"
                 ? Effect.fail(failure("unauthenticated", started.message))
@@ -254,6 +362,7 @@ export function withAccountSignIn(
                       attemptId: started.attemptId,
                       signInUrl: started.signInUrl,
                       expiresAt: started.expiresAt,
+                      ...(started.userCode === undefined ? {} : { userCode: started.userCode }),
                       ...(command.codeEntry ? { codeEntry: true } : {}),
                     }),
                   ),
@@ -271,7 +380,7 @@ export function withAccountSignIn(
       });
       return check.status === "failed"
         ? Effect.fail(failure("unauthenticated", check.message))
-        : Effect.succeed<ProviderAuthenticationProgress>(check.status);
+        : Effect.succeed(check.status);
     },
   };
 }

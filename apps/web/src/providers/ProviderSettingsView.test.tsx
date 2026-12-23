@@ -1015,6 +1015,42 @@ describe("ProviderSettingsView", () => {
     expect(props.onProbe).toHaveBeenCalledWith(props.instances[0]?.id, { quiet: true });
   });
 
+  it("confirms a login change and cancels a late sign-in when the person leaves the computer", async () => {
+    const user = userEvent.setup();
+    const props = fixture({
+      instance: codexProvider(),
+      observed: observation({ readiness: "ready" }),
+    });
+    const delayed =
+      Promise.withResolvers<
+        Awaited<ReturnType<ProviderSettingsViewProps["onBeginProviderAuthentication"]>>
+      >();
+    const onBegin = vi.fn(() => delayed.promise);
+    const cancel = vi.fn(async () => undefined);
+    const view = renderProviderSettings(
+      <ProviderSettingsView
+        {...props}
+        onBeginProviderAuthentication={onBegin}
+        onCancelProviderAuthentication={cancel}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Details for Codex local" }));
+    await chooseCardAction(user, "Codex local", "Change account…");
+    const confirm = await screen.findByRole("dialog", {
+      name: "Change account for Codex local on this Mac?",
+    });
+    expect(onBegin).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "Sign in" }));
+    expect(onBegin).toHaveBeenCalledWith(id);
+    view.unmount();
+    delayed.resolve({
+      attemptId: "abandoned" as never,
+      signInUrl: "https://auth.openai.com/oauth/authorize",
+      expiresAt: new Date(Date.now() + 600_000).toISOString() as never,
+    });
+    await waitFor(() => expect(cancel).toHaveBeenCalledWith(id, "abandoned"));
+  });
+
   it("signs a Codex account in from its card without asking for a code", async () => {
     const user = userEvent.setup();
     const props = fixture({ instance: codexProvider() });
@@ -1069,6 +1105,7 @@ describe("ProviderSettingsView", () => {
       "/opt/homebrew/bin/codex",
     );
     const command = await within(dialog).findByLabelText("Account sign-in command");
+    expect(within(dialog).getByRole("button", { name: "Sign in Codex local (2)" })).toBeEnabled();
     expect(command).toHaveAttribute("readonly");
     expect(command.tagName).toBe("TEXTAREA");
     expect((command as HTMLTextAreaElement).value).toContain("'/opt/homebrew/bin/codex' login");

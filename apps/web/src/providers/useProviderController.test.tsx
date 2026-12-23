@@ -1895,6 +1895,63 @@ describe("useProviderController", () => {
     expect(JSON.stringify(attempt)).not.toMatch(/token|credential|api.?key/i);
   });
 
+  it.each(["complete", "cancel", "sign-out"])(
+    "drops old readiness, catalogs and pending probes for every row sharing the changed login (%s)",
+    async (action) => {
+      const peer = decodeProviderInstanceId("80000000-0000-4000-8000-000000000092");
+      const separate = decodeProviderInstanceId("80000000-0000-4000-8000-000000000093");
+      const google = (id: typeof peer, authentication: "provider-owned" | "isolated-google") =>
+        provider({
+          id,
+          driverKind: "antigravity",
+          configuration: { kind: "antigravity-acp", binaryPath: "/bin/agy", authentication },
+        });
+      const account = google(id, "provider-owned");
+      const instances = [
+        account,
+        google(peer, "provider-owned"),
+        google(separate, "isolated-google"),
+      ];
+      const api = client(
+        snapshot(
+          instances,
+          instances.map(({ id }) => observation({ instanceId: id })),
+          instances.map(({ id }) => catalogWithModelTags(["eu"], { instanceId: id })),
+        ),
+      );
+      vi.mocked(api.execute).mockResolvedValueOnce({
+        kind:
+          action === "sign-out" ? "provider-cli-signed-out" : "provider-authentication-completed",
+        instanceId: id,
+        affectedInstanceIds: [id, peer],
+      });
+      const pending = Promise.withResolvers<ProviderObservedState>();
+      vi.mocked(api.probe).mockReturnValueOnce(pending.promise);
+      const { result } = renderHook(() => useProviderController({ client: api }));
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      let check!: Promise<boolean>;
+      act(() => {
+        check = result.current.probe(peer);
+      });
+      expect(result.current.presentationObservedByInstance.get(peer)?.readiness).toBe("ready");
+      await act(async () => {
+        const attemptId = "provider-attempt-1" as never;
+        if (action === "sign-out") await result.current.signOutProviderCli(account);
+        else if (action === "cancel")
+          await result.current.cancelProviderAuthentication(id, attemptId);
+        else await result.current.completeProviderAuthentication(id, attemptId);
+      });
+      expect([...result.current.presentationObservedByInstance.keys()]).toEqual([separate]);
+      expect(result.current.snapshot?.catalogs?.map((item) => item.instanceId)).toEqual([separate]);
+      await act(async () => {
+        pending.resolve(observation({ instanceId: peer }));
+        await expect(check).resolves.toBe(false);
+      });
+      expect([...result.current.observedByInstance.keys()]).toEqual([separate]);
+      expect(result.current.probingIds.size).toBe(0);
+    },
+  );
+
   it("keeps a created Claude provider visible when API-key storage fails", async () => {
     const calls: string[] = [];
     const api = client();

@@ -1018,6 +1018,8 @@ export class ProviderService implements ProviderServiceApi {
     }
     if (
       command.kind === "begin-provider-authentication" ||
+      command.kind === "sign-out-provider-cli" ||
+      command.kind === "cancel-provider-authentication" ||
       command.kind === "complete-provider-authentication"
     ) {
       this.#assertReady();
@@ -1035,8 +1037,23 @@ export class ProviderService implements ProviderServiceApi {
             if (driver.beginAuthentication === undefined) {
               throw this.#unsupported("This provider does not support browser authentication.");
             }
+            if (driver.signOutCli !== undefined) {
+              // A CLI can write its account before the next poll. Refuse a
+              // switch under an active turn and retire any parked processes.
+              for (const id of this.#sharingCliLogin(instance)) {
+                await this.#runtime.invalidateRuntime(id);
+              }
+            }
             const attempt = await runProviderEffect(
-              Effect.scoped(driver.beginAuthentication({ instanceId: instance.id })),
+              Effect.scoped(
+                driver.beginAuthentication({
+                  instanceId: instance.id,
+                  ...(actor?.kind === "remote-device" ? { remote: true as const } : {}),
+                  ...(driver.signOutCli === undefined
+                    ? {}
+                    : { onAuthenticated: () => this.#onCliAuthenticated(instance, actor) }),
+                }),
+              ),
             );
             return decodeProviderRegistryCommandResult({
               kind: "provider-authentication-started",
@@ -1044,34 +1061,67 @@ export class ProviderService implements ProviderServiceApi {
               attempt,
             });
           }
-          if (driver.completeAuthentication === undefined) {
-            throw this.#unsupported("This provider does not support browser authentication.");
-          }
-          const progress = await runProviderEffect(
-            Effect.scoped(
-              driver.completeAuthentication({
+          let reported = false;
+          if (command.kind === "cancel-provider-authentication") {
+            if (driver.cancelAuthentication === undefined) {
+              throw this.#unsupported("This provider cannot cancel sign-in.");
+            }
+            const result = await runProviderEffect(
+              Effect.scoped(
+                driver.cancelAuthentication({
+                  instanceId: instance.id,
+                  attemptId: command.attemptId,
+                }),
+              ),
+            );
+            if (result === undefined) {
+              return decodeProviderRegistryCommandResult({
+                kind: "provider-authentication-cancelled",
                 instanceId: instance.id,
-                attemptId: command.attemptId,
-                ...(command.code === undefined ? {} : { code: command.code }),
-              }),
-            ),
-          );
-          if (progress === "pending") {
-            return decodeProviderRegistryCommandResult({
-              kind: "provider-authentication-pending",
-              instanceId: instance.id,
-            });
+              });
+            }
+            reported = result === "reported";
+          } else if (command.kind === "sign-out-provider-cli") {
+            this.#assertVersion(instance.version, command.expectedVersion);
+            if (driver.signOutCli === undefined) {
+              throw this.#unsupported("This account has no CLI sign-out.");
+            }
+            for (const id of this.#sharingCliLogin(instance)) {
+              await this.#runtime.invalidateRuntime(id);
+            }
+            await runProviderEffect(Effect.scoped(driver.signOutCli({ instanceId: instance.id })));
+          } else {
+            if (driver.completeAuthentication === undefined) {
+              throw this.#unsupported("This provider does not support browser authentication.");
+            }
+            const progress = await runProviderEffect(
+              Effect.scoped(
+                driver.completeAuthentication({
+                  instanceId: instance.id,
+                  attemptId: command.attemptId,
+                  ...(command.code === undefined ? {} : { code: command.code }),
+                }),
+              ),
+            );
+            if (progress === "pending") {
+              return decodeProviderRegistryCommandResult({
+                kind: "provider-authentication-pending",
+                instanceId: instance.id,
+              });
+            }
+            reported = progress === "reported";
           }
-          this.#invalidateCatalog(
-            instance.id,
-            { kind: "authentication" },
-            "provider authentication changed",
-            decodeTimestamp(this.#clock()),
-          );
-          this.#clearRuntimeUsageLimits?.(instance.id);
+          const ids = this.#sharingCliLogin(instance);
+          if (!reported) {
+            for (const id of ids) this.#invalidateAuthentication(id, actor);
+          }
           return decodeProviderRegistryCommandResult({
-            kind: "provider-authentication-completed",
+            kind:
+              command.kind === "sign-out-provider-cli"
+                ? "provider-cli-signed-out"
+                : "provider-authentication-completed",
             instanceId: instance.id,
+            ...(ids.length > 1 ? { affectedInstanceIds: ids } : {}),
           });
         });
       } catch (error) {
@@ -2674,6 +2724,7 @@ export class ProviderService implements ProviderServiceApi {
     change: CapabilityEvidenceChange,
     reason: string,
     invalidatedAt: UtcTimestamp,
+    actor?: EventActor,
   ): void {
     // A changed endpoint may answer differently, so what its models answered
     // before says nothing: each is checked again at its next use.
@@ -2722,10 +2773,49 @@ export class ProviderService implements ProviderServiceApi {
     this.#persistence.journal.append({
       aggregate: { aggregateType: "provider-catalog", aggregateId: instanceId },
       expectedVersion: current.version,
-      events: [this.#pendingEvent("provider.catalog-updated@1", { snapshot })],
+      events: [this.#pendingEvent("provider.catalog-updated@1", { snapshot }, actor)],
     });
     const authoritative = this.#persistence.readProviderCatalog(instanceId);
     if (authoritative?.version !== snapshot.version) throw this.#unavailable();
+  }
+
+  // A CLI may finish long after the request. Serialize with probes that
+  // started while the person signed in, even if their device disconnected.
+  async #onCliAuthenticated(instance: ProviderInstance, actor?: EventActor): Promise<void> {
+    await Promise.all(
+      this.#sharingCliLogin(instance).map((id) =>
+        this.#withInstanceOperation(id, async () => {
+          this.#assertReady();
+          this.#invalidateAuthentication(id, actor);
+        }),
+      ),
+    );
+  }
+
+  #invalidateAuthentication(id: ProviderInstanceId, actor?: EventActor): void {
+    this.#runtime.clearObservedState(id);
+    this.#clearRuntimeUsageLimits?.(id);
+    this.#invalidateCatalog(
+      id,
+      { kind: "authentication" },
+      "provider authentication changed",
+      decodeTimestamp(this.#clock()),
+      actor,
+    );
+  }
+
+  #sharingCliLogin(instance: ProviderInstance): ReadonlyArray<ProviderInstanceId> {
+    // Every personal Google profile on the computer follows the same login.
+    if (instance.driverKind !== "antigravity") return [instance.id];
+    return this.#persistence
+      .readProviderInstances()
+      .filter(
+        (peer) =>
+          peer.driverKind === "antigravity" &&
+          (peer.configuration.authentication === undefined ||
+            peer.configuration.authentication === "provider-owned"),
+      )
+      .map((peer) => peer.id);
   }
 
   #instancesSharingExecutable(executableKey: string): ReadonlyArray<ProviderInstance> {

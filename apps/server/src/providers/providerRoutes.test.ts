@@ -337,6 +337,35 @@ describe("ProviderRoutes", () => {
     });
     return request;
   };
+  it("admits CLI account commands only at Full, using the authenticated device actor", async () => {
+    const execute = vi.fn(() => ({ kind: "provider-cli-signed-out", instanceId }));
+    const route = routeFixture({ execute });
+    for (const body of [
+      { kind: "begin-provider-authentication", instanceId },
+      {
+        kind: "complete-provider-authentication",
+        instanceId,
+        attemptId: "attempt",
+        code: "transient",
+      },
+      { kind: "cancel-provider-authentication", instanceId, attemptId: "attempt" },
+      { kind: "sign-out-provider-cli", instanceId, expectedVersion: 1 },
+    ]) {
+      execute.mockClear();
+      for (const level of ["approve-and-steer", "read-only"] as const) {
+        expect((await route(pairedDevice(body, level)))?.status).toBe(401);
+      }
+      expect((await route(pairedDevice({ ...body, remote: false }, "full")))?.status).toBe(400);
+      expect(execute).not.toHaveBeenCalled();
+      expect((await route(pairedDevice(body, "full")))?.status).toBe(200);
+      expect(execute).toHaveBeenCalledWith(
+        expect.anything(),
+        body,
+        expect.objectContaining({ kind: "remote-device" }),
+      );
+    }
+  });
+
   const installBodies = [
     { kind: "install-provider-cli", driverKind: "codex" },
     { kind: "stop-provider-cli-install", driverKind: "claude" },

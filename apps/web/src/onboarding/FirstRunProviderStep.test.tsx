@@ -540,7 +540,8 @@ it("protects an unfinished browser sign-in from competing checks and updates", a
   expect(screen.getByRole("button", { name: "Sign in Personal" })).toHaveFocus();
   await user.keyboard("{Enter}");
   expect(await screen.findByRole("button", { name: "Cancel" })).toBeVisible();
-  const code = () => screen.getByRole("textbox", { name: "Code from the sign-in page" });
+  const code = () => screen.getByLabelText("Code from the sign-in page");
+  expect(code()).toHaveAttribute("type", "password");
   await user.type(code(), "example");
   await user.click(manage);
   await user.click(manage);

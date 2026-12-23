@@ -14,7 +14,8 @@ import {
   formatOpenCodeAuthCommand,
 } from "@octant/domain";
 import { Check, Copy, Terminal } from "../../ui/icons";
-import { useRef, useState, type ReactNode } from "react";
+import { useContext, useRef, useState, type ReactNode } from "react";
+import { ProviderComputerNameContext } from "../AccountSignIn";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
@@ -151,6 +152,7 @@ export function WizardConnectStep(
   const [copyState, setCopyState] = useState<"idle" | "copied" | "manual">("idle");
   const command = useRef<HTMLTextAreaElement>(null);
   const [expanded, setExpanded] = useState(false);
+  const computer = useContext(ProviderComputerNameContext) ?? "the computer running this provider";
   const instance = props.instance;
   if (instance === undefined) return <p role="status">Adding the account…</p>;
   const signIn = signInFor(instance);
@@ -182,7 +184,7 @@ export function WizardConnectStep(
         <>
           {props.signIn}
           <p className="add-provider-wizard__lead">
-            {props.signIn ? "Or sign in from a terminal on this computer." : signIn.guidance}
+            {props.signIn ? <>Or sign in from a terminal on {computer}.</> : signIn.guidance}
           </p>
           {signIn.command === undefined ? null : (
             <div className="add-provider-wizard__command" data-expanded={expanded}>

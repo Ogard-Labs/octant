@@ -266,6 +266,13 @@ export interface ProviderSettingsViewProps {
   readonly onBeginProviderAuthentication: (
     instanceId: ProviderInstanceId,
   ) => Promise<ProviderAuthenticationAttempt | undefined>;
+  readonly onCancelProviderAuthentication?:
+    | ((
+        instanceId: ProviderInstanceId,
+        attemptId: ProviderAuthenticationAttempt["attemptId"],
+      ) => Promise<void>)
+    | undefined;
+  readonly onSignOutProviderCli?: ((instance: ProviderInstance) => Promise<boolean>) | undefined;
   readonly onCompleteProviderAuthentication: (
     instanceId: ProviderInstanceId,
     attemptId: ProviderAuthenticationAttempt["attemptId"],
@@ -495,6 +502,8 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
         onAgentEligibleModelsChange={props.onAgentEligibleModelsChange}
         onHiddenModelsChange={props.onHiddenModelsChange}
         onBeginProviderAuthentication={props.onBeginProviderAuthentication}
+        onCancelProviderAuthentication={props.onCancelProviderAuthentication}
+        onSignOutProviderCli={props.onSignOutProviderCli}
         {...(props.onOpenExternalUrl === undefined
           ? {}
           : { onOpenExternalUrl: props.onOpenExternalUrl })}
@@ -634,6 +643,7 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
       <OctantDialogPresence>
         {wizard === undefined ? null : (
           <AddProviderWizard
+            authentication={props}
             key={wizard.sequence}
             busy={props.busy}
             credentialManagementAvailable={props.credentialManagementAvailable}

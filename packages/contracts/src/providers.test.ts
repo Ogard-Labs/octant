@@ -1089,6 +1089,26 @@ describe("provider registry contracts", () => {
     ).toThrow();
   });
 
+  it("pairs a device code only with its verification page and never with a paste-back field", () => {
+    const attempt = {
+      attemptId: "provider-attempt-1",
+      signInUrl: "https://auth.openai.com/codex/device",
+      userCode: "ABCD-12345",
+      expiresAt: "2026-07-17T11:00:00.000Z",
+    };
+    const result = { kind: "provider-authentication-started", instanceId: ids.instance, attempt };
+    expect(decodeProviderRegistryCommandResult(result)).toEqual(result);
+    for (const extra of [
+      { userCode: "arbitrary" },
+      { codeEntry: true },
+      { signInUrl: "https://other.example" },
+    ]) {
+      expect(() =>
+        decodeProviderRegistryCommandResult({ ...result, attempt: { ...attempt, ...extra } }),
+      ).toThrow();
+    }
+  });
+
   it("decodes only strict non-secret Grok instances, events, and commands", () => {
     const grok = {
       id: ids.instance,

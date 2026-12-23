@@ -3,16 +3,22 @@ import type {
   ProviderInstance,
   ProviderInstanceId,
 } from "@octant/contracts";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 
-/**
- * A Claude Code subscription account or a Codex account: the host signs it in
- * with the account's own CLI command. API-key Claude accounts have no sign-in.
- */
+/** The displayed computer name, including a remote selection in Settings. */
+export const ProviderComputerNameContext = createContext<string | undefined>(undefined);
+
+/** Only accounts that own their login through the selected CLI. */
 export function signsInWithOwnCli(instance: ProviderInstance): boolean {
   if (instance.driverKind === "codex") return true;
+  if (instance.driverKind === "antigravity") {
+    return (
+      instance.configuration.authentication === undefined ||
+      instance.configuration.authentication === "provider-owned"
+    );
+  }
   return (
     instance.driverKind === "claude" &&
     "authentication" in instance.configuration &&
@@ -23,6 +29,40 @@ export function signsInWithOwnCli(instance: ProviderInstance): boolean {
 /** How often the card asks whether the person finished signing in. */
 const CHECK_INTERVAL_MS = 2_000;
 
+/** A client-only desktop may have no browser bridge or popup support. */
+function CopySignInLink({ url }: { readonly url: string }) {
+  const [result, setResult] = useState<"copied" | "manual">();
+  const link = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (result === "manual") {
+      link.current?.focus();
+      link.current?.select();
+    }
+  }, [result]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setResult("copied");
+    } catch {
+      setResult("manual");
+    }
+  };
+  return result === "manual" ? (
+    <OctantInput
+      aria-label="Sign-in link to copy"
+      className="settings-view__text-input"
+      onFocus={(event) => event.currentTarget.select()}
+      readOnly
+      ref={link}
+      value={url}
+    />
+  ) : (
+    <OctantButton onClick={() => void copy()} size="sm" type="button" variant="ghost">
+      {result === "copied" ? "Link copied" : "Copy sign-in link"}
+    </OctantButton>
+  );
+}
+
 type SignInState =
   | { readonly kind: "idle" }
   | { readonly kind: "starting" }
@@ -30,10 +70,8 @@ type SignInState =
   | { readonly kind: "signed-in" };
 
 /**
- * Signs a Claude Code or Codex subscription account in from its card. The host
- * runs the account's own sign-in command, which opens the browser; the card
- * waits for it to finish, and offers the page again, plus a field for the code
- * a Claude sign-in page shows when the browser could not answer the CLI.
+ * The selected host runs the CLI. The person opens its page here and either
+ * enters a device code there or pastes the provider's answer back here.
  */
 export function AccountSignIn(props: {
   readonly instanceId: ProviderInstanceId;
@@ -47,6 +85,12 @@ export function AccountSignIn(props: {
     attemptId: ProviderAuthenticationAttempt["attemptId"],
     code?: string,
   ) => Promise<"completed" | "pending" | "failed">;
+  readonly onCancel?:
+    | ((
+        instanceId: ProviderInstanceId,
+        attemptId: ProviderAuthenticationAttempt["attemptId"],
+      ) => Promise<void>)
+    | undefined;
   readonly onWaitingChange?: (waiting: boolean) => void;
   readonly onSignedIn: () => void;
   readonly onOpenExternalUrl?: (url: string) => void;
@@ -59,8 +103,17 @@ export function AccountSignIn(props: {
 }) {
   const [state, setState] = useState<SignInState>({ kind: "idle" });
   const [code, setCode] = useState("");
+  const [submitted, setSubmitted] = useState(false);
+  const computer = useContext(ProviderComputerNameContext);
   const latest = useRef(props);
   latest.current = props;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const attempt = state.kind === "waiting" ? state.attempt : undefined;
 
@@ -69,7 +122,13 @@ export function AccountSignIn(props: {
   // attempt already gone. Only the first answer for an attempt counts.
   const finishedAttempt = useRef<string | undefined>(undefined);
   const finish = (attemptId: string, outcome: "completed" | "pending" | "failed") => {
-    if (outcome === "pending" || finishedAttempt.current === attemptId) return;
+    if (
+      !mounted.current ||
+      attempt?.attemptId !== attemptId ||
+      outcome === "pending" ||
+      finishedAttempt.current === attemptId
+    )
+      return;
     finishedAttempt.current = attemptId;
     if (outcome === "completed") {
       setState({ kind: "signed-in" });
@@ -84,6 +143,8 @@ export function AccountSignIn(props: {
   useEffect(() => {
     if (attempt === undefined) return undefined;
     const waitingChanged = latest.current.onWaitingChange;
+    // Capture the originating computer, including when the picker changes.
+    const cancel = latest.current.onCancel;
     waitingChanged?.(true);
     let stopped = false;
     let checking = false;
@@ -103,13 +164,21 @@ export function AccountSignIn(props: {
       stopped = true;
       clearInterval(timer);
       waitingChanged?.(false);
+      if (finishedAttempt.current !== attempt.attemptId) {
+        void cancel?.(props.instanceId, attempt.attemptId);
+      }
     };
   }, [attempt, props.instanceId]);
 
   const begin = async () => {
     setState({ kind: "starting" });
+    setSubmitted(false);
     setCode("");
     const started = await props.onBegin(props.instanceId);
+    if (!mounted.current || props.instanceId !== latest.current.instanceId) {
+      if (started !== undefined) void props.onCancel?.(props.instanceId, started.attemptId);
+      return;
+    }
     setState(started === undefined ? { kind: "idle" } : { kind: "waiting", attempt: started });
   };
 
@@ -130,10 +199,12 @@ export function AccountSignIn(props: {
 
   const submitCode = async () => {
     const value = code.trim();
-    if (attempt === undefined || value.length === 0) return;
+    if (attempt === undefined || value.length === 0 || submitted) return;
     setCode("");
+    setSubmitted(true);
     // The CLI takes the code on its input; whether it worked shows on the next check.
-    finish(attempt.attemptId, await props.onComplete(props.instanceId, attempt.attemptId, value));
+    const outcome = await props.onComplete(props.instanceId, attempt.attemptId, value);
+    finishRef.current(attempt.attemptId, outcome);
   };
 
   if (state.kind !== "waiting") {
@@ -151,6 +222,11 @@ export function AccountSignIn(props: {
             {state.kind === "starting" ? "Opening sign-in…" : "Sign in"}
           </OctantButton>
         )}
+        {state.kind === "starting" && props.withoutButton ? (
+          <p className="provider-card__guidance" role="status">
+            Opening sign-in…
+          </p>
+        ) : null}
         {state.kind === "signed-in" ? (
           <p className="provider-card__guidance" role="status">
             Signed in.
@@ -163,7 +239,21 @@ export function AccountSignIn(props: {
   return (
     <div className="account-sign-in" role="group" aria-label={`Sign in ${props.displayName}`}>
       <p className="provider-card__guidance" role="status">
-        Finish signing in in your browser.
+        {computer === undefined ? (
+          "Finish signing in in your browser."
+        ) : (
+          <>
+            Sign in to <strong>{props.displayName}</strong> on <strong>{computer}</strong>.
+          </>
+        )}
+        {state.attempt.userCode === undefined ? null : (
+          <>
+            {" "}
+            Enter <code>{state.attempt.userCode}</code> on the sign-in page. Only use this code if
+            you started this sign-in.
+          </>
+        )}
+        {submitted ? " Checking the code…" : null}
       </p>
       <OctantButton
         onClick={() => openPage(state.attempt.signInUrl)}
@@ -171,9 +261,10 @@ export function AccountSignIn(props: {
         type="button"
         variant="ghost"
       >
-        Open the sign-in page again
+        Open sign-in page
       </OctantButton>
-      {state.attempt.codeEntry === true ? (
+      <CopySignInLink url={state.attempt.signInUrl} />
+      {state.attempt.codeEntry === true && !submitted ? (
         <form
           className="account-sign-in__code"
           noValidate
@@ -189,6 +280,7 @@ export function AccountSignIn(props: {
             onChange={(event) => setCode(event.target.value)}
             placeholder="Sign-in code"
             spellCheck={false}
+            type="password"
             value={code}
           />
           <OctantButton disabled={code.trim().length === 0} size="sm" type="submit">
@@ -197,7 +289,10 @@ export function AccountSignIn(props: {
         </form>
       ) : null}
       <OctantButton
-        onClick={() => setState({ kind: "idle" })}
+        onClick={() => {
+          setCode("");
+          setState({ kind: "idle" });
+        }}
         size="sm"
         type="button"
         variant="ghost"

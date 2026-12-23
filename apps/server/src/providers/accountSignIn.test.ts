@@ -1,8 +1,10 @@
+import { Effect } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { decodeProviderInstanceId } from "@octant/contracts";
 import {
   checkAccountSignIn,
   startAccountSignIn,
+  withAccountSignIn,
   type AccountSignInProcess,
   type AccountSignInSpawn,
 } from "./accountSignIn";
@@ -46,6 +48,7 @@ const command = {
   instanceId,
   binaryPath: "/opt/claude/bin/claude",
   args: ["auth", "login"],
+  signOutArgs: ["auth", "logout"],
   environment: { CLAUDE_CONFIG_DIR: "/Users/example/.claude-accounts/a" },
   codeEntry: true,
 } as const;
@@ -106,20 +109,23 @@ describe("account sign-in through the account's own CLI", () => {
     const attempt = await started;
     if (attempt.status !== "started") throw new Error("expected a started sign-in");
     checkAccountSignIn({ instanceId, attemptId: attempt.attemptId, code: "abc#def" });
+    expect(
+      checkAccountSignIn({ instanceId, attemptId: attempt.attemptId, code: "repeated" }),
+    ).toMatchObject({ status: "failed" });
     expect(cli.written).toEqual(["abc#def"]);
   });
 
-  it("reports the CLI's own last line when the sign-in fails", async () => {
+  it("does not relay CLI output on a failed sign-in", async () => {
     const cli = fakeCli();
     const started = startAccountSignIn(command, cli.spawn);
     cli.print("visit: https://claude.com/cai/oauth/authorize\n");
     const attempt = await started;
     if (attempt.status !== "started") throw new Error("expected a started sign-in");
-    cli.print("\u001b[31mOAuth error: invalid code\u001b[0m\n");
+    cli.print("\u001b[31mOAuth error: echoed-private-value\u001b[0m\n");
     cli.exit(1);
     expect(checkAccountSignIn({ instanceId, attemptId: attempt.attemptId })).toEqual({
       status: "failed",
-      message: "OAuth error: invalid code",
+      message: "Sign-in did not finish. Start it again.",
     });
   });
 
@@ -144,4 +150,116 @@ describe("account sign-in through the account's own CLI", () => {
     void startAccountSignIn(command, second.spawn);
     expect(first.stop).toHaveBeenCalledTimes(1);
   });
+
+  it("allows only one pending login across personal Antigravity rows", async () => {
+    const personal = {
+      ...command,
+      sharedLogin: "antigravity",
+      binaryPath: "/bin/agy",
+      args: ["login", "--no-browser"],
+      signOutArgs: ["logout"],
+      environment: {},
+    } as const;
+    const first = fakeCli();
+    const firstStarted = startAccountSignIn(personal, first.spawn);
+    first.print("https://accounts.google.com/o/oauth2/auth\n");
+    await firstStarted;
+    const second = fakeCli();
+    const other = decodeProviderInstanceId("1b2c3d4e-5f60-4a7b-8c9d-0e1f2a3b4c5d");
+    const started = startAccountSignIn({ ...personal, instanceId: other }, second.spawn);
+    expect(first.stop).toHaveBeenCalledOnce();
+    second.print("https://accounts.google.com/o/oauth2/auth\n");
+    const result = await started;
+    if (result.status !== "started") throw new Error("Expected Google sign-in");
+    const attemptId = result.attemptId;
+    expect(checkAccountSignIn({ instanceId, attemptId, code: "wrong-row" })).toMatchObject({
+      status: "failed",
+    });
+    expect(checkAccountSignIn({ instanceId: other, attemptId, code: "selected-row" })).toEqual({
+      status: "pending",
+    });
+    expect(second.written).toEqual(["selected-row"]);
+    second.exit(0);
+    expect(checkAccountSignIn({ instanceId: other, attemptId })).toEqual({ status: "completed" });
+  });
+});
+
+function codexCli() {
+  const cli = fakeCli();
+  const driver = withAccountSignIn(
+    {
+      kind: "codex",
+      probe: () => Effect.die("unused"),
+      acquire: () => Effect.die("unused"),
+    },
+    {
+      ...command,
+      binaryPath: "/bin/codex",
+      environment: { CODEX_HOME: "/accounts/example" },
+      args: ["login"],
+      signOutArgs: ["logout"],
+      codeEntry: false,
+    },
+    cli.spawn,
+  );
+  if (!driver.beginAuthentication || !driver.cancelAuthentication || !driver.signOutCli) {
+    throw new Error("Expected CLI account controls");
+  }
+  return {
+    ...cli,
+    begin: driver.beginAuthentication,
+    cancel: driver.cancelAuthentication,
+    signOut: driver.signOutCli,
+  };
+}
+
+it("keeps browser login for local Codex and relays only a complete one-time code remotely", async () => {
+  const cli = codexCli();
+  const local = Effect.runPromise(Effect.scoped(cli.begin({ instanceId })));
+  cli.print("https://auth.openai.com/oauth/authorize?state=example\n");
+  expect(await local).not.toHaveProperty("userCode");
+  const started = Effect.runPromise(Effect.scoped(cli.begin({ instanceId, remote: true })));
+  cli.print("   \u001b[94mhttps://auth.openai.com/codex/device\u001b[0m\n\n");
+  cli.print("2. Enter this one-time code\n   \u001b[1mA1BC-2DEF");
+  cli.print("G\u001b[0m\n");
+  const attempt = await started;
+  expect(attempt).toMatchObject({
+    signInUrl: "https://auth.openai.com/codex/device",
+    userCode: "A1BC-2DEFG",
+  });
+  expect(cli.calls.map((call) => call.args)).toEqual([["login"], ["login", "--device-auth"]]);
+  expect(cli.calls[1]?.env).toEqual({ CODEX_HOME: "/accounts/example" });
+  expect(
+    checkAccountSignIn({ instanceId, attemptId: attempt.attemptId, code: "wrong-direction" }),
+  ).toMatchObject({ status: "failed" });
+  expect(cli.written).toEqual([]);
+  await Effect.runPromise(Effect.scoped(cli.cancel({ instanceId, attemptId: attempt.attemptId })));
+  expect(cli.stop).toHaveBeenCalledTimes(2);
+  expect(checkAccountSignIn({ instanceId, attemptId: attempt.attemptId })).toMatchObject({
+    status: "failed",
+  });
+});
+
+it("never falls back to a localhost callback or another device page on a remote Codex host", async () => {
+  const cli = codexCli();
+  const started = Effect.runPromise(Effect.scoped(cli.begin({ instanceId, remote: true })));
+  cli.print(
+    "https://auth.openai.com/oauth/authorize?state=private\nhttps://other.example/codex/device\nABCD-12345\n",
+  );
+  cli.exit(1);
+  await expect(started).rejects.toMatchObject({
+    category: "unauthenticated",
+    message: expect.stringMatching(/^Codex could not start device sign-in\./),
+  });
+});
+
+it("runs CLI sign-out under the selected home and does not return the CLI output", async () => {
+  const cli = codexCli();
+  const started = Effect.runPromise(Effect.scoped(cli.signOut({ instanceId })));
+  expect(cli.calls).toEqual([
+    { binaryPath: "/bin/codex", args: ["logout"], env: { CODEX_HOME: "/accounts/example" } },
+  ]);
+  cli.print("private output\n");
+  cli.exit(0);
+  await expect(started).resolves.toBeUndefined();
 });

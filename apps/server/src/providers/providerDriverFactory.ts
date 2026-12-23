@@ -43,7 +43,7 @@ import { isolatedClaudeAccountEnvironment } from "./claudeAccountIsolation";
 import type { CodexProcessPort } from "./codexProcess";
 import { makeAcpDriver } from "./acpDriver";
 import { addedAcpAgentProfile, withAddedAcpAgentLaunch } from "./addedAcpAgent";
-import type { AcpProcessPort } from "./acpProcess";
+import { sanitizeAcpEnvironment, type AcpProcessPort } from "./acpProcess";
 import { accountAcpProfile, type AcpProviderKind } from "./acpProfiles";
 import type { ProviderCredentialResolver } from "./credentialBrokerClient";
 import {
@@ -157,15 +157,16 @@ export function makeProviderDriver(
     }
     const configuration = instance.configuration;
     const profile = accountAcpProfile(instance.driverKind, configuration.authentication);
+    const managedHome = acpAccountHome(
+      options.acpHome(instance.driverKind, instance.id),
+      instance.id,
+      configuration.authentication,
+    );
     const driver = makeAcpDriver({
       profile,
       instanceId: instance.id,
       binaryPath: configuration.binaryPath,
-      managedHome: acpAccountHome(
-        options.acpHome(instance.driverKind, instance.id),
-        instance.id,
-        configuration.authentication,
-      ),
+      managedHome,
       process: options.acpProcess,
       runtimeRegistry: options.runtimeRegistry,
       runtimeLifecycle: createProviderRuntimeLifecyclePort(options.runtimeRegistry),
@@ -231,8 +232,24 @@ export function makeProviderDriver(
       // The CLI usage reader and the legacy status line both follow the
       // computer's personal sign-in. Never attribute either to this account.
       if (configuration.authentication === "isolated-google") return driver;
+      // The standalone login and logout commands use the computer's own
+      // keyring. An isolated Google account keeps using its ACP login.
+      const personal =
+        configuration.authentication === undefined ||
+        configuration.authentication === "provider-owned";
+      const account = personal
+        ? withAccountSignIn(driver, {
+            instanceId: instance.id,
+            binaryPath: configuration.binaryPath,
+            args: ["login", "--no-browser"],
+            signOutArgs: ["logout"],
+            sharedLogin: "antigravity",
+            environment: sanitizeAcpEnvironment(profile, process.env, { managedHome }),
+            codeEntry: true,
+          })
+        : driver;
       return {
-        ...driver,
+        ...account,
         contextFacts: makeAntigravityStatusLineUsageFacts({
           instanceId: instance.id,
           binaryPath: configuration.binaryPath,
@@ -403,6 +420,7 @@ export function makeProviderDriver(
         instanceId: instance.id,
         binaryPath: instance.configuration.binaryPath,
         args: CODEX_ACCOUNT_PROFILE.signInArgv,
+        signOutArgs: ["logout"],
         environment: codexEnvironment,
         codeEntry: false,
       });
@@ -528,6 +546,7 @@ export function makeProviderDriver(
         instanceId: instance.id,
         binaryPath: instance.configuration.binaryPath,
         args: CLAUDE_ACCOUNT_PROFILE.signInArgv,
+        signOutArgs: ["auth", "logout"],
         environment:
           configDirectory === undefined
             ? hostEnvironment

@@ -752,7 +752,13 @@ in Add provider:
 - **Personal Google sign-in** (`provider-owned`), the default and the only
   behavior before this choice existed; an instance saved without a sign-in
   reads as this one. Octant passes nothing and calls no `authenticate`: the
-  CLI uses the sign-in it cached from an interactive `agy` session.
+  CLI uses its saved login. Settings and Add provider can run
+  [`agy login --no-browser`](https://antigravity.google/docs/cli/reference/)
+  on the selected computer. A local window or Full paired device opens or
+  copies the Google sign-in link and passes the returned code to the CLI.
+  Confirmed **Sign out** runs `agy logout`. These commands use the computer's
+  shared personal login, so they apply to every personal Google profile there.
+  CLIs without those commands still support sign-in through a terminal.
 - **Separate Google account** (`isolated-google`, and `isolated-account` for
   all other CLI-login ACP agents, with **Add account** enabled across all ACP
   agent and OpenCode cards in Settings › Providers). This opt-in uses a distinct
@@ -767,8 +773,9 @@ in Add provider:
   and grants no access to the default
   account's files or login keychain in the sandbox. This instance does not
   report limits from the default account. Its refusals therefore stay plain
-  failures: Octant cannot yet read this account's own quota. The regular CLI
-  sign-in is unchanged.
+  failures: Octant cannot yet read this account's own quota. Separate Google
+  accounts keep their ACP terminal sign-in. The standalone login and logout
+  commands could change the personal keyring entry.
 - **Gemini API key** (`api-key`). The key is stored like every provider key
   (the host credential broker, the macOS Keychain on desktop), is resolved
   only when a process starts, and reaches `agy acp` as `GEMINI_API_KEY` in
@@ -948,8 +955,8 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   Only the default location is granted, since Octant's provider launches
   honour `CLOUDSDK_CONFIG` nowhere else, and the personal sign-in and Gemini
   API key get no gcloud read. Nothing records the file's contents.
-- **Personal sign-in.** On the personal Google sign-in, the person runs `agy`
-  in a terminal and signs in with their own Google account; Octant reuses
+- **Personal sign-in.** The person signs in with their own Google account
+  through Settings or a terminal. Octant reuses
   that sign-in as the CLI reads it, in the person's own threads only (turns
   no person sent, helper runs and outside agents are refused, above). On macOS the CLI keeps it in the login
   keychain and reads it by running `/usr/bin/security`. Unconfined, that read

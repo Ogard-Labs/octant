@@ -72,6 +72,7 @@ export type FirstRunProviderSetup = Omit<
     ProviderSettingsViewProps,
     | "onBeginProviderAuthentication"
     | "onCompleteProviderAuthentication"
+    | "onCancelProviderAuthentication"
     | "onOpenExternalUrl"
     | "onUpdateProviderCli"
     | "updatingIds"
@@ -456,6 +457,7 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
                             return setup.onBeginProviderAuthentication(instanceId);
                           }}
                           onComplete={setup.onCompleteProviderAuthentication}
+                          onCancel={setup.onCancelProviderAuthentication}
                           onSignedIn={() => void setup.onProbe(id, { quiet: true })}
                           {...(setup.onOpenExternalUrl === undefined
                             ? {}

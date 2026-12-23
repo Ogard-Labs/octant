@@ -108,7 +108,16 @@ export const ProviderAuthenticationAttempt = Schema.Struct({
   expiresAt: UtcTimestamp,
   /** The sign-in page may show a code for the person to paste back into Octant. */
   codeEntry: Schema.optional(Schema.Literal(true)),
-});
+  /** A device code goes in the other direction, from the CLI to the provider's page. */
+  userCode: Schema.optional(Schema.String.check(Schema.isPattern(/^[A-Z0-9]{4}-[A-Z0-9]{4,5}$/))),
+}).check(
+  Schema.makeFilter(
+    (attempt) =>
+      attempt.userCode === undefined ||
+      (attempt.codeEntry === undefined &&
+        attempt.signInUrl === "https://auth.openai.com/codex/device"),
+  ),
+);
 export type ProviderAuthenticationAttempt = typeof ProviderAuthenticationAttempt.Type;
 
 // A pasted sign-in code: printable, no spaces, short. It is written to the
@@ -503,6 +512,15 @@ export const ProviderRegistryCommand = Schema.Union([
      */
     code: Schema.optional(ProviderAuthenticationCode),
   }),
+  Schema.Struct({
+    kind: Schema.Literal("cancel-provider-authentication"),
+    instanceId: ProviderInstanceId,
+    attemptId: ProviderAuthenticationAttemptId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("sign-out-provider-cli"),
+    ...ProviderInstanceCommandFields,
+  }),
 ]);
 export type ProviderRegistryCommand = typeof ProviderRegistryCommand.Type;
 
@@ -594,10 +612,21 @@ export const ProviderRegistryCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("provider-authentication-completed"),
     instanceId: ProviderInstanceId,
+    /** All affected instances when this login is shared on the host. */
+    affectedInstanceIds: Schema.optional(Schema.Array(ProviderInstanceId)),
   }),
   Schema.Struct({
     kind: Schema.Literal("provider-authentication-pending"),
     instanceId: ProviderInstanceId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("provider-authentication-cancelled"),
+    instanceId: ProviderInstanceId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("provider-cli-signed-out"),
+    instanceId: ProviderInstanceId,
+    affectedInstanceIds: Schema.optional(Schema.Array(ProviderInstanceId)),
   }),
 ]);
 export type ProviderRegistryCommandResult = typeof ProviderRegistryCommandResult.Type;

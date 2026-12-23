@@ -1,5 +1,6 @@
 import { assignedClaudeAccountConfigDirectory, assignedCodexHome } from "@octant/domain";
 import {
+  decodeEventActor,
   decodeCloudAccountId,
   decodeCloudIamRegion,
   decodeCloudIamStartUrl,
@@ -27,6 +28,7 @@ import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { makeOpenAiCompatibleDriver } from "./openAiCompatibleDriver";
+import { withAccountSignIn } from "./accountSignIn";
 import { ProviderDriverConfigurationError } from "./providerDriverFactory";
 import { makeOllamaDriver } from "./ollamaDriver";
 import {
@@ -3579,6 +3581,183 @@ describe("ProviderService", () => {
     });
     expect(fixture.append).not.toHaveBeenCalled();
   });
+
+  it("derives remote sign-in from the device, refuses stale or busy sign-out and invalidates as that device", async () => {
+    const deviceId = "80000000-0000-4000-8000-000000000075";
+    const actor = decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId });
+    const beginAuthentication = vi.fn(() =>
+      Effect.succeed({
+        attemptId: "attempt" as never,
+        signInUrl: "https://auth.openai.com/codex/device",
+        expiresAt: "2026-07-17T11:00:00.000Z" as never,
+        userCode: "ABCD-12345",
+      }),
+    );
+    const cancelAuthentication = vi.fn(() => Effect.void);
+    const signOutCli = vi.fn(() => Effect.void);
+    const fixture = serviceFixture({
+      instances: [
+        provider({
+          driverKind: "codex",
+          configuration: { kind: "codex-cli", binaryPath: "/bin/codex" },
+        }),
+      ],
+      withCatalogPersistence: true,
+      initialCatalog: persistedCatalog(),
+      driver: () => ({
+        kind: "codex",
+        probe: () => Effect.die("unused"),
+        acquire: () => Effect.die("unused"),
+        beginAuthentication,
+        cancelAuthentication,
+        signOutCli,
+      }),
+    });
+    const begin = { kind: "begin-provider-authentication", instanceId };
+    const signOut = { kind: "sign-out-provider-cli", instanceId, expectedVersion: 1 };
+    fixture.runtime.setActiveSessionCount(instanceId, 1);
+    await expect(fixture.service.execute(windowId, begin, actor)).rejects.toThrow();
+    await expect(fixture.service.execute(windowId, signOut, actor)).rejects.toThrow();
+    expect(beginAuthentication).not.toHaveBeenCalled();
+    fixture.runtime.setActiveSessionCount(instanceId, 0);
+    await expect(
+      fixture.service.execute(windowId, { ...signOut, expectedVersion: 0 }, actor),
+    ).rejects.toThrow();
+    expect(signOutCli).not.toHaveBeenCalled();
+    await expect(fixture.service.execute(windowId, begin, actor)).resolves.toMatchObject({
+      attempt: { userCode: "ABCD-12345" },
+    });
+    expect(beginAuthentication).toHaveBeenCalledWith({
+      instanceId,
+      remote: true,
+      onAuthenticated: expect.any(Function),
+    });
+    await fixture.service.execute(
+      windowId,
+      { kind: "cancel-provider-authentication", instanceId, attemptId: "attempt" },
+      actor,
+    );
+    expect(cancelAuthentication).toHaveBeenCalledWith({ instanceId, attemptId: "attempt" });
+    expect(fixture.append).not.toHaveBeenCalled();
+    await expect(fixture.service.execute(windowId, signOut, actor)).resolves.toEqual({
+      kind: "provider-cli-signed-out",
+      instanceId,
+    });
+    expect(signOutCli).toHaveBeenCalledWith({ instanceId });
+    expect(fixture.append).toHaveBeenCalledWith(
+      expect.objectContaining({ events: [expect.objectContaining({ actor })] }),
+    );
+    expect(JSON.stringify(fixture.append.mock.calls)).not.toMatch(
+      /ABCD-12345|auth\.openai\.com|attempt/,
+    );
+  });
+
+  it.each(["complete", "cancel", "sign-out"])(
+    "invalidates a shared Google login without waiting for the next poll (%s)",
+    async (action) => {
+      const separate = decodeProviderInstanceId("80000000-0000-4000-8000-000000000076");
+      const deviceId = "80000000-0000-4000-8000-000000000075";
+      const actor = decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId });
+      const google = (id: typeof instanceId, authentication?: string) =>
+        provider({
+          id,
+          driverKind: "antigravity",
+          configuration: { kind: "antigravity-acp", binaryPath: "/bin/agy", authentication },
+        });
+      let exit!: (code: number) => void;
+      const clearRuntimeUsageLimits = vi.fn();
+      const fixture = serviceFixture({
+        instances: [
+          google(instanceId),
+          google(otherId, "provider-owned"),
+          google(separate, "isolated-google"),
+        ],
+        clearRuntimeUsageLimits,
+        withCatalogPersistence: true,
+        initialCatalog: { ...persistedCatalog(), instanceId: otherId },
+        driver: () =>
+          withAccountSignIn(
+            {
+              kind: "antigravity",
+              probe: () => Effect.die("unused"),
+              acquire: () => Effect.die("unused"),
+            },
+            {
+              instanceId,
+              binaryPath: "/bin/agy",
+              environment: {},
+              args: ["login", "--no-browser"],
+              signOutArgs: ["logout"],
+              codeEntry: true,
+              sharedLogin: "antigravity",
+            },
+            (_, args) => ({
+              onOutput: (listener) => listener("https://accounts.google.com/o/oauth2/auth\n"),
+              onExit: (listener) => {
+                if (args[0] === "logout") listener(0);
+                else exit = listener;
+              },
+              writeLine: vi.fn(),
+              stop: vi.fn(),
+            }),
+          ),
+      });
+      fixture.runtime.setObservedState(observation({ instanceId: otherId }));
+      fixture.runtime.setObservedState(observation({ instanceId: separate }));
+      let result;
+      if (action === "sign-out") {
+        result = await fixture.service.execute(
+          windowId,
+          {
+            kind: "sign-out-provider-cli",
+            instanceId,
+            expectedVersion: 1,
+          },
+          actor,
+        );
+      } else {
+        const started = await fixture.service.execute(
+          windowId,
+          {
+            kind: "begin-provider-authentication",
+            instanceId,
+          },
+          actor,
+        );
+        if (started.kind !== "provider-authentication-started")
+          throw new Error("Sign-in did not start");
+        expect(fixture.append).not.toHaveBeenCalled();
+        exit(0);
+        // Nothing polls while the device is disconnected.
+        await vi.waitFor(() => expect(fixture.catalogs()[0]?.invalidated).toBe(true));
+        expect(clearRuntimeUsageLimits).toHaveBeenCalledTimes(2);
+        result = await fixture.service.execute(
+          windowId,
+          {
+            kind:
+              action === "cancel"
+                ? "cancel-provider-authentication"
+                : "complete-provider-authentication",
+            instanceId,
+            attemptId: started.attempt.attemptId,
+          },
+          actor,
+        );
+      }
+      expect(result).toEqual({
+        kind:
+          action === "sign-out" ? "provider-cli-signed-out" : "provider-authentication-completed",
+        instanceId,
+        affectedInstanceIds: [instanceId, otherId],
+      });
+      expect(fixture.runtime.observedState(otherId)).toBeUndefined();
+      expect(fixture.runtime.observedState(separate)?.readiness).toBe("ready");
+      expect(clearRuntimeUsageLimits.mock.calls).toEqual([[instanceId], [otherId]]);
+      expect(fixture.append).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ events: [expect.objectContaining({ actor })] }),
+      );
+    },
+  );
 
   it("preserves typed provider authentication failures", async () => {
     const fixture = serviceFixture({ instances: [mistralVibeProvider()] });

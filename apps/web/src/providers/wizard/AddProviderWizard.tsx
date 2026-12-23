@@ -108,7 +108,10 @@ export type AddProviderWizardProps = Pick<
 > & {
   readonly authentication?: Pick<
     ProviderSettingsViewProps,
-    "onBeginProviderAuthentication" | "onCompleteProviderAuthentication" | "onOpenExternalUrl"
+    | "onBeginProviderAuthentication"
+    | "onCompleteProviderAuthentication"
+    | "onCancelProviderAuthentication"
+    | "onOpenExternalUrl"
   >;
   readonly providerTypes: ReadonlyArray<ProviderCreateProviderType>;
   readonly discoverySnapshot: ProviderSettingsViewProps["discoverySnapshot"];
@@ -836,6 +839,7 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
                   displayName={created.displayName}
                   instanceId={created.id}
                   onBegin={props.authentication.onBeginProviderAuthentication}
+                  onCancel={props.authentication.onCancelProviderAuthentication}
                   onComplete={props.authentication.onCompleteProviderAuthentication}
                   onSignedIn={() => void props.onProbe(created.id, { quiet: true })}
                   {...(props.authentication.onOpenExternalUrl === undefined

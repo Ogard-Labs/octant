@@ -411,6 +411,28 @@ describe("makeProviderDriver", () => {
     }
   });
 
+  it.each([undefined, "provider-owned", "api-key", "agent-platform", "isolated-google"])(
+    "offers the shared CLI's Google login only for personal Antigravity accounts (%s)",
+    (authentication) => {
+      const instance = decodeProviderInstance({
+        ...provider("codex"),
+        driverKind: "antigravity",
+        configuration: {
+          kind: "antigravity-acp",
+          binaryPath: "/opt/tools/agy",
+          ...(authentication === undefined ? {} : { authentication }),
+          ...(authentication === "agent-platform"
+            ? { googleCloud: { project: "octant-test", location: "global" } }
+            : {}),
+        },
+      });
+      const driver = makeProviderDriver(instance, factoryFixture().options);
+      const personal = authentication === undefined || authentication === "provider-owned";
+      expect(driver.beginAuthentication !== undefined).toBe(personal);
+      expect(driver.signOutCli !== undefined).toBe(personal);
+    },
+  );
+
   it("reads Antigravity quota after a refusal only for the personal Google sign-in", () => {
     const build = (driverKind: "antigravity" | "kimi-code", authentication?: string) => {
       acpDriverBuilds.options.length = 0;
