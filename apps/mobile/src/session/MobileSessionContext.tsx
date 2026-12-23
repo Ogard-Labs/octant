@@ -77,6 +77,7 @@ export interface MobileSessionContextValue {
         readonly scenarioId: MobileMockScenario["id"];
         readonly label: string;
         readonly offlineDemo: boolean;
+        readonly updateRequests?: MobileMockScenario["updateRequests"];
         /** Leaves the offline demo for the entry choice, as its banner's Leave demo does. */
         readonly leaveDemo?: () => void;
       };
@@ -495,9 +496,10 @@ function MockMobileSessionProvider(props: {
       scenarioId: props.scenario.id,
       label: props.scenario.label,
       offlineDemo: props.scenario.offlineDemo === true,
+      updateRequests: props.scenario.updateRequests,
       ...(props.onLeaveDemo === undefined ? {} : { leaveDemo: props.onLeaveDemo }),
     }),
-    [props.onLeaveDemo, props.scenario.id, props.scenario.label, props.scenario.offlineDemo],
+    [props.onLeaveDemo, props.scenario],
   );
   const mockRefreshHosts = useCallback(async () => undefined, []);
   const mockResumeHost = useCallback(() => undefined, []);

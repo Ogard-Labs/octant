@@ -232,15 +232,24 @@ try:
     device = created
     run(["xcrun", "simctl", "boot", device])
     run(["xcrun", "simctl", "bootstatus", device, "-b"], timeout=180)
-    # All three scenarios reuse one Release build. A cold hosted build was
+    # All scenarios reuse one Release build. A cold hosted build was
     # still bundling the app near the 45-minute cutoff. Reserve 25 minutes
     # of the 80-minute job for setup, tests and cleanup.
-    run(["xcodebuild", "build-for-testing", "-workspace", str(ios / "Octant.xcworkspace"),
-         "-scheme", "OctantOfflineNativeTests", "-configuration", "Release",
-         "-destination", "id=" + device, "-derivedDataPath", str(derived_data),
-         # A Release build makes every architecture; the Simulator runs one.
-         "ONLY_ACTIVE_ARCH=YES",
-         "CODE_SIGNING_ALLOWED=NO"], timeout=3300)
+    # Only this generated Simulator app can resolve the test factory. Never
+    # overwrite an existing platform implementation or leave one after bundling.
+    factory = APP / "src/demo/offlineMobileDemo.ios.ts"
+    with factory.open("x") as output:
+        try:
+            output.write((HELPERS / factory.name).read_text())
+            output.flush()
+            run(["xcodebuild", "build-for-testing", "-workspace", str(ios / "Octant.xcworkspace"),
+                 "-scheme", "OctantOfflineNativeTests", "-configuration", "Release",
+                 "-destination", "id=" + device, "-derivedDataPath", str(derived_data),
+                 # A Release build makes every architecture; the Simulator runs one.
+                 "ONLY_ACTIVE_ARCH=YES",
+                 "CODE_SIGNING_ALLOWED=NO"], timeout=3300)
+        finally:
+            factory.unlink()
     if os.environ.get("OCTANT_KEEP_SIMULATOR_APP") == "1":
         # The app and its test runner, before the scenarios, so a failing one
         # can be looked into by hand.
@@ -319,6 +328,7 @@ try:
         ("standard", "large", "light", "testColdDemoReplyForegroundAndReset"),
         ("large-text", "accessibility-extra-large", "light", "testLargeTextEntryAndReply"),
         ("dark", "large", "dark", "testDarkPlacesAndMenus"),
+        ("host-updates", "large", "light", "testInterruptedLinuxHostUpdates"),
     ):
         # Set on the device: the test process's own switch left the app light.
         run(["xcrun", "simctl", "ui", device, "appearance", appearance], timeout=120)
