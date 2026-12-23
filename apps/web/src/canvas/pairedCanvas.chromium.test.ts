@@ -58,6 +58,9 @@ async function checkFolderCopy(page: Page, origin: string, artifacts: string) {
       await page.getByText("Version 2 is newer.").waitFor();
       await page.getByText(path, { exact: true }).waitFor();
       await capture("history");
+      // The folder chooser should wrap before it squeezes the path into a narrow column.
+      const folder = page.getByTestId("canvas-export-folder");
+      expect(await folder.evaluate((element) => element.clientWidth)).toBeGreaterThan(130);
     }
   }
 }
