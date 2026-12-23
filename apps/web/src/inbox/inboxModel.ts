@@ -1,7 +1,11 @@
 import type { GithubAssignedWorkItem } from "@octant/contracts";
 import type { LinearIssueRow } from "@octant/contracts/linear-issues";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
-import type { ThreadAttentionSignal } from "../notifications/threadAttention";
+import {
+  inboxThreadKey,
+  signalKey,
+  type ThreadAttentionSignal,
+} from "../notifications/threadAttention";
 import type {
   WaitingAsk,
   WorkflowQuestionPendingRequest,
@@ -11,12 +15,7 @@ import { pendingRequestKey, waitingAskKey } from "../pendingRequests/pendingRequ
 import { compactRelativeTimeLabel } from "../lib/relativeTime";
 import { visibleModeOf, type VisibleMode } from "../shell/workKind";
 
-/** Thread IDs in attention signals and pending requests are local to their mode. */
-export function inboxThreadKey(
-  thread: { readonly mode: string; readonly threadId: string } | ThreadAttentionSignal,
-) {
-  return `${"mode" in thread ? thread.mode : thread.source}:${thread.threadId}`;
-}
+export { inboxThreadKey };
 
 /**
  * One thread waiting on the user, ready to render: the raw signal plus the
@@ -70,7 +69,7 @@ export function buildInboxAttentionItems(
   const seen = new Set<string>();
   const items: InboxAttentionItem[] = [];
   for (const signal of signals) {
-    const key = `${signal.threadId} ${signal.reason}`;
+    const key = signalKey(signal);
     if (seen.has(key)) continue;
     seen.add(key);
     const projectName =
@@ -241,7 +240,7 @@ export function inboxWaitingItems(
       (item): InboxWaitingItem => ({
         kind: "attention",
         item,
-        key: `${inboxThreadKey(item.signal)}:${item.signal.reason}`,
+        key: signalKey(item.signal),
         projectKey: item.signal.projectId,
         urgent: false,
         deferred: false,

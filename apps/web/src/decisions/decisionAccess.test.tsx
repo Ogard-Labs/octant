@@ -18,9 +18,12 @@ import {
   currentPendingRead,
   decisionCount,
   decisionWakeTimes,
-  inboxWaitingThreadCount,
+  inboxWaitingThreads,
 } from "./decisionAccess";
 import { decision, decisionsFixture, suggestion } from "./decisions.test-fixtures";
+
+const inboxWaitingThreadCount = (...input: Parameters<typeof inboxWaitingThreads>) =>
+  inboxWaitingThreads(...input).inbox;
 
 function setup() {
   const actions = {
@@ -34,6 +37,70 @@ function setup() {
 }
 
 describe("the window's decisions", () => {
+  it("shares one thread count across pending requests, notifications and paired hosts", () => {
+    const child = workChildApproval();
+    const { decisions } = decisionsFixture({ requests: [child, child], suggestions: [] });
+    const read = decisions.shared?.read;
+    if (!read) throw new Error("Expected a loaded read.");
+    const approval = {
+      source: "work",
+      threadId: child.threadId,
+      title: "Work",
+      reason: "approval-required",
+    } as const;
+    const seen = { mode: "work", threadId: child.threadId } as const;
+    const paired = { hostId: "other", computer: "Paired", request: child, readOnly: false };
+    expect(inboxWaitingThreads(read, [], decisions.now, [], seen)).toMatchObject({
+      inbox: 0,
+      unfocused: 1,
+    });
+    expect(
+      inboxWaitingThreads(
+        read,
+        [approval, approval, { ...approval, reason: "turn-finished", threadId: "finished" }],
+        decisions.now,
+        [paired, paired],
+        seen,
+      ),
+    ).toMatchObject({ inbox: 1, unfocused: 2 });
+    expect(inboxWaitingThreads(read, [approval], decisions.now, [paired])).toMatchObject({
+      inbox: 2,
+      unfocused: 2,
+    });
+  });
+
+  it("defers the same question for the jump, notices and badge until it is due", () => {
+    const deferredUntil = "2026-10-06T12:00:00.000Z";
+    const deferred = decodeThreadPendingRequest({
+      ...chatQuestion(),
+      deferredUntil,
+      deferralKey: "8".repeat(64),
+    });
+    const { decisions } = decisionsFixture({ requests: [deferred], suggestions: [] });
+    const read = decisions.shared?.read;
+    if (read?.status !== "ready") throw new Error("Expected a loaded read.");
+    const signal = {
+      source: "chat",
+      threadId: deferred.threadId,
+      title: "Chat",
+      reason: "question-asked",
+    } as const;
+    expect(inboxWaitingThreads(read, [signal], decisions.now)).toEqual({
+      signals: [],
+      inbox: 0,
+      unfocused: 0,
+    });
+    const due = { signals: [signal], inbox: 1, unfocused: 1 };
+    expect(inboxWaitingThreads(read, [signal], Date.parse(deferredUntil))).toEqual(due);
+    expect(
+      inboxWaitingThreads(
+        { ...read, requests: [deferred, chatQuestion()] },
+        [signal],
+        decisions.now,
+      ),
+    ).toEqual(due);
+  });
+
   it("counts cards in the active thread and distinct waiting threads across Inbox", () => {
     const earlier = decodeThreadPendingRequest({
       ...decision,

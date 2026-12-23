@@ -1,4 +1,4 @@
-import { inboxWaitingThreadCount } from "../decisions/decisionAccess";
+import { inboxWaitingThreads } from "../decisions/decisionAccess";
 import { decisionsFixture } from "../decisions/decisions.test-fixtures";
 import { describe, expect, it } from "vitest";
 import { decodeProjectId } from "@octant/contracts/projects";
@@ -63,6 +63,18 @@ describe("buildInboxAttentionItems", () => {
       "code",
     );
     expect(items).toHaveLength(1);
+  });
+
+  it("keeps requests from different modes with the same thread id", () => {
+    const items = buildInboxAttentionItems(
+      [
+        signal({ source: "chat", reason: "question-asked" }),
+        signal({ source: "work", reason: "question-asked" }),
+      ],
+      new Map(),
+      "code",
+    );
+    expect(items).toHaveLength(2);
   });
 
   it("says where a thread from the other mode lives, and stays quiet for the current mode", () => {
@@ -254,7 +266,7 @@ describe("inbox filters", () => {
     });
     const read = decisions.shared?.read;
     if (!read) throw new Error("Expected a loaded read.");
-    expect(inboxWaitingThreadCount(read, [], decisions.now)).toBe(2);
+    expect(inboxWaitingThreads(read, [], decisions.now).inbox).toBe(2);
   });
 
   it("leaves a due follow-up to All only", () => {

@@ -251,7 +251,6 @@ import {
   traceLaunchControl,
 } from "./polling/interactionTrace";
 import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./projects/ThreadSnooze";
-import { useSnoozeClock } from "./polling/useSnoozeClock";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import { useThreadFolders, type ThreadFoldersController } from "./projects/useThreadFolders";
 import { ListedThreadActivityContext } from "./projects/threadRowShortAge";
@@ -382,14 +381,9 @@ import {
   loadAssignedLinearIssuesAcrossAccounts,
 } from "./inbox/loadAssignedLinearIssues";
 import { useInboxAssignedWork } from "./inbox/useInboxAssignedWork";
-import {
-  collectFailedThreads,
-  collectThreadAttentionSignals,
-  collectThreadStops,
-} from "./notifications/collectThreadAttention";
+import { useWindowThreadAttention } from "./notifications/useWindowThreadAttention";
+import { inboxThreadKey } from "./notifications/threadAttention";
 import { AttentionNotices } from "./notifications/AttentionNotices";
-import { nextWaitingThread } from "./notifications/nextWaitingThread";
-import { useThreadAttentionNotifications } from "./notifications/useThreadAttentionNotifications";
 import { useShellController, type NativeShellHost } from "./shell/useShellController";
 import { useHostObservation } from "./shell/useHostObservation";
 import {
@@ -852,8 +846,6 @@ import {
   createDecisionAccess,
   currentPendingRead,
   decisionCount,
-  decisionWakeTimes,
-  inboxWaitingThreadCount,
 } from "./decisions/decisionAccess";
 import { coordinatorTitleByWorker } from "./code/codeBoardGrouping";
 import { useDebouncedValue } from "./lib/useDebouncedValue";
@@ -3943,51 +3935,6 @@ function LaunchedShell(
         : activeChatThreadId === undefined
           ? undefined
           : String(activeChatThreadId);
-  const attentionSignals = useMemo(
-    () =>
-      collectThreadAttentionSignals({
-        chatThreads: chatController.navigation,
-        workThreads: workNavigation.navigation,
-        codeProviderRequestsByThreadId,
-        codeThreads: codeController.navigation,
-      }),
-    [
-      chatController.navigation,
-      workNavigation.navigation,
-      codeProviderRequestsByThreadId,
-      codeController.navigation,
-    ],
-  );
-  // The jump reads the signals the sidebar and Inbox already render, so it
-  // opens exactly the threads they mark as waiting.
-  const failedThreads = useMemo(
-    () =>
-      collectFailedThreads({
-        chatThreads: chatController.navigation,
-        workThreads: workNavigation.navigation,
-        codeThreads: codeController.navigation,
-      }),
-    [chatController.navigation, workNavigation.navigation, codeController.navigation],
-  );
-  const nextWaiting = nextWaitingThread(attentionSignals, watchedThreadId, failedThreads);
-  // True when it moved to another thread: with nothing waiting, or only the
-  // open thread, a send that goes on to the next thread stays where it is.
-  const jumpToNextWaiting = (): boolean => {
-    // A send can finish while Settings covers the workspace.
-    if (controller.settingsOpen) return false;
-    if (nextWaiting === undefined || nextWaiting.threadId === watchedThreadId) return false;
-    openCommandThread({
-      threadId: nextWaiting.threadId,
-      title: nextWaiting.title,
-      mode: nextWaiting.source,
-      ...(nextWaiting.projectId === undefined ? {} : { projectId: nextWaiting.projectId }),
-    });
-    return true;
-  };
-  useJumpToWaitingShortcut(() => void jumpToNextWaiting());
-  const latestJumpToNextWaiting = useRef(jumpToNextWaiting);
-  latestJumpToNextWaiting.current = jumpToNextWaiting;
-  useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
   // Next, previous and numbered shortcuts follow the drawn row's own route.
   useThreadSequenceShortcuts({
     currentThread:
@@ -4097,38 +4044,9 @@ function LaunchedShell(
     });
     return true;
   });
-  // A failed or usage-limited turn raises its own notification but stays out
-  // of the signals above, so the Inbox, the badge and the jump never list it.
-  const threadStops = useMemo(
-    () =>
-      collectThreadStops({
-        chatThreads: chatController.navigation,
-        workThreads: workNavigation.navigation,
-        codeThreads: codeController.navigation,
-      }),
-    [chatController.navigation, workNavigation.navigation, codeController.navigation],
-  );
-  const attentionNotifications = useThreadAttentionNotifications({
-    ...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge }),
-    signals: attentionSignals,
-    stops: threadStops,
-    ...(watchedThreadId === undefined ? {} : { watchedThreadId }),
-    // What each mode's first loaded list holds was already waiting when the
-    // window loaded: it gets no sound and no in-app notice.
-    loadedSources: [
-      ...(chatController.status === "ready" ? (["chat"] as const) : []),
-      ...(workNavigation.status === "ready" ? (["work"] as const) : []),
-      ...(codeController.status === "ready" ? (["code"] as const) : []),
-    ],
-  });
-  // The row count mirrors the dock badge: distinct threads waiting, minus the
-  // one the user is looking at, whose signal the open thread already answers.
-  // A thread whose subagent, or whose agent itself, waits on the person counts
-  // too, once, as does a thread holding an ask a host service keeps (a tool
-  // approval, a proposal, a Browser ask). A subagent's ask or settle and the
-  // agent's own approval move the Work and Code topics; an ask moves the
-  // tool-approvals topic. Chat navigation moves on every streaming delta, so
-  // following it would re-read pending requests for every token. The sidebar's
+  // Work and Code navigation changes include subagent requests. Host
+  // services publish approvals on the tool-approvals topic. Debounce Chat
+  // navigation to avoid reading requests for every token. The sidebar's
   // Needs-you rows list from this same read instead of reading on their own.
   const pendingRequestSettingsKey = useMemo(
     () => (controller.settings === undefined ? "" : enabledModes(controller.settings).join(",")),
@@ -4153,6 +4071,45 @@ function LaunchedShell(
     },
     "window",
   );
+  const currentThreadKey =
+    watchedThreadId === undefined
+      ? undefined
+      : inboxThreadKey({ mode: activeMode, threadId: watchedThreadId });
+  const { attentionSignals, attentionNotifications, waitingCount, nextWaiting, snoozeClockNow } =
+    useWindowThreadAttention({
+      chatThreads: chatController.navigation,
+      workThreads: workNavigation.navigation,
+      codeThreads: codeController.navigation,
+      codeProviderRequestsByThreadId,
+      pending: decisionRead.read,
+      paired: otherComputerAsks,
+      visible: replyDetailThread,
+      currentThreadKey,
+      hostBridge: props.hostBridge,
+      loadedSources: [
+        ...(chatController.status === "ready" ? (["chat"] as const) : []),
+        ...(workNavigation.status === "ready" ? (["work"] as const) : []),
+        ...(codeController.status === "ready" ? (["code"] as const) : []),
+      ],
+    });
+  // True when it moved to another thread: with nothing waiting, or only the
+  // open thread, a send that goes on to the next thread stays where it is.
+  const jumpToNextWaiting = (): boolean => {
+    // A send can finish while Settings covers the workspace.
+    if (controller.settingsOpen) return false;
+    if (nextWaiting === undefined || inboxThreadKey(nextWaiting) === currentThreadKey) return false;
+    openCommandThread({
+      threadId: nextWaiting.threadId,
+      title: nextWaiting.title,
+      mode: nextWaiting.source,
+      ...(nextWaiting.projectId === undefined ? {} : { projectId: nextWaiting.projectId }),
+    });
+    return true;
+  };
+  useJumpToWaitingShortcut(() => void jumpToNextWaiting());
+  const latestJumpToNextWaiting = useRef(jumpToNextWaiting);
+  latestJumpToNextWaiting.current = jumpToNextWaiting;
+  useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
   const windowPendingRequestRead = useMemo(() => currentPendingRead(decisionRead), [decisionRead]);
   const threadFoldersController = useThreadFolders({
     enabled: (presentedShellSettings ?? controller.settings)?.threadFoldersEnabled === true,
@@ -7720,51 +7677,10 @@ function LaunchedShell(
       void controller.openDraftThread("chat");
     });
   }
-  // This model is rebuilt only when its inputs change. It used to be recomputed
-  // by every App render — including the once-a-minute clock tick and every
-  // machine-change revision — and handed fresh array identities to the sidebar.
-  // Snoozed rows wake on the clock with no journal event, so the shell reads
-  // the clock at each wake (and label or day change) instead of every minute.
-  const snoozeUntil = useMemo(
-    () =>
-      [
-        ...chatController.navigation,
-        ...(codeController.status === "ready" ? codeController.navigation : []),
-        ...workNavigation.navigation,
-      ].flatMap((thread) => (thread.snooze === undefined ? [] : [thread.snooze.until])),
-    [
-      chatController.navigation,
-      codeController.navigation,
-      codeController.status,
-      workNavigation.navigation,
-    ],
-  );
-  const snoozeClockNow = useSnoozeClock([
-    ...snoozeUntil,
-    ...decisionWakeTimes(decisionRead.read, otherComputerAsks),
-  ]);
   const nonThreadInboxCount =
     inboxAssignedWork.unseenCount +
     (decisionRead.read.status === "ready" ? decisionRead.read.workflowQuestions.length : 0);
-  const inboxCount = useMemo(
-    () =>
-      inboxWaitingThreadCount(
-        decisionRead.read,
-        attentionSignals,
-        snoozeClockNow.getTime(),
-        otherComputerAsks,
-        watchedThreadId === undefined ? undefined : { mode: activeMode, threadId: watchedThreadId },
-      ) + nonThreadInboxCount,
-    [
-      activeMode,
-      watchedThreadId,
-      attentionSignals,
-      decisionRead.read,
-      nonThreadInboxCount,
-      otherComputerAsks,
-      snoozeClockNow,
-    ],
-  );
+  const inboxCount = waitingCount + nonThreadInboxCount;
   const navigationModel = useMemo(() => {
     // A worker names its coordinator by title only while that coordinator is
     // still in the list; an archived one leaves the worker an ordinary row.

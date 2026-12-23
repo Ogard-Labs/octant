@@ -46,12 +46,20 @@ describe("in-app notices", () => {
     // at all closes it.
     type Props = {
       readonly stops: ReadonlyArray<ThreadStopSignal>;
-      readonly watchedThreadId?: string;
+      readonly watchedThreadKey?: string;
     };
     const arriving = () =>
-      renderHook((props: Props) => useThreadAttentionNotifications({ signals: [], ...props }), {
-        initialProps: { stops: [] } as Props,
-      });
+      renderHook(
+        (props: Props) =>
+          useThreadAttentionNotifications({
+            signals: [],
+            waitingThreads: { inbox: 0, unfocused: 0 },
+            ...props,
+          }),
+        {
+          initialProps: { stops: [] } as Props,
+        },
+      );
     const quiet = arriving();
     quiet.rerender({ stops: [failed] });
     expect(quiet.result.current.notices).toEqual([]);
@@ -61,7 +69,7 @@ describe("in-app notices", () => {
     const { result, rerender } = arriving();
     rerender({ stops: [failed] });
     expect(result.current.notices.map((notice) => notice.item)).toEqual([failed]);
-    rerender({ stops: [failed], watchedThreadId: "thread-a" });
+    rerender({ stops: [failed], watchedThreadKey: "code:thread-a" });
     expect(result.current.notices).toEqual([]);
 
     // A notice leaves once its event is no longer outstanding.

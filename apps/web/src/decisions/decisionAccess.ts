@@ -77,7 +77,7 @@ export function decisionCount(
 }
 
 /** The rail counts waiting threads once, even when several decisions and a signal overlap. */
-export function inboxWaitingThreadCount(
+export function inboxWaitingThreads(
   read: PendingRequestRead,
   signals: readonly ThreadAttentionSignal[],
   now: number,
@@ -86,33 +86,50 @@ export function inboxWaitingThreadCount(
 ) {
   const watchedKey = watched && inboxThreadKey(watched);
   const threads = new Set<string>();
+  // Opening a thread answers ordinary attention. Explicit decisions and
+  // suggestions remain in the Inbox until the person acts on them.
+  let watchedDecision = false;
   const snoozedQuestions = new Set<string>();
+  const dueQuestions = new Set<string>();
   if (read.status === "ready" && !read.unavailable) {
     for (const row of read.requests) {
       const key = inboxThreadKey(row);
-      if (row.kind !== "decision" && key === watchedKey) continue;
-      if (due(row, now)) threads.add(key);
-      else if (row.kind === "question" || isLeadQuestionPendingRequest(row))
+      if (due(row, now)) {
+        threads.add(key);
+        if (row.kind === "decision" && key === watchedKey) watchedDecision = true;
+        if (row.kind === "question" || isLeadQuestionPendingRequest(row)) dueQuestions.add(key);
+      } else if (row.kind === "question" || isLeadQuestionPendingRequest(row))
         snoozedQuestions.add(key);
     }
     for (const ask of read.asks) {
-      const key = inboxThreadKey(ask);
-      if (key !== watchedKey) threads.add(key);
+      threads.add(inboxThreadKey(ask));
     }
     for (const suggestion of read.suggestions ?? []) {
-      if (due(suggestion, now)) threads.add(inboxThreadKey(suggestion));
+      if (!due(suggestion, now)) continue;
+      const key = inboxThreadKey(suggestion);
+      threads.add(key);
+      if (key === watchedKey) watchedDecision = true;
     }
   }
-  for (const signal of signals) {
-    const key = inboxThreadKey(signal);
-    if (signal.reason === "question-asked" && snoozedQuestions.has(key)) continue;
-    if (key !== watchedKey && needsThePerson(signal)) threads.add(key);
+  // A deferred question can still appear in the navigation feed. Suppress
+  // that signal for the jump and notices too, until there is a due question.
+  for (const key of dueQuestions) snoozedQuestions.delete(key);
+  const current =
+    snoozedQuestions.size === 0
+      ? signals
+      : signals.filter(
+          (signal) =>
+            signal.reason !== "question-asked" || !snoozedQuestions.has(inboxThreadKey(signal)),
+        );
+  for (const signal of current) {
+    if (needsThePerson(signal)) threads.add(inboxThreadKey(signal));
   }
   for (const item of paired) {
     if (!item.readOnly && due(item.request, now))
       threads.add(item.hostId + ":" + inboxThreadKey(item.request));
   }
-  return threads.size;
+  const watching = watchedKey !== undefined && threads.has(watchedKey) && !watchedDecision;
+  return { signals: current, inbox: threads.size - (watching ? 1 : 0), unfocused: threads.size };
 }
 
 export function decisionWakeTimes(

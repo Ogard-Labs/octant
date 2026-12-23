@@ -31,7 +31,7 @@ function load(
     signals: [],
     stops,
     windowFocused,
-    ...(watchedThreadId === undefined ? {} : { watchedThreadId }),
+    ...(watchedThreadId === undefined ? {} : { watchedThreadKey: `work:${watchedThreadId}` }),
   });
   return announceStopsOncePerClient(outcome.announce, {
     watched: stops.filter((stop) => windowFocused && stop.threadId === watchedThreadId),
@@ -64,6 +64,20 @@ describe("announcing a stopped turn once per client", () => {
     expect(load([workFailure("turn-1")], storage, "work-a")).toEqual([]);
     expect(load([workFailure("turn-1")], storage)).toEqual([]);
     expect(load([workFailure("turn-2")], storage)).toEqual([workFailure("turn-2")]);
+  });
+
+  it("remembers stops by mode while honoring older per-thread records", () => {
+    const storage = memoryStorage();
+    storage.setItem(
+      "octant.notifications.announced-stops.v1",
+      JSON.stringify([["work-a", "turn-failed:old"]]),
+    );
+    expect(load([workFailure("old")], storage)).toEqual([]);
+    const work = workFailure("turn-1");
+    const chat = { ...work, source: "chat" as const };
+    expect(load([work], storage)).toEqual([work]);
+    expect(load([chat], storage)).toEqual([chat]);
+    expect(load([work, chat], storage)).toEqual([]);
   });
 
   it("starts remembering again over a stored record it cannot read", () => {

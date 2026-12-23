@@ -1,0 +1,85 @@
+import { useMemo } from "react";
+import { decisionWakeTimes, inboxWaitingThreads } from "../decisions/decisionAccess";
+import type { OtherComputerAsk } from "../home/board/reads/sources";
+import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
+import { useSnoozeClock } from "../polling/useSnoozeClock";
+import { collectThreadAttention, type ThreadAttentionSources } from "./collectThreadAttention";
+import { nextWaitingThread } from "./nextWaitingThread";
+import { inboxThreadKey, type ThreadAttentionSignal } from "./threadAttention";
+import {
+  useThreadAttentionNotifications,
+  type ThreadAttentionNotificationsInput,
+} from "./useThreadAttentionNotifications";
+
+interface WindowAttentionInput extends ThreadAttentionSources {
+  readonly hostBridge: ThreadAttentionNotificationsInput["hostBridge"];
+  readonly pending: PendingRequestRead;
+  readonly paired: readonly OtherComputerAsk[];
+  readonly loadedSources: readonly ThreadAttentionSignal["source"][];
+  readonly currentThreadKey: string | undefined;
+  readonly visible:
+    | { readonly mode: ThreadAttentionSignal["source"]; readonly threadId: string }
+    | undefined;
+}
+
+/** The current thread sets the keyboard position. Only a thread actually
+ * visible in the window can answer its own notifications. */
+export function useWindowThreadAttention(input: WindowAttentionInput) {
+  const {
+    chatThreads,
+    workThreads,
+    codeThreads,
+    codeProviderRequestsByThreadId,
+    pending,
+    paired,
+    currentThreadKey,
+  } = input;
+  const { signals, stops, failed, snoozeUntil } = useMemo(
+    () =>
+      collectThreadAttention({
+        chatThreads,
+        workThreads,
+        codeThreads,
+        ...(codeProviderRequestsByThreadId === undefined ? {} : { codeProviderRequestsByThreadId }),
+      }),
+    [chatThreads, workThreads, codeThreads, codeProviderRequestsByThreadId],
+  );
+
+  const wakeTimes = useMemo(
+    () => [...snoozeUntil, ...decisionWakeTimes(pending, paired)],
+    [snoozeUntil, pending, paired],
+  );
+  const snoozeClockNow = useSnoozeClock(wakeTimes);
+  const mode = input.visible?.mode;
+  const threadId = input.visible?.threadId;
+  const waiting = useMemo(
+    () =>
+      inboxWaitingThreads(
+        pending,
+        signals,
+        snoozeClockNow.getTime(),
+        paired,
+        mode && threadId ? { mode, threadId } : undefined,
+      ),
+    [pending, signals, snoozeClockNow, paired, mode, threadId],
+  );
+  const nextWaiting = useMemo(
+    () => nextWaitingThread(waiting.signals, currentThreadKey, failed),
+    [waiting.signals, currentThreadKey, failed],
+  );
+  const attentionNotifications = useThreadAttentionNotifications({
+    ...(input.hostBridge === undefined ? {} : { hostBridge: input.hostBridge }),
+    signals: waiting.signals,
+    stops,
+    waitingThreads: waiting,
+    ...(input.visible === undefined ? {} : { watchedThreadKey: inboxThreadKey(input.visible) }),
+    loadedSources: input.loadedSources,
+  });
+  return {
+    attentionSignals: waiting.signals,
+    attentionNotifications,
+    waitingCount: waiting.inbox,
+    nextWaiting,
+    snoozeClockNow,
+  };
+}
