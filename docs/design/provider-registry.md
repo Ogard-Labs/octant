@@ -396,19 +396,20 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   must allow device codes. A regular browser callback is never substituted.
   Claude Code runs `claude auth login` on the selected computer. Octant
   offers its browser link and sends a pasted code once to the waiting CLI.
-  The same controls serve [both Google sign-in choices](runtime-acp.md#google-antigravity).
-  A separate Google account runs the ACP code flow inside its assigned
-  directory. The client sends the version of the account it displayed.
+  The same controls serve [both Google sign-in choices](runtime-acp.md#google-antigravity)
+  and [supported separate ACP accounts](runtime-acp.md#separate-acp-account-sign-in).
+  Each separate login runs inside its assigned directory.
+  The client sends the version of the account it displayed.
   The host checks it before starting and binds CLI prompts to the account,
   login type and version before accepting a code. A client without a version
-  cannot start a Google sign-in because the row could have switched between
+  cannot start a Google or separate ACP sign-in because the row could have switched between
   a separate login and the computer's shared personal login.
   The CLI keeps the login. No page, code, or raw output goes into the journal,
   the usage record, or settings sync. One sign-in runs per account. It stops
-  on cancellation, after ten minutes, when another starts, or when the host
-  exits. Where available, sign-out runs the CLI's own `logout` (Claude
+  on cancellation, after ten minutes, when another starts, when the account
+  changes or is removed, or when the host exits. Where available, sign-out runs the CLI's own `logout` (Claude
   Code's `auth logout`) under the same account after confirmation. The host
-  refuses this action for separate Google accounts because the command
+  refuses this action for separate ACP accounts because the command
   could clear a different login. Sign-out leaves Octant's stored keys
   and provider configuration intact. The host refuses to start sign-in or
   sign-out while the login has an active runtime session. It retires parked

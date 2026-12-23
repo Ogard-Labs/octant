@@ -1161,13 +1161,15 @@ with its provider chosen and on the step after it, Sign-in; Back still reaches
 the cards. Asked to choose the provider again under the title Add provider, the
 person was told to repeat what they had just done. On Connect
 the account name, instructions and selectable command identify the sign-in.
-Codex, Claude Code subscriptions and both Google account choices for
-Antigravity offer **Sign in** here too. For a paired computer the prompt
-names it. A separate Google account keeps its terminal command for older
-versions under a disclosure.
+Codex, Claude Code subscriptions, both Google account choices for
+Antigravity and [supported separate ACP accounts](runtime-acp.md#separate-acp-account-sign-in)
+offer **Sign in** here too. The selected computer determines support and
+the prompt names it. A separate account keeps its terminal command for
+older versions under a disclosure.
 The person can open the page or copy its link. If the clipboard is unavailable
-the link is selected for manual copying. For remote Codex, enter the code
-shown in Octant on the provider's page. For Claude Code or Antigravity, paste
+the link is selected for manual copying. For remote Codex, Grok Build,
+Kimi Code or Kilo, enter or confirm the displayed code on the provider's
+page. For Claude Code, Devin or Antigravity, paste
 the code from the provider's page into Octant when prompted. **Cancel**
 stops the waiting CLI on the selected computer.
 Copy takes the entire command, including when the preview is shortened.

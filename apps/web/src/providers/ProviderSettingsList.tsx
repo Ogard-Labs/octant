@@ -12,7 +12,11 @@ import type {
   ProviderObservedState,
 } from "@octant/contracts";
 import { ProviderRuntimeIntegrationFacts } from "./ProviderRuntimeIntegrationFacts";
-import { acpAgentProfile, type AcpAgentProviderInstance } from "@octant/contracts";
+import {
+  acpAgentProfile,
+  isIsolatedAcpAuthentication,
+  type AcpAgentProviderInstance,
+} from "@octant/contracts";
 import {
   formatOpenCodeAuthCommand,
   canLocateRuntimeBinary,
@@ -1077,8 +1081,8 @@ function ProviderRow(props: ProviderRowProps) {
     usesCredential ||
     (setupGuidance !== null && setupGuidance !== undefined);
   const ownCliSignIn = props.instance.enabled && signsInWithOwnCli(props.instance);
-  // The standalone Google logout command always targets the personal login.
-  const isolatedGoogle = acpInstance?.configuration.authentication === "isolated-google";
+  // A standalone logout can target the computer's personal login.
+  const isolated = isIsolatedAcpAuthentication(acpInstance?.configuration.authentication);
   // Sign in is a button of its own while the account needs it; once signed
   // in, signing in again is a rare step and waits in the "…" menu.
   const signInLeads = ownCliSignIn && props.observed?.readiness === "unauthenticated";
@@ -1092,7 +1096,10 @@ function ProviderRow(props: ProviderRowProps) {
           },
         ]
       : []),
-    ...(ownCliSignIn && !signInLeads
+    // Kilo refuses login while the current account is healthy.
+    ...(ownCliSignIn &&
+    !signInLeads &&
+    !(props.instance.driverKind === "kilo" && readiness === "ready")
       ? [
           {
             disabled,
@@ -1105,7 +1112,7 @@ function ProviderRow(props: ProviderRowProps) {
           },
         ]
       : []),
-    ...(ownCliSignIn && !isolatedGoogle && !signInLeads && props.onSignOutProviderCli !== undefined
+    ...(ownCliSignIn && !isolated && !signInLeads && props.onSignOutProviderCli !== undefined
       ? [
           {
             disabled,
@@ -1536,8 +1543,11 @@ function ProviderRow(props: ProviderRowProps) {
                   setSignInRequest((request) => request + 1);
                 }}
               >
-                {isolatedGoogle ? (
-                  <>Signing in again replaces only this separate Google login on {computer}.</>
+                {isolated ? (
+                  <>
+                    Signing in again replaces only this separate{" "}
+                    {acpInstance?.driverKind === "antigravity" ? "Google " : ""}login on {computer}.
+                  </>
                 ) : (
                   <>
                     Signing in again can replace the login the CLI and other apps use on {computer}.
@@ -1546,7 +1556,7 @@ function ProviderRow(props: ProviderRowProps) {
                 Choose Add account to keep both logins.
               </OctantConfirmDialog>
             ) : accountAction?.kind === "sign-out" &&
-              !isolatedGoogle &&
+              !isolated &&
               props.onSignOutProviderCli !== undefined ? (
               <OctantConfirmDialog
                 title={`Sign out of ${accountAction.account.displayName} on ${computer}?`}
@@ -2840,10 +2850,7 @@ function authenticationGuidance(
   const computer = thisComputerName(hostPlatform);
   if (isAcpAgentInstance(instance)) {
     const profile = acpAgentProfile(instance.driverKind);
-    if (
-      instance.configuration.authentication === "isolated-google" ||
-      instance.configuration.authentication === "isolated-account"
-    )
+    if (isIsolatedAcpAuthentication(instance.configuration.authentication))
       return providerRefusalCopy("authentication-required", instance).nextStep;
     return instance.configuration.authentication === "api-key"
       ? `Add or replace the ${profile.apiKeyLabel ?? "API key"} on ${computer}, then check the connection again.`

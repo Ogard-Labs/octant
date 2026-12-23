@@ -91,7 +91,11 @@ export type AcpAgentStep =
       readonly instanceId: ProviderInstanceId;
     };
 
-export type ProviderAuthenticationOutcome = "completed" | "pending" | "failed";
+export type ProviderAuthenticationOutcome =
+  | "completed"
+  | "pending"
+  | "failed"
+  | { readonly nextUserCode: string };
 
 export interface ProviderControllerOptions {
   readonly client?: ProviderClient;
@@ -1216,7 +1220,11 @@ export function useProviderController(options: ProviderControllerOptions) {
           attemptId,
           ...(code === undefined ? {} : { code }),
         });
-        if (result.kind === "provider-authentication-pending") return "pending";
+        if (result.kind === "provider-authentication-pending") {
+          return result.nextUserCode === undefined
+            ? "pending"
+            : { nextUserCode: result.nextUserCode };
+        }
         if (result.kind !== "provider-authentication-completed") {
           throw new Error("Provider returned an invalid authentication result.");
         }

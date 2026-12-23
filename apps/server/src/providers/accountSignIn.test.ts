@@ -224,6 +224,7 @@ it("keeps separate Google prompts, cancellation and pasted codes bound to one lo
     {
       instanceId,
       version: 1,
+      kind: "antigravity",
       prepare: Effect.acquireRelease(Effect.succeed(launch), () => Effect.sync(released)),
     },
     cli.spawn,
@@ -310,7 +311,7 @@ it.each(["cancel", "account change", "prepare failure", "spawn failure"])(
           probe: () => Effect.die("unused"),
           acquire: () => Effect.die("unused"),
         },
-        { instanceId, version, prepare },
+        { instanceId, kind: "antigravity", version, prepare },
         end === "spawn failure"
           ? () => {
               throw new Error("Unavailable");
@@ -362,6 +363,168 @@ it.each(["cancel", "account change", "prepare failure", "spawn failure"])(
     expect(cli.written).toEqual([]);
   },
 );
+
+describe("separate ACP sign-in through the selected computer", () => {
+  function separateCli(kind: "grok" | "devin" | "kimi-code" | "kilo") {
+    const cli = fakeCli();
+    const driver = withAccountSignIn(
+      { kind, probe: () => Effect.die("unused"), acquire: () => Effect.die("unused") },
+      {
+        instanceId,
+        version: 2,
+        kind,
+        prepare: Effect.succeed({
+          command: "/sandbox",
+          args: [kind, "login"],
+          environment: { HOME: "/separate" },
+          cwd: "/separate",
+        }),
+      },
+      cli.spawn,
+    );
+    if (
+      !driver.beginAuthentication ||
+      !driver.completeAuthentication ||
+      !driver.cancelAuthentication
+    )
+      throw new Error("Missing sign-in controls");
+    expect(driver.signOutCli).toBeUndefined();
+    const onAuthenticated = vi.fn(async () => undefined);
+    const started = Effect.runPromise(
+      Effect.scoped(
+        driver.beginAuthentication({
+          instanceId,
+          remote: true,
+          ...(kind === "kilo" ? { onAuthenticated } : {}),
+        }),
+      ),
+    );
+    return {
+      ...cli,
+      onAuthenticated,
+      started,
+      complete: driver.completeAuthentication,
+      cancel: driver.cancelAuthentication,
+    };
+  }
+
+  it.each([
+    [
+      "grok",
+      "https://accounts.x.ai/oauth2/device",
+      "To sign in, open this URL in your browser:\n\n  https://accounts.x.ai/oauth2/device\n\nThen enter this code:\n\n  ABCD-EFGH",
+    ],
+    [
+      "grok",
+      "https://accounts.x.ai/oauth2/device?user_code=ABCD-EFGH",
+      "  https://accounts.x.ai/oauth2/device?user_code=ABCD-EFGH",
+    ],
+    [
+      "kimi-code",
+      "https://www.kimi.com/code/authorize_device?user_code=ABCD-EFGH",
+      "Verification URL: https://www.kimi.com/code/authorize_device?user_code=ABCD-EFGH",
+    ],
+    [
+      "kimi-code",
+      "https://www.kimi.ai/code/authorize_device",
+      "Opening browser for Kimi device login: https://www.kimi.ai/code/authorize_device\nIf the browser did not open, paste the URL above and enter code: ABCD-EFGH",
+    ],
+    [
+      "kilo",
+      "https://uts.kiloapps.io/device",
+      "Open https://uts.kiloapps.io/device\nEnter code: ABCD-EFGH",
+    ],
+  ] as const)("relays only a complete %s device prompt for %s", async (kind, signInUrl, output) => {
+    const cli = separateCli(kind);
+    await vi.waitFor(() => expect(cli.calls).toHaveLength(1));
+    cli.print("Read https://example.com/help\n");
+    cli.print(output.slice(0, -2));
+    cli.print(output.slice(-2) + "\r\n");
+    const result = await cli.started;
+    expect(result).toMatchObject({ signInUrl, userCode: "ABCD-EFGH" });
+    expect(result).not.toHaveProperty("codeEntry");
+    const input = { instanceId, attemptId: result.attemptId };
+    await expect(
+      Effect.runPromise(Effect.scoped(cli.complete({ ...input, code: "wrong-direction" }))),
+    ).rejects.toMatchObject({ category: "unauthenticated" });
+    expect(cli.written).toEqual([]);
+    cli.exit(0);
+    if (kind === "kilo") await vi.waitFor(() => expect(cli.onAuthenticated).toHaveBeenCalledOnce());
+    await expect(Effect.runPromise(Effect.scoped(cli.complete(input)))).resolves.toBe(
+      kind === "kilo" ? "reported" : "completed",
+    );
+  });
+
+  it("relays the second organization approval at Kilo's original page when the first login is already saved", async () => {
+    const cli = separateCli("kilo");
+    await vi.waitFor(() => expect(cli.calls).toHaveLength(1));
+    cli.print("Open https://uts.kiloapps.io/device\nEnter code: BCDF-GHJK\n");
+    const { attemptId, userCode } = await cli.started;
+    expect(userCode).toBe("BCDF-GHJK");
+    const input = { instanceId, attemptId };
+    cli.print(
+      "Authorizing Kilo organization\nOpen https://uts.kiloapps.io/device\nEnter code: LMNP-",
+    );
+    await expect(Effect.runPromise(Effect.scoped(cli.complete(input)))).resolves.toBe("pending");
+    cli.print("QRST\n");
+    await expect(Effect.runPromise(Effect.scoped(cli.complete(input)))).resolves.toEqual({
+      nextUserCode: "LMNP-QRST",
+    });
+    expect(cli.onAuthenticated).toHaveBeenCalledOnce();
+    await Effect.runPromise(Effect.scoped(cli.cancel(input)));
+    expect(cli.stop).toHaveBeenCalledOnce();
+    expect(cli.calls).toHaveLength(1);
+  });
+
+  it("sends a single returned code only to the waiting Devin authorization flow", async () => {
+    const cli = separateCli("devin");
+    await vi.waitFor(() => expect(cli.calls).toHaveLength(1));
+    const url =
+      "https://windsurf.com/devin/account/login?response_type=code&code_challenge_method=S256&code_challenge=test&state=test";
+    cli.print(
+      "Visit \u001b]8;;" +
+        url +
+        "\u0007" +
+        url +
+        "\u001b]8;;\u0007 to sign in, then copy the code and paste it below.\r\n",
+    );
+    const result = await cli.started;
+    expect(result).toMatchObject({ signInUrl: url, codeEntry: true });
+    expect(result).not.toHaveProperty("userCode");
+    const input = { instanceId, attemptId: result.attemptId, code: "returned-code" };
+    await expect(Effect.runPromise(Effect.scoped(cli.complete(input)))).resolves.toBe("pending");
+    await expect(Effect.runPromise(Effect.scoped(cli.complete(input)))).rejects.toMatchObject({
+      category: "unauthenticated",
+    });
+    expect(cli.written).toEqual(["returned-code"]);
+    await Effect.runPromise(Effect.scoped(cli.cancel(input)));
+    expect(cli.stop).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["grok", "https://accounts.x.ai/oauth2/device.evil\nABCD-EFGH"],
+    [
+      "grok",
+      "https://accounts.x.ai/oauth2/device?user_code=ABCD-EFGH&redirect_uri=other\nABCD-EFGH",
+    ],
+    ["kimi-code", "https://accounts.x.ai/oauth2/device?user_code=ABCD-EFGH"],
+    ["kilo", "Open https://uts.kiloapps.io/device\nEnter code: ABCD-EFGH9"],
+    [
+      "devin",
+      "Visit https://windsurf.com/devin/account/login?response_type=token to sign in, then copy the code and paste it below.",
+    ],
+  ] as const)("rejects %s output without a matching provider prompt", async (kind, output) => {
+    const cli = separateCli(kind);
+    await vi.waitFor(() => expect(cli.calls).toHaveLength(1));
+    cli.print(output + "\nprivate diagnostic\n");
+    cli.exit(1);
+    await expect(cli.started).rejects.toMatchObject({
+      category: "unauthenticated",
+      message: expect.not.stringMatching(/diagnostic|https:|ABCD/),
+    });
+    expect(cli.written).toEqual([]);
+  });
+});
 
 function codexCli() {
   const cli = fakeCli();

@@ -11,9 +11,9 @@
  * `@octant/contracts/acp-agent-profiles`; the record below must hold a runtime
  * profile for every row there.
  */
-import { providerRunsAsItself } from "@octant/domain";
+import { providerRunsAsItself, supportsIsolatedAcpSignIn } from "@octant/domain";
 import { existsSync, lstatSync, readdirSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, platform } from "node:os";
 import { dirname, join } from "node:path";
 import {
   type AcpAgentAuthentication,
@@ -197,6 +197,8 @@ export interface AcpProcessProfile {
    * load (MCP, skills, plugins, hooks).
    */
   readonly hostDeniedEntries?: ReadonlyArray<string>;
+  /** The separate account's own setup directory, relative to its assigned home. */
+  readonly isolatedSetupDirectory?: string;
   /** Project-root entries the agent may neither read nor write. */
   readonly forbiddenRootEntries?: ReadonlyArray<string>;
   /**
@@ -2092,11 +2094,12 @@ const antigravityProfile: AcpProviderProfile = {
  * never leak from the host environment into a `"isolated-account"` launch.
  */
 const ISOLATED_ACP_ACCOUNT_VARIABLE_PATTERNS: Readonly<Record<AcpAgentKind, RegExp>> = {
-  kilo: /^(?:KILO_CONFIG|KILO_CONFIG_DIR|KILO_CONFIG_CONTENT|KILO_DATA_DIR|KILO_API_KEY|KILOCODE_TOKEN)$/iu,
-  devin: /^(?:DEVIN_SESSIONS_DIR|DEVIN_CONFIG_DIR|DEVIN_API_KEY|DEVIN_TOKEN)$/iu,
+  kilo: /^(?:KILO_CONFIG|KILO_CONFIG_DIR|KILO_CONFIG_CONTENT|KILO_DATA_DIR|KILO_ACCOUNT_BACKEND|KILO_ACCOUNT_DIR|KILO_TEST_HOME|KILO_CLI_UTS_ENVIRONMENT|KILO_API_KEY|KILOCODE_TOKEN)$/iu,
+  devin: /^(?:DEVIN_SESSIONS_DIR|DEVIN_CONFIG_DIR|DEVIN_API_KEY|DEVIN_TOKEN|WINDSURF_API_KEY)$/iu,
   "mistral-vibe": /^(?:VIBE_HOME|MISTRAL_API_KEY)$/iu,
-  "kimi-code": /^(?:KIMI_CODE_HOME|KIMI_SHARE_DIR|KIMI_API_KEY|MOONSHOT_API_KEY)$/iu,
-  grok: /^(?:GROK_HOME|XAI_API_KEY|GROK_API_KEY)$/iu,
+  "kimi-code":
+    /^(?:KIMI_CODE_HOME|KIMI_SHARE_DIR|KIMI_CODE_OAUTH_HOST|KIMI_OAUTH_HOST|KIMI_MODEL_NAME|KIMI_MODEL_API_KEY|KIMI_CODE_BASE_URL|KIMI_API_KEY|MOONSHOT_API_KEY)$/iu,
+  grok: /^(?:GROK_HOME|GROK_AUTH_PROVIDER_COMMAND|GROK_OIDC_ISSUER|GROK_OIDC_CLIENT_ID|XAI_API_KEY|GROK_API_KEY)$/iu,
   goose: /^(?:GOOSE_PATH_ROOT)$/iu,
   glm: /^(?:ACP_GLM_SESSION_DIR|Z_AI_API_KEY|ZAI_API_KEY|GLM_API_KEY)$/iu,
   gemini:
@@ -2169,12 +2172,20 @@ export function accountAcpProfile(
   );
   return {
     ...profile,
-    unauthenticatedMessage:
-      "Use the sign-in command for this separate account in Providers, then check the connection.",
+    // Login and later token refresh must reach the same service. These additions
+    // apply only to the separate account, never to unrelated agents or Projects.
+    ...(kind === "kilo" ? { runtimeHosts: () => ["uts.kiloapps.io"] } : {}),
+    ...(kind === "devin" ? { runtimeHosts: () => ["server.codeium.com"] } : {}),
+    ...(kind === "kimi-code" ? { runtimeHosts: () => ["auth.kimi.ai", "api.kimi.ai"] } : {}),
+    unauthenticatedMessage: supportsIsolatedAcpSignIn(kind, platform())
+      ? "Sign in to this separate account in Providers, then check the connection."
+      : "Use the sign-in command for this separate account in Providers, then check the connection.",
     process: {
       ...process,
       readsLoginKeychain: false,
       sessionsFollowHome: true,
+      ...(kind === "kimi-code" ? { isolatedSetupDirectory: ".kimi-code" } : {}),
+      ...(kind === "grok" ? { isolatedSetupDirectory: ".grok" } : {}),
       excludesAccountVariable: (name) =>
         hostAuthEnvVars.has(name.toUpperCase()) ||
         inheritedExcluded?.(name) === true ||

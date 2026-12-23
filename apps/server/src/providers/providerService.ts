@@ -1,4 +1,5 @@
 import { acpAccountHome } from "./acpAccountHome";
+import { stopAccountSignInForInstance } from "./accountSignIn";
 import {
   ActorId,
   CorrelationId,
@@ -58,6 +59,7 @@ import {
   isAddedAcpAgentInstance,
   setAddedAcpAgentTrust,
   isAcpAgentInstance,
+  supportsIsolatedAcpSignIn,
   isChangeAcpAgentConfigurationCommand,
   isCreateAcpAgentProviderCommand,
   changeAnthropicCompatibleConfiguration,
@@ -310,6 +312,8 @@ export interface ProviderServiceOptions {
   readonly ensureAccountDirectory?: (directory: string) => Promise<void>;
   /** Same host-owned account root the local driver and terminal use. */
   readonly acpHome?: (kind: AcpAgentKind, id: ProviderInstanceId) => string;
+  /** Set only when this host has a local process adapter for separate accounts. */
+  readonly acpSignInPlatform?: NodeJS.Platform;
   readonly runCliUpdate?: (input: ProviderCliUpdateInput) => Promise<ProviderCliUpdateOutput>;
   /** Installs a missing Claude Code or Codex; absent, nothing installs. */
   readonly cliInstaller?: ProviderCliInstaller;
@@ -381,6 +385,7 @@ export class ProviderService implements ProviderServiceApi {
   readonly #clearRuntimeUsageLimits: ProviderServiceOptions["clearRuntimeUsageLimits"];
   readonly #ensureAccountDirectory: (directory: string) => Promise<void>;
   readonly #acpHome: ProviderServiceOptions["acpHome"];
+  readonly #acpSignInPlatform: NodeJS.Platform | undefined;
   readonly #clearProviderCredential: ProviderServiceOptions["clearProviderCredential"];
   readonly #runCliUpdate: (input: ProviderCliUpdateInput) => Promise<ProviderCliUpdateOutput>;
   readonly #cliInstaller: ProviderCliInstaller | undefined;
@@ -425,6 +430,7 @@ export class ProviderService implements ProviderServiceApi {
     this.#clearResumeIdentities = options.clearResumeIdentities;
     this.#clearRuntimeUsageLimits = options.clearRuntimeUsageLimits;
     this.#acpHome = options.acpHome;
+    this.#acpSignInPlatform = options.acpSignInPlatform;
     this.#ensureAccountDirectory =
       options.ensureAccountDirectory ??
       (async (directory) => {
@@ -1027,13 +1033,16 @@ export class ProviderService implements ProviderServiceApi {
         return await this.#withInstanceOperation(command.instanceId, async () => {
           const instance = this.#persistence.readProviderInstance(command.instanceId);
           if (instance === undefined) throw this.#invalid("Provider instance was not found.");
-          // One Antigravity row can switch between the computer's shared
-          // login and a separate account. Start only the login the device saw.
+          // An ACP row can switch between the computer's shared login
+          // and a separate account. Start only the login the device saw.
+          const separateAccount =
+            isAcpAgentInstance(instance) &&
+            isIsolatedAcpAuthentication(instance.configuration.authentication);
           if (command.kind === "begin-provider-authentication") {
             if (command.expectedVersion !== undefined) {
               this.#assertVersion(instance.version, command.expectedVersion);
-            } else if (instance.driverKind === "antigravity") {
-              throw this.#invalid("Refresh Providers before signing in to this Google account.");
+            } else if (separateAccount || instance.driverKind === "antigravity") {
+              throw this.#invalid("Refresh Providers before signing in to this account.");
             }
           }
           if (!instance.enabled) {
@@ -1042,23 +1051,18 @@ export class ProviderService implements ProviderServiceApi {
           this.#assertDriverPluginEffective(instance);
           if (this.#driverProvider === undefined) throw this.#unavailable();
           const driver = this.#driverProvider(instance);
-          // The ACP login can finish after the device disconnects, but the
-          // standalone logout command only knows the shared personal login.
-          const separateGoogle =
-            instance.driverKind === "antigravity" &&
-            instance.configuration.authentication === "isolated-google";
           if (command.kind === "begin-provider-authentication") {
             if (driver.beginAuthentication === undefined) {
               throw this.#unsupported("This provider does not support browser authentication.");
             }
-            const cliLogin = separateGoogle || driver.signOutCli !== undefined;
+            const cliLogin = separateAccount || driver.signOutCli !== undefined;
             if (cliLogin) {
               // A CLI can write its account before the next poll. Refuse a
               // switch under an active turn and retire any parked processes.
               for (const id of this.#sharingCliLogin(instance)) {
                 await this.#runtime.invalidateRuntime(id);
               }
-              if (separateGoogle) await this.#prepareSeparateAccount(instance);
+              if (separateAccount) await this.#prepareSeparateAccount(instance);
             }
             const attempt = await runProviderEffect(
               Effect.scoped(
@@ -1099,7 +1103,7 @@ export class ProviderService implements ProviderServiceApi {
             reported = result === "reported";
           } else if (command.kind === "sign-out-provider-cli") {
             this.#assertVersion(instance.version, command.expectedVersion);
-            if (separateGoogle || driver.signOutCli === undefined) {
+            if (separateAccount || driver.signOutCli === undefined) {
               throw this.#unsupported("This account has no CLI sign-out.");
             }
             for (const id of this.#sharingCliLogin(instance)) {
@@ -1119,10 +1123,11 @@ export class ProviderService implements ProviderServiceApi {
                 }),
               ),
             );
-            if (progress === "pending") {
+            if (progress === "pending" || typeof progress === "object") {
               return decodeProviderRegistryCommandResult({
                 kind: "provider-authentication-pending",
                 instanceId: instance.id,
+                ...(typeof progress === "object" ? { nextUserCode: progress.nextUserCode } : {}),
               });
             }
             reported = progress === "reported";
@@ -1495,6 +1500,7 @@ export class ProviderService implements ProviderServiceApi {
                 ),
               ],
             });
+            stopAccountSignInForInstance(current.id);
             if (this.#persistence.readProviderInstance(current.id) !== undefined) {
               throw this.#unavailable();
             }
@@ -3101,6 +3107,9 @@ export class ProviderService implements ProviderServiceApi {
       expectedVersion: expectedVersion as never,
       events: [this.#pendingEvent(eventName, { instance }, actor)],
     });
+    // A waiting CLI can finish without another poll. Once an edit commits,
+    // its old login must stop even if the new driver has no account controls.
+    if (expectedVersion > 0) stopAccountSignInForInstance(instance.id);
   }
 
   /**
@@ -3173,6 +3182,11 @@ export class ProviderService implements ProviderServiceApi {
       return instance;
     return {
       ...instance,
+      ...(instance.configuration.authentication === "isolated-account" &&
+      this.#acpSignInPlatform &&
+      supportsIsolatedAcpSignIn(instance.driverKind, this.#acpSignInPlatform)
+        ? { isolatedAccountSignIn: true as const }
+        : {}),
       isolatedAccountHome: acpAccountHome(
         this.#acpHome(instance.driverKind, instance.id),
         instance.id,

@@ -1,5 +1,21 @@
 import type { ProviderDriverKind, ProviderInstance, ProviderInstanceId } from "@octant/contracts";
 
+export type IsolatedAcpSignInKind = "grok" | "kimi-code" | "devin" | "kilo";
+
+/** Decided on the host. These logins need the probe sandbox to prevent opening
+ * the host browser or using a shared credential store. Kilo can explicitly
+ * select per-account file storage only on Linux. */
+export function supportsIsolatedAcpSignIn(
+  kind: ProviderDriverKind,
+  platform: string,
+): kind is IsolatedAcpSignInKind {
+  if (kind === "kilo") return platform === "linux";
+  return (
+    (platform === "darwin" || platform === "linux") &&
+    (kind === "grok" || kind === "kimi-code" || kind === "devin")
+  );
+}
+
 /**
  * One CLI driver's account rules. An account is a provider instance with a
  * display name, an accent, an Octant-assigned provider-owned state directory,

@@ -181,7 +181,7 @@ export function wizardSignInChoices(
                 posture === "isolated-google"
                   ? "Sign in to Google on the Verify step. This account keeps its own login and history."
                   : posture === "isolated-account"
-                    ? "Keep this account’s sign-in and history in a separate folder. You’ll get a command to run in a terminal after adding the account."
+                    ? "Keep this account’s login and history separate. On the Verify step, choose Sign in if available or use the sign-in command."
                     : `You sign in with ${profile.name}'s own CLI. ${profile.signInGuidance}`,
               needsKey: false,
             },

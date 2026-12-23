@@ -1051,45 +1051,121 @@ describe("ProviderSettingsView", () => {
     await waitFor(() => expect(cancel).toHaveBeenCalledWith(id, "abandoned"));
   });
 
-  it("changes the separate Google login without offering the personal login’s sign-out", async () => {
-    const user = userEvent.setup();
-    const instance = decodeProviderInstance({
-      ...provider(),
-      driverKind: "antigravity",
-      displayName: "Team",
-      configuration: {
-        kind: "antigravity-acp",
-        binaryPath: "/opt/bin/agy",
-        authentication: "isolated-google",
-      },
-      isolatedAccountHome: "/test/isolated-google",
-    });
-    const props = {
-      ...fixture({ instance, observed: observation({ readiness: "ready" }) }),
-      onSignOutProviderCli: vi.fn(),
-      onCancelProviderAuthentication: vi.fn(async () => undefined),
-    };
-    const view = renderProviderSettings(<ProviderSettingsView {...props} />);
-    await user.click(screen.getByRole("button", { name: "Details for Team" }));
-    expect(await cardMenuActions(user, "Team")).not.toContain("Sign out…");
-    await chooseCardAction(user, "Team", "Change account…");
-    const confirm = await screen.findByRole("dialog", {
-      name: "Change account for Team on this Mac?",
-    });
-    expect(confirm).toHaveTextContent("only this separate Google login");
-    expect(confirm).not.toHaveTextContent("other apps");
-    expect(props.onBeginProviderAuthentication).not.toHaveBeenCalled();
-    await user.click(within(confirm).getByRole("button", { name: "Sign in" }));
-    expect(props.onBeginProviderAuthentication).toHaveBeenCalledWith(instance);
-    expect(await screen.findByRole("group", { name: "Sign in Team" })).toBeVisible();
+  it.each(["antigravity", "grok"] as const)(
+    "changes a separate %s login without offering the personal login’s sign-out",
+    async (driverKind) => {
+      const user = userEvent.setup();
+      const instance = decodeProviderInstance({
+        ...provider(),
+        driverKind,
+        displayName: "Team",
+        configuration:
+          driverKind === "antigravity"
+            ? {
+                kind: "antigravity-acp",
+                binaryPath: "/opt/bin/agy",
+                authentication: "isolated-google",
+              }
+            : { kind: "grok-acp", binaryPath: "/opt/bin/grok", authentication: "isolated-account" },
+        isolatedAccountHome: "/test/separate",
+        ...(driverKind === "grok" ? { isolatedAccountSignIn: true } : {}),
+      });
+      const props = {
+        ...fixture({ instance, observed: observation({ readiness: "ready" }) }),
+        onSignOutProviderCli: vi.fn(),
+        onCancelProviderAuthentication: vi.fn(async () => undefined),
+      };
+      const view = renderProviderSettings(<ProviderSettingsView {...props} />);
+      await user.click(screen.getByRole("button", { name: "Details for Team" }));
+      expect(await cardMenuActions(user, "Team")).not.toContain("Sign out…");
+      await chooseCardAction(user, "Team", "Change account…");
+      const confirm = await screen.findByRole("dialog", {
+        name: "Change account for Team on this Mac?",
+      });
+      expect(confirm).toHaveTextContent(
+        driverKind === "antigravity"
+          ? "only this separate Google login"
+          : "only this separate login",
+      );
+      expect(confirm).not.toHaveTextContent("other apps");
+      expect(props.onBeginProviderAuthentication).not.toHaveBeenCalled();
+      await user.click(within(confirm).getByRole("button", { name: "Sign in" }));
+      expect(props.onBeginProviderAuthentication).toHaveBeenCalledWith(instance);
+      expect(await screen.findByRole("group", { name: "Sign in Team" })).toBeVisible();
 
-    // A newer revision of the same row must not inherit the previous sign-in.
-    const revised = decodeProviderInstance({ ...instance, version: instance.version + 1 });
-    view.rerender(<ProviderSettingsView {...props} instances={[revised]} />);
-    expect(props.onCancelProviderAuthentication).toHaveBeenCalledWith(id, "provider-attempt-1");
-    expect(screen.queryByRole("group", { name: "Sign in Team" })).toBeNull();
-    expect(props.onBeginProviderAuthentication).toHaveBeenCalledTimes(1);
-  });
+      // A newer revision of the same row must not inherit the previous sign-in.
+      const revised = decodeProviderInstance({ ...instance, version: instance.version + 1 });
+      view.rerender(<ProviderSettingsView {...props} instances={[revised]} />);
+      expect(props.onCancelProviderAuthentication).toHaveBeenCalledWith(id, "provider-attempt-1");
+      expect(screen.queryByRole("group", { name: "Sign in Team" })).toBeNull();
+      expect(props.onBeginProviderAuthentication).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([true, false])(
+    "uses the selected host's separate account sign-in support (%s)",
+    (supported) => {
+      const instance = provider({
+        driverKind: "grok",
+        displayName: "Team",
+        configuration: {
+          kind: "grok-acp",
+          binaryPath: "/opt/bin/grok",
+          authentication: "isolated-account",
+        },
+        isolatedAccountHome: "/test/separate",
+        ...(supported ? { isolatedAccountSignIn: true } : {}),
+      });
+      renderExpanded(
+        <ProviderSettingsView
+          {...fixture({ instance, observed: observation({ readiness: "unauthenticated" }) })}
+        />,
+      );
+      const card = screen.getByRole("article", { name: "Team" });
+      const signIn = within(card).queryByRole("button", { name: "Sign in Team" });
+      if (supported) {
+        expect(signIn).toBeEnabled();
+        expect(card).toHaveTextContent(
+          "Choose Sign in and follow the instructions in your browser.",
+        );
+        expect(card).toHaveTextContent("If Sign in is unavailable");
+      } else {
+        expect(signIn).toBeNull();
+        expect(card).toHaveTextContent("Run this account's sign-in command from its settings");
+        expect(card).not.toHaveTextContent("If Sign in is unavailable");
+      }
+      const fallback = within(card).getByLabelText("Account sign-in command for Team");
+      expect((fallback as HTMLInputElement).value).toContain("GROK_HOME='/test/separate/.grok'");
+    },
+  );
+
+  it.each(["ready", "unauthenticated"] as const)(
+    "keeps Add account and avoids replacing an existing Kilo login (%s)",
+    async (readiness) => {
+      const user = userEvent.setup();
+      const instance = provider({
+        driverKind: "kilo",
+        displayName: "Team",
+        configuration: {
+          kind: "kilo-acp",
+          binaryPath: "/opt/bin/kilo",
+          authentication: "isolated-account",
+        },
+        isolatedAccountHome: "/test/team",
+        isolatedAccountSignIn: true,
+      });
+      renderExpanded(
+        <ProviderSettingsView {...fixture({ instance, observed: observation({ readiness }) })} />,
+      );
+      const actions = await cardMenuActions(user, "Team");
+      expect(actions).toContain("Add account");
+      expect(actions).not.toContain("Change account…");
+      expect(actions).not.toContain("Sign out…");
+      const signIn = screen.queryByRole("button", { name: "Sign in Team" });
+      if (readiness === "ready") expect(signIn).toBeNull();
+      else expect(signIn).toBeEnabled();
+    },
+  );
 
   it("signs a Codex account in from its card without asking for a code", async () => {
     const user = userEvent.setup();

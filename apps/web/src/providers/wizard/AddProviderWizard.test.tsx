@@ -397,6 +397,64 @@ describe("AddProviderWizard", () => {
     expect(probe).toHaveBeenCalledWith(account.id, { quiet: true });
   });
 
+  it.each([true, false])(
+    "offers Sign in for an added ACP account only when its host supports it (%s)",
+    async (supported) => {
+      const user = userEvent.setup();
+      const begin = vi.fn(async () => undefined);
+      const create = vi.fn(async () => true);
+      const preset = {
+        providerType: "grok" as const,
+        displayName: "Team",
+        binaryPath: "/opt/bin/grok",
+      };
+      const showAccounts = wizard({
+        providerTypes: ["grok"],
+        preset,
+        authentication: {
+          onBeginProviderAuthentication: begin,
+          onCompleteProviderAuthentication: vi.fn(),
+        },
+        onCreateAcpAgent: create,
+      });
+      expect(screen.getByRole("radio", { name: /Separate account/ })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(screen.getByRole("button", { name: "Add Grok Build" }));
+      const configuration = {
+        kind: "grok-acp",
+        binaryPath: preset.binaryPath,
+        authentication: "isolated-account",
+      };
+      expect(create).toHaveBeenCalledWith(
+        "Team",
+        configuration,
+        expect.objectContaining({ value: "" }),
+      );
+      const account = decodeProviderInstance({
+        ...separateGoogleAccount(),
+        driverKind: "grok",
+        configuration,
+        isolatedAccountHome: "/profiles/team",
+        ...(supported ? { isolatedAccountSignIn: true } : {}),
+      });
+      showAccounts([account]);
+      const command = await screen.findByLabelText("Account sign-in command");
+      expect((command as HTMLTextAreaElement).value).toContain("GROK_HOME='/profiles/team/.grok'");
+      if (supported) {
+        expect(command).not.toBeVisible();
+        await user.click(screen.getByRole("button", { name: "Sign in Team" }));
+        expect(begin).toHaveBeenCalledWith(account);
+      } else {
+        expect(screen.queryByRole("button", { name: "Sign in Team" })).toBeNull();
+        expect(command).toBeVisible();
+        expect(begin).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it("shows a copyable login command for the assigned profile, including paths with spaces", () => {
     const home = "/Users/test/Application Support/Antigravity/one";
     const instance = separateGoogleAccount();

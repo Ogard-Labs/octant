@@ -493,11 +493,12 @@
   - **Paired setup.** A Full device acting as the host's person can start,
     cancel or finish supported CLI sign-ins, change accounts and sign out.
     The CLI and its credentials stay on the destination. Codex uses device
-    authentication remotely. Claude Code and both Google sign-in choices
-    for Antigravity can accept a provider code. A [separate Google
-    account](runtime-acp.md#google-antigravity) uses the selected profile's
-    ACP login. Changing it affects only that profile. The host refuses
-    standalone logout for it to protect the shared personal login. It can
+    authentication remotely. The host also advertises [supported separate
+    ACP accounts](runtime-acp.md#separate-acp-account-sign-in). Grok Build,
+    Kimi Code and Kilo use device codes. Claude Code, Devin and both Google
+    sign-in choices for Antigravity can accept a provider code. Changing a
+    separate login affects only that profile. The host refuses standalone
+    logout for it to protect the shared personal login. It can
     adopt a runtime from its own latest scan for the matching driver. A paired client
     cannot author a picker receipt or select an arbitrary executable.
     The client-only desktop offers Providers, Threads, Compaction, Octant

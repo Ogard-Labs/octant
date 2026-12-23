@@ -1,23 +1,25 @@
-import type {
-  ProviderAuthenticationAttempt,
-  ProviderInstance,
-  ProviderInstanceId,
+import {
+  ACP_DEVICE_PAGES,
+  type ProviderAuthenticationAttempt,
+  type ProviderInstance,
+  type ProviderInstanceId,
 } from "@octant/contracts";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { separateAcpBrowserSignIn } from "./providerSettingsPresentation";
+import type { ProviderAuthenticationOutcome } from "./useProviderController";
 
 /** The displayed computer name, including a remote selection in Settings. */
 export const ProviderComputerNameContext = createContext<string | undefined>(undefined);
 
 /** Only accounts that own their login through the selected CLI. */
 export function signsInWithOwnCli(instance: ProviderInstance): boolean {
-  if (instance.driverKind === "codex") return true;
+  if (instance.driverKind === "codex" || separateAcpBrowserSignIn(instance)) return true;
   if (instance.driverKind === "antigravity") {
     return (
       instance.configuration.authentication === undefined ||
-      instance.configuration.authentication === "provider-owned" ||
-      instance.configuration.authentication === "isolated-google"
+      instance.configuration.authentication === "provider-owned"
     );
   }
   return (
@@ -67,7 +69,11 @@ function CopySignInLink({ url }: { readonly url: string }) {
 type SignInState =
   | { readonly kind: "idle" }
   | { readonly kind: "starting" }
-  | { readonly kind: "waiting"; readonly attempt: ProviderAuthenticationAttempt }
+  | {
+      readonly kind: "waiting";
+      readonly attempt: ProviderAuthenticationAttempt;
+      readonly nextUserCode?: string;
+    }
   | { readonly kind: "signed-in" };
 
 /**
@@ -84,7 +90,7 @@ export function AccountSignIn(props: {
     instanceId: ProviderInstanceId,
     attemptId: ProviderAuthenticationAttempt["attemptId"],
     code?: string,
-  ) => Promise<"completed" | "pending" | "failed">;
+  ) => Promise<ProviderAuthenticationOutcome>;
   readonly onCancel?:
     | ((
         instanceId: ProviderInstanceId,
@@ -122,7 +128,7 @@ export function AccountSignIn(props: {
   // a sign-in the code finished is not lost to a later check that finds the
   // attempt already gone. Only the first answer for an attempt counts.
   const finishedAttempt = useRef<string | undefined>(undefined);
-  const finish = (attemptId: string, outcome: "completed" | "pending" | "failed") => {
+  const finish = (attemptId: string, outcome: ProviderAuthenticationOutcome) => {
     if (
       !mounted.current ||
       attempt?.attemptId !== attemptId ||
@@ -130,6 +136,25 @@ export function AccountSignIn(props: {
       finishedAttempt.current === attemptId
     )
       return;
+    if (typeof outcome === "object") {
+      // Kilo can ask for organization approval after personal approval.
+      // Keep the same attempt object so polling and cancellation stay in place.
+      if (
+        props.instance.driverKind === "kilo" &&
+        attempt.userCode !== undefined &&
+        attempt.signInUrl === ACP_DEVICE_PAGES.kilo[0] &&
+        outcome.nextUserCode !== attempt.userCode
+      ) {
+        setState((current) =>
+          current.kind === "waiting" &&
+          current.attempt === attempt &&
+          current.nextUserCode !== outcome.nextUserCode
+            ? { ...current, nextUserCode: outcome.nextUserCode }
+            : current,
+        );
+      }
+      return;
+    }
     finishedAttempt.current = attemptId;
     if (outcome === "completed") {
       setState({ kind: "signed-in" });
@@ -250,8 +275,11 @@ export function AccountSignIn(props: {
         {state.attempt.userCode === undefined ? null : (
           <>
             {" "}
-            Enter <code>{state.attempt.userCode}</code> on the sign-in page. Only use this code if
-            you started this sign-in.
+            {state.nextUserCode === undefined
+              ? "Enter"
+              : "To connect your organization, enter"}{" "}
+            <code>{state.nextUserCode ?? state.attempt.userCode}</code> on the sign-in page. Only
+            use this code if you started this sign-in.
           </>
         )}
         {submitted ? " Checking the code…" : null}

@@ -3,12 +3,13 @@ import { stripVTControlCharacters } from "node:util";
 import { randomUUID } from "node:crypto";
 import { Effect, Exit, Scope } from "effect";
 import {
+  ACP_DEVICE_PAGES,
   decodeProviderAuthenticationAttempt,
   type ProviderFailure,
   type ProviderInstanceId,
 } from "@octant/contracts";
 import type { ProviderAuthenticationProgress, ProviderDriver } from "@octant/provider-sdk/driver";
-import type { AcpLaunchSpec } from "./acpProcess";
+import type { AcpAccountSignInKind, AcpLaunchSpec } from "./acpProcess";
 
 /**
  * The CLI owns the login and keeps the credentials. Octant relays the page
@@ -49,7 +50,8 @@ export interface AccountSignInCommand {
   readonly codeEntry: boolean;
   readonly cwd?: string;
   readonly version?: number | undefined;
-  readonly googleLoginScope?: Scope.Closeable;
+  readonly isolatedKind?: AcpAccountSignInKind;
+  readonly loginScope?: Scope.Closeable;
   readonly deviceAuth?: true;
   /** The personal Google login belongs to the computer, across provider rows. */
   readonly sharedLogin?: "antigravity";
@@ -57,7 +59,8 @@ export interface AccountSignInCommand {
 }
 
 type DirectCli = AccountSignInCommand & { readonly signOutArgs: readonly string[] };
-interface SeparateGoogleCli {
+interface SeparateAcpCli {
+  readonly kind: AcpAccountSignInKind;
   readonly instanceId: ProviderInstanceId;
   readonly version: number;
   readonly prepare: Effect.Effect<AcpLaunchSpec, ProviderFailure, Scope.Scope>;
@@ -67,10 +70,11 @@ interface Attempt {
   readonly instanceId: string;
   readonly login: string;
   readonly version: number | undefined;
-  readonly googleLoginScope: Scope.Closeable | undefined;
+  readonly loginScope: Scope.Closeable | undefined;
   readonly process: AccountSignInProcess;
   readonly timer: ReturnType<typeof setTimeout>;
   acceptsCode: boolean;
+  nextUserCode?: string;
   exitCode: number | null | undefined;
   notification?: "pending" | "reported" | "failed";
 }
@@ -82,7 +86,7 @@ function failure(category: ProviderFailure["category"], message: string): Provid
 }
 let stopsOnHostExit = false;
 
-function releaseGoogleLogin(scope: Scope.Closeable | undefined): void {
+function releaseLogin(scope: Scope.Closeable | undefined): void {
   if (scope) Effect.runFork(Scope.close(scope, Exit.void));
 }
 
@@ -93,12 +97,18 @@ function forget(attemptId: string): void {
   attempts.delete(attemptId);
   if (attempt.exitCode === undefined) {
     attempt.process.stop();
-    releaseGoogleLogin(attempt.googleLoginScope);
+    releaseLogin(attempt.loginScope);
   }
 }
 
-function stopAll(): void {
+export function stopAccountSignIns(): void {
   for (const attemptId of attempts.keys()) forget(attemptId);
+}
+
+export function stopAccountSignInForInstance(instanceId: ProviderInstanceId): void {
+  for (const [id, attempt] of attempts) {
+    if (attempt.instanceId === instanceId) forget(id);
+  }
 }
 
 function stopAccountSignIn(command: AccountSignInCommand): void {
@@ -113,7 +123,58 @@ function stopAccountSignIn(command: AccountSignInCommand): void {
 
 const CODEX_DEVICE_PAGE = "https://auth.openai.com/codex/device";
 
-function signInPrompt(output: string, command: AccountSignInCommand) {
+/** The device URL and code can arrive in either one or two writes. Only the
+ * expected provider page is public. Ignore help links and diagnostic text. */
+function acpDevicePrompt(kind: keyof typeof ACP_DEVICE_PAGES, text: string) {
+  const lines = text
+    .split(/\r?\n/)
+    .slice(0, -1)
+    .map((line) => line.trim());
+  for (const [index, line] of lines.entries()) {
+    const url = line.split(/\s+/).at(-1);
+    if (!url) continue;
+    const page = ACP_DEVICE_PAGES[kind].find(
+      (candidate) => url === candidate || url.startsWith(candidate + "?user_code="),
+    );
+    if (!page) continue;
+    // Some versions of Kimi only print the pre-filled verification URL.
+    if (url !== page) {
+      const userCode = url.slice(page.length + "?user_code=".length);
+      if (/^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(userCode)) return { signInUrl: url, userCode };
+      continue;
+    }
+    const following = lines.slice(index + 1, index + 10);
+    const userCode =
+      kind === "grok"
+        ? following.find((value) => /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(value))
+        : following
+            .map((value) => /\benter code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})$/i.exec(value)?.[1])
+            .find((value) => value !== undefined && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(value));
+    if (userCode) return { signInUrl: page, userCode };
+  }
+  return undefined;
+}
+
+function devinSignInPrompt(text: string) {
+  // Only the authorization code flow. Older manual token prompts must
+  // never ask the person to paste a durable credential into Settings.
+  const address = /https:\/\/windsurf\.com\/devin\/account\/login\?[^\s"'<>]+(?=\s)/.exec(
+    text,
+  )?.[0];
+  if (!address || !text.includes("copy the code and paste it below")) return undefined;
+  const params = new URL(address).searchParams;
+  return params.get("response_type") === "code" &&
+    params.get("code_challenge_method") === "S256" &&
+    params.get("code_challenge") &&
+    params.get("state")
+    ? { signInUrl: address }
+    : undefined;
+}
+
+function signInPrompt(
+  output: string,
+  command: AccountSignInCommand,
+): { readonly signInUrl: string; readonly userCode?: string } | undefined {
   const text = stripVTControlCharacters(output);
   if (command.deviceAuth) {
     // A device code is meaningful only alongside the actual verification
@@ -127,8 +188,11 @@ function signInPrompt(output: string, command: AccountSignInCommand) {
     const userCode = lines.slice(page + 1).find((line) => /^[A-Z0-9]{4}-[A-Z0-9]{4,5}$/.test(line));
     return userCode === undefined ? undefined : { signInUrl: CODEX_DEVICE_PAGE, userCode };
   }
+  if (command.isolatedKind === "devin") return devinSignInPrompt(text);
+  if (command.isolatedKind && command.isolatedKind !== "antigravity")
+    return acpDevicePrompt(command.isolatedKind, text);
   const signInUrl =
-    command.googleLoginScope !== undefined
+    command.isolatedKind === "antigravity"
       ? /https:\/\/accounts\.google\.com\/[^\s"'<>]+(?=[\s"'<>])/.exec(text)?.[0]
       : SIGN_IN_PAGE.exec(text)?.[0];
   return signInUrl !== undefined && URL.canParse(signInUrl) ? { signInUrl } : undefined;
@@ -175,6 +239,41 @@ const spawnSignIn: AccountSignInSpawn = (binaryPath, args, environment, cwd) => 
   };
 };
 
+/** Devin reads its one-time code from a TTY. Run only the confined CLI
+ * command. No shell, raw output or interactive terminal is exposed. */
+async function devinSignInSpawn(): Promise<AccountSignInSpawn> {
+  const { spawnHostPty } = await import("../code/terminalProcessPort");
+  return (binaryPath, args, environment, cwd) => {
+    if (!cwd) throw new Error("A separate account requires its own folder.");
+    const env: Record<string, string> = {};
+    for (const [key, value] of Object.entries(environment))
+      if (value !== undefined) env[key] = value;
+    const child = spawnHostPty(binaryPath, args, { name: "dumb", cols: 500, rows: 24, cwd, env });
+    return {
+      onOutput: (listener) => {
+        child.onData(listener);
+      },
+      onExit: (listener) => {
+        child.onExit(({ exitCode, signal }) => listener(signal ? null : exitCode));
+      },
+      writeLine: (line) => {
+        try {
+          child.write(line + "\r");
+        } catch {
+          // An exit racing the write is reported on the next status check.
+        }
+      },
+      stop: () => {
+        try {
+          process.kill(child.pid, "SIGKILL");
+        } catch {
+          // The process may already have exited.
+        }
+      },
+    };
+  };
+}
+
 export type AccountSignInStart =
   | {
       readonly status: "started";
@@ -196,13 +295,13 @@ export function startAccountSignIn(
 ): Promise<AccountSignInStart> {
   if (!stopsOnHostExit) {
     stopsOnHostExit = true;
-    process.once("exit", stopAll);
+    process.once("exit", stopAccountSignIns);
   }
   stopAccountSignIn(command);
   const failureMessage = command.deviceAuth
     ? "Codex could not start device sign-in. Check whether your account allows device codes and update the CLI if needed."
-    : command.googleLoginScope !== undefined
-      ? "Antigravity did not offer a Google sign-in page. Update the CLI or use this account’s sign-in command under Configure."
+    : command.isolatedKind !== undefined
+      ? "The CLI did not offer a supported sign-in page. Update it or use this account’s sign-in command under Configure."
       : "The CLI did not offer a sign-in page. Check its version or sign in from a terminal on the computer running it.";
   const attemptId = randomUUID();
   const expiresAt = new Date(now() + ACCOUNT_SIGN_IN_LIFETIME_MS).toISOString();
@@ -221,7 +320,7 @@ export function startAccountSignIn(
     try {
       child = spawnProcess(command.binaryPath, command.args, command.environment, command.cwd);
     } catch {
-      releaseGoogleLogin(command.googleLoginScope);
+      releaseLogin(command.loginScope);
       resolve({ status: "failed", message: "The sign-in command could not be started." });
       return;
     }
@@ -229,7 +328,7 @@ export function startAccountSignIn(
       instanceId: String(command.instanceId),
       login: command.sharedLogin ?? command.instanceId,
       version: command.version,
-      googleLoginScope: command.googleLoginScope,
+      loginScope: command.loginScope,
       process: child,
       // Unreferenced: a sign-in nobody checks again never keeps the host running.
       timer: setTimeout(() => forget(attemptId), ACCOUNT_SIGN_IN_LIFETIME_MS).unref(),
@@ -241,16 +340,36 @@ export function startAccountSignIn(
       () => settle({ status: "failed", message: failureMessage }),
       SIGN_IN_PAGE_WAIT_MS,
     ).unref();
+    let waitingForOrganization = false;
     child.onOutput((chunk) => {
-      if (settled || output.length >= OUTPUT_LIMIT) return;
+      if (
+        (settled && !waitingForOrganization) ||
+        output.length >= OUTPUT_LIMIT ||
+        !attempts.has(attemptId)
+      )
+        return;
       output += chunk.slice(0, OUTPUT_LIMIT - output.length);
       const prompt = signInPrompt(output, command);
-      if (prompt !== undefined) settle({ status: "started", attemptId, ...prompt, expiresAt });
+      if (!prompt) return;
+      if (waitingForOrganization) {
+        if (prompt.userCode !== undefined && prompt.signInUrl === ACP_DEVICE_PAGES.kilo[0]) {
+          attempt.nextUserCode = prompt.userCode;
+          // Kilo has saved the personal login before asking for organization
+          // approval. Invalidate it even if the person cancels this second step.
+          void command.onAuthenticated?.().catch(() => undefined);
+          waitingForOrganization = false;
+          output = "";
+        }
+        return;
+      }
+      waitingForOrganization =
+        command.isolatedKind === "kilo" && prompt.signInUrl === ACP_DEVICE_PAGES.kilo[0];
+      settle({ status: "started", attemptId, ...prompt, expiresAt });
     });
     child.onExit((code) => {
       if (attempt.exitCode !== undefined) return;
       attempt.exitCode = code;
-      releaseGoogleLogin(attempt.googleLoginScope);
+      releaseLogin(attempt.loginScope);
       // The CLI can save its login even when the client closes Settings or
       // disconnects before the next poll. Cancellation only stops a live CLI.
       if (code === 0 && command.onAuthenticated !== undefined) {
@@ -307,7 +426,10 @@ export function checkAccountSignIn(input: {
       attempt.acceptsCode = false;
       attempt.process.writeLine(input.code);
     }
-    return { status: "pending" };
+    return {
+      status:
+        attempt.nextUserCode === undefined ? "pending" : { nextUserCode: attempt.nextUserCode },
+    };
   }
   if (attempt.notification === "pending") return { status: "pending" };
   const { exitCode } = attempt;
@@ -341,15 +463,13 @@ function signOutCli(command: DirectCli, spawnProcess: AccountSignInSpawn): Promi
 
 /** The request scope closes when the link is returned. The CLI still needs
  * its network guard while the person chooses an account and supplies a code. */
-function prepareSeparateGoogle(
-  source: SeparateGoogleCli,
+function prepareSeparateAcp(
+  source: SeparateAcpCli,
 ): Effect.Effect<AccountSignInCommand, ProviderFailure> {
   return Effect.gen(function* () {
-    const googleLoginScope = yield* Scope.make();
-    const launch = yield* Scope.provide(source.prepare, googleLoginScope).pipe(
-      Effect.onExit((exit) =>
-        Exit.isFailure(exit) ? Scope.close(googleLoginScope, exit) : Effect.void,
-      ),
+    const loginScope = yield* Scope.make();
+    const launch = yield* Scope.provide(source.prepare, loginScope).pipe(
+      Effect.onExit((exit) => (Exit.isFailure(exit) ? Scope.close(loginScope, exit) : Effect.void)),
     );
     return {
       instanceId: source.instanceId,
@@ -358,8 +478,9 @@ function prepareSeparateGoogle(
       args: launch.args,
       cwd: launch.cwd,
       environment: launch.environment,
-      codeEntry: true,
-      googleLoginScope,
+      codeEntry: source.kind === "devin" || source.kind === "antigravity",
+      isolatedKind: source.kind,
+      loginScope,
     };
   });
 }
@@ -367,12 +488,12 @@ function prepareSeparateGoogle(
 /** The driver with Settings sign-in through the account's own CLI command. */
 export function withAccountSignIn(
   driver: ProviderDriver,
-  source: DirectCli | SeparateGoogleCli,
+  source: DirectCli | SeparateAcpCli,
   spawnProcess?: AccountSignInSpawn,
 ): ProviderDriver {
   const matches = (instanceId: ProviderInstanceId) => instanceId === source.instanceId;
   const sharedLogin = "prepare" in source ? undefined : source.sharedLogin;
-  const prepare = "prepare" in source ? prepareSeparateGoogle(source) : Effect.succeed(source);
+  const prepare = "prepare" in source ? prepareSeparateAcp(source) : Effect.succeed(source);
   return {
     ...driver,
     cancelAuthentication: ({ instanceId, attemptId }) => {
@@ -419,6 +540,14 @@ export function withAccountSignIn(
       !matches(instanceId)
         ? Effect.fail(failure("invalid-configuration", "Provider instance does not match driver."))
         : Effect.gen(function* () {
+            const spawnLogin =
+              !spawnProcess && "prepare" in source && source.kind === "devin"
+                ? yield* Effect.tryPromise({
+                    try: devinSignInSpawn,
+                    catch: () =>
+                      failure("unavailable", "Devin sign-in is unavailable on this computer."),
+                  })
+                : spawnProcess;
             const command = yield* prepare;
             const started = yield* Effect.promise(() =>
               startAccountSignIn(
@@ -429,7 +558,7 @@ export function withAccountSignIn(
                     ? { args: [...command.args, "--device-auth"], deviceAuth: true }
                     : {}),
                 },
-                spawnProcess,
+                spawnLogin,
               ),
             );
             if (started.status === "failed")

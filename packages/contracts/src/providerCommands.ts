@@ -92,6 +92,17 @@ export const ChangeAcpAgentConfigurationCommand = Schema.Struct({
 );
 export type ChangeAcpAgentConfigurationCommand = typeof ChangeAcpAgentConfigurationCommand.Type;
 
+/** Only these public verification pages may accompany a device code. */
+export const ACP_DEVICE_PAGES = {
+  grok: ["https://accounts.x.ai/oauth2/device"],
+  "kimi-code": [
+    "https://www.kimi.com/code/authorize_device",
+    "https://www.kimi.ai/code/authorize_device",
+  ],
+  kilo: ["https://uts.kiloapps.io/device"],
+} as const;
+const acpDevicePages: readonly string[] = Object.values(ACP_DEVICE_PAGES).flat();
+
 const ProviderAuthenticationAttemptId = brandedString("ProviderAuthenticationAttemptId");
 export const ProviderAuthenticationAttempt = Schema.Struct({
   attemptId: ProviderAuthenticationAttemptId,
@@ -115,7 +126,13 @@ export const ProviderAuthenticationAttempt = Schema.Struct({
     (attempt) =>
       attempt.userCode === undefined ||
       (attempt.codeEntry === undefined &&
-        attempt.signInUrl === "https://auth.openai.com/codex/device"),
+        (attempt.signInUrl === "https://auth.openai.com/codex/device" ||
+          (attempt.userCode.length === 9 &&
+            acpDevicePages.some(
+              (page) =>
+                attempt.signInUrl === page ||
+                attempt.signInUrl === page + "?user_code=" + attempt.userCode,
+            )))),
   ),
 );
 export type ProviderAuthenticationAttempt = typeof ProviderAuthenticationAttempt.Type;
@@ -501,8 +518,8 @@ export const ProviderRegistryCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("begin-provider-authentication"),
     instanceId: ProviderInstanceId,
-    /** Older clients omit this. The host requires it for Google sign-in,
-     * where changing one row can redirect login to a shared account. */
+    /** Older clients omit this. Required for separate ACP accounts and
+     * Google sign-in to prevent starting a different login from a stale row. */
     expectedVersion: Schema.optional(AggregateVersion),
   }),
   Schema.Struct({
@@ -621,6 +638,10 @@ export const ProviderRegistryCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("provider-authentication-pending"),
     instanceId: ProviderInstanceId,
+    /** A second approval at the same device verification page. */
+    nextUserCode: Schema.optional(
+      Schema.String.check(Schema.isPattern(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/)),
+    ),
   }),
   Schema.Struct({
     kind: Schema.Literal("provider-authentication-cancelled"),

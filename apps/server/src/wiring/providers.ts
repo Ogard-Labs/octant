@@ -171,6 +171,7 @@ import { ClaudeResumeIdentityJournal } from "../providers/claudeResumeIdentityJo
 import { JournalProviderSessionOwnership } from "../providers/providerSessionHolds";
 import { ClaudeResumeIdentityStore } from "../providers/claudeResumeIdentityStore";
 import { type CodexProcessPort, makeCodexProcessLive } from "../providers/codexProcess";
+import { stopAccountSignIns } from "../providers/accountSignIn";
 import { type AcpProcessPort, makeAcpProcessLive } from "../providers/acpProcess";
 import type { AcpProviderKind } from "../providers/acpProfiles";
 import {
@@ -2570,8 +2571,10 @@ export function wireProviders(deps: ProvidersDependencies) {
     );
     // A host that closes mid-install must not leave the installer running.
     yield* Effect.addFinalizer(() => Effect.promise(() => cliInstaller.stopAll()));
+    yield* Effect.addFinalizer(() => Effect.sync(stopAccountSignIns));
     const providerService = new ProviderService({
       acpHome,
+      ...(acpProcess.prepareAccountSignIn ? { acpSignInPlatform: process.platform } : {}),
       latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isMarketplaceFetchAllowed }),
       cliInstaller,
       acpAgentInstall: {

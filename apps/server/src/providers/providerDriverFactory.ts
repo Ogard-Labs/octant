@@ -14,6 +14,7 @@ import {
   defaultProviderAccountDirectory,
   effectiveClaudeAccountConfigDirectory,
   isAcpAgentInstance,
+  supportsIsolatedAcpSignIn,
   isAddedAcpAgentInstance,
   isMediaProfileDriverKind,
 } from "@octant/domain";
@@ -228,18 +229,24 @@ export function makeProviderDriver(
         }),
       };
     }
+    if (
+      (instance.driverKind === "antigravity" &&
+        configuration.authentication === "isolated-google") ||
+      (configuration.authentication === "isolated-account" &&
+        supportsIsolatedAcpSignIn(instance.driverKind, process.platform))
+    ) {
+      // A separate account never uses the shared login, logout or usage reader.
+      const prepare = options.acpProcess.prepareAccountSignIn;
+      if (prepare === undefined) return driver;
+      const kind = instance.driverKind;
+      return withAccountSignIn(driver, {
+        instanceId: instance.id,
+        version: instance.version,
+        kind,
+        prepare: prepare({ kind, binaryPath: configuration.binaryPath, managedHome }),
+      });
+    }
     if (instance.driverKind === "antigravity") {
-      if (configuration.authentication === "isolated-google") {
-        // No personal usage reader, keyring login or standalone logout. The
-        // local ACP adapter prepares only the separate account's login.
-        const prepare = options.acpProcess.prepareGoogleSignIn;
-        if (prepare === undefined) return driver;
-        return withAccountSignIn(driver, {
-          instanceId: instance.id,
-          version: instance.version,
-          prepare: prepare({ binaryPath: configuration.binaryPath, managedHome }),
-        });
-      }
       const personal =
         configuration.authentication === undefined ||
         configuration.authentication === "provider-owned";

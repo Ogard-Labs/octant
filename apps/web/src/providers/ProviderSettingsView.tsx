@@ -48,6 +48,7 @@ import { isModelEndpointDriverKind } from "./providerSettingsPresentation";
 import type {
   AcpAgentStep,
   ModelToolVerification,
+  ProviderAuthenticationOutcome,
   TransientProviderCredential,
 } from "./useProviderController";
 import { AddedAcpAgentsSection } from "./AddedAcpAgentsSection";
@@ -277,7 +278,7 @@ export interface ProviderSettingsViewProps {
     instanceId: ProviderInstanceId,
     attemptId: ProviderAuthenticationAttempt["attemptId"],
     code?: string,
-  ) => Promise<"completed" | "pending" | "failed">;
+  ) => Promise<ProviderAuthenticationOutcome>;
   readonly onUpdateProviderCli?: (instanceId: ProviderInstanceId) => Promise<boolean>;
   readonly onProviderCredentialStatus: (
     instanceId: ProviderInstanceId,

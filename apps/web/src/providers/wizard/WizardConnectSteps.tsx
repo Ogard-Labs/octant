@@ -1,32 +1,30 @@
 import {
   acpAgentProfile,
-  isAcpAgentKind,
+  isIsolatedAcpAuthentication,
   type ProviderInstance,
   type ProviderObservedState,
 } from "@octant/contracts";
 import {
   CLAUDE_ACCOUNT_PROFILE,
   CODEX_ACCOUNT_PROFILE,
-  formatAntigravitySignInCommand,
-  formatIsolatedAcpSignInCommand,
   formatProviderAccountSignInCommand,
-  formatProviderAccountStatusCommand,
   formatOpenCodeAuthCommand,
+  isAcpAgentInstance,
 } from "@octant/domain";
 import { Check, Copy, Terminal } from "../../ui/icons";
 import { useContext, useRef, useState, type ReactNode } from "react";
+import { separateAcpSignInCommand } from "../configuration/AcpConfigurationForms";
 import { ProviderComputerNameContext } from "../AccountSignIn";
 import { SettingsDisclosure } from "../../settings/primitives";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { ProviderGlyph } from "../ProviderGlyph";
-import { providerRefusalGuidance } from "../providerSettingsPresentation";
+import { providerRefusalGuidance, separateAcpBrowserSignIn } from "../providerSettingsPresentation";
 
 /** The command the host shows for this account's sign-in, or the guidance text. */
 function signInFor(instance: ProviderInstance): {
   readonly command?: string;
-  readonly status?: string;
   readonly guidance: string;
 } {
   if (instance.driverKind === "opencode") {
@@ -36,7 +34,6 @@ function signInFor(instance: ProviderInstance): {
       };
     return {
       command: formatOpenCodeAuthCommand(instance.configuration.binaryPath, "login"),
-      status: formatOpenCodeAuthCommand(instance.configuration.binaryPath, "list"),
       guidance:
         "Sign in to a model provider in your terminal, then check the connection. Install or update Octant’s copy in Providers and Models.",
     };
@@ -64,39 +61,20 @@ function signInFor(instance: ProviderInstance): {
     const directory = stateDirectory === undefined ? {} : { stateDirectory };
     return {
       command: formatProviderAccountSignInCommand({ profile, binaryPath, ...directory }),
-      status: formatProviderAccountStatusCommand({ profile, binaryPath, ...directory }),
       guidance:
         "Run this unmodified command in a terminal. Octant never reads, stores, or injects the login.",
     };
   }
-  if (
-    isAcpAgentInstance(instance) &&
-    (instance.configuration.authentication === "isolated-google" ||
-      instance.configuration.authentication === "isolated-account")
-  ) {
-    if (instance.isolatedAccountHome === undefined)
-      return { guidance: "Refresh Providers to get the sign-in command for this account." };
-    const profile = acpAgentProfile(instance.driverKind);
-    return instance.configuration.authentication === "isolated-google"
-      ? {
-          command: formatAntigravitySignInCommand(
-            instance.configuration.binaryPath,
-            instance.isolatedAccountHome,
-          ),
-          guidance:
-            "Run this command in a terminal on the computer running Octant, then sign in to Google.",
-        }
-      : {
-          command: formatIsolatedAcpSignInCommand(
-            instance.configuration.binaryPath,
-            instance.isolatedAccountHome,
-            profile.signInArgs,
-          ),
-          guidance: `Run this command in a terminal on the computer running Octant to sign into ${profile.name} for this separate account.`,
-        };
-  }
   if (isAcpAgentInstance(instance)) {
     const profile = acpAgentProfile(instance.driverKind);
+    if (isIsolatedAcpAuthentication(instance.configuration.authentication)) {
+      if (instance.isolatedAccountHome === undefined)
+        return { guidance: "Refresh Providers to get the sign-in command for this account." };
+      return {
+        command: separateAcpSignInCommand(instance, instance.isolatedAccountHome),
+        guidance: `Run this command in a terminal on the computer running ${profile.name} to sign in to this separate account.`,
+      };
+    }
     return {
       guidance:
         "authentication" in configuration && configuration.authentication === "api-key"
@@ -109,12 +87,6 @@ function signInFor(instance: ProviderInstance): {
   return {
     guidance: "Sign in with the provider's own CLI in a terminal, then check the connection.",
   };
-}
-
-function isAcpAgentInstance(instance: ProviderInstance): instance is ProviderInstance & {
-  readonly driverKind: Parameters<typeof acpAgentProfile>[0];
-} {
-  return isAcpAgentKind(instance.driverKind);
 }
 
 interface ConnectProps {
@@ -168,10 +140,7 @@ export function WizardConnectStep(
       setCopyState("manual");
     }
   };
-  const separateGoogle =
-    props.signIn &&
-    instance.driverKind === "antigravity" &&
-    instance.configuration.authentication === "isolated-google";
+  const separate = props.signIn && separateAcpBrowserSignIn(instance);
   const fallback =
     signIn.command === undefined ? null : (
       <div className="add-provider-wizard__command" data-expanded={expanded}>
@@ -238,15 +207,19 @@ export function WizardConnectStep(
         <>
           {props.signIn}
           <p className="add-provider-wizard__lead">
-            {separateGoogle ? (
-              "Sign in to Google in your browser and paste the code here."
+            {separate ? (
+              instance.driverKind === "antigravity" ? (
+                "Sign in to Google in your browser and paste the code here."
+              ) : (
+                `Your login stays in this account’s folder on ${computer}.`
+              )
             ) : props.signIn ? (
               <>Or sign in from a terminal on {computer}.</>
             ) : (
               signIn.guidance
             )}
           </p>
-          {separateGoogle && fallback ? (
+          {separate && fallback ? (
             <SettingsDisclosure
               title={`Terminal command for older versions on ${computer}`}
               variant="inline"

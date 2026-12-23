@@ -897,7 +897,12 @@ export interface ProviderDriver {
 }
 
 /** "reported" means the host has already handled the change through onAuthenticated. */
-export type ProviderAuthenticationProgress = "completed" | "pending" | "reported";
+export type ProviderAuthenticationProgress =
+  | "completed"
+  | "pending"
+  | "reported"
+  /** The CLI needs another approval on the same verification page. */
+  | { readonly nextUserCode: string };
 
 export interface ProviderSessionForkRequest {
   readonly instanceId: ProviderInstanceId;
