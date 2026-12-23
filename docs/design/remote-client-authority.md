@@ -1564,8 +1564,10 @@ deployment each need a separate decision.
   covers only three hub requests. In synthetic checks, a different site
   got 403 before authentication for hello, device metadata and preflights
   for pairing, challenge, device metadata, Browser streaming and file saves.
-  Even at the host origin a new session header needs explicit admission
-  on each affected route. See the [offline checks](#offline-checks).
+  Synthetic same-origin preflights also rejected the proposed session
+  header. Ordinary same-origin requests carrying it passed route inspection
+  and still needed the session cookie for authentication.
+  See the [offline checks](#offline-checks).
 - [RemoteConnection](../../packages/client-runtime/src/remoteConnection.ts)
   signs requests and uses a session cookie. [HTTP authentication](../../apps/server/src/remote/remoteHttpAuthentication.ts)
   reads a `Secure`, `HttpOnly`, `SameSite=Strict` cookie and requires same-origin
