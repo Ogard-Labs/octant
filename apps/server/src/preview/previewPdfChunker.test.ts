@@ -36,6 +36,14 @@ function versionOfFile() {
 }
 
 describe("parsePdf", () => {
+  it("keeps drawings when page text mentions PDF footer markers", () => {
+    const bytes = buildPdfFixture([["The startxref keyword"], ["The %%EOF marker"]]);
+    const parsed = parsePdf(bytes, { maxPages: 100, maxPageTextBytes: 4096 });
+    expect(parsed?.pageObjectNumbers).toHaveLength(2);
+    expect(parsed?.pages[0]).toContain("The startxref keyword");
+    expect(parsed?.pages[1]).toContain("The %%EOF marker");
+  });
+
   it("extracts per-page text from uncompressed content streams", () => {
     const bytes = buildPdfFixture([["Hello World", "Second line"], ["Page two body"]]);
     const parsed = parsePdf(bytes, { maxPages: 100, maxPageTextBytes: 4096 });

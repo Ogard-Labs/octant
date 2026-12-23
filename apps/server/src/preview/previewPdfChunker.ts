@@ -56,13 +56,13 @@ interface PdfObject {
 // streams. A later page dictionary can point to entirely different content
 // without changing its page number or object number. Require one complete
 // revision with a classic cross-reference table before offering a drawing.
-function hasSinglePdfRevision(view: string) {
-  const start = view.indexOf("startxref");
-  if (start < 0 || view.indexOf("%%EOF") < start) return false;
+function hasSinglePdfRevision(view: string, objectsEnd: number) {
+  const start = view.indexOf("startxref", objectsEnd);
+  if (start < 0 || view.indexOf("%%EOF", objectsEnd) < start) return false;
   const footer = /^startxref\s+(\d+)\s+%%EOF\s*$/.exec(view.slice(start));
   if (!footer) return false;
   const offset = Number(footer[1]);
-  if (offset >= start || !view.startsWith("xref", offset)) return false;
+  if (offset < objectsEnd || offset >= start || !view.startsWith("xref", offset)) return false;
   const trailer = view.indexOf("trailer", offset + 4);
   if (trailer < 0 || trailer >= start) return false;
   // A name escape in the trailer can also spell /Prev or /XRefStm.
@@ -89,11 +89,16 @@ function parsePdfObjects(bytes: Uint8Array) {
   let count = 0;
   let catalogs = 0;
   let revised = false;
+  let objectsEnd = 0;
   while ((m = re.exec(view)) !== null && count < 200_000) {
     const number = Number.parseInt(m[1] ?? "0", 10);
     const start = m.index + m[0].length;
     const endIdx = view.indexOf("endobj", start);
     if (endIdx === -1) break;
+    // A footer between objects ends an earlier revision. The same words
+    // inside a page's content stream are ordinary document text.
+    if (/startxref|%%EOF/.test(view.slice(objectsEnd, m.index))) revised = true;
+    objectsEnd = endIdx + "endobj".length;
     const body = view.slice(start, endIdx);
     let dict = body;
     let stream: Uint8Array | undefined;
@@ -120,7 +125,10 @@ function parsePdfObjects(bytes: Uint8Array) {
     objects.set(number, { number, dict, stream });
     count += 1;
   }
-  return { objects, unambiguous: !revised && catalogs === 1 && hasSinglePdfRevision(view) };
+  return {
+    objects,
+    unambiguous: !revised && catalogs === 1 && hasSinglePdfRevision(view, objectsEnd),
+  };
 }
 
 /**
