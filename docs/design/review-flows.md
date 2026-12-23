@@ -3,14 +3,16 @@
 Status: Proposed, not built. Maintainer decisions of 2026-12-23 are marked in
 place; the choices under [Open decisions](#open-decisions) wait for him.
 Size: Medium. One settings document, one context block, one input each on
-`start` and `delegate`, a name on a model role, a coordinator's own model
-choices, a thread's helper choice, and two Settings sections.
+`start` and `delegate`, a name on a model role, a helper's route across
+providers, a coordinator's own model choices, a thread's helper choice, and two
+Settings sections.
 Owner: maintainer · Started: 2026-12-23
 
 This topic specification owns review flows: the stages a person wants a kind of
 change to go through, which model role does each stage, and how that reaches a
-thread as guidance. It also proposes where model roles and flows apply, and the
-choices a coordinator keeps for itself. It changes no rule by itself. The owning
+thread as guidance. It also proposes where model roles and flows apply, which
+models a helper may run on, and the choices a coordinator keeps for itself. It
+changes no rule by itself. The owning
 specifications keep authority until a slice is built, and each built slice
 moves its rules into them:
 [Model endpoints](model-endpoints.md#model-roles) for model roles,
@@ -32,7 +34,7 @@ A flow states the same rule as structure: a name, when it applies, and an
 ordered list of stages that each name a role. The roles stay where they are, so
 one role serves several flows and a change to its models reaches all of them.
 
-Three decisions shape the design (maintainer, 2026-12-23):
+Four decisions shape the design (maintainer, 2026-12-23):
 
 - **Guidance first.** The host tells the thread what the person wants and
   checks nothing. A gate was considered and left for later: the host cannot
@@ -44,6 +46,10 @@ Three decisions shape the design (maintainer, 2026-12-23):
   person or an instruction file names another. A person who asks one thread
   for a change did not ask Octant to pick other models for it. Roles and flows
   apply where the person asked for orchestration.
+- **A role's model runs a helper, whatever its provider.** A check is done by
+  the model the person chose for it. Today a helper with no named model can run
+  only on an Octant Harness endpoint
+  ([Which models a helper may run on](#which-models-a-helper-may-run-on)).
 - **The person's instruction files come first.** A repository that says how its
   changes are reviewed keeps saying so. Flows apply where the files are silent.
 
@@ -91,22 +97,31 @@ feature. Each flow is mostly the review a change gets, so the section is
   does today. Octant ships none; Settings offers examples the person may accept
   ([Settings](#settings)).
 
-Fixed sizes and their reasons. None protects a hard line; each bounds what is
-journaled with every save and what every session then carries:
+Bounds are settings. None protects a hard line, so under the
+[unattended-work rule](approvals.md#guardrail-levels-and-strict) each is a
+default the person can change, with no ceiling, as the playbook bounds are
+([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)):
 
-| What                                    | Limit            | Reason                                                           |
+| What                                    | Default          | Why it has one                                                   |
 | --------------------------------------- | ---------------- | ---------------------------------------------------------------- |
 | Flows                                   | 12               | An agent chooses among them from one line each                   |
 | Steps in a flow                         | 8                | The strip stays readable in Settings                             |
 | Stages in a step                        | 3                | A step is one column of the strip                                |
 | Other checks                            | 8                | As for flows                                                     |
-| A flow's, stage's or check's name       | 40 characters    | Shown in a stage box and a row label                             |
-| A "when" line                           | 120 characters   | One line under the name                                          |
-| A stage's note                          | 160 characters   | Carried in the block with every stage                            |
 | The whole block as a thread receives it | 6,000 characters | Between Orchestration's 4,000 and the 8,000 of Your instructions |
 
-A save past a limit is refused and names the limit. The editor shows the
-block's size beside the section's title once it passes half the limit.
+They are host settings, journaled with the host's other settings and changed
+only as the flows are. The server reads the stored value on every save, never
+one sent with a call. A save past a bound is refused and names it. Lowering a
+bound keeps what is stored, and the block is still sent whole. The editor shows
+the block's size beside the section's title once it passes half its bound.
+
+Fixed sizes and their reasons. Each protects stored data or the turn's context,
+not a hard line: a flow's, stage's or check's name is at most 40 characters,
+because it is shown in a stage box and a row label and a flow's name is
+journaled on every worker started with it; a "when" line is at most 120
+characters and a stage's note 160, because each is journaled with every save
+and carried in the block of every session that reads it.
 
 ## The roles a stage names
 
@@ -155,19 +170,61 @@ block's size beside the section's title once it passes half the limit.
 - **What does not change.** A provider's own subagents are never routed by
   roles. Octant Harness's own model calls (a summary, an image description,
   the Advisor) keep their roles in every thread, since they are not helpers.
-  With no roles set up nothing here applies and a helper inherits its thread's
-  model, as today.
+  With no roles set up no helper is routed by a role, and each takes its
+  thread's model
+  ([Which models a helper may run on](#which-models-a-helper-may-run-on)).
 
-This changes built behavior. Today a helper of any thread follows model roles
-once they are set up. After this, a host that set up roles keeps them for its
+This changes built behavior. Today a helper started with no named model is
+routed by model roles once they are set up, in any thread. After this, a host
+that set up roles keeps them for its
 coordinators, and helpers of threads the person starts return to the thread's
 model until the person chooses **Use model roles**. A stored setting with no
-value reads as the default, and the release that lands the change says so.
+value reads as the default, and the release that lands the change says so. The
+next section changes which models such a helper may run on.
 
 Rationale: model roles and a person's instruction files can name different
 models for the same job, and a provider's own subagents never follow roles, so
 in an ordinary thread two systems answered one question. Giving ordinary
 threads to the provider and coordinators to Octant leaves one answer in each.
+
+## Which models a helper may run on
+
+A helper is a managed child run on its own provider's runtime, and one started
+with a named model already runs on any enabled provider
+([Managed agent runs](agent-runs.md#delegation-and-managed-child-runs)). A
+helper with no named model does not. This section lifts that for helpers
+(maintainer decision, 2026-12-23), and changes built behavior:
+
+- **Today.** Such a helper is routed by Octant Harness's own resolver, which
+  picks only harness endpoints: it steps past a role's model of any other
+  provider (`not-harness-runnable`,
+  [Model endpoints: Model roles](model-endpoints.md#model-roles)). With no roles
+  set up the helper takes its thread's model only when that is a harness
+  endpoint. In a thread on another provider it is refused, and the thread's
+  agent must name a model.
+- **Routed by a role.** The walk of the role's list judges each model as a
+  named target is judged: ready, allowed by the Project's policy, carrying
+  Octant's tools at the helper's level, and offering the reasoning level asked
+  for. A model of any enabled provider that passes may run the helper. One that
+  fails is stepped past with its reason in the journaled route decision, and
+  the role's breaker, cooldowns and two choices apply as today.
+- **On the thread's model.** A helper that takes its thread's model takes it
+  on any provider, judged the same way. One that cannot run is refused with
+  the reason, and the thread's agent may name a model.
+- **What keeps today's rule.** Everything Octant Harness resolves that is not a
+  helper: the Advisor, a harness thread carrying on with Builder once its own
+  model stopped, and its other model calls. The harness runs those itself, and
+  still steps past a model it cannot run.
+- **A runtime that cannot carry Octant's tools** starts no helper and is no
+  helper's target, as today.
+
+Rationale: a role may hold any provider's model since 2026-11-15, for
+coordinator workers. A person who made a subscription account's model the
+Reviewer would find "Diff review by Reviewer" skipping it for a harness
+endpoint further down the list, or refused where the role holds none, though
+the same model runs the same helper when the agent names it. The rule keeps
+the harness from running what it cannot run, and a helper is not run by the
+harness.
 
 ## Who runs a flow
 
@@ -184,8 +241,9 @@ threads to the provider and coordinators to Octant leaves one answer in each.
 - **A coordinator that changes files itself** runs the flow for that change
   as a worker would.
 - **An ordinary Code thread**, where **Use flows in** includes it and its
-  helpers use model roles, chooses the flow and runs it itself: it builds on its own model, runs the checks through
-  its helpers, and does a check by the lead itself.
+  helpers use model roles, chooses the flow and runs it itself: it builds on
+  its own model, runs the checks through its helpers, and does a check by the
+  lead itself.
 - **Helpers and a provider's own subagents get nothing.** A check that started
   its own checks would never end.
 
@@ -290,9 +348,11 @@ Common to all three:
   builder reviewing its own change as the "Second review" is not one.
 - **Plan.** A thread in Plan gets the block as text and names the flow in its
   plan. Plan stays read-only and starts no helper.
-- **A role the Project cannot use.** A stage whose role has no model the
-  Project's policy allows is refused at the delegation, with the reasons
-  delegation already gives, and is reported as not run.
+- **A role that cannot run the check.** A stage whose role has no model that
+  may run a helper
+  ([Which models a helper may run on](#which-models-a-helper-may-run-on)) is
+  refused at the delegation, with the reasons delegation already gives, and is
+  reported as not run.
 
 ## How a turn receives it
 
@@ -361,10 +421,12 @@ custom) or by an explicit provider and model. `delegate` gains one optional
 input:
 
 - **`modelRole`**: the id of a model role. The host resolves that role's list
-  with the resolver every role uses: the coordinator's choice for the role,
-  then the Project's, then Settings'; the main model first; a fallback when
-  the main one is not ready; the role's breaker and cooldowns; and a journaled
-  route decision naming the role. The agent decides nothing about the model.
+  with the walk a routed helper takes
+  ([Which models a helper may run on](#which-models-a-helper-may-run-on)): the
+  coordinator's choice for the role, then the Project's, then Settings'; the
+  main model first; a fallback when the main one cannot run it; the role's
+  breaker and cooldowns; and a journaled route decision naming the role. The
+  agent decides nothing about the model.
 - **It only picks the model.** The helper's `role` still decides what the
   helper may do, the mode still decides which roles it admits, and admission,
   level, worktree, limits and the outside-content rules are unchanged. A role
@@ -559,6 +621,9 @@ workers follow them as guidance." The page's contents and controls follow
   Code thread**. Its sentence says that checks run as helper agents and use
   model requests, and that a thread you start reads flows only while its
   helpers use model roles.
+- **Limits.** A fold at the section's foot, **Limits**, holds the five bounds
+  as steppers. Each names its default beside it once changed, and its closed
+  line says "Defaults" or how many were changed.
 - **Empty.** With no flow the group's first row is the grey line "No flows
   yet.", with **Add flow** and **Start from examples**. The examples are a
   preview the person accepts or cancels, as Suggest all is for model roles;
@@ -588,27 +653,30 @@ workers follow them as guidance." The page's contents and controls follow
 
 Each slice lands on its own:
 
-1. The contract, the journal event, the route, and the domain policy:
-   validation, limits, and the block's text as a pure function of the document,
-   the role names and the framing.
-2. Where roles apply: **Helpers of threads you start**, and a helper of such a
-   thread on the thread's model. This is the slice that changes built
-   behavior.
-3. `flow` on `start`, recorded on the worker; the coordinator's and the
+1. The contract, the journal event, the route, the bounds as settings, and the
+   domain policy: validation, and the block's text as a pure function of the
+   document, the role names and the framing.
+2. Which models a helper may run on: a routed helper, and a helper on its
+   thread's model, on any provider's model that passes a named target's
+   checks. This slice changes built behavior.
+3. Where roles apply: **Helpers of threads you start**, and a helper of such a
+   thread on the thread's model. This slice changes built behavior too.
+4. `flow` on `start`, recorded on the worker; the coordinator's and the
    worker's blocks; the Project's **Review flows** choice; the inspector label
    and Export my data.
-4. `modelRole` on `delegate` and in `capabilities`, and a role's name.
-5. The Review flows section in Settings, its examples and the role edited from
-   a stage.
-6. A coordinator's own choices: the Model routing dialog and the resolution
+5. `modelRole` on `delegate` and in `capabilities`, and a role's name.
+6. The Review flows section in Settings, its examples, its limits and the role
+   edited from a stage.
+7. A coordinator's own choices: the Model routing dialog and the resolution
    order.
-7. A thread's helper choice: **Choose helpers per thread**, the picker's
+8. A thread's helper choice: **Choose helpers per thread**, the picker's
    Helpers row, and the resolution order.
-8. Flows in ordinary Code threads, under **Use flows in**.
+9. Flows in ordinary Code threads, under **Use flows in**.
 
-Slice 3 is useful before 4 only for stages that name Reviewer or Builder, which
+Slice 4 is useful before 5 only for stages that name Reviewer or Builder, which
 a Code helper's own role already reaches; the block names `modelRole` only once
-slice 4 has landed.
+slice 5 has landed. Without slice 2 a check runs only on an Octant Harness
+endpoint, so it lands before any slice that runs one.
 
 ## Not in this design
 
@@ -645,17 +713,25 @@ For the maintainer. The design above takes the first option in each.
    in model roles; or flows limited to the built-in roles until Model roles
    gets its own way to add one.
 3. **Hosts that already set up roles.** Their ordinary threads' helpers return
-   to the thread's model when slice 2 lands; or such a host starts at **Use
+   to the thread's model when slice 3 lands; or such a host starts at **Use
    model roles** and only a new host starts at the thread's model.
 
 ## Verification
 
 When built:
 
-- Domain and contracts: the document decodes; each limit, a missing or second
-  Build, a duplicate name and a stale version are refused; the block's text is
+- Domain and contracts: the document decodes; a save past each bound, at its
+  default and changed, a field past its fixed size, a missing or second Build,
+  a duplicate name and a stale version are refused; a lowered bound keeps what
+  is stored; the block's text is
   fixed for a coordinator, a worker and an ordinary thread, with and without
   helper agents, with a role that is gone, and with no model roles set up.
+- Which models a helper may run on: a role's model on a provider that is not
+  an Octant Harness endpoint runs a routed helper; a model that fails a named
+  target's checks is stepped past with its reason; a thread on such a provider
+  gives its helper its own model; the Advisor and a harness thread's
+  continuation still step past a model the harness cannot run; a thread on a
+  runtime that carries no Octant tools starts no helper.
 - Where roles apply: a helper of a thread the person starts runs on the
   thread's provider, model and options with roles set up, and on the role
   under **Use model roles**; a helper of a coordinator and of its worker runs
@@ -666,14 +742,14 @@ When built:
   decides the helper's model, a tagged model still wins, and a picked model
   that cannot start refuses the helper without a fallback; a coordinator and
   its worker have no choice to set; a new thread starts at Use Settings.
-- Server: the block reaches a new Code session of a coordinator and of a
-  worker started with a flow, on a provider that keeps its own conversation
-  and on Octant Harness, in its place; a worker started without one, a helper,
-  and a Chat or Work thread get none; an ordinary thread gets it only under
-  **Every Code thread** and while its helpers use model roles; a held session is not sent it again; an edit reaches a
-  running session once as a keyed revision; a deleted flow, the Project's Off
-  and the coordinator's Off each withdraw it at the next turn; a change to a
-  role's models sends nothing.
+- Server: the block reaches a new Code session of a coordinator and of a worker
+  started with a flow, on a provider that keeps its own conversation and on
+  Octant Harness, in its place; a worker started without one, a helper, and a
+  Chat or Work thread get none; an ordinary thread gets it only under **Every
+  Code thread** and while its helpers use model roles; a held session is not
+  sent it again; an edit reaches a running session once as a keyed revision; a
+  deleted flow, the Project's Off and the coordinator's Off each withdraw it at
+  the next turn; a change to a role's models sends nothing.
 - `start`: `flow` sets the Build role, is journaled on the worker and carried
   by a proposal; an unknown name, flows off, and a linked worker are refused
   with their reasons; a retry still climbs.
@@ -687,10 +763,11 @@ When built:
   of the flows.
 - Web: the Review flows section renders the strip, opens a stage, saves each
   edit, rereads on a stale version, edits a role through the model roles'
-  command, shows the examples as a preview, and reads read-only where the
-  window cannot change it. The Model routing dialog shows the role card, saves
-  a coordinator's choice, refuses a model Settings does not list, and is gone
-  after Stop coordinating. The model picker shows the Helpers row only with
-  the switch on and only on a thread the person started, saves each choice,
-  and opens and leaves the "Helpers' model" list by keyboard. Render all three
-  at desktop and narrow widths, with a keyboard-only pass.
+  command, shows the examples as a preview, changes a bound in its Limits fold,
+  and reads read-only where the window cannot change it. The Model routing
+  dialog shows the role card, saves a coordinator's choice, refuses a model
+  Settings does not list, and is gone after Stop coordinating. The model picker
+  shows the Helpers row only with the switch on and only on a thread the person
+  started, saves each choice, and opens and leaves the "Helpers' model" list by
+  keyboard. Render all three at desktop and narrow widths, with a keyboard-only
+  pass.
