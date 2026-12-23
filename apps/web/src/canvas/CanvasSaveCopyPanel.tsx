@@ -30,7 +30,11 @@ export function CanvasSaveCopyPanel({
   ...panel
 }: CanvasSaveCopyPanelProps) {
   const [selection] = useState({ versionId, sequence });
-  const [offers, setOffers] = useState<CanvasExportOfferList | "unavailable">();
+  // Keep the picker mounted across a folder change. An older offer list can
+  // show the person's selections but must not prepare a copy.
+  const [offers, setOffers] = useState<
+    { readonly list: CanvasExportOfferList; readonly revision: number } | "unavailable"
+  >();
   const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
@@ -41,7 +45,7 @@ export function CanvasSaveCopyPanel({
           result.canvasId === canvasId &&
             result.versionId === selection.versionId &&
             result.sequence === selection.sequence
-            ? result
+            ? { list: result, revision }
             : "unavailable",
         );
       },
@@ -79,11 +83,9 @@ export function CanvasSaveCopyPanel({
     <CanvasExportPanel
       {...panel}
       folderOnly
-      offers={offers}
-      onExportFolderChosen={() => {
-        setOffers(undefined);
-        setRevision((current) => current + 1);
-      }}
+      offers={offers.list}
+      refreshing={offers.revision !== revision}
+      onExportFolderChosen={() => setRevision((current) => current + 1)}
     />
   );
 }

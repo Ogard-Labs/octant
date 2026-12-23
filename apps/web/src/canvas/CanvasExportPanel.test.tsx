@@ -6,10 +6,11 @@ import {
 } from "@octant/contracts/canvas-export";
 import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
 import { decodeFolderBrowseResult } from "@octant/contracts/folder-browse";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CanvasExportPanel } from "./CanvasExportPanel";
+import { CanvasSaveCopyPanel } from "./CanvasSaveCopyPanel";
 import { folderCopyFixture } from "./folderCopyFixture";
 
 const canvasId = "11111111-1111-4111-8111-111111111111";
@@ -865,6 +866,87 @@ describe("CanvasExportPanel", () => {
       preview: "Sales\n[redacted]\n\nGrowth\n45%",
     },
   };
+
+  it("keeps the selected deck while checking a new folder and prepares it only after refresh", async () => {
+    const user = userEvent.setup();
+    const fixture = folderCopyFixture();
+    const refresh = Promise.withResolvers<CanvasExportOfferList>();
+    const loadOffers = vi
+      .fn()
+      .mockResolvedValueOnce(editableOffers)
+      .mockReturnValueOnce(refresh.promise);
+    const onPrepare = vi.fn().mockResolvedValue({ kind: "refused", message: "Unavailable" });
+    const onDecide = vi.fn();
+    render(
+      <CanvasSaveCopyPanel
+        canvasId={editableOffers.canvasId}
+        versionId={editableOffers.versionId}
+        sequence={editableOffers.sequence}
+        folder={{
+          view: await fixture.exportFolder(),
+          browse: fixture.browseFolders,
+          choose: async () => true,
+          busy: false,
+          message: undefined,
+        }}
+        loadOffers={loadOffers}
+        onPrepare={onPrepare}
+        onDecide={onDecide}
+      />,
+    );
+    await user.click(await screen.findByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "PowerPoint (editable)" }));
+    await user.click(screen.getByRole("combobox", { name: "Deck" }));
+    await user.click(await screen.findByRole("option", { name: "2. Review" }));
+    await user.click(screen.getByRole("button", { name: "Choose folder…" }));
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    expect(loadOffers).toHaveBeenCalledTimes(2);
+    const review = screen.getByRole("button", { name: "Review copy" });
+    expect(review).toBeDisabled();
+    const form = review.closest("form");
+    if (!form) throw new Error("Missing copy form");
+    fireEvent.submit(form);
+    expect(onPrepare).not.toHaveBeenCalled();
+    await act(async () => refresh.resolve(editableOffers));
+    expect(screen.getByRole("combobox", { name: "Format" })).toHaveTextContent(
+      "PowerPoint (editable)",
+    );
+    expect(screen.getByRole("combobox", { name: "Deck" })).toHaveTextContent("2. Review");
+    await user.click(review);
+    expect(onPrepare).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        versionId,
+        format: "pptx",
+        editableDeck: { blockId: "review" },
+      }),
+    );
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it("requires a new choice if a refreshed folder drops the shown deck or editable format", async () => {
+    const user = userEvent.setup();
+    const props = { folderOnly: true, onPrepare: vi.fn(), onDecide: vi.fn() };
+    const { rerender } = render(<CanvasExportPanel {...props} offers={editableOffers} />);
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "PowerPoint (editable)" }));
+    expect(screen.getByRole("combobox", { name: "Deck" })).toHaveTextContent("1. Review");
+    const remaining = decodeCanvasExportOfferList({
+      ...editableOffers,
+      targets: [
+        { ...editableOffers.targets[0], editableDecks: [{ blockId: "review", title: "Review" }] },
+      ],
+    });
+    rerender(<CanvasExportPanel {...props} offers={remaining} />);
+    expect(screen.getByText("Choose a deck from this version.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    rerender(<CanvasExportPanel {...props} offers={folderOffers} />);
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "Markdown" }));
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeEnabled();
+    expect(props.onPrepare).not.toHaveBeenCalled();
+    expect(props.onDecide).not.toHaveBeenCalled();
+  });
 
   it("requires a supported deck, previews only the selected editable copy and confirms its path", async () => {
     const user = userEvent.setup();

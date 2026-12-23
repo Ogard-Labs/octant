@@ -207,14 +207,12 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     }
   }
 
-  const option = format !== undefined && formats.includes(format) ? format : formats[0];
+  // Default only before a choice. A refresh must never replace an explicit
+  // selection with the first format or deck in the new list.
+  const option = format === undefined ? formats[0] : formats.find((item) => item === format);
   const chosenFormat = option === "editable-pptx" ? "pptx" : option;
   const editableDeck =
-    option !== "editable-pptx"
-      ? undefined
-      : deckId === undefined
-        ? decks?.[0]
-        : decks?.find((item) => item.blockId === deckId);
+    option === "editable-pptx" ? decks?.find((item) => item.blockId === deckId) : undefined;
   const deckReason =
     option === "editable-pptx" && editableDeck === undefined
       ? "Choose a deck from this version."
@@ -451,6 +449,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           ? `Save version ${props.offers.sequence} to a local or synced folder. Changes to the copy stay separate from this artifact.`
           : "Send a rendered copy to a destination. Nothing leaves until you approve the payload and the destination."}
       </p>
+      {props.folderOnly && props.refreshing ? (
+        <p className="canvas-export__note" role="status">
+          Checking the folder…
+        </p>
+      ) : null}
       {props.onRetryOffers === undefined ? null : (
         <p className="canvas-export__note" role="status">
           Couldn’t refresh export destinations.{" "}
@@ -569,7 +572,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               </ul>
             </>
           )}
-          {option === undefined ? (
+          {formats.length === 0 ? (
             <p className="canvas-export__note">
               {props.folderOnly && (selected === undefined || selected.status === "not-connected")
                 ? "Choose a folder to see available formats."
@@ -586,13 +589,20 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 id="canvas-export-format"
                 onValueChange={(value) => {
                   const next = formats.find((item) => item === value);
-                  if (next !== undefined) setFormat(next);
+                  if (next === undefined) return;
+                  setFormat(next);
+                  setDeckId(next === "editable-pptx" ? decks?.[0]?.blockId : undefined);
                 }}
-                options={formats.map((item) => ({
-                  id: item,
-                  label: FORMAT_OPTIONS[item],
-                }))}
-                value={option}
+                options={[
+                  ...(option === undefined
+                    ? [{ id: "", label: "Choose a format", disabled: true }]
+                    : []),
+                  ...formats.map((item) => ({
+                    id: item,
+                    label: FORMAT_OPTIONS[item],
+                  })),
+                ]}
+                value={option ?? ""}
               />
             </label>
           )}
@@ -604,10 +614,15 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                   aria-label="Deck"
                   disabled={busy || loading}
                   value={editableDeck?.blockId ?? ""}
-                  options={decks.map((deck, index) => ({
-                    id: deck.blockId,
-                    label: decks.length > 1 ? `${index + 1}. ${deck.title}` : deck.title,
-                  }))}
+                  options={[
+                    ...(editableDeck === undefined
+                      ? [{ id: "", label: "Choose a deck", disabled: true }]
+                      : []),
+                    ...decks.map((deck, index) => ({
+                      id: deck.blockId,
+                      label: decks.length > 1 ? `${index + 1}. ${deck.title}` : deck.title,
+                    })),
+                  ]}
                   onValueChange={setDeckId}
                 />
               </label>
