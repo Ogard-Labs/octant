@@ -83,7 +83,10 @@ function originDetail(
 export function DiscoveredToolingSection(props: DiscoveredToolingSectionProps) {
   const [listing, setListing] = useState<DiscoveredAgentToolingListing>();
   const display = useSettingsDisplay();
-  const serverName = useHostNames(listing?.servers.map((server) => server.id) ?? [], "Server");
+  const serverName = useHostNames(
+    listing?.servers.map((server) => server.id) ?? [],
+    "Discovered server",
+  );
   // The scan reads the host's files, so the host names its computer.
   const computer = thisComputerName(useHostPlatform());
   const [busyId, setBusyId] = useState<string>();

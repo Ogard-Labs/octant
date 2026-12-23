@@ -38,7 +38,10 @@ export function useSettingsDisplay() {
 
 // Keep the same non-identifying label through reordered lists, refreshes and
 // confirmation dialogs. Never recycle a number while the view is mounted.
-export function useHostNames(ids: ReadonlyArray<string>, noun: "Computer" | "Machine" | "Server") {
+export function useHostNames(
+  ids: ReadonlyArray<string>,
+  noun: "Computer" | "Machine" | "Server" | "Discovered server",
+) {
   const enabled = useContext(SettingsDisplayMaskContext)?.enabled === true;
   const [numbers, setNumbers] = useState<ReadonlyMap<string, number>>(() => new Map());
   if (enabled && ids.some((id) => !numbers.has(id))) {

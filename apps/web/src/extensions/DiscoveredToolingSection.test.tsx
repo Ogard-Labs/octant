@@ -116,9 +116,11 @@ describe("Found on the host's computer", () => {
     );
     const mounted = render(pane(true, 0));
     const servers = await screen.findByRole("list", { name: "Servers found on this computer" });
-    expect(servers).toHaveTextContent(/Server 1.*Server 2/);
+    expect(servers).toHaveTextContent(/Discovered server 1.*Discovered server 2/);
     mounted.rerender(pane(true, 1));
-    await waitFor(() => expect(servers).toHaveTextContent(/Server 2.*Server 1/));
+    await waitFor(() =>
+      expect(servers).toHaveTextContent(/Discovered server 2.*Discovered server 1/),
+    );
     const buttons = within(servers).getAllByRole("button", { name: "Add to Octant" });
     expect(buttons[0]).toBeDisabled();
     await user.click(buttons[1] as HTMLElement);

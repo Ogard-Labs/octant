@@ -131,16 +131,21 @@ function installedPackageName(
   serverName?: ReturnType<typeof useHostNames>,
 ): string {
   const server =
-    pkg.addedInSettings === true
+    pkg.addedInSettings === true || pkg.components.length === 1
       ? pkg.components.find((entry) => entry.component.kind === "mcp-server")
       : undefined;
+  const name =
+    (pkg.addedInSettings === true ? server?.component.displayName : undefined) ??
+    pkg.displayName ??
+    pkg.slug ??
+    pkg.extensionId;
   if (server && serverName) {
     return serverName(
       serverKey({ extensionId: pkg.extensionId, componentId: server.component.id }),
-      server.component.displayName,
+      name,
     );
   }
-  return server?.component.displayName ?? pkg.displayName ?? pkg.slug ?? pkg.extensionId;
+  return name;
 }
 
 /** Where an npm package came from, as the host fetched and checked it. */

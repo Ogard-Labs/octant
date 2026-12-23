@@ -2867,66 +2867,69 @@ describe("Connector setup", () => {
 });
 
 describe("Sign in to a server you added", () => {
-  it("keeps the same server number in connections, the package and an open uninstall confirmation", async () => {
-    const user = userEvent.setup();
-    const base = installedSnapshot();
-    const [pkg] = base.packages;
-    if (pkg === undefined) throw new Error("Expected a package");
-    const name = "Opal office";
-    const snapshot: ExtensionSnapshot = {
-      ...base,
-      packages: [
-        {
-          ...pkg,
-          addedInSettings: true,
-          components: pkg.components.map((entry) => ({
-            ...entry,
-            component: { ...entry.component, displayName: name },
-          })),
-        },
-      ],
-    };
-    const c = client({ snapshot });
-    const server = {
-      extensionId,
-      packageId,
-      componentId: "server",
-      packageName: "Opal",
-      serverName: name,
-      transport: "streamable-http",
-      state: "ready",
-    };
-    const host = {
-      ...c,
-      mcpServerConnections: vi.fn(
-        async () =>
-          ({
-            servers: [{ ...server, componentId: "other", serverName: "Opal lab" }, server],
-          }) as never,
-      ),
-    };
-    const pane = (enabled: boolean) => (
-      <SettingsDisplayMaskContext value={{ enabled }}>
-        <ExtensionsSettingsView initialView="installed" client={host} scope={scope} />
-      </SettingsDisplayMaskContext>
-    );
-    const mounted = render(pane(false));
-    await screen.findByText("Opal · Opal lab");
-    await user.click(screen.getByRole("button", { name: "Uninstall" }));
-    await screen.findByRole("dialog", { name: "Uninstall Opal office?" });
-    mounted.rerender(pane(true));
-    const dialog = await screen.findByRole("dialog", { name: "Uninstall Server 2?" });
-    expect(document.body.innerHTML).not.toContain("Opal");
-    expect(screen.getAllByText("Server 2")).toHaveLength(3);
-    expect(dialog).toHaveTextContent("This removes Server 2");
-    mounted.rerender(pane(false));
-    expect(dialog).toHaveAccessibleName("Uninstall Opal office?");
-    mounted.rerender(pane(true));
-    await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
-    await waitFor(() =>
-      expect(c.calls).toContainEqual({ kind: "uninstall-package", extensionId, packageId }),
-    );
-  });
+  it.each([true, false])(
+    "keeps the same server number in connections, the package and an open uninstall confirmation (added in Settings %s)",
+    async (added) => {
+      const user = userEvent.setup();
+      const base = installedSnapshot();
+      const [pkg] = base.packages;
+      if (pkg === undefined) throw new Error("Expected a package");
+      const name = "Opal office";
+      const snapshot: ExtensionSnapshot = {
+        ...base,
+        packages: [
+          {
+            ...pkg,
+            ...(added ? { addedInSettings: true as const } : { displayName: name }),
+            components: pkg.components.map((entry) => ({
+              ...entry,
+              component: { ...entry.component, displayName: name },
+            })),
+          },
+        ],
+      };
+      const c = client({ snapshot });
+      const server = {
+        extensionId,
+        packageId,
+        componentId: "server",
+        packageName: "Opal",
+        serverName: name,
+        transport: "streamable-http",
+        state: "ready",
+      };
+      const host = {
+        ...c,
+        mcpServerConnections: vi.fn(
+          async () =>
+            ({
+              servers: [{ ...server, componentId: "other", serverName: "Opal lab" }, server],
+            }) as never,
+        ),
+      };
+      const pane = (enabled: boolean) => (
+        <SettingsDisplayMaskContext value={{ enabled }}>
+          <ExtensionsSettingsView initialView="installed" client={host} scope={scope} />
+        </SettingsDisplayMaskContext>
+      );
+      const mounted = render(pane(false));
+      await screen.findByText("Opal · Opal lab");
+      await user.click(screen.getByRole("button", { name: "Uninstall" }));
+      await screen.findByRole("dialog", { name: "Uninstall Opal office?" });
+      mounted.rerender(pane(true));
+      const dialog = await screen.findByRole("dialog", { name: "Uninstall Server 2?" });
+      expect(document.body.innerHTML).not.toContain("Opal");
+      expect(screen.getAllByText("Server 2")).toHaveLength(3);
+      expect(dialog).toHaveTextContent("This removes Server 2");
+      mounted.rerender(pane(false));
+      expect(dialog).toHaveAccessibleName("Uninstall Opal office?");
+      mounted.rerender(pane(true));
+      await user.click(within(dialog).getByRole("button", { name: "Uninstall" }));
+      await waitFor(() =>
+        expect(c.calls).toContainEqual({ kind: "uninstall-package", extensionId, packageId }),
+      );
+    },
+  );
 
   it("offers Sign in on the card of a hosted server the host reports as a plain plugin package", async () => {
     // The host rewrites a generated package's installed source to

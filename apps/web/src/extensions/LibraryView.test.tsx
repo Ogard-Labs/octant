@@ -94,6 +94,24 @@ function renderWithMask(
 }
 
 describe("the library view", () => {
+  it("searches the displayed server number separately from the private query", async () => {
+    const user = userEvent.setup();
+    const { setMask } = renderWithMask(
+      { items: buildLibrary({ snapshot, connectors: [] }) },
+      false,
+    );
+    const search = screen.getByLabelText("Search the library");
+    await user.type(search, "Build Helper");
+    setMask(true);
+    expect(search).toHaveValue("");
+    expect(document.body.innerHTML).not.toContain("Build Helper");
+    await user.type(search, "Server 1");
+    expect(screen.getByRole("button", { name: "Server 1" })).toBeVisible();
+    setMask(false);
+    expect(search).toHaveValue("Build Helper");
+    expect(screen.getByRole("button", { name: "Build Helper" })).toBeVisible();
+  });
+
   it("keeps private MCP names and discovery commands out of rows, action labels and dialogs", async () => {
     const user = userEvent.setup();
     const items = buildLibrary({

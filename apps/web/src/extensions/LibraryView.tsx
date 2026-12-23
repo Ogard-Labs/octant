@@ -215,12 +215,16 @@ export function LibraryView(props: LibraryViewProps) {
       ...(item.summary === undefined ? {} : { summary: display.text(item.summary, "host") }),
     };
   };
-  const [filter, setFilter] = useState<LibraryFilter>({
+  const [originalFilter, setFilter] = useState<LibraryFilter>({
     query: "",
     kind: "all",
     state: "all",
     provider: ALL_PROVIDERS,
   });
+  // Never carry a private search into a presentation. A separate query lets
+  // the person find a displayed number and restores the old query afterwards.
+  const [maskedQuery, setMaskedQuery] = useState("");
+  const filter = display.enabled ? { ...originalFilter, query: maskedQuery } : originalFilter;
   const [openId, setOpenId] = useState(props.initialDetailId);
   const [connectingId, setConnectingId] = useState<string>();
   const [failure, setFailure] = useState<ExtensionCommandFailure>();
@@ -233,7 +237,13 @@ export function LibraryView(props: LibraryViewProps) {
   const opener = useRef<HTMLElement | null>(null);
   const counts = useMemo(() => libraryCounts(props.items), [props.items]);
   const providers = useMemo(() => libraryProviders(props.items), [props.items]);
-  const shown = useMemo(() => filterLibrary(props.items, filter), [props.items, filter]);
+  const originalItems = useMemo(
+    () => filterLibrary(props.items, originalFilter),
+    [props.items, originalFilter],
+  );
+  const shown = display.enabled
+    ? filterLibrary(props.items.map(displayItem), filter)
+    : originalItems;
   const lead = useMemo(() => featuredItems(shown, filter), [shown, filter]);
   const groups = useMemo(() => groupLibrary(shown, filter), [shown, filter]);
   const open = resolveOpen(props.items, openId);
@@ -318,7 +328,7 @@ export function LibraryView(props: LibraryViewProps) {
     <li key={item.id}>
       <LibraryRow
         groupTitle={groupTitle}
-        item={displayItem(item)}
+        item={item}
         onAct={(element) => act(item, element)}
         onOpen={(element) => {
           opener.current = element;
@@ -386,7 +396,8 @@ export function LibraryView(props: LibraryViewProps) {
               id={`${ids}-search`}
               onChange={(event) => {
                 const query = event.currentTarget.value;
-                setFilter((current) => ({ ...current, query }));
+                if (display.enabled) setMaskedQuery(query);
+                else setFilter((current) => ({ ...current, query }));
               }}
               placeholder="Search the library"
               type="search"
@@ -474,9 +485,15 @@ export function LibraryView(props: LibraryViewProps) {
                 <>
                   No tools match.{" "}
                   <OctantButton
-                    onClick={() =>
-                      setFilter({ query: "", kind: "all", state: "all", provider: ALL_PROVIDERS })
-                    }
+                    onClick={() => {
+                      if (display.enabled) setMaskedQuery("");
+                      setFilter({
+                        query: display.enabled ? originalFilter.query : "",
+                        kind: "all",
+                        state: "all",
+                        provider: ALL_PROVIDERS,
+                      });
+                    }}
                     type="button"
                     variant="link"
                   >
