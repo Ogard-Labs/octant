@@ -182,6 +182,14 @@ describe("following Octant Connect while the app is open", () => {
     for (const listener of wake) listener();
     await vi.advanceTimersByTimeAsync(300_000);
     expect(sync).toHaveBeenCalledTimes(3);
+    // Stopped, it still looks now and then: half an hour later it may show a code again.
+    status = signedIn({ kind: "stopped" });
+    follow.mockReset();
+    for (const listener of wake) listener();
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(follow).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(follow).toHaveBeenCalledTimes(2);
     stop();
     expect(wake.size).toBe(0);
   });

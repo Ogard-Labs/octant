@@ -31,7 +31,8 @@ export interface ConnectComputer {
 
 /** A computer as this app has it. */
 export interface ConnectComputerHere extends ConnectComputer {
-  readonly here: "on" | "off" | "adding" | "waiting";
+  /** `changed`: paired with a code, and not under the key it has now, so the person replaces it. */
+  readonly here: "on" | "off" | "adding" | "waiting" | "changed";
   /** Why it could not be added, while it waits. */
   readonly refusal?: ConnectAddRefusal;
 }
@@ -43,6 +44,7 @@ export interface ConnectHeldPairing {
   /** The computer no longer takes this pairing, so it is asked for another. */
   readonly refused: boolean;
 }
+type Held = ConnectHeldPairing & { readonly changed?: true };
 
 export interface ConnectComputersPort {
   readonly storage: {
@@ -82,6 +84,8 @@ export class ConnectComputers {
   readonly #listeners = new Set<() => void>();
   #turn: Promise<unknown> = Promise.resolve();
   #shown: ReadonlyArray<ConnectComputerHere> | undefined;
+  /** The key each computer had when the person chose to replace it, for this run alone. */
+  readonly #replacing = new Map<string, string>();
 
   constructor(port: ConnectComputersPort) {
     this.#port = port;
@@ -117,6 +121,15 @@ export class ConnectComputers {
     });
   }
 
+  /** The person reinstalled Octant there, so the computer as it is listed now takes the place of the old one. */
+  replace(hostId: string): Promise<void> {
+    return this.#next(async () => {
+      const shown = this.#shown?.find((each) => each.hostId === hostId);
+      if (shown?.here === "changed") this.#replacing.set(hostId, shown.identityFingerprint);
+      await this.#sync();
+    });
+  }
+
   #next(run: () => Promise<void>): Promise<void> {
     const { alone } = this.#port;
     const result = this.#turn.then(() => (alone === undefined ? run() : alone(run)));
@@ -149,7 +162,7 @@ export class ConnectComputers {
     const shown: ConnectComputerHere[] = [];
     for (const computer of listed) {
       const { hostId } = computer;
-      const held = await this.#held(computer);
+      const held = await this.#held(computer, kept.known[hostId]);
       if (held === undefined && kept.known[hostId] !== undefined) {
         // The person removed it where this app lists its computers.
         const { [hostId]: _removed, ...known } = kept.known;
@@ -157,6 +170,10 @@ export class ConnectComputers {
         await this.#keep(kept);
       }
       const off = kept.off.includes(hostId) && held === undefined;
+      if (held?.changed === true) {
+        shown.push({ ...computer, here: "changed" });
+        continue;
+      }
       const works = held !== undefined && !held.refused;
       const asks = !off && !(works && kept.known[hostId] !== undefined);
       const answers = computer.online && computer.reachable;
@@ -203,13 +220,27 @@ export class ConnectComputers {
     );
   }
 
-  /** A pairing whose key is gone, or that was made with another computer's key, is as good as refused. */
-  async #held(computer: ConnectComputer): Promise<ConnectHeldPairing | undefined> {
-    const held = await this.#port.held(computer.hostId);
-    if (held === undefined || held.refused) return held;
+  /**
+   * A pairing whose key is gone, or that Connect made with a key the computer
+   * no longer has, is as good as refused. One the person made with a code is
+   * theirs alone to replace: whoever can write the list could otherwise put a
+   * computer of their own in its place.
+   */
+  async #held(
+    computer: ConnectComputer,
+    known: Kept["known"][string] | undefined,
+  ): Promise<Held | undefined> {
+    const { hostId, identityFingerprint } = computer;
+    const held = await this.#port.held(hostId);
+    if (held === undefined) return undefined;
     const record = await this.#port.keys.findByOrigin(held.origin);
-    const same = record?.hostKeyFingerprint === computer.identityFingerprint;
-    return same ? held : { ...held, refused: true };
+    const before = record?.hostKeyFingerprint;
+    if (before === identityFingerprint) return held;
+    const replaces =
+      before === undefined ||
+      known === "added" ||
+      this.#replacing.get(hostId) === identityFingerprint;
+    return replaces ? { ...held, refused: true } : { ...held, changed: true };
   }
 
   /** The key it is paired with already, so the computer knows it for the same device; else a new one. */

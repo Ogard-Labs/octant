@@ -12,10 +12,12 @@ import {
   decodeConnectDeviceRecord,
   decodeConnectDone,
   decodeConnectEmailSignInStarted,
+  decodeConnectPasskeysOffered,
   decodeConnectProviderStarted,
   decodeConnectSignedIn,
   type ConnectAbout,
   type ConnectAccount,
+  type ConnectBrowserSignInRequest,
   type ConnectDeviceKey,
   type ConnectDeviceRecord,
   type ConnectEntryId,
@@ -40,12 +42,14 @@ import {
   connectProofPayload,
   formatConnectProof,
   readConnectAnswer,
+  readConnectReturnLink,
   readConnectTypedCode,
   type ConnectReply,
 } from "@octant/domain/octant-connect-policy";
 import type { ConnectComputer } from "./connectComputers";
 import {
   confirmConnectCircle,
+  connectStandingOf,
   followConnectCircle,
   introduceConnectDevice,
   leaveConnectCircle,
@@ -64,8 +68,13 @@ const ALGORITHM: EcKeyGenParams = { name: "ECDSA", namedCurve: "P-256" };
 export interface ConnectDeviceStatus {
   /** What this phone keeps could not be read, so whether it is signed in is not known. */
   readonly problem?: ConnectHostRefusalKind;
-  /** A sign-in that waits for its code; gone once the code would be late. */
+  /** A sign-in that waits for its code, or for the browser; gone once either would be late. */
   readonly signIn?: ConnectHostSignIn;
+  /** The one the browser came back for, and why it did not work, until another begins. */
+  readonly failed?: {
+    readonly signIn: ConnectHostSignIn;
+    readonly refusal: ConnectHostRefusalKind;
+  };
   readonly signedIn?: {
     readonly address: string;
     readonly email: string;
@@ -114,6 +123,7 @@ export class ConnectDevice {
         readonly members?: ConnectCircleState["members"];
       }
     | undefined;
+  #failed: ConnectDeviceStatus["failed"];
 
   constructor(options: ConnectDeviceOptions) {
     this.#options = options;
@@ -128,6 +138,7 @@ export class ConnectDevice {
     if (signIn !== undefined && !waits) void this.#dropLate(signIn.asked.requestId);
     return {
       ...(waits ? { signIn: signIn.asked } : {}),
+      ...(this.#failed === undefined ? {} : { failed: this.#failed }),
       ...(signedIn === undefined
         ? {}
         : {
@@ -139,7 +150,7 @@ export class ConnectDevice {
               standing:
                 this.#seen?.entryId === signedIn.entryId
                   ? this.#seen.standing
-                  : { kind: signedIn.circle === undefined ? "unknown" : "in" },
+                  : connectStandingOf(signedIn),
             },
           }),
     };
@@ -183,78 +194,134 @@ export class ConnectDevice {
     });
   }
 
-  askProvider(about: ConnectAbout): Promise<Refusal> {
+  /** Whether signing in with a passkey can work there. A service that does not know the question has none. */
+  async offersPasskey(address: string): Promise<boolean> {
+    const reply = await this.#ask({
+      address,
+      method: "GET",
+      path: CONNECT_ROUTES.passkeysOffered,
+      decode: decodeConnectPasskeysOffered,
+    });
+    return reply.status === "ok" && reply.value.signIn;
+  }
+
+  askPasskey(about: ConnectAbout): Promise<Refusal> {
+    return this.#beginInBrowser(about, "passkey", (openUrl) => ({ kind: "passkey", openUrl }));
+  }
+
+  async askProvider(about: ConnectAbout): Promise<Refusal> {
+    const { provider } = about;
+    if (provider === undefined) return "not-offered";
+    return await this.#beginInBrowser(about, "provider", (openUrl) => ({
+      kind: "provider",
+      name: provider.name,
+      openUrl,
+    }));
+  }
+
+  /** The person signs in on a page of the service, which hands its answer back to this app by a link. */
+  #beginInBrowser(
+    about: ConnectAbout,
+    way: ConnectBrowserSignInRequest["with"],
+    via: (openUrl: string) => ConnectHostSignIn["via"],
+  ): Promise<Refusal> {
     return this.#begin(about, async (registration) => {
-      if (about.provider === undefined) return refused("not-offered");
       const started = await this.#ask({
         address: about.address,
         method: "POST",
-        path: CONNECT_ROUTES.signInProvider,
-        body: { registration },
+        path: CONNECT_ROUTES.signInBrowser,
+        body: {
+          registration,
+          with: way,
+          back: { kind: "app" },
+        } satisfies ConnectBrowserSignInRequest,
         decode: decodeConnectProviderStarted,
       });
-      if (started.status === "refused") return started;
+      if (started.status === "refused") {
+        return started.kind === "not-found" ? refused("service-older") : started;
+      }
       const { expiresAt, openUrl, requestId } = started.value;
       // It opens in the person's browser, so it must be the service's own page.
       if (!connectPageIsOwn(about.address, openUrl)) return refused("not-connect");
-      return {
-        status: "ok",
-        value: {
-          requestId,
-          expiresAt,
-          via: { kind: "provider", name: about.provider.name, openUrl },
-        },
-      };
+      return { status: "ok", value: { requestId, expiresAt, via: via(openUrl), returns: true } };
     });
   }
 
   enterCode(code: string): Promise<Refusal> {
     return this.#command(async () => {
       const record = await this.#read();
-      const { signIn, signedIn: before } = record;
-      if (signIn === undefined || !this.#waits(signIn.asked)) return "no-sign-in";
-      const { asked, key } = signIn;
-      const reply = await this.#ask({
-        address: asked.address,
-        method: "POST",
-        path: CONNECT_ROUTES.signInComplete,
-        body: { requestId: asked.requestId, code },
-        key,
-        decode: decodeConnectSignedIn,
-      });
-      if (reply.status === "refused") {
-        if (reply.kind === "code-refused" && readConnectTypedCode(code).kind !== "server") {
-          const triesLeft = Math.max(0, asked.triesLeft - 1);
-          await this.#write({ ...record, signIn: { asked: { ...asked, triesLeft }, key } });
-        }
-        return reply.kind;
+      const { signIn } = record;
+      // The browser brings the only code such a sign-in takes.
+      if (signIn === undefined || signIn.asked.returns === true) return "no-sign-in";
+      const refusal = await this.#complete(code);
+      if (refusal === "code-refused" && readConnectTypedCode(code).kind !== "server") {
+        const { asked, key } = signIn;
+        const triesLeft = Math.max(0, asked.triesLeft - 1);
+        await this.#write({ ...record, signIn: { asked: { ...asked, triesLeft }, key } });
       }
-      const { email, entryId } = reply.value;
-      // Under the same key this phone is the one that was accepted before.
-      const again = before?.key.publicKey === key.publicKey ? before.circle : undefined;
-      const circle = again === undefined ? {} : { circle: again };
-      await this.#write({ signedIn: { address: asked.address, email, entryId, key, ...circle } });
-      // The sign-in this one replaces would otherwise stay on the list, unused.
-      if (before !== undefined && before.ended !== true) await this.#leave(before);
-      return undefined;
+      return refusal;
     });
+  }
+
+  /**
+   * Takes the link the browser came back with. Any app may open such a link, so
+   * one for another sign-in than the one that waits changes nothing here.
+   */
+  returned(url: string): Promise<Refusal> {
+    return this.#command(async () => {
+      const answer = readConnectReturnLink(url);
+      const { asked } = (await this.#read()).signIn ?? {};
+      if (answer === undefined || asked?.returns !== true) return "no-sign-in";
+      if (asked.requestId !== answer.requestId) return "no-sign-in";
+      const refusal = await this.#complete(answer.code);
+      if (refusal === undefined) return undefined;
+      // Its code works once, so there is nothing left to wait for.
+      this.#failed = { signIn: asked, refusal };
+      await this.#dropSignIn();
+      return refusal;
+    });
+  }
+
+  async #complete(code: string): Promise<Refusal> {
+    const { signIn, signedIn: before } = await this.#read();
+    if (signIn === undefined || !this.#waits(signIn.asked)) return "no-sign-in";
+    const { asked, key } = signIn;
+    const reply = await this.#ask({
+      address: asked.address,
+      method: "POST",
+      path: CONNECT_ROUTES.signInComplete,
+      body: { requestId: asked.requestId, code },
+      key,
+      decode: decodeConnectSignedIn,
+    });
+    if (reply.status === "refused") return reply.kind;
+    const { email, entryId } = reply.value;
+    // Under the same key this phone is the one that was accepted before.
+    const again = before?.key.publicKey === key.publicKey ? before.circle : undefined;
+    const circle = again === undefined ? {} : { circle: again };
+    await this.#write({ signedIn: { address: asked.address, email, entryId, key, ...circle } });
+    // The sign-in this one replaces would otherwise stay on the list, unused.
+    if (before !== undefined && before.ended !== true) await this.#leave(before);
+    return undefined;
   }
 
   stopSignIn(): Promise<Refusal> {
     return this.#command(async () => {
-      const { signedIn } = await this.#read();
-      await this.#write(signedIn === undefined ? {} : { signedIn });
+      await this.#dropSignIn();
       return undefined;
     });
+  }
+
+  async #dropSignIn(): Promise<void> {
+    const { signedIn } = await this.#read();
+    await this.#write(signedIn === undefined ? {} : { signedIn });
   }
 
   /** The key made for a sign-in goes once its code would be late, unless another began meanwhile. */
   #dropLate(requestId: string): Promise<Refusal> {
     return this.#command(async () => {
-      const { signIn, signedIn } = await this.#read();
-      if (signIn?.asked.requestId === requestId) {
-        await this.#write(signedIn === undefined ? {} : { signedIn });
-      }
+      const { signIn } = await this.#read();
+      if (signIn?.asked.requestId === requestId) await this.#dropSignIn();
       return undefined;
     });
   }
@@ -275,7 +342,18 @@ export class ConnectDevice {
     });
   }
 
-  /** The person saw the same code on the computer that accepted this phone. */
+  /** Shows a code again after it stopped, on the person's word that they are there to type it. */
+  async tryAgain(): Promise<Refusal> {
+    const refusal = await this.#command(async () => {
+      const { signedIn } = await this.#read();
+      if (signedIn === undefined || signedIn.ended === true) return "no-sign-in";
+      await this.#circlePort(signedIn).keep({ shown: undefined });
+      return undefined;
+    });
+    return refusal ?? (await this.follow());
+  }
+
+  /** The person typed this code on the computer that accepted this phone. */
   async confirm(code: string): Promise<Refusal> {
     const refusal = await this.#command(async () => {
       const { signedIn } = await this.#read();
@@ -333,19 +411,12 @@ export class ConnectDevice {
   #circlePort(signedIn: NonNullable<ConnectDeviceRecord["signedIn"]>): ConnectDeviceCirclePort {
     return {
       signedIn,
+      now: this.#now(),
       ask: (request) => this.#signed(request),
-      keep: async ({ circle, joining }) => {
+      keep: async (change) => {
         const record = await this.#read();
         if (record.signedIn?.entryId !== signedIn.entryId) return;
-        const { circle: _circle, joining: _joining, ...rest } = record.signedIn;
-        await this.#write({
-          ...record,
-          signedIn: {
-            ...rest,
-            ...(circle === undefined ? {} : { circle }),
-            ...(joining === undefined ? {} : { joining }),
-          },
-        });
+        await this.#write({ ...record, signedIn: { ...record.signedIn, ...change } });
       },
     };
   }
@@ -416,9 +487,12 @@ export class ConnectDevice {
     about: ConnectAbout,
     ask: (
       registration: ConnectRegistration,
-    ) => Promise<ConnectReply<Pick<ConnectHostSignIn, "requestId" | "expiresAt" | "via">>>,
+    ) => Promise<
+      ConnectReply<Pick<ConnectHostSignIn, "requestId" | "expiresAt" | "via" | "returns">>
+    >,
   ): Promise<Refusal> {
     return this.#command(async () => {
+      this.#failed = undefined;
       const { signedIn } = await this.#read();
       // An ended sign-in at the same service starts again with its key, so the
       // computers that accepted this phone still know it.
@@ -442,9 +516,10 @@ export class ConnectDevice {
   }
 
   async #leave(entry: NonNullable<ConnectDeviceRecord["signedIn"]>): Promise<Refusal> {
-    const { address, entryId, key } = entry;
+    const { address, circle, entryId, key } = entry;
     const left = await leaveConnectCircle({
       key,
+      held: circle,
       ask: (request) => this.#ask({ ...request, address, key }),
       now: this.#now(),
     });

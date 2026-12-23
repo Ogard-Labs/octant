@@ -89,9 +89,22 @@ async function heldAt(entries: ReadonlyArray<ConnectCircleEntry>) {
   return { id, length: digests.length, head: digests.at(-1) } as NonNullable<SignedIn["circle"]>;
 }
 
+/** The same list once its first computer signed itself out, so that nobody is left to accept anyone. */
+async function emptied(first: Computer, entries: ReadonlyArray<ConnectCircleEntry>) {
+  const unsigned = nextConnectCircleEntry({
+    circle: await readConnectCircle(entries, connectWebCrypto),
+    by: first.fingerprint,
+    change: { kind: "remove", member: first.fingerprint },
+    at: AT,
+  });
+  const signature = await signWithConnectKey(first.key, connectCircleEntryText(unsigned));
+  return [...entries, { ...unsigned, signature } as ConnectCircleEntry];
+}
+
 /** A phone and a service that says whatever the test says. */
-function phone(keys: Keys, kept: Pick<SignedIn, "circle" | "joining"> = {}) {
-  let now = kept;
+function phone(keys: Keys, start: Pick<SignedIn, "circle" | "joining" | "shown"> = {}) {
+  let kept = start;
+  const clock = { now: Date.parse(AT) };
   const steps: ConnectJoinStep[] = [];
   const service: { state: ConnectCircleState } = {
     state: { status: "ok", entries: [], joins: [], members: [] },
@@ -101,10 +114,11 @@ function phone(keys: Keys, kept: Pick<SignedIn, "circle" | "joining"> = {}) {
       address: "https://connect.example.com",
       entryId: ENTRY,
       key: keys.key,
-      ...now,
+      ...kept,
     } as never as SignedIn,
+    now: clock.now,
     keep: async (change) => {
-      now = change;
+      kept = { ...kept, ...change };
     },
     ask: async ({ body }) => {
       if (body !== undefined) {
@@ -118,7 +132,27 @@ function phone(keys: Keys, kept: Pick<SignedIn, "circle" | "joining"> = {}) {
       return { status: "ok", value: service.state as never };
     },
   });
-  return { port, service, steps, kept: () => now, look: () => followConnectCircle(port()) };
+  /** The computer's half, for the request that stands. */
+  const answer = (by: Computer, random: string = RANDOM) => {
+    const [asked] = service.state.joins;
+    if (asked === undefined) throw new Error("The phone does not ask.");
+    const signature = "s".repeat(86);
+    const answered = { by: by.fingerprint, random, at: AT, signature } as never;
+    service.state = { ...service.state, joins: [{ ...asked, answer: answered }] };
+  };
+  const show = (entries: ReadonlyArray<ConnectCircleEntry>) => {
+    service.state = { ...service.state, entries };
+  };
+  return {
+    answer,
+    clock,
+    port,
+    service,
+    show,
+    steps,
+    kept: () => kept,
+    look: () => followConnectCircle(port()),
+  };
 }
 
 const joinOf = (member: ConnectCircleMember, change: Partial<ConnectJoin> = {}): ConnectJoin => ({
@@ -155,10 +189,7 @@ describe("a phone and a service that lies about the circle", () => {
     const entries = await circleOf(first);
     made.service.state = { ...made.service.state, entries };
     await made.look();
-    const answer = (random: string) =>
-      ({ by: first.fingerprint, random, at: AT, signature: "s".repeat(86) }) as never;
-    const asked = made.service.state.joins[0] as ConnectJoin;
-    made.service.state = { ...made.service.state, joins: [{ ...asked, answer: answer(RANDOM) }] };
+    made.answer(first);
     const shown = await made.look();
     const nonce = made.kept().joining?.nonce ?? "";
     const { id } = await heldAt(entries);
@@ -168,10 +199,7 @@ describe("a phone and a service that lies about the circle", () => {
       connectWebCrypto,
     );
     expect(shown.standing).toEqual({ kind: "waiting", code });
-    made.service.state = {
-      ...made.service.state,
-      joins: [{ ...asked, answer: answer("q".repeat(43)) }],
-    };
+    made.answer(first, "q".repeat(43));
     expect((await made.look()).standing).toEqual({ kind: "waiting", code });
   });
 
@@ -195,12 +223,108 @@ describe("a phone and a service that lies about the circle", () => {
     const { circle, standing } = await other.look();
     expect(standing.kind).toBe("waiting");
     expect(circle).toBeUndefined();
+    expect(other.kept()).toMatchObject({ circle: held, joining: { again: true } });
+  });
+
+  it("holds its own list while another stands in its place, and is in at once when it is back", async () => {
+    const keys = await keyPair();
+    const first = await computer();
+    const entries = await circleOf(first, [deviceMember(keys)]);
+    const held = await heldAt(entries);
+    const stranger = await computer();
+    const made = phone(keys, { circle: held });
+    made.show(await circleOf(stranger));
+    await made.look();
+    made.answer(stranger);
+    expect((await made.look()).standing).toMatchObject({
+      kind: "waiting",
+      code: expect.any(String),
+    });
+    expect(made.kept()).toMatchObject({ circle: held, shown: [Date.parse(AT)] });
+    made.show(entries);
+    expect((await made.look()).standing).toEqual({ kind: "in", by: first.fingerprint, at: AT });
+    expect(made.kept().joining).toBeUndefined();
+    // The code it showed meanwhile still counts, or turning back and forth would begin the count again.
+    expect(made.kept()).toMatchObject({ circle: held, shown: [Date.parse(AT)] });
+  });
+
+  it("asks its person before it follows a list begun after its own was left empty", async () => {
+    const keys = await keyPair();
+    const first = await computer();
+    const entries = await circleOf(first, [deviceMember(keys)]);
+    const made = phone(keys, { circle: await heldAt(entries) });
+    made.show(await emptied(first, entries));
+    expect((await made.look()).standing).toEqual({ kind: "no-computer" });
+    made.show([]);
+    await made.look();
+    expect(made.kept()).toEqual({ circle: await heldAt(entries) });
+
+    const stranger = await computer();
+    made.show(await circleOf(stranger));
+    await made.look();
+    made.answer(stranger);
+    await made.look();
+    made.show(await circleOf(stranger, [deviceMember(keys)]));
+    expect((await made.look()).standing.kind).toBe("confirm");
+    expect(made.kept().circle).toEqual(await heldAt(entries));
+  });
+
+  it("shows three codes in half an hour and no fourth, until the time is up", async () => {
+    const keys = await keyPair();
+    const first = await computer();
+    const made = phone(keys);
+    made.show(await circleOf(first));
+    /** A service that wants another code for the key it swaps in drops the request and lets it be asked again. */
+    const another = async (random: string) => {
+      made.service.state = { ...made.service.state, joins: [] };
+      await made.look();
+      made.answer(first, random);
+      return (await made.look()).standing;
+    };
+    const codes = new Set<unknown>();
+    for (const letter of ["a", "b", "c"]) {
+      const standing = await another(letter.repeat(43));
+      codes.add(standing.kind === "waiting" ? standing.code : undefined);
+      made.clock.now += 60_000;
+    }
+    expect(codes.has(undefined)).toBe(false);
+    // The third is still good, and showing it again is no fourth.
+    expect((await made.look()).standing.kind).toBe("waiting");
+    const steps = made.steps.length;
+    made.service.state = { ...made.service.state, joins: [] };
+    expect(await made.look()).toEqual({ standing: { kind: "stopped" } });
+    expect(made.steps).toHaveLength(steps);
+
+    made.clock.now = Date.parse(AT) + 30 * 60_000;
+    expect((await made.look()).standing).toEqual({ kind: "waiting" });
+    expect(made.steps.at(-1)?.kind).toBe("ask");
+  });
+
+  it("counts a code whose half the service claims to have already, and shows none it may not", async () => {
+    const keys = await keyPair();
+    const first = await computer();
+    const made = phone(keys, { shown: [Date.parse(AT), Date.parse(AT)] });
+    made.show(await circleOf(first));
+    await made.look();
+    made.answer(first);
+    const [asked] = made.service.state.joins;
+    const joins = [{ ...asked, nonce: "n".repeat(43) } as ConnectJoin];
+    made.service.state = { ...made.service.state, joins };
+    expect((await made.look()).standing).toMatchObject({ code: expect.any(String) });
+    expect(made.kept().shown).toHaveLength(3);
+
+    const full = phone(keys, { ...made.kept(), joining: { joinId: JOIN, nonce: RANDOM } });
+    full.service.state = made.service.state;
+    expect((await full.look()).standing).toEqual({ kind: "stopped" });
+    expect(full.kept().joining?.answered).toBeUndefined();
+    expect(full.steps).toEqual([]);
   });
 
   it("asks its person before it follows another list than the one it was in", async () => {
     const keys = await keyPair();
     const before = await heldAt(await circleOf(await computer(), [deviceMember(keys)]));
-    const entries = await circleOf(await computer(), [deviceMember(keys)]);
+    const second = await computer();
+    const entries = await circleOf(second, [deviceMember(keys)]);
     const { id } = await heldAt(entries);
     const made = phone(keys, {
       circle: before,
@@ -214,14 +338,16 @@ describe("a phone and a service that lies about the circle", () => {
     made.service.state = { ...made.service.state, entries };
     const { circle, standing } = await made.look();
     expect(circle).toBeUndefined();
+    expect(made.kept().circle).toEqual(before);
     if (standing.kind !== "confirm") throw new Error(`It is ${standing.kind}.`);
 
     const wrong = standing.code === "000 000" ? "000 001" : "000 000";
     expect(await confirmConnectCircle(made.port(), wrong)).toBe("not-found");
     expect((await made.look()).standing.kind).toBe("confirm");
     expect(await confirmConnectCircle(made.port(), standing.code)).toBeUndefined();
-    expect((await made.look()).standing).toEqual({ kind: "in" });
+    expect((await made.look()).standing).toEqual({ kind: "in", by: second.fingerprint, at: AT });
     expect(made.kept().circle?.id).toBe(id);
+    expect(made.kept().joining).toBeUndefined();
   });
 });
 
@@ -236,6 +362,7 @@ describe("a phone that signs out", () => {
     const leave = () =>
       leaveConnectCircle({
         key: keys.key,
+        held: undefined,
         now: Date.parse(AT),
         ask: async ({ body }) => {
           if (body === undefined) {
@@ -262,6 +389,30 @@ describe("a phone that signs out", () => {
     expect(left?.members.has(keys.fingerprint)).toBe(false);
     // Out already, it signs nothing more.
     expect(await leave()).toBeUndefined();
+    expect(written).toHaveLength(2);
+  });
+
+  it("says that its computers still accept it when the list it was shown is not the one it was on", async () => {
+    const keys = await keyPair();
+    const own = await circleOf(await computer(), [deviceMember(keys)]);
+    const others = await circleOf(await computer(), [deviceMember(keys)]);
+    const written: ConnectCircleWrite[] = [];
+    const leave = async (entries: ReadonlyArray<ConnectCircleEntry>) =>
+      await leaveConnectCircle({
+        key: keys.key,
+        held: await heldAt(own),
+        now: Date.parse(AT),
+        ask: async ({ body }) => {
+          if (body !== undefined) written.push(body as ConnectCircleWrite);
+          const state = { status: "ok", entries, joins: [], members: [] };
+          return { status: "ok", value: state as never };
+        },
+      });
+    // Written off the other one all the same, and none at all is no answer about its own.
+    expect(await leave(others)).toBe("still-accepted");
+    expect(written).toHaveLength(1);
+    expect(await leave([])).toBe("still-accepted");
+    expect(await leave(own)).toBeUndefined();
     expect(written).toHaveLength(2);
   });
 });
