@@ -1,5 +1,6 @@
 import type { ChatAttempt, ChatThreadView } from "@octant/contracts";
 import { parkedStopReleased } from "@octant/domain";
+import { activeChatTurns } from "@octant/domain/chat-policy";
 
 const ACTIVE_OUTCOMES = new Set(["queued", "streaming", "waiting"]);
 const RETRYABLE_OUTCOMES = new Set(["failed", "interrupted"]);
@@ -45,36 +46,12 @@ export function latestUsageLimitedChatAttempt(view: ChatThreadView): ChatAttempt
   return attempt;
 }
 
-/** Latest failed/interrupted attempt eligible for retry-chat-turn. */
+/**
+ * The attempt retry-chat-turn may run again: the conversation's last one, when
+ * it failed or was interrupted. An earlier failure that a later attempt or turn
+ * got past is history, and running it again would run an old question.
+ */
 export function latestRetryableChatAttempt(view: ChatThreadView): ChatAttempt | undefined {
-  for (let turnIndex = view.turns.length - 1; turnIndex >= 0; turnIndex -= 1) {
-    const turn = view.turns[turnIndex];
-    if (turn === undefined) continue;
-    const attempts = turn.attempts;
-    for (let attemptIndex = attempts.length - 1; attemptIndex >= 0; attemptIndex -= 1) {
-      const attempt = attempts[attemptIndex];
-      if (attempt === undefined) continue;
-      if (RETRYABLE_OUTCOMES.has(attempt.outcome)) return attempt;
-    }
-  }
-  return undefined;
-}
-
-export function chatAttemptStatusLabel(outcome: ChatAttempt["outcome"]): string {
-  switch (outcome) {
-    case "queued":
-      return "Queued";
-    case "streaming":
-      return "Streaming";
-    case "waiting":
-      return "Waiting";
-    case "interrupted":
-      return "Interrupted";
-    case "failed":
-      return "Failed";
-    case "cancelled":
-      return "Cancelled";
-    case "completed":
-      return "Completed";
-  }
+  const attempt = activeChatTurns(view.turns).at(-1)?.attempts.at(-1);
+  return attempt !== undefined && RETRYABLE_OUTCOMES.has(attempt.outcome) ? attempt : undefined;
 }

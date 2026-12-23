@@ -2,6 +2,8 @@ import { TriangleAlert, CircleCheck, CirclePause } from "../ui/icons";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 
+export { subagentRoleWord, subagentStatusWord } from "@octant/domain/subagent-words";
+
 /**
  * The four shapes a subagent's state takes on screen. Every one of them is
  * drawn as an icon *and* named in words beside it: the default theme is
@@ -15,33 +17,6 @@ export function subagentPhase(lifecycleStatus: string): SubagentPhase {
   if (isActiveAgentHierarchyStatus(lifecycleStatus)) return "working";
   if (lifecycleStatus === "completed") return "done";
   return "stopped";
-}
-
-const STATUS_WORDS: Readonly<Record<string, string>> = {
-  queued: "Queued",
-  starting: "Starting",
-  running: "Working",
-  waiting: "Waiting",
-  completed: "Done",
-  failed: "Failed",
-  interrupted: "Interrupted",
-  cancelled: "Cancelled",
-};
-
-/** The host's lifecycle status in the words the interface uses for it. */
-export function subagentStatusWord(lifecycleStatus: string): string {
-  return STATUS_WORDS[lifecycleStatus] ?? lifecycleStatus;
-}
-
-const ROLE_WORDS: Readonly<Record<string, string>> = {
-  research: "Research",
-  implementation: "Implement",
-  review: "Review",
-  custom: "Custom",
-};
-
-export function subagentRoleWord(role: string): string {
-  return ROLE_WORDS[role] ?? role;
 }
 
 /**

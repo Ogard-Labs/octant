@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { citedFilePathFromReplyLink, replySegments } from "./replyMarkdown";
+import { citedFilePathFromReplyLink, replySegments, sentSegments } from "./replyMarkdown";
 
 describe("a reply's Markdown", () => {
   it("keeps code apart from prose, with its language", () => {
@@ -18,6 +18,23 @@ describe("a reply's Markdown", () => {
     expect(replySegments("```ts\nconst a = 1")).toEqual([
       { kind: "code", language: "ts", code: "const a = 1" },
     ]);
+  });
+
+  it("leaves a list step's indent out of its code, and keeps the code's own", () => {
+    expect(replySegments("1. Run:\n   ```py\n   if a:\n     b()\n\n   ```\n2. Done")).toEqual([
+      { kind: "prose", markdown: "1. Run:" },
+      { kind: "code", language: "py", code: "if a:\n  b()\n" },
+      { kind: "prose", markdown: "2. Done" },
+    ]);
+  });
+
+  it.each([
+    ["deeper in a list", "- a\n  - b\n     ```ts\n     read[key](src)\n     ```\n  - c"],
+    ["in a quote", "> Try:\n> ```ts\n> read[key](src)\n> ```\n\nafter"],
+    ["on its list mark", "- ```ts\n  read[key](src)\n  ```\n- after"],
+    ["indented as code", "Like so:\n\n    read[key](src)"],
+  ])("leaves a block %s in the prose around it, its code untouched", (_where, written) => {
+    expect(replySegments(written)).toEqual([{ kind: "prose", markdown: written }]);
   });
 
   it("never loads a picture a reply points at, and shows its address as a link", () => {
@@ -83,10 +100,21 @@ describe("a reply's Markdown", () => {
       "[page](<https://example.com>)",
       "<https://example.com>",
       "[page][ref]\n\n[ref]: https://example.com",
-      "[file](src/a.ts)",
       "See [1] it works",
+      "[note](see below for more)",
     ])
       expect(replySegments(written)).toEqual([{ kind: "prose", markdown: written }]);
+  });
+
+  it.each([
+    ["Fixed in [codeRoutes.ts](/Users/me/app/codeRoutes.ts:42).", "Fixed in codeRoutes.ts."],
+    ["See [the app](src/app.ts) and [LICENSE](LICENSE)", "See the app and LICENSE"],
+    ["[`plan.md`](</Users/me/My Project/plan.md>)", "`plan.md`"],
+    ['1. Read [this](file:///tmp/a.md "Notes")', "1. Read this"],
+    ["Back to [the top](#top)", "Back to the top"],
+    ["[](src/app.ts)", "src/app.ts"],
+  ])("reads %s as its words where nothing would open it", (written, words) => {
+    expect(replySegments(written)).toEqual([{ kind: "prose", markdown: words }]);
   });
 
   it("leaves no markup that loads something", () => {
@@ -103,6 +131,27 @@ describe("a reply's Markdown", () => {
     replySegments(`](${" ".repeat(200_000)}`);
     replySegments("<a".repeat(100_000));
     expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});
+
+describe("a person's message", () => {
+  it.each([
+    "Error on line 3:\n  at foo\n  at bar",
+    "3. third\n4. fourth\n\n  - nested",
+    "# text, *as typed*  ",
+    "\n\nstarts lower down",
+    "See [the app](src/app.ts)",
+  ])("keeps %j as it was typed", (written) => {
+    expect(sentSegments(written)).toEqual([{ kind: "prose", markdown: written }]);
+  });
+
+  it("takes only its fenced blocks apart", () => {
+    expect(sentSegments("  Look:\n\n```sh\n  bun test\n```\n\n\nthen\n```\na\n```\n")).toEqual([
+      { kind: "prose", markdown: "  Look:" },
+      { kind: "code", language: "sh", code: "  bun test" },
+      { kind: "prose", markdown: "\nthen" },
+      { kind: "code", code: "a" },
+    ]);
   });
 });
 

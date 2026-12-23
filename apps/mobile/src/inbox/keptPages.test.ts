@@ -15,7 +15,7 @@ const turn = (id: string, text: string): MobileCodeConversationTurn => ({
   operationId: id,
   status: "completed",
   prompt: "Plan",
-  assistant: [text],
+  reply: text,
   steps: [],
   stepsTruncated: false,
   routines: [],

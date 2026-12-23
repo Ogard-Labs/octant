@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
-import { space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { livePlaceListState, usePlaceList } from "../navigation/placeListState";
 import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
@@ -32,7 +32,9 @@ import { useThreadSelection } from "./useThreadSelection";
 import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { SkeletonRows } from "../ui/SkeletonRows";
+import { useMinute } from "./useMinute";
 
 /** What waits on the person, followed by recent notifications from every paired computer. */
 export function InboxScreen(props: {
@@ -75,12 +77,14 @@ export function InboxScreen(props: {
     }, [refreshIfStale, refreshRecent]),
   );
 
-  const counts = useMemo(() => inboxFilterCounts(rows), [rows]);
+  // A snooze that runs out brings its thread here with no word from the computer.
+  const now = useMinute();
+  const counts = useMemo(() => inboxFilterCounts(rows, now), [now, rows]);
   const shown = useMemo(() => {
-    return rowsForInboxFilter(rows, filter).filter((row) =>
+    return rowsForInboxFilter(rows, filter, now).filter((row) =>
       threadMatchesQuery(row, query, { projectName, computerLabel: hostLabel }),
     );
-  }, [filter, hostLabel, projectName, query, rows]);
+  }, [filter, hostLabel, now, projectName, query, rows]);
 
   const listItems = useMemo(
     () =>
@@ -131,39 +135,43 @@ export function InboxScreen(props: {
         },
         searchPill: { paddingHorizontal: space.md },
         recentNotice: {
-          paddingHorizontal: space.md,
+          paddingHorizontal: embedded ? SIDEBAR_ROW.edge : space.md,
           paddingVertical: space.xs,
           color: colors.textSecondary,
           fontSize: typography.detail.fontSize,
+          lineHeight: typography.detail.lineHeight,
         },
+        // In the sidebar a row stands in from the edge, as its thread rows do.
+        recentPlace: embedded ? { paddingHorizontal: space.xs, paddingVertical: 1 } : {},
         recentRow: {
-          paddingHorizontal: space.md,
+          paddingHorizontal: embedded ? SIDEBAR_ROW.gutter : space.md,
           paddingVertical: space.sm,
+          borderRadius: embedded ? radii.sm : 0,
+          gap: 1,
+        },
+        recentRowRuled: {
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: colors.hairline,
-          gap: 2,
         },
-        recentRowLast: {
-          borderBottomWidth: 0,
-        },
-        recentRowMeta: {
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: space.sm,
-        },
-        recentKind: {
-          color: colors.textSecondary,
-          fontSize: typography.detail.fontSize,
-          fontWeight: "500",
-        },
+        recentRowPressed: { backgroundColor: colors.controlHover },
+        recentFirstLine: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
         recentTime: {
+          marginTop: 1,
           color: colors.textTertiary,
           fontSize: typography.detail.fontSize,
+          lineHeight: typography.detail.lineHeight,
         },
         recentTitle: {
+          flex: 1,
           color: colors.textPrimary,
-          fontSize: typography.body.fontSize,
+          fontSize: typography.rowLabel.fontSize,
+          lineHeight: typography.rowLabel.lineHeight,
+          fontWeight: typography.rowLabel.fontWeight,
+        },
+        recentMeta: {
+          color: colors.textSecondary,
+          fontSize: typography.detail.fontSize,
+          lineHeight: typography.detail.lineHeight,
         },
         recentTitleUnavailable: {
           color: colors.textTertiary,
@@ -212,7 +220,7 @@ export function InboxScreen(props: {
           <>
             {showRecentSection ? (
               <View testID="mobile-inbox-recent-notifications">
-                <GroupHeading label="Recent notifications" />
+                <GroupHeading inset={embedded} label="Recent notifications" />
                 {recent.notices.map((notice) => (
                   <Text
                     key={`${notice.hostId}:${notice.kind}`}
@@ -223,55 +231,65 @@ export function InboxScreen(props: {
                   </Text>
                 ))}
                 {recent.rows.map((entry, index) => {
-                  const last = index === recent.rows.length - 1;
+                  const ruled = !embedded && index < recent.rows.length - 1;
                   const metaLabel = multipleHosts
                     ? `${entry.kindLabel} · ${entry.hostLabel}`
                     : entry.kindLabel;
-                  const age = formatNotificationAge(entry.recordedAt);
+                  const age = formatNotificationAge(entry.recordedAt, now.getTime());
+                  const spoken = `${entry.title}, ${metaLabel}, ${age}`;
                   const content = (
                     <>
-                      <View style={styles.recentRowMeta}>
-                        <Text numberOfLines={1} style={styles.recentKind}>
-                          {metaLabel}
+                      <View style={styles.recentFirstLine}>
+                        <Text
+                          numberOfLines={1}
+                          style={[
+                            styles.recentTitle,
+                            entry.available ? null : styles.recentTitleUnavailable,
+                          ]}
+                        >
+                          {entry.title}
                         </Text>
                         <Text style={styles.recentTime}>{age}</Text>
                       </View>
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.recentTitle,
-                          entry.available ? null : styles.recentTitleUnavailable,
-                        ]}
-                      >
-                        {entry.title}
+                      <Text numberOfLines={1} style={styles.recentMeta}>
+                        {metaLabel}
                       </Text>
                     </>
                   );
                   if (!entry.available || entry.row === undefined) {
                     return (
-                      <View
-                        accessible
-                        accessibilityLabel={`${metaLabel}, ${entry.title}, ${age}`}
-                        key={entry.id}
-                        style={[styles.recentRow, last ? styles.recentRowLast : null]}
-                        testID={`mobile-recent-notification-unavailable-${entry.threadId}`}
-                      >
-                        {content}
+                      <View key={entry.id} style={styles.recentPlace}>
+                        <View
+                          accessible
+                          accessibilityLabel={spoken}
+                          style={[styles.recentRow, ruled ? styles.recentRowRuled : null]}
+                          testID={`mobile-recent-notification-unavailable-${entry.threadId}`}
+                        >
+                          {content}
+                        </View>
                       </View>
                     );
                   }
                   const targetRow = entry.row;
                   return (
-                    <Pressable
-                      accessibilityLabel={`${metaLabel}, ${entry.title}, ${age}`}
-                      accessibilityRole="button"
-                      key={entry.id}
-                      onPress={() => props.onOpenThread(targetRow)}
-                      style={[styles.recentRow, last ? styles.recentRowLast : null]}
-                      testID={`mobile-recent-notification-${entry.threadId}`}
-                    >
-                      {content}
-                    </Pressable>
+                    <View key={entry.id} style={styles.recentPlace}>
+                      <Pressable
+                        accessibilityLabel={spoken}
+                        accessibilityRole="button"
+                        {...(Platform.OS === "android"
+                          ? { android_ripple: { color: colors.controlPressed } }
+                          : {})}
+                        onPress={() => props.onOpenThread(targetRow)}
+                        style={({ pressed }) => [
+                          styles.recentRow,
+                          ruled ? styles.recentRowRuled : null,
+                          pressed ? styles.recentRowPressed : null,
+                        ]}
+                        testID={`mobile-recent-notification-${entry.threadId}`}
+                      >
+                        {content}
+                      </Pressable>
+                    </View>
                   );
                 })}
               </View>
@@ -302,9 +320,20 @@ export function InboxScreen(props: {
                 />
               </View>
             )}
-            {loading && rows.length === 0 ? <SkeletonRows rows={3} /> : null}
+            {loading && rows.length === 0 ? <SkeletonRows inset={embedded} rows={3} /> : null}
             {shown.length === 0 && !(loading && rows.length === 0) ? (
               <EmptyPlace
+                actions={
+                  query.trim().length > 0
+                    ? [
+                        {
+                          label: MOBILE_COPY.clearSearch,
+                          onPress: () => keep({ search: "" }),
+                          testID: "mobile-inbox-clear-search",
+                        },
+                      ]
+                    : undefined
+                }
                 icon="file-tray-outline"
                 text={query.trim().length > 0 ? MOBILE_COPY.searchNone : empty}
               />

@@ -258,9 +258,13 @@ import {
   TurnHeader,
   TurnLiveLine,
   TurnTime,
-  turnWorkedFor,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
+import {
+  stoppedByPerson,
+  turnWorkedFor,
+  withoutPersonStop,
+} from "@octant/domain/turn-outcome-words";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import { SideTaskInline } from "../followUps/SideTaskCards";
 import {
@@ -272,7 +276,7 @@ import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
 import { approvalCallKind, approvalCallPreview, readAllCodeTurnSteps } from "./codeControllerState";
-import type { ToolKind } from "../transcript/toolKinds";
+import type { ToolKind } from "@octant/domain/tool-kinds";
 import { ExtensionToolApprovalPrompt } from "../extensions/ExtensionToolApprovalPrompt";
 import { McpSignInNotice } from "../transcript/McpSignInNotice";
 import { RoutineProposalPrompt } from "../automation/RoutineProposalPrompt";
@@ -3113,7 +3117,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       ? parseAutomationFollowUpTurnPrompt(message.text)
                       : undefined;
                   const stopped = stoppedByPerson(message);
-                  const replyText = stopped ? message.text.replace(PERSON_STOP, "") : message.text;
+                  const replyText = stopped ? withoutPersonStop(message.text) : message.text;
                   const workedFor =
                     message.role === "assistant" &&
                     message.status === "completed" &&
@@ -4992,20 +4996,6 @@ function boundModelReadsImages(
     .find((candidate) => String(candidate.model.id) === String(thread.modelId));
   const modalities = model?.model.inputModalities;
   return modalities === undefined ? undefined : modalities.includes("image");
-}
-
-/**
- * The host's sentence for a turn the person stopped, with Stop or Stop by
- * force. The header says it once as a quiet line; it read in red as
- * "Interrupted" and again as the reply, beside a queue that said it failed.
- */
-const PERSON_STOP = /^(?:Code turn was cancelled\.|The provider attempt was stopped by force\.)\s*/;
-
-function stoppedByPerson(message: {
-  readonly status?: "waiting" | "completed" | "interrupted" | "failed" | "incomplete" | undefined;
-  readonly text: string;
-}): boolean {
-  return message.status === "interrupted" && PERSON_STOP.test(message.text);
 }
 
 function turnHeaderOutcome(

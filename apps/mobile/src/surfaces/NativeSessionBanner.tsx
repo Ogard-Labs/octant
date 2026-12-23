@@ -10,11 +10,13 @@ import {
   type WorkNativeSessions,
 } from "@octant/client-runtime";
 import { radii, useTheme } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
+import { ResumeBar } from "../inbox/thread/ResumeBar";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { BottomSheet } from "../ui/BottomSheet";
-import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
+import { transcriptTarget } from "../ui/transcriptLayout";
 
 export interface NativeSessionBannerProps {
   readonly transport: MobileRemoteTransport | undefined;
@@ -27,9 +29,9 @@ export interface NativeSessionBannerProps {
 }
 
 /**
- * Surfaces adopted external provider sessions (with expandable imported
- * conversation history) and, on an empty Work or Code thread for the host's
- * own person, lets them pick an earlier provider session to continue.
+ * Says that a thread continues a session started outside Octant, with the
+ * conversation it brought along, and on an empty Work or Code thread lets the
+ * host's own person pick such a session to continue.
  */
 export function NativeSessionBanner(props: NativeSessionBannerProps) {
   const { colors } = useTheme();
@@ -56,39 +58,6 @@ export function NativeSessionBanner(props: NativeSessionBannerProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        banner: {
-          marginHorizontal: mobileSpacing.md,
-          marginBottom: mobileSpacing.xs,
-          paddingHorizontal: mobileSpacing.sm,
-          paddingVertical: mobileSpacing.xs,
-          borderRadius: radii.md,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.border,
-          backgroundColor: colors.surfaceSolid,
-          gap: mobileSpacing.xs,
-        },
-        row: {
-          flexDirection: "row",
-          alignItems: "center",
-          gap: mobileSpacing.xs,
-        },
-        title: {
-          ...mobileTypography.caption,
-          flex: 1,
-          color: colors.textSecondary,
-          fontWeight: "500",
-        },
-        action: {
-          ...mobileTypography.caption,
-          color: colors.accent,
-          fontWeight: "500",
-        },
-        historyBox: {
-          maxHeight: 220,
-          borderRadius: radii.sm,
-          backgroundColor: colors.instrumentWell,
-          padding: mobileSpacing.sm,
-        },
         message: {
           marginBottom: mobileSpacing.xs,
           gap: 2,
@@ -108,6 +77,8 @@ export function NativeSessionBanner(props: NativeSessionBannerProps) {
           gap: mobileSpacing.xs,
         },
         sessionRow: {
+          minHeight: transcriptTarget,
+          justifyContent: "center",
           paddingVertical: mobileSpacing.sm,
           paddingHorizontal: mobileSpacing.sm,
           borderRadius: radii.sm,
@@ -158,43 +129,44 @@ export function NativeSessionBanner(props: NativeSessionBannerProps) {
       } else {
         setNote(outcome.message);
       }
+    } catch {
+      setNote(MOBILE_COPY.nativeSessionFailed);
     } finally {
       setBusy(false);
     }
   };
 
   if (data.adopted !== undefined) {
-    const history = data.adopted.history;
-    const messageCount = history?.status === "imported" ? history.messages.length : 0;
+    const imported = data.adopted.history?.status === "imported" ? data.adopted.history : undefined;
     return (
-      <View style={styles.banner} testID="mobile-native-session-adopted">
-        <View style={styles.row}>
-          <Icon color={colors.textSecondary} name="swap-horizontal-outline" size={14} />
-          <Text numberOfLines={1} style={styles.title}>
-            Continued from external session
-            {messageCount > 0 ? ` · ${String(messageCount)} imported` : ""}
-          </Text>
-          {history?.status === "imported" ? (
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={() => setHistoryOpen((open) => !open)}
-              testID="mobile-native-session-history-toggle"
-            >
-              <Text style={styles.action}>{historyOpen ? "Hide history" : "Show history"}</Text>
-            </Pressable>
-          ) : null}
-        </View>
-        {historyOpen && history?.status === "imported" ? (
-          <ScrollView nestedScrollEnabled style={styles.historyBox}>
-            {history.omittedMessages !== undefined && history.omittedMessages > 0 ? (
+      <>
+        <ResumeBar
+          icon="time-outline"
+          label={MOBILE_COPY.nativeSessionAdopted}
+          testID="mobile-native-session-adopted"
+          {...(imported === undefined
+            ? {}
+            : {
+                action: {
+                  label: MOBILE_COPY.nativeSessionHistory,
+                  onPress: () => setHistoryOpen(true),
+                },
+              })}
+        />
+        <BottomSheet
+          onClose={() => setHistoryOpen(false)}
+          title={MOBILE_COPY.nativeSessionHistoryTitle}
+          visible={historyOpen && imported !== undefined}
+        >
+          <ScrollView contentContainerStyle={styles.sheetBody}>
+            {imported?.omittedMessages !== undefined && imported.omittedMessages > 0 ? (
               <Text style={styles.sessionMeta}>
-                {`${String(history.omittedMessages)} earlier ${
-                  history.omittedMessages === 1 ? "message" : "messages"
+                {`${String(imported.omittedMessages)} earlier ${
+                  imported.omittedMessages === 1 ? "message" : "messages"
                 } omitted`}
               </Text>
             ) : null}
-            {history.messages.map((entry, index) => (
+            {imported?.messages.map((entry, index) => (
               <View key={index} style={styles.message}>
                 <Text style={styles.role}>
                   {entry.role === "person" ? "You" : "Agent"}
@@ -209,47 +181,47 @@ export function NativeSessionBanner(props: NativeSessionBannerProps) {
               </View>
             ))}
           </ScrollView>
-        ) : null}
-      </View>
+        </BottomSheet>
+      </>
     );
   }
+
+  // One begun in another worktree is not this folder's to continue.
+  const sessions = data.sessions.filter((session) => session.worktreeBranch === undefined);
 
   if (
     !props.emptyThread ||
     !props.actsAsHostPerson ||
     props.watchingOnly ||
-    data.sessions.length === 0
+    sessions.length === 0
   ) {
     return null;
   }
 
   return (
     <>
-      <View style={styles.banner} testID="mobile-native-session-offer">
-        <View style={styles.row}>
-          <Icon color={colors.textSecondary} name="time-outline" size={14} />
-          <Text style={styles.title}>
-            {`${String(data.sessions.length)} earlier provider ${
-              data.sessions.length === 1 ? "session" : "sessions"
-            } available`}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={() => setPickerOpen(true)}
-            testID="mobile-native-session-pick"
-          >
-            <Text style={styles.action}>Continue session…</Text>
-          </Pressable>
-        </View>
-      </View>
+      <ResumeBar
+        action={{
+          label: MOBILE_COPY.nativeSessionContinue,
+          onPress: () => {
+            setNote(undefined);
+            setPickerOpen(true);
+          },
+        }}
+        icon="time-outline"
+        label={MOBILE_COPY.nativeSessionOffer(
+          sessions.length,
+          "more" in data && data.more === true,
+        )}
+        testID="mobile-native-session-offer"
+      />
       <BottomSheet
         onClose={() => setPickerOpen(false)}
-        title="Continue an earlier session"
+        title={MOBILE_COPY.nativeSessionPick}
         visible={pickerOpen}
       >
-        <View style={styles.sheetBody}>
-          {data.sessions.map((session) => (
+        <ScrollView contentContainerStyle={styles.sheetBody}>
+          {sessions.map((session) => (
             <Pressable
               accessibilityRole="button"
               disabled={busy}
@@ -267,8 +239,12 @@ export function NativeSessionBanner(props: NativeSessionBannerProps) {
               </Text>
             </Pressable>
           ))}
-          {note === undefined ? null : <Text style={styles.sessionMeta}>{note}</Text>}
-        </View>
+          {note === undefined ? null : (
+            <Text accessibilityLiveRegion="polite" style={styles.sessionMeta}>
+              {note}
+            </Text>
+          )}
+        </ScrollView>
       </BottomSheet>
     </>
   );

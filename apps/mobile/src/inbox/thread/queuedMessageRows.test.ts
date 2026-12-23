@@ -25,7 +25,7 @@ describe("the phone's queued messages", () => {
       ["Also update the docs", true, ["edit", "send-now", "remove"]],
       ["Also update the docs", false, []],
       ["Also update the docs", false, []],
-      ["The host no longer holds this message's words.", false, []],
+      ["This message cannot be read here.", false, []],
     ]);
   });
 

@@ -4,6 +4,12 @@ import type { CodeThreadActivity, OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
+  decodeCodeBranchPreviewQuery,
+  decodeCodeBranchPreview,
+  type CodeBranchPreviewQuery,
+  type CodeBranchPreview,
+} from "@octant/contracts/code-branch-preview";
+import {
   decodeCodeLineAttributionQuery,
   decodeCodeLineAttributionResult,
   type CodeLineAttributionQuery,
@@ -466,6 +472,12 @@ export interface CodeRouteService {
     operationId: CodeOperationId,
     request: CodeConversationTurnStepsRequest,
   ) => Promise<CodeTurnStepsAnswer> | CodeTurnStepsAnswer;
+  readonly previewBranches?: (
+    windowId: WindowId,
+    query: CodeBranchPreviewQuery,
+    signal: AbortSignal,
+    current: () => boolean,
+  ) => Promise<CodeBranchPreview>;
   readonly queryBoard?: (
     authenticatedWindowId: WindowId,
     query: CodeBoardQuery,
@@ -2247,6 +2259,41 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             origin,
           );
         }
+        case "branch-preview": {
+          requireMethodAndEmptyQuery(request, url, "POST");
+          requireJsonContentType(request);
+          const current = () => liveAdmissionCurrent() && admissionCurrent();
+          if (callerAuthority !== "local-window" || agentGrantSession || !current()) {
+            throw new CodeRouteRejected(
+              "Preview branches in a local window or on your paired device with Full access.",
+              403,
+            );
+          }
+          const preview = dependencies.service.previewBranches;
+          if (!preview) {
+            return failureResponse(
+              { category: "unavailable", message: "Branch preview is unavailable." },
+              503,
+              origin,
+            );
+          }
+          const body = await readBoundedBytes(request, jsonLimit);
+          let query: CodeBranchPreviewQuery;
+          try {
+            query = decodeCodeBranchPreviewQuery(parseJson(body));
+          } catch {
+            throw new CodeRouteRejected("Branch selection is invalid.", 400);
+          }
+          const signal = AbortSignal.any([
+            request.signal,
+            AbortSignal.timeout(60_000),
+            ...(principalAbortSignal ? [principalAbortSignal] : []),
+          ]);
+          if (!current()) throw new CodeRouteRejected("Branch preview access changed.", 403);
+          const result = await preview(authenticatedWindowId, query, signal, current);
+          if (!current()) throw new CodeRouteRejected("Branch preview access changed.", 403);
+          return jsonResponse(decodeCodeBranchPreview(result), 200, origin);
+        }
         case "board": {
           requireMethodAndEmptyQuery(request, url, "POST");
           requireJsonContentType(request);
@@ -3560,6 +3607,7 @@ type MatchedRoute =
         | "evidence-batch"
         | "attachment"
         | "attachment-picture"
+        | "branch-preview"
         | "board"
         | "planner-commands"
         | "planner-proposal-commands"
@@ -3749,6 +3797,7 @@ function matchRoute(pathname: string): MatchedRoute | undefined {
   if (pathname === "/api/code/terminals/inspect") return { kind: "terminal-inspection" };
   if (pathname === "/api/code/terminals/live") return { kind: "terminal-live" };
   if (pathname === "/api/code/project-terminals") return { kind: "project-terminals" };
+  if (pathname === "/api/code/board/branch-preview") return { kind: "branch-preview" };
   if (pathname === "/api/code/board") return { kind: "board" };
   if (pathname === "/api/code/planner/commands") return { kind: "planner-commands" };
   if (pathname === "/api/code/planner/proposals/commands") {

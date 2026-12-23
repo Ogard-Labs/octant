@@ -818,20 +818,18 @@ export class PreviewService {
       });
     }
     if (input.kind === "workbook") {
-      const cached = this.#readCachedParse(cacheKey, "workbook");
+      // Local Document can display calendar dates. Other readers keep the
+      // original numeric values, even after a local read of the same bytes.
+      const view = input.localDocument ? "document" : "stored";
+      const workbookKey = cacheKey + ":" + view;
+      const cached = this.#readCachedParse(workbookKey, "workbook");
       let parsed: ParsedWorkbook | "parse-failed";
       if (cached !== undefined) {
         parsed = cached.parsed;
       } else {
-        parsed = safeParse(() =>
-          parseWorkbook(input.bytes, {
-            maxRows: DEFAULT_WORKBOOK_BUDGET.maxRows,
-            maxColumns: DEFAULT_WORKBOOK_BUDGET.maxColumns,
-            maxWorksheets: DEFAULT_WORKBOOK_BUDGET.maxWorksheets,
-          }),
-        );
+        parsed = safeParse(() => parseWorkbook(input.bytes, DEFAULT_WORKBOOK_BUDGET, view));
         if (parsed === "parse-failed") return parsed;
-        this.#storeCachedParse(cacheKey, { kind: "workbook", parsed });
+        this.#storeCachedParse(workbookKey, { kind: "workbook", parsed });
       }
       return produceWorkbookChunks({
         includeCellDetails: input.localDocument,

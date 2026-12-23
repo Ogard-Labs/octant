@@ -23,6 +23,7 @@ import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 import { MOBILE_COPY } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { ThreadScreen, type ThreadInspectorHost } from "../inbox/ThreadScreen";
+import { useSnoozeSeen } from "../inbox/useSnoozeSeen";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import { columnsChange, showsColumns, showsInspectorColumn } from "./columns";
 import { PlaceSplitHost } from "./PlaceSplitHost";
@@ -254,6 +255,7 @@ function OpenThreadColumn(props: {
     reading(row);
     return () => reading(undefined);
   }, [placeFocused, reading, row]);
+  useSnoozeSeen(props.open, placeFocused);
   return (
     <ThreadScreen
       focusNonce={focusNonce}

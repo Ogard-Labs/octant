@@ -126,14 +126,16 @@ export function ComputerPage(props: ComputerPageProps) {
         />
       );
     case "updates":
-      // A computer too old or too new to be used is still updated from here.
-      if (known === undefined || (ready === undefined && status?.kind !== "incompatible")) break;
+      // A computer that is restarting into its new version is away for a while,
+      // and this page is where that is followed.
       return (
         <Gutter>
           <HostUpdatesPanel
-            connectionState={ready === undefined ? "incompatible" : "ready"}
+            connectionState={status?.kind ?? "idle"}
             hostId={host.hostId}
+            hostKeyFingerprint={host.hostKeyFingerprint}
             hostLabel={host.label}
+            refreshKey={props.refreshKey}
             transport={known}
           />
         </Gutter>
@@ -245,7 +247,7 @@ function SectionRows(
       section: "updates",
       icon: "arrow-up-circle-outline",
       tone: colors.paletteGreen,
-      shown: own || kind === "incompatible",
+      shown: own || ready === undefined,
     },
     { section: "connectors", icon: "key-outline", tone: colors.paletteTeal, shown: own },
     { section: "desktops", icon: "layers-outline", tone: colors.palettePurple, shown: own },

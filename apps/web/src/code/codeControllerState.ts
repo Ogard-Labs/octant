@@ -39,7 +39,7 @@ import {
 import { foldCodeTurnUsage } from "@octant/domain";
 import { appendReasoning, applyActivityEvent } from "./transcriptActivity";
 import { EMPTY_TURN_ACTIVITY, type TurnActivity } from "../transcript/turnActivity";
-import { toolKind, type ToolKind } from "../transcript/toolKinds";
+import { toolKind, type ToolKind } from "@octant/domain/tool-kinds";
 import { samePollingData } from "../polling/samePollingData";
 import { createReadCursorStore, type ReadCursorStore } from "../threads/readCursorStore";
 

@@ -27,6 +27,19 @@ function sources(overrides: Partial<OctantCommandSources> = {}): OctantCommandSo
   };
 }
 
+it("opens troubleshooting only when the window offers it", () => {
+  const onTroubleshoot = vi.fn();
+  expect(
+    buildOctantCommands(sources()).find((item) => item.id === "settings:troubleshoot"),
+  ).toBeUndefined();
+  const command = buildOctantCommands(sources({ onTroubleshoot })).find(
+    (item) => item.title === "Troubleshoot Octant",
+  );
+  if (command?.action.kind !== "run") throw new Error("Expected a troubleshooting action");
+  command.action.run();
+  expect(onTroubleshoot).toHaveBeenCalledOnce();
+});
+
 describe("the Apple workbench command", () => {
   it("opens the workbench on the exact project the host listed", () => {
     const onOpenAppleProject = vi.fn();

@@ -14,6 +14,7 @@ export type TranscriptListProps = Pick<
   | "maintainScrollAtEnd"
   | "onScroll"
   | "scrollEnabled"
+  | "scrollIndicatorInsets"
   | "style"
 > & {
   /** What the screen already leaves at its foot, which the keyboard covers. */

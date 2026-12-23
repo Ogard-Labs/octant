@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { MOBILE_COPY } from "../copy";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { space, typography, useTheme } from "../../design-system";
+import { waitingBubble } from "../inbox/thread/waitingBubble";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { useWhileHere } from "../ui/useWhileHere";
@@ -31,15 +32,8 @@ export function WaitingMessages(props: {
           borderColor: colors.hairline,
           gap: space.xs,
         },
-        bubble: {
-          maxWidth: "84%",
-          borderRadius: radii.bubble,
-          paddingHorizontal: 14,
-          paddingVertical: 10,
-          backgroundColor: colors.userBubble,
-          opacity: 0.6,
-        },
-        text: { color: colors.textPrimary, fontSize: typography.body.fontSize, lineHeight: 22 },
+        bubble: waitingBubble(colors),
+        text: { ...typography.body, color: colors.textPrimary },
         line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.md },
         state: { flexDirection: "row", flexShrink: 1, alignItems: "center", gap: 5 },
         stateText: {
@@ -112,7 +106,7 @@ export function WaitingMessages(props: {
             {formatScreenshotSafeLabel(message.text, 240)}
           </Text>
         ) : (
-          <View style={styles.bubble}>
+          <View style={[styles.bubble, refused && { borderColor: colors.danger }]}>
             <Text style={styles.text}>{message.text}</Text>
           </View>
         )}

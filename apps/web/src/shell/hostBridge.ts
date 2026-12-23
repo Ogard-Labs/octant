@@ -713,6 +713,10 @@ export interface OctantHostBridge
    * identity), so Settings shows one line saying it is managed in Octant.
    */
   readonly managedInOctant?: true;
+  readonly readDiagnosticBuild?: () => Promise<{
+    readonly version: string;
+    readonly commit?: string;
+  }>;
   /** Local application display only; never a host or capability identity. */
   readonly applicationIdentity?: Readonly<{
     readonly flavor: "nightly";

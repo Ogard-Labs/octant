@@ -1,15 +1,24 @@
 import type { ContinuationMessage } from "@octant/contracts/continue-on-desktop";
-import { Fragment, useMemo, useRef, type ReactElement } from "react";
+import { parseAutomationFollowUpTurnPrompt } from "@octant/contracts/automation";
+import {
+  Fragment,
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  type ComponentProps,
+  type ReactElement,
+} from "react";
 import * as Clipboard from "expo-clipboard";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { buildMobilePromptDeepLink } from "../../notifications/deepLinks";
 import {
-  chatAttemptStatusLabel,
   mobileCodeTurnTargets,
   mobileWorkTurnTargets,
   threadRoutineReceipts,
   type MobileCodeConversation,
+  type MobileCodeConversationTurn,
   type MobileModelOption,
   type MobileProviderDirectoryEntry,
   type MobileRemoteTransport,
@@ -18,39 +27,58 @@ import {
 import type {
   ChatAttachment,
   ChatAttempt,
+  ChatCitation,
+  ChatContentBody,
+  ChatContentId,
   ChatContentReference,
+  ChatThreadView,
   ReplyDetailLevel,
+  ThreadDeliveryMark,
   WorkTurnState,
 } from "@octant/contracts";
+import { showsStrictNotice, strictKeptSentence } from "@octant/domain";
+import { activeChatTurns } from "@octant/domain/chat-policy";
+import { turnWorkedFor } from "@octant/domain/turn-outcome-words";
 import { MOBILE_COPY } from "../../copy";
 import { useAppearance } from "../../appearance/AppearanceContext";
 import { mobileSpacing, mobileTypography } from "../../theme/tokens";
-import { radii, useTheme } from "../../../design-system";
-import { AttemptStatus } from "../../ui/AttemptStatus";
+import { useTheme } from "../../../design-system";
+import { Icon } from "../../ui/Icon";
 import { MessageBubble } from "../../ui/MessageBubble";
 import { RoutineReceiptCard } from "../../ui/RoutineReceiptCard";
 import { TranscriptHandoffDivider } from "../../ui/TranscriptHandoffDivider";
 import {
   mobileChatTranscriptAnnotations,
+  providerMeta,
   resolveMobileTranscriptHandoff,
+  type MobileChatTranscriptAnnotation,
   type MobileChatTranscriptAnnotations,
   type MobileTranscriptHandoffEntry,
 } from "../../ui/transcriptHandoffPresentation";
 import { MessageActionsDisabledContext } from "../../ui/MessageActionsDisabledContext";
 import type { MessageActionItem } from "../../ui/MessageActions";
+import { messageTime } from "../../ui/turnTime";
 import {
   chatAttemptActivity,
+  chatAttemptRuns,
   codeTurnActivity,
   isLiveChatAttempt,
-  isLiveWorkTurn,
   workTurnActivity,
-  type TurnActivity,
+  workTurnRuns,
 } from "./turnActivity";
-import { TurnActivityView, TurnFilesView } from "./TurnActivityView";
-import { ThreadWorkShelf } from "../../ui/ThreadWorkShelf";
+import { isCodeTurnUnderWay } from "./codeConversationPage";
+import { TurnActivityView, TurnFilesView, TurnPlanView } from "./TurnActivityView";
+import {
+  chatAttemptOutcome,
+  codeTurnOutcome,
+  usageLimitLine,
+  workTurnOutcome,
+} from "./turnOutcome";
+import { TurnNote, TurnNotices, TurnOutcomeLine } from "./TurnNotes";
+import { DeliveredMessage } from "./DeliveredMessage";
 import { placeAttachments } from "./attachmentPlacement";
 import { chatTranscriptMessages } from "./chatTranscriptMessages";
-import { SentAttachments, type SentAttachmentSource } from "./SentAttachments";
+import { SentAttachments, type SentAttachment, type SentAttachmentSource } from "./SentAttachments";
 import { LoadEarlier, type LoadEarlierState } from "./LoadEarlier";
 import type { useChatThread } from "./useChatThread";
 import type { MarkedRow, TurnMark } from "./readingPositions";
@@ -80,6 +108,8 @@ export interface ThreadTranscriptProps {
   ) => ReadonlyArray<MessageActionItem>;
   /** The thread's Reply detail level, the host's per-thread choice or its default. */
   readonly replyDetail: ReplyDetailLevel;
+  /** The turn or attempt whose usage-limit stop the working pill names, which needs no line. */
+  readonly stopInPill?: string | undefined;
   /** Host-advertised models, for resolving provider and model names on handoff dividers. */
   readonly modelOptions?: ReadonlyArray<MobileModelOption>;
   /** Full provider directory (including disabled/unready accounts) for historical handoff labels. */
@@ -114,6 +144,180 @@ export interface TranscriptRow extends MarkedRow {
   readonly node: ReactElement;
 }
 
+const EMPTY_MODEL_OPTIONS: ReadonlyArray<MobileModelOption> = [];
+const EMPTY_PROVIDER_DIRECTORY: ReadonlyArray<MobileProviderDirectoryEntry> = [];
+// A fresh empty list on each render made the rows memo miss on every keystroke.
+const NO_ATTACHMENTS: ReadonlyArray<ChatAttachment> = [];
+
+/** What every row of one transcript shares. It changes with the thread, not with its turns. */
+interface TranscriptShared {
+  readonly styles: ReturnType<typeof useTranscriptStyles>;
+  readonly replyDetail: ReplyDetailLevel;
+  readonly providerDirectory: ReadonlyArray<MobileProviderDirectoryEntry>;
+  readonly agentLabels: ReadonlyMap<string, string> | undefined;
+  readonly awaitingLiveRead: boolean;
+  readonly turnActionsFor: ThreadTranscriptProps["turnActionsFor"];
+  readonly onContinueOnDesktop: ThreadTranscriptProps["onContinueOnDesktop"];
+  readonly openReview: (() => void) | undefined;
+  readonly openCitedFile: ((path: string) => void) | undefined;
+  readonly retry: () => void;
+  readonly onReplyOffset: ((offset: number) => void) | undefined;
+  readonly attachmentSource: SentAttachmentSource | undefined;
+  readonly appTransport: MobileRemoteTransport | undefined;
+  readonly appOrigin: string | undefined;
+  readonly appThreadId: string | undefined;
+  readonly toolRecordsTransport: MobileRemoteTransport | undefined;
+}
+
+function sameData(before: unknown, after: unknown): boolean {
+  if (Object.is(before, after)) return true;
+  if (typeof before !== "object" || typeof after !== "object") return false;
+  if (before === null || after === null) return false;
+  const was = Object.entries(before);
+  const is = new Map(Object.entries(after));
+  return (
+    was.length === is.size &&
+    was.every(([key, value]) => is.has(key) && sameData(value, is.get(key)))
+  );
+}
+
+/**
+ * Whether a row would draw the same again. A read rebuilds a turn's targets,
+ * its handoff and its attachment list around the same contents, so what a row
+ * draws is compared by what it holds. `shared` carries functions and
+ * transports, so only its identity counts.
+ */
+function sameRow<Row extends { readonly shared: TranscriptShared }>(
+  before: Row,
+  after: Row,
+): boolean {
+  return before.shared === after.shared && sameData(before, after);
+}
+
+function promptActions(
+  shared: TranscriptShared,
+  input: Parameters<typeof buildMobilePromptDeepLink>[0],
+): ReadonlyArray<MessageActionItem> {
+  return shared.awaitingLiveRead
+    ? []
+    : [
+        {
+          id: "copy-prompt-link",
+          label: "Copy prompt link",
+          icon: "link-outline",
+          onPress: () => void Clipboard.setStringAsync(buildMobilePromptDeepLink(input)),
+        },
+      ];
+}
+
+function messageActions(
+  shared: TranscriptShared,
+  turnId: string | undefined,
+  message: ContinuationMessage,
+  targets: MobileTurnTargets | undefined,
+): ReadonlyArray<MessageActionItem> {
+  if (shared.awaitingLiveRead) return [];
+  const { onContinueOnDesktop } = shared;
+  const actions = shared.turnActionsFor(targets);
+  if (turnId === undefined || onContinueOnDesktop === undefined) return actions;
+  return [
+    {
+      id: "continue-on-desktop",
+      label: "Continue on desktop",
+      icon: "desktop-outline",
+      onPress: () => onContinueOnDesktop(turnId, message),
+    },
+    ...actions,
+  ];
+}
+
+function appsFor(
+  shared: TranscriptShared,
+  mode: ConnectorAppTurn["mode"],
+  threadId: string | undefined,
+  turnId: string,
+): ConnectorAppTurn | undefined {
+  const { appTransport: transport, appOrigin: origin } = shared;
+  return transport === undefined || origin === undefined || threadId === undefined
+    ? undefined
+    : { transport, origin, mode, threadId, turnId };
+}
+
+function toolRecordsFor(
+  shared: TranscriptShared,
+  mode: "chat" | "work",
+  threadId: string,
+  turnId: string,
+): ComponentProps<typeof TurnActivityView>["toolRecords"] {
+  const transport = shared.toolRecordsTransport;
+  return transport === undefined ? undefined : { transport, mode, threadId, turnId };
+}
+
+// A search hit names a turn; its row is marked so the list can bring it into view.
+const focusMark = (focused: boolean, testID: string) => (focused ? { testID } : {});
+
+const chatAttachment = (attachment: ChatAttachment): SentAttachment => ({
+  id: String(attachment.id),
+  displayName: attachment.displayName,
+  mediaType: attachment.mediaType,
+  byteLength: attachment.byteLength,
+  digest: attachment.digest,
+});
+
+/** What a Work or Code turn's message was sent with, under that message. */
+function SentWithTurn(props: {
+  readonly shared: TranscriptShared;
+  readonly attachments: WorkTurnState["attachments"] | MobileCodeConversationTurn["attachments"];
+}) {
+  if (props.attachments === undefined || props.attachments.length === 0) return null;
+  return (
+    <SentAttachments
+      attachments={props.attachments.map((attachment) => ({
+        id: String(attachment.attachmentId),
+        displayName: attachment.displayName,
+        mediaType: attachment.mediaType,
+        byteLength: attachment.byteLength,
+        digest: attachment.digest,
+      }))}
+      source={props.shared.attachmentSource}
+      user
+    />
+  );
+}
+
+/**
+ * The person's message that opened a turn. A follow-up sends its own at the
+ * time the person set, which stays their message, said to be scheduled and
+ * without the heading the computer wrote over it for the agent.
+ */
+function PersonMessage(
+  props: Omit<ComponentProps<typeof MessageBubble>, "role"> & { readonly shared: TranscriptShared },
+) {
+  const { shared, body, ...bubble } = props;
+  const { colors } = useTheme();
+  const scheduled = parseAutomationFollowUpTurnPrompt(body);
+  const message = (
+    <MessageBubble
+      agentLabels={shared.agentLabels}
+      providerDirectory={shared.providerDirectory}
+      replyDetail={shared.replyDetail}
+      {...bubble}
+      body={scheduled ?? body}
+      role="user"
+    />
+  );
+  if (scheduled === undefined) return message;
+  return (
+    <View>
+      <View style={shared.styles.scheduled}>
+        <Icon color={colors.textSecondary} name="alarm-outline" size={14} />
+        <Text style={shared.styles.metaText}>{MOBILE_COPY.threadRoutineFollowUp}</Text>
+      </View>
+      {message}
+    </View>
+  );
+}
+
 /**
  * The person's messages the runtime took into a turn while it ran. The agent
  * read them mid-turn rather than in a turn of their own, so they sit inside
@@ -126,56 +330,606 @@ function SteeredMessages(props: {
 }) {
   const { colors } = useTheme();
   if (props.steered === undefined || props.steered.length === 0) return null;
-  return props.steered.map((entry) => (
-    // No accessibilityLabel: on a View it would replace the message's own text
-    // for a screen reader, and the visible heading already says how it was sent.
-    <View key={entry.messageId} testID={`${props.testID}-${entry.messageId}`}>
-      <Text
-        style={{
-          color: colors.textSecondary,
-          fontSize: mobileTypography.meta.fontSize,
-          textAlign: "right",
-        }}
-      >
-        {MOBILE_COPY.steeredMessage}
-      </Text>
-      <MessageBubble body={entry.body} replyDetail={props.replyDetail} role="user" />
-    </View>
-  ));
+  return props.steered.map((entry) => {
+    const heading =
+      entry.sentBy === "peer-agent" ? MOBILE_COPY.steeredByAgent : MOBILE_COPY.steeredMessage;
+    const time = messageTime(entry.steeredAt, new Date());
+    return (
+      // No accessibilityLabel: on a View it would replace the message's own text
+      // for a screen reader, and the visible heading already says how it was sent.
+      <View key={entry.messageId} testID={`${props.testID}-${entry.messageId}`}>
+        <Text
+          style={{
+            color: colors.textSecondary,
+            fontSize: mobileTypography.meta.fontSize,
+            textAlign: "right",
+          }}
+        >
+          {time === "" ? heading : `${heading} · ${time}`}
+        </Text>
+        <MessageBubble body={entry.body} replyDetail={props.replyDetail} role="user" />
+      </View>
+    );
+  });
 }
 
-function TurnFiles(props: {
-  readonly activity: TurnActivity;
-  readonly onReview?: (() => void) | undefined;
-  readonly testID: string;
+/** What a turn says once about Strict: the first time, and again when what it kept changes. */
+function strictNote(
+  kept: WorkTurnState["strictKept"],
+  previous: WorkTurnState["strictKept"],
+): string | undefined {
+  return kept !== undefined && showsStrictNotice(kept, previous)
+    ? strictKeptSentence(kept)
+    : undefined;
+}
+
+interface TurnRowProps {
+  readonly shared: TranscriptShared;
+  readonly handoff: MobileTranscriptHandoffEntry | undefined;
+  readonly strict: string | undefined;
+  /** The thread's first turn, with nothing above it to stand apart from. */
+  readonly first: boolean;
+  readonly newest: boolean;
+  readonly focused: boolean;
+  readonly promptTargets: MobileTurnTargets;
+  readonly replyTargets: MobileTurnTargets | undefined;
+}
+
+const WorkTurnRow = memo(function WorkTurnRow(
+  props: TurnRowProps & {
+    readonly turn: WorkTurnState;
+    readonly limitNote: string | undefined;
+  },
+) {
+  const { shared, turn, focused } = props;
+  const { styles, replyDetail, onReplyOffset } = shared;
+  const id = String(turn.turnId);
+  const live = workTurnRuns(turn);
+  const activity = useMemo(() => workTurnActivity(turn), [turn]);
+  const reply = turn.response ?? "";
+  return (
+    <View
+      style={[styles.turn, props.first ? null : styles.nextTurn]}
+      {...focusMark(focused, "mobile-thread-focused-turn")}
+    >
+      {props.handoff === undefined ? null : (
+        <TranscriptHandoffDivider entry={props.handoff} testID={`mobile-work-handoff-${id}`} />
+      )}
+      {turn.delivery === undefined ? (
+        <PersonMessage
+          at={turn.acceptedAt}
+          body={turn.prompt}
+          extraActions={promptActions(shared, {
+            mode: "work",
+            prompt: turn.prompt,
+            projectId: String(turn.projectId),
+          })}
+          shared={shared}
+          testID={`mobile-work-prompt-${id}`}
+          turnActions={messageActions(shared, id, { role: "user" }, props.promptTargets)}
+        />
+      ) : (
+        <DeliveredMessage
+          delivery={turn.delivery}
+          testID={`mobile-work-delivery-${id}`}
+          text={turn.prompt}
+        />
+      )}
+      <SentWithTurn attachments={turn.attachments} shared={shared} />
+      <TurnActivityView
+        activity={activity}
+        connectorApps={appsFor(shared, "work", String(turn.threadId), String(turn.requestId))}
+        live={live}
+        replyDetail={replyDetail}
+        testID={`mobile-work-activity-${id}`}
+        toolRecords={toolRecordsFor(shared, "work", String(turn.threadId), String(turn.requestId))}
+        waiting={turn.status === "waiting"}
+        workedFor={turnWorkedFor(turn.status, turn.acceptedAt, turn.updatedAt)}
+      />
+      {props.strict === undefined ? null : (
+        <TurnNote testID={`mobile-work-strict-${id}`}>{props.strict}</TurnNote>
+      )}
+      {reply.length === 0 ? null : (
+        <MessageBubble
+          actionRow={props.newest}
+          body={reply}
+          onReplyLayout={
+            focused && onReplyOffset
+              ? (event) => onReplyOffset(event.nativeEvent.layout.y)
+              : undefined
+          }
+          replyDetail={replyDetail}
+          role="assistant"
+          testID={`mobile-work-reply-${id}`}
+          turnActions={messageActions(shared, id, { role: "assistant" }, props.replyTargets)}
+          {...(live ? {} : { at: turn.updatedAt })}
+          {...(shared.openCitedFile === undefined ? {} : { onOpenCitedFile: shared.openCitedFile })}
+        />
+      )}
+      <TurnOutcomeLine outcome={workTurnOutcome(turn)} testID={`mobile-work-outcome-${id}`} />
+      {props.limitNote === undefined ? null : (
+        <TurnNote testID={`mobile-work-limit-${id}`}>{props.limitNote}</TurnNote>
+      )}
+      <TurnNotices
+        loopNotice={turn.loopNotice}
+        stallNotice={turn.stallNotice}
+        testID={`mobile-work-notice-${id}`}
+      />
+      <SteeredMessages
+        replyDetail={replyDetail}
+        steered={turn.steeredMessages}
+        testID={`mobile-work-steered-${id}`}
+      />
+      <TurnPlanView live={live} plan={activity.plan} testID={`mobile-work-plan-${id}`} />
+      {activity.files === undefined ? null : (
+        <TurnFilesView files={activity.files} testID={`mobile-work-files-${id}`} />
+      )}
+      {threadRoutineReceipts(turn.toolSteps).map((routine) => (
+        <RoutineReceiptCard
+          key={routine.routineId}
+          routine={routine}
+          testID={`mobile-work-routine-${routine.routineId}`}
+        />
+      ))}
+    </View>
+  );
+}, sameRow);
+
+const CodeTurnRow = memo(function CodeTurnRow(
+  props: TurnRowProps & {
+    readonly turn: MobileCodeConversationTurn;
+    readonly live: boolean;
+    readonly limitNote: string | undefined;
+  },
+) {
+  const { shared, turn, live, focused } = props;
+  const { styles, replyDetail, onReplyOffset } = shared;
+  const id = turn.operationId;
+  // Held at a usage limit the turn is under way, with nothing of it running.
+  const runs = live && turn.usageLimit === undefined;
+  const activity = useMemo(() => codeTurnActivity(turn, runs), [runs, turn]);
+  const settled =
+    turn.status === "completed" || turn.status === "failed" || turn.status === "interrupted";
+  return (
+    <View
+      style={[styles.turn, props.first ? null : styles.nextTurn]}
+      {...focusMark(focused, "mobile-thread-focused-turn")}
+    >
+      {props.handoff === undefined ? null : (
+        <TranscriptHandoffDivider entry={props.handoff} testID={`mobile-code-handoff-${id}`} />
+      )}
+      {turn.delivery !== undefined ? (
+        <DeliveredMessage
+          delivery={turn.delivery}
+          testID={`mobile-code-delivery-${id}`}
+          text={turn.prompt}
+        />
+      ) : turn.prompt.length > 0 ? (
+        <PersonMessage
+          at={turn.startedAt}
+          body={turn.prompt}
+          extraActions={promptActions(shared, { mode: "code", prompt: turn.prompt })}
+          shared={shared}
+          testID={`mobile-code-prompt-${id}`}
+          turnActions={messageActions(shared, id, { role: "user" }, props.promptTargets)}
+        />
+      ) : turn.promptMissing === true ? (
+        <Text
+          style={[styles.metaText, styles.promptMissing]}
+          testID={`mobile-code-prompt-missing-${id}`}
+        >
+          {MOBILE_COPY.promptMissing}
+        </Text>
+      ) : null}
+      <SentWithTurn attachments={turn.attachments} shared={shared} />
+      <TurnActivityView
+        activity={activity}
+        connectorApps={appsFor(shared, "code", shared.appThreadId, id)}
+        live={runs}
+        replyDetail={replyDetail}
+        testID={`mobile-code-activity-${id}`}
+        waiting={turn.status === "waiting"}
+        workedFor={turnWorkedFor(turn.status, turn.startedAt, turn.updatedAt)}
+      />
+      {props.strict === undefined ? null : (
+        <TurnNote testID={`mobile-code-strict-${id}`}>{props.strict}</TurnNote>
+      )}
+      {turn.reply.length > 0 ? (
+        <MessageBubble
+          actionRow={props.newest}
+          body={turn.reply}
+          onReplyLayout={
+            focused && onReplyOffset
+              ? (event) => onReplyOffset(event.nativeEvent.layout.y)
+              : undefined
+          }
+          replyDetail={replyDetail}
+          role="assistant"
+          testID={`mobile-code-reply-${id}`}
+          turnActions={messageActions(shared, id, { role: "assistant" }, props.replyTargets)}
+          {...(settled ? { at: turn.updatedAt } : {})}
+          {...(shared.openCitedFile === undefined ? {} : { onOpenCitedFile: shared.openCitedFile })}
+        />
+      ) : turn.status === "completed" && turn.replyMissing !== true ? (
+        <TurnNote testID={`mobile-code-no-reply-${id}`}>{MOBILE_COPY.replyNone}</TurnNote>
+      ) : null}
+      {turn.replyMissing === true ? (
+        <TurnNote testID={`mobile-code-reply-missing-${id}`}>
+          {turn.reply.length > 0 ? MOBILE_COPY.replyPartMissing : MOBILE_COPY.replyMissing}
+        </TurnNote>
+      ) : null}
+      {turn.replyTruncated === true && !live ? (
+        <TurnNote testID={`mobile-code-cut-${id}`}>{MOBILE_COPY.replyCutShort}</TurnNote>
+      ) : null}
+      <TurnOutcomeLine outcome={codeTurnOutcome(turn)} testID={`mobile-code-outcome-${id}`} />
+      {props.limitNote === undefined ? null : (
+        <TurnNote testID={`mobile-code-limit-${id}`}>{props.limitNote}</TurnNote>
+      )}
+      <TurnNotices
+        loopNotice={turn.loopNotice}
+        stallNotice={turn.stallNotice}
+        testID={`mobile-code-notice-${id}`}
+      />
+      <SteeredMessages
+        replyDetail={replyDetail}
+        steered={turn.steeredMessages}
+        testID={`mobile-code-steered-${id}`}
+      />
+      {activity.files === undefined ? null : (
+        <TurnFilesView
+          files={activity.files}
+          onReview={shared.openReview}
+          testID={`mobile-code-files-${id}`}
+        />
+      )}
+      {turn.routines.map((routine) => (
+        <RoutineReceiptCard
+          key={routine.routineId}
+          routine={routine}
+          testID={`mobile-code-routine-${routine.routineId}`}
+        />
+      ))}
+    </View>
+  );
+}, sameRow);
+
+/** Handoffs, image notes and steered messages that stand between a Chat's messages. */
+function ChatAnnotations(props: {
+  readonly shared: TranscriptShared;
+  readonly annotations: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
+  /** The message or attempt they stand beside. */
+  readonly id: string;
+  readonly after?: boolean;
 }) {
-  return props.activity.files === undefined ? null : (
-    <TurnFilesView files={props.activity.files} onReview={props.onReview} testID={props.testID} />
+  const { shared, id, after = false } = props;
+  const place = after ? `after-${id}` : id;
+  return props.annotations?.map((annotation, index) =>
+    annotation.kind === "handoff" ? (
+      <TranscriptHandoffDivider
+        entry={annotation.entry}
+        key={index}
+        testID={`mobile-chat-handoff-${after ? `${place}-${index}` : place}`}
+      />
+    ) : annotation.kind === "steered-message" ? (
+      <SteeredMessages
+        key={index}
+        replyDetail={shared.replyDetail}
+        steered={[annotation.entry]}
+        testID={`mobile-chat-steered-${id}-${index}`}
+      />
+    ) : (
+      <Text
+        key={index}
+        style={shared.styles.metaText}
+        testID={`mobile-chat-${annotation.kind}-${place}-${index}`}
+      >
+        {annotation.text}
+      </Text>
+    ),
   );
 }
 
-const EMPTY_MODEL_OPTIONS: ReadonlyArray<MobileModelOption> = [];
-const EMPTY_PROVIDER_DIRECTORY: ReadonlyArray<MobileProviderDirectoryEntry> = [];
-// A fresh empty list on each render made the rows memo miss on every keystroke.
-const NO_ATTACHMENTS: ReadonlyArray<ChatAttachment> = [];
+function ChatSources(props: {
+  readonly shared: TranscriptShared;
+  readonly citations: ReadonlyArray<ChatCitation> | undefined;
+}) {
+  return props.citations?.map((citation) => (
+    <Text key={String(citation.citationId)} style={props.shared.styles.metaText}>
+      {MOBILE_COPY.citationLabel}: {citation.sourceTitle}
+    </Text>
+  ));
+}
+
+/** What a Chat attempt says for itself once whatever it wrote is over. */
+function ChatAttemptEnd(props: {
+  readonly shared: TranscriptShared;
+  readonly attempt: ChatAttempt;
+  readonly limitNote: string | undefined;
+  readonly citations: ReadonlyArray<ChatCitation> | undefined;
+}) {
+  const { attempt } = props;
+  const id = String(attempt.id);
+  return (
+    <>
+      <TurnOutcomeLine outcome={chatAttemptOutcome(attempt)} testID={`mobile-chat-outcome-${id}`} />
+      {props.limitNote === undefined ? null : (
+        <TurnNote testID={`mobile-chat-limit-${id}`}>{props.limitNote}</TurnNote>
+      )}
+      <TurnNotices
+        loopNotice={attempt.loopNotice}
+        stallNotice={attempt.stallNotice}
+        testID={`mobile-chat-notice-${id}`}
+      />
+      <ChatSources citations={props.citations} shared={props.shared} />
+    </>
+  );
+}
+
+const chatWorkedFor = (attempt: ChatAttempt) =>
+  turnWorkedFor(attempt.outcome, attempt.createdAt, attempt.updatedAt);
+
+/** Whether a Chat attempt has thinking, calls or a plan to show, or is at work with none yet. */
+function drawsActivity(attempt: ChatAttempt): boolean {
+  return (
+    attempt.outcome === "queued" ||
+    attempt.outcome === "streaming" ||
+    (attempt.toolSteps?.length ?? 0) > 0 ||
+    (attempt.tasks?.length ?? 0) > 0 ||
+    attempt.reasoningMs !== undefined ||
+    chatWorkedFor(attempt) !== undefined
+  );
+}
+
+/** Whether an attempt that wrote nothing still leaves something to read. */
+const drawsEnd = (
+  attempt: ChatAttempt,
+  limitNote: string | undefined,
+  citations: ReadonlyArray<ChatCitation> | undefined,
+): boolean =>
+  chatAttemptOutcome(attempt) !== undefined ||
+  limitNote !== undefined ||
+  attempt.loopNotice !== undefined ||
+  attempt.stallNotice !== undefined ||
+  citations !== undefined;
 
 /**
- * The transcript as rows, one per turn or message, so a list can draw only
- * those in view.
+ * What one Chat attempt did, in a row of its own between the question and the
+ * answer. It stands there from the attempt's first moment, so the first words
+ * of the answer arrive in the row below and the calls stay as they were.
  */
-export function useThreadTranscriptRows(
-  props: ThreadTranscriptProps,
-): ReadonlyArray<TranscriptRow> {
+const ChatAttemptRow = memo(function ChatAttemptRow(props: {
+  readonly shared: TranscriptShared;
+  readonly attempt: ChatAttempt;
+  readonly before: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
+  readonly beforeId: string;
+  readonly after: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
+  /** The attempt wrote nothing, so how it ended is said here. */
+  readonly ends: boolean;
+  readonly limitNote: string | undefined;
+  readonly citations: ReadonlyArray<ChatCitation> | undefined;
+}) {
+  const { shared, attempt } = props;
+  const id = String(attempt.id);
+  const threadId = String(attempt.threadId);
+  const live = chatAttemptRuns(attempt);
+  const activity = useMemo(() => chatAttemptActivity(attempt), [attempt]);
+  return (
+    <View style={shared.styles.message}>
+      <ChatAnnotations annotations={props.before} id={props.beforeId} shared={shared} />
+      <TurnActivityView
+        activity={activity}
+        connectorApps={appsFor(shared, "chat", threadId, id)}
+        live={live}
+        replyDetail={shared.replyDetail}
+        testID={`mobile-chat-activity-${id}`}
+        toolRecords={toolRecordsFor(shared, "chat", threadId, id)}
+        waiting={attempt.outcome === "waiting"}
+        workedFor={chatWorkedFor(attempt)}
+      />
+      <TurnPlanView live={live} plan={activity.plan} testID={`mobile-chat-plan-${id}`} />
+      {props.ends ? (
+        <ChatAttemptEnd
+          attempt={attempt}
+          citations={props.citations}
+          limitNote={props.limitNote}
+          shared={shared}
+        />
+      ) : null}
+      <ChatAnnotations after annotations={props.after} id={id} shared={shared} />
+    </View>
+  );
+}, sameRow);
+
+const ChatMessageRow = memo(function ChatMessageRow(props: {
+  readonly shared: TranscriptShared;
+  readonly content: ChatContentBody;
+  /** The reply joined from its parts, where its own content holds only the first. */
+  readonly joined: string | undefined;
+  readonly targets: MobileTurnTargets | undefined;
+  readonly turnId: string | undefined;
+  readonly at: string | undefined;
+  readonly delivery: ThreadDeliveryMark | undefined;
+  readonly question: boolean;
+  readonly newestReply: boolean;
+  readonly focused: boolean;
+  readonly retryable: boolean;
+  readonly fallbackNote: string | undefined;
+  readonly sentWith: ReadonlyArray<ChatAttachment> | undefined;
+  readonly before: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
+  readonly after: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
+  /** The attempt this is the last message of. */
+  readonly ends: ChatAttempt | undefined;
+  readonly limitNote: string | undefined;
+  readonly citations: ReadonlyArray<ChatCitation> | undefined;
+}) {
+  const { shared, content, sentWith } = props;
+  const { styles } = shared;
+  const id = String(content.contentId);
+  const user = content.role === "user";
+  const actions = messageActions(
+    shared,
+    props.turnId,
+    { role: content.role.toLowerCase() === "user" ? "user" : "assistant", contentId: id },
+    props.targets,
+  );
+  const retry: ReadonlyArray<MessageActionItem> = props.retryable
+    ? [
+        {
+          id: "retry",
+          label: MOBILE_COPY.turnRetry,
+          icon: "refresh-outline",
+          onPress: shared.retry,
+        },
+      ]
+    : [];
+  return (
+    <View
+      {...focusMark(props.focused, "mobile-thread-focused-message")}
+      style={[styles.message, props.question ? styles.nextTurn : null]}
+    >
+      <ChatAnnotations annotations={props.before} id={id} shared={shared} />
+      {props.delivery !== undefined ? (
+        <DeliveredMessage
+          delivery={props.delivery}
+          testID={`mobile-chat-delivery-${id}`}
+          text={content.body}
+        />
+      ) : user ? (
+        <PersonMessage
+          at={props.at}
+          body={content.body}
+          extraActions={[
+            ...promptActions(shared, { mode: "chat", prompt: content.body }),
+            ...retry,
+          ]}
+          shared={shared}
+          testID={`mobile-message-${id}`}
+          turnActions={actions}
+        />
+      ) : (
+        <MessageBubble
+          actionRow={props.newestReply}
+          agentLabels={shared.agentLabels}
+          at={props.at}
+          body={props.joined ?? content.body}
+          extraActions={retry}
+          providerDirectory={shared.providerDirectory}
+          replyDetail={shared.replyDetail}
+          role={content.role}
+          testID={`mobile-message-${id}`}
+          turnActions={actions}
+          {...(content.role === "assistant" && shared.openCitedFile !== undefined
+            ? { onOpenCitedFile: shared.openCitedFile }
+            : {})}
+          {...(props.joined === undefined && content.parts !== undefined
+            ? { parts: content.parts }
+            : {})}
+        />
+      )}
+      {props.fallbackNote === undefined ? null : (
+        <Text style={styles.metaText} testID={`mobile-chat-fallback-route-${id}`}>
+          {props.fallbackNote}
+        </Text>
+      )}
+      {sentWith === undefined || sentWith.length === 0 ? null : (
+        <SentAttachments
+          attachments={sentWith.map(chatAttachment)}
+          source={shared.attachmentSource}
+          user
+        />
+      )}
+      {props.ends === undefined ? null : (
+        <ChatAttemptEnd
+          attempt={props.ends}
+          citations={props.citations}
+          limitNote={props.limitNote}
+          shared={shared}
+        />
+      )}
+      <ChatAnnotations after annotations={props.after} id={id} shared={shared} />
+    </View>
+  );
+}, sameRow);
+
+/** Where each Chat attempt stands among the messages the transcript shows. */
+function placeAttempts(turns: ReadonlyArray<ChatTurnView>, shown: ReadonlySet<string>) {
+  const starts = new Map<string, ChatAttempt>();
+  const ends = new Map<string, ChatAttempt>();
+  const unanswered = new Map<string, ChatAttempt[]>();
+  for (const turn of turns) {
+    const question = String(turn.userMessageRef.contentId);
+    let last = shown.has(question) ? question : undefined;
+    for (const attempt of turn.attempts) {
+      const wrote = [
+        ...attempt.responseRefs,
+        ...(attempt.researchRef === undefined ? [] : [attempt.researchRef]),
+      ]
+        .map((ref) => String(ref.contentId))
+        .filter((id) => shown.has(id));
+      const [first] = wrote;
+      if (first !== undefined) {
+        last = wrote.at(-1) ?? first;
+        starts.set(first, attempt);
+        ends.set(last, attempt);
+      } else if (last !== undefined) {
+        unanswered.set(last, [...(unanswered.get(last) ?? []), attempt]);
+      }
+    }
+  }
+  return { starts, ends, unanswered };
+}
+
+type ChatTurnView = ChatThreadView["turns"][number];
+
+/**
+ * The view as its annotations are placed. They stand beside messages, so an
+ * attempt that wrote none is given one under its own id: its handoff, its
+ * image notes and what was sent while it ran then keep to that attempt's row.
+ */
+function withAttemptRows(
+  view: ChatThreadView,
+  unanswered: ReadonlyMap<string, ReadonlyArray<ChatAttempt>>,
+): ChatThreadView {
+  if (unanswered.size === 0) return view;
+  const silent = new Set([...unanswered.values()].flat());
+  return {
+    ...view,
+    turns: view.turns.map((turn) =>
+      turn.attempts.some((attempt) => silent.has(attempt))
+        ? {
+            ...turn,
+            attempts: turn.attempts.map((attempt) =>
+              silent.has(attempt)
+                ? {
+                    ...attempt,
+                    responseRefs: [{ ...turn.userMessageRef, contentId: rowId(attempt) }],
+                  }
+                : attempt,
+            ),
+          }
+        : turn,
+    ),
+  };
+}
+
+// Only a place in the transcript: it is never read from or sent to the computer.
+const rowId = (attempt: ChatAttempt) => String(attempt.id) as ChatContentId;
+
+function useTranscriptStyles() {
   const { colors } = useTheme();
   const { threadDensity } = useAppearance().preferences;
   // The list already separates its rows. Each Chat message gets one row,
   // whereas a Work or Code row holds the whole turn.
   const extra = threadDensity === "compact" ? 0 : threadDensity === "spacious" ? 8 : 4;
   const gap = mobileSpacing.xs + extra;
-  const styles = useMemo(
+  return useMemo(
     () =>
       StyleSheet.create({
-        transcript: { gap, paddingTop: extra },
+        turn: { gap },
+        // On top of the list's own gap, a new question stands well apart from
+        // the answer above it, so where one turn ends is seen at a glance.
+        nextTurn: { paddingTop: 12 + 2 * extra },
+        message: { gap: gap / 2 },
         chatHead: { gap },
         emptyChat: {
           flexGrow: 1,
@@ -195,35 +949,18 @@ export function useThreadTranscriptRows(
         emptyBody: {
           color: colors.textSecondary,
           fontSize: mobileTypography.body.fontSize,
-          lineHeight: 20,
+          lineHeight: mobileTypography.body.lineHeight,
           textAlign: "center",
           maxWidth: 280,
         },
-        metaBlock: { gap: gap / 2 },
-        chipRow: {
-          flexDirection: "row",
-          flexWrap: "wrap",
-          gap: mobileSpacing.xs,
-        },
-        chipRowUser: { justifyContent: "flex-end", marginTop: -2 },
-        chip: {
+        scheduled: {
           flexDirection: "row",
           alignItems: "center",
-          gap: 5,
-          maxWidth: "84%",
-          minHeight: 26,
-          paddingHorizontal: 9,
-          borderRadius: radii.sm,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
-          backgroundColor: colors.glassFillThin,
+          justifyContent: "flex-end",
+          gap: mobileSpacing.xs,
+          paddingBottom: 2,
         },
-        messageWithAttachments: { gap: gap / 2, paddingBottom: extra / 2 },
-        chipLabel: {
-          flexShrink: 1,
-          color: colors.textSecondary,
-          fontSize: mobileTypography.meta.fontSize,
-        },
+        promptMissing: { textAlign: "right" },
         metaText: {
           color: colors.textSecondary,
           fontSize: mobileTypography.meta.fontSize,
@@ -237,32 +974,37 @@ export function useThreadTranscriptRows(
       }),
     [colors, extra, gap],
   );
+}
+
+/**
+ * The transcript as rows, one per turn or message, so a list can draw only
+ * those in view.
+ */
+export function useThreadTranscriptRows(
+  props: ThreadTranscriptProps,
+): ReadonlyArray<TranscriptRow> {
+  const styles = useTranscriptStyles();
   const { chat, workTurns, codeConversation } = props;
   const modelOptions = props.modelOptions ?? EMPTY_MODEL_OPTIONS;
   const providerDirectory = props.providerDirectory ?? EMPTY_PROVIDER_DIRECTORY;
   const codeTurns = codeConversation?.turns;
   const history = props.toolsOff || chat.view?.thread.toolsOff ? chat.view : undefined;
   const view = history ? undefined : chat.view;
-  const chatActionsRef = useRef({
-    retry: chat.retry,
-    completeWorkItem: chat.completeWorkItem,
-    cancelWorkItem: chat.cancelWorkItem,
-    completeFollowUp: chat.completeFollowUp,
-  });
-  chatActionsRef.current = {
-    retry: chat.retry,
-    completeWorkItem: chat.completeWorkItem,
-    cancelWorkItem: chat.cancelWorkItem,
-    completeFollowUp: chat.completeFollowUp,
-  };
+  // The screen builds these on every render. Read through refs, they stay the
+  // same for the rows, so a settled reply is not drawn again for them.
+  const retryRef = useRef(chat.retry);
+  retryRef.current = chat.retry;
+  const retry = useCallback(() => void retryRef.current(), []);
   const onOpenReviewRef = useRef(props.onOpenReview);
   onOpenReviewRef.current = props.onOpenReview;
+  const openReview = useCallback(() => onOpenReviewRef.current?.(), []);
   const onLoadEarlierRef = useRef(props.earlier?.onLoad);
   onLoadEarlierRef.current = props.earlier?.onLoad;
   const hasEarlier = props.earlier !== undefined;
   const earlierState = props.earlier?.state ?? "idle";
   const onOpenCitedFileRef = useRef(props.onOpenCitedFile);
   onOpenCitedFileRef.current = props.onOpenCitedFile;
+  const openCitedFile = useCallback((path: string) => onOpenCitedFileRef.current?.(path), []);
   const hasOpenReview = props.onOpenReview !== undefined;
   const hasOpenCitedFile = props.onOpenCitedFile !== undefined;
   const focusTurnId = props.focus?.turnId;
@@ -287,21 +1029,44 @@ export function useThreadTranscriptRows(
     [attachmentsMode, attachmentsThreadId, attachmentsTransport],
   );
   const messages = useMemo(() => (view === undefined ? [] : chatTranscriptMessages(view)), [view]);
-  // A Chat's message holds no time; the turn it opened does.
-  const sentAt = useMemo(
+  // A Chat's message holds no time: the turn it opened does, and a reply was
+  // finished when its attempt was. One still being written has none yet.
+  const messageTimes = useMemo(() => {
+    const times = new Map<string, string>();
+    for (const turn of view?.turns ?? []) {
+      times.set(String(turn.userMessageRef.contentId), turn.createdAt);
+      for (const attempt of turn.attempts) {
+        const first = attempt.responseRefs[0];
+        if (first !== undefined && !isLiveChatAttempt(attempt))
+          times.set(String(first.contentId), attempt.updatedAt);
+      }
+    }
+    return times;
+  }, [view]);
+  const attempts = useMemo(
     () =>
-      new Map(
-        (view?.turns ?? []).map((turn) => [String(turn.userMessageRef.contentId), turn.createdAt]),
+      placeAttempts(
+        activeChatTurns(view?.turns ?? []),
+        new Set(messages.map((entry) => String(entry.content.contentId))),
       ),
-    [view],
+    [messages, view],
   );
   const chatAnnotations = useMemo<MobileChatTranscriptAnnotations>(() => {
     if (view === undefined) {
       return { beforeContentId: new Map(), afterContentId: new Map(), trailing: [] };
     }
-    const shownIds = new Set(messages.map((entry) => String(entry.content.contentId)));
-    return mobileChatTranscriptAnnotations(view, modelOptions, providerDirectory, shownIds);
-  }, [messages, modelOptions, providerDirectory, view]);
+    const { unanswered } = attempts;
+    const shownIds = new Set([
+      ...messages.map((entry) => String(entry.content.contentId)),
+      ...[...unanswered.values()].flat().map((attempt) => String(attempt.id)),
+    ]);
+    return mobileChatTranscriptAnnotations(
+      withAttemptRows(view, unanswered),
+      modelOptions,
+      providerDirectory,
+      shownIds,
+    );
+  }, [attempts, messages, modelOptions, providerDirectory, view]);
   const workHandoffs = useMemo(() => {
     const map = new Map<string, MobileTranscriptHandoffEntry>();
     if (workTurns === undefined) return map;
@@ -341,6 +1106,47 @@ export function useThreadTranscriptRows(
     }
     return map;
   }, [codeTurns, modelOptions, providerDirectory]);
+  // One line per usage-limit stop, except the one the working pill names now.
+  // Code keeps its latest turn's alone, as on the desktop.
+  const { stopInPill } = props;
+  const limitNotes = useMemo(() => {
+    const notes = new Map<string, string>();
+    const add = (
+      id: string,
+      limit: Parameters<typeof usageLimitLine>[0],
+      ran: Parameters<typeof providerMeta>[2],
+    ) => {
+      const { providerName, fullLabel } = providerMeta(modelOptions, providerDirectory, ran);
+      notes.set(
+        id,
+        usageLimitLine(limit, providerName === undefined ? undefined : fullLabel, new Date()),
+      );
+    };
+    for (const turn of workTurns ?? []) {
+      const limit = turn.failure?.usageLimit;
+      if (limit !== undefined && String(turn.turnId) !== stopInPill)
+        add(String(turn.turnId), limit, turn.authority);
+    }
+    for (const attempt of view?.turns.flatMap((turn) => turn.attempts) ?? []) {
+      if (attempt.usageLimit !== undefined && String(attempt.id) !== stopInPill)
+        add(String(attempt.id), attempt.usageLimit, attempt);
+    }
+    const codeTurn = codeConversation?.hasLater === false ? codeTurns?.at(-1) : undefined;
+    if (codeTurn?.usageLimit !== undefined && codeTurn.operationId !== stopInPill)
+      add(codeTurn.operationId, codeTurn.usageLimit, {
+        providerInstanceId: codeTurn.providerInstanceId ?? "",
+        modelId: codeTurn.modelId ?? "",
+      });
+    return notes;
+  }, [
+    codeConversation?.hasLater,
+    codeTurns,
+    modelOptions,
+    providerDirectory,
+    stopInPill,
+    view,
+    workTurns,
+  ]);
   const attachmentsByMessage = useMemo(
     () =>
       view === undefined
@@ -363,92 +1169,50 @@ export function useThreadTranscriptRows(
           .find((turn) => String(turn.id) === focusTurnId)
           ?.userMessageRef.contentId.toString());
   const { awaitingLiveRead = false, replyDetail, turnActionsFor, onContinueOnDesktop } = props;
-  const allowProductMutations = !awaitingLiveRead && props.allowProductMutations;
-  const { pendingPrompt, pendingFailure, activeAttempt, retryableAttempt } = chat;
+  const { activeAttempt, retryableAttempt } = chat;
+  const canRetry = !awaitingLiveRead && props.allowProductMutations && activeAttempt === undefined;
+  const { agentLabels } = props;
+  const shared = useMemo<TranscriptShared>(
+    () => ({
+      styles,
+      replyDetail,
+      providerDirectory,
+      agentLabels,
+      awaitingLiveRead,
+      turnActionsFor,
+      onContinueOnDesktop,
+      openReview: hasOpenReview ? openReview : undefined,
+      openCitedFile: hasOpenCitedFile ? openCitedFile : undefined,
+      retry,
+      onReplyOffset,
+      attachmentSource,
+      appTransport,
+      appOrigin,
+      appThreadId,
+      toolRecordsTransport,
+    }),
+    [
+      agentLabels,
+      appOrigin,
+      appThreadId,
+      appTransport,
+      attachmentSource,
+      awaitingLiveRead,
+      hasOpenCitedFile,
+      hasOpenReview,
+      onContinueOnDesktop,
+      onReplyOffset,
+      openCitedFile,
+      openReview,
+      providerDirectory,
+      replyDetail,
+      retry,
+      styles,
+      toolRecordsTransport,
+      turnActionsFor,
+    ],
+  );
   return useMemo(() => {
-    const attachmentChips = (attachments: ReadonlyArray<ChatAttachment>, user: boolean) => (
-      <SentAttachments
-        attachments={attachments.map((attachment) => ({
-          id: String(attachment.id),
-          displayName: attachment.displayName,
-          mediaType: attachment.mediaType,
-          byteLength: attachment.byteLength,
-          digest: attachment.digest,
-        }))}
-        source={attachmentSource}
-        user={user}
-      />
-    );
-    /** What a Work or Code turn's message was sent with, under that message. */
-    const sentWithTurn = (
-      attachments:
-        | ReadonlyArray<{
-            readonly attachmentId: unknown;
-            readonly displayName: string;
-            readonly mediaType: string;
-            readonly byteLength: number;
-            readonly digest: string;
-          }>
-        | undefined,
-    ) =>
-      attachments === undefined || attachments.length === 0 ? null : (
-        <SentAttachments
-          attachments={attachments.map((attachment) => ({
-            id: String(attachment.attachmentId),
-            displayName: attachment.displayName,
-            mediaType: attachment.mediaType,
-            byteLength: attachment.byteLength,
-            digest: attachment.digest,
-          }))}
-          source={attachmentSource}
-          user
-        />
-      );
-    const appsFor = (
-      mode: ConnectorAppTurn["mode"],
-      threadId: string,
-      turnId: string,
-    ): ConnectorAppTurn | undefined =>
-      appTransport === undefined || appOrigin === undefined
-        ? undefined
-        : { transport: appTransport, origin: appOrigin, mode, threadId, turnId };
-    const promptActions = (
-      input: Parameters<typeof buildMobilePromptDeepLink>[0],
-    ): ReadonlyArray<MessageActionItem> =>
-      awaitingLiveRead
-        ? []
-        : [
-            {
-              id: "copy-prompt-link",
-              label: "Copy prompt link",
-              icon: "link-outline",
-              onPress: () => void Clipboard.setStringAsync(buildMobilePromptDeepLink(input)),
-            },
-          ];
-    const messageActions = (
-      turnId: string | undefined,
-      message: ContinuationMessage,
-      targets?: MobileTurnTargets,
-    ): ReadonlyArray<MessageActionItem> => {
-      if (awaitingLiveRead) return [];
-      const actions = turnActionsFor(targets);
-      if (turnId === undefined || onContinueOnDesktop === undefined) return actions;
-      return [
-        {
-          id: "continue-on-desktop",
-          label: "Continue on desktop",
-          icon: "desktop-outline",
-          onPress: () => onContinueOnDesktop(turnId, message),
-        },
-        ...actions,
-      ];
-    };
-    const stableOpenReview = hasOpenReview ? () => onOpenReviewRef.current?.() : undefined;
-    const stableOpenCitedFile = hasOpenCitedFile
-      ? (path: string) => onOpenCitedFileRef.current?.(path)
-      : undefined;
-    // A search hit names a turn; its row is marked so the list can bring it into view.
-    const focusMark = (focused: boolean, testID: string) => (focused ? { testID } : {});
     const rows: TranscriptRow[] = [];
     const row = (key: string, node: ReactElement, focused = false, mark?: TurnMark) =>
       rows.push({
@@ -480,7 +1244,7 @@ export function useThreadTranscriptRows(
       };
       if (history.turns.length === 0)
         row("chat-empty", <Text style={styles.metaText}>No messages yet</Text>);
-      for (const turn of history.turns) {
+      history.turns.forEach((turn, index) => {
         const prompt = turn.userMessageRef;
         const attempt = turn.attempts.at(-1);
         const reply = attempt?.outcome === "completed" ? attempt.responseRefs[0] : undefined;
@@ -490,11 +1254,14 @@ export function useThreadTranscriptRows(
         const focused = prompt.contentId === focusContentId || focusReply;
         row(
           `chat:${prompt.contentId}`,
-          <View style={styles.transcript} {...focusMark(focused, "mobile-thread-focused-message")}>
+          <View
+            style={[styles.turn, index === 0 && !hasEarlier ? null : styles.nextTurn]}
+            {...focusMark(focused, "mobile-thread-focused-message")}
+          >
             <MessageBubble
               role="user"
               providerDirectory={providerDirectory}
-              agentLabels={props.agentLabels}
+              agentLabels={agentLabels}
               body={textFor(prompt, "user") ?? "Message content is unavailable."}
               at={turn.createdAt}
               testID={`mobile-message-${prompt.contentId}`}
@@ -524,7 +1291,7 @@ export function useThreadTranscriptRows(
           focused,
           { status: attempt?.outcome ?? "message" },
         );
-      }
+      });
       return rows;
     }
 
@@ -532,101 +1299,26 @@ export function useThreadTranscriptRows(
       if (workTurns.length === 0)
         row("work-empty", <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>);
       workTurns.forEach((turn, index) => {
-        const handoff = workHandoffs.get(String(turn.turnId));
+        const id = String(turn.turnId);
         row(
-          `work:${String(turn.turnId)}`,
-          <View
-            style={styles.transcript}
-            {...focusMark(String(turn.turnId) === focusTurnId, "mobile-thread-focused-turn")}
-          >
-            {handoff === undefined ? null : (
-              <TranscriptHandoffDivider
-                entry={handoff}
-                testID={`mobile-work-handoff-${String(turn.turnId)}`}
-              />
-            )}
-            <MessageBubble
-              at={turn.acceptedAt}
-              extraActions={promptActions({
-                mode: "work",
-                prompt: turn.prompt,
-                projectId: String(turn.projectId),
-              })}
-              replyDetail={replyDetail}
-              body={turn.prompt}
-              providerDirectory={providerDirectory}
-              agentLabels={props.agentLabels}
-              role="user"
-              testID={`mobile-work-prompt-${String(turn.turnId)}`}
-              turnActions={messageActions(
-                String(turn.turnId),
-                { role: "user" },
-                mobileWorkTurnTargets(workTurns, index, "user"),
-              )}
-            />
-            {sentWithTurn(turn.attachments)}
-            <TurnActivityView
-              activity={workTurnActivity(turn)}
-              connectorApps={appsFor("work", String(turn.threadId), String(turn.requestId))}
-              live={isLiveWorkTurn(turn)}
-              replyDetail={replyDetail}
-              testID={`mobile-work-activity-${String(turn.turnId)}`}
-              toolRecords={
-                toolRecordsTransport === undefined
-                  ? undefined
-                  : {
-                      transport: toolRecordsTransport,
-                      mode: "work",
-                      threadId: String(turn.threadId),
-                      turnId: String(turn.requestId),
-                    }
-              }
-            />
-            {turn.response !== undefined && turn.response.length > 0 ? (
-              <MessageBubble
-                onReplyLayout={
-                  String(turn.turnId) === focusTurnId && onReplyOffset
-                    ? (event) => onReplyOffset(event.nativeEvent.layout.y)
-                    : undefined
-                }
-                {...(turn.status === "completed" ? { at: turn.updatedAt } : {})}
-                actionRow={index === workTurns.length - 1}
-                {...(stableOpenCitedFile === undefined
-                  ? {}
-                  : { onOpenCitedFile: stableOpenCitedFile })}
-                replyDetail={replyDetail}
-                body={turn.response}
-                role="assistant"
-                testID={`mobile-work-reply-${String(turn.turnId)}`}
-                turnActions={messageActions(
-                  String(turn.turnId),
-                  { role: "assistant" },
-                  turn.status === "completed"
-                    ? mobileWorkTurnTargets(workTurns, index, "assistant")
-                    : undefined,
-                )}
-              />
-            ) : turn.failure !== undefined ? (
-              <Text style={styles.warningText}>{turn.failure.message}</Text>
-            ) : null}
-            <SteeredMessages
-              replyDetail={replyDetail}
-              steered={turn.steeredMessages}
-              testID={`mobile-work-steered-${String(turn.turnId)}`}
-            />
-            <TurnFiles
-              activity={workTurnActivity(turn)}
-              testID={`mobile-work-files-${String(turn.turnId)}`}
-            />
-            {threadRoutineReceipts(turn.toolSteps).map((routine) => (
-              <RoutineReceiptCard
-                key={routine.routineId}
-                routine={routine}
-                testID={`mobile-work-routine-${routine.routineId}`}
-              />
-            ))}
-          </View>,
-          String(turn.turnId) === focusTurnId,
+          `work:${id}`,
+          <WorkTurnRow
+            first={index === 0 && !hasEarlier}
+            focused={id === focusTurnId}
+            handoff={workHandoffs.get(id)}
+            limitNote={limitNotes.get(id)}
+            newest={index === workTurns.length - 1}
+            promptTargets={mobileWorkTurnTargets(workTurns, index, "user")}
+            replyTargets={
+              turn.status === "completed"
+                ? mobileWorkTurnTargets(workTurns, index, "assistant")
+                : undefined
+            }
+            shared={shared}
+            strict={strictNote(turn.strictKept, workTurns[index - 1]?.strictKept)}
+            turn={turn}
+          />,
+          id === focusTurnId,
           {
             status: turn.status,
             files: turn.wroteFiles?.paths.length,
@@ -638,103 +1330,24 @@ export function useThreadTranscriptRows(
     if (codeTurns !== undefined) {
       if (codeTurns.length === 0)
         row("code-empty", <Text style={styles.metaText}>{MOBILE_COPY.transcriptEmpty}</Text>);
-      codeTurns.forEach((turn, turnIndex) => {
-        const handoff = codeHandoffs.get(turn.operationId);
+      codeTurns.forEach((turn, index) => {
+        const id = turn.operationId;
         row(
-          `code:${turn.operationId}`,
-          <View
-            style={styles.transcript}
-            {...focusMark(String(turn.operationId) === focusTurnId, "mobile-thread-focused-turn")}
-          >
-            {handoff === undefined ? null : (
-              <TranscriptHandoffDivider
-                entry={handoff}
-                testID={`mobile-code-handoff-${turn.operationId}`}
-              />
-            )}
-            {turn.prompt.length === 0 ? null : (
-              <MessageBubble
-                at={turn.startedAt}
-                extraActions={promptActions({ mode: "code", prompt: turn.prompt })}
-                replyDetail={replyDetail}
-                body={turn.prompt}
-                role="user"
-                providerDirectory={providerDirectory}
-                agentLabels={props.agentLabels}
-                testID={`mobile-code-prompt-${turn.operationId}`}
-                turnActions={messageActions(
-                  turn.operationId,
-                  { role: "user" },
-                  mobileCodeTurnTargets(codeTurns, turnIndex, "user"),
-                )}
-              />
-            )}
-            {sentWithTurn(turn.attachments)}
-            <TurnActivityView
-              activity={codeTurnActivity(turn)}
-              connectorApps={
-                appThreadId === undefined
-                  ? undefined
-                  : appsFor("code", appThreadId, turn.operationId)
-              }
-              live={turn.status === "waiting"}
-              replyDetail={replyDetail}
-              testID={`mobile-code-activity-${turn.operationId}`}
-            />
-            {turn.assistant.map((part, index) => (
-              <MessageBubble
-                key={`${turn.operationId}-${index}`}
-                onReplyLayout={
-                  index === 0 && String(turn.operationId) === focusTurnId && onReplyOffset
-                    ? (event) => onReplyOffset(event.nativeEvent.layout.y)
-                    : undefined
-                }
-                replyDetail={replyDetail}
-                body={part}
-                {...(stableOpenCitedFile === undefined
-                  ? {}
-                  : { onOpenCitedFile: stableOpenCitedFile })}
-                role="assistant"
-                testID={`mobile-code-reply-${turn.operationId}-${index}`}
-                turnActions={messageActions(
-                  turn.operationId,
-                  { role: "assistant" },
-                  index === turn.assistant.length - 1
-                    ? mobileCodeTurnTargets(codeTurns, turnIndex, "assistant")
-                    : undefined,
-                )}
-                {...(index === turn.assistant.length - 1
-                  ? {
-                      actionRow: turnIndex === codeTurns.length - 1,
-                      ...(turn.status === "completed" ? { at: turn.updatedAt } : {}),
-                    }
-                  : {})}
-              />
-            ))}
-            <SteeredMessages
-              replyDetail={replyDetail}
-              steered={turn.steeredMessages}
-              testID={`mobile-code-steered-${turn.operationId}`}
-            />
-            {/* A turn held at a usage limit says so once, in the working pill
-            over the composer, with its reset; a line here repeated it. */}
-            {turn.status === "failed" || turn.status === "interrupted" ? (
-              <Text style={styles.warningText}>{chatAttemptStatusLabel(turn.status)}</Text>
-            ) : null}
-            <TurnFiles
-              activity={codeTurnActivity(turn)}
-              onReview={stableOpenReview}
-              testID={`mobile-code-files-${turn.operationId}`}
-            />
-            {turn.routines.map((routine) => (
-              <RoutineReceiptCard
-                key={routine.routineId}
-                routine={routine}
-                testID={`mobile-code-routine-${routine.routineId}`}
-              />
-            ))}
-          </View>,
-          String(turn.operationId) === focusTurnId,
+          `code:${id}`,
+          <CodeTurnRow
+            first={index === 0 && !hasEarlier}
+            focused={id === focusTurnId}
+            handoff={codeHandoffs.get(id)}
+            limitNote={limitNotes.get(id)}
+            live={codeConversation !== undefined && isCodeTurnUnderWay(codeConversation, turn)}
+            newest={index === codeTurns.length - 1}
+            promptTargets={mobileCodeTurnTargets(codeTurns, index, "user")}
+            replyTargets={mobileCodeTurnTargets(codeTurns, index, "assistant")}
+            shared={shared}
+            strict={strictNote(turn.strictKept, codeTurns[index - 1]?.strictKept)}
+            turn={turn}
+          />,
+          id === focusTurnId,
           { status: turn.status, files: turn.changedFiles?.total },
         );
       });
@@ -743,49 +1356,18 @@ export function useThreadTranscriptRows(
       rowAboveTurns(
         "chat-head",
         <View style={styles.chatHead}>
-          {pendingPrompt !== undefined ? (
-            <Text style={styles.metaText} testID="mobile-chat-pending">
-              Sending… {pendingPrompt}
-            </Text>
-          ) : null}
-          {pendingFailure !== undefined ? (
-            <Text style={styles.warningText} testID="mobile-chat-failure">
-              {pendingFailure}
-            </Text>
-          ) : null}
-          {activeAttempt !== undefined ? (
-            <AttemptStatus outcome={activeAttempt.outcome} testID="mobile-thread-attempt-status" />
-          ) : retryableAttempt !== undefined ? (
-            <AttemptStatus
-              outcome={retryableAttempt.outcome}
-              testID="mobile-thread-attempt-status"
-            />
-          ) : null}
           {view.thread.handoffWarning !== undefined ? (
             <Text style={styles.warningText} testID="mobile-thread-handoff-warning">
               {MOBILE_COPY.handoffWarning}
             </Text>
           ) : null}
-          <ThreadWorkShelf
-            items={view.workItems}
-            {...(view.followUp === undefined ? {} : { followUp: view.followUp })}
-            {...(allowProductMutations
-              ? {
-                  onCompleteItem: (item) => chatActionsRef.current.completeWorkItem(item),
-                  onCancelItem: (item) => chatActionsRef.current.cancelWorkItem(item),
-                  onCompleteFollowUp: (followUp) =>
-                    chatActionsRef.current.completeFollowUp(followUp),
-                }
-              : {})}
-          />
-          {looseAttachments.length > 0 || view.citations.length > 0 ? (
-            <View style={styles.metaBlock} testID="mobile-thread-meta">
-              {looseAttachments.length > 0 ? attachmentChips(looseAttachments, false) : null}
-              {view.citations.map((citation) => (
-                <Text key={String(citation.citationId)} style={styles.metaText}>
-                  {MOBILE_COPY.citationLabel}: {citation.sourceTitle}
-                </Text>
-              ))}
+          {looseAttachments.length > 0 ? (
+            <View testID="mobile-thread-meta">
+              <SentAttachments
+                attachments={looseAttachments.map(chatAttachment)}
+                source={shared.attachmentSource}
+                user={false}
+              />
             </View>
           ) : null}
         </View>,
@@ -798,279 +1380,171 @@ export function useThreadTranscriptRows(
             <Text style={styles.emptyBody}>{MOBILE_COPY.threadStartHelp}</Text>
           </View>,
         );
-      let lastAssistantIndex = -1;
-      for (let i = messages.length - 1; i >= 0; i -= 1) {
-        const role = messages[i]?.content.role.toLowerCase();
-        if (role !== undefined && role !== "user" && role !== "human") {
-          lastAssistantIndex = i;
-          break;
-        }
-      }
-      const attemptByResponseContentId = new Map<string, ChatAttempt>();
+      const newestReply = messages.findLastIndex(({ content }) => {
+        const role = content.role.toLowerCase();
+        return role !== "user" && role !== "human";
+      });
       // A Chat turn may have many message rows, but its outcome belongs to
       // the last reply alone, or to the prompt if it never got a reply.
       const outcomeByContentId = new Map<string, ChatAttempt["outcome"]>();
-      const turnByContentId = new Map<string, string>();
+      const turnByContentId = new Map<string, ChatTurnView>();
+      const knownAttempts = new Set<string>();
+      const decisionByTurnId = new Map(
+        (view.routeDecisions ?? []).map((entry) => [String(entry.turnId), entry.decision]),
+      );
+      const fallbackByContentId = new Map<string, string>();
       for (const turn of view.turns) {
-        if (onContinueOnDesktop !== undefined) {
-          turnByContentId.set(String(turn.userMessageRef.contentId), String(turn.id));
-          for (const attempt of turn.attempts) {
-            for (const ref of attempt.responseRefs)
-              turnByContentId.set(String(ref.contentId), String(turn.id));
-            if (attempt.researchRef)
-              turnByContentId.set(String(attempt.researchRef.contentId), String(turn.id));
-          }
+        turnByContentId.set(String(turn.userMessageRef.contentId), turn);
+        for (const attempt of turn.attempts) {
+          knownAttempts.add(String(attempt.id));
+          for (const ref of attempt.responseRefs) turnByContentId.set(String(ref.contentId), turn);
+          if (attempt.researchRef) turnByContentId.set(String(attempt.researchRef.contentId), turn);
         }
         const latestAttempt = turn.attempts.at(-1);
-        if (latestAttempt !== undefined) {
-          const last = latestAttempt.responseRefs.at(-1) ?? turn.userMessageRef;
-          outcomeByContentId.set(String(last.contentId), latestAttempt.outcome);
-        }
-        const firstResponse = latestAttempt?.responseRefs[0];
-        if (latestAttempt !== undefined && firstResponse !== undefined) {
-          attemptByResponseContentId.set(String(firstResponse.contentId), latestAttempt);
-        }
-      }
-      const fallbackByContentId = new Map<string, string>();
-      if (view.routeDecisions !== undefined && view.routeDecisions.length > 0) {
-        const decisionByTurnId = new Map(
-          view.routeDecisions.map((entry) => [String(entry.turnId), entry.decision]),
-        );
-        for (const turn of view.turns) {
-          const decision = decisionByTurnId.get(String(turn.id));
-          if (decision?.kind === "selected" && decision.selectionKind === "fallback") {
-            const latestAttempt = turn.attempts.at(-1);
-            const firstResponse = latestAttempt?.responseRefs[0];
-            if (firstResponse !== undefined) {
-              fallbackByContentId.set(
-                String(firstResponse.contentId),
-                `Fallback route · ${String(decision.selectedCandidate.modelId)} — ${decision.reason}`,
-              );
-            }
-          }
+        if (latestAttempt === undefined) continue;
+        const last = latestAttempt.responseRefs.at(-1) ?? turn.userMessageRef;
+        outcomeByContentId.set(String(last.contentId), latestAttempt.outcome);
+        const decision = decisionByTurnId.get(String(turn.id));
+        const firstResponse = latestAttempt.responseRefs[0];
+        if (
+          firstResponse !== undefined &&
+          decision?.kind === "selected" &&
+          decision.selectionKind === "fallback"
+        ) {
+          fallbackByContentId.set(
+            String(firstResponse.contentId),
+            `Fallback route · ${String(decision.selectedCandidate.modelId)} — ${decision.reason}`,
+          );
         }
       }
+      const sources = new Map<string, ChatCitation[]>();
+      const looseSources: ChatCitation[] = [];
+      for (const citation of view.citations) {
+        const attemptId = String(citation.attemptId);
+        if (!knownAttempts.has(attemptId)) looseSources.push(citation);
+        else sources.set(attemptId, [...(sources.get(attemptId) ?? []), citation]);
+      }
+      const mayRetry = (attempt: ChatAttempt | undefined) =>
+        canRetry &&
+        retryableAttempt !== undefined &&
+        attempt !== undefined &&
+        attempt.id === retryableAttempt.id;
       messages.forEach(({ content, targets, reply }, index) => {
+        const id = String(content.contentId);
         const focused =
-          String(content.contentId) === focusContentId ||
+          id === focusContentId ||
           (focusContentId !== undefined &&
             reply?.refs.some((ref) => ref.contentId === focusContentId) === true);
-        const lastId = reply?.refs.at(-1)?.contentId ?? content.contentId;
-        const fallbackNote = fallbackByContentId.get(String(content.contentId));
-        const responseAttempt = attemptByResponseContentId.get(String(content.contentId));
-        const responseAttemptHasActivity =
-          responseAttempt !== undefined &&
-          ((responseAttempt.toolSteps?.length ?? 0) > 0 ||
-            (responseAttempt.tasks?.length ?? 0) > 0 ||
-            responseAttempt.reasoningMs !== undefined);
-        const isLastAssistant = index === lastAssistantIndex;
-        const retryable = retryableAttempt;
-        const showRetry =
-          isLastAssistant &&
-          retryable !== undefined &&
-          activeAttempt === undefined &&
-          allowProductMutations;
-        const sentWith = attachmentsByMessage.get(String(content.contentId)) ?? [];
-        const annotationsBefore =
-          chatAnnotations.beforeContentId.get(String(content.contentId)) ?? [];
-        const annotationsAfter =
-          chatAnnotations.afterContentId.get(String(content.contentId)) ?? [];
+        const turn = turnByContentId.get(id);
+        const question = turn !== undefined && String(turn.userMessageRef.contentId) === id;
+        const started = attempts.starts.get(id);
+        const ended = attempts.ends.get(id);
+        const unanswered = attempts.unanswered.get(id) ?? [];
+        const before = chatAnnotations.beforeContentId.get(id);
+        const activityAbove = started !== undefined && drawsActivity(started);
+        if (activityAbove)
+          row(
+            `chat-attempt:${String(started.id)}`,
+            <ChatAttemptRow
+              after={undefined}
+              attempt={started}
+              before={before}
+              beforeId={id}
+              citations={undefined}
+              ends={false}
+              limitNote={undefined}
+              shared={shared}
+            />,
+          );
         row(
-          `chat:${String(content.contentId)}`,
-          <View
-            {...focusMark(focused, "mobile-thread-focused-message")}
-            style={styles.messageWithAttachments}
-          >
-            {annotationsBefore.map((annotation, itemIndex) =>
-              annotation.kind === "handoff" ? (
-                <TranscriptHandoffDivider
-                  entry={annotation.entry}
-                  key={`before-${String(content.contentId)}-${String(itemIndex)}`}
-                  testID={`mobile-chat-handoff-${String(content.contentId)}`}
-                />
-              ) : annotation.kind === "steered-message" ? (
-                <SteeredMessages
-                  key={`steered-before-${String(content.contentId)}-${String(itemIndex)}`}
-                  replyDetail={replyDetail}
-                  steered={[annotation.entry]}
-                  testID={`mobile-chat-steered-${String(content.contentId)}-${String(itemIndex)}`}
-                />
-              ) : (
-                <Text
-                  key={`described-before-${String(content.contentId)}-${String(itemIndex)}`}
-                  style={styles.metaText}
-                  testID={`mobile-chat-${annotation.kind}-${String(content.contentId)}-${String(itemIndex)}`}
-                >
-                  {annotation.text}
-                </Text>
-              ),
-            )}
-            {responseAttemptHasActivity && responseAttempt !== undefined ? (
-              <TurnActivityView
-                activity={chatAttemptActivity(responseAttempt)}
-                connectorApps={appsFor(
-                  "chat",
-                  String(responseAttempt.threadId),
-                  String(responseAttempt.id),
-                )}
-                live={isLiveChatAttempt(responseAttempt)}
-                replyDetail={replyDetail}
-                testID={`mobile-chat-activity-${String(responseAttempt.id)}`}
-                toolRecords={
-                  toolRecordsTransport === undefined
-                    ? undefined
-                    : {
-                        transport: toolRecordsTransport,
-                        mode: "chat",
-                        threadId: String(responseAttempt.threadId),
-                        turnId: String(responseAttempt.id),
-                      }
-                }
-              />
-            ) : null}
-            <MessageBubble
-              at={sentAt.get(String(content.contentId))}
-              replyDetail={replyDetail}
-              body={reply?.body ?? content.body}
-              role={content.role}
-              providerDirectory={providerDirectory}
-              agentLabels={props.agentLabels}
-              actionRow={isLastAssistant}
-              {...(content.role === "assistant" && stableOpenCitedFile !== undefined
-                ? { onOpenCitedFile: stableOpenCitedFile }
-                : {})}
-              testID={`mobile-message-${content.contentId}`}
-              turnActions={messageActions(
-                turnByContentId.get(String(content.contentId)),
-                {
-                  role: content.role.toLowerCase() === "user" ? "user" : "assistant",
-                  contentId: String(content.contentId),
-                },
-                targets,
-              )}
-              {...(reply === undefined && content.parts !== undefined
-                ? { parts: content.parts }
-                : {})}
-              {...(content.role === "user"
-                ? {
-                    extraActions: promptActions({ mode: "chat", prompt: content.body }),
-                  }
-                : showRetry
-                  ? {
-                      extraActions: [
-                        {
-                          id: "retry",
-                          label: `Retry ${chatAttemptStatusLabel(retryable.outcome).toLowerCase()}`,
-                          icon: "refresh-outline" as const,
-                          onPress: () => void chatActionsRef.current.retry(),
-                        },
-                      ],
-                    }
-                  : {})}
-            />
-            {fallbackNote === undefined ? null : (
-              <Text
-                style={styles.metaText}
-                testID={`mobile-chat-fallback-route-${String(content.contentId)}`}
-              >
-                {fallbackNote}
-              </Text>
-            )}
-            {sentWith.length > 0 ? attachmentChips(sentWith, true) : null}
-            {annotationsAfter.map((annotation, itemIndex) =>
-              annotation.kind === "handoff" ? (
-                <TranscriptHandoffDivider
-                  entry={annotation.entry}
-                  key={`after-${String(content.contentId)}-${String(itemIndex)}`}
-                  testID={`mobile-chat-handoff-after-${String(content.contentId)}-${String(itemIndex)}`}
-                />
-              ) : annotation.kind === "steered-message" ? (
-                <SteeredMessages
-                  key={`steered-after-${String(content.contentId)}-${String(itemIndex)}`}
-                  replyDetail={replyDetail}
-                  steered={[annotation.entry]}
-                  testID={`mobile-chat-steered-${String(content.contentId)}-${String(itemIndex)}`}
-                />
-              ) : (
-                <Text
-                  key={`described-after-${String(content.contentId)}-${String(itemIndex)}`}
-                  style={styles.metaText}
-                  testID={`mobile-chat-${annotation.kind}-after-${String(content.contentId)}-${String(itemIndex)}`}
-                >
-                  {annotation.text}
-                </Text>
-              ),
-            )}
-          </View>,
+          `chat:${id}`,
+          <ChatMessageRow
+            after={chatAnnotations.afterContentId.get(id)}
+            at={messageTimes.get(id)}
+            before={activityAbove ? undefined : before}
+            citations={ended === undefined ? undefined : sources.get(String(ended.id))}
+            content={content}
+            delivery={question ? turn.delivery : undefined}
+            ends={ended}
+            fallbackNote={fallbackByContentId.get(id)}
+            focused={focused}
+            joined={reply?.body}
+            limitNote={ended === undefined ? undefined : limitNotes.get(String(ended.id))}
+            newestReply={index === newestReply}
+            question={(index > 0 || hasEarlier) && content.role.toLowerCase() === "user"}
+            retryable={mayRetry(started) || unanswered.some(mayRetry)}
+            sentWith={attachmentsByMessage.get(id)}
+            shared={shared}
+            targets={targets}
+            turnId={turn === undefined ? undefined : String(turn.id)}
+          />,
           focused,
-          { status: outcomeByContentId.get(String(lastId)) ?? "message" },
+          {
+            status:
+              outcomeByContentId.get(String(reply?.refs.at(-1)?.contentId ?? id)) ?? "message",
+          },
         );
+        for (const attempt of unanswered) {
+          const attemptId = String(attempt.id);
+          const citations = sources.get(attemptId);
+          const limitNote = limitNotes.get(attemptId);
+          const above = chatAnnotations.beforeContentId.get(attemptId);
+          const below = chatAnnotations.afterContentId.get(attemptId);
+          if (
+            drawsActivity(attempt) ||
+            drawsEnd(attempt, limitNote, citations) ||
+            above !== undefined ||
+            below !== undefined
+          )
+            row(
+              `chat-attempt:${attemptId}`,
+              <ChatAttemptRow
+                after={below}
+                attempt={attempt}
+                before={above}
+                beforeId={attemptId}
+                citations={citations}
+                ends
+                limitNote={limitNote}
+                shared={shared}
+              />,
+            );
+        }
       });
-      if (chatAnnotations.trailing.length > 0)
+      if (chatAnnotations.trailing.length > 0 || looseSources.length > 0)
         row(
           "chat-trailing",
-          <View style={styles.transcript}>
-            {chatAnnotations.trailing.map((annotation, itemIndex) =>
-              annotation.kind === "handoff" ? (
-                <TranscriptHandoffDivider
-                  entry={annotation.entry}
-                  key={`trailing-${String(itemIndex)}`}
-                  testID={`mobile-chat-handoff-trailing-${String(itemIndex)}`}
-                />
-              ) : annotation.kind === "steered-message" ? (
-                <SteeredMessages
-                  key={`steered-trailing-${String(itemIndex)}`}
-                  replyDetail={replyDetail}
-                  steered={[annotation.entry]}
-                  testID={`mobile-chat-steered-trailing-${String(itemIndex)}`}
-                />
-              ) : (
-                <Text
-                  key={`described-trailing-${String(itemIndex)}`}
-                  style={styles.metaText}
-                  testID={`mobile-chat-${annotation.kind}-trailing-${String(itemIndex)}`}
-                >
-                  {annotation.text}
-                </Text>
-              ),
-            )}
+          <View style={styles.turn}>
+            <ChatSources citations={looseSources} shared={shared} />
+            <ChatAnnotations annotations={chatAnnotations.trailing} id="trailing" shared={shared} />
           </View>,
         );
     }
     return rows;
   }, [
-    activeAttempt,
-    allowProductMutations,
-    awaitingLiveRead,
-    appOrigin,
-    appThreadId,
-    appTransport,
-    attachmentSource,
+    agentLabels,
     attachmentsByMessage,
+    attempts,
+    awaitingLiveRead,
+    canRetry,
     chatAnnotations,
+    codeConversation,
     codeHandoffs,
     codeTurns,
     earlierState,
     focusContentId,
-    onReplyOffset,
     focusTurnId,
     hasEarlier,
-    hasOpenCitedFile,
-    hasOpenReview,
     history,
+    limitNotes,
     looseAttachments,
+    messageTimes,
     messages,
-    pendingFailure,
-    pendingPrompt,
-    props.agentLabels,
+    onReplyOffset,
     providerDirectory,
-    replyDetail,
     retryableAttempt,
-    sentAt,
+    shared,
     styles,
-    toolRecordsTransport,
-    turnActionsFor,
-    onContinueOnDesktop,
     view,
     workHandoffs,
     workTurns,

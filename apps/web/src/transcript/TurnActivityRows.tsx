@@ -54,7 +54,8 @@ import {
   toolDisplayName,
   toolKind,
   toolPreview,
-} from "./toolKinds";
+} from "@octant/domain/tool-kinds";
+import { reviewVerdictWords, toolCallStopped } from "@octant/domain/turn-outcome-words";
 import { TOOL_KIND_ICONS } from "./toolKindIcons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -216,14 +217,12 @@ function unfinishedTool(row: DisclosureRow, settled: boolean): boolean {
 }
 
 /**
- * The host's sentence for a call that Stop ended. The person asked for it, so
- * the row is not drawn as a failure: it read "failed" with a red mark and the
- * sentence twice, under a turn already marked as stopped.
+ * A call that Stop ended. The person asked for it, so the row is not drawn as
+ * a failure: it read "failed" with a red mark and the host's sentence twice,
+ * under a turn already marked as stopped.
  */
-const STOPPED_CALL = "App-managed action was cancelled.";
-
 function stoppedTool(row: DisclosureRow): boolean {
-  return row.kind === "tool" && row.state === "failed" && row.summary?.trim() === STOPPED_CALL;
+  return row.kind === "tool" && toolCallStopped(row);
 }
 
 /** A call's timing in the meta ink, and "stopped" after it when Stop ended the call. */
@@ -916,18 +915,6 @@ function ExploreGroup(props: {
   );
 }
 
-const SHIELD_VERDICT_WORDS = {
-  allow: "Octant Shield allowed",
-  ask: "Octant Shield asked you",
-  deny: "Octant Shield denied",
-} as const;
-
-/** The provider's own reviewer, named as the provider's and never as Shield's. */
-const PROVIDER_VERDICT_WORDS = {
-  allow: "Approved by the provider's review",
-  deny: "Denied by the provider's review",
-} as const;
-
 const SHIELD_VERDICT_ICONS = { allow: ShieldCheck, ask: ShieldAlert, deny: ShieldX } as const;
 
 /**
@@ -938,8 +925,8 @@ const SHIELD_VERDICT_ICONS = { allow: ShieldCheck, ask: ShieldAlert, deny: Shiel
  */
 function ShieldReviewLine(props: { readonly row: ReviewRow }) {
   const { decision, summary } = props.row;
+  const word = reviewVerdictWords(decision);
   if (decision.reviewer === "provider") {
-    const word = PROVIDER_VERDICT_WORDS[decision.verdict];
     const Icon = decision.verdict === "allow" ? ShieldCheck : ShieldX;
     const note = decision.reason ?? "";
     return (
@@ -969,15 +956,13 @@ function ShieldReviewLine(props: { readonly row: ReviewRow }) {
     (decision.model === undefined ? decision.stage : String(decision.model.modelId));
   return (
     <div
-      aria-label={`${SHIELD_VERDICT_WORDS[decision.verdict]}: ${boundAccessibleSummary(summary)}. ${decision.reason}`}
+      aria-label={`${word}: ${boundAccessibleSummary(summary)}. ${decision.reason}`}
       className="turn-activity__review"
       data-verdict={decision.verdict}
       role="note"
     >
       <Icon aria-hidden="true" className="turn-activity__review-icon" size={16} />
-      <span className="turn-activity__review-verdict">
-        {SHIELD_VERDICT_WORDS[decision.verdict]}
-      </span>
+      <span className="turn-activity__review-verdict">{word}</span>
       <span className="turn-activity__review-call" title={summary}>
         {summary}
       </span>

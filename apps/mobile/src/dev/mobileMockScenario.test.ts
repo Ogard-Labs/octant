@@ -345,15 +345,13 @@ describe("mobile mock scenarios", () => {
       turns: [
         expect.objectContaining({
           prompt: "Polish the phone Code flow",
-          assistant: [
+          reply:
             'This is a sample reply to "Polish the phone Code flow". Connect your own computer and its agent answers here.',
-          ],
         }),
         expect.objectContaining({
           prompt: "Also lint the new screen",
-          assistant: [
+          reply:
             'This is a sample reply to "Also lint the new screen". Connect your own computer and its agent answers here.',
-          ],
         }),
       ],
       hasEarlier: false,

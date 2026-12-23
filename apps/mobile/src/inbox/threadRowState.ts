@@ -1,7 +1,14 @@
 import type { MobileInboxRow, MobileRowPullRequests } from "@octant/client-runtime";
-import { settledCauseText } from "@octant/domain/thread-completion-policy";
+import { shortAge } from "@octant/domain/short-age";
+import {
+  INDEFINITE_SNOOZE_UNTIL,
+  settledCauseText,
+  snoozeWakeLabel,
+} from "@octant/domain/thread-completion-policy";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
+import { mobileThreadShelf, mobileThreadWoke } from "./threadArrangement";
+
 /**
  * A Code thread whose own lifecycle the host records as `waiting` or
  * `interrupted` needs the person, as the desktop's sidebar counts it
@@ -23,6 +30,7 @@ export const THREAD_ROW_KINDS = [
   "changes-requested",
   "failed",
   "limited",
+  "woke",
   "finished",
   "in-review",
   "approved",
@@ -42,30 +50,42 @@ export interface ThreadRowState {
   readonly spoken: string;
   /** How long since the thread last moved, or was settled, for the row's time column. */
   readonly age: string;
+  /** The column holds the time until the thread wakes, which is no age. */
+  readonly wakes?: true;
 }
 
-/** An age as short as a row has room for. */
+/** An age as short as a row has room for, on the desktop's scale. */
 export function compactAge(at: string, now: Date): string {
-  const time = Date.parse(at);
-  if (Number.isNaN(time)) return "";
-  return compactSeconds(Math.max(0, Math.round((now.getTime() - time) / 1_000)));
+  return shortAge(at, now.getTime()) ?? "";
 }
 
-function compactSeconds(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  if (seconds < 3_600) return `${Math.floor(seconds / 60)}m`;
-  if (seconds < 86_400) return `${Math.floor(seconds / 3_600)}h`;
-  return `${Math.floor(seconds / 86_400)}d`;
+const SPOKEN_UNITS: ReadonlyMap<string, string> = new Map([
+  ["m", "minute"],
+  ["h", "hour"],
+  ["d", "day"],
+  ["w", "week"],
+  ["y", "year"],
+]);
+
+/** "9m" read aloud: "9 minutes". Absent under a minute, which has no figure. */
+function spokenSpan(short: string): string | undefined {
+  const count = Number.parseInt(short, 10);
+  const unit = SPOKEN_UNITS.get(short.slice(-1));
+  if (Number.isNaN(count) || unit === undefined) return undefined;
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
 
-/** A running turn says so in words; how long it has run is spoken. */
-function working(age: string): ThreadRowState {
-  return {
-    kind: "working",
-    word: MOBILE_COPY.working,
-    spoken: age === "" ? MOBILE_COPY.working : `${MOBILE_COPY.working}, ${age}`,
-    age,
-  };
+/** "2 days ago", or "just now" under a minute; nothing where the age is hidden. */
+function spokenAgo(short: string): string {
+  if (short === "") return "";
+  const span = spokenSpan(short);
+  return span === undefined ? "just now" : `${span} ago`;
+}
+
+/** A state that has lasted a while, with how long in words once there is a minute to say. */
+function lasting(word: string, age: string): string {
+  const span = spokenSpan(age);
+  return span === undefined ? word : `${word}, ${span}`;
 }
 
 /**
@@ -77,7 +97,7 @@ export function settledThreadNoticeText(row: MobileInboxRow, now: Date): string 
   const settled = compactAge(row.completedAt, now);
   return [
     // Under a minute reads "just now", as the desktop's notice does.
-    settled === "" || /^\d+s$/.test(settled) ? "Settled just now" : `Settled ${settled} ago`,
+    settled === "" || settled === "now" ? "Settled just now" : `Settled ${settled} ago`,
     settledCauseText(row.settledBy),
   ]
     .filter((part) => part !== undefined)
@@ -85,16 +105,47 @@ export function settledThreadNoticeText(row: MobileInboxRow, now: Date): string 
 }
 
 export function threadRowState(row: MobileInboxRow, now: Date, showAge = true): ThreadRowState {
+  if (row.snooze !== undefined && mobileThreadShelf(row, now) === "snoozed") {
+    return asleep(stateInPlay(row, now, false, true), row.snooze.until, now);
+  }
   if (row.completedAt !== undefined) {
     const settled = showAge ? compactAge(row.completedAt, now) : "";
     const cause = settledCauseText(row.settledBy);
     return {
       kind: "settled",
       word: settled,
-      spoken: [settled ? `Settled ${settled} ago` : "Settled", cause].filter(Boolean).join(", "),
+      spoken: [`Settled ${spokenAgo(settled)}`.trimEnd(), cause].filter(Boolean).join(", "),
       age: settled,
     };
   }
+  return stateInPlay(row, now, showAge, false);
+}
+
+/**
+ * A snoozed row's time says when the thread comes back, never when it last
+ * moved: beside a clock, or the clock alone where nothing wakes it. It stays
+ * where ages are hidden, since it is the one fact the shelf is read for.
+ */
+function asleep(held: ThreadRowState, until: string, now: Date): ThreadRowState {
+  const wake = until === INDEFINITE_SNOOZE_UNTIL ? "" : snoozeWakeLabel(until, now.toISOString());
+  const span = spokenSpan(wake);
+  const rests = span === undefined ? MOBILE_COPY.rowSnoozedIndefinitely : `Wakes in ${span}`;
+  return {
+    kind: held.kind,
+    word: held.kind === "idle" ? rests : held.word,
+    spoken: held.spoken === "" ? rests : `${held.spoken}, ${rests}`,
+    age: wake,
+    wakes: true,
+  };
+}
+
+/** `resting`: the thread is put away, so a limit or a failure it has is not what it says. */
+function stateInPlay(
+  row: MobileInboxRow,
+  now: Date,
+  showAge: boolean,
+  resting: boolean,
+): ThreadRowState {
   const age = showAge ? compactAge(row.freshness, now) : "";
   const said = (kind: ThreadRowKind, word: string): ThreadRowState => ({
     kind,
@@ -116,20 +167,33 @@ export function threadRowState(row: MobileInboxRow, now: Date, showAge = true): 
   if (row.live === "needs-input") return said("asking", "Needs you");
   if (row.reviewState === "changes-requested")
     return said("changes-requested", "Changes requested");
-  if (row.live === "working") return working(age);
-  // Ranked as the desktop's sidebar ranks them: Limited below Working, Ready
-  // (here Finished) below Limited, and Waiting last, since a watch or wake-up
-  // stays on after it wakes the thread.
-  const limited = limitedState(row, now, age);
+  if (row.live === "working") {
+    // From the turn's own start: each update of the turn moves the thread, and
+    // counting from there kept falling back to nothing.
+    const ran = showAge ? compactAge(row.turnStartedAt ?? row.freshness, now) : "";
+    return {
+      kind: "working",
+      word: MOBILE_COPY.working,
+      spoken: lasting(MOBILE_COPY.working, ran),
+      age: ran,
+    };
+  }
+  // Ranked as the desktop's sidebar ranks them: Limited below Working, Snooze
+  // ended and Ready (here Finished) below Failed, and Waiting last, since a
+  // watch or wake-up stays on after it wakes the thread.
+  const limited = resting ? undefined : limitedState(row, now, age);
   if (limited !== undefined) return limited;
   // Only the host's own fact: it stays until a later turn replaces it.
-  if (row.latestTurnFailed === true)
+  if (!resting && row.latestTurnFailed === true)
     return {
       kind: "failed",
       word: MOBILE_COPY.rowFailed,
       spoken: MOBILE_COPY.rowFailedSpoken,
       age,
     };
+  // A thread whose own lifecycle needs the person keeps saying that instead.
+  if (!lifecycleNeedsPerson(row.status) && mobileThreadWoke(row, now))
+    return said("woke", MOBILE_COPY.rowSnoozeEnded);
   if (row.unread === true) return said("finished", "Finished");
   if (row.reviewState === "pending") return said("in-review", "In review");
   if (row.reviewState === "approved") return said("approved", "Approved");
@@ -139,11 +203,11 @@ export function threadRowState(row: MobileInboxRow, now: Date, showAge = true): 
     return {
       kind: "waiting",
       word: MOBILE_COPY.rowWaiting,
-      spoken: waited === "" ? MOBILE_COPY.rowWaiting : `${MOBILE_COPY.rowWaiting}, ${waited}`,
+      spoken: lasting(MOBILE_COPY.rowWaiting, waited),
       age: waited === "" ? age : waited,
     };
   }
-  return { kind: "idle", word: age, spoken: age === "" ? "" : `${age} ago`, age };
+  return { kind: "idle", word: age, spoken: spokenAgo(age), age };
 }
 
 /**
@@ -160,11 +224,12 @@ function limitedState(row: MobileInboxRow, now: Date, age: string): ThreadRowSta
   }
   const resets = Date.parse(resetsAt);
   if (Number.isNaN(resets) || resets <= now.getTime()) return undefined;
-  const until = compactSeconds(Math.round((resets - now.getTime()) / 1_000));
+  // Counted as a wake time is, so it never reads "now" while time remains.
+  const until = snoozeWakeLabel(resetsAt, now.toISOString());
   return {
     kind: "limited",
     word: MOBILE_COPY.rowLimited,
-    spoken: `${MOBILE_COPY.rowLimited}, resets in ${until}`,
+    spoken: `${MOBILE_COPY.rowLimited}, resets in ${spokenSpan(until) ?? until}`,
     age: until,
   };
 }

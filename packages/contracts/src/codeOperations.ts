@@ -326,9 +326,9 @@ const TerminalGeometry = {
 } as const;
 const CredentialReference = Schema.String.check(Schema.isPattern(/^[A-Z_][A-Z0-9_]{0,127}$/));
 const GitStateToken = CodeDigest;
-const GitObjectId = Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/));
+export const GitObjectId = Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/));
 const GitRemoteName = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9._-]{1,255}$/));
-const GitBranchName = Schema.String.check(
+export const GitBranchName = Schema.String.check(
   Schema.isMaxLength(255),
   Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._/-]*$/),
   Schema.makeFilter(

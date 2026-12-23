@@ -11,7 +11,11 @@ import {
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { BiometricAuthenticator } from "../security/BiometricGate";
 import { ThemeProvider } from "../../design-system/theme";
-import { NativeHarnessSessionPanel } from "./NativeHarnessSessionPanel";
+import {
+  NativeHarnessSessionPanel,
+  type NativeHarnessSessionPanelProps,
+} from "./NativeHarnessSessionPanel";
+import { WaitingAsks } from "./WaitingAsks";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => undefined) }));
@@ -45,6 +49,7 @@ vi.mock("@octant/client-runtime", async () => {
 });
 
 const { loadMobileNativeHarnessSession } = await import("@octant/client-runtime");
+const { setStringAsync } = await import("expo-clipboard");
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -65,6 +70,7 @@ afterEach(() => {
   }
   document.body.replaceChildren();
   vi.mocked(loadMobileNativeHarnessSession).mockReset();
+  vi.mocked(setStringAsync).mockClear();
 });
 
 function sessionView(approval: {
@@ -157,7 +163,7 @@ function approvalChoices(container: ParentNode): readonly string[] {
   return [...container.querySelectorAll('[role="button"]')]
     .map((node) => node.textContent?.replace(/\s+/g, " ").trim() ?? "")
     .filter(
-      (label) => label === "Allow once" || label === "Allow this session" || label === "Deny",
+      (label) => label === "Allow once" || label === "Allow for this session" || label === "Deny",
     );
 }
 
@@ -167,6 +173,7 @@ async function renderPanel(
   authenticator: BiometricAuthenticator = confirming(),
   watchingOnly = false,
   mode?: "chat" | "work" | "code",
+  more: Partial<NativeHarnessSessionPanelProps> = {},
 ): Promise<HTMLElement> {
   vi.mocked(loadMobileNativeHarnessSession).mockResolvedValue(view);
   const container = document.createElement("div");
@@ -178,14 +185,21 @@ async function renderPanel(
       createElement(ThemeProvider, {
         preference: "light",
         surfaceStyle: "flat",
-        children: createElement(NativeHarnessSessionPanel, {
-          transport: panelTransport,
-          authenticator,
-          threadId,
-          refreshIntervalMs: 60_000,
-          watchingOnly,
-          ...(mode === undefined ? {} : { mode }),
-        }),
+        children: createElement(
+          WaitingAsks,
+          null,
+          createElement(NativeHarnessSessionPanel, {
+            transport: panelTransport,
+            authenticator,
+            threadId,
+            refreshIntervalMs: 60_000,
+            watchingOnly,
+            onOpenThread: () => undefined,
+            onSeedDraft: () => undefined,
+            ...(mode === undefined ? {} : { mode }),
+            ...more,
+          }),
+        ),
       }),
     );
   });
@@ -214,7 +228,6 @@ describe("phone harness approvals", () => {
     expect(container.textContent).toContain("The current configuration");
     expect(approvalChoices(container)).toEqual([]);
     expect(container.querySelector('[aria-label="Answer"]')).toBeNull();
-    expect(container.querySelector('[data-testid="mobile-native-harness-pause"]')).toBeNull();
     expect(container.querySelector('[data-testid="mobile-native-harness-answer"]')).toBeNull();
   });
 
@@ -482,14 +495,13 @@ describe("phone harness approvals", () => {
     });
 
     expect(approvalChoices(container)).toEqual(["Deny", "Allow once"]);
-    expect(container.textContent).toContain("Child requests");
+    expect(container.textContent).toContain("Approval requested");
     expect(container.textContent).not.toContain("session-lead");
-    expect(container.querySelector('[data-testid="mobile-native-harness-pause"]')).toBeNull();
     expect(container.textContent).toContain("Child 00000000 · Workbench · session-small");
     expect(container.textContent).toContain("Allow this request for this child.");
   });
 
-  it("still offers Allow this session for a lead request", async () => {
+  it("asks a lead's request by what it does and still offers the session choice", async () => {
     const container = await renderPanel(
       sessionView({
         id: "00000000-0000-4000-8000-000000000071",
@@ -501,8 +513,14 @@ describe("phone harness approvals", () => {
       }),
     );
 
-    expect(approvalChoices(container)).toEqual(["Deny", "Allow this session", "Allow once"]);
-    expect(container.textContent).toContain("This is waiting for your answer before it runs.");
+    expect(approvalChoices(container)).toEqual(["Deny", "Allow for this session", "Allow once"]);
+    expect(container.textContent).toContain("Run a shell command");
+    expect(container.textContent).toContain("This thread asks before it runs a command.");
+    // Copy takes the call as it would be run, never the tool's own name.
+    await act(async () =>
+      container.querySelector<HTMLElement>('[data-testid="mobile-ask-well-copy"]')?.click(),
+    );
+    expect(setStringAsync).toHaveBeenCalledWith("bun run test");
   });
 
   it("offers no session-wide choice after the thread took in outside content", async () => {
@@ -519,7 +537,7 @@ describe("phone harness approvals", () => {
     );
 
     expect(approvalChoices(container)).toEqual(["Deny", "Allow once"]);
-    expect(container.textContent).toContain("This is waiting for your answer before it runs.");
+    expect(container.textContent).toContain("This thread asks before it runs a command.");
   });
   it("lists a marked thread's command hosts and sends only the ones left selected", async () => {
     const bodies: unknown[] = [];
@@ -680,5 +698,440 @@ describe("phone harness approvals", () => {
     await pressChoice(container, "Deny");
     expect(approvalChoices(container)).toContain("Allow once");
     expect(container.textContent).toContain("Reconnecting…");
+  });
+
+  it("shows the call's detail and why Shield handed it over", async () => {
+    const container = await renderPanel(
+      decodeNativeHarnessSessionView({
+        ...pendingLeadApproval(),
+        approvals: [
+          {
+            ...pendingLeadApproval().approvals?.[0],
+            detail: "Writes to the shared cache folder.",
+            shield: {
+              reviewer: "octant-shield",
+              verdict: "ask",
+              stage: "model",
+              reason: "It writes outside the Project.",
+              latencyMs: 12,
+              decidedAt: "2026-09-05T12:06:00.000Z",
+            },
+          },
+        ],
+      }),
+    );
+    expect(container.textContent).toContain("Writes to the shared cache folder.");
+    expect(container.textContent).toContain(
+      "Octant Shield asks you: It writes outside the Project.",
+    );
+  });
+
+  it("counts each request as one of the thread's asks", async () => {
+    const lead = pendingLeadApproval().approvals?.[0];
+    const container = await renderPanel(
+      decodeNativeHarnessSessionView({
+        ...questionView(),
+        approvals: [
+          lead,
+          {
+            ...lead,
+            id: "00000000-0000-4000-8000-000000000095",
+            summary: "bash: bun run build",
+          },
+        ],
+      }),
+    );
+    expect(container.querySelector('[data-testid="mobile-thread-asks-pager"]')?.textContent).toBe(
+      "1 of 3",
+    );
+    expect(container.querySelectorAll('[data-testid="mobile-thread-ask-aside"]')).toHaveLength(2);
+  });
+
+  it("draws nothing for a session that needs no answer", async () => {
+    const container = await renderPanel(
+      decodeNativeHarnessSessionView({ ...pendingLeadApproval(), approvals: [] }),
+    );
+    expect(container.textContent).toBe("");
+  });
+
+  it("says where a secret is answered and draws no field for it", async () => {
+    const container = await renderPanel(
+      decodeNativeHarnessSessionView({
+        ...questionView(),
+        approvals: [],
+        questions: [
+          {
+            ...questionView().questions[0],
+            prompt: "The registry password",
+            options: [],
+            secret: true,
+            source: {
+              runId: "00000000-0000-4000-8000-000000000062",
+              providerInstanceId: "00000000-0000-4000-8000-000000000063",
+              providerName: "Workbench",
+              modelId: "session-small",
+            },
+          },
+        ],
+      }),
+      transport,
+      confirming(),
+      false,
+      "work",
+    );
+    expect(container.textContent).toContain("The registry password");
+    expect(container.textContent).toContain("Answer this on the computer.");
+    expect(container.querySelector("input, textarea")).toBeNull();
+  });
+
+  it("hands the retry countdown over and clears it when it leaves", async () => {
+    const onRetryStatus = vi.fn();
+    const view = decodeNativeHarnessSessionView({
+      ...pendingLeadApproval(),
+      approvals: [],
+      retrying: {
+        attempt: 2,
+        maxAttempts: 5,
+        delayMs: 4_000,
+        reason: "unavailable",
+        announcedAt: new Date().toISOString(),
+      },
+    });
+    await renderPanel(view, transport, confirming(), false, undefined, { onRetryStatus });
+    expect(onRetryStatus).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^Provider busy, retrying 2\/5/),
+    );
+    act(() => roots.pop()?.unmount());
+    expect(onRetryStatus).toHaveBeenLastCalledWith(undefined);
+  });
+});
+
+describe("phone harness recovery", () => {
+  const recovering = (approvals: ReadonlyArray<unknown>) =>
+    decodeNativeHarnessSessionView({
+      ...pendingLeadApproval(),
+      session: {
+        ...pendingLeadApproval().session,
+        status: "recovery-required",
+        detail: "The turn stopped at a restart.",
+      },
+      approvals,
+      questions: [
+        {
+          id: "00000000-0000-4000-8000-000000000092",
+          prompt: "What should the run use?",
+          options: [],
+          status: "pending",
+          askedAt: "2026-09-05T12:06:00.000Z",
+        },
+      ],
+    });
+  const accepting = () => {
+    const bodies: unknown[] = [];
+    const phone: MobileRemoteTransport = {
+      hostId: transport.hostId,
+      authenticatedFetch: async (request) => {
+        bodies.push(JSON.parse(String(request.body)));
+        return Response.json({});
+      },
+    };
+    return { bodies, phone };
+  };
+
+  it("offers Resume instead of an answer to an approval the restart ended", async () => {
+    const { bodies, phone } = accepting();
+    const container = await renderPanel(recovering([pendingLeadApproval().approvals?.[0]]), phone);
+    expect(container.textContent).toContain("Approval was waiting at restart");
+    expect(approvalChoices(container)).toEqual([]);
+    expect(container.textContent).not.toContain("What should the run use?");
+    await pressChoice(container, "Resume");
+    expect(bodies).toEqual([
+      expect.objectContaining({
+        kind: "resume-native-harness-session",
+        continueInterrupted: true,
+      }),
+    ]);
+  });
+
+  it("hands the thread a notice with Resume when no approval waits", async () => {
+    const { bodies, phone } = accepting();
+    const onRecovery = vi.fn<NonNullable<NativeHarnessSessionPanelProps["onRecovery"]>>();
+    const container = await renderPanel(recovering([]), phone, confirming(), false, "work", {
+      onRecovery,
+    });
+    expect(container.textContent).toBe("");
+    const notice = onRecovery.mock.lastCall?.[0];
+    expect(notice?.label).toBe(
+      "Octant restarted before this turn finished. Review any changes before continuing.",
+    );
+    await act(async () => notice?.action?.onPress());
+    expect(bodies).toEqual([
+      expect.objectContaining({
+        kind: "resume-native-harness-session",
+        continueInterrupted: true,
+      }),
+    ]);
+    act(() => roots.pop()?.unmount());
+    expect(onRecovery).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("offers a watching device no Resume", async () => {
+    const onRecovery = vi.fn<NonNullable<NativeHarnessSessionPanelProps["onRecovery"]>>();
+    await renderPanel(recovering([]), transport, confirming(), true, "work", { onRecovery });
+    expect(onRecovery.mock.lastCall?.[0]?.action).toBeUndefined();
+    const lost = await renderPanel(
+      recovering([pendingLeadApproval().approvals?.[0]]),
+      transport,
+      confirming(),
+      true,
+    );
+    expect(lost.textContent).toContain("Approval was waiting at restart");
+    expect(lost.querySelector('[data-testid="mobile-native-harness-resume"]')).toBeNull();
+  });
+});
+
+describe("phone harness follow-ups", () => {
+  const suggestionId = "00000000-0000-4000-8000-000000000096";
+  const startedId = "00000000-0000-4000-8000-000000000097";
+  const prompt = "Add a test for the empty list.";
+  const start = async (
+    target: "same-thread" | "new-thread",
+    reply: { readonly sent?: boolean; readonly delivery?: "sent" | "queued" | "unconfirmed" },
+  ) => {
+    const suggestion = { id: suggestionId, title: "Cover the empty list", prompt, target };
+    const created = (withThread: boolean) =>
+      target === "same-thread"
+        ? { kind: target, threadId }
+        : {
+            kind: target,
+            mode: "work",
+            title: "Cover the empty list",
+            ...(withThread ? { threadId: startedId } : {}),
+          };
+    const phone: MobileRemoteTransport = {
+      hostId: transport.hostId,
+      authenticatedFetch: async (request) =>
+        Response.json(
+          request.path.endsWith("/preview")
+            ? { preview: { suggestion, wouldCreate: created(false) } }
+            : {
+                kind: "follow-up-activated",
+                suggestionId,
+                created: created(true),
+                ...reply,
+              },
+        ),
+    };
+    const onSeedDraft = vi.fn();
+    const onOpenThread = vi.fn();
+    const container = await renderPanel(
+      decodeNativeHarnessSessionView({
+        ...pendingLeadApproval(),
+        approvals: [],
+        followUps: {
+          turnId: "00000000-0000-4000-8000-000000000098",
+          suggestions: [suggestion],
+        },
+      }),
+      phone,
+      confirming(),
+      false,
+      "work",
+      { onOpenThread, onSeedDraft },
+    );
+    await pressChoice(container, "Cover the empty list");
+    expect(container.textContent).toContain(prompt);
+    await pressChoice(container, target === "same-thread" ? "Do it here" : "New thread");
+    return {
+      container,
+      onOpenThread,
+      onSeedDraft,
+      said: container.querySelector('[data-testid="mobile-native-harness-follow-up-said"]')
+        ?.textContent,
+    };
+  };
+
+  it("says what became of a prompt the computer took and leaves the draft alone", async () => {
+    for (const [delivery, words] of [
+      ["sent", "Sent."],
+      ["queued", "Queued."],
+      ["unconfirmed", "Octant could not confirm the send. Check the thread before trying again."],
+    ] as const) {
+      const done = await start("same-thread", { sent: true, delivery });
+      expect(done.said).toBe(words);
+      expect(done.onSeedDraft).not.toHaveBeenCalled();
+    }
+    expect(setStringAsync).not.toHaveBeenCalled();
+  });
+
+  it("opens the thread a suggestion started", async () => {
+    const done = await start("new-thread", { sent: true, delivery: "sent" });
+    expect(done.said).toBe("Started “Cover the empty list”.");
+    await pressChoice(done.container, "Open");
+    expect(done.onOpenThread).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "work", threadId: startedId }),
+    );
+    expect(done.onSeedDraft).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unsent prompt as a draft where it was meant to run", async () => {
+    const here = await start("same-thread", {});
+    expect(here.onSeedDraft).toHaveBeenCalledWith(prompt, undefined);
+    const there = await start("new-thread", { sent: false });
+    expect(there.onSeedDraft).toHaveBeenCalledWith(
+      prompt,
+      expect.objectContaining({ threadId: startedId }),
+    );
+    expect(setStringAsync).not.toHaveBeenCalled();
+  });
+
+  /** Starts one of two suggestions on a computer that gives `answers` in turn. */
+  const startThrough = async (
+    answers: ReadonlyArray<() => Response>,
+    recorded: ReadonlyArray<string>,
+  ) => {
+    const suggestion = { id: suggestionId, title: "Cover the empty list", prompt };
+    const left = [...answers];
+    const asked: unknown[] = [];
+    const phone: MobileRemoteTransport = {
+      hostId: transport.hostId,
+      authenticatedFetch: async (request) => {
+        if (request.path.endsWith("/preview")) {
+          return Response.json({
+            preview: {
+              suggestion: { ...suggestion, target: "new-thread" },
+              wouldCreate: { kind: "new-thread", mode: "work", title: suggestion.title },
+            },
+          });
+        }
+        asked.push(JSON.parse(String(request.body)));
+        const answer = left.shift();
+        if (answer === undefined) throw new Error("Unexpected start.");
+        return answer();
+      },
+    };
+    const view = (activatedFollowUpIds: ReadonlyArray<string>) =>
+      decodeNativeHarnessSessionView({
+        ...pendingLeadApproval(),
+        approvals: [],
+        activatedFollowUpIds,
+        followUps: {
+          turnId: "00000000-0000-4000-8000-000000000098",
+          suggestions: [{ ...suggestion, target: "new-thread" }],
+        },
+      });
+    const onSeedDraft = vi.fn();
+    const onOpenThread = vi.fn();
+    const container = await renderPanel(view([]), phone, confirming(), false, "work", {
+      onOpenThread,
+      onSeedDraft,
+    });
+    await pressChoice(container, suggestion.title);
+    // The computer recorded the start, whatever became of its answer.
+    vi.mocked(loadMobileNativeHarnessSession).mockResolvedValue(view(recorded));
+    await pressChoice(container, "New thread");
+    const find = (testID: string) =>
+      container.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+    /** The connection comes back as a new one, and the panel is drawn anew on it. */
+    const reconnect = async () => {
+      await act(async () => roots.pop()?.unmount());
+      const again = await renderPanel(view(recorded), { ...phone }, confirming(), false, "work", {
+        onOpenThread,
+        onSeedDraft,
+      });
+      return {
+        container: again,
+        find: (testID: string) => again.querySelector<HTMLElement>(`[data-testid="${testID}"]`),
+      };
+    };
+    return { asked, container, find, onOpenThread, onSeedDraft, reconnect };
+  };
+  const lost = (): Response => {
+    throw new Error("The connection was lost.");
+  };
+  const turnedAway = (reason: string, message: string) => () =>
+    Response.json({ kind: "follow-up-refused", suggestionId, reason, message }, { status: 409 });
+  const startedElsewhere = (sent: boolean) => () =>
+    Response.json({
+      kind: "follow-up-activated",
+      suggestionId,
+      created: {
+        kind: "new-thread",
+        mode: "work",
+        title: "Cover the empty list",
+        threadId: startedId,
+      },
+      ...(sent ? { sent, delivery: "sent" } : { sent }),
+    });
+
+  it("keeps a start whose answer was lost until the computer answers for it", async () => {
+    const { asked, container, find, onOpenThread, onSeedDraft } = await startThrough(
+      [
+        lost,
+        turnedAway("already-activated", "The follow-up was refused: already-activated."),
+        startedElsewhere(true),
+      ],
+      [suggestionId],
+    );
+    const unconfirmed = () => find("mobile-native-harness-follow-up-unconfirmed")?.textContent;
+    expect(unconfirmed()).toContain(prompt);
+    expect(unconfirmed()).toContain("Octant could not confirm that this started.");
+
+    // The first start still runs, so nothing is known about it yet.
+    await pressChoice(container, "Try again");
+    expect(unconfirmed()).toContain("Octant could not confirm that this started.");
+    expect(container.textContent).not.toContain("refused");
+
+    await pressChoice(container, "Try again");
+    expect(unconfirmed()).toBeUndefined();
+    expect(find("mobile-native-harness-follow-up-said")?.textContent).toBe(
+      "Started “Cover the empty list”.",
+    );
+    await pressChoice(container, "Open");
+    expect(onOpenThread).toHaveBeenCalledWith(expect.objectContaining({ threadId: startedId }));
+    expect(onSeedDraft).not.toHaveBeenCalled();
+    expect(asked).toHaveLength(3);
+    expect(new Set(asked.map((body) => JSON.stringify(body))).size).toBe(1);
+  });
+
+  it("still offers a lost start again once the phone has reconnected", async () => {
+    const started = await startThrough([lost, startedElsewhere(true)], [suggestionId]);
+    const { container, find } = await started.reconnect();
+    expect(find("mobile-native-harness-follow-up-unconfirmed")?.textContent).toContain(prompt);
+    await pressChoice(container, "Try again");
+    expect(find("mobile-native-harness-follow-up-unconfirmed")).toBeNull();
+    await pressChoice(container, "Open");
+    expect(started.onOpenThread).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: startedId }),
+    );
+  });
+
+  it("puts the prompt in the started thread's draft when an unreadable answer is asked for again", async () => {
+    const { container, find, onSeedDraft } = await startThrough(
+      [() => new Response("<html>", { status: 502 }), startedElsewhere(false)],
+      [suggestionId],
+    );
+    expect(find("mobile-native-harness-follow-up-unconfirmed")).not.toBeNull();
+    expect(onSeedDraft).not.toHaveBeenCalled();
+    await pressChoice(container, "Try again");
+    expect(onSeedDraft).toHaveBeenCalledExactlyOnceWith(
+      prompt,
+      expect.objectContaining({ threadId: startedId }),
+    );
+    expect(find("mobile-native-harness-follow-up-unconfirmed")).toBeNull();
+  });
+
+  it("gives a refused start the computer's own words and offers the suggestion again", async () => {
+    const words = "That folder is no longer on this computer.";
+    const { container, find } = await startThrough(
+      [lost, turnedAway("target-unavailable", words)],
+      [],
+    );
+    // Its card stands for it, so the chip does not offer a second start.
+    expect(find(`mobile-native-harness-follow-up-${suggestionId}`)).toBeNull();
+    await pressChoice(container, "Try again");
+    expect(find("mobile-native-harness-follow-up-said")?.textContent).toBe(words);
+    expect(find("mobile-native-harness-follow-up-unconfirmed")).toBeNull();
+    expect(find(`mobile-native-harness-follow-up-${suggestionId}`)).not.toBeNull();
   });
 });

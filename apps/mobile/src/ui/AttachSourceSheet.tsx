@@ -17,6 +17,8 @@ export interface AttachSourceSheetProps {
   readonly onSelect: (source: MobileAttachmentSource) => void;
   /** Optional explicit clipboard image paste, offered only when images are accepted. */
   readonly onPasteImage?: (() => void) | undefined;
+  /** Copies the message as a link that opens it as a draft; off while there is no message. */
+  readonly promptLink?: { readonly disabled: boolean; readonly onCopy: () => void } | undefined;
 }
 
 const SOURCE_PRESENTATION: Readonly<
@@ -29,8 +31,12 @@ const SOURCE_PRESENTATION: Readonly<
 
 export function AttachSourceSheet(props: AttachSourceSheetProps) {
   const { colors } = useTheme();
-  // The camera or picker opens once this sheet has gone.
-  const chosen = useRef<MobileAttachmentSource | "clipboard" | undefined>(undefined);
+  const { promptLink } = props;
+  const takesFiles = props.sources.length > 0;
+  // The camera or picker opens once this sheet has gone, and a notice shows then.
+  const chosen = useRef<MobileAttachmentSource | "clipboard" | "prompt-link" | undefined>(
+    undefined,
+  );
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -58,6 +64,7 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
           justifyContent: "center",
           backgroundColor: colors.glassFillThin,
         },
+        disabled: { opacity: 0.45 },
         label: {
           color: colors.textPrimary,
           fontSize: mobileTypography.body.fontSize,
@@ -74,14 +81,15 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
         const source = chosen.current;
         chosen.current = undefined;
         if (source === "clipboard") props.onPasteImage?.();
+        else if (source === "prompt-link") promptLink?.onCopy();
         else if (source !== undefined) props.onSelect(source);
       }}
       size="fitted"
       testID="mobile-attach-sheet"
-      title={MOBILE_COPY.attachSheetTitle}
+      title={takesFiles ? MOBILE_COPY.attachSheetTitle : MOBILE_COPY.screenMoreActions}
       visible={props.visible}
     >
-      <Text style={styles.help}>{MOBILE_COPY.attachSheetHelp}</Text>
+      {takesFiles ? <Text style={styles.help}>{MOBILE_COPY.attachSheetHelp}</Text> : null}
       {props.sources.map((source) => {
         const presentation = SOURCE_PRESENTATION[source];
         return (
@@ -118,6 +126,24 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
           <Text style={styles.label}>{MOBILE_COPY.attachFromClipboard}</Text>
         </Pressable>
       ) : null}
+      {promptLink === undefined ? null : (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: promptLink.disabled }}
+          disabled={promptLink.disabled}
+          onPress={() => {
+            chosen.current = "prompt-link";
+            props.onClose();
+          }}
+          style={[styles.row, promptLink.disabled ? styles.disabled : null]}
+          testID="mobile-attach-prompt-link"
+        >
+          <View style={styles.icon}>
+            <Icon color={colors.textPrimary} name="link-outline" size={18} />
+          </View>
+          <Text style={styles.label}>{MOBILE_COPY.promptLinkCopy}</Text>
+        </Pressable>
+      )}
     </BottomSheet>
   );
 }

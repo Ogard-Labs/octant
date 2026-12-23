@@ -294,7 +294,7 @@ the model at another size.
   a thread plan. It is journaled on the harness session as a
   `native-harness-tasks-replaced` frame (a list rewritten unchanged adds
   none), rebuilt on replay, and carried in the session view as `tasks`, so
-  the web card, the phone panel, and the terminal show each item as pending,
+  the web card, the phone's Agents pane, and the terminal show each item as pending,
   in progress, or done in every mode. Each accepted list is also reported as
   task events, so the thread's Tasks panel shows it as it shows any runtime's
   checklist ([Agent task display](thread-view.md#agent-task-display)). It never proposes, revises, or advances
@@ -686,7 +686,7 @@ the model at another size.
   retried only while nothing of it has streamed (text or reasoning); tool calls
   reach the loop only with the settled response, so they never count as output.
   Each retry is a `retrying` runtime event emitted before its wait. The thread's
-  working indicator, the terminal footer, and the phone session panel show
+  working indicator, on the phone as on the desktop, and the terminal footer show
   "Provider busy, retrying 2/5 in 4 s" and count the wait down, in ordinary
   text rather than a warning, until the next text, reasoning, or tool call
   arrives or the turn settles; a failed or cancelled attempt keeps no retry line. The turn's

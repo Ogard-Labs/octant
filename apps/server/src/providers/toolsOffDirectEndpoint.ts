@@ -9,6 +9,7 @@ import {
   isEndpointLoopbackHostname,
   normalizeOpenAiCompatibleBaseUrl,
   resolveToolsOffDirectRoute,
+  toolsOffDirectDestination,
 } from "@octant/domain/provider-policy";
 import { readDirectoryOAuthCredential } from "@octant/provider-sdk/directory-oauth";
 import { readSubscriptionOAuthCredential } from "@octant/provider-sdk/subscription-oauth";
@@ -111,16 +112,7 @@ export function directToolsOffEndpoint(
   // Reconfiguring an account can change the recipient without changing its
   // ID. Preserve that boundary across restart without journaling the URL.
   const digest = createHash("sha256")
-    .update(
-      JSON.stringify([
-        instance.id,
-        config.kind,
-        baseUrl,
-        protocol,
-        config.authentication,
-        config.kind === "anthropic-compatible-http" ? config.protocolVersion : null,
-      ]),
-    )
+    .update(toolsOffDirectDestination(instance, baseUrl, protocol))
     .digest("hex");
   return {
     status: "ready",

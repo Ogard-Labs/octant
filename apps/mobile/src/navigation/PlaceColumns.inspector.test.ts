@@ -10,6 +10,9 @@ const state = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
   return {
     openThread: undefined as undefined | ((row: MobileInboxRow) => void),
+    transport: { hostId: "h1" },
+    rows: [] as ReadonlyArray<MobileInboxRow>,
+    command: vi.fn(async () => ({ status: "done" })),
     latestHost: undefined as ThreadInspectorHost | undefined,
     seenHosts: [] as Array<ThreadInspectorHost | undefined>,
     setContentCalls: 0,
@@ -53,8 +56,22 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/tokens")),
 }));
 
+vi.mock("@octant/client-runtime", async (original) => ({
+  ...(await original<typeof import("@octant/client-runtime")>()),
+  setMobileThreadRest: state.command,
+}));
+vi.mock("../session/MobileSessionContext", () => ({
+  useMobileSession: () => ({ health: [{ hostId: "h1", kind: "ready" }] }),
+}));
 vi.mock("../inbox/MobileThreadsContext", () => ({
-  useMobileThreads: () => ({ reading: () => undefined }),
+  useMobileThreads: () => ({
+    currentLists: new Map([[state.transport, 1]]),
+    rows: state.rows,
+    reading: () => undefined,
+    refresh: async () => undefined,
+    lastStanding: () => ({ actsAsHostPerson: true }),
+    transportFor: () => state.transport,
+  }),
 }));
 
 vi.mock("../inbox/ThreadScreen", () => ({
@@ -90,6 +107,8 @@ beforeEach(() => {
   state.seenHosts = [];
   state.setContentCalls = 0;
   state.renders = 0;
+  state.rows = [];
+  state.command.mockClear();
   container = document.createElement("div");
   root = createRoot(container);
 });
@@ -98,38 +117,52 @@ afterEach(() => {
   act(() => root.unmount());
 });
 
+const row: MobileInboxRow = {
+  hostId: "h1",
+  mode: "code",
+  threadId: "t-code",
+  title: "Code thread",
+  status: "active",
+  freshness: "",
+};
+function drawColumns(): void {
+  const navigation = {
+    getState: () => ({ routes: [{ name: "threadsRoot" }] }),
+    setOptions: () => undefined,
+    push: () => undefined,
+    popToTop: () => undefined,
+  } as never;
+  act(() => {
+    root.render(
+      createElement(ThemeProvider, {
+        preference: "light",
+        children: createElement(PlaceColumns, {
+          navigation,
+          list: (openThread) => {
+            state.openThread = openThread;
+            return createElement("div", null, "List");
+          },
+        }),
+      }),
+    );
+  });
+}
+
+it("tells the computer that an ended snooze was seen when its thread opens in the column", async () => {
+  const at = "2026-01-01T08:00:00.000Z";
+  const woken = { ...row, version: 4, snooze: { at, until: "2026-01-01T09:00:00.000Z" } };
+  state.rows = [woken];
+  drawColumns();
+  expect(state.command).not.toHaveBeenCalled();
+  await act(async () => state.openThread?.(row));
+  expect(state.command).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ row: woken, action: { kind: "wake" } }),
+  );
+});
+
 describe("PlaceColumns inspector host memoization", () => {
   it("keeps inspectorHost referentially stable when opening the inspector at >= 980pt so ThreadScreen does not loop", () => {
-    const navigation = {
-      getState: () => ({ routes: [{ name: "threadsRoot" }] }),
-      setOptions: () => undefined,
-      push: () => undefined,
-      popToTop: () => undefined,
-    } as never;
-
-    act(() => {
-      root.render(
-        createElement(ThemeProvider, {
-          preference: "light",
-          children: createElement(PlaceColumns, {
-            navigation,
-            list: (openThread) => {
-              state.openThread = openThread;
-              return createElement("div", null, "List");
-            },
-          }),
-        }),
-      );
-    });
-
-    const row: MobileInboxRow = {
-      hostId: "h1",
-      mode: "code",
-      threadId: "t-code",
-      title: "Code thread",
-      status: "active",
-      freshness: "",
-    };
+    drawColumns();
     act(() => {
       state.openThread?.(row);
     });

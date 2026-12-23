@@ -30,6 +30,7 @@ import type { MobileIconName } from "../ui/IconButton";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { COMPUTER_SECTIONS, ComputerPage, type ComputerSection } from "./ComputerPage";
 import { connectionLabel } from "./ConnectionHealth";
+import { HostFleetUpdates } from "./HostFleetUpdates";
 import { createExpoPhoneUnlockKey } from "./expoOwnerUnlockPorts";
 import { GuestHubRefusals } from "./GuestHubPanel";
 import { hostHealthTone } from "./hostHealthTone";
@@ -54,7 +55,7 @@ export type SettingsPage =
 /** What a search of Settings matches besides a row's own name. */
 const SETTINGS_WORDS = {
   computer:
-    "connection health pairing reconnect diagnostics synchronization delivery notifications sign in connectors access activity devices relay remove revoke desktops spend cap recipes",
+    "connection health pairing reconnect updates diagnostics synchronization delivery notifications sign in connectors access activity devices relay remove revoke desktops spend cap recipes",
   usage: "limits plan provider account",
   cloneRepos: "github repository clone",
   appearance: "theme light dark background picture surfaces glass",
@@ -665,6 +666,18 @@ export function HostsScreen(props: {
                 ) : null}
               </ListSection>
             )}
+            {environment.kind === "live" && hosts.length > 1 && !searching ? (
+              <HostFleetUpdates
+                computers={hosts.map((host) => ({
+                  hostId: host.hostId,
+                  hostKeyFingerprint: host.hostKeyFingerprint,
+                  hostLabel: host.label,
+                  connectionState: healthByHostId.get(host.hostId)?.kind ?? "idle",
+                  transport: transportForHost(host.hostId),
+                  refreshKey: healthRefreshKey,
+                }))}
+              />
+            ) : null}
             {hosts.length === 0 || searching ? null : (
               <ListSection footer={MOBILE_COPY.placementHint} title={MOBILE_COPY.placementSection}>
                 {hosts.map((host, index) => (

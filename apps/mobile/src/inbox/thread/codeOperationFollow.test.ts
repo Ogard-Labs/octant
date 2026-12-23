@@ -14,9 +14,13 @@ vi.mock("@octant/client-runtime", () => ({
 vi.mock("./codeLiveTurn", () => ({
   foldOperationFrames: (...args: ReadonlyArray<unknown>) => foldOperationFrames(...args),
 }));
+const waits = vi.hoisted((): number[] => []);
 vi.mock("./foregroundWaits", () => ({
   waitForForeground: async () => true,
-  waitForDelayOrWake: async () => true,
+  waitForDelayOrWake: async (_signal: AbortSignal, delayMs: number) => {
+    waits.push(delayMs);
+    return true;
+  },
 }));
 
 import { runCodeOperationFollow } from "./codeOperationFollow";
@@ -42,6 +46,37 @@ describe("following a running Code turn", () => {
 
     expect(onNeedsRead).toHaveBeenCalledTimes(1);
     expect(following.at(-1)).toBe(false);
+  });
+});
+
+describe("how soon a running Code turn is read again", () => {
+  it("asks again soon after a read that brought frames, and backs off when nothing arrives", async () => {
+    const frames = { status: "frames", frames: [{}], cursor: 1 };
+    const empty = { ...frames, frames: [] };
+    followMobileCodeOperation
+      .mockReset()
+      .mockResolvedValueOnce(frames)
+      .mockResolvedValueOnce(empty)
+      .mockResolvedValueOnce(empty)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(frames)
+      .mockResolvedValueOnce({ status: "unsupported" });
+    foldOperationFrames.mockReturnValue({ text: "more", needsRead: false, ended: false });
+    waits.length = 0;
+
+    await runCodeOperationFollow({
+      transport: {} as MobileRemoteTransport,
+      threadId: "thread-1",
+      operationId: "operation-1",
+      signal: new AbortController().signal,
+      onText: () => undefined,
+      onNeedsRead: () => undefined,
+      onEnded: () => undefined,
+      onUnsupported: () => undefined,
+      onFollowing: () => undefined,
+    });
+
+    expect(waits).toEqual([100, 1_500, 3_000, 6_000, 100]);
   });
 });
 

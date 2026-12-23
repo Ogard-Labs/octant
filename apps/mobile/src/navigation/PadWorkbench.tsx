@@ -6,7 +6,7 @@ import {
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput, type TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,6 +16,7 @@ import { useAppearance } from "../appearance/AppearanceContext";
 import { IconButton } from "../ui/IconButton";
 import { InboxScreen } from "../inbox/InboxScreen";
 import { inboxStatusCounts } from "../inbox/inboxWorkPresentation";
+import { useMinute } from "../inbox/useMinute";
 import { SidebarChecks, useThreadChecks } from "../inbox/useThreadSelection";
 import { ThreadChangeResult } from "../inbox/ThreadUndo";
 import { ActionMenu } from "../ui/ActionMenu";
@@ -42,6 +43,10 @@ import type { ScreenHeaderAction } from "./ScreenHeader";
 import type { StagePageActions } from "./StageHeaderBar";
 
 const SidebarStack = createNativeStackNavigator<{ readonly list: undefined }>();
+
+/** The controls beside the wordmark share one glyph size in one touch size. */
+const HEADER_CONTROL = Platform.OS === "android" ? 48 : 44;
+const HEADER_GLYPH = 20;
 
 export interface PadWorkbenchProps {
   readonly width: number;
@@ -106,7 +111,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     return () => clearTimeout(timer);
   }, [props.searchFocusNonce]);
 
-  const counts = useMemo(() => inboxStatusCounts(rows), [rows]);
+  const now = useMinute();
+  const counts = useMemo(() => inboxStatusCounts(rows, now), [now, rows]);
   const sidebarListKind: "threads" | "inbox" | "prs" =
     props.activePlace === "inbox" ? "inbox" : props.activePlace === "prs" ? "prs" : "threads";
 
@@ -198,6 +204,16 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   // The page's actions first, then how the sidebar's threads are narrowed
   // and arranged, then the destinations kept off the rail.
   const { pageActions, role, arrangement, onSelectRole, onSelectArrangement, onQuickOpen } = props;
+  // What the list opens takes the stage, which the search field's keyboard would cover.
+  const leaveSearch = useCallback(() => searchInputRef.current?.blur(), []);
+  const { onOpenThread } = props;
+  const openThread = useCallback(
+    (row: MobileInboxRow, focusTurnId?: string) => {
+      leaveSearch();
+      onOpenThread(row, focusTurnId);
+    },
+    [leaveSearch, onOpenThread],
+  );
   const pageKey = (label: string, testID: string | undefined) => testID ?? label;
   // The page's latest handler, not the one drawn with the menu.
   const pressLatest = (action: ScreenHeaderAction) => () =>
@@ -270,7 +286,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
             id: "go-to",
             label: MOBILE_COPY.goToAnything,
             icon: "search" as const,
-            onPress: () => onQuickOpen(),
+            onPress: () => onQuickOpen(activeQuery),
           },
           ...(props.onConversationOnly
             ? [
@@ -379,7 +395,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
               sidebarListKind === "inbox" ? (
                 <InboxScreen
                   embeddedInSidebar
-                  onOpenThread={(row) => props.onOpenThread(row)}
+                  onOpenThread={openThread}
                   selectedKey={props.selectedThreadKey}
                 />
               ) : sidebarListKind === "prs" ? (
@@ -388,17 +404,24 @@ export function PadWorkbench(props: PadWorkbenchProps) {
                   externalQuery={prQuery}
                   onExternalQueryChange={setPrQuery}
                   onOpen={props.onOpenPullRequest}
-                  onOpenThread={(row) => props.onOpenThread(row)}
+                  onOpenThread={openThread}
                   selectedKey={props.selectedPullRequestKey}
                 />
               ) : (
                 <ThreadsScreen
                   arrangement={props.arrangement}
                   embeddedInSidebar
-                  onOpenActivity={props.onOpenActivity}
+                  onOpenActivity={(viewId) => {
+                    leaveSearch();
+                    props.onOpenActivity(viewId);
+                  }}
                   role={props.role}
-                  onOpenArchived={props.onOpenArchived}
-                  onOpenThread={props.onOpenThread}
+                  onOpenArchived={() => {
+                    leaveSearch();
+                    props.onOpenArchived();
+                  }}
+                  onOpenThread={openThread}
+                  onQuickOpen={onQuickOpen}
                   onSelectArrangement={props.onSelectArrangement}
                   onSelectRole={props.onSelectRole}
                   selectedKey={props.selectedThreadKey}
@@ -427,6 +450,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         <IconButton
           name="pulse-outline"
           variant="ghost"
+          size={HEADER_CONTROL}
+          iconSize={HEADER_GLYPH}
           accessibilityLabel="Activity across computers"
           testID="mobile-sidebar-activity"
           onPress={() => props.onOpenActivity()}
@@ -435,6 +460,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           <ActionMenu
             label={MOBILE_COPY.screenMoreActions}
             icon={Platform.OS === "android" ? "ellipsis-vertical" : "ellipsis-horizontal"}
+            iconSize={HEADER_GLYPH}
+            color={colors.textSecondary}
             items={[
               {
                 id: "select",
@@ -465,11 +492,12 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         style={[styles.searchDock, selecting && { display: "none" }]}
       >
         <LiquidGlassSurface contentStyle={styles.searchRow} interactive radius={24}>
+          {/* Part of the field, as its words are; a screen reader has the field. */}
           <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={MOBILE_COPY.goToAnything}
-            testID="mobile-sidebar-go-to"
-            onPress={() => onQuickOpen(activeQuery)}
+            accessible={false}
+            focusable={false}
+            testID="mobile-sidebar-search-glyph"
+            onPress={() => searchInputRef.current?.focus()}
             style={{
               minWidth: 44,
               minHeight: 48,
@@ -528,6 +556,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           sidebarHidden={!props.sidebarOpen}
           sidebarWidth={sidebarWidth}
           sidebarOverlays={props.sidebar.overlays}
+          // Conversation only pads the whole workbench instead.
+          stageInsetLeft={props.conversationOnly ? 0 : insets.left}
           thread={props.stage}
           width={props.width}
         />

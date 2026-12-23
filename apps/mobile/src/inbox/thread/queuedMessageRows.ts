@@ -1,4 +1,5 @@
 import type { ThreadMessageQueueItem } from "@octant/contracts";
+import { MOBILE_COPY } from "../../copy";
 
 export type QueuedMessageRowAction = "edit" | "send-now" | "remove";
 
@@ -29,7 +30,7 @@ export function queuedMessageRows(
       item.payload !== undefined;
     return {
       messageId: String(item.messageId),
-      text: item.payload?.prompt ?? "The host no longer holds this message's words.",
+      text: item.payload?.prompt ?? MOBILE_COPY.queueUnreadable,
       changeable,
       actions: changeable ? CHANGEABLE_ACTIONS : [],
     };

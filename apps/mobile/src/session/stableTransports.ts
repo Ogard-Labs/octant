@@ -4,10 +4,15 @@ import type {
   RemoteSessionBridgeState,
 } from "@octant/client-runtime";
 
-type SlotConnection = Pick<RemoteConnection, "authenticatedFetch">;
+import type { MobileHostRegistration } from "../hosts/HostRegistry";
+
+type SlotConnection = Pick<RemoteConnection, "authenticatedFetch" | "deviceIdentity">;
 
 export interface TransportSlot {
-  readonly registration: { readonly hostId: string };
+  readonly registration: Pick<
+    MobileHostRegistration,
+    "hostId" | "hostKeyFingerprint" | "credentialGeneration"
+  >;
   readonly bridge: { readonly connection: () => SlotConnection | undefined };
   readonly state: RemoteSessionBridgeState;
 }
@@ -40,7 +45,19 @@ export function createStableTransports(): (
       if (kind !== "ready" && kind !== "stale") continue;
       const connection = slot.bridge.connection();
       if (connection === undefined) continue;
-      const hostId = slot.registration.hostId;
+      const { hostId, hostKeyFingerprint, credentialGeneration } = slot.registration;
+      // A re-pair can reuse an origin and generation. The authenticated
+      // connection, not the registry label, identifies the answering host.
+      const matches = () => {
+        const identity = connection.deviceIdentity();
+        return (
+          identity?.hostId === hostId &&
+          identity.hostKeyFingerprint === hostKeyFingerprint &&
+          identity.credentialGeneration === credentialGeneration &&
+          slot.bridge.connection() === connection
+        );
+      };
+      if (!matches()) continue;
       seen.add(hostId);
       const cached = byHost.get(hostId);
       if (cached !== undefined && cached.connection === connection && cached.kind === kind) {
@@ -49,7 +66,12 @@ export function createStableTransports(): (
       }
       const transport: MobileRemoteTransport = {
         hostId,
-        authenticatedFetch: (request) => connection.authenticatedFetch(request),
+        authenticatedFetch: async (request) => {
+          if (!matches()) throw new Error("The paired connection changed.");
+          const response = await connection.authenticatedFetch(request);
+          if (!matches()) throw new Error("The paired connection changed.");
+          return response;
+        },
       };
       byHost.set(hostId, { connection, kind, transport });
       next.push(transport);

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
@@ -7,7 +7,8 @@ import { MOBILE_COPY } from "../copy";
 import { transcriptTarget } from "./transcriptLayout";
 
 export interface ReasoningPartProps {
-  readonly text: string;
+  /** The thinking itself, drawn once the panel opens. */
+  readonly children: ReactNode;
   /** Default collapsed. */
   readonly defaultExpanded?: boolean;
   /**
@@ -53,9 +54,6 @@ function useThinkingStyles() {
           paddingVertical: space.xs,
           borderLeftWidth: 2,
           borderLeftColor: colors.hairline,
-          color: colors.textSecondary,
-          fontSize: typography.detail.fontSize,
-          lineHeight: 20,
         },
         compact: { maxWidth: "100%" },
         panel: { width: "100%" },
@@ -123,9 +121,9 @@ export function ReasoningPart(props: ReasoningPartProps) {
         />
       </Pressable>
       {expanded ? (
-        <Text style={styles.body} testID="mobile-reasoning-body">
-          {props.text}
-        </Text>
+        <View style={styles.body} testID="mobile-reasoning-body">
+          {props.children}
+        </View>
       ) : null}
     </View>
   );

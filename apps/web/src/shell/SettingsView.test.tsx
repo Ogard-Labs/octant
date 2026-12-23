@@ -1,3 +1,4 @@
+import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { buildTurnDiagnosticsReport } from "@octant/domain";
 import { decodeChatBootstrap } from "@octant/contracts/chat";
@@ -2712,6 +2713,36 @@ describe("SettingsView", () => {
     fireEvent.click(exportButton);
     await waitFor(() => expect(diagnosticsExportClient.exportEvidence).toHaveBeenCalledOnce());
     expect(await screen.findByText(/00000000-0000-4000-8000-0000000000aa/)).toBeInTheDocument();
+  });
+
+  it("opens troubleshooting from Reports without exporting diagnostics", () => {
+    const run = vi.fn();
+    const client = {
+      readJournalGrowth: vi.fn(async () => new Promise<never>(() => undefined)),
+      exportEvidence: vi.fn(),
+      readSupportBundlePreview: vi.fn(),
+      exportSupportBundle: vi.fn(),
+    };
+    render(
+      <OctantCommandProvider
+        commands={[
+          {
+            id: "settings:troubleshoot",
+            title: "Troubleshoot Octant",
+            group: "Settings",
+            keywords: [],
+            action: { kind: "run", run },
+          },
+        ]}
+      >
+        <SettingsView {...defaultProps()} diagnosticsExportClient={client} />
+      </OctantCommandProvider>,
+    );
+    navigateTo("Diagnostics");
+    fireEvent.click(screen.getByRole("button", { name: "Troubleshoot Octant" }));
+    expect(run).toHaveBeenCalledOnce();
+    expect(client.exportEvidence).not.toHaveBeenCalled();
+    expect(client.exportSupportBundle).not.toHaveBeenCalled();
   });
 
   it("offers Save diagnostics on the Diagnostics page beside the failure report", async () => {

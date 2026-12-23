@@ -10,6 +10,7 @@ import {
   type CanvasSpreadsheetTotal,
   type CanvasSpreadsheetValidation,
 } from "@octant/contracts/canvas";
+import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
 import type { CanvasPaperLook } from "./canvasLooks";
 import {
   ooxmlAttribute,
@@ -398,7 +399,7 @@ export function xlsxStyleBook(
     index === undefined || index === 0 ? "" : ` s="${String(index)}"`;
 
   const font = (face: string | undefined, ink: string | undefined, bold: boolean) =>
-    `<font>${bold ? "<b/>" : ""}<sz val="11"/>${ink === undefined ? "" : `<color rgb="FF${ink}"/>`}<name val="${escapeXlsxText(face ?? "Calibri")}"/></font>`;
+    `<font>${bold ? "<b/>" : ""}<sz val="11"/>${ink === undefined ? "" : `<color rgb="FF${ink}"/>`}<name val="${escapeXlsxText(face !== undefined && isCanvasShareSafeText(face) ? face : "Calibri")}"/></font>`;
   const fill = (color: string) =>
     `<fill><patternFill patternType="solid"><fgColor rgb="FF${color}"/><bgColor indexed="64"/></patternFill></fill>`;
   const fills = [
@@ -573,6 +574,7 @@ export function xlsxConditionalFormattingXml(
   const parts: string[] = [];
   let priority = 1;
   for (const rule of sheet.conditionalFormats ?? []) {
+    if (typeof rule.value === "string" && !isCanvasShareSafeText(rule.value)) continue;
     const dxfId = toneStyle(rule.tone);
     const range = workbookRange(rule.range);
     if (dxfId === undefined || range === undefined) continue;
@@ -621,7 +623,9 @@ export function xlsxDataValidationsXml(sheet: CanvasSpreadsheetSheet): string {
       const literal = rule.values.join(",");
       if (
         literal.length > MAX_LIST_LITERAL ||
-        rule.values.some((value) => value.includes(",") || value.includes('"'))
+        rule.values.some(
+          (value) => !isCanvasShareSafeText(value) || value.includes(",") || value.includes('"'),
+        )
       ) {
         return [];
       }

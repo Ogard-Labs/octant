@@ -451,6 +451,25 @@ it("ignores the previous connection's sync and delayed delivery receipt after re
   expect(health?.textContent).not.toContain("None in the last 7 days");
 });
 
+it("keeps a computer's updates open while it is away, since it restarts into a new version", async () => {
+  context.session = {
+    ...pairedSession(),
+    health: [{ hostId: laptop.hostId, kind: "unavailable" }],
+    transportForHost: () => undefined,
+  };
+  const page = { kind: "computer", hostId: laptop.hostId } as const;
+  await show("manage", { page, onOpenPage: () => undefined });
+  expect(seen("mobile-computer-updates")?.textContent).toBe("Updates");
+  expect(seen("mobile-computer-connectors")).toBeUndefined();
+  await show("manage", { page: { ...page, section: "updates" } });
+  expect(seen("title")?.textContent).toBe("Updates");
+  await vi.waitFor(() =>
+    expect(seen(`mobile-host-updates-${laptop.hostId}`)?.textContent).toBe(
+      "Connect to this computer to check or manage updates.",
+    ),
+  );
+});
+
 it("offers pairing again and leaves private checks unavailable when the computer refuses this phone", async () => {
   const session = pairedSession();
   context.session = { ...session, health: [{ hostId: laptop.hostId, kind: "unauthorized" }] };

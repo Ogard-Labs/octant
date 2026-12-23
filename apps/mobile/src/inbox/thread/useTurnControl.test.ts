@@ -121,6 +121,35 @@ describe("queueing behind a running turn", () => {
     expect(control.queue?.version).toBe(1);
   });
 
+  it("tells a queue not read yet from one this phone may not use", async () => {
+    const answer = Promise.withResolvers<Response>();
+    let lost = true;
+    const transport = (read: () => Promise<Response>): MobileRemoteTransport => ({
+      hostId: "host",
+      authenticatedFetch: read,
+    });
+    await render(
+      transport(async () => {
+        if (lost) throw new TypeError("Network request failed");
+        return answer.promise;
+      }),
+    );
+    // A lost read is no answer either.
+    expect(control).toMatchObject({ queue: undefined, queueUnread: true });
+    lost = false;
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    expect(control).toMatchObject({ queue: undefined, queueUnread: true });
+    await act(async () => answer.resolve(Response.json({ status: "ready", snapshot })));
+    expect(control).toMatchObject({ queue: { version: 1 }, queueUnread: false });
+
+    // Another connection asks again, and this one is told no.
+    const refusal = Promise.withResolvers<Response>();
+    await render(transport(() => refusal.promise));
+    expect(control).toMatchObject({ queue: undefined, queueUnread: true });
+    await act(async () => refusal.resolve(new Response("{}", { status: 403 })));
+    expect(control).toMatchObject({ queue: undefined, queueUnread: false });
+  });
+
   it("hands a message that got no answer on under its id, and does not offer it for a second send", async () => {
     const sent: string[] = [];
     await render({
@@ -306,6 +335,27 @@ describe("a message sent now while approvals wait", () => {
     await act(async () => control.queueMessage(true));
     expect(host.answers).toEqual([]);
     expect(host.queued).toHaveLength(1);
+  });
+
+  it("takes back why a message was not sent once a second try delivers it", async () => {
+    let refuses = true;
+    const host = computer({
+      waiting: () => [withReason],
+      answer: (command) =>
+        refuses
+          ? {
+              kind: "operation-failed",
+              failure: { category: "stale", message: "The approval changed." },
+            }
+          : delivered(command),
+    });
+    await render(host.transport);
+    await act(async () => control.queueMessage(true));
+    expect(errors.at(-1)).toMatch(/was not sent/);
+    refuses = false;
+    await act(async () => control.queueMessage(true));
+    expect(prompts).toEqual([""]);
+    expect(errors.at(-1)).toBeUndefined();
   });
 
   it("keeps the message in the composer when a decline fails or a new approval arrives", async () => {

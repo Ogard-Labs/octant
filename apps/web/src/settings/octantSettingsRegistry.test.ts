@@ -348,6 +348,7 @@ describe("octantSettingsRegistry", () => {
     expect(section("host")?.keywords).toMatch(/lifecycle/);
     expect(ids("diagnostics")).toEqual([
       "data-map",
+      "troubleshoot-octant",
       "save-diagnostics",
       "export-diagnostics",
       "journal-growth",

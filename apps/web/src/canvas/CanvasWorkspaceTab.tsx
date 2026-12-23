@@ -126,7 +126,10 @@ import type {
   CanvasHtmlFileSlide,
 } from "@octant/contracts/canvas-export";
 import { CanvasExportPanel, type CanvasExportPanelFrames } from "./CanvasExportPanel";
-import { CanvasCsvDialog, type CanvasCsvDownload } from "./CanvasCsvDialog";
+import {
+  CanvasSpreadsheetDownloadDialog,
+  type CanvasSpreadsheetDownload,
+} from "./CanvasSpreadsheetDownloadDialog";
 import { CanvasSaveCopyPanel } from "./CanvasSaveCopyPanel";
 import { useCanvasExportFolder } from "./useCanvasExportFolder";
 import { CanvasPublicLinksSection } from "./CanvasPublicLinksSection";
@@ -263,6 +266,7 @@ const CANVAS_TOOL_DIALOGS = [
   "export",
   "save-copy",
   "save-csv",
+  "save-xlsx",
   "design-system",
   "page-setup",
   "save-template",
@@ -2031,7 +2035,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         | "save-tsx"
         | "save-docx"
         | "save-csv"
-        | CanvasCsvDownload
+        | CanvasSpreadsheetDownload
         | "save-xlsx",
     ) => {
       if (htmlFile === undefined || selectedVersionId === undefined) return;
@@ -2047,30 +2051,26 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           return;
         }
       }
-      if (action === "save-csv") {
+      if (action === "save-csv" || action === "save-xlsx") {
         setHtmlFileBusy(false);
-        setDialog("save-csv");
+        setDialog(action);
         return;
       }
-      const versionId = selection?.versionId ?? selectedVersionIdRef.current ?? selectedVersionId;
       const form =
         action === "save-tsx"
           ? ("mockups-tsx" as const)
           : action === "save-docx"
             ? ("docx" as const)
-            : selection !== undefined
-              ? ("csv" as const)
-              : action === "save-xlsx"
-                ? ("xlsx" as const)
-                : undefined;
+            : undefined;
       const request = {
         schemaVersion: 1 as const,
         kind: "canvas-html-file" as const,
         canvasId: props.tab.canvasId,
-        versionId,
-        ...(selection === undefined ? {} : { csv: selection.csv }),
-        ...(form === undefined ? {} : { form }),
-        ...(form === undefined && holdsDesign
+        ...(selection ?? {
+          versionId: selectedVersionIdRef.current ?? selectedVersionId,
+          ...(form === undefined ? {} : { form }),
+        }),
+        ...(selection === undefined && form === undefined && holdsDesign
           ? { frameTheme: readWorkspaceFrameTheme(document.documentElement) }
           : {}),
       };
@@ -2297,6 +2297,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // both loaded, which version Share would send is not settled.
   const versionSettled = !loading && tipVersionId !== "";
   const sharingHead = versionSettled && String(selectedVersionId) === tipVersionId;
+  // The picker owns the pinned workbook choice. Once its source disappears,
+  // a later successful load must not reopen it with a different default.
+  useEffect(() => {
+    if (
+      (dialog === "save-xlsx" || dialog === "save-csv") &&
+      (selectedVersionId === undefined || htmlFile === undefined)
+    )
+      setDialog(undefined);
+  }, [dialog, selectedVersionId, htmlFile]);
+
   // A Share dialog opened while a picked older version was still loading would
   // otherwise stay open on that version once it arrived.
   useEffect(() => {
@@ -3312,7 +3322,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   ...(htmlFileBusy || !versionSettled ? { disabled: true } : {}),
                 },
                 {
-                  label: "Save as Excel (.xlsx)",
+                  label: "Save as Excel (.xlsx)…",
                   value: "save-xlsx" as const,
                   ...(htmlFileBusy || !versionSettled ? { disabled: true } : {}),
                 },
@@ -4565,8 +4575,11 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         ) : null}
       </OctantDialogPresence>
       <OctantDialogPresence>
-        {dialog === "save-csv" && selectedVersionId !== undefined && htmlFile !== undefined ? (
-          <CanvasCsvDialog
+        {(dialog === "save-csv" || dialog === "save-xlsx") &&
+        selectedVersionId !== undefined &&
+        htmlFile !== undefined ? (
+          <CanvasSpreadsheetDownloadDialog
+            format={dialog === "save-xlsx" ? "xlsx" : "csv"}
             source={{ versionId: selectedVersionId, sequence: expectedSequence, workbooks }}
             headVersionId={tipVersionId}
             onClose={() => setDialog(undefined)}

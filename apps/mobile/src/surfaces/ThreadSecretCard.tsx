@@ -192,7 +192,7 @@ function SecretCard(
             : `Octant types this only into ${card.targetOrigin}.`}
         </Text>
       ) : card.purpose === "computer-type-secret" ? (
-        <Text style={caption}>Octant types this only into a password field on this Mac.</Text>
+        <Text style={caption}>Octant types this only into a password field on the computer.</Text>
       ) : null}
       {url === undefined ? null : (
         <Pressable

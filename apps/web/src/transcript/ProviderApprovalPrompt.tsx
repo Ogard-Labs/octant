@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { EXECUTION_POLICY_LABEL } from "../shell/shellCommandWiring";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import type { ToolKind } from "./toolKinds";
+import type { ToolKind } from "@octant/domain/tool-kinds";
 import "./provider-level-change.css";
 
 export interface ProviderApprovalPromptProps {

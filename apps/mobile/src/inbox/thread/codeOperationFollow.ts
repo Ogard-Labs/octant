@@ -11,8 +11,16 @@ import { waitForDelayOrWake, waitForForeground } from "./foregroundWaits";
 const FRAMES_PER_READ = 100;
 
 /**
+ * The wait after a read that brought frames. The computer holds a read with
+ * nothing new open for a few seconds, so asking again this soon follows the
+ * words as they are written and cannot turn into a run of empty reads.
+ */
+const NEXT_FRAMES_DELAY_MS = 100;
+
+/**
  * Follows one running Code turn by reading its operation frames after a
- * cursor, on the live cadence. The reply text arrives with the frames, so the
+ * cursor: soon again while they arrive, and on the live cadence while nothing
+ * does. The reply text arrives with the frames, so the
  * turn grows without reading the conversation window; `onNeedsRead` asks the
  * caller to read it when a frame changed something the frames do not carry,
  * and again when the host cannot continue the replay. It stops at the turn's
@@ -39,6 +47,7 @@ export async function runCodeOperationFollow(input: {
   while (!signal.aborted) {
     if (!(await waitForForeground(signal))) return;
     let caughtUp = true;
+    let arriving = false;
     try {
       const followed = await followMobileCodeOperation(
         transport,
@@ -73,7 +82,8 @@ export async function runCodeOperationFollow(input: {
           input.onEnded();
           return;
         }
-        pace = nextLiveRefreshPace(pace, followed.frames.length > 0 ? "changed" : "unchanged");
+        arriving = followed.frames.length > 0;
+        pace = nextLiveRefreshPace(pace, arriving ? "changed" : "unchanged");
         caughtUp = followed.frames.length < FRAMES_PER_READ;
       }
     } catch {
@@ -83,6 +93,7 @@ export async function runCodeOperationFollow(input: {
       // keeps its own reconnecting notice.
       if (pace.failures >= RECONNECTING_AFTER_FAILURES) input.onFollowing(false);
     }
-    if (caughtUp && !(await waitForDelayOrWake(signal, pace.delayMs))) return;
+    if (!caughtUp) continue;
+    if (!(await waitForDelayOrWake(signal, arriving ? NEXT_FRAMES_DELAY_MS : pace.delayMs))) return;
   }
 }

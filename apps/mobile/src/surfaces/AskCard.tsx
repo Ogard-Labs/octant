@@ -36,7 +36,6 @@ const ASK_KIND_LABEL: Readonly<Record<AskKind, string>> = {
 export function AskCard(props: {
   readonly children: ReactNode;
   readonly accessibilityLabel?: string | undefined;
-  readonly embedded?: boolean | undefined;
   readonly testID?: string | undefined;
 }) {
   const { colors, scheme } = useTheme();
@@ -45,7 +44,7 @@ export function AskCard(props: {
       accessibilityLabel={props.accessibilityLabel}
       style={[
         styles.card,
-        props.embedded === true ? styles.embedded : styles.elevated,
+        styles.elevated,
         {
           backgroundColor: colors.decision,
           borderColor: colors.hairlineStrong,
@@ -68,7 +67,6 @@ export function AskCardHead(props: {
   readonly kind: AskKind;
   readonly label?: string | undefined;
   readonly trailing?: ReactNode | undefined;
-  readonly embedded?: boolean | undefined;
 }) {
   const { colors } = useTheme();
   const shown = useContext(ShownAskContext);
@@ -81,7 +79,7 @@ export function AskCardHead(props: {
         </Text>
       </View>
       {props.trailing}
-      {props.embedded ? null : shown?.pager}
+      {shown?.pager}
     </View>
   );
 }
@@ -247,11 +245,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 12,
     elevation: 2,
-  },
-  embedded: {
-    marginHorizontal: 0,
-    marginBottom: 0,
-    padding: mobileSpacing.sm,
   },
   head: {
     flexShrink: 1,

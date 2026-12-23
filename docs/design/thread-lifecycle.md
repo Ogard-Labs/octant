@@ -367,6 +367,12 @@ sent, discarded or explicitly returned to tools. The ordinary saved-draft
 format does not encode this restriction. Reopened threads use only the
 dedicated text route. Paired clients cannot send on it.
 
+[Troubleshoot Octant](settings.md#save-diagnostics) uses a separate, in-memory
+text draft so it cannot consume an existing composer draft. After review,
+Send uses these same local creation and text-turn commands with the chosen
+model. An unavailable model permits copying the brief. A failed first send
+stays with the newly created Tools off conversation.
+
 The hard boundary, even with Strict off, is the person's decision to send
 text without granting any tool or execution authority. Before reading
 conversation text or reserving capacity or spend, the host requires an

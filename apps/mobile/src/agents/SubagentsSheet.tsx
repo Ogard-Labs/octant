@@ -5,7 +5,7 @@ import {
   type MobileSubagent,
 } from "@octant/client-runtime";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
@@ -21,6 +21,7 @@ import {
   subagentsPillLabel,
   type SubagentTone,
 } from "./subagentsPresentation";
+import type { ThreadSubagents } from "./useThreadSubagents";
 
 function useNow(ticking: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -97,6 +98,8 @@ export function SubagentsSheet(props: {
   readonly liveTasks: ReadonlyArray<MobileLiveTask>;
   /** Only the subagents at work and the newest finished ones are listed. */
   readonly truncated?: boolean;
+  /** Set until a read has answered, so an empty list is not taken for none. */
+  readonly unanswered?: ThreadSubagents["unanswered"];
   readonly providerDirectory: ReadonlyArray<MobileProviderDirectoryEntry>;
   /** Absent where this device may not stop anything. */
   readonly onStop?: ((subagent: MobileSubagent) => Promise<string | undefined>) | undefined;
@@ -342,11 +345,16 @@ export function SubagentsSheet(props: {
           detail(open)
         ) : (
           <>
-            {ordered.length === 0 && props.liveTasks.length === 0 ? (
+            {ordered.length > 0 || props.liveTasks.length > 0 ? null : props.unanswered ===
+              "reading" ? (
+              <ActivityIndicator color={colors.accent} style={{ marginVertical: space.lg }} />
+            ) : (
               <Text style={[typography.body, { color: colors.textSecondary }]}>
-                {MOBILE_COPY.subagentsEmpty}
+                {props.unanswered === "failed"
+                  ? MOBILE_COPY.subagentsUnread
+                  : MOBILE_COPY.subagentsEmpty}
               </Text>
-            ) : null}
+            )}
             {ordered.map(row)}
             {props.truncated === true ? (
               <Text

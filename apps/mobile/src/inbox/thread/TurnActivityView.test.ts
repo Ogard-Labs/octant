@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../../design-system/theme";
 import type { ConnectorAppTurn } from "./connectorApp";
-import type { TurnActivity } from "./turnActivity";
-import { TurnActivityView } from "./TurnActivityView";
+import type { TurnActivity, TurnReview } from "./turnActivity";
+import { TurnActivityView, TurnFilesView, TurnPlanView } from "./TurnActivityView";
 
 vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -60,8 +60,14 @@ const turn: ConnectorAppTurn = {
 const settled: TurnActivity = {
   calls: [
     { name: "Bash", status: "done", summary: "exit 0" },
-    { name: "forecast", status: "done", summary: "Forecast for Oslo." },
+    {
+      toolCallId: "call-app",
+      name: "forecast",
+      status: "done",
+      summary: "Forecast for Oslo.",
+    },
   ],
+  reviews: [],
   apps: [{ toolCallId: "call-app", toolName: "forecast" }],
   callsTruncated: false,
   plan: [],
@@ -83,20 +89,18 @@ const seen = (testId: string) =>
   host.querySelector<HTMLElement>(`[data-testid="${testId}"]`) ?? undefined;
 const settle = () => act(async () => await new Promise((resolve) => setTimeout(resolve, 20)));
 
-function renderActivity(activity: TurnActivity, live: boolean) {
-  act(() =>
-    root.render(
-      createElement(
-        ThemeProvider,
-        null,
-        createElement(TurnActivityView, {
-          activity,
-          live,
-          replyDetail: "low",
-          testID: "activity",
-        }),
-      ),
-    ),
+const draw = (node: ReactElement) =>
+  act(() => root.render(createElement(ThemeProvider, null, node)));
+
+function renderActivity(activity: TurnActivity, live: boolean, workedFor?: string) {
+  draw(
+    createElement(TurnActivityView, {
+      activity,
+      live,
+      replyDetail: "low",
+      testID: "activity",
+      workedFor,
+    }),
   );
 }
 
@@ -174,4 +178,198 @@ it("an app in a collapsed row on the phone asks for no page and starts no WebVie
   await settle();
   expect(authenticatedFetch).toHaveBeenCalled();
   expect(seen("app-webview")?.getAttribute("src")).toBe(`https://mac.tail1.ts.net${PAGE}`);
+});
+
+it("draws a denied call as its review and never as a call that was done", () => {
+  renderActivity(
+    {
+      ...settled,
+      calls: [
+        { name: "Read", status: "done", summary: "" },
+        { name: "Edit", status: "done", summary: "" },
+      ],
+      reviews: [
+        {
+          callsBefore: 1,
+          summary: "rm -rf build",
+          decision: {
+            reviewer: "provider",
+            verdict: "deny",
+            reason: "Outside the Project",
+          } as TurnReview["decision"],
+        },
+      ],
+    },
+    false,
+  );
+  const review = seen("activity-review");
+  expect(review?.textContent).toContain("Denied by the provider's review rm -rf build");
+  expect(review?.textContent).toContain("Outside the Project");
+  // It opens nothing, so it is not offered as a button.
+  expect(review?.getAttribute("role")).not.toBe("button");
+  const folds = [...host.querySelectorAll('[data-testid="mobile-tool-activity-toggle"]')];
+  expect(folds.map((fold) => fold.textContent)).toEqual(["1 tool call", "1 tool call"]);
+});
+
+it("names a call in words with what it was asked, and never shows its raw arguments", () => {
+  const { calls: _calls, ...rest } = settled;
+  renderActivity(
+    {
+      ...rest,
+      calls: [
+        {
+          name: "Bash",
+          status: "done",
+          summary: "exit 0",
+          argument: "bun run test",
+          timing: "12 s",
+        },
+        { name: "mcp__weather__forecast", status: "done", summary: '{"days":3}' },
+        { name: "Read", status: "running", summary: "" },
+      ],
+    },
+    true,
+  );
+  const rows = [...host.querySelectorAll('[data-testid="mobile-tool-part-toggle"]')];
+  expect(rows[0]?.textContent).toContain("bun run test");
+  expect(rows[0]?.getAttribute("aria-label")).toContain("bun run test, Done, 12 s");
+  expect(host.textContent).not.toContain("mcp__");
+  expect(host.textContent).not.toContain('{"days"');
+});
+
+it("tells a call, a denied one, a task and a file with a full path from the next, without the home folder", () => {
+  const activity: TurnActivity = {
+    ...settled,
+    calls: [
+      { name: "Bash", status: "running", summary: "", argument: "cat /Users/me/app/package.json" },
+      { name: "Bash", status: "running", summary: "", argument: "ls /tmp/build" },
+      { name: "Bash", status: "running", summary: "", argument: "grep -r password src" },
+    ],
+    reviews: [
+      {
+        callsBefore: 3,
+        summary: "rm -rf /Users/me/app/dist",
+        decision: {
+          reviewer: "octant-shield",
+          stage: "deny-rule",
+          verdict: "deny",
+          reason: "/tmp/keys holds a bearer token.",
+        } as TurnReview["decision"],
+      },
+    ],
+  };
+  renderActivity(activity, true);
+  const previews = [...host.querySelectorAll('[data-testid="mobile-tool-part-preview"]')];
+  expect(previews.map((preview) => preview.textContent)).toEqual([
+    "cat ~/app/package.json",
+    "ls /tmp/build",
+    "grep -r password src",
+  ]);
+  expect(seen("activity-review")?.textContent).toMatch(
+    /^Octant Shield denied rm -rf ~\/app\/dist\/tmp\/keys holds a bearer token\.$/,
+  );
+  draw(
+    createElement(TurnPlanView, {
+      live: true,
+      plan: [{ id: "1", state: "running", text: "Reset the password form" }],
+      testID: "plan",
+    }),
+  );
+  expect(host.textContent).toContain("Reset the password form");
+  draw(
+    createElement(TurnFilesView, {
+      files: { files: [{ path: "/home/me/notes/password.md" }], total: 1, truncated: false },
+      testID: "files",
+    }),
+  );
+  expect(host.textContent).toContain("~/notes/password.md");
+});
+
+it("opens a call to what it was asked, line by line", async () => {
+  renderActivity(
+    {
+      ...settled,
+      calls: [
+        { name: "Bash", status: "done", summary: "", argument: "cd /Users/me/app\nbun run test" },
+      ],
+    },
+    false,
+  );
+  await act(async () => seen("mobile-tool-activity-toggle")?.click());
+  await act(async () => seen("mobile-tool-part-toggle")?.click());
+  expect(host.textContent).toContain("cd ~/app\nbun run test");
+});
+
+it("neither counts nor marks as failed a call the person stopped or a turn left behind", async () => {
+  renderActivity(
+    {
+      ...settled,
+      calls: [
+        { name: "Bash", status: "stopped", summary: "App-managed action was cancelled." },
+        { name: "Read", status: "unfinished", summary: "" },
+      ],
+    },
+    false,
+  );
+  const fold = seen("mobile-tool-activity-toggle");
+  expect(fold?.getAttribute("aria-label")).toBe("2 tool calls");
+  await act(async () => fold?.click());
+  expect(host.textContent).toMatch(/stopped/i);
+  expect(host.textContent).not.toMatch(/failed|cancelled/i);
+});
+
+it("says how long a finished turn worked, before its calls or alone when it made none", () => {
+  renderActivity(settled, false, "Worked for 1m 5s");
+  expect(seen("mobile-tool-activity-toggle")?.textContent).toBe("Worked for 1m 5s · 2 tool calls");
+  expect(seen("activity-worked")).toBeUndefined();
+  renderActivity({ ...settled, calls: [] }, false, "Worked for 1m 5s");
+  expect(seen("activity-worked")?.textContent).toBe("Worked for 1m 5s");
+});
+
+it("opens a running turn's plan, folds it when the turn ends, and keeps the person's choice", async () => {
+  const plan = [
+    { id: "1", state: "completed" as const, text: "Read the code" },
+    { id: "2", state: "running" as const, text: "Running the tests" },
+  ];
+  const show = (live: boolean, key: string) =>
+    draw(createElement(TurnPlanView, { key, live, plan, testID: "plan" }));
+  show(true, "a");
+  expect(host.textContent).toContain("Running the tests");
+  show(false, "a");
+  expect(host.textContent).not.toContain("Running the tests");
+  expect(seen("plan-toggle")?.textContent).toContain("1 of 2");
+  show(true, "b");
+  await act(async () => seen("plan-toggle")?.click());
+  expect(host.textContent).not.toContain("Running the tests");
+  await act(async () => seen("plan-toggle")?.click());
+  show(false, "b");
+  expect(host.textContent).toContain("Running the tests");
+});
+
+it("counts only the lines a file gained or lost, and folds a long list of files", async () => {
+  const show = (files: NonNullable<TurnActivity["files"]>["files"]) =>
+    draw(
+      createElement(TurnFilesView, {
+        files: { files, total: files.length, truncated: false },
+        testID: "files",
+      }),
+    );
+  show([{ path: "src/new.ts", insertions: 1_200, deletions: 0 }]);
+  expect(host.textContent).toContain("+1,200");
+  expect(host.textContent).not.toContain("−0");
+  show([{ path: "src/old.ts", insertions: 0, deletions: 4 }]);
+  expect(host.textContent).toContain("−4");
+  expect(host.textContent).not.toContain("+0");
+  show([{ path: "logo.png", binary: true }]);
+  expect(host.textContent).toContain("Binary");
+  show([
+    { path: "a.ts", repository: "app", insertions: 1, deletions: 0 },
+    { path: "b.ts", repository: "site", insertions: 1, deletions: 0 },
+  ]);
+  expect(host.textContent).toMatch(/app.*a\.ts.*site.*b\.ts/s);
+  show(Array.from({ length: 6 }, (_, index) => ({ path: `f${index}.ts` })));
+  expect(host.textContent).not.toContain("f5.ts");
+  const rest = [...host.querySelectorAll<HTMLElement>('[role="button"]')].at(-1);
+  await act(async () => rest?.click());
+  expect(host.textContent).toContain("f5.ts");
 });

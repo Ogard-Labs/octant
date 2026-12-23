@@ -185,7 +185,7 @@ export function ActivityBriefing(
             </>
           }
           renderSectionHeader={({ section }) => (
-            <GroupHeading label={section.title + " · " + section.data.length} />
+            <GroupHeading count={section.data.length} label={section.title} />
           )}
           renderItem={({ item, index, section }) => (
             <ListRow
@@ -199,7 +199,7 @@ export function ActivityBriefing(
             <>
               {!hidden?.includes("pullRequests") && current.size > 0 ? (
                 <>
-                  <GroupHeading label={`Reported ready to merge · ${ready.length}`} />
+                  <GroupHeading count={ready.length} label="Reported ready to merge" />
                   {ready.map((entry, index) => (
                     <ActivityPullRow
                       key={entry.key}

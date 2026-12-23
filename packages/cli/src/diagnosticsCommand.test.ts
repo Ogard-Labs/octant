@@ -81,7 +81,7 @@ const run = (
     command,
     session: rig.session,
     cwd,
-    home: "/Users/ada",
+    home: cwd,
     now: () => new Date(NOW),
     stdout: { write: (chunk) => rig.out.push(chunk) },
     stderr: { write: (chunk) => rig.err.push(chunk) },
@@ -119,13 +119,22 @@ describe("runDiagnosticsCliCommand", () => {
   it("shows the list, then saves a folder and names a category, not the path, to the host", async () => {
     const cwd = workspace();
     const rig = host();
-    const code = await run(rig, { action: "export", out: "bundle", listOnly: false }, cwd);
+    const code = await run(
+      rig,
+      { action: "export", out: "Downloads/bundle", listOnly: false },
+      cwd,
+    );
     expect(code).toBe(0);
     expect(rig.out.join("")).toContain("A support bundle holds:");
-    expect(readdirSync(join(cwd, "bundle")).sort()).toEqual(["readme.txt", "versions.json"]);
-    expect(readFileSync(join(cwd, "bundle", "readme.txt"), "utf8")).toContain("support bundle");
+    expect(readdirSync(join(cwd, "Downloads", "bundle")).sort()).toEqual([
+      "readme.txt",
+      "versions.json",
+    ]);
+    expect(readFileSync(join(cwd, "Downloads", "bundle", "readme.txt"), "utf8")).toContain(
+      "support bundle",
+    );
     const post = rig.sent.find((request) => request.method === "POST");
-    expect(post?.body).toEqual({ destinationCategory: "temporary-folder" });
+    expect(post?.body).toEqual({ destinationCategory: "downloads" });
     expect(JSON.stringify(post)).not.toContain(cwd);
   });
 

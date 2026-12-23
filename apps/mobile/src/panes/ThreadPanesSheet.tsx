@@ -1,15 +1,7 @@
 import type { ContinuationLine } from "@octant/contracts/continue-on-desktop";
 import { useEffect, useMemo, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from "react-native";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
-import { LegendList } from "@legendapp/list/react-native";
 import {
   listMobileThreadDirectory,
   loadMobileCodeBoardCard,
@@ -25,6 +17,7 @@ import {
   pullMobileCodeBranch,
   readMobileServerProjectResources,
   type HostResourceRead,
+  type MobileLiveTask,
   type MobileWorkingTreeFileRead,
   type MobileFilePreviewRead,
   type MobileInboxMode,
@@ -32,10 +25,13 @@ import {
   type MobilePaneRead,
   type MobilePullRequestSwitchTarget,
   type MobileRemoteTransport,
+  type MobileSubagent,
 } from "@octant/client-runtime";
 import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
+import { subagentsPillLabel } from "../agents/subagentsPresentation";
+import type { ThreadSubagents } from "../agents/useThreadSubagents";
 import { MOBILE_COPY } from "../copy";
 import type { MobileThreadSurfaceOption } from "../surfaces/threadSurfacePresentation";
 import { isPreviewImage } from "../surfaces/filePreviewCache";
@@ -55,6 +51,7 @@ import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { UnifiedDiff } from "../ui/UnifiedDiff";
 import { ChangedFilePager } from "../pulls/ChangedFilePager";
+import { AgentCoordinationSection, STAT_NAMES } from "./AgentCoordinationSection";
 import {
   changedFileRow,
   contextMeterPresentation,
@@ -104,6 +101,17 @@ export interface ThreadPanesContentProps {
    */
   readonly tools: ReadonlyArray<ThreadTool>;
   readonly onOpenTool: (tool: ThreadTool) => void;
+  /** The thread's subagents and background tasks, as the screen reads them. */
+  readonly agents: {
+    readonly subagents: ReadonlyArray<MobileSubagent>;
+    readonly liveTasks: ReadonlyArray<MobileLiveTask>;
+    /** The computer refused: this device may not read the thread's subagents. */
+    readonly refused: boolean;
+    /** Set until a read has answered, so an empty list is not taken for none. */
+    readonly unanswered?: ThreadSubagents["unanswered"];
+  };
+  /** Opens the sheet that lists each subagent. */
+  readonly onOpenAgents: () => void;
   /** Opens the thread's Canvases and the host's Artifact library. */
   readonly onOpenCanvases?: (() => void) | undefined;
   /** Opens a Code thread's linked pull request on the phone's shared PR page. */
@@ -275,7 +283,14 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
           ) : active === "context" ? (
             <ContextPane mode={props.mode} threadId={props.threadId} transport={props.transport} />
           ) : (
-            <AgentsPane mode={props.mode} threadId={props.threadId} transport={props.transport} />
+            <AgentsPane
+              agents={props.agents}
+              mode={props.mode}
+              onOpenAgents={props.onOpenAgents}
+              threadId={props.threadId}
+              transport={props.transport}
+              watchingOnly={props.watchingOnly === true}
+            />
           )}
         </ScrollView>
       ) : null}
@@ -284,11 +299,10 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
 }
 
 /**
- * The desktop thread's side panes at phone scale, read-only: one sheet, one
- * segmented control to move between them. Every row comes from a read the
- * host forwards to a paired device; acting on what a pane shows stays on the
- * Mac, so nothing here commits, stops, or steers. The tool rows above them
- * open the device's own tools in sheets of their own.
+ * The desktop thread's side panes at phone scale: one sheet, one segmented
+ * control to move between them. Every row comes from a read the computer
+ * forwards to a paired device, and little is changed from here. The tool rows
+ * above them open the device's own tools in sheets of their own.
  */
 export function ThreadPanesSheet(props: ThreadPanesSheetProps) {
   const panes = useMemo(
@@ -1109,40 +1123,70 @@ function ContextPane(props: {
   );
 }
 
-const STAT_NAMES: Readonly<Record<ReturnType<typeof threadStats>[number]["key"], string>> = {
-  turns: "Turns",
-  input: "Input",
-  output: "Output",
-  reasoning: "Thinking",
-  cache: "Cache hit",
-  speed: "Speed",
-  "first-token": "First token",
-  cost: "Cost",
-};
+const SUBAGENTS = "Subagents";
 
+/**
+ * How the thread's own session is doing, then its subagents: one row that opens
+ * the sheet listing each of them, in every mode.
+ */
 function AgentsPane(props: {
   readonly transport: MobileRemoteTransport;
   readonly mode: MobileInboxMode;
   readonly threadId: string;
+  readonly agents: ThreadPanesContentProps["agents"];
+  readonly onOpenAgents: () => void;
+  readonly watchingOnly: boolean;
 }) {
   const { colors } = useTheme();
-  if (props.mode !== "code") {
-    return (
-      <View testID="mobile-pane-agents">
-        <ListSection footer="Reading and steering a subagent stays on the Mac.">
-          <ListNote
+  const { subagents, liveTasks, refused, unanswered } = props.agents;
+  const counts = [
+    subagentsPillLabel(subagents),
+    liveTasks.length === 0 ? undefined : MOBILE_COPY.subagentsLiveTasks(liveTasks.length),
+  ]
+    .filter((part): part is string => part !== undefined)
+    .join(" · ");
+  return (
+    <View testID="mobile-pane-agents">
+      <AgentCoordinationSection
+        threadId={props.threadId}
+        transport={props.transport}
+        watchingOnly={props.watchingOnly}
+      />
+      {counts.length > 0 ? (
+        <ListSection title={SUBAGENTS}>
+          <ListRow
+            accessibilityLabel={`${MOBILE_COPY.subagentsTitle}: ${counts}`}
+            accessory="chevron"
+            icon="people-outline"
+            label={counts}
             last
-            text="This host lists a thread's subagents only at a window on the Mac."
-            tone={colors.textSecondary}
+            onPress={props.onOpenAgents}
+            testID="mobile-pane-agents-open"
           />
         </ListSection>
-      </View>
-    );
-  }
-  return <CodeAgentsPane threadId={props.threadId} transport={props.transport} />;
+      ) : refused && props.mode === "code" ? (
+        <CodeAgentCounts threadId={props.threadId} transport={props.transport} />
+      ) : unanswered === "reading" ? (
+        <Loading />
+      ) : (
+        <ListSection title={SUBAGENTS}>
+          {unanswered === "failed" ? (
+            <ReadNote read={{ status: "unavailable", message: MOBILE_COPY.subagentsUnread }} />
+          ) : (
+            <ListNote
+              last
+              text={refused ? MOBILE_COPY.subagentsOnComputer : MOBILE_COPY.subagentsEmpty}
+              tone={colors.textSecondary}
+            />
+          )}
+        </ListSection>
+      )}
+    </View>
+  );
 }
 
-function CodeAgentsPane(props: {
+/** A device that may not read the subagents still gets the board's counts. */
+function CodeAgentCounts(props: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
 }) {
@@ -1152,41 +1196,29 @@ function CodeAgentsPane(props: {
     `agents:${props.transport.hostId}:${props.threadId}`,
   );
   if (card === undefined) return <Loading />;
-  if (card.status !== "ready") {
+  const agents = card.status === "ready" ? card.value?.childAgents : undefined;
+  if (agents === undefined) {
     return (
-      <ListSection>
-        <ReadNote read={card} />
+      <ListSection title={SUBAGENTS}>
+        <ListNote last text={MOBILE_COPY.subagentsOnComputer} tone={colors.textSecondary} />
       </ListSection>
     );
   }
-  const agents = card.value?.childAgents;
   return (
-    <View testID="mobile-pane-agents">
-      <ListSection footer="Reading and steering a subagent stays on the Mac." title="Subagents">
-        {agents === undefined ? (
-          <ListNote
-            last
-            text="This thread is not on the host's board."
-            tone={colors.textSecondary}
-          />
-        ) : (
-          <>
-            <ListRow label="Working" value={String(agents.active)} />
-            <ListRow label="To review" value={String(agents.unacknowledgedResults)} />
-            <ListRow label="Done" value={String(agents.completed)} />
-            <ListRow
-              label="Failed"
-              last={agents.latestSummary === undefined}
-              value={String(agents.failed)}
-              {...(agents.failed > 0 ? { valueTone: colors.danger } : {})}
-            />
-            {agents.latestSummary === undefined ? null : (
-              <ListNote last text={formatScreenshotSafeLabel(agents.latestSummary, 400)} />
-            )}
-          </>
-        )}
-      </ListSection>
-    </View>
+    <ListSection footer={MOBILE_COPY.subagentsOnComputer} title={SUBAGENTS}>
+      <ListRow label="Working" value={String(agents.active)} />
+      <ListRow label="To review" value={String(agents.unacknowledgedResults)} />
+      <ListRow label="Done" value={String(agents.completed)} />
+      <ListRow
+        label="Failed"
+        last={agents.latestSummary === undefined}
+        value={String(agents.failed)}
+        {...(agents.failed > 0 ? { valueTone: colors.danger } : {})}
+      />
+      {agents.latestSummary === undefined ? null : (
+        <ListNote last text={formatScreenshotSafeLabel(agents.latestSummary, 400)} />
+      )}
+    </ListSection>
   );
 }
 

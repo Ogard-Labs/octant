@@ -1,3 +1,5 @@
+import { subagentRoleWord, subagentStatusWord } from "./subagentWords";
+
 /**
  * What the host wrote into a parent thread when a delegated subagent ended.
  *
@@ -56,6 +58,19 @@ export function parseChildResultDelivery(text: string): ReadonlyArray<ChildResul
       .map((part) => parseBlock(part));
   }
   return [parseBlock(text)];
+}
+
+/**
+ * One delivered result's heading: "Research agent finished", "Review agent
+ * failed", or "Agent result" for a block that could not be read.
+ */
+export function childResultTitle(block: ChildResultBlock): string {
+  if (block.kind === "raw") return "Agent result";
+  const state =
+    block.outcome === "finished"
+      ? "finished"
+      : subagentStatusWord(block.status ?? "failed").toLowerCase();
+  return `${subagentRoleWord(block.role)} agent ${state}`;
 }
 
 function parseBlock(text: string): ChildResultBlock {

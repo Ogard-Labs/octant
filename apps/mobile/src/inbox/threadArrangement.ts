@@ -1,5 +1,11 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
-import { threadShelf, type ThreadShelf } from "@octant/domain/thread-completion-policy";
+import {
+  threadShelf,
+  threadWoke,
+  type ThreadRestLike,
+  type ThreadRestSignals,
+  type ThreadShelf,
+} from "@octant/domain/thread-completion-policy";
 
 /**
  * The desktop sidebar's two arrangements of one mode's threads
@@ -102,19 +108,30 @@ function byProject(
     .map(([key, group]) => ({ id: key === "" ? "no-project" : key, ...group }));
 }
 
+/** What the resting policy reads of a row: its rest, and whether it runs or asks. */
+function rested(row: MobileInboxRow): ThreadRestLike {
+  return {
+    ...(row.completedAt === undefined ? {} : { completedAt: row.completedAt }),
+    ...(row.snooze === undefined ? {} : { snooze: row.snooze }),
+  };
+}
+
+function restSignals(row: MobileInboxRow, now: Date): ThreadRestSignals & { readonly now: string } {
+  return {
+    executing: row.live === "working",
+    awaitingInput: row.live === "needs-input",
+    now: now.toISOString(),
+  };
+}
+
 /** Where the desktop sidebar would file the row now, from the same policy. */
 export function mobileThreadShelf(row: MobileInboxRow, now: Date): ThreadShelf {
-  return threadShelf(
-    {
-      ...(row.completedAt === undefined ? {} : { completedAt: row.completedAt }),
-      ...(row.snooze === undefined ? {} : { snooze: row.snooze }),
-    },
-    {
-      executing: row.live === "working",
-      awaitingInput: row.live === "needs-input",
-      now: now.toISOString(),
-    },
-  );
+  return threadShelf(rested(row), restSignals(row, now));
+}
+
+/** Its snooze has ended and nobody has opened it since, from the same policy. */
+export function mobileThreadWoke(row: MobileInboxRow, now: Date): boolean {
+  return threadWoke(rested(row), restSignals(row, now));
 }
 
 /** A running thread that nothing needs the person for; a pinned one stays among the pins. */
@@ -172,8 +189,9 @@ export type ThreadListItem =
       readonly kind: "heading";
       readonly key: string;
       readonly groupId: string;
-      /** A folded group names how many threads it holds. */
       readonly label: string;
+      /** How many threads the group holds, folded or open. */
+      readonly count: number;
       readonly folded: boolean;
       readonly foldable: boolean;
       /** The threads a heading-wide settle would put away; absent where the heading offers none. */
@@ -185,6 +203,8 @@ export type ThreadListItem =
       readonly row: MobileInboxRow;
       /** The last of its group, or just above the selected row, which draws its own edge. */
       readonly last: boolean;
+      /** Its heading already says Finished, so the row does not say it again. */
+      readonly stateSaid?: true;
     }
   | {
       /** Ends an unfolded Settled shelf: loads the next older page from each computer that has one. */
@@ -192,6 +212,9 @@ export type ThreadListItem =
       readonly key: "older-settled";
       readonly count: number;
     };
+
+/** The groups headed Finished: List's, and Activity's. */
+const FINISHED_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "finished"]);
 
 /** The Status headings that offer Settle all: what is finished and unopened, and what is quiet. */
 const SETTLE_ALL_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "idle"]);
@@ -249,13 +272,15 @@ export function flattenThreadGroups(
         kind: "heading",
         key: `heading:${group.id}`,
         groupId: group.id,
-        label: group.folded ? `${label} (${group.rows.length})` : label,
+        label,
+        count: group.rows.length,
         folded: group.folded,
         foldable: group.foldable,
         ...(offersSettleAll(group.id, group.rows.length) ? { settleRows: group.rows } : {}),
       });
     }
     if (group.folded) continue;
+    const stateSaid = label !== undefined && FINISHED_GROUPS.has(group.id);
     group.rows.forEach((row, index) => {
       const next = group.rows[index + 1];
       items.push({
@@ -264,6 +289,7 @@ export function flattenThreadGroups(
         row,
         last:
           next === undefined || (selectedKey !== undefined && threadRowKey(next) === selectedKey),
+        ...(stateSaid ? { stateSaid } : {}),
       });
     });
     if (group.id === "settled" && olderSettled > 0) {

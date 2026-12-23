@@ -26,7 +26,7 @@ const code = (fields: Partial<MobileCodeConversationTurn>): MobileCodeConversati
   operationId: "op",
   status: "completed",
   prompt: "",
-  assistant: [],
+  reply: "",
   steps: [],
   stepsTruncated: false,
   routines: [],
@@ -66,7 +66,11 @@ describe("what a turn did", () => {
       code({
         steps: [
           { kind: "tool", ...tool("Edit", "failed", "No match") },
-          { kind: "review", summary: "Run npm test", decision: "approved" },
+          {
+            kind: "review",
+            summary: "Run npm test",
+            decision: { reviewer: "provider", verdict: "deny", reason: "Not here" },
+          },
         ] as never,
         stepsTruncated: true,
         changedFiles: {
@@ -75,10 +79,16 @@ describe("what a turn did", () => {
           truncated: true,
         } as never,
       }),
+      false,
     );
-    expect(activity.calls.map((call) => `${call.status} ${call.name}`)).toEqual([
-      "failed Edit",
-      "done Run npm test",
+    // A denied call never ran, so it stands beside the calls and not among them.
+    expect(activity.calls.map((call) => `${call.status} ${call.name}`)).toEqual(["failed Edit"]);
+    expect(activity.reviews).toEqual([
+      {
+        callsBefore: 1,
+        summary: "Run npm test",
+        decision: { reviewer: "provider", verdict: "deny", reason: "Not here" },
+      },
     ]);
     expect(activity.callsTruncated).toBe(true);
     expect(activity.files).toEqual({
@@ -90,10 +100,78 @@ describe("what a turn did", () => {
 
   it("does not call a step running once its turn is over", () => {
     const steps = [{ kind: "tool", ...tool("Bash", "running") }] as never;
-    expect(codeTurnActivity(code({ steps, status: "interrupted" })).calls[0]?.status).toBe(
-      "failed",
+    expect(codeTurnActivity(code({ steps, status: "interrupted" }), false).calls[0]?.status).toBe(
+      "unfinished",
     );
-    expect(codeTurnActivity(code({ steps, status: "waiting" })).calls[0]?.status).toBe("running");
+    expect(codeTurnActivity(code({ steps, status: "incomplete" }), true).calls[0]?.status).toBe(
+      "running",
+    );
+    const tasks = [
+      { taskId: "1", state: "running", summary: "Run", runningSummary: "Running the tests" },
+      { taskId: "2", state: "pending", summary: "Report" },
+    ];
+    const plan = (status: string) =>
+      workTurnActivity(work({ status, tasks })).plan.map((task) => `${task.state} ${task.text}`);
+    expect(plan("running")).toEqual(["running Running the tests", "pending Report"]);
+    expect(plan("cancelled")).toEqual(["unfinished Run", "pending Report"]);
+  });
+
+  it("does not call a step failed that the person's own Stop ended", () => {
+    const steps = [
+      { kind: "tool", ...tool("Bash", "failed", "App-managed action was cancelled.") },
+      { kind: "tool", ...tool("Read", "failed", "File unavailable") },
+    ] as never;
+    expect(
+      codeTurnActivity(code({ steps, status: "interrupted" }), false).calls.map(
+        (call) => call.status,
+      ),
+    ).toEqual(["stopped", "failed"]);
+  });
+
+  it("reads a step Shield answered in Work as a review, in Shield's name", () => {
+    const shield = { reviewer: "octant-shield", verdict: "deny", reason: "Outside the Project" };
+    const activity = workTurnActivity(
+      work({
+        toolSteps: [
+          tool("Read", "completed"),
+          { ...tool("Bash", "failed", "rm -rf build"), shield },
+          tool("Edit", "completed"),
+        ],
+      }),
+    );
+    expect(activity.calls.map((call) => call.name)).toEqual(["Read", "Edit"]);
+    expect(activity.reviews).toEqual([
+      { callsBefore: 1, summary: "rm -rf build", decision: shield },
+    ]);
+  });
+
+  it("keeps a Code call's own argument and how long it ran, and each file's repository", () => {
+    const activity = codeTurnActivity(
+      code({
+        steps: [
+          {
+            kind: "tool",
+            ...tool("Bash", "completed", "exit 0"),
+            argument: "bun run test",
+            timing: { startedAt: "2026-11-25T08:00:00.000Z", endedAt: "2026-11-25T08:00:12.000Z" },
+          },
+        ] as never,
+        changedFiles: {
+          files: [
+            { path: "a.ts", repository: "app", insertions: 1, deletions: 0 },
+            { path: "logo.png", repository: "site", insertions: 0, deletions: 0, binary: true },
+          ],
+          total: 2,
+          truncated: false,
+        } as never,
+      }),
+      false,
+    );
+    expect(activity.calls[0]).toMatchObject({ argument: "bun run test", timing: "12 s" });
+    expect(activity.files?.files).toEqual([
+      { path: "a.ts", repository: "app", insertions: 1, deletions: 0 },
+      { path: "logo.png", repository: "site", binary: true },
+    ]);
   });
 
   it("counts the subagents still at work", () => {
@@ -127,9 +205,14 @@ describe("what a turn did", () => {
       code({
         steps: [
           { kind: "tool", ...tool("forecast", "completed"), ...app },
-          { kind: "review", summary: "Run npm test", decision: "approved" },
+          {
+            kind: "review",
+            summary: "Run npm test",
+            decision: { reviewer: "provider", verdict: "allow" },
+          },
         ] as never,
       }),
+      false,
     );
     expect(codeActivity.apps).toEqual([{ toolCallId: "forecast", toolName: "forecast" }]);
     expect(connectorAppOpening({ strict: false })).toBe("run");

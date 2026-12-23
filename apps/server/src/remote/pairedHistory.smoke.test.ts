@@ -655,12 +655,10 @@ it.each([
                   expect(mobileCode.turns.map((turn) => turn.operationId)).toEqual(
                     projectThreads.codeOperations.slice(-codePageSize),
                   );
-                  expect(
-                    mobileCode.turns.map(({ prompt, assistant }) => [prompt, assistant]),
-                  ).toEqual(
+                  expect(mobileCode.turns.map(({ prompt, reply }) => [prompt, reply])).toEqual(
                     sequences(total - codePageSize + 1, codePageSize).map((sequence) => [
                       projectPrompt(sequence),
-                      [projectReply(sequence)],
+                      projectReply(sequence),
                     ]),
                   );
                   record("Mobile Code cold open", mobileCode.turns.length, codeWindowBytes, 2);
@@ -675,12 +673,10 @@ it.each([
                   expect(olderMobileCode.turns.map((turn) => turn.operationId)).toEqual(
                     projectThreads.codeOperations.slice(-2 * codePageSize, -codePageSize),
                   );
-                  expect(
-                    olderMobileCode.turns.map(({ prompt, assistant }) => [prompt, assistant]),
-                  ).toEqual(
+                  expect(olderMobileCode.turns.map(({ prompt, reply }) => [prompt, reply])).toEqual(
                     sequences(total - 2 * codePageSize + 1, codePageSize).map((sequence) => [
                       projectPrompt(sequence),
-                      [projectReply(sequence)],
+                      projectReply(sequence),
                     ]),
                   );
                   record(
@@ -789,7 +785,9 @@ it.each([
                     expect(refreshedCode.turns.map((turn) => turn.operationId)).toEqual(
                       projectThreads.codeOperations.slice(-codePageSize),
                     );
-                    expect(refreshedCode.turns.at(-1)?.assistant.slice(1)).toEqual(missedText);
+                    expect(refreshedCode.turns.at(-1)?.reply).toBe(
+                      [projectReply(total), ...missedText].join(""),
+                    );
                     record(
                       `Mobile Code refresh, gap ${gap}`,
                       refreshedCode.turns.length,

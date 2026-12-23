@@ -411,7 +411,7 @@ load, stays plain. A block narrower than 480px wraps its long lines instead
 of scrolling sideways: beside a side panel the column cut the first line
 mid-word behind a sideways bar. A wider block scrolls sideways inside its box
 and keeps the code's shape (wrapping under 680px broke a 900px window's code
-into lines its author never wrote). Tool summaries have 4px above and 12px below the group.
+into lines its author never wrote). The phone follows the same width. Tool summaries have 4px above and 12px below the group.
 Their interface type scales independently of the transcript. Tool rows are
 28px each, the name at the meta size and the state at the right as a 16px
 mark (spinner, check, cross), indented together and parted by their height
@@ -711,8 +711,8 @@ window does. On the phone the
 reasoning panel opens at High and shows its first line at Medium. A run of
 consecutive tool calls draws as one rail, each call with a round
 status mark (a finished call shows its check alone; Running and Failed keep
-their words); a settled run folds behind "N tool calls" at Low (naming any
-failed calls) and starts open at Medium and High, a finished call's detail
+their words); a settled run folds behind "N tool calls" at Low (after how
+long a finished turn worked, and naming any failed calls) and starts open at Medium and High, a finished call's detail
 opens at High, and an open run past five rows shows its latest five behind
 "+N earlier". A change of level remounts them. Running calls stay visible
 and a run the reader opened stays open through updates. Short Thinking and
@@ -772,7 +772,10 @@ the end.
 
 On the phone, Jump to latest floats whenever the reader has scrolled away
 from the end, riding the keyboard with the composer, and a short
-thread sits against the composer rather than under the header. Dragging the
+thread sits against the composer rather than under the header. On a plain page
+the text fades out above the foot, and higher up behind the button, so neither
+lies on a line of text. Sending a message returns to the end; one that joins
+the queue leaves the reader in place. Dragging the
 transcript pulls the keyboard down with the finger, and the newest message
 stays above the composer while it moves. The phone keeps the visible row
 and offset, earlier page boundary and last turn seen for the 50 most
@@ -1361,6 +1364,15 @@ that switches whether the child's ended turns are owed back to this thread;
 the switch is journaled on the child's report record and reads back on the
 next list. A started receipt stays in the list while the child may still
 report, past the ten newest other offers (the fifty newest starts are kept).
+
+On the phone an Octant Harness reply's suggestions are chips at the end of the
+transcript. A tap shows where one runs and its prompt, and a button named for
+that starts it. The phone then says whether the prompt was sent, queued or not
+confirmed. An unsent prompt waits in a draft, this thread's after any words
+already there or the new thread's. A start whose answer never reached the phone
+stays on screen as not confirmed, also after a reconnect, with **Try again**,
+until the computer answers for it or a later reply takes its place. The computer
+gives a repeat the first start's answer, so nothing starts twice.
 
 ## Turn figures and plan usage
 
@@ -2101,7 +2113,11 @@ The task visualizer is a compact composer-adjacent chip backed by the thread's
 journaled plan. It appears only when a real plan exists, shows proposed review
 or `Step n / total`, and opens a popover with title, step states, evidence, and
 start/finish/reopen/drop actions when approved. It must not invent progress from
-assistant prose or display an empty plan form.
+assistant prose or display an empty plan form. On the phone an approved plan is
+one line at the end of the transcript that opens a sheet with its steps. A tap
+on a step shows its named actions and changes nothing by itself. A failed read
+keeps the last plan. When the plan is no longer approved the sheet closes, and
+only a tap opens it again.
 
 A Code thread without a current journaled plan offers Propose plan beside the
 composer's attachment controls. It opens the existing plan form in a labeled
@@ -2278,7 +2294,7 @@ maintainer decision, 2026-12-13;
 leaves it once the runtime takes it, and shows inside the running turn, after
 its reply, as the person's message headed "Sent while the turn ran", with its
 time. The phone's Chat, Work and Code transcripts show it the same way, in the
-person's message bubble under the same heading. The queue shows no separate
+person's message bubble under the same heading and time. The queue shows no separate
 steered state, since its read lists only messages still waiting. While the
 runtime has not yet taken it, that one message shows "Sending into the
 running turn" and cannot be edited, removed or
@@ -2356,9 +2372,10 @@ change leaves it armed) the strip stays with Cancel resume alone. It never
 shows plan meters. On the phone, the working pill over the composer names the
 reset ("Usage limit resets 3:40 PM") or, when the provider gave none or it has
 passed, how long the turn has waited since it stopped ("Waiting on the usage
-limit for 3d 2h"), and a Code turn's waiting row adds no line of its own. The transcript keeps one quiet line per
+limit for 3d 2h"), and beside it a Code turn's waiting row adds no line of its own. The transcript keeps one quiet line per
 stop in Chat and Work, the provider's sentence and its reset as a clock time,
-and no actions. Code keeps that line for its latest provider turn only, once,
+and no actions. On the phone a stop gets its line once the working pill no
+longer names it. Code keeps that line for its latest provider turn only, once,
 not again beside its waiting row: an earlier stop's line goes when a later
 turn starts.
 
@@ -2461,7 +2478,9 @@ reported.` in place of a person's message. The rules are in
 [Provider runtimes](runtime-claude.md#background-commands-and-runtime-started-turns)
 and, for a watch, [Architecture: Modes, Watch](../architecture.md#modes-chat-work-and-code).
 The host answers the host person's own paired device too, but a paired browser
-and the phone do not draw the row yet.
+does not draw the row yet. The phone draws one line for the pull requests and
+wake-ups, which opens a sheet with each one's detail and actions. Its agents
+pill counts the tasks and subagents.
 
 ## Plan-mode asks
 
@@ -2526,7 +2545,9 @@ asks for the phone's own confirmation first; denying, answering a question
 and dismissing do not. A refusal (answered elsewhere, its version moved, the
 thread's permissions changed since it asked) shows the host's sentence under
 the card, which stays; an answer holding a path or link, which Work request
-text never carries, is refused on the phone before it is sent.
+text never carries, is refused on the phone before it is sent. An Octant
+Harness question that asks for a secret has no field on the phone. Its card
+says to answer it on the computer.
 
 ## Sessions started outside Octant
 
@@ -2582,7 +2603,8 @@ monospace; then one row of the source picker and the input with its show button,
 or with several fields their labelled inputs stacked. A purpose-bound handle
 request adds a host-owned note naming its target (for `browser-type-secret`,
 the exact bound origin such as `Octant types this only into https://staging.example.com.`;
-for `computer-type-secret`, `Octant types this only into a password field on this Mac.`;
+for `computer-type-secret`, `Octant types this only into a password field on this Mac.`,
+which a paired phone says of “the computer”;
 for `webhook-signing-secret`, the webhook endpoint). The foot holds, at its
 start, a quiet line with a shield that says what can read the secret and for how
 long (for `environment` delivery, that Octant passes it only as a variable to

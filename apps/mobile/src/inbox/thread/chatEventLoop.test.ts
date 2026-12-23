@@ -103,6 +103,46 @@ describe("chat event loop", () => {
     await loop;
   });
 
+  it("opens the stream again at once after one that brought words, and waits after an empty one", async () => {
+    vi.useFakeTimers();
+    try {
+      const subscribedCursors: number[] = [];
+      subscribeMobileChatEvents.mockImplementation(async function* (input: {
+        readonly afterSequence: number;
+      }) {
+        subscribedCursors.push(input.afterSequence);
+        // The host ends a stream after so many frames, then after a quiet spell.
+        if (subscribedCursors.length <= 2) yield { sequence: input.afterSequence + 1 };
+      });
+      applyChatAttemptFrame.mockImplementation(
+        (_view: ChatThreadView, frame: { sequence: number }) => fakeView(frame.sequence),
+      );
+      const screen = { view: fakeView(2) };
+      const controller = new AbortController();
+      const loop = runChatEventLoop({
+        transport: fakeTransport,
+        threadId: "chat-1",
+        view: () => screen.view,
+        reread: vi.fn(),
+        signal: controller.signal,
+        onView: (view) => {
+          screen.view = view;
+        },
+        onReconnecting: () => undefined,
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(subscribedCursors).toEqual([2, 3, 4]);
+      await vi.advanceTimersByTimeAsync(700);
+      expect(subscribedCursors).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(subscribedCursors).toHaveLength(4);
+      controller.abort();
+      await loop;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("applies a frame to the view the screen holds now, keeping a page loaded meanwhile", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => {

@@ -45,6 +45,7 @@ const root = createRoot(host);
 afterEach(() => {
   platform.OS = "web";
   phone.fontScale = 1;
+  phone.width = 390;
   room.keyboard = 0;
   vi.useRealTimers();
   act(() => root.render(null));
@@ -211,6 +212,35 @@ function enterText(field: HTMLTextAreaElement, text: string) {
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+it("keeps the field and its words while a running turn's queue is asked for, and sends nothing", async () => {
+  const onSubmit = vi.fn();
+  const voice = { state: "idle" as const, onPress: vi.fn(), notice: undefined };
+  const draft = { onSubmit, value: "And the docs", voice };
+  await draw(draft);
+  const field = host.querySelector("textarea");
+  field?.focus();
+  // Pressed as a return key would, which Send's own button cannot be here.
+  const pressReturn = () =>
+    act(async () =>
+      field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+    );
+  await draw({ ...draft, busy: true, keepsOpen: true });
+  expect(host.querySelector("textarea")).toBe(field);
+  expect(field?.readOnly).toBe(false);
+  expect(document.activeElement).toBe(field);
+  expect(all("mobile-composer-send")[0]?.getAttribute("aria-disabled")).toBe("true");
+  await pressReturn();
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  await draw({ ...draft, busy: true, keepsOpen: true, queues: true });
+  await pressReturn();
+  expect(onSubmit).toHaveBeenCalledOnce();
+
+  // A queue this phone may not use still closes it.
+  await draw({ ...draft, busy: true });
+  expect(field?.readOnly).toBe(true);
+});
+
 it("previews one reply at a time and takes Space as an editable suggestion without sending", async () => {
   const onChangeText = vi.fn();
   const onSubmit = vi.fn();
@@ -290,6 +320,27 @@ vi.mock("./BottomSheet", () => ({
 const click = async (id: string) =>
   act(async () => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click());
 
+it("keeps the words while Send waits for the thread, in a field named apart from its prompt", async () => {
+  const onSubmit = vi.fn();
+  const held = {
+    value: "Try the smaller fix",
+    inputLabel: "Message",
+    placeholder: "Reply…",
+    onSubmit,
+  };
+  await draw({ ...held, sendHeld: true });
+  const field = host.querySelector("textarea");
+  expect(field?.getAttribute("aria-label")).toBe("Message");
+  expect(field?.placeholder).toBe("Reply…");
+  expect(field?.readOnly).toBe(false);
+  await click("mobile-composer-send");
+  expect(onSubmit).not.toHaveBeenCalled();
+  await draw(held);
+  expect(host.querySelector("textarea")).toBe(field);
+  await click("mobile-composer-send");
+  expect(onSubmit).toHaveBeenCalledOnce();
+});
+
 const inserts = {
   pairingKey: "a",
   demo: false,
@@ -301,6 +352,25 @@ const inserts = {
   snippets: ["once more"],
   changeSnippet: vi.fn(),
 };
+
+it.each([
+  [390, true],
+  [402, true],
+  [440, false],
+])("names the model beside four buttons on a %ipt phone", async (width, below) => {
+  phone.width = width;
+  await draw({
+    modelLabel: "Atlas · High",
+    modelDriverKind: "codex",
+    inserts,
+    voice: { state: "idle", onPress: vi.fn(), notice: undefined },
+  });
+  for (const id of ["attach", "insert", "voice", "send"])
+    expect(all(`mobile-composer-${id}`)).toHaveLength(1);
+  expect(all("mobile-composer-model")[0]?.textContent).toContain("Atlas · High");
+  // Where the name and the message cannot share a line, the controls go below.
+  expect(all("mobile-composer-tall")).toHaveLength(below ? 1 : 0);
+});
 
 const member = "98000000-0000-4000-8000-000000000001";
 const projectId = "98000000-0000-4000-8000-000000000002";

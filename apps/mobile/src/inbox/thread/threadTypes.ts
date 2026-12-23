@@ -13,8 +13,15 @@ export interface ThreadTarget {
 
 export interface ThreadUi {
   readonly onReadRefused?: (message: string) => void;
+  /** A send or another change to the thread is in flight. */
   readonly setBusy: (busy: boolean) => void;
+  /** The thread is being read; nothing the person did is in flight. */
+  readonly setLoading?: (loading: boolean) => void;
+  /** A picked file is on its way to the computer. */
+  readonly setUploading?: (uploading: boolean) => void;
   readonly setError: (message: string | undefined) => void;
+  /** Why the last read failed; undefined once one lands. */
+  readonly setLoadError?: (message: string | undefined) => void;
 }
 
 export interface MutationGate {

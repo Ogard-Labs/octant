@@ -192,7 +192,7 @@ it(
       expect(row.threadId).toBe(threadId);
       const history = await loadMobileCodeConversation(phone, threadId);
       expect(history.turns).toMatchObject([
-        { operationId: retry.operationId, prompt, assistant: [answer] },
+        { operationId: retry.operationId, prompt, reply: answer },
       ]);
       expect((await browser.thread(threadId)).checkout.id).toBe(checkoutId);
       expect(await json("/api/code/bootstrap")).toMatchObject({
