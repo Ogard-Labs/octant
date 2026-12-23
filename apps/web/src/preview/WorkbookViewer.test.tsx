@@ -1,0 +1,121 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { WorkbookFrozenPane } from "@octant/contracts/previews";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { WorkbookViewer } from "./WorkbookViewer";
+import { buildChunk, buildManifest } from "./previewViewTestModel";
+
+const manifest = buildManifest({ kind: "workbook", displayName: "Costs.xlsx" });
+
+function workbook(frozenPane: WorkbookFrozenPane | undefined) {
+  const chunks = [0, 1].map((sequence) =>
+    buildChunk({
+      kind: "workbook",
+      sequence,
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: sequence * 500 + 1,
+        endRow: (sequence + 1) * 500,
+        startColumn: 1,
+        endColumn: 4,
+      },
+      payload: {
+        kind: "workbook",
+        worksheetName: "Costs",
+        rows: Array.from({ length: 500 }, (_, index) => {
+          const row = sequence * 500 + index + 1;
+          return ["A" + row, "B" + row, "C" + row, "D" + row];
+        }),
+        ...(sequence === 0 && frozenPane ? { frozenPane } : {}),
+      },
+      isFinal: sequence === 1,
+    }),
+  );
+  return <WorkbookViewer manifest={manifest} chunks={chunks} />;
+}
+
+function size(width: number) {
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
+    function (this: HTMLElement) {
+      return this.tagName === "TR" ? 32 : 320;
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    function (this: HTMLElement) {
+      return new DOMRect(0, 0, this.classList.contains("rownum") ? 48 : 80, 32);
+    },
+  );
+}
+
+describe("Workbook frozen panes", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps the frozen rows, labels and one selected cell across windows and a refreshed layout", async () => {
+    size(390);
+    const user = userEvent.setup();
+    const { rerender } = render(workbook({ rows: 2, columns: 2 }));
+    const grid = screen.getByRole("grid");
+    const corner = screen.getByRole("gridcell", { name: "B2" });
+    expect(corner).toHaveStyle({ top: "64px", left: "128px" });
+    expect(screen.getByRole("rowheader", { name: "2" })).toHaveStyle({ top: "64px" });
+    expect(screen.getByRole("columnheader", { name: "B" })).toHaveStyle({ left: "128px" });
+    const panel = screen.getByRole("tabpanel");
+    fireEvent.scroll(panel, { target: { scrollTop: 16_000 } });
+    expect(screen.queryByRole("gridcell", { name: "B3" })).toBeNull();
+    expect(screen.getByRole("gridcell", { name: "B501" })).toHaveStyle({ left: "128px" });
+    expect(screen.getByRole("gridcell", { name: "B2" })).toBe(corner);
+    await user.click(corner);
+    await user.keyboard("{Control>}{End}{/Control}");
+    expect(screen.getByRole("gridcell", { name: "D1000" })).toHaveFocus();
+    expect(screen.getByRole("gridcell", { name: "B1000" })).toHaveStyle({ left: "128px" });
+    expect(screen.getByRole("gridcell", { name: "B2" })).toBe(corner);
+    expect(grid.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+    expect(grid.querySelectorAll("tr").length).toBeLessThan(50);
+    await user.keyboard("{Home}");
+    expect(screen.getByRole("gridcell", { name: "A1000" })).toHaveFocus();
+    rerender(workbook({ rows: 1, columns: 0 }));
+    expect(screen.getByRole("gridcell", { name: "A1000" })).toHaveFocus();
+    expect(grid.querySelector("[data-frozen-column]")).toBeNull();
+    expect(screen.getByRole("gridcell", { name: "A1" })).toHaveStyle({ top: "32px" });
+    rerender(workbook(undefined));
+    expect(grid.querySelector("[data-frozen-row]")).toBeNull();
+    expect(screen.getByRole("status", { name: "Formula bar" })).toHaveTextContent("A1000");
+  });
+
+  it("scrolls back to the first moving column without placing it behind the frozen column", async () => {
+    size(300);
+    const user = userEvent.setup();
+    render(workbook({ rows: 0, columns: 1 }));
+    const panel = screen.getByRole("tabpanel");
+    panel.scrollLeft = 60;
+    const first = screen.getByRole("gridcell", { name: "A1" });
+    const next = screen.getByRole("gridcell", { name: "B1" });
+    next.getBoundingClientRect = () => new DOMRect(128 - panel.scrollLeft, 32, 80, 32);
+    await user.click(first);
+    await user.keyboard("{ArrowRight}");
+    expect(next).toHaveFocus();
+    expect(panel.scrollLeft).toBe(0);
+    expect(first).toHaveStyle({ left: "48px" });
+    expect(first).not.toHaveAttribute("data-frozen-row");
+  });
+
+  it("releases only the axis that would cover the scrollable cells and explains unsupported views", () => {
+    size(200);
+    const { rerender } = render(workbook({ rows: 1, columns: 2 }));
+    const grid = screen.getByRole("grid");
+    expect(grid.querySelector("[data-frozen-column]")).toBeNull();
+    expect(screen.getByText(/frozen columns need more space/i)).toBeVisible();
+    expect(screen.getByRole("gridcell", { name: "A1" })).toHaveStyle({ top: "32px" });
+    rerender(workbook({ rows: 999, columns: 0 }));
+    expect(grid.querySelectorAll("tr").length).toBeLessThan(50);
+    expect(screen.getByText(/frozen rows need more space/i)).toBeVisible();
+    rerender(workbook("unsupported"));
+    expect(screen.getByText(/pane layout is unavailable/i)).toBeVisible();
+    expect(grid.querySelector("[data-frozen-row]")).toBeNull();
+    expect(screen.getByRole("gridcell", { name: "A1" })).toHaveAttribute("tabindex", "0");
+  });
+});

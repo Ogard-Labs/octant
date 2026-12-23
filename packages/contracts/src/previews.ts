@@ -350,11 +350,25 @@ const WorkbookCellDetail = Schema.Union([
 ]);
 export type WorkbookCellDetail = typeof WorkbookCellDetail.Type;
 
+// Share the worksheet decoder's existing ceilings. Counts describe a prefix
+// of the grid, never a request to allocate more rows or columns.
+export const MAX_PREVIEW_WORKBOOK_ROWS = 100_000;
+export const MAX_PREVIEW_WORKBOOK_COLUMNS = 1_000;
+const WorkbookFrozenPane = Schema.Union([
+  Schema.Literal("unsupported"),
+  Schema.Struct({
+    rows: NonNegativeInt.check(Schema.isLessThanOrEqualTo(MAX_PREVIEW_WORKBOOK_ROWS)),
+    columns: NonNegativeInt.check(Schema.isLessThanOrEqualTo(MAX_PREVIEW_WORKBOOK_COLUMNS)),
+  }).check(Schema.makeFilter(({ rows, columns }) => rows > 0 || columns > 0)),
+]);
+export type WorkbookFrozenPane = typeof WorkbookFrozenPane.Type;
+
 const WorkbookPayload = Schema.Struct({
   kind: Schema.Literal("workbook"),
   worksheetName: NonEmptyTrimmedString,
   rows: Schema.Array(Schema.Array(WorkbookCellValue)),
   cellDetails: Schema.optional(Schema.Array(WorkbookCellDetail)),
+  frozenPane: Schema.optional(WorkbookFrozenPane),
 });
 
 const DocumentPayload = Schema.Struct({
@@ -447,7 +461,14 @@ export const PreviewChunk = Schema.Struct({
   isFinal: Schema.Boolean,
 }).check(
   Schema.makeFilter(
-    (chunk) => chunk.descriptor.kind === chunk.kind && chunk.payload.kind === chunk.kind,
+    ({ descriptor, payload, kind }) =>
+      descriptor.kind === kind &&
+      payload.kind === kind &&
+      (payload.kind !== "workbook" ||
+        payload.frozenPane === undefined ||
+        (descriptor.kind === "workbook" &&
+          descriptor.startRow === 1 &&
+          descriptor.startColumn === 1)),
   ),
 );
 export type PreviewChunk = typeof PreviewChunk.Type;

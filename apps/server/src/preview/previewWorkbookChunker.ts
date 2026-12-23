@@ -10,6 +10,7 @@ import {
   type PreviewTargetId,
   type WorkbookCellValue,
   type WorkbookCellDetail,
+  type WorkbookFrozenPane,
 } from "@octant/contracts/previews";
 import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
 import {
@@ -48,11 +49,13 @@ export interface ProduceWorkbookChunksInput {
   readonly budget: WorkbookChunkBudget;
   /** Pre-verified parsed workbook from a caller that already checked `sourceVersion`. */
   readonly parsed?: ParsedWorkbook;
+  /** Only local Document reads include stored formula details and frozen panes. */
   readonly includeCellDetails?: boolean;
 }
 
 export interface WorkbookWorksheet {
   readonly name: string;
+  readonly frozenPane?: WorkbookFrozenPane;
   readonly rows: ReadonlyArray<ReadonlyArray<WorkbookCellValue>>;
   readonly details: ReadonlyMap<number, readonly WorkbookCellDetail[]>;
 }
@@ -143,12 +146,32 @@ function storedValue(cell: StoredCell, shared: readonly string[]): WorkbookCellV
   return value;
 }
 
+// In a frozen view the split values are cell counts. In an ordinary split
+// they measure distances. The saved scroll position (topLeftCell) is neither.
+function readFrozenPane(attrs: ReadonlyMap<string, string>): WorkbookFrozenPane {
+  const state = attrs.get("state");
+  if (state !== "frozen" && state !== "frozenSplit") return "unsupported";
+  const x = attrs.get("xSplit") ?? "0";
+  const y = attrs.get("ySplit") ?? "0";
+  const whole = /^\d+(?:\.0+)?$/;
+  if (!whole.test(x) || !whole.test(y)) return "unsupported";
+  const rows = Number(y);
+  const columns = Number(x);
+  if (
+    rows > MAX_PREVIEW_WORKBOOK_ROWS ||
+    columns > MAX_PREVIEW_WORKBOOK_COLUMNS ||
+    (rows === 0 && columns === 0)
+  )
+    return "unsupported";
+  return { rows, columns };
+}
+
 function decodeWorksheet(
   bytes: Uint8Array,
   sharedStrings: readonly string[],
   budget: Pick<WorkbookChunkBudget, "maxRows" | "maxColumns">,
   system: WorkbookDateSystem,
-  formats: ReturnType<typeof workbookFormats> | undefined,
+  document: { readonly formats: ReturnType<typeof workbookFormats> } | undefined,
 ) {
   const rows: WorkbookCellValue[][] = [];
   const details = new Map<number, WorkbookCellDetail[]>();
@@ -157,8 +180,24 @@ function decodeWorksheet(
   let cells: WorkbookCellValue[] = [];
   let cell: StoredCell | undefined;
   let implicitRow = false;
+  let inSheetView = false;
+  let viewCount = 0;
+  let unsupportedView = false;
+  let frozenPane: WorkbookFrozenPane | undefined;
   visitOfficeXml(bytes, "x:worksheet", {
-    open(name, attrs, parent) {
+    open(name, attrs, parent, depth) {
+      if (document && depth === 2) {
+        inSheetView = name === "x:sheetView" && parent === "x:sheetViews";
+        if (inSheetView) {
+          viewCount++;
+          const rtl = attrs.get("rightToLeft") ?? "0";
+          unsupportedView =
+            (rtl !== "0" && rtl !== "false") || (attrs.get("view") ?? "normal") !== "normal";
+        }
+      }
+      if (inSheetView && depth === 3 && name === "x:pane") {
+        frozenPane = frozenPane === undefined ? readFrozenPane(attrs) : "unsupported";
+      }
       if (name === "x:row" && parent === "x:sheetData") {
         cells = [];
         implicitRow = !attrs.has("r");
@@ -210,8 +249,14 @@ function decodeWorksheet(
       const value = storedValue(cell, sharedStrings);
       while (cells.length < column - 1) cells.push("");
       const display =
-        formats && cell.type === "n" && cell.inline === undefined
-          ? workbookDateDisplay(formats, system, cell.style, cell.value?.trim() ?? "", value)
+        document && cell.type === "n" && cell.inline === undefined
+          ? workbookDateDisplay(
+              document.formats,
+              system,
+              cell.style,
+              cell.value?.trim() ?? "",
+              value,
+            )
           : undefined;
       cells.push(display ?? value);
       if (formula !== undefined || cell.type === "e") {
@@ -239,7 +284,17 @@ function decodeWorksheet(
       cell = undefined;
     },
   });
-  return { rows, details, truncated };
+  if (frozenPane && frozenPane !== "unsupported") {
+    const { rows: top, columns: left } = frozenPane;
+    if (
+      viewCount !== 1 ||
+      unsupportedView ||
+      top > rows.length ||
+      (left > 0 && !rows.some((line) => line.length >= left))
+    )
+      frozenPane = "unsupported";
+  }
+  return { rows, details, truncated, frozenPane };
 }
 
 /** Decode stored values and formula text only. Never calculate or follow links. */
@@ -254,14 +309,19 @@ export function parseWorkbook(
     const strings = shared ? parseSharedStrings(shared) : [];
     const { sheets: specs, system } = resolveWorksheets(entries, budget.maxWorksheets);
     if (!specs.length) return undefined;
-    const formats = view === "document" ? workbookFormats(entries) : undefined;
+    const document = view === "document" ? { formats: workbookFormats(entries) } : undefined;
     let truncated = specs.length > budget.maxWorksheets;
     const worksheets: WorkbookWorksheet[] = [];
     for (const spec of specs.slice(0, budget.maxWorksheets)) {
       const data = entries.get(spec.path);
       if (!data) return undefined;
-      const decoded = decodeWorksheet(data, strings, budget, system, formats);
-      worksheets.push({ name: spec.name, rows: decoded.rows, details: decoded.details });
+      const decoded = decodeWorksheet(data, strings, budget, system, document);
+      worksheets.push({
+        name: spec.name,
+        rows: decoded.rows,
+        details: decoded.details,
+        ...(decoded.frozenPane ? { frozenPane: decoded.frozenPane } : {}),
+      });
       truncated ||= decoded.truncated;
     }
     return { worksheets, truncated };
@@ -373,6 +433,17 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
       const isLastSheet = sheetIndex === parsed.worksheets.length - 1;
       const isFinal =
         (hitCap || (rowIndex >= sheet.rows.length && isLastSheet)) && !parsed.truncated;
+      // Prefer the data window if even the small view hint would overflow it.
+      let frozenPane = input.includeCellDetails && startRow === 1 ? sheet.frozenPane : undefined;
+      if (frozenPane) {
+        const bytes = Buffer.byteLength(JSON.stringify({ frozenPane }));
+        if (
+          windowBytes + bytes <= MAX_PREVIEW_CHUNK_TEXT_BYTES &&
+          (renderCap === undefined || renderedBytes + bytes <= renderCap)
+        )
+          renderedBytes += bytes;
+        else frozenPane = undefined;
+      }
       const chunk = decodePreviewChunk({
         chunkId: input.chunkId,
         targetId: input.targetId,
@@ -392,6 +463,7 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
           worksheetName: sheet.name,
           rows: window,
           ...(cellDetails.length ? { cellDetails } : {}),
+          ...(frozenPane ? { frozenPane } : {}),
         },
         isFinal,
       });
