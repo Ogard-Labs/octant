@@ -40,6 +40,76 @@ function preview(block: CanvasPlanBlock) {
 }
 
 describe("Code plan execution preview", () => {
+  it("fits ready tasks in dependency order and queues only the excess, defaulting to three", () => {
+    const block = plan(
+      task("docs", ["parser", "formatter"]),
+      task("tests"),
+      task("formatter"),
+      task("parser"),
+      task("examples"),
+      task("review", ["examples"]),
+    );
+    expect(preview(block)).toMatchObject({
+      kind: "preview",
+      readyCount: 4,
+      concurrentCount: 3,
+      queuedCount: 1,
+      waitingCount: 2,
+      tasks: [
+        { task: { taskId: "parser" }, state: "ready" },
+        { task: { taskId: "formatter" }, state: "ready" },
+        { state: "waiting", waitingOn: ["parser", "formatter"] },
+        { task: { taskId: "tests" }, state: "ready" },
+        { task: { taskId: "examples" }, state: "queued", waitingOn: [] },
+        { state: "waiting", waitingOn: ["examples"] },
+      ],
+    });
+    expect(previewCanvasPlanExecution(block, version, version, 1)).toMatchObject({
+      readyCount: 4,
+      concurrentCount: 1,
+      queuedCount: 3,
+      waitingCount: 2,
+      tasks: [
+        { state: "ready" },
+        { state: "queued" },
+        { state: "waiting" },
+        { state: "queued" },
+        { state: "queued" },
+        { state: "waiting" },
+      ],
+    });
+  });
+
+  it("counts only new starts against the chosen limit, even at eight", () => {
+    const block = plan(
+      task("ongoing", [], "doing"),
+      task("held", [], "blocked"),
+      task("later", ["held"]),
+      task("finished", [], "done"),
+      ...Array.from({ length: 9 }, (_, index) => task("t" + index, ["finished"])),
+    );
+    expect(previewCanvasPlanExecution(block, version, version, 8)).toMatchObject({
+      readyCount: 9,
+      concurrentCount: 8,
+      queuedCount: 1,
+      waitingCount: 0,
+      tasks: expect.arrayContaining([
+        expect.objectContaining({ task: task("t8", ["finished"]), state: "queued" }),
+      ]),
+    });
+  });
+
+  it.each([-1, 0, 1.5, 9, Number.NaN, Infinity])(
+    "refuses an invalid worker count (%s) without estimating a partial result",
+    (workers) => {
+      const block = plan(task("a"));
+      expect(previewCanvasPlanExecution(block, version, version, workers)).toEqual({
+        kind: "invalid",
+        message: expect.stringMatching(/1.*8/),
+      });
+    },
+  );
+
   it("shows independent work together and releases the next task only after both prerequisites finish", () => {
     const examples = task("examples", ["parser", "formatter"]);
     const parser = task("parser");
@@ -105,8 +175,12 @@ describe("Code plan execution preview", () => {
       { ...version, versionId: decodeCanvasVersionId("22222222-2222-4222-8222-222222222222") },
     ]) {
       expect(previewCanvasPlanExecution(block, version, head).kind).toBe("stale");
+      expect(previewCanvasPlanExecution(block, version, head, 0)).toEqual({ kind: "stale" });
     }
     expect(previewCanvasPlanExecution(block, version, undefined).kind).toBe("unavailable");
+    expect(previewCanvasPlanExecution(block, version, undefined, 9)).toEqual({
+      kind: "unavailable",
+    });
   });
 
   it.each([
