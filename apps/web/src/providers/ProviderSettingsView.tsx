@@ -48,6 +48,7 @@ import { isModelEndpointDriverKind } from "./providerSettingsPresentation";
 import type {
   AcpAgentStep,
   ModelToolVerification,
+  ProviderAuthenticationOutcome,
   TransientProviderCredential,
 } from "./useProviderController";
 import { AddedAcpAgentsSection } from "./AddedAcpAgentsSection";
@@ -264,13 +265,20 @@ export interface ProviderSettingsViewProps {
   ) => Promise<boolean>;
   readonly outsideDrivers?: ReadonlyArray<OutsideProviderDriverListing> | undefined;
   readonly onBeginProviderAuthentication: (
-    instanceId: ProviderInstanceId,
+    instance: ProviderInstance,
   ) => Promise<ProviderAuthenticationAttempt | undefined>;
+  readonly onCancelProviderAuthentication?:
+    | ((
+        instanceId: ProviderInstanceId,
+        attemptId: ProviderAuthenticationAttempt["attemptId"],
+      ) => Promise<void>)
+    | undefined;
+  readonly onSignOutProviderCli?: ((instance: ProviderInstance) => Promise<boolean>) | undefined;
   readonly onCompleteProviderAuthentication: (
     instanceId: ProviderInstanceId,
     attemptId: ProviderAuthenticationAttempt["attemptId"],
     code?: string,
-  ) => Promise<"completed" | "pending" | "failed">;
+  ) => Promise<ProviderAuthenticationOutcome>;
   readonly onUpdateProviderCli?: (instanceId: ProviderInstanceId) => Promise<boolean>;
   readonly onProviderCredentialStatus: (
     instanceId: ProviderInstanceId,
@@ -495,6 +503,8 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
         onAgentEligibleModelsChange={props.onAgentEligibleModelsChange}
         onHiddenModelsChange={props.onHiddenModelsChange}
         onBeginProviderAuthentication={props.onBeginProviderAuthentication}
+        onCancelProviderAuthentication={props.onCancelProviderAuthentication}
+        onSignOutProviderCli={props.onSignOutProviderCli}
         {...(props.onOpenExternalUrl === undefined
           ? {}
           : { onOpenExternalUrl: props.onOpenExternalUrl })}
@@ -634,6 +644,7 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
       <OctantDialogPresence>
         {wizard === undefined ? null : (
           <AddProviderWizard
+            authentication={props}
             key={wizard.sequence}
             busy={props.busy}
             credentialManagementAvailable={props.credentialManagementAvailable}

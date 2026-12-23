@@ -1,4 +1,8 @@
-import { decodeDiscoverySnapshot, decodeProviderInstance } from "@octant/contracts";
+import {
+  decodeDiscoverySnapshot,
+  decodeProviderAuthenticationAttempt,
+  decodeProviderInstance,
+} from "@octant/contracts";
 import { WizardConnectStep } from "./WizardConnectSteps";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -11,7 +15,7 @@ function wizard(overrides: Partial<AddProviderWizardProps> = {}) {
     busy: false,
     credentialManagementAvailable: true,
     instances: [],
-    observedByInstance: {},
+    observedByInstance: new Map(),
     probingIds: new Set<string>(),
     onCreate: created,
     onCreateClaude: created,
@@ -22,7 +26,9 @@ function wizard(overrides: Partial<AddProviderWizardProps> = {}) {
     onClose: vi.fn(),
     ...overrides,
   } as unknown as AddProviderWizardProps;
-  return render(<AddProviderWizard {...props} />);
+  const view = render(<AddProviderWizard {...props} />);
+  return (instances: AddProviderWizardProps["instances"]) =>
+    view.rerender(<AddProviderWizard {...props} instances={instances} />);
 }
 
 describe("AddProviderWizard", () => {
@@ -76,7 +82,7 @@ describe("AddProviderWizard", () => {
     expect(begin).not.toHaveBeenCalled();
     ui.rerender(<AddProviderWizard {...props} instances={[account]} />);
     await user.click(await screen.findByRole("button", { name: "Sign in Personal" }));
-    expect(begin).toHaveBeenCalledWith(account.id);
+    expect(begin).toHaveBeenCalledWith(account);
     ui.rerender(
       <AddProviderWizard {...props} instances={[account]} message="Sign-in could not start." />,
     );
@@ -322,10 +328,25 @@ describe("AddProviderWizard", () => {
     expect(screen.getByText("Vercel AI Gateway API key is required.")).toBeVisible();
   });
 
-  it("adds a separate Google sign-in without asking for a key or account path", async () => {
+  it("adds and signs in a separate Google account without a terminal, key or account path", async () => {
     const user = userEvent.setup();
     const create = vi.fn(async () => true);
-    wizard({
+    const begin = vi.fn(async () =>
+      decodeProviderAuthenticationAttempt({
+        attemptId: "separate",
+        signInUrl: "https://accounts.google.com/o/oauth2/auth",
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        codeEntry: true,
+      }),
+    );
+    const complete = vi.fn(async () => "completed" as const);
+    const probe = vi.fn();
+    const showAccounts = wizard({
+      authentication: {
+        onBeginProviderAuthentication: begin,
+        onCompleteProviderAuthentication: complete,
+      },
+      onProbe: probe,
       providerTypes: ["antigravity"],
       onCreateAcpAgent: create,
       discoverySnapshot: decodeDiscoverySnapshot({
@@ -348,7 +369,11 @@ describe("AddProviderWizard", () => {
     await user.click(screen.getByRole("radio", { name: /Antigravity/ }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("radio", { name: /Separate Google account/ }));
+    expect(screen.getByText(/Sign in to Google on the Verify step/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Next" }));
+    const name = screen.getByRole("textbox", { name: "Provider name" });
+    await user.clear(name);
+    await user.type(name, "Team");
     await user.click(screen.getByRole("button", { name: /^Add / }));
     expect(create).toHaveBeenCalledWith(
       expect.any(String),
@@ -359,26 +384,80 @@ describe("AddProviderWizard", () => {
       },
       expect.objectContaining({ value: "" }),
     );
+    const account = separateGoogleAccount();
+    showAccounts([account]);
+    const fallback = await screen.findByText(/Terminal command for older versions/);
+    expect(fallback.closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByLabelText("Account sign-in command")).not.toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Sign in Team" }));
+    expect(begin).toHaveBeenCalledWith(account);
+    await user.type(await screen.findByLabelText("Code from the sign-in page"), "google-code");
+    await user.click(screen.getByRole("button", { name: "Use code" }));
+    expect(complete).toHaveBeenCalledWith(account.id, "separate", "google-code");
+    expect(probe).toHaveBeenCalledWith(account.id, { quiet: true });
   });
+
+  it.each([true, false])(
+    "offers Sign in for an added ACP account only when its host supports it (%s)",
+    async (supported) => {
+      const user = userEvent.setup();
+      const begin = vi.fn(async () => undefined);
+      const create = vi.fn(async () => true);
+      const preset = {
+        providerType: "grok" as const,
+        displayName: "Team",
+        binaryPath: "/opt/bin/grok",
+      };
+      const showAccounts = wizard({
+        providerTypes: ["grok"],
+        preset,
+        authentication: {
+          onBeginProviderAuthentication: begin,
+          onCompleteProviderAuthentication: vi.fn(),
+        },
+        onCreateAcpAgent: create,
+      });
+      expect(screen.getByRole("radio", { name: /Separate account/ })).toHaveAttribute(
+        "aria-checked",
+        "true",
+      );
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(screen.getByRole("button", { name: "Add Grok Build" }));
+      const configuration = {
+        kind: "grok-acp",
+        binaryPath: preset.binaryPath,
+        authentication: "isolated-account",
+      };
+      expect(create).toHaveBeenCalledWith(
+        "Team",
+        configuration,
+        expect.objectContaining({ value: "" }),
+      );
+      const account = decodeProviderInstance({
+        ...separateGoogleAccount(),
+        driverKind: "grok",
+        configuration,
+        isolatedAccountHome: "/profiles/team",
+        ...(supported ? { isolatedAccountSignIn: true } : {}),
+      });
+      showAccounts([account]);
+      const command = await screen.findByLabelText("Account sign-in command");
+      expect((command as HTMLTextAreaElement).value).toContain("GROK_HOME='/profiles/team/.grok'");
+      if (supported) {
+        expect(command).not.toBeVisible();
+        await user.click(screen.getByRole("button", { name: "Sign in Team" }));
+        expect(begin).toHaveBeenCalledWith(account);
+      } else {
+        expect(screen.queryByRole("button", { name: "Sign in Team" })).toBeNull();
+        expect(command).toBeVisible();
+        expect(begin).not.toHaveBeenCalled();
+      }
+    },
+  );
 
   it("shows a copyable login command for the assigned profile, including paths with spaces", () => {
     const home = "/Users/test/Application Support/Antigravity/one";
-    const instance = decodeProviderInstance({
-      id: "80000000-0000-4000-8000-0000000000c1",
-      displayName: "Team",
-      driverKind: "antigravity",
-      isolatedAccountHome: home,
-      configuration: {
-        kind: "antigravity-acp",
-        binaryPath: "/opt/CLI tools/agy",
-        authentication: "isolated-google",
-      },
-      enabled: true,
-      environmentPolicy: "inherit-host",
-      version: 1,
-      createdAt: "2026-11-21T09:00:00.000Z",
-      updatedAt: "2026-11-21T09:00:00.000Z",
-    });
+    const instance = separateGoogleAccount();
     render(
       <WizardConnectStep
         instance={instance}
@@ -445,3 +524,22 @@ describe("AddProviderWizard", () => {
     expect(credential.value).toBe("");
   });
 });
+
+function separateGoogleAccount() {
+  return decodeProviderInstance({
+    id: "80000000-0000-4000-8000-0000000000c1",
+    displayName: "Team",
+    driverKind: "antigravity",
+    isolatedAccountHome: "/Users/test/Application Support/Antigravity/one",
+    configuration: {
+      kind: "antigravity-acp",
+      binaryPath: "/opt/CLI tools/agy",
+      authentication: "isolated-google",
+    },
+    enabled: true,
+    environmentPolicy: "inherit-host",
+    version: 1,
+    createdAt: "2026-11-21T09:00:00.000Z",
+    updatedAt: "2026-11-21T09:00:00.000Z",
+  });
+}

@@ -92,6 +92,17 @@ export const ChangeAcpAgentConfigurationCommand = Schema.Struct({
 );
 export type ChangeAcpAgentConfigurationCommand = typeof ChangeAcpAgentConfigurationCommand.Type;
 
+/** Only these public verification pages may accompany a device code. */
+export const ACP_DEVICE_PAGES = {
+  grok: ["https://accounts.x.ai/oauth2/device"],
+  "kimi-code": [
+    "https://www.kimi.com/code/authorize_device",
+    "https://www.kimi.ai/code/authorize_device",
+  ],
+  kilo: ["https://uts.kiloapps.io/device"],
+} as const;
+const acpDevicePages: readonly string[] = Object.values(ACP_DEVICE_PAGES).flat();
+
 const ProviderAuthenticationAttemptId = brandedString("ProviderAuthenticationAttemptId");
 export const ProviderAuthenticationAttempt = Schema.Struct({
   attemptId: ProviderAuthenticationAttemptId,
@@ -108,7 +119,22 @@ export const ProviderAuthenticationAttempt = Schema.Struct({
   expiresAt: UtcTimestamp,
   /** The sign-in page may show a code for the person to paste back into Octant. */
   codeEntry: Schema.optional(Schema.Literal(true)),
-});
+  /** A device code goes in the other direction, from the CLI to the provider's page. */
+  userCode: Schema.optional(Schema.String.check(Schema.isPattern(/^[A-Z0-9]{4}-[A-Z0-9]{4,5}$/))),
+}).check(
+  Schema.makeFilter(
+    (attempt) =>
+      attempt.userCode === undefined ||
+      (attempt.codeEntry === undefined &&
+        (attempt.signInUrl === "https://auth.openai.com/codex/device" ||
+          (attempt.userCode.length === 9 &&
+            acpDevicePages.some(
+              (page) =>
+                attempt.signInUrl === page ||
+                attempt.signInUrl === page + "?user_code=" + attempt.userCode,
+            )))),
+  ),
+);
 export type ProviderAuthenticationAttempt = typeof ProviderAuthenticationAttempt.Type;
 
 // A pasted sign-in code: printable, no spaces, short. It is written to the
@@ -492,6 +518,9 @@ export const ProviderRegistryCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("begin-provider-authentication"),
     instanceId: ProviderInstanceId,
+    /** Older clients omit this. Required for separate ACP accounts and
+     * Google sign-in to prevent starting a different login from a stale row. */
+    expectedVersion: Schema.optional(AggregateVersion),
   }),
   Schema.Struct({
     kind: Schema.Literal("complete-provider-authentication"),
@@ -502,6 +531,15 @@ export const ProviderRegistryCommand = Schema.Union([
      * take the browser's answer itself; the host hands it to that CLI.
      */
     code: Schema.optional(ProviderAuthenticationCode),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("cancel-provider-authentication"),
+    instanceId: ProviderInstanceId,
+    attemptId: ProviderAuthenticationAttemptId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("sign-out-provider-cli"),
+    ...ProviderInstanceCommandFields,
   }),
 ]);
 export type ProviderRegistryCommand = typeof ProviderRegistryCommand.Type;
@@ -594,10 +632,25 @@ export const ProviderRegistryCommandResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("provider-authentication-completed"),
     instanceId: ProviderInstanceId,
+    /** All affected instances when this login is shared on the host. */
+    affectedInstanceIds: Schema.optional(Schema.Array(ProviderInstanceId)),
   }),
   Schema.Struct({
     kind: Schema.Literal("provider-authentication-pending"),
     instanceId: ProviderInstanceId,
+    /** A second approval at the same device verification page. */
+    nextUserCode: Schema.optional(
+      Schema.String.check(Schema.isPattern(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/)),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("provider-authentication-cancelled"),
+    instanceId: ProviderInstanceId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("provider-cli-signed-out"),
+    instanceId: ProviderInstanceId,
+    affectedInstanceIds: Schema.optional(Schema.Array(ProviderInstanceId)),
   }),
 ]);
 export type ProviderRegistryCommandResult = typeof ProviderRegistryCommandResult.Type;

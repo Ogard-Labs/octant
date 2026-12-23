@@ -12,7 +12,7 @@ import {
   type ProviderRefusalReason,
   type KeyProviderDriverKind,
 } from "@octant/contracts";
-import { isOutsideDriverQuarantined } from "@octant/domain";
+import { isAcpAgentInstance, isOutsideDriverQuarantined } from "@octant/domain";
 import { thisComputerName } from "../platform";
 
 export const capabilityLabels: ReadonlyArray<
@@ -241,6 +241,16 @@ export function keyProviderLabel(driverKind: KeyProviderDriverKind): string {
   return driverKind === "claude" ? "Claude Code" : driverLabel(driverKind);
 }
 
+/** Sign-in support depends on the selected host and its account storage. */
+export function separateAcpBrowserSignIn(instance: ProviderInstance): boolean {
+  if (!isAcpAgentInstance(instance)) return false;
+  const { authentication } = instance.configuration;
+  return (
+    authentication === "isolated-google" ||
+    (authentication === "isolated-account" && instance.isolatedAccountSignIn === true)
+  );
+}
+
 /**
  * What `providerRefusalCopy` reads: the wire refusal reason, or the local
  * `sign-in-not-offered` the caller derives from `signInNotOffered`, which is a
@@ -273,13 +283,17 @@ export function providerRefusalCopy(
     return {
       reason: `${label} authentication is required.`,
       nextStep:
-        signIn === "isolated-google" || signIn === "isolated-account"
-          ? "Run this account's sign-in command from its settings, then check the connection again."
-          : signIn === "api-key"
-            ? "Check the API key, then check the connection again."
-            : signIn === "agent-platform"
-              ? "Check the project and location and run gcloud auth application-default login."
-              : `Sign in to ${label} with its provider-owned login, then check the connection again.`,
+        signIn === "isolated-google"
+          ? "Choose Sign in to open the Google page and paste the code back here."
+          : signIn === "isolated-account"
+            ? separateAcpBrowserSignIn(instance)
+              ? "Choose Sign in and follow the instructions in your browser."
+              : "Run this account's sign-in command from its settings, then check the connection again."
+            : signIn === "api-key"
+              ? "Check the API key, then check the connection again."
+              : signIn === "agent-platform"
+                ? "Check the project and location and run gcloud auth application-default login."
+                : `Sign in to ${label} with its provider-owned login, then check the connection again.`,
     };
   }
   if (reason === "sign-in-not-offered") {

@@ -15,7 +15,7 @@ import {
 import { canLocateRuntimeBinary } from "@octant/domain";
 import { isLoopbackHostname } from "../shellRoutes";
 import { eventActorForPrincipal } from "../principalEventActor";
-import { boundPrincipalIsRestricted, readPrincipalRouteContext } from "../principalRouteContext";
+import { boundPrincipalIsThePerson, readPrincipalRouteContext } from "../principalRouteContext";
 import type { LocalPluginImportReceiptStore } from "../extensions/localPluginImportReceiptStore";
 import { admitDesktopBroker, admitsWindow } from "../desktopBrokerAdmission";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
@@ -88,8 +88,9 @@ export function createDiscoveryRouteHandler(dependencies: DiscoveryRouteDependen
     const isScan = url.pathname === "/api/providers/discovery/scan";
     const isConnect = url.pathname === "/api/providers/discovery/connect";
     const isLocate = url.pathname === "/api/providers/discovery/locate-binary";
+    const isUseScanned = url.pathname === "/api/providers/discovery/use-scanned-binary";
     const isReceipt = url.pathname === "/api/providers/discovery/binary-receipts";
-    if (!isScan && !isConnect && !isLocate && !isReceipt) return undefined;
+    if (!isScan && !isConnect && !isLocate && !isUseScanned && !isReceipt) return undefined;
 
     if (!isLoopbackHostname(url.hostname)) {
       return response(
@@ -130,9 +131,9 @@ export function createDiscoveryRouteHandler(dependencies: DiscoveryRouteDependen
       );
     }
 
-    // Authenticate window
+    // Authenticate the window or paired session.
     let body: unknown = {};
-    if (isConnect || isLocate) {
+    if (isConnect || isLocate || isUseScanned) {
       const read = await readJson(request, bodyLimit);
       if (read.kind === "too-large") {
         return response(
@@ -178,7 +179,7 @@ export function createDiscoveryRouteHandler(dependencies: DiscoveryRouteDependen
     // person's, at a window or on a device that person paired (maintainer
     // decision, 2026-11-13). The private listener forwards them, so every
     // other device session is refused here as well as at the dispatch.
-    if (boundPrincipalIsRestricted(request))
+    if (!boundPrincipalIsThePerson(request))
       return response(
         {
           category: "unauthorized",
@@ -192,8 +193,7 @@ export function createDiscoveryRouteHandler(dependencies: DiscoveryRouteDependen
     // device that asked; a window's stays the local person's.
     const deviceActor =
       principal?.kind === "remote-device" ? [eventActorForPrincipal(principal)] : [];
-    // Pointing a runtime at an executable goes through the host's native file
-    // picker and the desktop broker, which a device cannot reach.
+    // Only the host's own window can present a native file-picker receipt.
     if (isLocate && principal?.kind === "remote-device")
       return response(
         {
@@ -241,7 +241,8 @@ export function createDiscoveryRouteHandler(dependencies: DiscoveryRouteDependen
         );
       }
 
-      if (isLocate) return await locateBinary(body, windowId, origin);
+      if (isLocate || isUseScanned)
+        return await locateBinary(body, windowId, origin, isUseScanned, ...deviceActor);
 
       // isConnect
       let command: DiscoveryCommand;
@@ -383,6 +384,8 @@ export function createDiscoveryRouteHandler(dependencies: DiscoveryRouteDependen
     body: unknown,
     windowId: string,
     origin: string | null,
+    scannedOnly: boolean,
+    actor?: EventActor,
   ): Promise<Response> {
     let command: DiscoveryCommand;
     try {
@@ -394,15 +397,14 @@ export function createDiscoveryRouteHandler(dependencies: DiscoveryRouteDependen
         origin,
       );
     }
-    if (command.kind !== "locate-binary") {
+    if (command.kind !== "locate-binary" || (scannedOnly && "receiptId" in command)) {
       return response(
-        { category: "invalid-configuration", message: "Expected a locate-binary command." },
+        { category: "invalid-configuration", message: "Locate binary request is invalid." },
         400,
         origin,
       );
     }
     if (
-      dependencies.binaryReceipts === undefined ||
       dependencies.readInstance === undefined ||
       dependencies.applyProviderCommand === undefined
     ) {
@@ -419,6 +421,13 @@ export function createDiscoveryRouteHandler(dependencies: DiscoveryRouteDependen
     let binaryPath: string;
     let instance: ProviderInstance | undefined;
     if ("receiptId" in command) {
+      if (dependencies.binaryReceipts === undefined) {
+        return response(
+          { category: "unsupported", message: "Locate binary is not available on this host." },
+          503,
+          origin,
+        );
+      }
       const consumed = dependencies.binaryReceipts.consume({
         receiptId: command.receiptId,
         windowId,
@@ -473,7 +482,7 @@ export function createDiscoveryRouteHandler(dependencies: DiscoveryRouteDependen
       );
     }
     try {
-      await dependencies.applyProviderCommand(windowId, providerCommand);
+      await dependencies.applyProviderCommand(windowId, providerCommand, actor);
     } catch (error) {
       if (error instanceof ProviderServiceError) {
         return response(

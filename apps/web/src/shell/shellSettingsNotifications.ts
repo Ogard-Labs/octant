@@ -1,7 +1,7 @@
 /**
  * Window-scoped signal that shell settings were journaled outside the shell
- * controller's own commands — today that is the Browser approval's "always
- * allow" answer, which the server writes itself. The shell controller listens
+ * controller's own commands, including Connect sync and the Browser's "always
+ * allow" answer. The shell controller listens
  * and re-reads, so a later settings edit does not race a stale version and
  * lose the person's write to a conflict reload.
  */

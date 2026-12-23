@@ -872,8 +872,20 @@ export interface ProviderDriver {
     input: ProviderSessionForkRequest,
   ) => Effect.Effect<ProviderResumeCursor | undefined, ProviderFailure>;
   readonly beginAuthentication?: (
-    input: ProviderProbeInput,
+    input: ProviderProbeInput & {
+      readonly remote?: true;
+      /** A CLI that can finish without a polling client reports its successful exit here. */
+      readonly onAuthenticated?: () => Promise<void>;
+    },
   ) => Effect.Effect<ProviderAuthenticationAttempt, ProviderFailure, Scope.Scope>;
+  /** A login that already succeeded reports completion instead of cancellation. */
+  readonly cancelAuthentication?: (
+    input: ProviderProbeInput & { readonly attemptId: string },
+  ) => Effect.Effect<void | "completed" | "reported", ProviderFailure, Scope.Scope>;
+  /** Signs out of the CLI's own saved login, leaving broker-managed keys alone. */
+  readonly signOutCli?: (
+    input: ProviderProbeInput,
+  ) => Effect.Effect<void, ProviderFailure, Scope.Scope>;
   /**
    * Pending while the person has not finished signing in yet; the caller asks
    * again. `code` is a code the sign-in page showed, passed to the provider's
@@ -884,7 +896,13 @@ export interface ProviderDriver {
   ) => Effect.Effect<ProviderAuthenticationProgress, ProviderFailure, Scope.Scope>;
 }
 
-export type ProviderAuthenticationProgress = "completed" | "pending";
+/** "reported" means the host has already handled the change through onAuthenticated. */
+export type ProviderAuthenticationProgress =
+  | "completed"
+  | "pending"
+  | "reported"
+  /** The CLI needs another approval on the same verification page. */
+  | { readonly nextUserCode: string };
 
 export interface ProviderSessionForkRequest {
   readonly instanceId: ProviderInstanceId;

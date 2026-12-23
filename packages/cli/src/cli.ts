@@ -89,7 +89,11 @@ import {
   runAgentAccessCliCommand,
   runAgentAccessJoin,
 } from "./agentAccessCommand";
-import { decodeAgentConnectionFile } from "@octant/contracts";
+import {
+  CONNECT_THREAD_GROUPS,
+  DEFAULT_CONNECT_THREAD_GROUPS,
+  decodeAgentConnectionFile,
+} from "@octant/contracts";
 import {
   resolveAccountCliCommand,
   runAccountCliCommand,
@@ -189,7 +193,11 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedArgs | undefined {
     if (arg.startsWith("--")) {
       const name = arg.slice(2);
       // A second selector must never silently redirect a confirmed action.
-      if (command === "host" && Object.hasOwn(flags, name)) return undefined;
+      if (
+        (command === "host" || (command === "connect" && name === "groups")) &&
+        Object.hasOwn(flags, name)
+      )
+        return undefined;
       const next = rest[i + 1];
       if (next !== undefined && !next.startsWith("--") && !switches.includes(name)) {
         flags[name] = next;
@@ -1644,6 +1652,10 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "connect sign-in <address> [--email <email> | --provider]" },
   { octant: "connect accept [<code>] | decline <code> | start-over" },
   { octant: "connect status [--json] | reach on|off | sign-out" },
+  {
+    octant: `connect thread-settings on [--groups <list>]  (default ${DEFAULT_CONNECT_THREAD_GROUPS.join(",")}, choose from ${CONNECT_THREAD_GROUPS.join(",")})`,
+  },
+  { octant: "connect thread-settings off | use-here | use-connect" },
   { octant: "public on [--funnel [--port 443|10000]] | off | status | address <https-url>|clear" },
   { octant: "public fronts <tailscale-address>... | fronts --clear" },
   {

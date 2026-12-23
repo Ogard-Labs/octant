@@ -194,7 +194,8 @@
     Full host-person session only (`actsAsHostPerson === true && !readOnly`):
     Computer settings › **Sync** (replica store, replica membership, and
     artifact mirror), **Providers** (agent runtimes plus model endpoints with
-    organization PKCE and device-code sign-in), **Permissions**, and
+    organization PKCE and device-code sign-in), **Threads**, **Compaction**,
+    **Octant Harness**, **Permissions**, and
     **Diagnostics**; Claude and Codex tool setup; a Canvas's Allow network,
     public link review, export approval, comments and design-system switch; a
     thread's outside-content mark and Review/Clear dialog across Chat, Work and
@@ -473,7 +474,8 @@
     coordinator's proposed workers, Code thread Terminal with the Browser grant
     switch, Browser downloads view and direct "Let agents download files"
     toggle in the thread Browser panel, Computer settings › Extensions,
-    Providers (key entry and Claude artifacts switch included), Permissions
+    Providers (key entry and Claude artifacts switch included), Threads,
+    Compaction, Octant Harness, Permissions
     (including Browser uploads and downloads and Recurring downloads), Agent
     access, and Paired devices; the phone offers Project memory confirmation
     cards, one-use credential cards, saved-command run approvals, and a
@@ -488,6 +490,21 @@
     accepts no caller-selected access level. It grants no actions to an agent
     or a device introduced by a hub. See [linked computers](hub-and-spokes.md)
     for the checks at the destination.
+  - **Paired setup.** A Full device acting as the host's person can start,
+    cancel or finish supported CLI sign-ins, change accounts and sign out.
+    The CLI and its credentials stay on the destination. Codex uses device
+    authentication remotely. The host also advertises [supported separate
+    ACP accounts](runtime-acp.md#separate-acp-account-sign-in). Grok Build,
+    Kimi Code and Kilo use device codes. Claude Code, Devin and both Google
+    sign-in choices for Antigravity can accept a provider code. Changing a
+    separate login affects only that profile. The host refuses standalone
+    logout for it to protect the shared personal login. It can
+    adopt a runtime from its own latest scan for the matching driver. A paired client
+    cannot author a picker receipt or select an arbitrary executable.
+    The client-only desktop offers Providers, Threads, Compaction, Octant
+    Harness, Sync and Updates. Computer-specific settings use only the selected
+    host's session and recheck access while visible. The host enforces access
+    on every request. Connect profile and thread settings opt-in remain local.
   - **What stays on the host (settled 2026-12-11).** The private listener
     intentionally keeps these controls host-local — they are not open remote
     gaps: the listener's own administration and the rest of the desktop bridge,
@@ -497,8 +514,8 @@
     sessions); Browser profile management pages and Keychain cookie import;
     worktree setup; linking a secret store, pointing a key at it
     (`/api/secret-stores/settings`, `/api/secret-stores/commands`), and saving
-    or removing command credential bindings; pointing a runtime at an
-    executable or choosing a local skill/plugin folder through native pickers;
+    or removing command credential bindings; choosing a new executable or a local
+    skill/plugin folder through native pickers;
     a server Project's host-loopback port forward and listener discovery
     (`/api/server-project-listeners`); and whole-host export (unbounded bulk
     host data). Granting a site login permission in the Browser
@@ -519,9 +536,9 @@
     the host completes after a restart, attributed to the device that began it
     from the journal's own start record. The Browser routes hand the same
     actor to the profile, extension, flow and capture services, so each
-    journals a person-paired device's change as the device's. A device-code or cloud sign-in
-    begins only on the host, at its terminal or a local desktop window, so it
-    is the local person's. A device
+    journals a person-paired device's change as the device's. A sign-in begun by a paired device
+    retains that device as actor through completion. A sign-in begun at the
+    host's terminal or in a local window is the local person's. A device
     is named by its own id in every record, a restricted device's included;
     a second test refuses a module that writes a device's actor under any
     other id. A Code operation's own events name whoever started it, a local
@@ -1166,12 +1183,17 @@
       `/api/providers/device-sign-in/begin`, `/api/providers/device-sign-in/poll`,
       `/api/providers/credentials/{status,set,remove}`,
       `/api/providers/credentials/keys/{list,add,rename,replace,remove,set-active,move}`,
-      `/api/providers/discovery/{scan,connect}` (60-second timeout), and
+      `/api/providers/discovery/{scan,connect,use-scanned-binary}` (60-second timeout), and
       `/api/provider-cloud`, so Settings in a desktop window can scan, add, check,
       sign in, and store write-only API keys for providers on a paired computer
       (the receiving host admits only a Full host-person paired device and keeps
       `/api/providers/credentials/remove-provider`, `/api/providers/discovery/locate-binary`,
-      and `/api/providers/discovery/binary-receipts` refused); `POST /api/extensions/tool-approvals`, so a
+      and `/api/providers/discovery/binary-receipts` refused);
+      `GET` and `POST /api/shell/settings`, `GET` and `PUT` on
+      `/api/native-harness/routing` and `/api/agent-run-settings`,
+      `GET /api/person-memory` and `POST /api/person-memory/commands` for
+      Full host-person settings and automatic model choices;
+      `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
       (the computer answers only its own person's device); `POST /api/extensions/snapshot`, `/connections`,
       `/user-servers`, `/sign-in` and `/mcp-sign-in/relay`, so Settings can read a

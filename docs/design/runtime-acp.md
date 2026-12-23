@@ -685,6 +685,51 @@ secret. `WITHHELD_BUNDLED_PROVIDER_DRIVERS` in
 there keeps a driver out of the activation ladder while stored instances and
 threads stay.
 
+## Separate ACP account sign-in
+
+**Separate account** (`isolated-account`) assigns the instance an
+`account-<hash>` folder. Login, probes, terminals and turns all use that
+folder as home and derive the XDG directories from it. The launcher removes
+inherited credentials and account paths. The client sees a display path and
+the host's sign-in capability in Settings. Neither belongs to configuration
+commands, provider events or shared settings.
+
+A local window or a directly paired Full device can choose **Sign in** or
+**Change account** on these hosts. The selected host starts the fixed
+command with the configured executable, the connection check's confinement
+and its network guard. It opens no shell and grants no login keychain access.
+
+| Separate account                                                                         | Host           | Sign-in                                                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Grok Build](https://docs.grok.com/build/cli/reference)                                  | macOS or Linux | `grok login --device-auth` prints a verification page and code.                                                                                                                                                                   |
+| [Kimi Code](https://www.kimi.com/code/docs/en/kimi-code-cli/reference/kimi-command.html) | macOS or Linux | `kimi login` can include the device code in the verification URL.                                                                                                                                                                 |
+| [Kilo](https://kilo.ai/docs/getting-started/setup-authentication)                        | Linux          | `kilo account login --device` selects `KILO_ACCOUNT_BACKEND=file` for new logins. Kilo keeps an existing backend choice.                                                                                                          |
+| [Devin](https://docs.devin.ai/cli/reference/commands)                                    | macOS or Linux | `devin auth login --force-manual-token-flow --process-model in-process` must offer a PKCE authorization code. A private pseudo-terminal delivers that code to the waiting CLI once. Older prompts asking for a token are refused. |
+
+Kilo can commit the personal login and then request a second approval for
+an organization. The same attempt displays the new code for the same page.
+The first login is already in effect even if the person cancels the second
+approval. Kilo requires **Add account** for another login while one is active.
+
+Device codes go only to the provider's verification page. The adapter
+matches the page to the selected agent and accepts only its device code
+parameter. Devin's code goes in the other direction. The host retains
+the [sign-in lifecycle and account checks](provider-registry.md#driver-policy-catalog-and-accounts)
+through cancellation, expiry and disconnect. Standalone logout is unavailable
+because these agents can also have a shared personal login.
+
+Windows lacks the connection-check sandbox these flows rely on to keep
+the login separate and prevent a browser opening on the host. Other
+agents and hosts retain the quoted command for that account. A setup
+wizard, a request for a durable token or a shared keychain entry cannot
+be treated as a one-time browser code. The API key choices stay available
+through the host credential broker where supported.
+
+When the working directory is the assigned home, Kimi's `.kimi-code`
+contains the login. The sandbox still blocks that folder's hooks, skills,
+plugins, MCP configuration and instructions. A Project's separate
+`.kimi-code` override stays subject to the Project rules.
+
 ## Google Antigravity
 
 Built (maintainer decision, 2026-11-20): Google Antigravity is a shipped ACP
@@ -752,23 +797,40 @@ in Add provider:
 - **Personal Google sign-in** (`provider-owned`), the default and the only
   behavior before this choice existed; an instance saved without a sign-in
   reads as this one. Octant passes nothing and calls no `authenticate`: the
-  CLI uses the sign-in it cached from an interactive `agy` session.
-- **Separate Google account** (`isolated-google`, and `isolated-account` for
-  all other CLI-login ACP agents, with **Add account** enabled across all ACP
-  agent and OpenCode cards in Settings › Providers). This opt-in uses a distinct
-  directory inside the instance's managed home (`google-<hash>` for Antigravity,
-  `account-<hash>` for other ACP profiles) for sign-in, probes, the
-  terminal and turns. The host derives it from the exact instance ID.
-  Settings displays the path and a quoted terminal sign-in command (`agy acp --login`
-  or `HOME=<dir> <binary> [signInArgs]`).
-  A client cannot choose the directory. The launcher strips inherited
-  ambient authentication, home, and XDG variables, points `HOME`, `USERPROFILE`,
-  and `XDG_*` into that account's directory, sets `sessionsFollowHome: true`,
-  and grants no access to the default
-  account's files or login keychain in the sandbox. This instance does not
-  report limits from the default account. Its refusals therefore stay plain
-  failures: Octant cannot yet read this account's own quota. The regular CLI
-  sign-in is unchanged.
+  CLI uses its saved login. Settings and Add provider can run
+  [`agy login --no-browser`](https://antigravity.google/docs/cli/reference/)
+  on the selected computer. A local window or Full paired device opens or
+  copies the Google sign-in link and passes the returned code to the CLI.
+  Confirmed **Sign out** runs `agy logout`. These commands use the computer's
+  shared personal login, so they apply to every personal Google profile there.
+  CLIs without those commands still support sign-in through a terminal.
+- **Separate Google account** (`isolated-google`). In Settings and Add
+  provider, a local window or a Full device paired by the host's person
+  can start [`agy acp --login`](https://antigravity.google/docs/ide/extensions/acp/)
+  on the selected computer for a personal Google Account. The CLI prints a
+  Google sign-in page. The person opens or copies the link and pastes Google's
+  one-time code back into Octant. Only the waiting CLI gets that code, once.
+  **Change account…** affects just this profile. The standalone `agy login`
+  and `agy logout` commands could change the personal keyring entry, so
+  neither is available to this profile. Older versions have a terminal
+  command for the same separate account.
+  The host derives a `google-<hash>` folder inside the managed home from
+  the exact instance ID. A client cannot choose it. The sign-in process
+  starts there with the same confinement and network access as a connection
+  check. The network guard stays with the waiting CLI after the link is
+  returned and closes on exit, cancellation or timeout.
+  On Windows the same permission to run an unconfined check is
+  required. The launcher strips inherited account, home and XDG variables
+  and assigns `HOME`, `USERPROFILE`, `GEMINI_HOME` and the ACP Gemini
+  directory to this profile. Sign-in, probes, terminal sessions and turns
+  request file storage with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true` and
+  the older `AGY_ACP_FORCE_FILE_STORAGE=1`. The sandbox grants no access
+  to the personal login keychain. Octant never reads the CLI's tokens.
+  This profile reports no limits from the personal account, so its
+  refusals stay plain failures.
+  As with [other separate ACP accounts](#separate-acp-account-sign-in),
+  the account sets `sessionsFollowHome: true`. **Add account** remains
+  available across ACP agent and OpenCode cards in Settings › Providers.
 - **Gemini API key** (`api-key`). The key is stored like every provider key
   (the host credential broker, the macOS Keychain on desktop), is resolved
   only when a process starts, and reaches `agy acp` as `GEMINI_API_KEY` in
@@ -948,8 +1010,8 @@ in `packages/contracts/src/acpAgentProfiles.ts` are lifted (`personalSignIn: {}`
   Only the default location is granted, since Octant's provider launches
   honour `CLOUDSDK_CONFIG` nowhere else, and the personal sign-in and Gemini
   API key get no gcloud read. Nothing records the file's contents.
-- **Personal sign-in.** On the personal Google sign-in, the person runs `agy`
-  in a terminal and signs in with their own Google account; Octant reuses
+- **Personal sign-in.** The person signs in with their own Google account
+  through Settings or a terminal. Octant reuses
   that sign-in as the CLI reads it, in the person's own threads only (turns
   no person sent, helper runs and outside agents are refused, above). On macOS the CLI keeps it in the login
   keychain and reads it by running `/usr/bin/security`. Unconfined, that read

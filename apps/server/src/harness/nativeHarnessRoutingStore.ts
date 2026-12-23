@@ -88,10 +88,13 @@ export class NativeHarnessRoutingStore {
     );
   }
 
-  updateHost(input: {
-    readonly configuration: NativeHarnessRoutingConfiguration;
-    readonly expectedVersion: number;
-  }): NativeHarnessRoutingCommandResult {
+  updateHost(
+    input: {
+      readonly configuration: NativeHarnessRoutingConfiguration;
+      readonly expectedVersion: number;
+    },
+    actor: EventActor = this.#actor,
+  ): NativeHarnessRoutingCommandResult {
     if (input.expectedVersion !== this.#host.version) {
       return refused(
         "stale-version",
@@ -110,6 +113,7 @@ export class NativeHarnessRoutingStore {
       NATIVE_HARNESS_ROUTING_EVENT_NAMES.settingsUpdated,
       settings,
       updatedAt,
+      actor,
     );
     if (appended !== undefined) return appended;
     this.#host = settings;
@@ -172,6 +176,7 @@ export class NativeHarnessRoutingStore {
     eventName: string,
     payload: unknown,
     occurredAt: string,
+    actor: EventActor = this.#actor,
   ): NativeHarnessRoutingCommandResult | undefined {
     try {
       this.#journal.append({
@@ -183,7 +188,7 @@ export class NativeHarnessRoutingStore {
             eventName,
             eventVersion: 1,
             correlationId: decodeCorrelationId(this.#uuid()),
-            actor: this.#actor,
+            actor,
             occurredAt,
             payload,
           },

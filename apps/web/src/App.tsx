@@ -612,7 +612,7 @@ import {
   serverCodeProjectFor,
   useServerCodeProjectsSource,
 } from "./projects/serverProjectEntries";
-import { providerSetupProps } from "./providers/providerSettingsViewProps";
+import { providerSetupProps } from "./providers/providerSetupProps";
 import { useProviderController } from "./providers/useProviderController";
 import { ToolsOffStartContext, toolsOffGroups } from "./composer/toolsOffStart";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";

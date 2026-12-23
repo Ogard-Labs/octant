@@ -11,7 +11,7 @@ const USAGE = `Octant Connect, on the server that runs it:
   octant-connect code <email>              print a one-use code for an address, without mail
   octant-connect sign-out <email>          sign out every app and computer of one address
   octant-connect sign-out-everyone         sign out every app and computer
-  octant-connect delete-account <email>    delete an address's account, list, links and profile
+  octant-connect delete-account <email>    delete an address's account, list, links, profile and thread settings
   octant-connect backup <file>             write a backup
   octant-connect restore <file>            put a backup back; everyone signs in again
 
@@ -46,7 +46,9 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     } catch {
       return failed("The backup could not be written. The file must not exist yet.");
     }
-    return done(`Wrote ${argument}. It holds email addresses, computer names and profiles.`);
+    return done(
+      `Wrote ${argument}. It holds email addresses, computer names, profiles and thread settings.`,
+    );
   }
   if (command === "restore") {
     const restored = store.restore(argument);
@@ -84,7 +86,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     case "delete-account":
       return store.deleteAccount(email)
         ? done(
-            `Deleted the account of ${email}: its list, provider links and profile. Pairings on each computer are untouched. Published links stay until they expire or their computer revokes them.`,
+            `Deleted the account of ${email}: its list, provider links, profile and thread settings. Pairings on each computer are untouched. Published links stay until they expire or their computer revokes them.`,
           )
         : failed(`${email} has no account.`);
     default:

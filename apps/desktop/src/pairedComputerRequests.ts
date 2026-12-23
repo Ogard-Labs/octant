@@ -255,6 +255,16 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "POST", path: "/api/credential-requests" },
   { method: "GET", path: "/api/secret-stores/command-bindings" },
   { method: "POST", path: "/api/secret-stores/command-bindings" },
+  // Computer settings travel over the same Full person-paired session as
+  // provider setup. Project routing and native file pickers stay on the host.
+  { method: "GET", path: "/api/shell/settings" },
+  { method: "POST", path: "/api/shell/settings" },
+  { method: "GET", path: "/api/native-harness/routing" },
+  { method: "PUT", path: "/api/native-harness/routing" },
+  { method: "GET", path: "/api/agent-run-settings" },
+  { method: "PUT", path: "/api/agent-run-settings" },
+  { method: "GET", path: "/api/person-memory" },
+  { method: "POST", path: "/api/person-memory/commands" },
   { method: "GET", path: "/api/providers/bootstrap" },
   // Reading already-observed provider usage limits from a directly paired
   // computer for the pooled Limits view; never triggers a remote refresh.
@@ -288,7 +298,11 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   ].map((path) => ({ method: "POST" as const, path })),
   // Scanning for installed provider CLIs and connecting a found runtime on
   // person-paired computers; native file-picker routes stay local-only.
-  ...["/api/providers/discovery/scan", "/api/providers/discovery/connect"].map((path) => ({
+  ...[
+    "/api/providers/discovery/scan",
+    "/api/providers/discovery/connect",
+    "/api/providers/discovery/use-scanned-binary",
+  ].map((path) => ({
     method: "POST" as const,
     path,
     timeoutMs: PAIRED_COMPUTER_REQUEST_LIMITS.providerDiscoveryTimeoutMs,

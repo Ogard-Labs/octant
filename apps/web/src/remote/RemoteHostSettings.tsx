@@ -17,16 +17,15 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AgentAccessSettingsSection } from "../agentAccess/AgentAccessSettingsSection";
 import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
 import { HostNetworkNameContext, HostPlatformContext } from "../platform";
-import { ProviderDiscoverySection } from "../providers/ProviderDiscoverySection";
+import { ProviderComputerNameContext } from "../providers/AccountSignIn";
 import type {
   ProviderOAuthCommand,
   ProviderOAuthCommandResult,
 } from "../providers/ProviderOAuthSignIn";
 import type { ProviderKeyHost } from "../providers/providerKeyHost";
-import { ProviderSettingsView } from "../providers/ProviderSettingsView";
-import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
 import { useDiscoveryController } from "../providers/useDiscoveryController";
 import { useProviderController } from "../providers/useProviderController";
+import { SettingsPageScope } from "../settings/primitives";
 import { SecretStoresClientContext } from "../settings/SecretStoresClientContext";
 import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -47,11 +46,14 @@ const LazyRemoteHostPermissions = lazy(async () => ({
 const LazyRemoteHostUpdates = lazy(async () => ({
   default: (await import("../settings/HostUpdateManagementPanel")).RemoteHostUpdates,
 }));
+const LazyRemotePreferences = lazy(async () => ({
+  default: (await import("../shell/SettingsView")).RemoteComputerPreferences,
+}));
 const LazyRemoteHostAutomaticModels = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteHostAutomaticModels,
 }));
-const LazyRemoteHostModelEndpoints = lazy(async () => ({
-  default: (await import("../shell/SettingsView")).RemoteHostModelEndpoints,
+const LazyRemoteProviderSetup = lazy(async () => ({
+  default: (await import("../shell/SettingsView")).RemoteProviderSetup,
 }));
 const LazyRemoteHostSyncAndMirror = lazy(async () => ({
   default: (await import("../shell/SettingsView")).RemoteHostSyncAndMirror,
@@ -63,6 +65,8 @@ const LazyRemoteHostDesktopRecipes = lazy(async () => ({
 export type HostSettingsSection =
   | "extensions"
   | "providers"
+  | "threads"
+  | "compaction"
   | "automatic-models"
   | "desktop-recipes"
   | "sync"
@@ -83,7 +87,9 @@ const SECTIONS: ReadonlyArray<{
 }> = [
   { id: "extensions", label: "Extensions", surface: "extension-install" },
   { id: "providers", label: "Providers", surface: "provider-setup" },
-  { id: "automatic-models", label: "Automatic models" },
+  { id: "automatic-models", label: "Octant Harness" },
+  { id: "threads", label: "Threads" },
+  { id: "compaction", label: "Compaction" },
   { id: "desktop-recipes", label: "Desktop recipes" },
   { id: "sync", label: "Sync" },
   { id: "devices", label: "Paired devices", surface: "device-management" },
@@ -96,6 +102,7 @@ const SECTIONS: ReadonlyArray<{
 ];
 
 export interface RemoteHostSettingsProps {
+  readonly computerName?: string;
   /** The surfaces the host forwards for this session, from the shared matrix. */
   readonly reachable: ReadonlySet<RemoteShellSurfaceKind>;
   readonly extensionClient: ExtensionClient;
@@ -145,8 +152,7 @@ export interface RemoteHostSettingsProps {
   readonly providerCloudSessionClient?: ProviderCloudSessionClient;
   /** Scans the paired computer for installed provider CLIs and connects them. */
   readonly discoveryClient?: DiscoveryClient;
-  /** Restricts visible tabs (e.g. client-only desktop exposes only `providers`,
-   * matching the desktop's bounded paired-computer request allowlist). */
+  /** Only tabs supported over the desktop paired-computer channel. */
   readonly onlySections?: ReadonlySet<HostSettingsSection>;
 }
 
@@ -162,6 +168,14 @@ export interface RemoteHostSettingsProps {
  * the host's credential store and is never read back.
  */
 export function RemoteHostSettings(props: RemoteHostSettingsProps) {
+  return (
+    <SettingsPageScope.Provider value="remote">
+      <ComputerSettingsSections {...props} />
+    </SettingsPageScope.Provider>
+  );
+}
+
+function ComputerSettingsSections(props: RemoteHostSettingsProps) {
   const canAdminister = props.personPort !== undefined && props.readOnly !== true;
   const canManageSync =
     canAdminister &&
@@ -170,7 +184,8 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
     props.syncStatus !== undefined;
   const sections = SECTIONS.filter((section) => {
     if (props.onlySections !== undefined && !props.onlySections.has(section.id)) return false;
-    if (section.id === "permissions") return canAdminister;
+    if (section.id === "permissions" || section.id === "compaction" || section.id === "threads")
+      return canAdminister;
     if (section.id === "updates" && !canAdminister) return false;
     if (section.id === "automatic-models") {
       return canAdminister && props.codeClient !== undefined;
@@ -183,11 +198,7 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
     }
     if (section.id === "sync") return canManageSync;
     if (section.id === "providers") {
-      return (
-        props.readOnly !== true &&
-        section.surface !== undefined &&
-        props.reachable.has(section.surface)
-      );
+      return canAdminister && section.surface !== undefined && props.reachable.has(section.surface);
     }
     return section.surface !== undefined && props.reachable.has(section.surface);
   });
@@ -200,7 +211,9 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
       : undefined;
   return (
     <section aria-label="Computer settings" className="remote-shell__device-panel min-w-0">
-      <h2 className="remote-shell__section-title">Computer settings</h2>
+      <h2 className="remote-shell__section-title">
+        Computer settings{props.computerName ? ` · ${props.computerName}` : ""}
+      </h2>
       <div className="flex flex-wrap gap-1">
         {sections.map((section) => (
           <OctantButton
@@ -260,6 +273,16 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
           <LazyRemoteHostUpdates port={props.personPort} />
         </Suspense>
       ) : null}
+      {activeOpen === "threads" && canAdminister && props.personPort !== undefined ? (
+        <Suspense fallback={null}>
+          <LazyRemotePreferences section="threads" port={props.personPort} />
+        </Suspense>
+      ) : null}
+      {activeOpen === "compaction" && canAdminister && props.personPort !== undefined ? (
+        <Suspense fallback={null}>
+          <RemoteCompaction client={props.providerClient} port={props.personPort} />
+        </Suspense>
+      ) : null}
       {activeOpen === "automatic-models" &&
       canAdminister &&
       props.personPort !== undefined &&
@@ -306,40 +329,31 @@ export function RemoteHostSettings(props: RemoteHostSettingsProps) {
           />
         </Suspense>
       ) : null}
-      {activeOpen === "providers" && props.readOnly !== true ? (
+      {activeOpen === "providers" && canAdminister && props.personPort !== undefined ? (
         <SecretStoresClientContext.Provider value={undefined}>
           <HostPlatformContext.Provider value={undefined}>
             <HostNetworkNameContext.Provider value={undefined}>
-              <div className="flex min-w-0 flex-col gap-3">
-                <RemoteProviderSettings
-                  client={props.providerClient}
-                  keyHost={providerKeyHost}
-                  providerOAuth={props.providerOAuth}
-                  {...(canAdminister &&
-                  props.discoveryClient !== undefined &&
-                  props.reachable.has("provider-discovery")
-                    ? { discoveryClient: props.discoveryClient }
-                    : {})}
-                  {...(props.providerCloudSessionClient === undefined
-                    ? {}
-                    : { providerCloudSessionClient: props.providerCloudSessionClient })}
-                />
-                {canAdminister ? (
+              <ProviderComputerNameContext.Provider value={props.computerName}>
+                <div className="flex min-w-0 flex-col gap-3">
                   <Suspense fallback={null}>
-                    <LazyRemoteHostModelEndpoints
+                    <RemoteProviderSettings
+                      port={props.personPort}
+                      providerDeviceSignIn={props.providerDeviceSignIn}
                       client={props.providerClient}
                       keyHost={providerKeyHost}
                       providerOAuth={props.providerOAuth}
-                      {...(props.providerDeviceSignIn === undefined
-                        ? {}
-                        : { providerDeviceSignIn: props.providerDeviceSignIn })}
+                      {...(canAdminister &&
+                      props.discoveryClient !== undefined &&
+                      props.reachable.has("provider-discovery")
+                        ? { discoveryClient: props.discoveryClient }
+                        : {})}
                       {...(props.providerCloudSessionClient === undefined
                         ? {}
                         : { providerCloudSessionClient: props.providerCloudSessionClient })}
                     />
                   </Suspense>
-                ) : null}
-              </div>
+                </div>
+              </ProviderComputerNameContext.Provider>
             </HostNetworkNameContext.Provider>
           </HostPlatformContext.Provider>
         </SecretStoresClientContext.Provider>
@@ -406,7 +420,17 @@ function RemoteExtensionsWithAccountTools(props: {
   );
 }
 
+function RemoteCompaction(props: {
+  readonly client: ProviderClient;
+  readonly port: RemoteProductPort;
+}) {
+  const controller = useProviderController({ client: props.client, hostBridge: null });
+  return <LazyRemotePreferences section="compaction" port={props.port} controller={controller} />;
+}
+
 function RemoteProviderSettings(props: {
+  readonly port: RemoteProductPort;
+  readonly providerDeviceSignIn: RemoteHostSettingsProps["providerDeviceSignIn"];
   readonly client: ProviderClient;
   readonly keyHost: ProviderKeyHost | undefined;
   readonly discoveryClient?: DiscoveryClient;
@@ -426,26 +450,14 @@ function RemoteProviderSettings(props: {
     afterScan,
   });
   return (
-    <ProviderSettingsView
-      {...providerSettingsViewProps(controller, keyHost)}
-      discovery={
-        props.discoveryClient === undefined ? null : (
-          <ProviderDiscoverySection
-            connectingPaths={discovery.connectingPaths}
-            instances={controller.instances}
-            {...(discovery.message === undefined ? {} : { message: discovery.message })}
-            onConnect={discovery.connect}
-            onScan={async () => {
-              await discovery.scan();
-            }}
-            scanning={discovery.scanning || controller.probingIds.size > 0}
-            snapshot={discovery.snapshot}
-          />
-        )
-      }
-      {...(discovery.snapshot === undefined ? {} : { discoverySnapshot: discovery.snapshot })}
-      onProviderOAuth={props.providerOAuth}
-      showManagedOpenCodeUpdate={false}
+    <LazyRemoteProviderSetup
+      port={props.port}
+      providerController={controller}
+      keyHost={keyHost}
+      externalUrlHost={undefined}
+      discoveryController={props.discoveryClient === undefined ? undefined : discovery}
+      providerOAuth={props.providerOAuth}
+      providerDeviceSignIn={props.providerDeviceSignIn ?? null}
       {...(props.providerCloudSessionClient === undefined
         ? {}
         : { providerCloudSessionClient: props.providerCloudSessionClient })}

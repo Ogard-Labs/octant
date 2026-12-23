@@ -2,55 +2,112 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
 import { createPersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
-import type { ProviderCloudSessionClient } from "@octant/client-runtime/provider-cloud-session-client";
 import {
   createReplicaMembershipClient,
   type ReplicaMembershipClient,
 } from "@octant/client-runtime/replica-membership-client";
 import { createReplicaStoreSettingsClient } from "@octant/client-runtime/replica-store-settings-client";
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
-import {
-  decodeHostAnswer,
-  SHELL_SETTINGS_PATH,
-  ShellSettingsReading,
-  type CodeSettings,
-  type ThreadTitleSettings,
-} from "@octant/contracts";
+import { LOCAL_HOST_ID, type CodeSettings, type SettingsSettingId } from "@octant/contracts";
+import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import { createAgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
+import { AgentRunSettingsPanel } from "../agents/AgentRunSettingsPanel";
+import { NativeHarnessRoutingPanel } from "../harness/NativeHarnessRoutingPanel";
+import { modelRolePickerGroups, modelRoleProviderOptions } from "../harness/modelRoleOptions";
+import { NavigatorAssistantSettingsView } from "../settings/NavigatorAssistantSettingsView";
+import { OctantButton } from "../ui/base/OctantButton";
+import { SettingsState } from "../settings/primitives";
+import { useRemoteShellSettings, type RemoteShellSettingsState } from "./useRemoteShellSettings";
+import { ProviderRuntimeSettings, ThreadLifecycleSettings } from "../settings/ComputerPreferences";
+import { CompactionSettings } from "../settings/CompactionSettings";
+import type { ProviderController } from "../providers/useProviderController";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArtifactMirrorSettings } from "../artifacts/ArtifactMirrorSettings";
 import { useArtifactMirror } from "../artifacts/useArtifactMirror";
 import type { CodeSettingsUpdate } from "../code/CodeSettingsView";
-import type {
-  ProviderOAuthCommand,
-  ProviderOAuthCommandResult,
-} from "../providers/ProviderOAuthSignIn";
-import type { ProviderKeyHost } from "../providers/providerKeyHost";
-import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
 import { useProviderController } from "../providers/useProviderController";
 import { AutomaticModelSettings } from "../settings/AutomaticModelSettings";
-import { ModelEndpointSettingsView } from "../settings/ModelEndpointSettingsView";
 import { SyncSettingsSection } from "../settings/SyncSettingsSection";
-import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
 import type { RemoteProductPort } from "./remoteProductClients";
 
-export interface RemoteHostAutomaticModelsProps {
+interface RemoteSettingsProps {
   readonly port: RemoteProductPort;
+  readonly focusedSetting?: SettingsSettingId | undefined;
+}
+
+function SettingsProblem({ state }: { readonly state: RemoteShellSettingsState }) {
+  if (state.error !== undefined)
+    return (
+      <SettingsState kind="error">
+        {state.error}{" "}
+        <OctantButton size="sm" variant="secondary" type="button" onClick={state.retry}>
+          Reload settings
+        </OctantButton>
+      </SettingsState>
+    );
+  return state.settings === undefined ? (
+    <SettingsState kind="loading">Reading settings…</SettingsState>
+  ) : null;
+}
+
+export function RemoteComputerPreferences(
+  props: RemoteSettingsProps &
+    (
+      | { readonly section: "threads" | "providers" }
+      | { readonly section: "compaction"; readonly controller: ProviderController }
+    ),
+) {
+  const state = useRemoteShellSettings(props.port);
+  const shared = { focusedSetting: props.focusedSetting, onSettingsChange: state.update };
+  return (
+    <>
+      <SettingsProblem state={state} />
+      {state.settings === undefined ? null : (
+        <div inert={state.busy} aria-busy={state.busy}>
+          {props.section === "threads" ? (
+            <ThreadLifecycleSettings {...shared} settings={state.settings} />
+          ) : props.section === "compaction" ? (
+            <CompactionSettings
+              {...shared}
+              settings={state.settings}
+              extensionClient={undefined}
+              instances={props.controller.instances}
+              observedByInstance={props.controller.observedByInstance}
+            />
+          ) : (
+            <ProviderRuntimeSettings {...shared} settings={state.settings} />
+          )}
+        </div>
+      )}
+    </>
+  );
+}
+
+interface RemoteModelsProps extends RemoteSettingsProps {
   readonly codeClient: Pick<CodeClient, "bootstrap" | "execute">;
-  readonly providerClient: ProviderClient;
   readonly onOpenProviders: () => void;
 }
 
-/**
- * Settings › Automatic models on a browser the host's own person paired.
- * Reads Code settings, shell thread-title settings, person memory, and provider
- * accounts over the session; the host refuses any other device on these routes.
- */
-export function RemoteHostAutomaticModels(props: RemoteHostAutomaticModelsProps) {
-  const { port, codeClient, providerClient, onOpenProviders } = props;
-  const providerController = useProviderController({ client: providerClient });
+export function RemoteHostAutomaticModels(
+  props: RemoteModelsProps & { readonly providerClient: ProviderClient },
+) {
+  const controller = useProviderController({ client: props.providerClient, hostBridge: null });
+  return <RemoteHarnessSettings {...props} providerController={controller} />;
+}
+
+export function RemoteHarnessSettings(
+  props: RemoteModelsProps & { readonly providerController: ProviderController },
+) {
+  const { port, codeClient, providerController, onOpenProviders, focusedSetting } = props;
+  const shell = useRemoteShellSettings(port);
+  const routing = useMemo(() => createNativeHarnessClient(port), [port]);
+  const agents = useMemo(() => {
+    // Playbook settings require additional routes on the host.
+    const { current, update } = createAgentRunSettingsClient(port);
+    return { current, update };
+  }, [port]);
   const personMemoryClient = useMemo(() => createPersonMemoryClient(port), [port]);
   const [codeSettings, setCodeSettings] = useState<CodeSettings>();
-  const [threadTitles, setThreadTitles] = useState<ThreadTitleSettings>();
 
   useEffect(() => {
     let active = true;
@@ -64,25 +121,6 @@ export function RemoteHostAutomaticModels(props: RemoteHostAutomaticModelsProps)
       active = false;
     };
   }, [codeClient]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void (async () => {
-      try {
-        const response = await port.fetch(new URL(SHELL_SETTINGS_PATH, port.baseUrl), {
-          method: "GET",
-          headers: { accept: "application/json" },
-          signal: controller.signal,
-        });
-        if (!response.ok || controller.signal.aborted) return;
-        const reading = decodeHostAnswer(ShellSettingsReading)(await response.json());
-        if (!controller.signal.aborted) setThreadTitles(reading.settings.threadTitles);
-      } catch {
-        // Older or unavailable shell settings leave thread titles unset.
-      }
-    })();
-    return () => controller.abort();
-  }, [port]);
 
   const onCodeUpdate = useCallback(
     async (input: CodeSettingsUpdate): Promise<boolean> => {
@@ -99,52 +137,44 @@ export function RemoteHostAutomaticModels(props: RemoteHostAutomaticModelsProps)
     [codeClient, codeSettings],
   );
 
-  const onThreadTitlesChange = useCallback(
-    async (nextTitles: ThreadTitleSettings): Promise<boolean> => {
-      try {
-        const url = new URL(SHELL_SETTINGS_PATH, port.baseUrl);
-        const current = await port.fetch(url, {
-          method: "GET",
-          headers: { accept: "application/json" },
-        });
-        if (!current.ok) return false;
-        const reading = decodeHostAnswer(ShellSettingsReading)(await current.json());
-        const replaced = await port.fetch(url, {
-          method: "POST",
-          headers: { accept: "application/json", "content-type": "application/json" },
-          body: JSON.stringify({
-            expectedVersion: reading.version,
-            settings: {
-              ...reading.settings,
-              threadTitles: nextTitles,
-            },
-          }),
-        });
-        if (!replaced.ok) return false;
-        const body: unknown = await replaced.json();
-        const saved = decodeHostAnswer(ShellSettingsReading)({
-          settings: (body as { readonly settings?: unknown }).settings,
-          version: (body as { readonly version?: unknown }).version,
-        });
-        setThreadTitles(saved.settings.threadTitles);
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [port],
-  );
-
   return (
-    <div className="flex min-w-0 flex-col gap-3" id="settings-remote-automatic-models">
+    <div className="settings-section-stack" id="settings-remote-automatic-models">
+      {/* The routing table is evaluated by the selected computer, where its own endpoints are local. */}
+      <NativeHarnessRoutingPanel
+        client={routing}
+        hostId={LOCAL_HOST_ID}
+        groups={modelRolePickerGroups(providerController)}
+        providers={modelRoleProviderOptions(providerController)}
+        onOpenModelEndpoints={onOpenProviders}
+        onVerifyTools={providerController.verifyModelTools}
+        focused={focusedSetting === "model-roles"}
+      />
+      <AgentRunSettingsPanel
+        client={agents}
+        focused={focusedSetting === "subagent-creation-posture"}
+      />
+      <SettingsProblem state={shell} />
+      {shell.settings === undefined ? null : (
+        <div inert={shell.busy} aria-busy={shell.busy}>
+          <NavigatorAssistantSettingsView
+            focusedSetting={focusedSetting}
+            onSettingsChange={shell.update}
+            providerSnapshot={providerController.snapshot}
+            settings={shell.settings.navigatorAssistant}
+          />
+        </div>
+      )}
       <AutomaticModelSettings
         codeSettings={codeSettings}
+        focusedSetting={focusedSetting}
         onCodeUpdate={onCodeUpdate}
         onOpenModelEndpoints={onOpenProviders}
-        onThreadTitlesChange={onThreadTitlesChange}
+        {...(shell.settings === undefined
+          ? {}
+          : { onThreadTitlesChange: (threadTitles) => shell.update({ threadTitles }) })}
         personMemoryClient={personMemoryClient}
         providerSnapshot={providerController.snapshot}
-        threadTitles={threadTitles}
+        threadTitles={shell.settings?.threadTitles}
       />
     </div>
   );
@@ -191,39 +221,5 @@ export function RemoteHostSyncAndMirror(props: RemoteHostSyncAndMirrorProps) {
         settings={mirror.settings}
       />
     </div>
-  );
-}
-
-export interface RemoteHostModelEndpointsProps {
-  readonly client: ProviderClient;
-  readonly keyHost: ProviderKeyHost | undefined;
-  readonly providerOAuth: (
-    command: ProviderOAuthCommand,
-  ) => Promise<ProviderOAuthCommandResult | undefined>;
-  readonly providerDeviceSignIn?: ProviderDeviceSignInBridge["providerDeviceSignIn"];
-  readonly providerCloudSessionClient?: ProviderCloudSessionClient;
-}
-
-/**
- * Configured model endpoints (including Azure AI Foundry, organization
- * gateways, and Amazon Bedrock) in paired Providers settings for a Full
- * host-person session. Starts PKCE and device-code organization sign-in
- * through host-driven routes without exposing secrets.
- */
-export function RemoteHostModelEndpoints(props: RemoteHostModelEndpointsProps) {
-  const keyHost = props.keyHost ?? null;
-  const controller = useProviderController({
-    client: props.client,
-    hostBridge: keyHost,
-  });
-  return (
-    <ModelEndpointSettingsView
-      {...providerSettingsViewProps(controller, keyHost)}
-      onProviderOAuth={props.providerOAuth}
-      onProviderDeviceSignIn={props.providerDeviceSignIn ?? null}
-      {...(props.providerCloudSessionClient === undefined
-        ? {}
-        : { providerCloudSessionClient: props.providerCloudSessionClient })}
-    />
   );
 }

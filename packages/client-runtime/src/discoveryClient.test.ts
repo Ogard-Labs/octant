@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { decodeProviderInstanceId } from "@octant/contracts";
 import { createDiscoveryClient, DiscoveryClientFailure } from "./discoveryClient";
 
 const scanResponse = {
@@ -64,6 +65,29 @@ describe("discoveryClient", () => {
       displayName: "Codex",
     });
     expect(result.kind).toBe("candidate-connected");
+  });
+
+  it("uses a dedicated path for scan choices and keeps picker receipts on the local route", async () => {
+    const instanceId = decodeProviderInstanceId(connectResponse.instanceId);
+    const baseUrl = "http://127.0.0.1:3000";
+    const fetch = makeFakeFetch({ kind: "binary-located", instanceId, version: "0.49.1" });
+    const client = createDiscoveryClient({ baseUrl, fetch, windowCapability: "test-cap" });
+    const scanned = {
+      kind: "locate-binary",
+      instanceId,
+      scannedBinaryPath: "/usr/local/bin/codex",
+    } as const;
+    const picked = { kind: "locate-binary", instanceId, receiptId: "A".repeat(43) } as const;
+    await client.locateBinary(scanned);
+    expect(fetch).toHaveBeenLastCalledWith(
+      baseUrl + "/api/providers/discovery/use-scanned-binary",
+      expect.objectContaining({ method: "POST", body: JSON.stringify(scanned) }),
+    );
+    await client.locateBinary(picked);
+    expect(fetch).toHaveBeenLastCalledWith(
+      baseUrl + "/api/providers/discovery/locate-binary",
+      expect.objectContaining({ method: "POST", body: JSON.stringify(picked) }),
+    );
   });
 
   it("throws DiscoveryClientFailure on network error", async () => {

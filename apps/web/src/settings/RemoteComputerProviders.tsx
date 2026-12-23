@@ -7,8 +7,10 @@ import {
 } from "@octant/client-runtime";
 import type { FederatedHostTransportSlot } from "@octant/client-runtime/host-federation-transports";
 import type { ProviderCloudSessionClient } from "@octant/client-runtime/provider-cloud-session-client";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
+import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { HostNetworkNameContext, HostPlatformContext } from "../platform";
+import { ProviderComputerNameContext } from "../providers/AccountSignIn";
 import type { ProviderKeyHost } from "../providers/providerKeyHost";
 import type {
   ProviderOAuthCommand,
@@ -26,13 +28,20 @@ import {
   createRemoteProviderCredentialClient,
   createRemoteProviderDeviceSignIn,
   createRemoteProviderOAuth,
+  remoteProductPort,
+  type RemoteProductPort,
 } from "../remote/remoteProductClients";
 import type { ProviderDeviceSignInBridge } from "../shell/hostBridge";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
+import { PlanUsageProvider } from "../usage/PlanUsageContext";
+import { BenchmarkAdviceContext } from "../usage/benchmarks/BenchmarkAdviceContext";
 import { SecretStoresClientContext } from "./SecretStoresClientContext";
 
 export interface RemoteProviderControllers {
+  readonly port: RemoteProductPort;
+  readonly code: CodeClient;
   readonly providerController: ProviderController;
   readonly discoveryController: DiscoveryController | undefined;
   /** Write-only remote key host, or `null` when unavailable so nothing falls back to the local desktop bridge. */
@@ -52,6 +61,7 @@ type StandingCheck =
 
 interface ScopedStandingCheck {
   readonly connection: RemoteConnection;
+  readonly sessionId: string;
   readonly result: StandingCheck;
 }
 
@@ -60,13 +70,25 @@ interface ScopedStandingCheck {
  * provider controllers scoped exclusively to that computer's session and
  * isolated from this computer's secret stores and platform metadata.
  */
-export function RemoteComputerProviderScope(props: {
-  readonly slot: FederatedHostTransportSlot;
-  readonly externalUrlHost: ExternalUrlHost | undefined;
-  readonly children: (controllers: RemoteProviderControllers) => ReactNode;
-}) {
+export function RemoteComputerProviderScope(
+  props: { readonly slot: FederatedHostTransportSlot } & (
+    | {
+        readonly settingsOnly: true;
+        readonly children: (target: Pick<RemoteProviderControllers, "port">) => ReactNode;
+      }
+    | {
+        readonly settingsOnly?: false;
+        readonly externalUrlHost: ExternalUrlHost | undefined;
+        readonly children: (controllers: RemoteProviderControllers) => ReactNode;
+      }
+  ),
+) {
   const { slot } = props;
   const bridge = slot.bridge;
+  const port = useMemo(
+    () => (bridge === undefined ? undefined : remoteProductPort(bridge)),
+    [bridge],
+  );
   const connection = slot.state.kind === "ready" ? bridge?.connection() : undefined;
   const tokens = useRef({ known: new WeakMap<RemoteConnection, number>(), next: 1 });
   const connectionToken = useMemo(() => {
@@ -81,32 +103,40 @@ export function RemoteComputerProviderScope(props: {
   const [attempt, setAttempt] = useState(0);
   const [scopedCheck, setScopedCheck] = useState<ScopedStandingCheck>();
 
-  useEffect(() => {
-    if (connection === undefined) {
-      setScopedCheck(undefined);
-      return;
-    }
-    let cancelled = false;
-    setScopedCheck({ connection, result: { kind: "checking" } });
-    void askRemoteSessionStanding(connection)
-      .then((asked) => {
-        if (cancelled) return;
-        setScopedCheck({
+  // Access can change without the connection being replaced. Do not carry
+  // a decision or an open form over to a new session on the same bridge.
+  const sessionId = connection?.session()?.sessionId;
+  const refreshStanding = useCallback(
+    async (signal: AbortSignal) => {
+      if (connection === undefined || sessionId === undefined) return;
+      const asked = await askRemoteSessionStanding(connection);
+      if (signal.aborted || connection.session()?.sessionId !== sessionId) return;
+      setScopedCheck((previous) => {
+        if (
+          previous?.connection === connection &&
+          previous.sessionId === sessionId &&
+          previous.result.kind === "resolved" &&
+          asked.answered &&
+          previous.result.standing.actsAsHostPerson === asked.standing.actsAsHostPerson &&
+          previous.result.standing.accessLevel === asked.standing.accessLevel
+        )
+          return previous;
+        return {
           connection,
+          sessionId,
           result: asked.answered
             ? { kind: "resolved", standing: asked.standing }
             : { kind: "failed" },
-        });
-      })
-      .catch(() => {
-        if (!cancelled) setScopedCheck({ connection, result: { kind: "failed" } });
+        };
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [connection, connectionToken, attempt]);
+    },
+    [connection, sessionId],
+  );
+  useVisibleRefresh(refreshStanding, attempt, 10_000);
   const check: StandingCheck =
-    connection !== undefined && scopedCheck?.connection === connection
+    connection !== undefined &&
+    scopedCheck?.connection === connection &&
+    scopedCheck.sessionId === sessionId
       ? scopedCheck.result
       : { kind: "checking" };
 
@@ -124,7 +154,7 @@ export function RemoteComputerProviderScope(props: {
   if (slot.state.kind === "incompatible") {
     return (
       <OctantEmpty
-        message={`Update Octant on ${slot.displayName} to manage its providers from here.`}
+        message={`Update Octant on ${slot.displayName} to manage its settings from here.`}
         role="status"
         state="warning"
         title={`Update Octant on ${slot.displayName}`}
@@ -143,13 +173,18 @@ export function RemoteComputerProviderScope(props: {
     );
   }
 
-  if (slot.state.kind !== "ready" || bridge === undefined || connection === undefined) {
+  if (
+    slot.state.kind !== "ready" ||
+    bridge === undefined ||
+    port === undefined ||
+    connection === undefined
+  ) {
     return (
       <OctantEmpty
         {...(bridge === undefined
           ? {}
           : { action: { label: "Reconnect", onClick: () => bridge.reconnect() } })}
-        message={`Reconnect ${slot.displayName} to view or set up its providers.`}
+        message={`Reconnect ${slot.displayName} to view or change its settings.`}
         role="status"
         state="warning"
         title={`${slot.displayName} is offline`}
@@ -179,15 +214,15 @@ export function RemoteComputerProviderScope(props: {
   const reachable = new Set(
     listRemoteShellSurfacesByAvailability("remote", standing).map((surface) => surface.id),
   );
-  const canManageProviders =
+  const canManageSettings =
     standing.actsAsHostPerson &&
-    standing.accessLevel !== "read-only" &&
-    reachable.has("provider-setup");
-  if (!canManageProviders) {
+    (standing.accessLevel === undefined || standing.accessLevel === "full") &&
+    reachable.has(props.settingsOnly ? "shell-settings" : "provider-setup");
+  if (!canManageSettings) {
     const message =
       standing.accessLevel === "read-only"
-        ? `This device has read-only access to ${slot.displayName}. Raise its access to Full in Settings › Remote access on ${slot.displayName} to change its providers.`
-        : `Only a device paired directly with ${slot.displayName} at Full access can manage its providers. Change its access in Settings › Remote access on ${slot.displayName}.`;
+        ? `This device has read-only access to ${slot.displayName}. Raise its access to Full in Settings › Remote access on ${slot.displayName} to change its settings.`
+        : `Only a device paired directly with ${slot.displayName} at Full access can manage its settings. Change its access in Settings › Remote access on ${slot.displayName}.`;
     return (
       <OctantEmpty
         message={message}
@@ -204,15 +239,24 @@ export function RemoteComputerProviderScope(props: {
     <SecretStoresClientContext.Provider value={undefined}>
       <HostPlatformContext.Provider value={undefined}>
         <HostNetworkNameContext.Provider value={undefined}>
-          <RemoteComputerProviderSession
-            bridge={bridge}
-            canDiscover={reachable.has("provider-discovery")}
-            canManageCredentials={reachable.has("provider-credentials")}
-            externalUrlHost={props.externalUrlHost}
+          <ProviderComputerNameContext.Provider
+            value={slot.displayName}
             key={`${String(slot.hostId)}:${connectionToken}`}
           >
-            {props.children}
-          </RemoteComputerProviderSession>
+            {props.settingsOnly ? (
+              props.children({ port })
+            ) : (
+              <RemoteComputerProviderSession
+                bridge={bridge}
+                port={port}
+                canDiscover={reachable.has("provider-discovery")}
+                canManageCredentials={reachable.has("provider-credentials")}
+                externalUrlHost={props.externalUrlHost}
+              >
+                {props.children}
+              </RemoteComputerProviderSession>
+            )}
+          </ProviderComputerNameContext.Provider>
         </HostNetworkNameContext.Provider>
       </HostPlatformContext.Provider>
     </SecretStoresClientContext.Provider>
@@ -221,13 +265,15 @@ export function RemoteComputerProviderScope(props: {
 
 function RemoteComputerProviderSession(props: {
   readonly bridge: RemoteSessionBridge;
+  readonly port: RemoteProductPort;
   readonly canDiscover: boolean;
   readonly canManageCredentials: boolean;
   readonly externalUrlHost: ExternalUrlHost | undefined;
   readonly children: (controllers: RemoteProviderControllers) => ReactNode;
 }) {
-  const { bridge, canDiscover, canManageCredentials } = props;
+  const { bridge, port, canDiscover, canManageCredentials } = props;
   const openBrowserExternal = props.externalUrlHost?.openBrowserExternal;
+  const code = useMemo(() => createCodeClient(port), [port]);
   const providerClient = useMemo(() => createRemoteProviderClient(bridge), [bridge]);
   const discoveryClient = useMemo(
     () => (canDiscover ? createRemoteDiscoveryClient(bridge) : undefined),
@@ -261,13 +307,21 @@ function RemoteComputerProviderSession(props: {
     ...(discoveryClient === undefined ? {} : { client: discoveryClient }),
     afterScan,
   });
-  return props.children({
-    providerController,
-    discoveryController: discoveryClient === undefined ? undefined : discoveryController,
-    keyHost,
-    externalUrlHost,
-    providerOAuth,
-    providerDeviceSignIn,
-    providerCloudSessionClient,
-  });
+  return (
+    <BenchmarkAdviceContext.Provider value={undefined}>
+      <PlanUsageProvider>
+        {props.children({
+          port,
+          code,
+          providerController,
+          discoveryController: discoveryClient === undefined ? undefined : discoveryController,
+          keyHost,
+          externalUrlHost,
+          providerOAuth,
+          providerDeviceSignIn,
+          providerCloudSessionClient,
+        })}
+      </PlanUsageProvider>
+    </BenchmarkAdviceContext.Provider>
+  );
 }
