@@ -38,10 +38,7 @@ export function useSettingsDisplay() {
 
 // Keep the same non-identifying label through reordered lists, refreshes and
 // confirmation dialogs. Never recycle a number while the view is mounted.
-export function useHostNames(
-  ids: ReadonlyArray<string>,
-  noun: "Computer" | "Machine" | "Server" | "Discovered server",
-) {
+export function useNumberedNames(ids: ReadonlyArray<string>, label: (number: string) => string) {
   const enabled = useContext(SettingsDisplayMaskContext)?.enabled === true;
   const [numbers, setNumbers] = useState<ReadonlyMap<string, number>>(() => new Map());
   if (enabled && ids.some((id) => !numbers.has(id))) {
@@ -49,7 +46,11 @@ export function useHostNames(
     for (const id of ids) if (!next.has(id)) next.set(id, next.size + 1);
     setNumbers(next);
   }
-  return (id: string, name: string) => (enabled ? `${noun} ${numbers.get(id) ?? "••••"}` : name);
+  return (id: string, name: string) => (enabled ? label(String(numbers.get(id) ?? "••••")) : name);
+}
+
+export function useHostNames(ids: ReadonlyArray<string>, noun: "Computer" | "Machine" | "Server") {
+  return useNumberedNames(ids, (number) => `${noun} ${number}`);
 }
 
 export function useFileDisplay() {

@@ -9,7 +9,7 @@ import type {
 } from "@octant/contracts/extension-rpc";
 import { useCallback, useEffect, useState } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
-import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
+import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import { SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -83,9 +83,9 @@ function originDetail(
 export function DiscoveredToolingSection(props: DiscoveredToolingSectionProps) {
   const [listing, setListing] = useState<DiscoveredAgentToolingListing>();
   const display = useSettingsDisplay();
-  const serverName = useHostNames(
+  const serverName = useNumberedNames(
     listing?.servers.map((server) => server.id) ?? [],
-    "Discovered server",
+    (number) => `Discovered server ${number}`,
   );
   // The scan reads the host's files, so the host names its computer.
   const computer = thisComputerName(useHostPlatform());
