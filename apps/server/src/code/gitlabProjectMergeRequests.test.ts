@@ -144,6 +144,10 @@ const resolvedAt = (host: string, path: string): GitlabRemoteRepository => ({
 function fixture(
   options: {
     readonly projects?: ReadonlyArray<CodeProjectPullRequestAuthorizedProject>;
+    readonly validatedCodeRoot?: (
+      projectId: typeof gitlabProject,
+      signal: AbortSignal,
+    ) => Promise<string | undefined>;
     readonly availability?: "unavailable" | "unverified";
     readonly remotes?: Readonly<Record<string, ReadonlyArray<FixtureRemote>>>;
     readonly remoteRepository?: GitlabMergeRequestReads["remoteRepository"];
@@ -249,16 +253,20 @@ function fixture(
     },
     clock: options.clock ?? (() => now),
   });
+  const active = options.projects ?? [
+    codeProject(githubProject, "Octant", "/repos/octant"),
+    codeProject(gitlabProject, "App", "/repos/app"),
+  ];
   const service = new CodeProjectPullRequestService({
     projects: {
+      validatedCodeRoot:
+        options.validatedCodeRoot ??
+        (async (id) => active.find((project) => project.id === id)?.binding?.canonicalRoot),
       bootstrap: async () => ({
         ...(options.availability
           ? { availability: [{ projectId: gitlabProject, status: options.availability }] }
           : {}),
-        active: options.projects ?? [
-          codeProject(githubProject, "Octant", "/repos/octant"),
-          codeProject(gitlabProject, "App", "/repos/app"),
-        ],
+        active,
       }),
     },
     remotes: { remotes: async (root) => remotes[root] ?? [] },
@@ -325,7 +333,9 @@ describe("GitLab merge requests on the Pull requests views", () => {
         throw new Error("Expected a GitLab create reference");
       }
       const remotes = { "/repos/app": remote("https://gitlab.com/acme/platform/app.git") };
+      const validatedCodeRoot = vi.fn(async (): Promise<string | undefined> => "/repos/app");
       const { service } = fixture({
+        validatedCodeRoot,
         remotes,
         remoteRepository: gitlabAnswers({
           "https://gitlab.com/acme/platform/app.git": resolvedAt("gitlab.com", "acme/platform/app"),
@@ -377,6 +387,15 @@ describe("GitLab merge requests on the Pull requests views", () => {
         pullRequestNodeId: "9012",
       });
       expect(registry.listForThread(threadId)).toMatchObject([{ changeRequestForgeId: "9012" }]);
+      // The bootstrap and remote stay identical when the path is replaced by
+      // a link to a different checkout of this repository.
+      for (const liveRoot of [undefined, "/repos/replacement"]) {
+        validatedCodeRoot.mockResolvedValueOnce(liveRoot);
+        expect(await service.authorizeGitlabSwitch(windowId, gitlabTarget, signal)).toEqual({
+          status: "not-authorized",
+        });
+        expect(validatedCodeRoot).toHaveBeenLastCalledWith(gitlabProject, signal);
+      }
       registry.recordGitlabLink({
         projectId: gitlabProject,
         threadId,

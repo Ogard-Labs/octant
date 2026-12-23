@@ -1255,12 +1255,12 @@ export class CodeProjectPullRequestService {
   async #currentGitlabCandidate(
     windowId: WindowId,
     projectId: ProjectId,
-    signal?: AbortSignal,
+    signal = AbortSignal.timeout(GITLAB_RESOLVE_DEADLINE_MS),
   ): Promise<GitlabProjectCandidate | "unavailable" | undefined> {
     const { active, availability } = await this.#projects.bootstrap(windowId);
     const project = active.find((entry) => String(entry.id) === String(projectId));
     if (
-      signal?.aborted ||
+      signal.aborted ||
       availability?.some(
         (entry) => entry.projectId === projectId && entry.status !== "available",
       ) ||
@@ -1270,12 +1270,12 @@ export class CodeProjectPullRequestService {
       !project.binding
     )
       return undefined;
-    // Never spend an approval on a cached remote. A different checkout can
-    // have the same Project, path and merge request number.
-    const remotes = await this.#remotes
-      .remotes(project.binding.canonicalRoot, signal)
-      .catch(() => undefined);
-    if (!remotes) return "unavailable";
+    // The bootstrap can predate a checkout replacement. Even identical
+    // remotes cannot authorize a different root at the same path.
+    const root = await this.#projects.validatedCodeRoot?.(project.id, signal);
+    if (signal.aborted || root !== project.binding.canonicalRoot) return undefined;
+    const remotes = await this.#remotes.remotes(root, signal).catch(() => undefined);
+    if (signal.aborted || !remotes) return "unavailable";
     if (parseConnectedGitHubRemotes(remotes, this.#admittedHosts())?.length) return undefined;
     return { projectId: project.id, projectName: project.name, remotes };
   }
