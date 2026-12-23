@@ -2585,7 +2585,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Your computers and devices",
           scope: "host",
           keywords:
-            "octant connect computers devices list show in this app sign out everywhere lost phone",
+            "octant connect computers devices list show in this app sign out everywhere lost phone take off",
         },
         {
           id: settingId("connect-provider"),

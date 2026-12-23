@@ -1004,6 +1004,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "sync-bucket-*": "sync-bucket",
   "connect-accept-*": "connect-accept",
   "connect-entry-*": "connect-devices",
+  "connect-left-*": "connect-devices",
   "connect-link-*": "connect-provider",
   "account-compaction-*-*": "account-compaction",
   "protected-files-*": "protected-files",
