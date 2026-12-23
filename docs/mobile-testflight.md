@@ -220,13 +220,18 @@ physical Android phone, plus the Android items at its end.
 - Open a thread and take a screenshot where allowed. Dismiss the preview
   and confirm the same thread and draft stay open without another prompt.
   Repeat with Control Center on iOS.
-- Switch to another app for a few seconds. Return and confirm the same
-  thread reopens without another prompt. Confirm an approval still asks
+- With the default 30-second delay, switch apps for a few seconds. Return
+  and confirm the same thread reopens without another prompt. Confirm an approval still asks
   for authentication. Switch away again for at least 30 seconds, return
   and cancel authentication. Confirm the thread stays hidden until you
   unlock. Open a different thread from a notification while away and
   confirm it takes precedence. Terminate and relaunch within 30 seconds
   and confirm a fresh unlock is required.
+- Search Settings for “lock delay”. Open **Privacy and security**, set
+  **Lock after** to **Immediately** and check that even a quick app switch
+  prompts. Select **1 minute**, switch away for 40 seconds and confirm no
+  prompt. Relaunch, unlock and confirm the choice persisted. Repeat at the
+  one-minute cutoff and restore the original choice.
 - Lock and unlock the vault; exercise passcode fallback and cancel paths.
 - Read Chat, Work, and Code threads and send only mutations the host advertises
   as remotely available.

@@ -70,11 +70,17 @@ These rules hold for every phase and are not reopened by any slice:
   native capture protections still apply.
   Going into the background immediately hides the workspace, disconnects
   the session and invalidates pending unlocks. An already unlocked app can
-  reopen without a prompt after less than 30 seconds away. That includes a
-  brief phone lock when the system reports it as an app switch. Keep the
-  first background time in memory only and check it on return, since the
-  system may suspend timers. Require a fresh unlock at 30 seconds, if the
-  clock goes backwards or if an unlock or high-risk prompt was interrupted.
+  reopen without a prompt before its lock delay expires. In **Settings →
+  Privacy and security → App lock**, **Lock after** offers Immediately,
+  15 seconds, 30 seconds (default), 1 minute and 5 minutes. Save the choice
+  in secure storage on this device. While reading or saving it, or if the
+  saved value is invalid or unreadable, require an immediate unlock. If a
+  write fails, show the previous choice and explain that the save failed.
+  A brief phone lock can count as an app switch when the system reports the
+  same event. Keep the first background time in memory only and check it on
+  return, since the system may suspend timers. Require a fresh unlock at the
+  cutoff, if the clock goes backwards or if an unlock or high-risk prompt
+  was interrupted.
   Recheck that a device credential is set even on a quick return. Actions
   that require confirmation still ask every time.
   On return in the same run, reopen the active place and its pages once the

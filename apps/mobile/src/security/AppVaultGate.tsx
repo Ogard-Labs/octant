@@ -13,6 +13,7 @@ import { Icon } from "../ui/Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { WelcomeReturnLink } from "../demo/MobileEntryGate";
 import { showsColumns } from "../navigation/columns";
+import { AppLockDelayContext, useAppLockDelay } from "./appLockDelay";
 import {
   canResumeAppVault,
   unlockAppVault,
@@ -36,6 +37,7 @@ export function AppVaultGate(props: {
   const wide = showsColumns(useWindowDimensions().width);
   const [state, setState] = useState<"locked" | "unlocking" | "unlocked" | "away">("locked");
   const [message, setMessage] = useState(UNLOCK_MESSAGE);
+  const { active: lockDelay, setting } = useAppLockDelay();
   const unlockGuard = useRef(createUnlockAttemptGuard()).current;
   const unlockInFlight = useRef(false);
   // Lifecycle events can arrive together before React commits a new screen.
@@ -76,15 +78,16 @@ export function AppVaultGate(props: {
       pendingCompletion.current = undefined;
       unlockInFlight.current = true;
       authenticated.current = false;
-      setState(canResumeAppVault(awayMs) ? "away" : "unlocking");
+      const delay = lockDelay.current;
+      setState(canResumeAppVault(awayMs, delay) ? "away" : "unlocking");
       try {
-        const result = await unlockAppVault(props.authenticator, awayMs);
+        const result = await unlockAppVault(props.authenticator, awayMs, delay);
         completeUnlock(attempt, result, AppState.currentState ?? null);
       } finally {
         if (unlockGuard.isCurrent(attempt)) unlockInFlight.current = false;
       }
     },
-    [props.authenticator, completeUnlock, unlockGuard],
+    [props.authenticator, completeUnlock, unlockGuard, lockDelay],
   );
 
   useEffect(() => {
@@ -196,7 +199,9 @@ export function AppVaultGate(props: {
     [colors, wide],
   );
 
-  if (state === "unlocked") return props.children;
+  if (state === "unlocked") {
+    return <AppLockDelayContext value={setting}>{props.children}</AppLockDelayContext>;
+  }
   if (state === "away") return <View style={styles.cover} />;
 
   return (

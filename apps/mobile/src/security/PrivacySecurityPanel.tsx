@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import {
@@ -12,9 +12,11 @@ import {
   type StaleHostSecurityPresentation,
 } from "@octant/domain";
 import { MOBILE_COPY } from "../copy";
+import { ChoicePill } from "../ui/ChoicePill";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { useTheme } from "../../design-system";
+import { APP_LOCK_DELAYS, AppLockDelayContext } from "./appLockDelay";
 import type { MobileDeviceIntegrityPort } from "./deviceIntegrityPort";
 import {
   describeKeyStorageProtection,
@@ -35,6 +37,7 @@ export interface PrivacySecurityPanelProps {
 
 export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
   const { colors } = useTheme();
+  const lockDelay = useContext(AppLockDelayContext);
   const [busy, setBusy] = useState(false);
   const [integrityView, setIntegrityView] = useState<DeviceIntegrityPresentation>();
   const [keyStorage, setKeyStorage] = useState<KeyStorageProtection>();
@@ -128,6 +131,25 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
         ) : null}
         <ListNote last testID="mobile-stale-security-status" text={staleView.message} />
       </ListSection>
+
+      {lockDelay ? (
+        <ListSection
+          title="App lock"
+          footer={
+            lockDelay.message ??
+            "Choose how soon Octant locks when you switch apps. The same delay can apply when you lock your phone."
+          }
+        >
+          <ChoicePill
+            look="setting"
+            title="Lock after"
+            options={APP_LOCK_DELAYS}
+            selected={lockDelay.selected}
+            onSelect={lockDelay.choose}
+            testID="mobile-lock-delay"
+          />
+        </ListSection>
+      ) : null}
 
       <ListSection
         footer={

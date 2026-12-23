@@ -1,3 +1,5 @@
+import type { AppLockDelaySeconds } from "./appLockDelay";
+
 export type DeviceAuthenticationReason = "unlock" | "approve" | "reject" | "revoke";
 
 export interface DeviceAuthenticator {
@@ -12,16 +14,20 @@ export type AppVaultUnlockResult =
   | { readonly status: "unlocked" }
   | { readonly status: "locked"; readonly reason: string };
 
-const APP_SWITCH_GRACE_MS = 30_000;
-
 /** Only a previously unlocked visit supplies a duration on return. */
-export function canResumeAppVault(awayMs: number | undefined): boolean {
-  return awayMs !== undefined && awayMs >= 0 && awayMs < APP_SWITCH_GRACE_MS;
+export function canResumeAppVault(
+  awayMs: number | undefined,
+  delay: AppLockDelaySeconds | undefined,
+): boolean {
+  return (
+    awayMs !== undefined && awayMs >= 0 && delay !== undefined && awayMs < Number(delay) * 1000
+  );
 }
 
 export async function unlockAppVault(
   authenticator: DeviceAuthenticator,
   awayMs?: number,
+  delay?: AppLockDelaySeconds,
 ): Promise<AppVaultUnlockResult> {
   let hasDeviceCredential: boolean;
   try {
@@ -38,7 +44,7 @@ export async function unlockAppVault(
       reason: "Set a device passcode or biometric before opening Octant.",
     };
   }
-  if (canResumeAppVault(awayMs)) return { status: "unlocked" };
+  if (canResumeAppVault(awayMs, delay)) return { status: "unlocked" };
   let outcome: Awaited<ReturnType<DeviceAuthenticator["authenticate"]>>;
   try {
     outcome = await authenticator.authenticate({
