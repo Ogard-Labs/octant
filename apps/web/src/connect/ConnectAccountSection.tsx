@@ -2,12 +2,20 @@ import type {
   ConnectComputerHere,
   ConnectComputers,
 } from "@octant/client-runtime/connect-computers";
-import { PLATFORM_NAMES, connectAddRefusalWords } from "@octant/client-runtime/connect-words";
-import type {
-  ConnectAccountEntry,
-  ConnectHostAccount,
-  ConnectHostStatus,
-  ConnectLeftBehind,
+import {
+  PLATFORM_NAMES,
+  connectAddRefusalWords,
+  connectCodeRefusalWords,
+} from "@octant/client-runtime/connect-words";
+import {
+  CONNECT_PASSKEYS_MAX,
+  type ConnectAccountEntry,
+  type ConnectEntryId,
+  type ConnectHostAccount,
+  type ConnectHostCommand,
+  type ConnectHostStatus,
+  type ConnectLeftBehind,
+  type ConnectPasskey,
 } from "@octant/contracts/octant-connect";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatWhen } from "../host/hubEntranceAction";
@@ -31,7 +39,9 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { connectComputersInWindow } from "./connectComputersInWindow";
-import { ConnectCodeRow, openProviderPage } from "./ConnectSignIn";
+import { ConnectBrowserRow, openSignInPage } from "./ConnectSignIn";
+import { connectDay, connectUsedAgo } from "./connectWindowWords";
+import { useBrowserAnswer } from "./useBrowserAnswer";
 import { connectHostOf, type ConnectHost } from "./useConnectHost";
 
 const REFRESH_MS = 30_000;
@@ -40,7 +50,7 @@ interface Question {
   readonly title: string;
   readonly body: string;
   readonly confirm: string;
-  readonly command: Parameters<ConnectHost["run"]>[0];
+  readonly act: () => Promise<void>;
 }
 
 /**
@@ -66,20 +76,26 @@ export function ConnectAccountSection(props: {
     props.addComputerThroughConnect,
   );
   const [account, setAccount] = useState<ConnectHostAccount>();
+  /** Why the list could not be read, until it can. */
+  const [unread, setUnread] = useState<string>();
+  /** What the last command left to know. A later look at the list does not take it away. */
   const [problem, setProblem] = useState<string>();
-  /** Why the last linking ended; said once its code row, which says it meanwhile, is gone. */
-  const [linkProblem, setLinkProblem] = useState<string>();
+  /** Why the browser added no way to sign in. */
+  const [addProblem, setAddProblem] = useState<string>();
+  /** The ways to sign in as adding one began here, since only a new one says that it worked. */
+  const waysInBefore = useRef<ReadonlyArray<string>>(undefined);
   const [question, setQuestion] = useState<Question>();
   const opener = useRef<HTMLElement | null>(null);
 
   const refresh = useCallback(async () => {
     const answer = await readAccount();
     if (typeof answer === "string") {
-      setProblem(answer);
-      return;
+      setUnread(answer);
+      return undefined;
     }
     setAccount(answer);
-    setProblem(undefined);
+    setUnread(undefined);
+    return answer;
   }, [readAccount]);
   // Read again whenever something here changes it, and now and then for the others.
   const changed = JSON.stringify([
@@ -94,6 +110,24 @@ export function ConnectAccountSection(props: {
     return scheduleVisibleInterval(() => void refresh(), REFRESH_MS, { runImmediately: true });
   }, [changed, refresh, windowless]);
 
+  // Where there can be no passkeys, a link to them lands on the list.
+  const focusedSetting =
+    props.focusedSetting === "connect-passkey" &&
+    account !== undefined &&
+    account.passkeys === undefined
+      ? "connect-devices"
+      : props.focusedSetting;
+  const adding = status.signIn?.linking === true ? status.signIn : undefined;
+  const stopAdding = useBrowserAnswer(adding, (over) => {
+    void refresh().then((after) => {
+      const before = waysInBefore.current;
+      if (after === undefined || before === undefined) return;
+      if (waysIn(after).every((id) => before.includes(id))) {
+        setAddProblem(connectCodeRefusalWords("code-refused", over));
+      }
+    });
+  });
+
   if (windowless) {
     return (
       <SettingsSection title="Computers and devices">
@@ -105,14 +139,28 @@ export function ConnectAccountSection(props: {
     );
   }
 
-  const run = async (command: Question["command"]) => {
-    const { refused, status: after } = await connect.run(command);
-    setLinkProblem(undefined);
-    if (command.kind === "link-provider") {
-      openProviderPage(props.externalUrlHost, after?.signIn);
-    }
+  const run = async (command: ConnectHostCommand) => {
+    setAddProblem(undefined);
+    const { refused } = await connect.run(command);
+    setProblem(refused);
     if (refused === undefined) await refresh();
-    else setProblem(refused);
+  };
+  const signOut = async (entryId: ConnectEntryId, name: string) => {
+    const { kind, refused } = await connect.run({ kind: "sign-out-entry", entryId });
+    // Its sign-in is gone; that others may still let it in is what is left to know.
+    const signedOut = refused === undefined || kind === "still-accepted";
+    setProblem(
+      kind === "still-accepted"
+        ? `${name} is signed out of Octant Connect, but your other computers may still accept it. Sign it out on one of them too.`
+        : refused,
+    );
+    if (signedOut) await refresh();
+  };
+  const add = async (kind: "link-provider" | "add-passkey") => {
+    waysInBefore.current = account === undefined ? undefined : waysIn(account);
+    const { refused, status: after } = await connect.run({ kind });
+    setAddProblem(refused);
+    if (refused === undefined) openSignInPage(props.externalUrlHost, after?.signIn);
   };
   const ask = (next: Question) => (event: { readonly currentTarget: HTMLElement }) => {
     opener.current = event.currentTarget;
@@ -124,9 +172,42 @@ export function ConnectAccountSection(props: {
       Number(right.computer !== undefined) - Number(left.computer !== undefined) ||
       left.name.localeCompare(right.name),
   );
-  const linking = status.signIn?.linking === true ? status.signIn : undefined;
   const links = account?.providerLinks ?? [];
+  const passkeys = account?.passkeys;
+  const acceptances = new Map(account?.accepted.map((each) => [each.entryId, each]));
   const now = props.now?.() ?? Date.now();
+  const hereOf = (entry: ConnectAccountEntry) =>
+    inApp.computers?.find(({ entryId }) => entryId === entry.entryId);
+  const nameOf = (entry: ConnectAccountEntry): string => {
+    const here = hereOf(entry);
+    return here === undefined ? entry.name : (inApp.names.get(here.hostId) ?? here.name);
+  };
+  /** When and where it was let in, by the word of the computer that signed it. */
+  const acceptedWords = (entry: ConnectAccountEntry): string | undefined => {
+    const acceptance = acceptances.get(entry.entryId);
+    if (acceptance === undefined) return undefined;
+    const day = connectDay(acceptance.at, now);
+    if (acceptance.by === entry.entryId) return `First computer, ${day}.`;
+    const by = entries.find(({ entryId }) => entryId === acceptance.by);
+    return by === undefined ? `Accepted ${day}.` : `Accepted on ${nameOf(by)}, ${day}.`;
+  };
+  /** What stays when a computer goes: whom it let in, the newest first, and the passkeys that do not. */
+  const leavesBehind = (entry: ConnectAccountEntry): string => {
+    const letIn = entries
+      .filter((each) => {
+        const by = acceptances.get(each.entryId)?.by;
+        return by === entry.entryId && each !== entry && !each.current;
+      })
+      .toSorted((left, right) => acceptedAt(right) - acceptedAt(left))
+      .map(nameOf);
+    // The window is told no keys, so a name two computers share says nothing.
+    const alone = entries.filter(({ computer, name }) => computer && name === entry.name);
+    const added = passkeys?.filter(({ addedOn }) => addedOn === entry.name) ?? [];
+    const go = acceptances.has(entry.entryId) && alone.length === 1 ? added.length : 0;
+    return `${letInWords(letIn)}${passkeysGoWords(go)}`;
+  };
+  const acceptedAt = ({ entryId }: ConnectAccountEntry): number =>
+    Date.parse(acceptances.get(entryId)?.at ?? "") || 0;
   return (
     <>
       <SettingsSection
@@ -138,7 +219,7 @@ export function ConnectAccountSection(props: {
               title: "Sign everything out?",
               body: "Every computer and device, this one included, is signed out and must be accepted again. What you only paired with a code stays paired.",
               confirm: "Sign out everywhere",
-              command: { kind: "sign-out-everywhere" },
+              act: () => run({ kind: "sign-out-everywhere" }),
             })}
             size="sm"
             type="button"
@@ -151,24 +232,24 @@ export function ConnectAccountSection(props: {
         title="Computers and devices"
       >
         <div className="setgroup">
-          {account === undefined && problem === undefined ? (
+          {account === undefined && unread === undefined ? (
             <SettingsSkeletonRows label="Reading your computers and devices" rows={2} />
           ) : null}
           {entries.map((entry) => {
-            const here = inApp.computers?.find(({ entryId }) => entryId === entry.entryId);
-            const accepted =
-              status.standing.kind !== "in" || account?.accepted.includes(entry.entryId) === true;
+            const here = hereOf(entry);
+            const accepted = status.standing.kind !== "in" || acceptances.has(entry.entryId);
             const removedHere = account?.removedHere.includes(entry.entryId) === true;
-            const name =
-              here === undefined ? entry.name : (inApp.names.get(here.hostId) ?? here.name);
+            const name = nameOf(entry);
+            const more = acceptedWords(entry);
             return (
               <SettingRow
                 description={entryState({ entry, accepted, removedHere, here, now })}
-                focused={entry.current && props.focusedSetting === "connect-devices"}
+                focused={entry.current && focusedSetting === "connect-devices"}
                 key={entry.entryId}
                 label={name}
                 scope="host"
                 settingId={`connect-entry-${entry.entryId}`}
+                {...(more === undefined ? {} : { more })}
               >
                 <div className="row">
                   {!removedHere ? null : (
@@ -183,6 +264,24 @@ export function ConnectAccountSection(props: {
                       Let back in
                     </OctantButton>
                   )}
+                  {here?.here !== "changed" ? null : (
+                    <OctantButton
+                      aria-haspopup="dialog"
+                      aria-label={`Replace ${name}`}
+                      disabled={connect.busy}
+                      onClick={ask({
+                        title: `Replace ${name}?`,
+                        body: "This computer is not the one you paired with. Replace it only if you reinstalled Octant there.",
+                        confirm: "Replace",
+                        act: () => inApp.replace(here.hostId),
+                      })}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Replace…
+                    </OctantButton>
+                  )}
                   {entry.current ? (
                     <OctantStatusChip tone="neutral">This computer</OctantStatusChip>
                   ) : (
@@ -195,9 +294,9 @@ export function ConnectAccountSection(props: {
                         body:
                           entry.computer === undefined
                             ? "It can no longer use the computers it was given through Octant Connect. If you paired it with a code as well, revoke it on that computer too."
-                            : "It leaves your computers, and every app that got it through Octant Connect loses it. What you paired with a code stays paired.",
+                            : `It leaves your computers, and every app that got it through Octant Connect loses it. What you paired with a code stays paired.${leavesBehind(entry)}`,
                         confirm: "Sign out",
-                        command: { kind: "sign-out-entry", entryId: entry.entryId },
+                        act: () => signOut(entry.entryId, name),
                       })}
                       size="sm"
                       type="button"
@@ -235,7 +334,7 @@ export function ConnectAccountSection(props: {
                     title: `Take ${name} off?`,
                     body: "Your computers take it off, and it reaches them no more on any network. To use it again, sign in on it and accept it.",
                     confirm: "Take off",
-                    command: { kind: "take-off", member: left.member },
+                    act: () => run({ kind: "take-off", member: left.member }),
                   })}
                   size="sm"
                   type="button"
@@ -247,23 +346,23 @@ export function ConnectAccountSection(props: {
             );
           })}
         </div>
+        {unread === undefined ? null : <SettingsState kind="error">{unread}</SettingsState>}
         {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
       </SettingsSection>
       <SettingsSection title="Account">
         <div className="setgroup">
-          {linking !== undefined ? (
-            <ConnectCodeRow
+          {adding === undefined ? null : (
+            <ConnectBrowserRow
               connect={connect}
               externalUrlHost={props.externalUrlHost}
-              key={linking.requestId}
-              onEnded={(reason) => (reason === undefined ? void refresh() : setLinkProblem(reason))}
-              signIn={linking}
+              onStop={stopAdding}
+              signIn={adding}
             />
-          ) : null}
+          )}
           {links.map((link) => (
             <SettingRow
               description={`Signs in to this account · Linked ${formatWhen(Date.parse(link.linkedAt), now)}`}
-              focused={props.focusedSetting === "connect-provider"}
+              focused={focusedSetting === "connect-provider"}
               key={link.linkId}
               label={link.name}
               scope="host"
@@ -277,7 +376,7 @@ export function ConnectAccountSection(props: {
                   title: `Unlink ${link.name}?`,
                   body: `Everything that signed in with ${link.name} is signed out. An email code still works.`,
                   confirm: "Unlink",
-                  command: { kind: "unlink-provider", linkId: link.linkId },
+                  act: () => run({ kind: "unlink-provider", linkId: link.linkId }),
                 })}
                 size="sm"
                 type="button"
@@ -289,18 +388,18 @@ export function ConnectAccountSection(props: {
           ))}
           {signedIn.provider === undefined ||
           account === undefined ||
-          linking !== undefined ||
+          adding !== undefined ||
           links.length > 0 ? null : (
             <SettingRow
               description="Then you can sign in with it instead of an email code."
-              focused={props.focusedSetting === "connect-provider"}
+              focused={focusedSetting === "connect-provider"}
               label={signedIn.provider.name}
               scope="host"
               settingId="connect-provider"
             >
               <OctantButton
                 disabled={connect.busy}
-                onClick={() => void run({ kind: "link-provider" })}
+                onClick={() => void add("link-provider")}
                 size="sm"
                 type="button"
                 variant="secondary"
@@ -309,9 +408,71 @@ export function ConnectAccountSection(props: {
               </OctantButton>
             </SettingRow>
           )}
+          {passkeys?.length !== 0 || adding !== undefined ? null : (
+            <SettingRow
+              description="Next time, sign in with your fingerprint, face or screen lock instead of a code."
+              focused={focusedSetting === "connect-passkey"}
+              label="Passkey"
+              more="It also lets you start over if you lose every computer. New devices still have to be accepted."
+              scope="host"
+              settingId="connect-passkey"
+            >
+              <OctantButton
+                disabled={connect.busy}
+                onClick={() => void add("add-passkey")}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Add a passkey
+              </OctantButton>
+            </SettingRow>
+          )}
+          {passkeys?.map((passkey, place) => (
+            <SettingRow
+              description={passkeyWords(passkey, now)}
+              focused={place === 0 && focusedSetting === "connect-passkey"}
+              key={passkey.passkeyId}
+              label="Passkey"
+              scope="host"
+              settingId={`connect-passkey-${passkey.passkeyId}`}
+            >
+              <div className="row">
+                {place !== passkeys.length - 1 ||
+                passkeys.length >= CONNECT_PASSKEYS_MAX ||
+                adding !== undefined ? null : (
+                  <OctantButton
+                    disabled={connect.busy}
+                    onClick={() => void add("add-passkey")}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    Add another
+                  </OctantButton>
+                )}
+                <OctantButton
+                  aria-haspopup="dialog"
+                  aria-label={`Remove the passkey added on ${passkey.addedOn}`}
+                  disabled={connect.busy}
+                  onClick={ask({
+                    title: "Remove this passkey?",
+                    body: "You can no longer sign in with it. Devices already signed in stay signed in.",
+                    confirm: "Remove",
+                    act: () => run({ kind: "remove-passkey", passkeyId: passkey.passkeyId }),
+                  })}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Remove…
+                </OctantButton>
+              </div>
+            </SettingRow>
+          ))}
           <SettingRow
             description="Each computer keeps its own when you delete the copy on Octant Connect."
-            focused={props.focusedSetting === "connect-profile-copy"}
+            focused={focusedSetting === "connect-profile-copy"}
             label="Profile copy"
             scope="host"
             settingId="connect-profile-copy"
@@ -323,7 +484,7 @@ export function ConnectAccountSection(props: {
                 title: "Delete the profile copy?",
                 body: "Octant Connect forgets your name, email, color and picture, and every computer stops syncing them. What each computer shows stays as it is.",
                 confirm: "Delete copy",
-                command: { kind: "delete-profile-copy" },
+                act: () => run({ kind: "delete-profile-copy" }),
               })}
               size="sm"
               type="button"
@@ -333,8 +494,8 @@ export function ConnectAccountSection(props: {
             </OctantButton>
           </SettingRow>
         </div>
-        {linking !== undefined || linkProblem === undefined ? null : (
-          <SettingsState kind="error">{linkProblem}</SettingsState>
+        {adding !== undefined || addProblem === undefined ? null : (
+          <SettingsState kind="error">{addProblem}</SettingsState>
         )}
       </SettingsSection>
       <OctantDialogPresence>
@@ -345,7 +506,7 @@ export function ConnectAccountSection(props: {
             onCancel={() => setQuestion(undefined)}
             onConfirm={() => {
               setQuestion(undefined);
-              void run(question.command);
+              void question.act();
             }}
             restoreFocus={opener}
             title={question.title}
@@ -367,7 +528,41 @@ const HERE: Readonly<Record<ConnectComputerHere["here"], string>> = {
   off: "Not in this app",
   adding: "Being added to this app",
   waiting: "Not in this app yet",
+  changed: "Not the computer you paired with",
 };
+
+/** Every way to sign in that was added, by its id. */
+const waysIn = ({ passkeys, providerLinks }: ConnectHostAccount): ReadonlyArray<string> => [
+  ...providerLinks.map(({ linkId }) => String(linkId)),
+  ...(passkeys ?? []).map(({ passkeyId }) => String(passkeyId)),
+];
+
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** The devices a computer let in stay on the list when it goes, so the person is told which. */
+function letInWords(names: ReadonlyArray<string>): string {
+  if (names.length === 0) return "";
+  if (names.length === 1) {
+    return ` It accepted ${names.join()}, which stays accepted. Sign it out too if it is not yours.`;
+  }
+  const shown =
+    names.length > 3 ? [...names.slice(0, 2), `${String(names.length - 2)} others`] : names;
+  return ` It accepted ${LIST.format(shown)}, which stay accepted. Sign them out too if they are not yours.`;
+}
+
+const passkeysGoWords = (count: number): string =>
+  count === 0
+    ? ""
+    : count === 1
+      ? " The passkey it added goes too."
+      : " The passkeys it added go too.";
+
+function passkeyWords({ addedAt, addedOn, lastUsedAt }: ConnectPasskey, now: number): string {
+  const added = `Added on ${addedOn}, ${connectDay(addedAt, now)}.`;
+  return lastUsedAt === undefined
+    ? added
+    : `${added} Last used ${connectUsedAgo(lastUsedAt, now)}.`;
+}
 
 function entryState(input: {
   readonly entry: ConnectAccountEntry;
@@ -406,6 +601,8 @@ interface ComputersInApp {
   /** The names this app has for them, which each computer gave itself. */
   readonly names: ReadonlyMap<string, string>;
   readonly use: (hostId: string, on: boolean) => Promise<void>;
+  /** Pairs again with one that has another key than the person paired with. */
+  readonly replace: (hostId: string) => Promise<void>;
 }
 
 const NONE = () => undefined;
@@ -453,5 +650,6 @@ function useComputersInApp(
     computers,
     names,
     use: async (hostId, on) => await all?.use(hostId, on).catch(() => undefined),
+    replace: async (hostId) => await all?.replace(hostId).catch(() => undefined),
   };
 }

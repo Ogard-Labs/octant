@@ -1006,6 +1006,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "connect-entry-*": "connect-devices",
   "connect-left-*": "connect-devices",
   "connect-link-*": "connect-provider",
+  "connect-passkey-*": "connect-passkey",
   "account-compaction-*-*": "account-compaction",
   "protected-files-*": "protected-files",
   "provider-*-display-name": "provider-display-name",

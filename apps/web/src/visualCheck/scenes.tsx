@@ -1116,9 +1116,18 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: drawn('[data-setting-id^="connect-entry-00000003"]'),
   },
   { id: "octant-connect-question", render: () => <OctantConnectQuestionScene /> },
+  { id: "octant-connect-accept", render: () => <OctantConnectQuestionScene /> },
+  {
+    id: "settings-octant-connect-waiting",
+    render: () => <OctantConnectScene state="waiting" />,
+  },
+  {
+    id: "octant-connect-started-over",
+    render: () => <OctantConnectQuestionScene state="started-over" />,
+  },
   {
     id: "settings-octant-connect-sign-in",
-    render: () => <OctantConnectScene ended />,
+    render: () => <OctantConnectScene state="ended" />,
     settled: drawn('[data-setting-id="connect-address"] button'),
   },
   {

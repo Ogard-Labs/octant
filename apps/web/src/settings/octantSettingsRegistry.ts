@@ -2594,6 +2594,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "octant connect google openid provider account link unlink sign in",
         },
         {
+          id: settingId("connect-passkey"),
+          label: "Sign in with a passkey",
+          scope: "host",
+          keywords: "octant connect passkey fingerprint face touch id sign in remove",
+        },
+        {
           id: settingId("connect-profile-copy"),
           label: "Delete the profile copy",
           scope: "host",

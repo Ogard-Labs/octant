@@ -18,7 +18,7 @@ const phoneAsks = {
   name: "Ada's phone",
   platform: "ios",
   computer: false,
-  code: "123 456",
+  askedAt: new Date().toISOString(),
 } as unknown as ConnectHostStatus["asking"][number];
 
 function show(bridge: Partial<OctantHostBridge>) {
