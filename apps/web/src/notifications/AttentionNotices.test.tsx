@@ -15,6 +15,20 @@ const failed: ThreadStopSignal = {
 };
 
 describe("in-app notices", () => {
+  it("keeps an unfinished quote in the title from hiding a match in the detail", () => {
+    const item = { ...failed, title: 'token="pending', detail: 'password="private-value"' };
+    render(
+      <AttentionNotices
+        notices={[{ id: "one", item }]}
+        displayMask={{ enabled: true }}
+        onOpenThread={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("•••• — ••••");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("private-value");
+  });
+
   it("masks a visible notice without changing the thread that opens", async () => {
     const item = {
       ...failed,

@@ -18,6 +18,12 @@ function noticeTone(reason: ThreadAnnouncement["reason"]): "success" | "danger" 
   return "neutral";
 }
 
+function noticeDetail(item: ThreadAnnouncement, mask?: DisplayMaskOptions): string {
+  // A quoted value in one field must never consume a match in the other.
+  const title = displayLabelText(item.title, mask);
+  return item.detail === undefined ? title : `${title} — ${displayLabelText(item.detail, mask)}`;
+}
+
 /**
  * The in-app notices the person turned on: one per event announced while the
  * window is in front, in the same fixed words as a banner, with Open thread.
@@ -40,10 +46,7 @@ export function AttentionNotices(props: {
               props.onOpenThread(item);
             },
           }}
-          detail={displayLabelText(
-            item.detail === undefined ? item.title : `${item.title} — ${item.detail}`,
-            props.displayMask,
-          )}
+          detail={noticeDetail(item, props.displayMask)}
           onDismiss={() => props.onDismiss(id)}
           title={ATTENTION_BANNER_TITLES[item.reason]}
           tone={noticeTone(item.reason)}
