@@ -201,7 +201,14 @@ export async function previewBoardBranches(
       JSON.stringify([
         access.windowId,
         review,
-        entries.map(({ thread }) => [thread.version, thread.executionPolicy]),
+        commonDirectory,
+        entries.map(({ thread, checkout }, index) => [
+          thread.version,
+          thread.executionPolicy,
+          roots[index]?.rootPath,
+          checkout.kind,
+          checkout.kind === "managed-worktree" ? checkout.ownershipReceiptId : null,
+        ]),
       ]),
     )
     .digest("hex");

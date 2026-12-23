@@ -1,6 +1,8 @@
 import {
   decodeCodeRelativePath,
   decodeCodeCheckoutIdentity,
+  decodeCodeCheckoutId,
+  decodeWorktreeReceiptId,
   decodeCodeThread,
   decodeWindowId,
 } from "@octant/contracts";
@@ -8,6 +10,7 @@ import {
   decodeCodeBranchPreview,
   decodeCodeBranchPreviewQuery,
 } from "@octant/contracts/code-branch-preview";
+import { assessBranchIntegrationProgress, type BranchIntegrationProgress } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import { previewBoardBranches } from "./boardBranchPreview";
 
@@ -126,6 +129,121 @@ describe("Board branch preview", () => {
     ).toMatchObject({ kind: "refused" });
     expect(previewBranchOrder).toHaveBeenCalledTimes(2);
   });
+  it("invalidates the reviewed selection if a worktree is replaced between requests", async () => {
+    const { access, previewBranchOrder } = fixture();
+    const managed = (receipt: number) => ({
+      ...access,
+      checkout: (thread: (typeof threads)[number]) =>
+        decodeCodeCheckoutIdentity({
+          ...access.checkout(thread),
+          kind: "managed-worktree",
+          ownershipReceiptId: id(receipt + 10 * threads.indexOf(thread)),
+        }),
+    });
+    const result = await previewBoardBranches(query, managed(50));
+    if (result.kind !== "preview") throw new Error(result.message);
+    const recheck = { ...query, expectedRevision: result.revision };
+    for (const replacement of [
+      access,
+      managed(51),
+      {
+        ...managed(50),
+        git: {
+          ...access.git,
+          observeIntegrationSource: async (
+            ...args: Parameters<typeof access.git.observeIntegrationSource>
+          ) => {
+            const result = await access.git.observeIntegrationSource(...args);
+            return result && { ...result, commonDirectory: "/other/.git" };
+          },
+        },
+      },
+      {
+        ...managed(50),
+        resolve: async (thread: (typeof threads)[number]) => ({
+          rootPath: `/moved/${thread.title}`,
+        }),
+      },
+    ]) {
+      expect(await previewBoardBranches(recheck, replacement)).toMatchObject({
+        kind: "refused",
+        message: expect.stringContaining("reviewed selection"),
+      });
+    }
+    expect(previewBranchOrder).toHaveBeenCalledOnce();
+  });
+
+  it("rebuilds the next step from a restarted host only after it rechecks all reviewed inputs", async () => {
+    const reviewed = await previewBoardBranches(query, fixture().access);
+    if (reviewed.kind !== "preview") throw new Error(reviewed.message);
+    const first = reviewed.sources[0];
+    if (!first) throw new Error("Missing fixture source");
+    const destination = {
+      checkoutId: decodeCodeCheckoutId(id(70)),
+      receiptId: decodeWorktreeReceiptId(id(71)),
+      branch: "integration",
+    };
+    const commit = "e".repeat(40);
+    const tree = "1".repeat(40);
+    const progress: BranchIntegrationProgress = {
+      revision: reviewed.revision,
+      destination,
+      checkout: decodeCodeCheckoutIdentity({
+        id: destination.checkoutId,
+        repositoryId: reviewed.repositoryId,
+        kind: "managed-worktree",
+        availability: "available",
+        head: { kind: "branch", name: destination.branch, oid: commit },
+        ownershipReceiptId: destination.receiptId,
+        observedAt: now,
+      }),
+      clean: true,
+      control: "active",
+      steps: [
+        {
+          kind: "merged",
+          threadId: first.threadId,
+          commit,
+          parents: [reviewed.base.commit, first.commit],
+          tree,
+          reviewedTree: tree,
+          attempt: 1,
+          check: { attempt: 1, commit, revision: reviewed.revision, result: "passed" },
+        },
+      ],
+    };
+    const recheck = { ...query, expectedRevision: reviewed.revision };
+    const recover = async (access: Parameters<typeof previewBoardBranches>[1]) =>
+      assessBranchIntegrationProgress(
+        await previewBoardBranches(recheck, access),
+        structuredClone(progress),
+      );
+    expect(await recover(fixture().access)).toEqual({ kind: "remaining", step: 2, head: commit });
+    const { access, observeIntegrationSource } = fixture();
+    const moved = {
+      ...access,
+      git: {
+        ...access.git,
+        observeIntegrationSource: async (root: string, branch: string, name: string) => {
+          const read = await observeIntegrationSource(root, branch, name);
+          return name === "examples"
+            ? {
+                ...read,
+                commit: "2".repeat(40),
+                worktree: {
+                  ...read.worktree,
+                  head: { ...read.worktree.head, oid: "2".repeat(40) },
+                },
+              }
+            : read;
+        },
+      },
+    };
+    for (const lost of [moved, { ...access, current: () => false }]) {
+      expect(await recover(lost)).toEqual({ kind: "refused", reason: "selection" });
+    }
+  });
+
   it("refuses missing, closed, mixed or duplicate choices before resolving any root", async () => {
     const { access, resolve } = fixture();
     for (const changes of [
