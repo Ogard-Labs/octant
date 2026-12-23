@@ -243,10 +243,12 @@ export function createRemoteSessionBridge(
           return {
             kind: "unauthorized",
             reason: error.message,
-            // A pause is never a refused credential; it arrives as unavailable.
-            ...(error.reasonCode === undefined || error.reasonCode === "remote-access-paused"
-              ? {}
-              : { reasonCode: error.reasonCode }),
+            ...(error.reasonCode === "expired" ||
+            error.reasonCode === "revoked" ||
+            error.reasonCode === "lost-key" ||
+            error.reasonCode === "host-changed"
+              ? { reasonCode: error.reasonCode }
+              : {}),
             ...partial,
           };
         case "host-changed":
@@ -326,7 +328,7 @@ export function createRemoteSessionBridge(
         throw new RemoteConnectionError(
           "incompatible",
           HOST_OUTDATED_MESSAGE,
-          undefined,
+          "host-outdated",
           undefined,
           {
             stage: "identity",
@@ -395,7 +397,7 @@ export function createRemoteSessionBridge(
 
     activeConnection = connection;
     let establishing = true;
-    unsubscribeActiveConnection = connection.onStateChange((connectionState) => {
+    unsubscribeActiveConnection = connection.onStateChange((connectionState, failure) => {
       if (activeConnection !== connection) return;
       if (connectionState === "disconnected") return;
       // While `connection.connect()` is still settling, let the catch path emit
@@ -407,7 +409,12 @@ export function createRemoteSessionBridge(
       ) {
         return;
       }
-      emit(mapConnectionState(connectionState, facts));
+      // In-place renewal has no outer bridge catch to supply the rejected range.
+      emit(
+        connectionState === "incompatible" && failure
+          ? failFromError(failure, facts)
+          : mapConnectionState(connectionState, facts),
+      );
     });
 
     try {
@@ -618,6 +625,7 @@ export function createRemoteSessionBridge(
       if (keyId === undefined) throw new Error("No paired device key is active.");
       return createPairingDeviceKeyAdapter(deviceKeyStore, keyId).sign(payload);
     },
-    serverBuildVersion: () => hostFacts?.serverBuildVersion,
+    serverBuildVersion: () =>
+      activeConnection?.session()?.serverBuildVersion ?? hostFacts?.serverBuildVersion,
   };
 }

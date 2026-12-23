@@ -2,7 +2,8 @@ import {
   OCTANT_UPDATE_CHECK_DISCLOSURE,
   OCTANT_UPDATE_CHECK_INFERENCE,
 } from "@octant/contracts/app-updates";
-import type { UtcTimestamp } from "@octant/contracts";
+import { decodeHostId, type UtcTimestamp } from "@octant/contracts";
+import userEvent from "@testing-library/user-event";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AppUpdateSettings } from "./AppUpdateSettings";
@@ -87,6 +88,39 @@ function view(
 
 describe("AppUpdateSettings", () => {
   beforeEach(resetWhatsNewAcknowledgement);
+
+  it("shows the refused connection’s guidance without an authenticated update client", async () => {
+    const user = userEvent.setup();
+    const reason = "Update this Octant client first.";
+    render(
+      <AppUpdateSettings
+        automaticChecks={false}
+        onAutomaticChecksChange={vi.fn()}
+        onUpdateChannelChange={vi.fn()}
+        fleetUpdate={{
+          localDisplayName: "Browser",
+          hostFederationLifecycle: {
+            list: () => [
+              {
+                hostId: decodeHostId("70000000-0000-4000-8000-000000000011"),
+                kind: "remote",
+                displayName: "Linux",
+                state: "incompatible",
+                health: "incompatible",
+                reason,
+                actions: { canReconnect: true, canRevoke: false, canRemove: true },
+              },
+            ],
+          },
+        }}
+      />,
+    );
+    await user.click(screen.getByText("Paired computers (1)"));
+    await user.click(screen.getByRole("combobox", { name: "Paired computer for updates" }));
+    await user.click(await screen.findByRole("option", { name: "Linux (incompatible)" }));
+    expect(await screen.findByText(reason)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull();
+  });
 
   it("updates the paired desktop itself with every computer offline", async () => {
     const client = bridge();

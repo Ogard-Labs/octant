@@ -83,6 +83,9 @@ export function ConnectionHealth(props: {
     <>
       <ListSection
         title="Connection health"
+        footer={
+          kind === "incompatible" && status?.diagnosis === undefined ? status?.detail : undefined
+        }
         testID={`mobile-settings-computer-${hostId}`}
         {...(transport === undefined || refreshing
           ? {}

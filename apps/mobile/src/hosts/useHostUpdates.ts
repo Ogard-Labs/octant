@@ -6,6 +6,7 @@ import {
 import {
   createHostUpdateClient,
   HostUpdateClientError,
+  HostUpdateProtocolError,
   type HostUpdateClient,
 } from "@octant/client-runtime/host-update-client";
 import { AggregateId, decodeHostAnswer, RemoteOwnDeviceMetadataV1 } from "@octant/contracts";
@@ -15,29 +16,30 @@ import type {
   HostUpdateRing,
   HostUpdateStatus,
 } from "@octant/contracts/host-update";
+import {
+  classifyAuthenticatedHostUpdate,
+  MANUAL_HOST_UPDATE_MESSAGE,
+  UNKNOWN_HOST_PROTOCOL_MESSAGE,
+} from "@octant/domain";
 import { useEffect, useMemo, useState } from "react";
 import { AccessibilityInfo, AppState, Platform } from "react-native";
 import { mobileId } from "../runtime/mobileId";
 import type { MobileHostHealthKind } from "../session/MobileHostSessionHub";
+import type { SessionTransport } from "../session/stableTransports";
 import { createExpoSecureStringStorage } from "./expoSecureStorage";
 import {
   createHostUpdateRequestStore,
   type ActiveHostUpdateRecord,
   type HostUpdateRequestStore,
 } from "./hostUpdateRequestStore";
-import {
-  inProgress,
-  managementBlock,
-  observeRequest,
-  updateBlock,
-  updateSummary,
-} from "./mobileHostUpdate";
+import { inProgress, observeRequest, updateBlock, updateSummary } from "./mobileHostUpdate";
 
 export interface HostUpdateConnection {
   readonly hostId: string;
   readonly hostKeyFingerprint: string;
   readonly connectionState: MobileHostHealthKind;
-  readonly transport?: MobileRemoteTransport | undefined;
+  readonly incompatibleMessage?: string | undefined;
+  readonly transport?: SessionTransport | undefined;
   readonly refreshKey?: string | undefined;
   readonly requestStore?: HostUpdateRequestStore;
   readonly generateId?: () => string;
@@ -84,16 +86,26 @@ async function checkAccess(transport: MobileRemoteTransport) {
   );
 }
 
+function unsupported(code: number | undefined) {
+  return code === 400 || code === 404 || code === 405 || code === 501;
+}
+
+function rejected(status: HostUpdateStatus) {
+  return status.state === "refused" || status.state === "failed";
+}
+
 function available(snapshot: HostUpdateManagementSnapshot, status: HostUpdateStatus) {
   if (status.state === "up-to-date") return undefined;
   const target = status.state === "update-available" ? status.toVersion : snapshot.availableVersion;
   return target === snapshot.runningVersion ? undefined : target;
 }
 
-function offlineMessage(state: MobileHostHealthKind, saved: ActiveHostUpdateRecord | undefined) {
+function offlineMessage(
+  { connectionState: state, incompatibleMessage }: HostUpdateConnection,
+  saved: ActiveHostUpdateRecord | undefined,
+) {
   if (state === "unauthorized") return accessDenied + " Pair again to restore access.";
-  if (state === "incompatible")
-    return "Cannot verify this connection. Update Octant on this computer directly.";
+  if (state === "incompatible") return incompatibleMessage || UNKNOWN_HOST_PROTOCOL_MESSAGE;
   return saved
     ? `Reconnect to check the update to ${saved.targetVersion}. No new update will start.`
     : "Connect to this computer to check or manage updates.";
@@ -126,14 +138,18 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
   let revision = 0;
   let pending = false;
   let checking: AggregateId | undefined;
-  const client =
-    transport === undefined
-      ? undefined
-      : createHostUpdateClient({
-          baseUrl: MOBILE_PRODUCT_BASE_URL,
-          fetch: createMobileProductFetch(transport),
-          windowCapability: "",
-        });
+  let bound: MobileRemoteTransport | undefined;
+
+  const compatibilityOf = (snapshot: HostUpdateManagementSnapshot) =>
+    classifyAuthenticatedHostUpdate(snapshot.capabilities, connectionState === "incompatible");
+
+  function canManage(snapshot: HostUpdateManagementSnapshot) {
+    const result = compatibilityOf(snapshot);
+    if (result.kind === "compatible" || result.kind === "work-incompatible-management-supported")
+      return true;
+    render({ error: result.message });
+    return false;
+  }
 
   const newId = () => decodeId(connection.generateId?.() ?? mobileId());
 
@@ -162,8 +178,10 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       waiting !== undefined ||
       inProgress(result) ||
       (inProgress(snapshot.status) && result.requestId !== snapshot.status.requestId);
+    const refused =
+      rejected(result) && (!saved || !result.requestId || result.requestId === saved.requestId);
     const target =
-      saved?.targetVersion === snapshot.runningVersion
+      saved?.targetVersion === snapshot.runningVersion || refused
         ? undefined
         : (saved?.targetVersion ?? available(snapshot, result));
     const block = updateBlock(snapshot, waiting || inProgress(result) ? undefined : target);
@@ -174,7 +192,16 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       !inProgress(snapshot.status) &&
       !inProgress(status) &&
       Date.now() - Date.parse(saved.startedAt) >= 30_000;
-    const summary = waiting?.message ?? updateSummary(result, snapshot.runningVersion);
+    const compatibility = compatibilityOf(snapshot);
+    const recovery =
+      compatibility.kind === "work-incompatible-management-supported"
+        ? compatibility.message
+        : undefined;
+    const summary =
+      (refused ? undefined : waiting?.message) ??
+      (recovery && (result.state === "updated" || result.state === "up-to-date")
+        ? "This computer is still incompatible. Check both versions and reconnect."
+        : updateSummary(result, snapshot.runningVersion));
     const prepared =
       !busy &&
       result.state === "update-available" &&
@@ -200,11 +227,15 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
     };
     render({
       snapshot,
-      target,
+      target: target && snapshot.quarantinedVersions.includes(target) ? undefined : target,
       retryStart,
       prepared,
       message:
-        [summary, block, needsCheck ? "Check for updates to verify this release." : undefined]
+        [
+          summary ?? (block ? undefined : recovery),
+          block,
+          needsCheck ? "Check for updates to verify this release." : undefined,
+        ]
           .filter(Boolean)
           .join(" ") || undefined,
       stopTracking: canStop ? () => run({ kind: "stop", requestId: saved.requestId }) : undefined,
@@ -271,16 +302,37 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         return;
       }
     }
-    if (!live) return;
+    if (!live) {
+      if (!saved) await store.clear(hostId, requestId);
+      return;
+    }
     pending = true;
-    const next = await client.update({
-      action: "start",
-      requestId,
-      targetVersion: action.target,
-      expectedCurrentVersion: snapshot.runningVersion,
-      drain: { kind: "wait", minutes: 10 },
-      ring: snapshot.policy.ring,
-    });
+    let next: HostUpdateStatus;
+    try {
+      next = await client.update({
+        action: "start",
+        requestId,
+        targetVersion: action.target,
+        expectedCurrentVersion: snapshot.runningVersion,
+        drain: { kind: "wait", minutes: 10 },
+        ring: snapshot.policy.ring,
+      });
+    } catch (error) {
+      // Only an uncertain delivery needs a reminder. In particular a 401
+      // can mean the session rotated while the phone was saving the request.
+      const code = error instanceof HostUpdateClientError ? error.statusCode : undefined;
+      if (code === 401 || code === 403 || unsupported(code)) {
+        await store.clear(hostId, requestId);
+        pending = false;
+      }
+      throw error;
+    }
+    if (rejected(next) && (next.requestId === undefined || next.requestId === requestId)) {
+      await store.clear(hostId, requestId);
+      pending = false;
+      show(snapshot, next);
+      return;
+    }
     if (!live) return;
     if (inProgress(next)) {
       show(snapshot, next, record);
@@ -288,7 +340,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
     }
     const current =
       next.state === "updated" || next.state === "rolled-back" ? await client.inspect() : snapshot;
-    if (!live) return;
+    if (!live || !canManage(current)) return;
     const result = observeRequest(record, next, current);
     if (result.kind === "confirmed") await store.clear(hostId, record.requestId);
     show(current, next, record);
@@ -307,10 +359,9 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       pending = saved !== undefined;
       if (
         transport === undefined ||
-        client === undefined ||
         (connectionState !== "ready" && connectionState !== "incompatible")
       ) {
-        render({ message: offlineMessage(connectionState, saved) });
+        render({ message: offlineMessage(connection, saved) });
         return;
       }
       if (
@@ -322,22 +373,35 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         });
         return;
       }
-      const allowed = await checkAccess(transport);
+      // A new status read may follow a renewal. A tap or pending preparation
+      // must still use the session that produced the reviewed offer.
+      if (!intent && !checking) bound = (await transport.forInspection?.()) ?? transport;
+      if (!live || !bound) return;
+      const allowed = await checkAccess(bound);
       if (!live) return;
       if (!allowed) {
         render({ error: accessDenied });
         return;
       }
-      const snapshot = await client.inspect();
-      if (!live) return;
-      const blocked = managementBlock(snapshot);
-      if (blocked) {
-        render({ error: blocked });
-        return;
-      }
+      const client = createHostUpdateClient({
+        baseUrl: MOBILE_PRODUCT_BASE_URL,
+        fetch: createMobileProductFetch(bound),
+        windowCapability: "",
+      });
+      const snapshot = await client.inspect(intent ? { forConfirmation: true } : undefined);
+      if (!live || !canManage(snapshot)) return;
       let status = snapshot.status;
       if (saved) {
-        status = await client.update({ action: "status", requestId: decodeId(saved.requestId) });
+        // An uncorrelated refusal cannot settle a saved request. Keep
+        // observing real progress without reviving a cached offer.
+        if (!rejected(status) || status.requestId !== saved.requestId) {
+          const answer = await client.update({
+            action: "status",
+            requestId: decodeId(saved.requestId),
+          });
+          if (!rejected(status) || (answer.state !== "idle" && answer.state !== "update-available"))
+            status = answer;
+        }
         if (!live) return;
         const result = observeRequest(saved, status, snapshot);
         if (result.kind === "confirmed" && !inProgress(result.status)) {
@@ -368,10 +432,15 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
           return;
         }
       } else if (checking) {
+        if (rejected(status)) {
+          checking = undefined;
+          show(snapshot, status);
+          return;
+        }
         status = await client.update({ action: "status", requestId: checking });
         if (!live) return;
         const checked = checking;
-        if (status.requestId !== checking) status = snapshot.status;
+        if (!rejected(status) && status.requestId !== checking) status = snapshot.status;
         if (status.state !== "preparing") checking = undefined;
         show(snapshot, status, undefined, checked);
         return;
@@ -398,7 +467,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         snapshot.capabilities.supportedChannels.includes(action.ring)
       ) {
         const next = await client.setPolicy({ ring: action.ring });
-        show(next, next.status);
+        if (live && canManage(next)) show(next, next.status);
         return;
       }
       if (
@@ -411,7 +480,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
           mode: action.mode,
           pinnedVersion: action.mode === "pinned" ? snapshot.runningVersion : null,
         });
-        show(next, next.status);
+        if (live && canManage(next)) show(next, next.status);
         return;
       }
       if (
@@ -427,7 +496,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
           ring: snapshot.policy.ring,
         });
         if (!live) return;
-        if (next.requestId !== checking) {
+        if (!rejected(next) && next.requestId !== checking) {
           checking = undefined;
           render({ error: "The computer returned a different check. Refresh before updating." });
           return;
@@ -450,13 +519,18 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
     } catch (error) {
       if (!live) return;
       const code = error instanceof HostUpdateClientError ? error.statusCode : undefined;
-      if (code === 401 || code === 403) {
-        render({ error: accessDenied });
-      } else if (code === 400 || code === 404 || code === 501) {
+      if (code === 401) {
+        checking = undefined;
         render({
-          error:
-            "This computer does not support remote updates. Run octant update directly on it once.",
+          error: "The paired session changed. Check update status again.",
+          retry: retryStatus(),
         });
+      } else if (code === 403) {
+        render({ error: accessDenied });
+      } else if (error instanceof HostUpdateProtocolError) {
+        render({ error: error.message });
+      } else if (unsupported(code)) {
+        render({ error: MANUAL_HOST_UPDATE_MESSAGE });
       } else {
         render({
           error: pending
@@ -483,6 +557,7 @@ export function useHostUpdates(props: HostUpdateConnection): UpdateView {
     hostId,
     hostKeyFingerprint,
     connectionState,
+    incompatibleMessage,
     transport,
     refreshKey,
     requestStore,
@@ -493,12 +568,22 @@ export function useHostUpdates(props: HostUpdateConnection): UpdateView {
       hostId,
       hostKeyFingerprint,
       connectionState,
+      incompatibleMessage,
       transport,
       refreshKey,
       ...(requestStore && { requestStore }),
       ...(generateId && { generateId }),
     }),
-    [hostId, hostKeyFingerprint, connectionState, transport, refreshKey, requestStore, generateId],
+    [
+      hostId,
+      hostKeyFingerprint,
+      connectionState,
+      incompatibleMessage,
+      transport,
+      refreshKey,
+      requestStore,
+      generateId,
+    ],
   );
   const [current, setCurrent] = useState<{
     readonly connection: HostUpdateConnection;

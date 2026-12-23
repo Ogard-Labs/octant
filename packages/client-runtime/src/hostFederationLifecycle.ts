@@ -23,11 +23,9 @@ import {
 import type { RemoteDeviceKeyStore } from "./remotePairingClient";
 import type { RemoteSessionBridge } from "./remoteSessionBridge";
 import type { FailedHostConnection } from "./hostConnectionFailure";
-import {
-  remoteRevokeSelf,
-  remoteRotateDeviceKey,
-  type RemoteRevokeSelfResult,
-  type RemoteRotateDeviceKeyResult,
+import type {
+  RemoteRevokeSelfResult,
+  RemoteRotateDeviceKeyResult,
 } from "./remoteDeviceSelfService";
 
 /**
@@ -613,13 +611,14 @@ export function createHostFederationLifecycle(
           reason: "No active connection is available to rotate this device's key.",
         };
       }
-      const rotate =
-        rotateOptions?.rotateKey ??
-        options.rotateKey ??
-        ((sessionBridge: RemoteSessionBridge) => remoteRotateDeviceKey({ bridge: sessionBridge }));
+      const rotate = rotateOptions?.rotateKey ?? options.rotateKey;
       let rotated: RemoteRotateDeviceKeyResult;
       try {
-        rotated = await rotate(bridge);
+        rotated = rotate
+          ? await rotate(bridge)
+          : await import("./remoteDeviceSelfService").then(({ remoteRotateDeviceKey }) =>
+              remoteRotateDeviceKey({ bridge }),
+            );
       } catch (error) {
         return {
           ok: false,
@@ -664,10 +663,7 @@ export function createHostFederationLifecycle(
       }
       const slot = options.transports.get(id);
       const bridge = slot?.bridge;
-      const revokeSelf =
-        revokeOptions?.revokeSelf ??
-        options.revokeSelf ??
-        ((sessionBridge: RemoteSessionBridge) => remoteRevokeSelf({ bridge: sessionBridge }));
+      const revokeSelf = revokeOptions?.revokeSelf ?? options.revokeSelf;
 
       let warning: string | undefined;
       let revokedRemotely = false;
@@ -676,7 +672,11 @@ export function createHostFederationLifecycle(
         snapshots.find((entry) => entry.hostId === id)?.state === "ready"
       ) {
         try {
-          const remoteResult = await revokeSelf(bridge);
+          const remoteResult = revokeSelf
+            ? await revokeSelf(bridge)
+            : await import("./remoteDeviceSelfService").then(({ remoteRevokeSelf }) =>
+                remoteRevokeSelf({ bridge }),
+              );
           revokedRemotely = true;
           if (!remoteResult.localCredentialRemoved && remoteResult.warning !== undefined) {
             warning = remoteResult.warning;

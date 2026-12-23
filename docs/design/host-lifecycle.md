@@ -1235,11 +1235,32 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   still use the authenticated socket. Use a volume that supports shared
   advisory locks and stop the old container before replacement. Older images
   and custom entrypoints may not participate in the lock.
-- **Compatibility recovery:** When a host's work wire version is older than a
-  client's, clients probe `capabilities` (only after verifying identity, pin,
-  revocation, and Full authorization) and recover the host through the narrow
-  update surface when `managementApiVersion` overlaps; otherwise they direct the
-  person to SSH (if already verified) or local `octant update`.
+- **Compatibility recovery.** Work and update management have separate
+  version ranges. Only an authenticated session with existing update authority
+  may use the host update route. Check the management range in `capabilities`
+  or `inspect` even when work connects. A newer minimum work or management
+  version calls for updating this client first. Never downgrade the host to
+  accommodate a client. Missing or contradictory version information calls for
+  checking both versions. Neither case offers an update or reuses a previous
+  offer. A rejected check withdraws its offer, even if a saved request or
+  an earlier check later reports an available update.
+  - Match the selected computer to the authenticated host identity before
+    sending a request. Recheck Full access, management support and the reviewed
+    offer before installing. A new session cannot reuse the old session's offer.
+  - An older work version can still use the signed, host-owned updater when
+    management versions overlap and the host can check and install updates.
+    Work endpoints remain closed. A failed handshake grants no management
+    session. Report the failed step and which side needs updating when known.
+  - For an older headless host without a compatible update route, run
+    `octant update` locally on that computer or through an already verified SSH
+    connection, then reconnect. Never add a route or trust a different identity
+    for recovery. Follow the owning installer for managed installations.
+  - In fleet recovery, keep observing the original request across a restart.
+    An old session can return 401 after restart. Reauthenticate once to read
+    status without replaying the update. Stop on revocation or denied access.
+    Report rollback or persistent incompatibility. Confirm success only after
+    the same paired computer reconnects with a compatible work protocol and
+    the reviewed version in its verified hello.
 - **Remote CLI:** `octant host` targets paired hosts only by explicit exact
   `--id <host-id>` or `--fleet` (never display names), reads non-secret
   descriptors from an owner-only (`0600`) file, rejects credentials on CLI

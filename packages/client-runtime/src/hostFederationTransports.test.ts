@@ -104,6 +104,95 @@ function createFactory(
 }
 
 describe("HostFederationTransports (Post-preview B2)", () => {
+  it("keeps the local host available and retries after remote session code fails to load", async () => {
+    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    await registry.upsertRemote(
+      remoteHost({
+        hostId: decodeHostId(HOST_A),
+        displayName: "Studio",
+        origin: ORIGIN,
+        credential: {
+          keyId: "key-a",
+          credentialGeneration: 1,
+          hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+        },
+      }),
+    );
+    const transports = createHostFederationTransports({
+      registry,
+      deviceKeyStore: createInMemoryDeviceKeyStore(),
+    });
+    vi.doMock("./remoteSessionBridge", () => {
+      throw new Error("Chunk unavailable");
+    });
+    try {
+      await transports.syncEnabledHosts();
+      expect(transports.get(LOCAL_HOST_ID)?.state.kind).toBe("local-ready");
+      expect(transports.get(HOST_A)).toBeUndefined();
+    } finally {
+      vi.doUnmock("./remoteSessionBridge");
+    }
+    await transports.syncEnabledHosts();
+    expect(transports.get(HOST_A)?.bridge).toBeDefined();
+    transports.disconnectAll();
+  });
+
+  it("does not reconnect a removed computer when an older refresh finishes late", async () => {
+    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const registration = remoteHost({
+      hostId: decodeHostId(HOST_A),
+      displayName: "Studio",
+      origin: ORIGIN,
+      credential: {
+        keyId: "key-a",
+        credentialGeneration: 1,
+        hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+        deviceId: "33333333-3333-4333-8333-333333333333",
+      },
+    });
+    const stale = Promise.withResolvers<Awaited<ReturnType<typeof registry.list>>>();
+    vi.spyOn(registry, "list").mockReturnValueOnce(stale.promise);
+    const transports = createHostFederationTransports({
+      registry,
+      deviceKeyStore: createInMemoryDeviceKeyStore(),
+    });
+    const first = transports.syncEnabledHosts();
+    await transports.syncEnabledHosts();
+    stale.resolve([registration]);
+    await first;
+    expect(transports.get(HOST_A)).toBeUndefined();
+  });
+
+  it("still connects the other computer if one pairing is removed during refresh", async () => {
+    const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+    const transports = createHostFederationTransports({
+      registry,
+      deviceKeyStore: createInMemoryDeviceKeyStore(),
+      factory: createFactory(new Map()),
+    });
+    const listed = Promise.withResolvers<Awaited<ReturnType<typeof registry.list>>>();
+    vi.spyOn(registry, "list").mockReturnValueOnce(listed.promise);
+    const sync = transports.syncEnabledHosts();
+    await transports.disconnectHost(HOST_A);
+    listed.resolve(
+      [HOST_A, HOST_B].map((hostId) =>
+        remoteHost({
+          hostId: decodeHostId(hostId),
+          displayName: hostId,
+          origin: ORIGIN,
+          credential: {
+            keyId: hostId,
+            credentialGeneration: 1,
+            hostKeyFingerprint: HOST_KEY_FINGERPRINT,
+          },
+        }),
+      ),
+    );
+    await sync;
+    expect(transports.get(HOST_A)).toBeUndefined();
+    expect(transports.get(HOST_B)?.state.kind).toBe("ready");
+  });
+
   it("maps enabled hosts to concurrent transport slots keyed by hostId", async () => {
     const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
     await registry.upsertRemote(

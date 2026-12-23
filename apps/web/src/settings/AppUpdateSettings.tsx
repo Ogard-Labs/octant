@@ -1,8 +1,5 @@
-import { createRemoteProductFetch } from "@octant/client-runtime";
-import {
-  createHostUpdateClient,
-  type HostUpdateClient,
-} from "@octant/client-runtime/host-update-client";
+import { incompatibleHostGuidance, pairedHostUpdateClient } from "./pairedHostUpdateClient";
+import { type HostUpdateClient } from "@octant/client-runtime/host-update-client";
 import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
@@ -779,14 +776,7 @@ function ConnectedHeadlessHostsUpdates(props: {
   const selected = remoteHosts.find((entry) => String(entry.hostId) === selectedHostId);
   const selectedClient = useMemo(() => {
     if (selected === undefined || fleet?.hostFederationTransports === undefined) return undefined;
-    const slot = fleet.hostFederationTransports.get(String(selected.hostId));
-    if (slot?.bridge === undefined) return undefined;
-    const productFetch = createRemoteProductFetch({ bridge: slot.bridge });
-    return createHostUpdateClient({
-      baseUrl: "http://127.0.0.1",
-      fetch: productFetch,
-      windowCapability: "",
-    });
+    return pairedHostUpdateClient(fleet, String(selected.hostId));
   }, [fleet, selected]);
 
   if (remoteHosts.length === 0) return null;
@@ -811,9 +801,13 @@ function ConnectedHeadlessHostsUpdates(props: {
           value={selectedHostId}
         />
       </SettingRow>
-      {selected !== undefined && selectedClient !== undefined ? (
+      {selected?.state === "incompatible" &&
+      fleet?.hostFederationTransports?.remoteTransportFor(selected.hostId) === undefined ? (
+        <OctantAlert tone="warning">{incompatibleHostGuidance(selected)}</OctantAlert>
+      ) : selected !== undefined && selectedClient !== undefined ? (
         <HostUpdateManagementPanel
           client={selectedClient}
+          workIncompatible={selected.state === "incompatible"}
           hostId={String(selected.hostId)}
           hostLabel={selected.displayName}
           key={String(selected.hostId)}

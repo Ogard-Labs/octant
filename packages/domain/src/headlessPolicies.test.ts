@@ -209,65 +209,77 @@ describe("headless auto-update and compatibility policies", () => {
       canSchedule: true,
       supportedChannels: ["stable" as const, "candidate" as const, "preview" as const],
     };
+    const paired = {
+      clientWireVersion: 2,
+      hostCapabilities: caps,
+      identityVerified: true,
+      revoked: false,
+      authorizedForUpdate: true,
+      hasVerifiedSshRoute: false,
+    };
+    const classify = (overrides: Partial<Parameters<typeof classifyHostCompatibility>[0]>) =>
+      classifyHostCompatibility({ ...paired, ...overrides });
+
+    for (const clientWireVersion of [1, 2]) {
+      expect(classify({ clientWireVersion, identityVerified: false }).kind).toBe(
+        "refused-identity-mismatch",
+      );
+      expect(classify({ clientWireVersion, revoked: true }).kind).toBe("refused-revoked");
+      expect(classify({ clientWireVersion, authorizedForUpdate: false }).kind).toBe(
+        "refused-unauthorized",
+      );
+      expect(
+        classify({
+          clientWireVersion,
+          hostCapabilities: { ...caps, minManagementApiVersion: 2, managementApiVersion: 3 },
+        }),
+      ).toMatchObject({
+        kind: "unsupported-management-protocol",
+        message: expect.stringMatching(/update this.*client/i),
+      });
+      expect(
+        classify({
+          clientWireVersion,
+          hostCapabilities: { ...caps, minManagementApiVersion: 0, managementApiVersion: 0 },
+        }),
+      ).toMatchObject({ kind: "host-too-old-manual", command: "octant update" });
+    }
+
+    expect(classify({ clientWireVersion: 1 }).kind).toBe("compatible");
+    expect(classify({ clientMinWireVersion: 1 }).kind).toBe("compatible");
+    expect(classify({}).kind).toBe("work-incompatible-management-supported");
+    expect(classify({ hostCapabilities: { ...caps, canCheck: false } }).kind).toBe(
+      "host-too-old-manual",
+    );
+    for (const invalid of [
+      { minWireVersion: "unknown" },
+      { minWireVersion: "2", maxWireVersion: "1" },
+      { wireVersion: "9" },
+      { minManagementApiVersion: 2, managementApiVersion: 1 },
+    ]) {
+      expect(classify({ hostCapabilities: { ...caps, ...invalid } }).kind).toBe("unknown-protocol");
+    }
+    const oldHost = {
+      clientWireVersion: 2,
+      hostWireVersion: 1,
+      identityVerified: true,
+      revoked: false,
+      authorizedForUpdate: true,
+      hasVerifiedSshRoute: false,
+    };
+    expect(classifyHostCompatibility(oldHost)).toMatchObject({
+      kind: "host-too-old-manual",
+      message: expect.stringContaining("octant update"),
+    });
+    expect(classifyHostCompatibility({ ...oldHost, hasVerifiedSshRoute: true })).toMatchObject({
+      kind: "host-too-old-ssh-available",
+      message: expect.stringMatching(/verified SSH.*octant update/),
+    });
     expect(
-      classifyHostCompatibility({
-        clientWireVersion: 2,
-        hostCapabilities: caps,
-        identityVerified: false,
-        revoked: false,
-        authorizedForUpdate: true,
-        hasVerifiedSshRoute: true,
-      }).kind,
-    ).toBe("refused-identity-mismatch");
-    expect(
-      classifyHostCompatibility({
-        clientWireVersion: 2,
-        hostCapabilities: caps,
-        identityVerified: true,
-        revoked: true,
-        authorizedForUpdate: true,
-        hasVerifiedSshRoute: true,
-      }).kind,
-    ).toBe("refused-revoked");
-    expect(
-      classifyHostCompatibility({
-        clientWireVersion: 2,
-        hostCapabilities: caps,
-        identityVerified: true,
-        revoked: false,
-        authorizedForUpdate: false,
-        hasVerifiedSshRoute: false,
-      }).kind,
-    ).toBe("refused-unauthorized");
-    expect(
-      classifyHostCompatibility({
-        clientWireVersion: 2,
-        hostCapabilities: caps,
-        identityVerified: true,
-        revoked: false,
-        authorizedForUpdate: true,
-        hasVerifiedSshRoute: false,
-      }).kind,
-    ).toBe("work-incompatible-management-supported");
-    expect(
-      classifyHostCompatibility({
-        clientWireVersion: 2,
-        hostWireVersion: 1,
-        identityVerified: true,
-        revoked: false,
-        authorizedForUpdate: true,
-        hasVerifiedSshRoute: true,
-      }).kind,
-    ).toBe("host-too-old-ssh-available");
-    expect(
-      classifyHostCompatibility({
-        clientWireVersion: 1,
-        hostWireVersion: 2,
-        identityVerified: true,
-        revoked: false,
-        authorizedForUpdate: true,
-        hasVerifiedSshRoute: false,
-      }).kind,
-    ).toBe("client-too-old");
+      classifyHostCompatibility({ ...oldHost, hostWireVersion: 3, hasVerifiedSshRoute: true }),
+    ).toMatchObject({
+      kind: "client-too-old",
+      message: expect.not.stringContaining("octant update"),
+    });
   });
 });

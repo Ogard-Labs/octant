@@ -97,9 +97,12 @@ export function HostFleetUpdates({
   const plan = planFleetUpdate(
     computers.map((computer) => inventory(computer, views.get(computer.hostId))),
   );
-  const checks = [...views.values()].filter(
-    (view) => view.check && view.snapshot && !updateBlock(view.snapshot, undefined),
-  );
+  const checks = [...views.values()].flatMap((view) => {
+    if (view.retry) return [view.retry];
+    return view.check && view.snapshot && !updateBlock(view.snapshot, undefined)
+      ? [view.check]
+      : [];
+  });
   const count = plan.steps.length;
   const confirm = `Update ${count} ${count === 1 ? "computer" : "computers"}`;
   const warning =
@@ -127,7 +130,7 @@ export function HostFleetUpdates({
             disabled={!checks.length}
             accessory="none"
             onPress={() => {
-              for (const view of checks) view.check?.();
+              for (const check of checks) check();
             }}
           />
           <ListRow

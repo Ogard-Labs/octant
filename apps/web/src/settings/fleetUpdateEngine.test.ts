@@ -1,4 +1,5 @@
 import { HostUpdateClientError } from "@octant/client-runtime/host-update-client";
+import type { FederatedHostLifecycleSnapshot } from "@octant/client-runtime/host-federation-lifecycle";
 import { decodeHostId } from "@octant/contracts";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import { ProviderClientFailure } from "@octant/client-runtime/provider-client";
@@ -20,6 +21,8 @@ import type {
 } from "@octant/contracts/shield-servers";
 import { planFleetUpdate } from "@octant/domain/fleet-update-policy";
 import { describe, expect, it, vi } from "vitest";
+import { makeSnapshot } from "./hostUpdateManagement.test-support";
+import { pairedHostUpdateClient } from "./pairedHostUpdateClient";
 import {
   collectFleetUpdateInventory,
   retryFleetUpdateStep,
@@ -838,6 +841,525 @@ describe("fleetUpdateEngine", () => {
     expect(installAppUpdate).not.toHaveBeenCalled();
   });
 
+  const makeBridgeFor = (
+    handler: (path: string, body: unknown) => { readonly status: number; readonly json: unknown },
+    hostId = String(MEMBER_A_ID),
+  ) => {
+    const authenticatedFetch = vi.fn(
+      async (input: { readonly path: string; readonly body?: string | Uint8Array }) => {
+        const parsed =
+          typeof input.body === "string"
+            ? JSON.parse(input.body)
+            : input.body instanceof Uint8Array
+              ? JSON.parse(new TextDecoder().decode(input.body))
+              : undefined;
+        const result = handler(input.path, parsed);
+        return new Response(JSON.stringify(result.json), {
+          status: result.status,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    );
+    let session = { hostId, sessionId: "fixture" };
+    const renewIfSpent = vi.fn(async () => undefined);
+    return {
+      getState: () => ({ kind: "ready" as const, hostId }),
+      reconnect: vi.fn(),
+      replaceSession: () => {
+        session = { hostId, sessionId: "replacement" };
+      },
+      connection: () => ({
+        session: () => session,
+        renewIfSpent,
+        authenticatedFetch,
+      }),
+    };
+  };
+
+  const standingTransport = {
+    authenticatedFetch: vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            deviceId: "22222222-2222-4222-8222-222222222222",
+            deviceLabel: "This Mac",
+            origin: "https://remote.example.test",
+            credentialGeneration: 1,
+            createdAt: "2026-11-01T00:00:00.000Z",
+            expiresAt: "2027-11-01T00:00:00.000Z",
+            lastSeenAt: "2026-11-28T07:00:00.000Z",
+            state: "active",
+            actsAsHostPerson: true,
+          }),
+          {
+            status: 200,
+            headers: { "content-type": "application/json" },
+          },
+        ),
+    ),
+  };
+
+  type PairedState = Pick<
+    FederatedHostLifecycleSnapshot,
+    "state" | "serverBuildVersion" | "reason" | "reasonCode"
+  >;
+  function pairedFleet(
+    bridge: ReturnType<typeof makeBridgeFor>,
+    lifecycle: () => PairedState,
+    standing = standingTransport,
+  ): FleetUpdateSources {
+    return {
+      localApp: { displayName: "Browser", state: undefined },
+      hostFederationLifecycle: {
+        list: () => [
+          {
+            hostId: decodeHostId(String(MEMBER_A_ID)),
+            displayName: "Linux",
+            kind: "remote",
+            health: "incompatible",
+            actions: { canReconnect: true, canRevoke: true, canRemove: true },
+            ...lifecycle(),
+          },
+        ],
+      },
+      hostFederationTransports: {
+        get: vi.fn().mockReturnValue({ bridge }),
+        remoteTransportFor: () => ({ hostId: String(MEMBER_A_ID), ...standing }),
+      },
+      sleep: async () => undefined,
+    };
+  }
+
+  it.each([
+    ["incompatible", 404, {}, /octant update/],
+    ["incompatible", 403, {}, /permission/],
+    ["incompatible", 503, {}, /could not check/i],
+    [
+      "incompatible",
+      200,
+      { wireVersion: "2", minWireVersion: "2", maxWireVersion: "2" },
+      /update this.*client/i,
+    ],
+    ["incompatible", 200, { wireVersion: "?", minWireVersion: "?" }, /protocol/i],
+    ["ready", 200, { minManagementApiVersion: 2, managementApiVersion: 3 }, /update this.*client/i],
+    ["incompatible", 200, { minManagementApiVersion: 0, managementApiVersion: 0 }, /octant update/],
+  ] as const)(
+    "refuses an unsupported %s host before preparation (%i, %j)",
+    async (state, status, versions, guidance) => {
+      const requests: string[] = [];
+      const bridge = makeBridgeFor((path, body) => {
+        if (path !== "/api/host-control/update") return { status: 404, json: {} };
+        requests.push((body as { action: string }).action);
+        return { status, json: { ...makeSnapshot().capabilities, ...versions } };
+      });
+      const sources = pairedFleet(bridge, () => ({ state, serverBuildVersion: "0.2.0" }));
+      const inventory = await collectFleetUpdateInventory(sources);
+      const plan = planFleetUpdate(inventory.hosts);
+      expect(requests).toEqual(["capabilities"]);
+      expect(plan.steps).toEqual([]);
+      expect(plan.machines[0]?.skipMessage).toMatch(guidance);
+    },
+  );
+
+  it("keeps the handshake guidance when the paired transport is unavailable", async () => {
+    const reason = "Update this Octant client first.";
+    const bridge = makeBridgeFor(() => ({ status: 200, json: makeSnapshot().capabilities }));
+    const inventory = await collectFleetUpdateInventory({
+      ...pairedFleet(bridge, () => ({ state: "incompatible", reason })),
+      hostFederationTransports: undefined,
+    });
+    const plan = planFleetUpdate(inventory.hosts);
+    expect(plan.steps).toEqual([]);
+    expect(plan.machines[0]).toMatchObject({ skipReason: "incompatible", skipMessage: reason });
+    expect(bridge.connection().authenticatedFetch).not.toHaveBeenCalled();
+  });
+
+  it("does not probe or update a computer when its authenticated standing is refused", async () => {
+    const bridge = makeBridgeFor(() => ({ status: 200, json: makeSnapshot().capabilities }));
+    const sources = pairedFleet(
+      bridge,
+      () => ({ state: "incompatible", serverBuildVersion: "0.2.0" }),
+      {
+        authenticatedFetch: vi.fn(async () => new Response(null, { status: 403 })),
+      },
+    );
+    const inventory = await collectFleetUpdateInventory(sources);
+    const plan = planFleetUpdate(inventory.hosts);
+    expect(plan.steps).toEqual([]);
+    expect(plan.machines[0]?.skipReason).toBe("no-permission");
+    expect(bridge.connection().authenticatedFetch).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])(
+    "rechecks a renewed session before fleet inventory (Full access %s)",
+    async (allowed) => {
+      const bridge = makeBridgeFor(() => ({ status: 404, json: {} }));
+      const standing = vi
+        .fn(async () =>
+          allowed ? standingTransport.authenticatedFetch() : new Response(null, { status: 403 }),
+        )
+        .mockImplementationOnce(async () => {
+          bridge.replaceSession();
+          return standingTransport.authenticatedFetch();
+        });
+      const sources = pairedFleet(
+        bridge,
+        () => ({ state: "incompatible", serverBuildVersion: "0.2.0" }),
+        {
+          authenticatedFetch: standing,
+        },
+      );
+      const inventory = await collectFleetUpdateInventory(sources);
+      expect(standing).toHaveBeenCalledTimes(2);
+      expect(bridge.connection().authenticatedFetch).toHaveBeenCalledTimes(allowed ? 1 : 0);
+      expect(inventory.hosts[0]?.octant).toMatchObject({
+        state: allowed ? "manual-update-required" : "no-permission",
+      });
+    },
+  );
+
+  it.each(["before dispatch", "after a timeout", "during a refused renewal"])(
+    "withdraws the fleet provider retry when its session changes %s",
+    async (when) => {
+      const bridge = makeBridgeFor((path) => {
+        if (path === "/api/host-control/update")
+          return { status: 200, json: { ...makeSnapshot().capabilities, canSelfUpdate: false } };
+        return {
+          status: 200,
+          json: {
+            instances: [],
+            observedStates: [],
+            defaults: { permissionPersistence: "current-session", version: 1 },
+          },
+        };
+      });
+      const sources = pairedFleet(bridge, () => ({ state: "ready", serverBuildVersion: "0.2.0" }));
+      const inventory = await collectFleetUpdateInventory(sources);
+      const hostId = String(MEMBER_A_ID);
+      expect(inventory.remoteProviderClients.has(hostId)).toBe(true);
+      const plan = planFleetUpdate(
+        inventory.hosts.map((host) =>
+          host.hostId !== hostId
+            ? host
+            : {
+                ...host,
+                providers: [
+                  {
+                    instanceId: String(REMOTE_CODEX_ID),
+                    displayName: "Codex",
+                    driverKind: "codex",
+                    currentVersion: "0.25.0",
+                    latestVersion: "0.26.0",
+                    supportsCliUpdate: true,
+                    outdated: true,
+                  },
+                ],
+              },
+        ),
+      );
+      const [step] = plan.steps;
+      if (step?.phase !== "provider-cli") throw new Error("Expected a provider update");
+      const drain = { kind: "stop-now" } as const;
+      bridge.connection().authenticatedFetch.mockClear();
+      if (when === "before dispatch") bridge.replaceSession();
+      else
+        bridge.connection().authenticatedFetch.mockImplementationOnce(async () => {
+          if (when === "during a refused renewal") {
+            bridge.connection().renewIfSpent.mockImplementationOnce(async () => {
+              bridge.replaceSession();
+              throw new Error("Session refused");
+            });
+          } else bridge.replaceSession();
+          throw new Error("Timed out");
+        });
+      const [result] = await runFleetUpdatePlan({
+        plan,
+        inventory,
+        sources,
+        drain,
+        onStepStatesChange: () => undefined,
+      });
+      expect(result).toMatchObject({
+        status: "failed",
+        retryable: false,
+        message: expect.stringMatching(/reopen/i),
+      });
+      const retry = await retryFleetUpdateStep({ step, inventory, sources, drain });
+      expect(retry.retryable).toBe(false);
+      expect(bridge.connection().authenticatedFetch).toHaveBeenCalledTimes(
+        when === "before dispatch" ? 0 : 1,
+      );
+    },
+  );
+
+  it("refuses the old panel offer but allows a fresh inspection after silent renewal", async () => {
+    let version = "0.3.0";
+    const bridge = makeBridgeFor(() => ({
+      status: 200,
+      json: makeSnapshot({ availableVersion: version }),
+    }));
+    const sources = pairedFleet(bridge, () => ({ state: "ready", serverBuildVersion: "0.2.0" }));
+    const client = pairedHostUpdateClient(sources, String(MEMBER_A_ID));
+    if (!client) throw new Error("Expected a paired client");
+    expect((await client.inspect()).availableVersion).toBe("0.3.0");
+    bridge.replaceSession();
+    await expect(client.inspect({ forConfirmation: true })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    const retry = await client.providerPort.fetch("http://127.0.0.1/api/providers/commands", {
+      method: "POST",
+      body: JSON.stringify({ kind: "update-provider-cli" }),
+    });
+    expect(retry.status).toBe(403);
+    await expect(
+      client.update({
+        action: "start",
+        requestId: UPDATE_A_ID,
+        expectedCurrentVersion: "0.2.0",
+        drain: { kind: "stop-now" },
+      }),
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(bridge.connection().authenticatedFetch).toHaveBeenCalledOnce();
+    version = "0.4.0";
+    expect((await client.inspect()).availableVersion).toBe(version);
+    expect((await client.inspect({ forConfirmation: true })).availableVersion).toBe(version);
+  });
+
+  it("rechecks Full access on the session renewed by the first panel inspection", async () => {
+    const bridge = makeBridgeFor(() => ({ status: 200, json: makeSnapshot() }));
+    bridge.connection().renewIfSpent.mockImplementationOnce(async () => {
+      bridge.replaceSession();
+      return undefined;
+    });
+    const standing = vi
+      .fn(() => standingTransport.authenticatedFetch())
+      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+    const sources = pairedFleet(bridge, () => ({ state: "incompatible" }), {
+      authenticatedFetch: standing,
+    });
+    const client = pairedHostUpdateClient(sources, String(MEMBER_A_ID));
+    if (!client) throw new Error("Expected a paired client");
+    await expect(client.inspect()).rejects.toMatchObject({ statusCode: 403 });
+    expect(standing).toHaveBeenCalledOnce();
+    expect(bridge.connection().authenticatedFetch).not.toHaveBeenCalled();
+    await expect(client.inspect({ forConfirmation: true })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    await expect(client.inspect()).resolves.toMatchObject({ runningVersion: "0.2.0" });
+    expect(bridge.connection().authenticatedFetch).toHaveBeenCalledOnce();
+  });
+
+  it("discards an inspection if the paired session changes before the response arrives", async () => {
+    const bridge = makeBridgeFor(() => {
+      bridge.replaceSession();
+      return { status: 200, json: makeSnapshot({ availableVersion: "0.3.0" }) };
+    });
+    const sources = pairedFleet(bridge, () => ({ state: "ready" }));
+    const client = pairedHostUpdateClient(sources, String(MEMBER_A_ID));
+    if (!client) throw new Error("Expected a paired client");
+    await expect(client.inspect()).rejects.toMatchObject({ statusCode: 403 });
+    await expect(client.inspect({ forConfirmation: true })).rejects.toMatchObject({
+      statusCode: 403,
+    });
+    expect(bridge.connection().authenticatedFetch).toHaveBeenCalledOnce();
+  });
+
+  it.each(["bridge", "session", "during inspection"] as const)(
+    "does not prepare after a host identity or standing failure (%s)",
+    async (failure) => {
+      let state: PairedState["state"] = "ready";
+      const requests: string[] = [];
+      const bridge = makeBridgeFor((path, body) => {
+        if (path !== "/api/host-control/update") return { status: 404, json: {} };
+        requests.push((body as { action: string }).action);
+        if (failure === "during inspection") state = "unauthorized";
+        return { status: 200, json: makeSnapshot().capabilities };
+      });
+      if (failure === "bridge")
+        bridge.getState = () => ({ kind: "ready", hostId: String(MEMBER_B_ID) });
+      if (failure === "session") bridge.connection().session().hostId = String(MEMBER_B_ID);
+      const inventory = await collectFleetUpdateInventory(
+        pairedFleet(bridge, () => ({ state, serverBuildVersion: "0.2.0" })),
+      );
+      expect(requests).toEqual(failure === "during inspection" ? ["capabilities"] : []);
+      expect(planFleetUpdate(inventory.hosts).steps).toEqual([]);
+    },
+  );
+
+  it.each(["unavailable", "revoked"] as const)(
+    "discards a recovery offer if preparation becomes %s",
+    async (cause) => {
+      let state: PairedState["state"] = "ready";
+      const bridge = makeBridgeFor((path, body) => {
+        if (path !== "/api/host-control/update") throw new Error("Unexpected work endpoint");
+        if ((body as { action: string }).action === "capabilities")
+          return {
+            status: 200,
+            json: {
+              ...makeSnapshot().capabilities,
+              wireVersion: "0",
+              minWireVersion: "0",
+              maxWireVersion: "0",
+            },
+          };
+        if (cause === "unavailable") return { status: 503, json: {} };
+        state = "unauthorized";
+        return {
+          status: 200,
+          json: { ...makeSnapshot().status, state: "update-available", toVersion: "0.3.0" },
+        };
+      });
+      const inventory = await collectFleetUpdateInventory(
+        pairedFleet(bridge, () => ({ state, serverBuildVersion: "0.2.0" })),
+      );
+      expect(bridge.connection().authenticatedFetch).toHaveBeenCalledTimes(2);
+      expect(planFleetUpdate(inventory.hosts).steps).toEqual([]);
+      expect(inventory.remoteHostControlClients.size).toBe(0);
+    },
+  );
+
+  it.each([
+    "reconnected",
+    "stale session",
+    "revoked",
+    "rolled-back",
+    "still incompatible",
+    "still reports older work",
+    "wrong version",
+    "changed identity",
+    "before installation",
+    "late ready hello",
+    "changed support",
+    "changed offer",
+    "retry up-to-date",
+    "delayed hello",
+  ] as const)(
+    "waits for the same computer and the expected version after recovery (%s)",
+    async (outcome) => {
+      const requests: string[] = [];
+      let lifecycle: PairedState = {
+        state: outcome === "delayed hello" ? "incompatible" : "ready",
+        serverBuildVersion: "0.2.0",
+      };
+      let reviewed = false;
+      let polls = 0;
+      const bridge = makeBridgeFor((path, body) => {
+        if (path !== "/api/host-control/update") {
+          requests.push(path);
+          throw new Error("Unexpected work request");
+        }
+        const { action, requestId } = body as { action: string; requestId?: string };
+        requests.push(action);
+        if (action === "capabilities" && polls > 0 && outcome !== "still reports older work")
+          return { status: 200, json: makeSnapshot().capabilities };
+        if (action === "capabilities")
+          return {
+            status: 200,
+            json: {
+              ...makeSnapshot().capabilities,
+              wireVersion: "0",
+              minWireVersion: "0",
+              maxWireVersion: "0",
+              ...(reviewed && outcome === "changed support"
+                ? { managementApiVersion: 2, minManagementApiVersion: 2 }
+                : {}),
+            },
+          };
+        const status = {
+          requestId,
+          hostKind: "headless",
+          fromVersion: "0.2.0",
+          toVersion: "0.3.0",
+        };
+        if (action === "prepare" && reviewed && outcome === "retry up-to-date")
+          return { status: 200, json: { ...status, state: "up-to-date" } };
+        if (action === "prepare" || (action === "status" && !requests.includes("start")))
+          return {
+            status: 200,
+            json: {
+              ...status,
+              state: "update-available",
+              ...(reviewed && outcome === "changed offer" ? { toVersion: "0.4.0" } : {}),
+            },
+          };
+        if (action === "start") return { status: 200, json: { ...status, state: "installing" } };
+        polls++;
+        if (polls === 1) {
+          if (outcome === "stale session" || outcome === "revoked") {
+            if (outcome === "revoked") lifecycle = { state: "unauthorized", reasonCode: "revoked" };
+            return { status: 401, json: {} };
+          }
+          if (outcome === "delayed hello" || outcome === "late ready hello")
+            return { status: 200, json: { ...status, state: "updated" } };
+          lifecycle = { state: "connecting", serverBuildVersion: "0.2.0" };
+          throw new Error("Restarting");
+        }
+        if (outcome === "rolled-back") {
+          lifecycle = { state: "incompatible", serverBuildVersion: "0.2.0" };
+          return {
+            status: 200,
+            json: { ...status, state: "rolled-back", message: "Rolled back." },
+          };
+        }
+        lifecycle = {
+          state: outcome === "still incompatible" ? "incompatible" : "ready",
+          serverBuildVersion: outcome === "wrong version" ? "0.4.0" : "0.3.0",
+        };
+        if (outcome === "changed identity")
+          bridge.connection().session().hostId = String(MEMBER_B_ID);
+        return { status: 200, json: { ...status, state: "updated" } };
+      });
+      const sources = pairedFleet(bridge, () => lifecycle);
+      const inventory = await collectFleetUpdateInventory(sources);
+      const plan = planFleetUpdate(inventory.hosts);
+      expect(requests).toEqual(["capabilities", "prepare"]);
+      reviewed = true;
+      if (outcome === "before installation")
+        bridge.connection().session().hostId = String(MEMBER_B_ID);
+      const [step] = plan.steps;
+      if (step?.phase !== "remote-octant-host-control") throw new Error("Expected recovery");
+      const drain = { kind: "stop-now" } as const;
+      const result =
+        outcome === "changed support" || outcome === "retry up-to-date"
+          ? await retryFleetUpdateStep({ step, inventory, sources, drain })
+          : (
+              await runFleetUpdatePlan({
+                plan,
+                inventory,
+                sources,
+                drain,
+                onStepStatesChange: () => undefined,
+              })
+            )[0];
+      if (outcome === "before installation") {
+        expect(result?.retryable).toBe(false);
+        expect(result?.message).toMatch(/reopen/i);
+      }
+      if (outcome === "changed support")
+        expect(requests).toEqual(["capabilities", "prepare", "capabilities"]);
+      if (
+        outcome === "changed support" ||
+        outcome === "retry up-to-date" ||
+        outcome === "changed offer" ||
+        outcome === "before installation"
+      )
+        expect(requests).not.toContain("start");
+      else expect(polls).toBe(outcome === "revoked" ? 1 : 2);
+      expect(bridge.reconnect).toHaveBeenCalledTimes(outcome === "stale session" ? 1 : 0);
+      expect(result?.status).toBe(
+        outcome === "reconnected" ||
+          outcome === "stale session" ||
+          outcome === "delayed hello" ||
+          outcome === "late ready hello"
+          ? "succeeded"
+          : "failed",
+      );
+      if (outcome === "rolled-back") expect(result?.message).toContain("Rolled back");
+      if (outcome === "still incompatible" || outcome === "still reports older work")
+        expect(result?.message).toMatch(/incompatible|protocol/i);
+    },
+  );
+
   it.each(["pinned", "externally-managed", "no-permission", "manual-update-required"])(
     "skips a serving host with reason %s before requesting a download",
     async (reason) => {
@@ -848,7 +1370,11 @@ describe("fleetUpdateEngine", () => {
         return {
           runningVersion: "0.1.0",
           policy: { mode: reason === "pinned" ? "pinned" : "manual", ring: "stable" },
-          capabilities: { canCheck: true, canSelfUpdate: reason !== "externally-managed" },
+          capabilities: {
+            ...makeSnapshot().capabilities,
+            canCheck: true,
+            canSelfUpdate: reason !== "externally-managed",
+          },
         };
       };
       const update = vi.fn();
@@ -863,13 +1389,105 @@ describe("fleetUpdateEngine", () => {
     },
   );
 
+  it.each(["newer work", "newer management", "older work"] as const)(
+    "does not use serving-host work endpoints during recovery (%s)",
+    async (kind) => {
+      const snapshot = makeSnapshot();
+      let installed = false;
+      const inspect = async () => ({
+        ...snapshot,
+        ...(installed
+          ? { runningVersion: "0.3.0" }
+          : {
+              capabilities: {
+                ...snapshot.capabilities,
+                ...(kind === "newer management"
+                  ? { minManagementApiVersion: 2, managementApiVersion: 2 }
+                  : kind === "newer work"
+                    ? { wireVersion: "2", minWireVersion: "2", maxWireVersion: "2" }
+                    : { wireVersion: "0", minWireVersion: "0", maxWireVersion: "0" }),
+              },
+            }),
+      });
+      const update = vi.fn().mockImplementation(async (request) => {
+        if (request.action === "start") installed = true;
+        return {
+          ...snapshot.status,
+          state: installed ? "updated" : "update-available",
+          toVersion: "0.3.0",
+        };
+      });
+      const localProviderClient = {
+        bootstrap: vi.fn().mockRejectedValue(new Error("no work")),
+        execute: vi.fn(),
+      };
+      const sources: FleetUpdateSources = {
+        localApp: { displayName: "Browser", state: undefined },
+        servingHostUpdateClient: { inspect, update },
+        localProviderClient,
+      };
+      const inventory = await collectFleetUpdateInventory(sources);
+      const plan = planFleetUpdate(inventory.hosts);
+      const result = await runFleetUpdatePlan({
+        plan,
+        inventory,
+        sources,
+        drain: { kind: "stop-now" },
+        onStepStatesChange: () => undefined,
+      });
+      expect(localProviderClient.bootstrap).not.toHaveBeenCalled();
+      expect(localProviderClient.execute).not.toHaveBeenCalled();
+      if (kind === "older work") {
+        expect(result[0]?.status).toBe("succeeded");
+        expect(installed).toBe(true);
+      } else {
+        expect(plan.steps).toEqual([]);
+        expect(update).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it("rechecks serving-host management support before a retry", async () => {
+    const snapshot = makeSnapshot();
+    const inspect = vi
+      .fn()
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce({
+        ...snapshot,
+        capabilities: {
+          ...snapshot.capabilities,
+          managementApiVersion: 2,
+          minManagementApiVersion: 2,
+        },
+      });
+    const update = vi
+      .fn()
+      .mockResolvedValue({ ...snapshot.status, state: "update-available", toVersion: "0.3.0" });
+    const sources: FleetUpdateSources = {
+      localApp: { displayName: "Browser", state: undefined },
+      servingHostUpdateClient: { inspect, update },
+    };
+    const inventory = await collectFleetUpdateInventory(sources);
+    const [step] = planFleetUpdate(inventory.hosts).steps;
+    if (step?.phase !== "remote-octant-host-control") throw new Error("Expected a serving host");
+    const result = await retryFleetUpdateStep({
+      inventory,
+      sources,
+      step,
+      drain: { kind: "stop-now" },
+    });
+    expect(result.status).toBe("failed");
+    expect(result.message).toMatch(/update this.*client/i);
+    expect(update).toHaveBeenCalledOnce();
+  });
+
   it.each(["restart", "channel change", "retry"])(
     "requires a new review when the serving host loses its offer after %s",
     async (cause) => {
       const inspect = vi.fn().mockResolvedValue({
         runningVersion: "0.1.0",
         policy: { mode: "manual", ring: "candidate" },
-        capabilities: { canCheck: true, canSelfUpdate: true },
+        capabilities: { ...makeSnapshot().capabilities, canCheck: true, canSelfUpdate: true },
       });
       const offer = {
         hostKind: "headless",
@@ -929,55 +1547,6 @@ describe("fleetUpdateEngine", () => {
     const installAppUpdate = vi.fn(async () => ({ kind: "installing" as const }));
     const executionOrder: string[] = [];
 
-    const makeBridgeFor = (
-      handler: (path: string, body: unknown) => { readonly status: number; readonly json: unknown },
-    ) => {
-      const authenticatedFetch = vi.fn(
-        async (input: { readonly path: string; readonly body?: string | Uint8Array }) => {
-          const parsed =
-            typeof input.body === "string"
-              ? JSON.parse(input.body)
-              : input.body instanceof Uint8Array
-                ? JSON.parse(new TextDecoder().decode(input.body))
-                : undefined;
-          const result = handler(input.path, parsed);
-          return new Response(JSON.stringify(result.json), {
-            status: result.status,
-            headers: { "content-type": "application/json" },
-          });
-        },
-      );
-      return {
-        connection: () => ({
-          session: () => ({ token: "session-token" }),
-          authenticatedFetch,
-        }),
-      };
-    };
-
-    const standingTransport = {
-      authenticatedFetch: vi.fn(
-        async () =>
-          new Response(
-            JSON.stringify({
-              deviceId: "22222222-2222-4222-8222-222222222222",
-              deviceLabel: "This Mac",
-              origin: "https://remote.example.test",
-              credentialGeneration: 1,
-              createdAt: "2026-11-01T00:00:00.000Z",
-              expiresAt: "2027-11-01T00:00:00.000Z",
-              lastSeenAt: "2026-11-28T07:00:00.000Z",
-              state: "active",
-              actsAsHostPerson: true,
-            }),
-            {
-              status: 200,
-              headers: { "content-type": "application/json" },
-            },
-          ),
-      ),
-    };
-
     const headlessBridge = makeBridgeFor((path, body) => {
       if (path === "/api/providers/bootstrap") {
         return {
@@ -991,7 +1560,9 @@ describe("fleetUpdateEngine", () => {
       }
       if (path === "/api/host-control/update") {
         const req = body as { readonly action: string; readonly requestId?: string };
-        if (req.action === "prepare") {
+        if (req.action === "capabilities")
+          return { status: 200, json: makeSnapshot().capabilities };
+        if (req.action === "prepare" || req.action === "status") {
           return {
             status: 200,
             json: {
@@ -1021,9 +1592,10 @@ describe("fleetUpdateEngine", () => {
         }
       }
       return { status: 404, json: { message: "not found" } };
-    });
+    }, "headless-1");
 
     let desktopStatusPolls = 0;
+    let desktopStarted = false;
     const remoteDesktopBridge = makeBridgeFor((path, body) => {
       if (path === "/api/providers/bootstrap") {
         return {
@@ -1037,7 +1609,9 @@ describe("fleetUpdateEngine", () => {
       }
       if (path === "/api/host-control/update") {
         const req = body as { readonly action: string; readonly requestId?: string };
-        if (req.action === "prepare") {
+        if (req.action === "capabilities")
+          return { status: 200, json: makeSnapshot().capabilities };
+        if (req.action === "prepare" || (req.action === "status" && !desktopStarted)) {
           return {
             status: 200,
             json: {
@@ -1051,6 +1625,7 @@ describe("fleetUpdateEngine", () => {
           };
         }
         if (req.action === "start") {
+          desktopStarted = true;
           executionOrder.push("desktop-start");
           return {
             status: 200,
@@ -1078,7 +1653,7 @@ describe("fleetUpdateEngine", () => {
         }
       }
       return { status: 404, json: { message: "not found" } };
-    });
+    }, "desktop-2");
 
     const olderHostBridge = makeBridgeFor((path) => {
       if (path === "/api/providers/bootstrap") {
@@ -1093,7 +1668,7 @@ describe("fleetUpdateEngine", () => {
       }
       // Older host does not know `/api/host-control/update` -> 404.
       return { status: 404, json: { message: "Not Found" } };
-    });
+    }, "older-3");
 
     const snapshots = [
       {
@@ -1139,7 +1714,7 @@ describe("fleetUpdateEngine", () => {
       },
       hostFederationTransports: {
         get: (id) => bridges.get(id) as never,
-        remoteTransportFor: () => standingTransport as never,
+        remoteTransportFor: (id) => ({ hostId: String(id), ...standingTransport }),
       },
       sleep: async () => undefined,
       pollMs: 0,
@@ -1156,9 +1731,7 @@ describe("fleetUpdateEngine", () => {
     expect(byId.get("desktop-2")?.octantAction).toBe("remote-octant-host-control");
     expect(byId.get("older-3")?.disposition).toBe("skipped");
     expect(byId.get("older-3")?.skipReason).toBe("manual-update-required");
-    expect(byId.get("older-3")?.skipMessage).toBe(
-      "Update this computer once by hand, then it can update from here.",
-    );
+    expect(byId.get("older-3")?.skipMessage).toContain("octant update");
     expect(plan.machines.every((m) => m.skipReason !== ("headless" as string))).toBe(true);
 
     const states = await runFleetUpdatePlan({
