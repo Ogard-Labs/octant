@@ -54,14 +54,15 @@ composer, focus behavior and documented keyboard shortcuts.
    covered panes leave keyboard navigation and the correct dock returns.
    Replace the independent page toggles with one typed navigation state once
    the remaining combinations are known.
-2. Separate thread actions, draft selection and data subscriptions from the
-   shell, one responsibility at a time. Check paired and offline behavior.
-   Keep the shared Inbox and run monitors live. Verify that hidden optional
-   surfaces do no periodic work and that opening a thread reads only its data.
-3. Split Code command handling by lifecycle, checkout and run ownership.
-   Keep permission checks before effects. Compare rejection, replay and
-   retry tests before moving each group. Retire compatibility fields only
-   after old journals and paired clients have a verified upgrade path.
+2. Separate the remaining thread actions and draft selection from the shell.
+   Recheck the [shared attention counts and paired reads](design/decision-inbox.md#finding-a-decision)
+   against the refreshed panes. Keep the Inbox and run monitors live. Confirm
+   that a covered pane releases optional work as well as a hidden window does.
+3. Build on the [Code turn ownership rules](design/thread-lifecycle.md#modes-chat-work-and-code)
+   when separating checkout commands from the remaining command handler.
+   Keep permission checks before effects and compare rejection, replay and
+   retry tests. Retire compatibility fields only after old journals and
+   paired clients have a verified upgrade path.
 4. Evaluate the same tasks on a clean install and a large existing store.
    Compare startup reads, interaction delays and UI evidence with the
    refreshed baseline. Revisit styling only after this review.
