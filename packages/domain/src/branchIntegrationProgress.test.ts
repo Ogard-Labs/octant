@@ -119,10 +119,7 @@ describe("ordered integration recovery from host observations", () => {
       third,
     ]) {
       expect(
-        assessBranchIntegrationProgress(
-          preview,
-          progress([first, replacement], replacement.commit),
-        ),
+        assessBranchIntegrationProgress(preview, progress([first, replacement], second.commit)),
       ).toMatchObject({ kind: "refused", step: 2 });
     }
     expect(
@@ -211,7 +208,6 @@ describe("ordered integration recovery from host observations", () => {
   });
 
   it("keeps already included sources in the order without advancing the destination head", () => {
-    if (preview.kind !== "preview") throw new Error(preview.message);
     const current = {
       ...preview,
       sources: sources.map((s, i) => (i === 1 ? { ...s, state: "included" as const } : s)),
