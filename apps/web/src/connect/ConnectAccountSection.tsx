@@ -170,48 +170,50 @@ export function ConnectAccountSection(props: {
                 scope="host"
                 settingId={`connect-entry-${entry.entryId}`}
               >
-                {!removedHere ? null : (
-                  <OctantButton
-                    aria-label={`Let ${name} back in`}
-                    disabled={connect.busy}
-                    onClick={() => void run({ kind: "let-back-in", entryId: entry.entryId })}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Let back in
-                  </OctantButton>
-                )}
-                {entry.current ? (
-                  <OctantStatusChip tone="neutral">This computer</OctantStatusChip>
-                ) : (
-                  <OctantButton
-                    aria-haspopup="dialog"
-                    aria-label={`Sign out ${name}`}
-                    disabled={connect.busy}
-                    onClick={ask({
-                      title: `Sign out ${name}?`,
-                      body:
-                        entry.computer === undefined
-                          ? "It can no longer use the computers it was given through Octant Connect. If you paired it with a code as well, revoke it on that computer too."
-                          : "It leaves your computers, and every app that got it through Octant Connect loses it. What you paired with a code stays paired.",
-                      confirm: "Sign out",
-                      command: { kind: "sign-out-entry", entryId: entry.entryId },
-                    })}
-                    size="sm"
-                    type="button"
-                    variant={here === undefined ? "secondary" : "ghost"}
-                  >
-                    Sign out…
-                  </OctantButton>
-                )}
-                {here === undefined ? null : (
-                  <OctantSwitch
-                    checked={here.here !== "off"}
-                    label={`Show ${name} in this app`}
-                    onCheckedChange={(on) => void inApp.use(here.hostId, on)}
-                  />
-                )}
+                <div className="row">
+                  {!removedHere ? null : (
+                    <OctantButton
+                      aria-label={`Let ${name} back in`}
+                      disabled={connect.busy}
+                      onClick={() => void run({ kind: "let-back-in", entryId: entry.entryId })}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Let back in
+                    </OctantButton>
+                  )}
+                  {entry.current ? (
+                    <OctantStatusChip tone="neutral">This computer</OctantStatusChip>
+                  ) : (
+                    <OctantButton
+                      aria-haspopup="dialog"
+                      aria-label={`Sign out ${name}`}
+                      disabled={connect.busy}
+                      onClick={ask({
+                        title: `Sign out ${name}?`,
+                        body:
+                          entry.computer === undefined
+                            ? "It can no longer use the computers it was given through Octant Connect. If you paired it with a code as well, revoke it on that computer too."
+                            : "It leaves your computers, and every app that got it through Octant Connect loses it. What you paired with a code stays paired.",
+                        confirm: "Sign out",
+                        command: { kind: "sign-out-entry", entryId: entry.entryId },
+                      })}
+                      size="sm"
+                      type="button"
+                      variant={here === undefined ? "secondary" : "ghost"}
+                    >
+                      Sign out…
+                    </OctantButton>
+                  )}
+                  {here === undefined ? null : (
+                    <OctantSwitch
+                      checked={here.here !== "off"}
+                      label={`Show ${name} in this app`}
+                      onCheckedChange={(on) => void inApp.use(here.hostId, on)}
+                    />
+                  )}
+                </div>
               </SettingRow>
             );
           })}
