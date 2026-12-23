@@ -74,10 +74,7 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
     return note === undefined ? null : (
       <Text
         accessibilityLiveRegion="polite"
-        style={[
-          mobileTypography.caption,
-          { color: colors.textSecondary, marginHorizontal: mobileSpacing.md },
-        ]}
+        style={[mobileTypography.caption, { color: colors.textSecondary }]}
         testID="mobile-browser-approval-note"
       >
         {note}

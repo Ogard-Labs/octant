@@ -14,8 +14,8 @@ export type AskKind = "permission" | "question" | "input" | "sign-in" | "proposa
 const ASK_KIND_ICON: Readonly<Record<AskKind, MobileIconName>> = {
   permission: "shield-checkmark-outline",
   question: "help-circle-outline",
-  input: "key-outline",
-  "sign-in": "lock-closed-outline",
+  input: "chatbubble-outline",
+  "sign-in": "key-outline",
   proposal: "sparkles-outline",
 };
 
@@ -31,6 +31,8 @@ const ASK_KIND_LABEL: Readonly<Record<AskKind, string>> = {
  * Shared container for cards that ask above the composer
  * (`DESIGN.md#cards-above-the-composer`): elevated solid fill, crisp strong
  * hairline, `radii.md`, and the subtle grounding shadow matching the composer.
+ * It adds no side margin: the transcript already holds it to the composer's
+ * sides, and a page without that inset supplies its own.
  * Never carries a coloured rail, tinted kind badge, or banded footer.
  */
 export function AskCard(props: {
@@ -240,7 +242,6 @@ const styles = StyleSheet.create({
   },
   elevated: {
     marginTop: mobileSpacing.sm,
-    marginHorizontal: mobileSpacing.md,
     marginBottom: mobileSpacing.sm,
     shadowOffset: { width: 0, height: 4 },
     shadowRadius: 12,

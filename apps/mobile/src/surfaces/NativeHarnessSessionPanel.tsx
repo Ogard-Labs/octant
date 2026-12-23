@@ -389,5 +389,5 @@ function refusalOf(
 
 const styles = StyleSheet.create({
   receipts: { gap: mobileSpacing.xs },
-  reconnecting: { marginHorizontal: mobileSpacing.md, marginBottom: mobileSpacing.sm },
+  reconnecting: { marginBottom: mobileSpacing.sm },
 });

@@ -12,7 +12,9 @@ vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("expo-local-authentication", () => ({}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn(async () => true) }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("@expo/vector-icons", () => ({
+  Ionicons: (props: { readonly name: string }) => createElement("i", { "data-icon": props.name }),
+}));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
@@ -117,6 +119,7 @@ describe("One-use credential card on the phone", () => {
 
     expect(container.textContent).toContain("Linear API key");
     expect(container.textContent).toContain("https://api.linear.app · One use");
+    expect(container.querySelector('[data-icon="key-outline"]')).not.toBeNull();
 
     const input = container.querySelector("input");
     expect(input).toBeInstanceOf(HTMLInputElement);
