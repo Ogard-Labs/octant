@@ -1567,6 +1567,7 @@ describe("App", () => {
     options: {
       readonly gitRequired?: boolean;
       readonly platform?: "darwin" | "win32";
+      readonly hostUnread?: boolean;
       readonly projectsUnread?: boolean;
     } = {},
   ) {
@@ -1582,15 +1583,18 @@ describe("App", () => {
     });
     const initialShell = bootstrap();
     const createScratchProject = vi.fn();
-    const hostList = vi.fn(async () => [
-      {
-        hostId: LOCAL_HOST_ID,
-        displayName: "This computer",
-        health: "healthy" as const,
-        capabilities: ["code", "work", "chat"],
-        platform: options.platform ?? ("darwin" as const),
-      },
-    ]);
+    const hostList = vi.fn(async () => {
+      if (options.hostUnread === true) throw new Error("The host could not be read.");
+      return [
+        {
+          hostId: LOCAL_HOST_ID,
+          displayName: "This computer",
+          health: "healthy" as const,
+          capabilities: ["code", "work", "chat"],
+          platform: options.platform ?? ("darwin" as const),
+        },
+      ];
+    });
     const projectApi = projects({ ...projectBootstrap(), active: [], availability: [] });
     render(
       <App
@@ -1642,6 +1646,7 @@ describe("App", () => {
   it.each([
     { reason: "Git is required", options: { gitRequired: true } },
     { reason: "the host runs Windows", options: { platform: "win32" } },
+    { reason: "the host could not be read", options: { hostUnread: true } },
     { reason: "its Projects could not be read", options: { projectsUnread: true } },
   ] as const)("still asks for a folder in first run while $reason", async ({ options }) => {
     const { onboarding } = await openFirstRunWithoutFolder(options);

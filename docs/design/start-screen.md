@@ -1540,8 +1540,9 @@ otherwise names what is missing (Needs a provider and a model). Where New thread
 offers **No project**, no chosen folder is an answer too: the Project row is ready
 and reads "No project, in a private folder of its own", the Project step says the
 same, and the folder is made when the draft is sent. A folder is still needed
-while Git is required, on Windows, and until the host has answered with both the
-setting and its Projects, so an unread list never passes for an empty one. Answers still write through to the settings
+while Git is required, on Windows, and until the host has answered with its
+platform, the setting and its Projects, so an unread answer never passes for
+permission or an empty list. Answers still write through to the settings
 that own them. First run records its outcome only after every answer has landed. When
 the host refused an answer, the first press of Skip setup or the primary action
 says so in a warning notice and records nothing; the next press goes on without

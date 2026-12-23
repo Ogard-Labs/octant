@@ -13719,9 +13719,11 @@ function LaunchedShell(
               sessionImport: firstRunSessionImport,
               onCreateProject: (mode) => openProjectCreate(mode),
               // Only once the host has answered: a folder still reads as needed
-              // while its settings or its Projects are unread, so a folder
-              // added earlier is never passed over for No project.
+              // while its platform, settings or Projects are unread, so setup
+              // never promises a start the host refuses and never passes over
+              // a folder added earlier.
               offersNoProject:
+                hostPlatform !== undefined &&
                 hostPlatform !== "win32" &&
                 projectController.status === "ready" &&
                 codeController.bootstrap?.settings.requireGitRepository === false,
