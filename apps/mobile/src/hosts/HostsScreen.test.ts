@@ -38,6 +38,7 @@ vi.mock("expo-clipboard", () => ({
   },
 }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { version: "0.9.4" } } }));
+vi.mock("expo-web-browser", () => ({}));
 
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({

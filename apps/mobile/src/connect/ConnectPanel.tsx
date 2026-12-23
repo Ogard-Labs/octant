@@ -19,6 +19,7 @@ import { SkeletonRows } from "../ui/SkeletonRows";
 import { messageTime } from "../ui/turnTime";
 import { ConnectAcceptance, ConnectArrival } from "./ConnectAcceptance";
 import { ConnectSignIn } from "./ConnectSignIn";
+import { askSignOutHere } from "./signOutHere";
 import { useConnectStatus } from "./useConnectStatus";
 import { refusalWords, useStep } from "./useStep";
 
@@ -30,18 +31,22 @@ export type PhoneConnect = Pick<
   | "subscribe"
   | "look"
   | "askEmailCode"
+  | "offersPasskey"
+  | "askPasskey"
   | "askProvider"
   | "enterCode"
+  | "returned"
   | "stopSignIn"
   | "account"
   | "confirm"
+  | "tryAgain"
   | "signOut"
   | "signOutEntry"
 >;
 
 export interface ConnectPanelProps {
   readonly connect: PhoneConnect;
-  readonly computers: Pick<ConnectComputers, "current" | "subscribe" | "sync" | "use">;
+  readonly computers: Pick<ConnectComputers, "current" | "subscribe" | "sync" | "use" | "replace">;
   readonly hosts: ReadonlyArray<MobileHostRegistration>;
   /** Whether a sign-in through the service's provider is offered here. */
   readonly offersProvider: boolean;
@@ -90,25 +95,21 @@ export function ConnectPanel(props: ConnectPanelProps) {
     );
   }
   if (!isIn) {
-    return (
-      <ConnectAcceptance
-        connect={connect}
-        onSignOut={() => askSignOutHere(connect, inNow)}
-        signedIn={inNow}
-      />
-    );
+    return <ConnectAcceptance connect={connect} signedIn={inNow} />;
   }
   if (arriving && props.onDone !== undefined) {
     const { onDone } = props;
     return (
       <ConnectArrival
         computers={props.computers}
+        connect={connect}
         hosts={props.hosts}
         notifications={props.notifications}
         onDone={() => {
           setArriving(false);
           onDone();
         }}
+        signedIn={inNow}
       />
     );
   }
@@ -127,33 +128,6 @@ export function ConnectPanel(props: ConnectPanelProps) {
         />
       </ListSection>
     </>
-  );
-}
-
-function askSignOutHere(
-  connect: Pick<PhoneConnect, "signOut">,
-  { address }: NonNullable<ConnectDeviceStatus["signedIn"]>,
-): void {
-  Alert.alert(
-    "Sign out of Octant Connect?",
-    "The computers this phone got through it leave the phone. What you paired with a code stays. If you sign in again, you accept this phone again.",
-    [
-      { text: "Cancel", style: "cancel" },
-      {
-        text: "Sign out",
-        style: "destructive",
-        onPress: () => {
-          void connect.signOut().then((refusal) => {
-            // The key is gone from the phone either way.
-            if (refusal === undefined) return;
-            Alert.alert(
-              "Signed out on this phone",
-              `${connectAddressName(address)} could not tell your computers. If one of them still lists this phone in Settings › Octant Connect, take it off there.`,
-            );
-          });
-        },
-      },
-    ],
   );
 }
 
@@ -198,27 +172,29 @@ function Entries(props: ConnectPanelProps) {
         },
       ],
     );
-  const askComputer = (
-    computer: ConnectComputerHere,
-    name: string,
-    entry: ConnectAccountEntry | undefined,
-  ): void => {
-    const { hostId } = computer;
-    const use = (on: boolean) => () =>
-      void computers.use(hostId, on).catch(() => setProblem("Couldn't do that. Try again."));
+  const attempt = (step: Promise<void>): void =>
+    void step.catch(() => setProblem("Couldn't do that. Try again."));
+  const askReplace = (hostId: string, name: string): void =>
+    Alert.alert(
+      `Replace ${name}?`,
+      "This computer is not the one you paired with. Replace it only if you reinstalled Octant there.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Replace",
+          style: "destructive",
+          onPress: () => attempt(computers.replace(hostId)),
+        },
+      ],
+    );
+  // A phone cannot take a computer off the list, so it does not offer to sign one out.
+  const askComputer = (computer: ConnectComputerHere, name: string): void => {
+    const { here: has, hostId } = computer;
     Alert.alert(name, hereWords(computer), [
-      computer.here === "off"
-        ? { text: "Show on this phone", onPress: use(true) }
-        : { text: "Take off this phone", onPress: use(false) },
-      ...(entry === undefined
-        ? []
-        : [
-            {
-              text: "Sign out…",
-              style: "destructive" as const,
-              onPress: () => askSignOut(entry, name),
-            },
-          ]),
+      ...(has === "changed" ? [{ text: "Replace…", onPress: () => askReplace(hostId, name) }] : []),
+      has === "off"
+        ? { text: "Show on this phone", onPress: () => attempt(computers.use(hostId, true)) }
+        : { text: "Take off this phone", onPress: () => attempt(computers.use(hostId, false)) },
       { text: "Cancel", style: "cancel" },
     ]);
   };
@@ -241,7 +217,7 @@ function Entries(props: ConnectPanelProps) {
         ) : null
       ) : (
         <ListSection
-          footer="They connect by themselves, at home and away. Touch and hold one to take it off this phone or sign it out."
+          footer="They connect by themselves, at home and away. Touch and hold one to take it off this phone. Sign one out in Settings › Octant Connect on a computer."
           title="Your computers"
         >
           {here.length + strangers.length === 0 ? (
@@ -254,8 +230,7 @@ function Entries(props: ConnectPanelProps) {
           {here.map((computer, index) => {
             const name =
               hosts.find(({ hostId }) => hostId === computer.hostId)?.label ?? computer.name;
-            const entry = account?.entries.find(({ entryId }) => entryId === computer.entryId);
-            const ask = () => askComputer(computer, name, entry);
+            const ask = () => askComputer(computer, name);
             const { onOpenComputer } = props;
             const opens =
               computer.here === "on" && onOpenComputer !== undefined
@@ -325,6 +300,7 @@ const NOT_HERE: Readonly<Record<Exclude<ConnectComputerHere["here"], "on">, stri
   off: "Not on this phone",
   adding: "Being added",
   waiting: "Not on this phone yet",
+  changed: "Not the computer you paired with",
 };
 
 const hereWords = ({ here, online, refusal }: ConnectComputerHere): string =>

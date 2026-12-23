@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Linking, Platform } from "react-native";
+import { Platform } from "react-native";
 import type { ConnectDevice, ConnectDeviceStatus } from "@octant/client-runtime/connect-device";
 import {
   connectAddressName,
@@ -14,18 +14,27 @@ import {
   readConnectTypedCode,
 } from "@octant/domain/octant-connect-policy";
 import { ConnectStep, StepButton, StepField, StepLinks } from "./ConnectStep";
+import { openConnectTrip } from "./connectTrip";
 import { refusalWords, useStep } from "./useStep";
 
 export type PhoneSignIn = Pick<
   ConnectDevice,
-  "look" | "askEmailCode" | "askProvider" | "enterCode" | "stopSignIn" | "status"
+  | "look"
+  | "askEmailCode"
+  | "offersPasskey"
+  | "askPasskey"
+  | "askProvider"
+  | "enterCode"
+  | "returned"
+  | "stopSignIn"
+  | "status"
 >;
 
 /**
- * Signing this phone in: the address, who the person is, then the code.
- * Nothing is contacted before Continue. The code page names the address its
- * code is for, since a code printed for another one can never work, and leads
- * back to change it.
+ * Signing this phone in: the address, who the person is, then the code or the
+ * browser. Nothing is contacted before Continue. The code page names the address
+ * its code is for, since a code printed for another one can never work, and
+ * leads back to change it.
  */
 export function ConnectSignIn(props: {
   readonly connect: PhoneSignIn;
@@ -35,7 +44,7 @@ export function ConnectSignIn(props: {
   readonly onPairInstead?: (() => void) | undefined;
 }) {
   const { connect, status } = props;
-  const { signIn, signedIn } = status;
+  const { failed, signIn, signedIn } = status;
   const [about, setAbout] = useState<ConnectAbout>();
   // A sign-in that ended starts from what it was made with, so the person need not find it again.
   const [address, setAddress] = useState(() =>
@@ -47,6 +56,7 @@ export function ConnectSignIn(props: {
   // Asking again makes the code before it useless, which its mail does not say.
   const [renewed, setRenewed] = useState(false);
 
+  if (signIn?.returns === true) return <TripStep connect={connect} signIn={signIn} />;
   if (signIn !== undefined) {
     return (
       <CodeStep
@@ -69,14 +79,17 @@ export function ConnectSignIn(props: {
       />
     );
   }
+  // The browser is gone by the time its answer was refused, so it is said here.
+  const refused =
+    failed === undefined ? undefined : connectCodeRefusalWords(failed.refusal, failed.signIn);
   if (about === undefined) {
     return (
       <AddressStep
         address={address}
         connect={connect}
         note={
-          signedIn === undefined
-            ? undefined
+          refused !== undefined || signedIn === undefined
+            ? refused
             : `This phone's sign-in to ${connectAddressName(signedIn.address)} has ended. Sign in again.`
         }
         onAddress={setAddress}
@@ -90,6 +103,7 @@ export function ConnectSignIn(props: {
       about={about}
       connect={connect}
       email={email}
+      note={refused}
       offersProvider={props.offersProvider}
       onAsk={() => setRenewed(false)}
       onChangeAddress={() => setAbout(undefined)}
@@ -161,6 +175,7 @@ function PersonStep(props: {
   readonly connect: PhoneSignIn;
   readonly about: ConnectAbout;
   readonly email: string;
+  readonly note: string | undefined;
   readonly offersProvider: boolean;
   readonly onAsk: () => void;
   readonly onChangeAddress: () => void;
@@ -170,6 +185,22 @@ function PersonStep(props: {
   const { busy, problem, run, setProblem } = useStep();
   const provider = props.offersProvider ? about.provider : undefined;
   const name = connectAddressName(about.address);
+  const [passkey, setPasskey] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void connect.offersPasskey(about.address).then((offers) => {
+      if (live) setPasskey(offers);
+    });
+    return () => {
+      live = false;
+    };
+  }, [about.address, connect]);
+  const goToBrowser = (ask: PhoneSignIn["askPasskey"]) => () =>
+    void run(async () => {
+      const refusal = refusalWords(await ask(about));
+      if (refusal === undefined) void openConnectTrip((await connect.status()).signIn, connect);
+      return refusal;
+    });
   return (
     <ConnectStep
       body={
@@ -177,6 +208,7 @@ function PersonStep(props: {
           ? `${name} mails you an eight-digit code.`
           : `${name} sends no mail. You print a code where it runs, for this address.`
       }
+      note={props.note}
       step={2}
       title="What is your email address?"
     >
@@ -212,17 +244,20 @@ function PersonStep(props: {
         testID="mobile-connect-email"
         value={email}
       />
+      {passkey ? (
+        <StepButton
+          disabled={busy}
+          label="Use a passkey"
+          onPress={goToBrowser((service) => connect.askPasskey(service))}
+          secondary
+          testID="mobile-connect-passkey"
+        />
+      ) : null}
       {provider === undefined ? null : (
         <StepButton
           disabled={busy}
           label={`Sign in with ${provider.name}`}
-          onPress={() =>
-            void run(async () => {
-              const refusal = refusalWords(await connect.askProvider(about));
-              openProviderPage((await connect.status()).signIn);
-              return refusal;
-            })
-          }
+          onPress={goToBrowser((service) => connect.askProvider(service))}
           secondary
           testID="mobile-connect-provider"
         />
@@ -234,6 +269,37 @@ function PersonStep(props: {
             label: "Use another Octant Connect",
             onPress: props.onChangeAddress,
             testID: "mobile-connect-change-address",
+          },
+        ]}
+      />
+    </ConnectStep>
+  );
+}
+
+/** The person is in their browser. Its answer goes to the sign-in by itself, so there is nothing to type. */
+function TripStep(props: { readonly connect: PhoneSignIn; readonly signIn: ConnectHostSignIn }) {
+  const { connect, signIn } = props;
+  const { busy, run } = useStep();
+  return (
+    <ConnectStep
+      body={connectCodeWords(signIn)}
+      step={3}
+      testID="mobile-connect-trip"
+      title="Finish in your browser"
+    >
+      <StepButton
+        label="Open it again"
+        onPress={() => void openConnectTrip(signIn, connect)}
+        secondary
+        testID="mobile-connect-open-again"
+      />
+      <StepLinks
+        disabled={busy}
+        links={[
+          {
+            label: "Sign in another way",
+            onPress: () => void run(async () => refusalWords(await connect.stopSignIn())),
+            testID: "mobile-connect-cancel",
           },
         ]}
       />
@@ -265,7 +331,7 @@ function CodeStep(props: {
   const entered = useRef("");
   useEffect(() => {
     const { kind } = readConnectTypedCode(code);
-    const whole = kind === "server" || (kind === "digits" && (mailed || via.kind === "provider"));
+    const whole = kind === "server" || (kind === "digits" && mailed);
     if (!whole || busy || spent || entered.current === code) return;
     entered.current = code;
     enter(code);
@@ -277,7 +343,7 @@ function CodeStep(props: {
         props.renewed && mailed ? "A new code was asked for. Only the newest works." : undefined
       }
       step={3}
-      title="Enter the code"
+      title={mailed ? "Type the code from the mail" : "Enter the code"}
     >
       <StepField
         action="Sign in"
@@ -289,10 +355,10 @@ function CodeStep(props: {
           autoFocus: true,
           enterKeyHint: "go",
           // Opens on digits, and still reaches the letters of a printed code.
-          ...(Platform.OS === "ios" && via.kind === "email" && via.delivery === "mail"
+          ...(Platform.OS === "ios" && mailed
             ? { keyboardType: "numbers-and-punctuation" as const }
             : {}),
-          placeholder: mailed || via.kind === "provider" ? "0000 0000" : "XXXX-XXXX-XXXX-XXXX",
+          placeholder: mailed ? "0000 0000" : "XXXX-XXXX-XXXX-XXXX",
           textContentType: "oneTimeCode",
         }}
         label="Code"
@@ -305,14 +371,6 @@ function CodeStep(props: {
         testID="mobile-connect-code"
         value={code}
       />
-      {via.kind === "provider" ? (
-        <StepButton
-          label={`Open ${via.name}`}
-          onPress={() => openProviderPage(signIn)}
-          secondary
-          testID="mobile-connect-open-provider"
-        />
-      ) : null}
       <StepLinks
         disabled={busy}
         links={[
@@ -326,7 +384,7 @@ function CodeStep(props: {
               ]
             : []),
           {
-            label: via.kind === "email" ? "Use another email address" : "Sign in another way",
+            label: "Use another email address",
             onPress: () => void run(async () => refusalWords(await connect.stopSignIn())),
             testID: "mobile-connect-cancel",
           },
@@ -342,11 +400,4 @@ export function groupedCode(typed: string): string {
   return /^\d{0,8}$/.test(bare)
     ? bare.replace(/^(\d{4})(?=\d)/, "$1 ")
     : bare.slice(0, 16).replace(/(.{4})(?=.)/g, "$1-");
-}
-
-/** The provider's page belongs in the person's own browser, where they are signed in to it. */
-function openProviderPage(signIn: ConnectHostSignIn | undefined): void {
-  if (signIn?.via.kind === "provider") {
-    void Linking.openURL(signIn.via.openUrl).catch(() => undefined);
-  }
 }

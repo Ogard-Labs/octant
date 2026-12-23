@@ -1650,7 +1650,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "setup offer <computer-id> agent-profile|model-endpoint|routine <fields.json>" },
   { octant: "setup apply <offer-id> [--project <project-id>] | dismiss|withdraw <offer-id>" },
   { octant: "connect sign-in <address> [--email <email> | --provider]" },
-  { octant: "connect accept [<code>] | decline <code> | start-over" },
+  { octant: "connect accept [<code>] | decline | start-over | put-back" },
   { octant: "connect status [--json] | reach on|off | sign-out" },
   {
     octant: `connect thread-settings on [--groups <list>]  (default ${DEFAULT_CONNECT_THREAD_GROUPS.join(",")}, choose from ${CONNECT_THREAD_GROUPS.join(",")})`,

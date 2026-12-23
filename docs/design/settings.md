@@ -840,23 +840,57 @@ error instead of retaining another integration's account controls.
 computer itself, and a paired browser shows one line saying so.
 
 - **Signed out,** the page is one group: **Address** with **Continue**, then the
-  ways that service offers, **Email address** with its send button and the
-  provider's button, then **Code**. A refusal is said in red under its field.
-  **Set up your own Octant Connect** is a fold with the steps and the Compose
-  commands. A sign-in that ended says so and keeps the address.
+  ways that service offers: **Email address** with its send button, **Passkey**
+  when one can work there, and the provider's button. After a mail, a row asks
+  for its eight-digit code and says how long it is, so nobody takes it for the
+  six digits. After a passkey or a provider it says **Finish in your browser**,
+  with **Open it again** and **Cancel**, and goes on by itself. A refusal is
+  said in red under its field. **Set up your own Octant Connect** is a fold with
+  the steps and the Compose commands. A sign-in that ended says so and keeps the
+  address.
 - **Sign in** leads with the email address, the service and whether the computer
   is in contact, with **Sign out…** at the row's end, then **Name of this
   computer**, which is its name on Connect only.
-- **Accept** shows only while there is something to answer: **Accept iPhone?** with
-  the code, **Accept** and **Not mine**; **Waiting to be accepted** with this
-  computer's own code and **Start over…**; or **Same code on the other computer?**.
-  The same questions stand as a notice in any other page of a desktop window, and
-  not as both at once.
-- **Computers and devices** lists them with their state. A computer has a switch
+- **Accept** shows only while there is something to answer. The same questions
+  stand as a notice in any other page of a desktop window, and not as both at
+  once.
+  - **Accept a new iPhone or iPad?** says when it asked, with **Enter its
+    code…** and **Not mine**. It names what the device is, never what it calls
+    itself, and no code is on this screen. The dialog behind the first has a
+    field for the six digits on the other device's screen and says that only the
+    Octant app there shows them. It sends them by itself half a second after the
+    sixth, and stays open when a code is wrong.
+  - **Waiting to be accepted** has this computer's own code, to be typed on a
+    computer already in, and **Start over…**. **Put my list back** stands beside
+    it while the computer still holds a list of its own. With nobody's computer
+    on the list the row is **No computer is on your list**, with **Start a new
+    list…**, for which a mailed code is enough, and says when this computer still
+    has a list of its own. **The code kept changing** has
+    **Try again**. **Did you just accept this computer?** has **Yes** and **No,
+    sign out**.
+  - **Your list of computers was started over** asks whether it was the person,
+    with **Yes, it was me** and **No**. It is **An earlier list of your computers
+    was put back**, with no time, when the other one is no newer. After a yes in
+    a notice, the next notice says where this computer's code is and opens this
+    page. After a no the row stays, with **Put my list back** and **Use the other
+    list**, or with the second alone when its own list has ended.
+  - Starting over while another computer is signed in, and always putting a list
+    back, opens a dialog that asks the person to show who they are, with a
+    passkey or a code from the server, and then goes on by itself. For putting a
+    list back it says which ways to sign in are removed. When the
+    person signed in and the list was still not changed, the row says so and why.
+- **Until this computer is in,** the sections below are not there, since the
+  service shows such a sign-in [none of
+  it](octant-connect.md#what-a-sign-in-that-waits-may-do). With an older service
+  that keeps no list they are there at once.
+- **Computers and devices** lists them with their state, and in each one's
+  details when it was accepted and on which computer. A computer has a switch
   for whether this app shows it, on from the start, and each entry but this one
-  **Sign out…**. One that was taken off here offers **Let back in**. **Sign out
-  everywhere…** is at the section's head. A computer signed in from the command
-  line says that it sees none of the others.
+  **Sign out…**. The question before signing out a computer names what that
+  computer accepted, and says that a linked account stays. One that was taken off here offers **Let back in**. One
+  paired with a code that is another computer now says so, with **Replace…**.
+  **Sign out everywhere…** is at the section's head. A computer signed in from
+  the command line says that it sees none of the others.
 - **This computer** holds **Reach this computer through Connect**, which signing in
   turned on, and **Sync my profile**, which starts off. The first says when remote
   access is off or paused. When both sides have a profile, **Choose a profile**
@@ -878,9 +912,15 @@ computer itself, and a paired browser shows one line saying so.
   offers **Try again**. See [Octant Connect](octant-connect.md#thread-settings)
   for signed copies, revision checks and account-wide deletion.
 - **Account** holds the linked provider with **Unlink…** or **Link…**, the
-  profile copy with **Delete copy…** and the separate **Delete settings copy…**.
-  Each of these and each sign-out asks first,
-  and a sign-out says what stays paired.
+  passkeys, the profile copy with **Delete copy…** and the separate
+  **Delete settings copy…**. Each passkey says on
+  which computer it was added and when it was last used, with **Remove…**. One
+  added on a computer that is not on the list says so, and to remove it if the
+  person does not know it. The
+  rows are absent where there can be none, as on an address that is a number.
+  Each of these and each sign-out asks first, and a sign-out says what stays
+  paired. One that could not take the device off the list says that the other
+  computers may still accept it.
 
 ## Experimental
 

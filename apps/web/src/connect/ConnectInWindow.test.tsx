@@ -1,32 +1,27 @@
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { WindowNoticeContext } from "../shell/windowNotice";
+import { WindowNoticeContext, type WindowNotice } from "../shell/windowNotice";
 import ConnectInWindow from "./ConnectInWindow";
 import {
+  JOIN,
+  PHONE_KIND,
   THIS_ENTRY,
   connectAdds,
   connectHub,
   connectStack,
   connectStatus,
+  phoneAsks,
   signedInAs,
 } from "./connectHub.test-support";
 import { connectHostOf } from "./useConnectHost";
 
-const JOIN = "77777777-7777-4777-8777-777777777777";
 const STUDIO = "44444444-4444-4444-8444-444444444444";
 const STUDIO_HOST = "55555555-5555-4555-8555-555555555555";
 const FINGERPRINT = "ab".repeat(32);
 
-const phoneAsks = {
-  joinId: JOIN,
-  entryId: "33333333-3333-4333-8333-333333333333",
-  name: "Ada's phone",
-  platform: "ios",
-  computer: false,
-  code: "123 456",
-} as unknown as ConnectHostStatus["asking"][number];
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 const studio = {
   entryId: STUDIO,
@@ -48,7 +43,7 @@ const account = {
   status: "ok",
   email: "ada@example.com",
   providerLinks: [],
-  accepted: [THIS_ENTRY, STUDIO],
+  accepted: [THIS_ENTRY, STUDIO].map((entryId) => ({ entryId, at: "2026-12-22T10:00:00.000Z" })),
   removedHere: [],
   leftBehind: [],
   entries: [studio],
@@ -57,39 +52,255 @@ const account = {
 beforeEach(() => localStorage.clear());
 
 describe("Octant Connect in a window", () => {
-  it("asks once whether a phone is the person's own, with the code it must show", async () => {
-    const { commands, hub } = connectHub({
-      status: connectStatus({ signedIn: signedInAs(), asking: [phoneAsks] }),
-      answer: (_command, status) => ({ status: "ok", connect: { ...status, asking: [] } }),
-    });
+  /** A window with no computers of its own, and what it says once something is done. */
+  function open(options: Parameters<typeof connectHub>[0]) {
+    const host = connectHub(options);
     const say = vi.fn();
+    const onOpenSettings = vi.fn();
     render(
       <WindowNoticeContext.Provider value={say}>
-        <ConnectInWindow addComputerThroughConnect={undefined} hub={hub} stack={undefined} />
+        <ConnectInWindow
+          addComputerThroughConnect={undefined}
+          hub={host.hub}
+          onOpenSettings={onOpenSettings}
+          stack={undefined}
+        />
       </WindowNoticeContext.Provider>,
     );
+    return { ...host, onOpenSettings, say };
+  }
+  const asking = () =>
+    connectStatus({ signedIn: signedInAs(), asking: [phoneAsks(minutesAgo(2))] });
+  const standing = (now: ConnectHostStatus["standing"]) =>
+    connectStatus({ signedIn: signedInAs(), standing: now });
+
+  it("asks for the code on a new phone's own screen, and has none to show", async () => {
+    const { commands, say } = open({
+      status: asking(),
+      answer: (_command, status) => ({
+        status: "ok",
+        connect: { ...status, asking: [] },
+        accepted: { name: PHONE_KIND, computer: false },
+      }),
+    });
     const asks = await screen.findByRole("status");
-    expect(asks).toHaveTextContent(/Accept Ada's phone\?/);
-    expect(asks).toHaveTextContent(/123 456/);
-    await userEvent.click(within(asks).getByRole("button", { name: "Accept" }));
-    expect(commands).toEqual([{ kind: "accept", joinId: JOIN, code: "123 456" }]);
-    await waitFor(() => expect(screen.queryByText("Accept Ada's phone?")).toBeNull());
-    expect(say).toHaveBeenCalledWith(expect.objectContaining({ title: "Ada's phone accepted" }));
+    expect(asks).toHaveTextContent(/Accept a new iPhone or iPad\?/);
+    expect(asks).toHaveTextContent(
+      /It asked 2 minutes ago\. Accept it only if you have it with you/,
+    );
+    expect(within(asks).queryByRole("button", { name: "Accept" })).toBeNull();
+    await userEvent.click(within(asks).getByRole("button", { name: "Enter its code…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Accept a new iPhone or iPad?" });
+    expect(document.body.textContent).not.toMatch(/\d{3} \d{3}/);
+    await userEvent.type(within(dialog).getByLabelText("Code on its screen"), "123456{Enter}");
+    await waitFor(() => expect(screen.queryByText("Accept a new iPhone or iPad?")).toBeNull());
+    expect(commands).toEqual([{ kind: "accept", code: "123 456" }]);
+    expect(say).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "The new iPhone or iPad is accepted" }),
+    );
   });
 
   it("leaves the question to Settings while its page is open, and stays away once put away", async () => {
-    const { commands, hub } = connectHub({
-      status: connectStatus({ signedIn: signedInAs(), asking: [phoneAsks] }),
-    });
-    const close = connectHostOf(hub).openPage();
-    render(<ConnectInWindow addComputerThroughConnect={undefined} hub={hub} stack={undefined} />);
+    const { commands, hub } = connectHub({ status: asking() });
+    const { openPage } = connectHostOf(hub);
+    const close = openPage();
+    render(
+      <ConnectInWindow
+        addComputerThroughConnect={undefined}
+        hub={hub}
+        onOpenSettings={() => undefined}
+        stack={undefined}
+      />,
+    );
     await waitFor(() => expect(connectHostOf(hub).current().status).toBeDefined());
-    expect(screen.queryByText("Accept Ada's phone?")).toBeNull();
-    close();
-    await screen.findByText("Accept Ada's phone?");
+    expect(screen.queryByText("Accept a new iPhone or iPad?")).toBeNull();
+    act(close);
+    await screen.findByText("Accept a new iPhone or iPad?");
     await userEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
-    expect(screen.queryByText("Accept Ada's phone?")).toBeNull();
+    expect(screen.queryByText("Accept a new iPhone or iPad?")).toBeNull();
+    // Looking at the page and leaving it again is no reason to ask once more.
+    act(() => openPage()());
+    expect(screen.queryByText("Accept a new iPhone or iPad?")).toBeNull();
     expect(commands).toEqual([]);
+  });
+
+  it("signs out a device that is not the person's, straight from the question", async () => {
+    const { commands, say } = open({
+      status: asking(),
+      answer: () => ({ status: "ok", connect: connectStatus({ signedIn: signedInAs() }) }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Not mine" }));
+    await waitFor(() =>
+      expect(say).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "The new iPhone or iPad is signed out" }),
+      ),
+    );
+    expect(commands).toEqual([{ kind: "decline", joinId: JOIN }]);
+  });
+
+  it("says that a device is still signed in when it could not be signed out", async () => {
+    const { say } = open({
+      status: asking(),
+      answer: (_command, status) => ({ status: "refused", kind: "unreachable", connect: status }),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Not mine" }));
+    await waitFor(() =>
+      expect(say).toHaveBeenCalledWith(
+        expect.objectContaining({ title: "The new iPhone or iPad is still signed in" }),
+      ),
+    );
+  });
+
+  it.each([
+    ["Yes", true, standing({ kind: "in" }), "This computer is accepted"],
+    [
+      "No, sign out",
+      false,
+      connectStatus({ standing: { kind: "unknown" } }),
+      "This computer is signed out",
+    ],
+  ] as const)(
+    "asks an accepted computer whether its person typed its code: %s",
+    async (label, matches, after, title) => {
+      const { commands, say } = open({
+        status: standing({ kind: "confirm", code: "482 915" as never }),
+        answer: () => ({ status: "ok", connect: after }),
+      });
+      const asks = await screen.findByRole("status");
+      expect(asks).toHaveTextContent(/Did you just accept this computer\?/);
+      expect(asks).toHaveTextContent(/only if you typed the code 482 915 on one of your other/);
+      await userEvent.click(within(asks).getByRole("button", { name: label }));
+      await waitFor(() => expect(say).toHaveBeenCalledWith(expect.objectContaining({ title })));
+      expect(commands).toEqual([{ kind: "confirm", code: "482 915", matches }]);
+      expect(screen.queryByRole("status")).toBeNull();
+    },
+  );
+
+  it("asks before another list takes the place of this computer's", async () => {
+    const at = minutesAgo(1) as never;
+    const { commands, say } = open({
+      status: standing({ kind: "replaced", at, kept: false }),
+      answer: () => ({ status: "ok", connect: standing({ kind: "replaced", at, kept: true }) }),
+    });
+    const asks = await screen.findByRole("status");
+    expect(asks).toHaveTextContent(/Your list of computers was started over/);
+    expect(asks).toHaveTextContent(/Another computer did it .* at .*\. Was it you\?/);
+    expect(commands).toEqual([]);
+    await userEvent.click(within(asks).getByRole("button", { name: "No" }));
+    await waitFor(() =>
+      expect(say).toHaveBeenCalledWith(
+        expect.objectContaining({
+          detail:
+            "Someone else can sign in as you. Check who can open your mail, then put your list back in Settings › Octant Connect.",
+        }),
+      ),
+    );
+    expect(commands).toEqual([{ kind: "answer-replaced", mine: false }]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it.each([
+    [
+      "its code",
+      { kind: "waiting", code: "482 915" as never },
+      "Waiting to be accepted",
+      "This computer's code is in Settings › Octant Connect. Type it on the computer that started over.",
+    ],
+    [
+      "its code, before there is one",
+      { kind: "waiting" },
+      "Waiting to be accepted",
+      "This computer's code will be in Settings › Octant Connect once another of your computers answers. Type it on the computer that started over.",
+    ],
+    [
+      "the way on where nobody is left to answer",
+      { kind: "waiting", nobody: true },
+      "No computer is on your list",
+      "Start a new list with this one in Settings › Octant Connect.",
+    ],
+    [
+      "both ways on where nobody is left to answer and it still has its own list",
+      { kind: "waiting", nobody: true, ownList: true },
+      "No computer is on your list",
+      "This computer still has your earlier list. Put it back, or start a new one, in Settings › Octant Connect.",
+    ],
+    [
+      "the way on once codes are shown no more",
+      { kind: "stopped" },
+      "The code kept changing",
+      "Octant stopped showing codes. Try again in Settings › Octant Connect.",
+    ],
+  ] as const)(
+    "tells who started over where to find %s, and opens it",
+    async (_what, after, title, detail) => {
+      const { commands, onOpenSettings, say } = open({
+        status: standing({ kind: "replaced", at: minutesAgo(1) as never, kept: false }),
+        answer: () => ({ status: "ok", connect: standing(after) }),
+      });
+      await userEvent.click(await screen.findByRole("button", { name: "Yes, it was me" }));
+      await waitFor(() => expect(say).toHaveBeenCalledOnce());
+      const notice = say.mock.calls[0]?.[0] as WindowNotice;
+      expect(notice).toMatchObject({ title, detail, action: { label: "Open Octant Connect" } });
+      expect(commands).toEqual([{ kind: "answer-replaced", mine: true }]);
+      expect(onOpenSettings).not.toHaveBeenCalled();
+      notice.action?.onSelect();
+      expect(onOpenSettings).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("asks about an earlier list that was put back without saying when, until put away", async () => {
+    const { say } = open({
+      status: standing({ kind: "replaced", kept: false }),
+      answer: () => ({
+        status: "ok",
+        connect: standing({ kind: "waiting", code: "482 915" as never }),
+      }),
+    });
+    const asks = await screen.findByRole("status");
+    expect(asks).toHaveTextContent(
+      /An earlier list of your computers was put back\s*Another computer did it\. Was it you\?/,
+    );
+    await userEvent.click(within(asks).getByRole("button", { name: "Yes, it was me" }));
+    await waitFor(() =>
+      expect(say).toHaveBeenCalledWith(
+        expect.objectContaining({
+          detail:
+            "This computer's code is in Settings › Octant Connect. Type it on the computer that put the list back.",
+        }),
+      ),
+    );
+    cleanup();
+    open({ status: standing({ kind: "replaced", kept: false }) });
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss notification" }));
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it.each([
+    ["an earlier list", {}],
+    ["a list started over", { at: minutesAgo(65) as never }],
+  ])(
+    "asks about %s again when it happens again, though it was put away before",
+    async (_what, by) => {
+      const replaced = standing({ kind: "replaced", kept: false, ...by });
+      const { change, hub } = open({ status: replaced });
+      const now = async (next: ConnectHostStatus) => {
+        change(next);
+        await act(async () => void (await connectHostOf(hub).refresh()));
+      };
+      await userEvent.click(await screen.findByRole("button", { name: "Dismiss notification" }));
+      await now({ ...replaced });
+      expect(screen.queryByRole("status")).toBeNull();
+      // This computer's own list was put back, and then the other one once more.
+      await now(standing({ kind: "in" }));
+      await now(replaced);
+      expect(screen.getByRole("status")).toHaveTextContent(/Was it you\?/);
+    },
+  );
+
+  it("asks nothing about a list once this computer's own cannot be put back", async () => {
+    const { hub } = open({ status: standing({ kind: "replaced", kept: false, ownEnded: true }) });
+    await waitFor(() => expect(connectHostOf(hub).current().status).toBeDefined());
+    expect(screen.queryByRole("status")).toBeNull();
   });
 
   it("adds the person's other computers by itself, and takes them off on sign-out", async () => {
@@ -106,6 +317,7 @@ describe("Octant Connect in a window", () => {
           identityFingerprint: FINGERPRINT,
         })}
         hub={hub}
+        onOpenSettings={() => undefined}
         stack={stack}
       />,
     );

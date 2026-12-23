@@ -1,27 +1,45 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
   CONNECT_CODE_LIFETIME_MS,
+  type ConnectBrowserSignInRequest,
   type ConnectCodeDelivery,
   type ConnectRefusalKind,
   type ConnectRegistration,
+  type ConnectWayBack,
 } from "@octant/contracts/octant-connect";
 import { UserDisplayName } from "@octant/contracts/user-profile";
 import {
+  CONNECT_PROOF_OF_PERSON_MS,
+  CONNECT_RETURN_CODE,
   connectEmailKey,
   decideConnectProviderSignIn,
   readConnectTypedCode,
   tryConnectCode,
 } from "@octant/domain/octant-connect-policy";
 import { Schema } from "effect";
-import { hmacBase64Url, mintDigits, mintToken, sameText } from "./keys.ts";
+import { hmacBase64Url, mintDigits, mintReturnCode, mintToken, sameText } from "./keys.ts";
 import { AddressLimits, type Clock } from "./limits.ts";
-import { codeMail, signedInMail, type SendMail } from "./mail.ts";
+import {
+  codeMail,
+  type Mail,
+  signedInMail,
+  type SendMail,
+  waysInMail,
+  type WayInChange,
+} from "./mail.ts";
 import type { SignInProvider } from "./provider.ts";
 import type { ConnectStore, StoredEntry } from "./store.ts";
+import type { NewPasskey } from "./webauthn.ts";
 
 /** How many sign-ins by strangers wait at once. A listed address's own are kept apart from them. */
 const STRANGERS_WAITING = 10_000;
 const LISTED_WAITING = 10_000;
+/** How long the app has to come back once the browser is done. It is one step, and no person's. */
+const RETURN_LIFETIME_MS = 60_000;
+
+type BrowserWay = ConnectBrowserSignInRequest["with"];
+/** To the app that asked, or to this service's own page, where the key is the page's. */
+type WayBack = ConnectWayBack | { readonly kind: "page" };
 
 interface ProviderOutcome {
   readonly issuer: string;
@@ -30,8 +48,16 @@ interface ProviderOutcome {
   readonly suggestedName: string | undefined;
 }
 
+/** What came of asking for a passkey: one that signed in, or a new one to keep. */
+export type PasskeyOutcome =
+  | { readonly kind: "used"; readonly credentialId: string }
+  | { readonly kind: "new"; readonly passkey: NewPasskey };
+
 interface Waiting {
   readonly requestId: string;
+  readonly by: "email" | BrowserWay;
+  /** Where the browser takes its answer; absent when the person types a code. */
+  readonly back: WayBack | undefined;
   readonly registration: ConnectRegistration;
   readonly expiresAt: number;
   readonly triesUsed: number;
@@ -40,8 +66,11 @@ interface Waiting {
   readonly codeDigest: string | undefined;
   readonly email: string | undefined;
   readonly outcome: ProviderOutcome | undefined;
-  /** The entry linking a provider to its account, instead of signing in. */
-  readonly linkFor: { readonly entryId: string; readonly accountId: string } | undefined;
+  /** What a passkey is to sign, for the page that asked last. */
+  readonly challenge: string | undefined;
+  readonly passkey: PasskeyOutcome | undefined;
+  /** The entry adding a way to sign in to its account, instead of signing in. */
+  readonly addFor: StoredEntry | undefined;
 }
 
 /** One trip to the provider, held to the browser that started it by a cookie. */
@@ -88,16 +117,36 @@ export type SignInResult =
     }
   | { readonly status: "refused"; readonly kind: ConnectRefusalKind };
 
+/** The browser is done, and carries this to whoever asked. */
+export interface HandedBack<Back extends WayBack = WayBack> {
+  readonly back: Back;
+  readonly requestId: string;
+  readonly code: string;
+}
+
 export type ProviderReturn =
   | { readonly status: "code"; readonly code: string }
+  | { readonly status: "back"; readonly to: HandedBack<ConnectWayBack>; readonly adds: boolean }
   | { readonly status: "refused"; readonly kind: "provider-refused" | "provider-not-linked" };
 
 const isDisplayName = Schema.is(UserDisplayName);
 
+interface StartedInBrowser {
+  readonly requestId: string;
+  readonly expiresAt: number;
+  readonly openUrl: string;
+}
+
+/** That a sign-in was the person themselves, and with which passkey; none for a code from the server. */
+interface ProofOfPerson {
+  readonly until: number;
+  readonly credentialId: string | undefined;
+}
+
 /**
- * Turns a mailed, printed or provider-page code into a signed-in key. The
- * waiting sign-ins live in memory only: a restart ends them and the person
- * asks again.
+ * Turns a mailed or printed code, a provider's answer or a passkey into a
+ * signed-in key. The waiting sign-ins live in memory only: a restart ends them
+ * and the person asks again.
  */
 export class SignIn {
   readonly #store: ConnectStore;
@@ -111,6 +160,8 @@ export class SignIn {
   readonly #strangers = new WaitingRoom(STRANGERS_WAITING);
   /** By `state`. Only as many as wait in the rooms above. */
   readonly #trips = new Map<string, Trip>();
+  /** By entry. In memory alone: after a restart the person shows who they are again. */
+  readonly #proofs = new Map<string, ProofOfPerson>();
 
   constructor(options: {
     readonly store: ConnectStore;
@@ -138,6 +189,22 @@ export class SignIn {
     for (const [state, trip] of this.#trips) {
       if (this.#waiting(trip.requestId) === undefined) this.#trips.delete(state);
     }
+    for (const [entryId, { until }] of this.#proofs) {
+      if (until <= now) this.#proofs.delete(entryId);
+    }
+  }
+
+  /**
+   * Whether this sign-in counts as the person themselves: made a short while
+   * ago with the server's code, or with a passkey that is still there.
+   */
+  proves(entryId: string): boolean {
+    const proof = this.#proofs.get(entryId);
+    if (proof === undefined || proof.until <= this.#clock()) return false;
+    const { credentialId } = proof;
+    return (
+      credentialId === undefined || this.#store.passkeyByCredential(credentialId) !== undefined
+    );
   }
 
   #waiting(requestId: string): Waiting | undefined {
@@ -153,9 +220,15 @@ export class SignIn {
     return hmacBase64Url(this.#codeKey, `${requestId}|${code}`);
   }
 
-  #begin(registration: ConnectRegistration, rest: Partial<Waiting> = {}): Waiting {
+  #begin(
+    by: Waiting["by"],
+    registration: ConnectRegistration,
+    rest: Partial<Waiting> = {},
+  ): Waiting {
     return {
       requestId: randomUUID(),
+      by,
+      back: undefined,
       registration,
       expiresAt: this.#clock() + CONNECT_CODE_LIFETIME_MS,
       triesUsed: 0,
@@ -163,7 +236,9 @@ export class SignIn {
       codeDigest: undefined,
       email: undefined,
       outcome: undefined,
-      linkFor: undefined,
+      challenge: undefined,
+      passkey: undefined,
+      addFor: undefined,
       ...rest,
     };
   }
@@ -185,10 +260,13 @@ export class SignIn {
   } {
     const key = connectEmailKey(email);
     const listed = this.#store.isListed(key);
-    const send = this.#sendMail;
-    const delivery: ConnectCodeDelivery =
-      send === undefined ? "not-set-up" : this.#limits.take(key) ? "mail" : "too-many";
-    const started = this.#begin(registration, { email: key });
+    const mails = this.#sendMail !== undefined;
+    const delivery: ConnectCodeDelivery = mails
+      ? this.#limits.take(key)
+        ? "mail"
+        : "too-many"
+      : "not-set-up";
+    const started = this.#begin("email", registration, { email: key });
     const code = mintDigits();
     const waiting: Waiting =
       delivery === "mail"
@@ -201,26 +279,123 @@ export class SignIn {
       expiresAt: waiting.expiresAt,
       delivery,
       after: () => {
-        if (!listed || delivery !== "mail" || send === undefined) return;
-        const mail = codeMail({ to: key, code, address: this.#address(), at: this.#clock() });
-        void send(mail).catch((error: unknown) => {
-          console.error(`octant-connect: a code could not be mailed. ${reasonOf(error)}`);
-        });
+        if (!listed || delivery !== "mail") return;
+        this.#mail(
+          "a code",
+          codeMail({ to: key, code, address: this.#address(), at: this.#clock() }),
+        );
       },
     };
   }
 
-  startProvider(
+  /** A provider sign-in whose page shows a code to type, for a computer without a window. */
+  startProvider(registration: ConnectRegistration): StartedInBrowser {
+    return this.#startInBrowser(this.#begin("provider", registration));
+  }
+
+  /** A sign-in whose browser hands the answer back by itself. */
+  startBrowser(
     registration: ConnectRegistration,
-    linkFor?: { readonly entryId: string; readonly accountId: string },
-  ): { readonly requestId: string; readonly expiresAt: number; readonly openUrl: string } {
-    const waiting = this.#begin(registration, { linkFor });
-    (linkFor === undefined ? this.#strangers : this.#listed).put(waiting, this.#clock());
+    by: BrowserWay,
+    back: ConnectWayBack,
+  ): StartedInBrowser {
+    return this.#startInBrowser(this.#begin(by, registration, { back }));
+  }
+
+  /** The same, to add a way to sign in to the account of an entry that is signed in. */
+  startAdd(addFor: StoredEntry, by: BrowserWay, back: ConnectWayBack): StartedInBrowser {
+    const { name, platform, publicKey, role } = addFor;
+    return this.#startInBrowser(
+      this.#begin(by, { name, platform, publicKey, role }, { addFor, back }),
+    );
+  }
+
+  #startInBrowser(waiting: Waiting): StartedInBrowser {
+    const { by, expiresAt, requestId } = waiting;
+    (waiting.addFor === undefined ? this.#strangers : this.#listed).put(waiting, this.#clock());
     return {
-      requestId: waiting.requestId,
-      expiresAt: waiting.expiresAt,
-      openUrl: `${this.#address()}/sign-in/provider?request=${waiting.requestId}`,
+      requestId,
+      expiresAt,
+      openUrl: `${this.#address()}/sign-in/${by}?request=${requestId}`,
     };
+  }
+
+  /** The live request a passkey is still asked for. */
+  #forPasskey(requestId: string): Waiting | undefined {
+    const waiting = this.#waiting(requestId);
+    return waiting?.by === "passkey" &&
+      waiting.passkey === undefined &&
+      waiting.expiresAt > this.#clock()
+      ? waiting
+      : undefined;
+  }
+
+  /**
+   * Where the page of a passkey sign-in will hand its answer. Only a request an
+   * app made has such a page. One this service's own page started has none, so
+   * no link to it can be sent to anyone.
+   */
+  passkeyTrip(requestId: string): ConnectWayBack | undefined {
+    const back = this.#forPasskey(requestId)?.back;
+    return back === undefined || back.kind === "page" ? undefined : back;
+  }
+
+  /** A new challenge for that page, in place of any it had, and what the request is for. */
+  askPasskey(requestId: string):
+    | {
+        readonly challenge: string;
+        readonly registration: ConnectRegistration;
+        readonly addFor: StoredEntry | undefined;
+      }
+    | undefined {
+    const waiting = this.#forPasskey(requestId);
+    if (waiting === undefined || this.passkeyTrip(requestId) === undefined) return undefined;
+    const challenge = mintToken();
+    this.#update({ ...waiting, challenge });
+    return { challenge, registration: waiting.registration, addFor: waiting.addFor };
+  }
+
+  /** Signs this service's own page in, with a passkey and nothing else. */
+  startPage(registration: ConnectRegistration): {
+    readonly requestId: string;
+    readonly challenge: string;
+  } {
+    const challenge = mintToken();
+    const waiting = this.#begin("passkey", registration, { back: { kind: "page" }, challenge });
+    this.#strangers.put(waiting, this.#clock());
+    return { requestId: waiting.requestId, challenge };
+  }
+
+  /** What the browser answered to the challenge, which is spent whatever `read` makes of it. */
+  answerPasskey(
+    requestId: string,
+    read: (asked: {
+      readonly challenge: string;
+      readonly adds: boolean;
+    }) => PasskeyOutcome | undefined,
+  ): HandedBack | undefined {
+    const waiting = this.#forPasskey(requestId);
+    if (waiting?.challenge === undefined || waiting.back === undefined) return undefined;
+    const spent = { ...waiting, challenge: undefined };
+    this.#update(spent);
+    const passkey = read({ challenge: waiting.challenge, adds: waiting.addFor !== undefined });
+    return passkey === undefined ? undefined : this.#handBack({ ...spent, passkey }, waiting.back);
+  }
+
+  /**
+   * The browser's part is over. The code it carries works once, soon, and only
+   * for the key that asked, so whoever else holds the port or claims the link
+   * has nothing in it.
+   */
+  #handBack<Back extends WayBack>(waiting: Waiting, back: Back): HandedBack<Back> {
+    const { requestId } = waiting;
+    const code = mintReturnCode();
+    this.#update({
+      ...waiting,
+      codeDigest: this.#digest(requestId, code),
+      expiresAt: Math.min(waiting.expiresAt, this.#clock() + RETURN_LIFETIME_MS),
+    });
+    return { back, requestId, code };
   }
 
   get #redirectUri(): string {
@@ -233,7 +408,7 @@ export class SignIn {
   ): Promise<{ readonly url: string; readonly cookie: string } | undefined> {
     const waiting = this.#waiting(requestId);
     if (this.#provider === undefined || waiting === undefined) return undefined;
-    if (waiting.email !== undefined || waiting.outcome !== undefined) return undefined;
+    if (waiting.by !== "provider" || waiting.outcome !== undefined) return undefined;
     if (waiting.expiresAt <= this.#clock()) return undefined;
     const state = mintToken();
     const trip: Trip = {
@@ -258,9 +433,9 @@ export class SignIn {
 
   /**
    * The browser came back. When the provider's word is enough, answers the
-   * code to show on the page, which works only in the app that asked: a
-   * sign-in address sent to someone else signs its sender in to nothing unless
-   * they also hand over the code.
+   * code that works only in the app that asked: for the browser to hand back,
+   * or to show on the page. A sign-in address sent to someone else then signs
+   * its sender in to nothing unless they also hand over the code.
    */
   async returnFromProvider(input: {
     readonly state: string | null;
@@ -292,7 +467,7 @@ export class SignIn {
     const link = this.#store.providerLink(identity.issuer, identity.subject);
     const email = identity.email === undefined ? "" : connectEmailKey(identity.email);
     let accountEmail: string;
-    if (waiting.linkFor !== undefined) {
+    if (waiting.addFor !== undefined) {
       if (link !== undefined) return refused;
       accountEmail = "";
     } else {
@@ -308,18 +483,23 @@ export class SignIn {
       if (decision.status === "refused") return decision;
       accountEmail = decision.status === "sign-in" ? (link?.email ?? email) : email;
     }
-    const code = mintDigits();
     const name = identity.name?.trim();
-    this.#update({
+    const known: Waiting = {
       ...waiting,
-      codeDigest: this.#digest(waiting.requestId, code),
       outcome: {
         issuer: identity.issuer,
         subject: identity.subject,
         email: accountEmail,
         suggestedName: isDisplayName(name) ? name : undefined,
       },
-    });
+    };
+    const { back } = waiting;
+    if (back !== undefined && back.kind !== "page") {
+      const to = this.#handBack(known, back);
+      return { status: "back", to, adds: waiting.addFor !== undefined };
+    }
+    const code = mintDigits();
+    this.#update({ ...known, codeDigest: this.#digest(waiting.requestId, code) });
     return { status: "code", code };
   }
 
@@ -332,15 +512,21 @@ export class SignIn {
   complete(requestId: string, typed: string): SignInResult {
     const refused = { status: "refused", kind: "code-refused" } as const;
     const waiting = this.#waiting(requestId);
-    if (waiting === undefined || waiting.linkFor !== undefined) return refused;
+    if (waiting === undefined || waiting.addFor !== undefined) return refused;
     const by = this.#tryCode(waiting, typed);
     if (by === undefined) return refused;
-    const email = waiting.outcome?.email ?? waiting.email;
-    if (email === undefined) return refused;
     const { outcome } = waiting;
+    // Read again: it may have been removed while the browser was on its way back.
+    const passkey =
+      waiting.passkey?.kind === "used"
+        ? this.#store.passkeyByCredential(waiting.passkey.credentialId)
+        : undefined;
+    const email = passkey?.email ?? outcome?.email ?? waiting.email;
+    if (email === undefined) return refused;
     const entry = this.#store.signIn({
       email,
       registration: waiting.registration,
+      // A passkey counts as email too: an older app refuses a list that names a way it does not know.
       by: by === "server" ? "server" : outcome === undefined ? "email" : "provider",
       ...(outcome === undefined
         ? {}
@@ -353,50 +539,78 @@ export class SignIn {
           }),
     });
     if (entry === undefined) return refused;
-    this.#tell(entry);
-    return { status: "signed-in", entry, suggestedName: outcome?.suggestedName };
-  }
-
-  /** The same for a provider being linked to the account that is signed in already. */
-  completeLink(requestId: string, typed: string, entry: StoredEntry): boolean {
-    const waiting = this.#waiting(requestId);
-    if (waiting?.linkFor?.entryId !== entry.entryId) return false;
-    if (this.#tryCode(waiting, typed) !== "code" || waiting.outcome === undefined) return false;
-    return this.#store.linkProvider(entry.accountId, {
-      issuer: waiting.outcome.issuer,
-      subject: waiting.outcome.subject,
-      name: this.#provider?.name ?? "",
-    });
-  }
-
-  #tryCode(waiting: Waiting, typed: string): "code" | "server" | undefined {
-    const read = readConnectTypedCode(typed);
-    if (read.kind === "server") {
-      const live = !waiting.used && waiting.expiresAt > this.#clock();
-      if (!live || waiting.email === undefined) return undefined;
-      if (!this.#store.takeServerCode(waiting.email, read.code)) return undefined;
-      this.#update({ ...waiting, used: true });
-      return "server";
+    if (passkey !== undefined) this.#store.usedPasskey(passkey.credentialId);
+    if (passkey !== undefined || by === "server") {
+      this.#proofs.set(entry.entryId, {
+        until: this.#clock() + CONNECT_PROOF_OF_PERSON_MS,
+        credentialId: passkey?.credentialId,
+      });
     }
-    const offered = this.#digest(waiting.requestId, read.kind === "digits" ? read.code : "");
-    const matches = waiting.codeDigest !== undefined && sameText(offered, waiting.codeDigest);
-    const tried = tryConnectCode(waiting, matches, this.#clock());
-    this.#update(tried.next);
-    return tried.accepted ? "code" : undefined;
-  }
-
-  #tell(entry: StoredEntry): void {
-    const send = this.#sendMail;
-    if (send === undefined) return;
-    void send(
+    this.#mail(
+      "a sign-in notice",
       signedInMail({
         to: entry.email,
         platform: PLATFORM_NAMES[entry.platform],
         address: this.#address(),
         at: entry.signedInAt,
       }),
-    ).catch((error: unknown) => {
-      console.error(`octant-connect: a sign-in notice could not be mailed. ${reasonOf(error)}`);
+    );
+    return { status: "signed-in", entry, suggestedName: outcome?.suggestedName };
+  }
+
+  /** The same for a way to sign in: kept only now, and only for the entry that asked to add it. */
+  completeAdd(requestId: string, typed: string, entry: StoredEntry): boolean {
+    const waiting = this.#waiting(requestId);
+    const { accountId, email, memberKey, name } = entry;
+    if (waiting?.addFor?.entryId !== entry.entryId || memberKey === undefined) return false;
+    if (this.#tryCode(waiting, typed) === undefined) return false;
+    const { outcome, passkey } = waiting;
+    if (passkey?.kind === "new") {
+      const added = { ...passkey.passkey, accountId, addedBy: memberKey, addedOn: name };
+      if (!this.#store.addPasskey(added)) return false;
+      this.tellWaysIn(email, "passkey-added");
+      return true;
+    }
+    if (outcome === undefined) return false;
+    const { issuer, subject } = outcome;
+    const link = { issuer, subject, name: this.#provider?.name ?? "" };
+    if (!this.#store.linkProvider(accountId, link)) return false;
+    this.tellWaysIn(email, "provider-linked");
+    return true;
+  }
+
+  #tryCode(waiting: Waiting, typed: string): "code" | "server" | undefined {
+    let code = "";
+    if (waiting.back !== undefined) {
+      // Read as it stands: what a browser carries could look like a code from the server.
+      if (CONNECT_RETURN_CODE.test(typed)) code = typed;
+    } else {
+      const read = readConnectTypedCode(typed);
+      if (read.kind === "server") {
+        const live = !waiting.used && waiting.expiresAt > this.#clock();
+        if (!live || waiting.email === undefined) return undefined;
+        if (!this.#store.takeServerCode(waiting.email, read.code)) return undefined;
+        this.#update({ ...waiting, used: true });
+        return "server";
+      }
+      if (read.kind === "digits") code = read.code;
+    }
+    const offered = this.#digest(waiting.requestId, code);
+    const matches = waiting.codeDigest !== undefined && sameText(offered, waiting.codeDigest);
+    const tried = tryConnectCode(waiting, matches, this.#clock());
+    this.#update(tried.next);
+    return tried.accepted ? "code" : undefined;
+  }
+
+  /** Mails a person that a way to sign in to their account was added or removed. */
+  tellWaysIn(to: string, what: WayInChange): void {
+    this.#mail("a notice", waysInMail({ to, what, address: this.#address(), at: this.#clock() }));
+  }
+
+  /** Nothing waits for it, and one that fails is only said in the service's own output. */
+  #mail(what: string, mail: Mail): void {
+    void this.#sendMail?.(mail).catch((error: unknown) => {
+      console.error(`octant-connect: ${what} could not be mailed. ${reasonOf(error)}`);
     });
   }
 }

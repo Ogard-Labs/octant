@@ -7,6 +7,7 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  CONNECT_CODES_SHOWN,
   ConnectAddress,
   ConnectEntryId,
   ConnectName,
@@ -57,6 +58,18 @@ const ConnectHostJoining = Schema.Struct({
 });
 export type ConnectHostJoining = typeof ConnectHostJoining.Type;
 
+/**
+ * Another circle that stands where this computer's own did, and what its
+ * person said about it: that it is not theirs, or that they started it.
+ * `ownEnded` once Connect said that this computer's own cannot be put back.
+ */
+const ConnectHostOther = Schema.Struct({
+  id: Schema.String,
+  answer: Schema.optional(Schema.Literals(["keep", "move"])),
+  ownEnded: Schema.optional(Schema.Literal(true)),
+});
+export type ConnectHostOther = typeof ConnectHostOther.Type;
+
 /** The device this computer added for one member of the circle. */
 const ConnectHostAdded = Schema.Struct({
   member: Schema.String,
@@ -74,6 +87,11 @@ const ConnectHostState = Schema.Struct({
     Schema.Array(ConnectCircleEntry).check(Schema.isMaxLength(CONNECT_CIRCLE_MAX_ENTRIES)),
   ),
   joining: Schema.optional(ConnectHostJoining),
+  /** When it last showed a code, newest last. */
+  shown: Schema.optional(
+    Schema.Array(Schema.Number).check(Schema.isMaxLength(CONNECT_CODES_SHOWN)),
+  ),
+  other: Schema.optional(ConnectHostOther),
   added: Schema.optional(Schema.Array(ConnectHostAdded).check(Schema.isMaxLength(1_000))),
   /** A pending first choice survives a restart without reviving a deleted copy. */
   threadSettings: Schema.optional(
