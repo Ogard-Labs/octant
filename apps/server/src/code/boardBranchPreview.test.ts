@@ -57,6 +57,10 @@ function fixture() {
   const current = vi.fn(() => true);
   const resolve = vi.fn(async (thread: (typeof threads)[number]) => ({
     rootPath: `/workspace/${thread.title}`,
+    rootIdentity: {
+      device: "1",
+      inode: String(threads.findIndex((item) => item.id === thread.id) + 1),
+    },
     current,
   }));
   const observeIntegrationSource = vi.fn(async (_root: string, _base: string, branch: string) => {
@@ -130,7 +134,7 @@ describe("Board branch preview", () => {
     expect(previewBranchOrder).toHaveBeenCalledTimes(2);
   });
   it("invalidates the reviewed selection if a worktree is replaced between requests", async () => {
-    const { access, previewBranchOrder } = fixture();
+    const { access, resolve, previewBranchOrder } = fixture();
     const managed = (receipt: number) => ({
       ...access,
       checkout: (thread: (typeof threads)[number]) =>
@@ -161,9 +165,19 @@ describe("Board branch preview", () => {
       {
         ...managed(50),
         resolve: async (thread: (typeof threads)[number]) => ({
+          ...(await resolve(thread)),
           rootPath: `/moved/${thread.title}`,
         }),
       },
+      ...[{ device: "2" }, { inode: "99" }].map((change) => ({
+        ...managed(50),
+        resolve: async (thread: (typeof threads)[number]) => {
+          const original = await resolve(thread);
+          return thread.title === "formatter"
+            ? { ...original, rootIdentity: { ...original.rootIdentity, ...change } }
+            : original;
+        },
+      })),
     ]) {
       expect(await previewBoardBranches(recheck, replacement)).toMatchObject({
         kind: "refused",
@@ -171,6 +185,19 @@ describe("Board branch preview", () => {
       });
     }
     expect(previewBranchOrder).toHaveBeenCalledOnce();
+  });
+
+  it("rejects separate paths to the same physical worktree before reading Git", async () => {
+    const { access, resolve, observeIntegrationSource } = fixture();
+    const result = await previewBoardBranches(query, {
+      ...access,
+      resolve: async (thread) => ({
+        ...(await resolve(thread)),
+        rootIdentity: { device: "1", inode: "42" },
+      }),
+    });
+    expect(result).toMatchObject({ kind: "refused", step: 2 });
+    expect(observeIntegrationSource).not.toHaveBeenCalled();
   });
 
   it("rebuilds the next step from a restarted host only after it rechecks all reviewed inputs", async () => {
