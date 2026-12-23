@@ -184,6 +184,7 @@ export function useCodeFileListingController(
 
   useCodeFileChangeWatch({
     enabled: options.enabled && watchTarget,
+    rootOnly: options.rootOnly,
     ...(client === undefined ? {} : { client }),
     ...(options.threadId === undefined ? {} : { threadId: options.threadId }),
     ...(options.checkoutId === undefined ? {} : { checkoutId: options.checkoutId }),

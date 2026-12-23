@@ -1584,6 +1584,7 @@ export interface CodeWatchFilesInput {
    * the checkout. The root authority places it or the watch is refused.
    */
   readonly folder?: CodeRelativePath | undefined;
+  readonly rootOnly?: boolean | undefined;
   readonly folders?: ReadonlyArray<CodeRelativePath | ".">;
   readonly signal?: AbortSignal | undefined;
 }
@@ -6517,6 +6518,9 @@ export class CodeService {
     authenticatedWindowId: WindowId,
     input: CodeWatchFilesInput,
   ): Promise<AsyncIterable<CodeFileChangeNotice>> {
+    if (input.rootOnly && (input.folder !== undefined || input.folders !== undefined)) {
+      throw this.#failure("invalid", "Only the checkout root can use a root-only watch.");
+    }
     if (input.folders !== undefined) {
       if (
         input.folder !== undefined ||
@@ -6582,6 +6586,7 @@ export class CodeService {
       threadId: authorized.thread.id,
       checkoutId: authorized.checkout.id,
       rootPath: root.rootPath,
+      ...(input.rootOnly ? { rootOnly: true } : {}),
       signal: revocation.signal,
     });
     const openWatches = this.#openWatches;

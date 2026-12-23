@@ -3908,21 +3908,6 @@ function LaunchedShell(
   );
   const activeCodeThreadView = activeCodeThreadFacts?.activeView;
   const activeCodeThreadDisplayReady = activeCodeThreadFacts?.displayReady === true;
-  // The Apple projects the host lists at the root of the Code thread in view.
-  // The window's own Code reader binds to no thread, so the root comes from
-  // that thread's own controller. Nothing is inferred from the Project name: a
-  // checkout with no Xcode project simply offers no workbench entry point.
-  const appleProjects = useAppleProjects({
-    ...(!activeCodeThreadDisplayReady || activeCodeThreadView === undefined
-      ? {}
-      : {
-          threadId: activeCodeThreadView.thread.id,
-          checkoutId: activeCodeThreadView.checkout.id,
-          checkoutAvailability: activeCodeThreadView.checkout.availability,
-        }),
-    serverUrl: props.launch.serverUrl,
-    windowCapability: props.projectWindowCapability,
-  });
   const watchedThreadId =
     activeMode === "code"
       ? activeCodeThreadId === undefined
@@ -4020,6 +4005,22 @@ function LaunchedShell(
     workThreadId: activeWorkThreadId === undefined ? undefined : String(activeWorkThreadId),
     codeThreadId: activeCodeThreadId === undefined ? undefined : String(activeCodeThreadId),
     covered: readerOpen || controller.settingsOpen || usageOpen || zen.active,
+  });
+  // The Apple projects the host lists at the root of the Code thread in view.
+  // The window's own Code reader binds to no thread, so the root comes from
+  // that thread's own controller. Nothing is inferred from the Project name: a
+  // checkout with no Xcode project simply offers no workbench entry point.
+  const appleProjects = useAppleProjects({
+    covered: replyDetailThread?.mode !== "code",
+    ...(!activeCodeThreadDisplayReady || activeCodeThreadView === undefined
+      ? {}
+      : {
+          threadId: activeCodeThreadView.thread.id,
+          checkoutId: activeCodeThreadView.checkout.id,
+          checkoutAvailability: activeCodeThreadView.checkout.availability,
+        }),
+    serverUrl: props.launch.serverUrl,
+    windowCapability: props.projectWindowCapability,
   });
   const setCurrentThreadReplyDetail = (level: ReplyDetailLevel | undefined): void => {
     if (replyDetailThread === undefined) return;

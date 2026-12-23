@@ -21,6 +21,8 @@ function subscribeVisibility(change: () => void): () => void {
 const inactive = () => () => undefined;
 
 export interface UseAppleProjectsOptions {
+  /** A page over the workspace keeps the thread mounted but hides its tools. */
+  readonly covered?: boolean;
   readonly client?: CodeFileListingClient;
   readonly threadId?: CodeThreadId | undefined;
   readonly checkoutId?: CodeCheckoutId | undefined;
@@ -47,13 +49,13 @@ export function useAppleProjects(
 ): ReadonlyArray<AppleProjectEntry> {
   const enabled = options.threadId !== undefined && options.checkoutId !== undefined;
   const visible = useSyncExternalStore(
-    enabled ? subscribeVisibility : inactive,
+    enabled && !options.covered ? subscribeVisibility : inactive,
     documentIsVisible,
     documentIsVisible,
   );
   const controller = useCodeFileListingController({
     enabled,
-    paused: !visible,
+    paused: !visible || options.covered === true,
     rootOnly: true,
     watch: true,
     // A truncated notice might have omitted a new project. Named changes

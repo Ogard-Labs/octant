@@ -350,6 +350,7 @@ export interface CodeFileWatchInput {
   readonly checkoutId: typeof CodeCheckoutId.Type;
   /** An extra folder of the Project, by absolute path, in place of the checkout. */
   readonly folder?: CodeRelativePath | undefined;
+  readonly rootOnly?: boolean | undefined;
   readonly folders?: ReadonlyArray<CodeRelativePath | ".">;
   readonly signal?: AbortSignal | undefined;
 }
@@ -4221,11 +4222,14 @@ function decodeFileWatchQuery(url: URL): Omit<CodeFileWatchInput, "signal"> {
   const checkoutId = url.searchParams.get("checkoutId");
   const folder = url.searchParams.get("folder");
   const folders = url.searchParams.get("folders");
+  const rootOnly = url.searchParams.get("rootOnly");
+  const targets = [folder, folders, rootOnly].filter((value) => value !== null).length;
   if (
     threadId === null ||
     checkoutId === null ||
-    (folder !== null && folders !== null) ||
-    url.searchParams.size > (folder === null && folders === null ? 2 : 3)
+    targets > 1 ||
+    (rootOnly !== null && rootOnly !== "1") ||
+    url.searchParams.size !== 2 + targets
   ) {
     throw new CodeRouteRejected("Code file watch query is invalid.", 400);
   }
@@ -4246,6 +4250,7 @@ function decodeFileWatchQuery(url: URL): Omit<CodeFileWatchInput, "signal"> {
     return {
       threadId: decodeCodeThreadId(threadId),
       checkoutId: decodeCheckoutId(checkoutId),
+      ...(rootOnly === "1" ? { rootOnly: true } : {}),
       ...(folder === null ? {} : { folder: decodeCodeProjectFilePath(folder) }),
       ...(Array.isArray(values)
         ? {

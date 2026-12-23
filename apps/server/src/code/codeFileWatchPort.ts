@@ -18,11 +18,12 @@ export interface CodeFileWatchPort {
     canonicalRoot: string,
     onChange: (relativePath: string | undefined) => void,
     onFailure: () => void,
+    depth?: "root" | "tree",
   ): CodeFileWatchSubscription;
 }
 
 /**
- * Recursive `node:fs` watching of one canonical directory.
+ * Watch the root for project discovery, or the entire tree for file tools.
  *
  * Recursion is the platform's, not a walk of our own: macOS backs it with
  * FSEvents, so a large checkout costs one subscription rather than one watcher
@@ -31,10 +32,10 @@ export interface CodeFileWatchPort {
  * appear in a notice.
  */
 export const liveCodeFileWatchPort: CodeFileWatchPort = {
-  watch(canonicalRoot, onChange, onFailure) {
+  watch(canonicalRoot, onChange, onFailure, depth = "tree") {
     let watcher: FSWatcher;
     try {
-      watcher = watch(canonicalRoot, { recursive: true, persistent: false });
+      watcher = watch(canonicalRoot, { recursive: depth === "tree", persistent: false });
     } catch {
       onFailure();
       return { close: () => undefined };

@@ -9098,6 +9098,24 @@ describe("desktop default-app target resolution for browsed Code files", () => {
  * reconnect.
  */
 describe("CodeService.watchFiles", () => {
+  it("authorizes root discovery against the checkout alone", async () => {
+    const watch = vi.fn(() => (async function* (): AsyncGenerator<never> {})());
+    const fixture = serviceFixture({ watcher: { watch } });
+    const request = { threadId: ids.thread, checkoutId: checkout.id, rootOnly: true };
+    await fixture.service.watchFiles(ids.window, request);
+    expect(watch).toHaveBeenCalledWith(
+      expect.objectContaining({ rootPath: "/private/authorized-root", rootOnly: true }),
+    );
+    await expect(
+      fixture.service.watchFiles(ids.window, { ...request, folders: ["."] }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    fixture.roots.resolve.mockResolvedValueOnce(undefined as never);
+    await expect(fixture.service.watchFiles(ids.window, request)).rejects.toMatchObject({
+      failure: { category: "unavailable" },
+    });
+    expect(watch).toHaveBeenCalledOnce();
+  });
+
   it("fails closed as unavailable when no watcher was wired", async () => {
     const fixture = serviceFixture();
     await expect(

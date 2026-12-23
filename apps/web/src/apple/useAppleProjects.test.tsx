@@ -58,6 +58,7 @@ describe("useAppleProjects", () => {
         expect.anything(),
       );
       expect(watch).toHaveBeenCalledOnce();
+      expect(watch.mock.calls[0]?.[0]).toMatchObject({ threadId, checkoutId, rootOnly: true });
       setVisibility("hidden");
       expect(watch.mock.calls[0]?.[1].aborted).toBe(true);
       expect(result.current).toHaveLength(1);
@@ -77,6 +78,27 @@ describe("useAppleProjects", () => {
     } finally {
       visibility.mockRestore();
     }
+  });
+
+  it("pauses discovery while a page covers the thread and refreshes on return", async () => {
+    const { client, list } = listingClient();
+    const watch = vi.mocked(client.watch);
+    const { result, rerender, unmount } = renderHook(
+      (covered: boolean) => useAppleProjects({ client, threadId, checkoutId, covered }),
+      { initialProps: true },
+    );
+    expect(list).not.toHaveBeenCalled();
+    expect(watch).not.toHaveBeenCalled();
+    rerender(false);
+    await waitFor(() => expect(result.current).toHaveLength(1));
+    rerender(true);
+    expect(watch.mock.calls[0]?.[1].aborted).toBe(true);
+    expect(result.current).toHaveLength(1);
+    expect(list).toHaveBeenCalledOnce();
+    rerender(false);
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(watch).toHaveBeenCalledTimes(2);
+    unmount();
   });
 
   it("lists while the view still reports the checkout waiting, and names the Xcode project at the root", async () => {

@@ -150,6 +150,48 @@ describe("code file listing client", () => {
     ).rejects.toMatchObject({ status: 401, message: "Code request is unauthorized." });
   });
 
+  it("shares requests by watch depth and keeps the recursive checkout separate", async () => {
+    const fetchImpl = vi.fn(
+      async (_url: RequestInfo | URL) => new Response(new ReadableStream<Uint8Array>()),
+    );
+    const shared = client(fetchImpl as unknown as typeof globalThis.fetch);
+    const abort = new AbortController();
+    const streams = [true, true, false].map((rootOnly) =>
+      shared.watch({ threadId, checkoutId, rootOnly }, abort.signal),
+    );
+    try {
+      const initial = await Promise.all(streams.map((stream) => stream.next()));
+      expect(initial.every((frame) => frame.value?.truncated)).toBe(true);
+      const urls = fetchImpl.mock.calls.map(([url]) => new URL(String(url)));
+      expect(urls.map((url) => url.searchParams.get("rootOnly"))).toEqual(["1", null]);
+    } finally {
+      abort.abort();
+      await Promise.all(streams.map((stream) => stream.return(undefined)));
+    }
+  });
+
+  it("retries root watches on HTTP 400 only, with the same checkout and capability", async () => {
+    const fetchImpl = vi.fn(
+      async (_url: RequestInfo | URL, _options?: RequestInit) => new Response("", { status: 403 }),
+    );
+    fetchImpl.mockResolvedValueOnce(new Response("", { status: 400 }));
+    const shared = client(fetchImpl as unknown as typeof globalThis.fetch);
+    const open = () =>
+      shared.watch({ threadId, checkoutId, rootOnly: true }, new AbortController().signal).next();
+    await expect(open()).rejects.toMatchObject({ status: 403 });
+    const urls = fetchImpl.mock.calls.map(([url]) => String(url));
+    expect(urls).toHaveLength(2);
+    expect(urls[0]).toBe(String(urls[1]) + "&rootOnly=1");
+    expect(urls[1]).toContain(
+      "/api/code/files/watch?threadId=" + threadId + "&checkoutId=" + checkoutId,
+    );
+    for (const [, options] of fetchImpl.mock.calls) {
+      expect(options?.headers).toEqual({ "x-octant-window-capability": capability });
+    }
+    await expect(open()).rejects.toMatchObject({ status: 403 });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
   it("asks the host to watch an extra folder by its absolute path", async () => {
     const fetchImpl = vi.fn(async () => new Response("", { status: 200 }));
     await client(fetchImpl as unknown as typeof globalThis.fetch)

@@ -35,12 +35,15 @@ selection, `xcodebuild -license check`, Simulator listing, or project listing â€
 so the setup checklist marks that row and treats earlier rows as passed; a host
 that omits it leaves every row unchecked. The tab appears only for a checkout
 with an `.xcodeproj` or `.xcworkspace` at its root, and a project added while the
-thread is open appears without reloading. Discovery requests the immediate
-children of the checkout with `rootOnly=1` on `/api/code/files/listing`.
-The same checkout and file access rules apply to local and server Projects.
-An older host that refuses the query with HTTP 400 gets one retry with its
-ordinary bounded listing. Hiding the window releases the discovery watch
-until it becomes visible again.
+thread is open appears without reloading. Discovery lists and watches only
+the checkout's immediate children with `rootOnly=1` on
+`/api/code/files/listing` and `/api/code/files/watch`. Readers of the same
+checkout share a watch at the same depth. The file explorer keeps its own
+recursive watch. The same checkout and file access rules apply to local and
+server Projects. When an older host rejects the option with HTTP 400,
+Octant retries that read once without the option. Hiding the window or covering the
+thread with another page releases the discovery watch. Returning to the
+thread refreshes the listing and resumes the watch.
 
 `xcodebuild` has no option for a bare
 Swift package, so an `octant_apple` request naming `Package.swift` fails at the
