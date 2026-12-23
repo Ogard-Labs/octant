@@ -472,7 +472,7 @@ export function ReviewPage(props: ReviewPageProps) {
           load: props.loadPendingChecks,
           choose: (_id, target) => {
             setSnoozeOpen(false);
-            void run(selected, () => props.onSnooze(selected, target));
+            void run(selected, () => props.onSnooze(snoozeEntry, target));
           },
         }
       : undefined;

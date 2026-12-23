@@ -236,10 +236,7 @@ export interface CodeThreadNavigationItem {
   readonly codeVersion?: CodeThread["version"];
   readonly checkWaitSupported?: true;
   readonly checkWait?: CodeCheckWait;
-  readonly checkoutChip?: {
-    readonly checkoutKind: "existing-worktree" | "managed-worktree";
-    readonly label: string;
-  };
+  readonly checkoutChip?: NonNullable<CodeNavigationRuntime["checkoutChip"]>;
   /** Exact linked pull requests joined by the host; absent when it has none. */
   readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries;
   /** The issues the thread's tool calls wrote to; absent when it has none. */
@@ -3008,9 +3005,8 @@ export function useCodeController(options: CodeControllerOptions) {
             ...(runtime?.stopId === undefined ? {} : { stopId: runtime.stopId }),
             ...(runtime?.waitingSince === undefined ? {} : { waitingSince: runtime.waitingSince }),
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
-            ...(runtime?.checkWaitSupported === true
-              ? { checkWaitSupported: true as const, codeVersion: thread.version }
-              : {}),
+            codeVersion: thread.version,
+            ...(runtime?.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
             ...(runtime?.checkWait &&
             runtime.checkWait.generation === thread.snooze?.checkWaitGeneration
               ? { checkWait: runtime.checkWait }

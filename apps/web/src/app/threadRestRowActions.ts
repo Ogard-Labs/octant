@@ -267,12 +267,19 @@ export function threadRestRowActions(
       ...rowActions("code"),
       checkChoicesFor: (threadId) => {
         const load = actions.loadPendingChecks;
-        if (!load || actions.threadRestRow("code", threadId)?.checkWaitSupported !== true)
-          return undefined;
+        const row = actions.threadRestRow("code", threadId);
+        if (!load || row?.checkWaitSupported !== true) return undefined;
         return {
           threadId,
           load,
-          choose: (id, choice) => run("code", id, { kind: "snooze-checks", ...choice }),
+          // Custom → Back reloads the request. Keep the version that opened
+          // the chooser even if another window has since replaced the snooze.
+          choose: (id, choice) =>
+            run("code", id, {
+              kind: "snooze-checks",
+              target: choice.target,
+              expectedVersion: row.codeVersion ?? choice.expectedVersion,
+            }),
         };
       },
       onMarkThreadDone: (threadId) => run("code", threadId, { kind: "mark-done" }),

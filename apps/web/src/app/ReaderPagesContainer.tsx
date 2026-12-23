@@ -710,7 +710,11 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
                   ? entry.codeVersion === undefined
                     ? actions.snoozeCodeThread(id, until)
                     : actions.snoozeCodeThread(id, until, entry.codeVersion)
-                  : actions.snoozeCodeThread(id, until.target, until.expectedVersion);
+                  : actions.snoozeCodeThread(
+                      id,
+                      until.target,
+                      entry.codeVersion ?? until.expectedVersion,
+                    );
               }
               if (typeof until !== "string")
                 return Promise.resolve({

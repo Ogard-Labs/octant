@@ -139,7 +139,7 @@ describe("thread rest from the sidebar", () => {
     );
   });
 
-  async function pendingChecks(forge: "github" | "gitlab", host: string) {
+  async function pendingChecks(forge: "github" | "gitlab", host: string, supported = true) {
     const api = codes();
     const bootstrap = await api.bootstrap();
     const navigation = await api.navigation();
@@ -151,7 +151,13 @@ describe("thread rest from the sidebar", () => {
       version: 7,
     });
     const threads = [...bootstrap.threads, other];
-    const runtime = [{ threadId: other.id, executing: false, checkWaitSupported: true as const }];
+    const runtime = [
+      {
+        threadId: other.id,
+        executing: false,
+        ...(supported ? { checkWaitSupported: true as const } : {}),
+      },
+    ];
     vi.mocked(api.bootstrap).mockResolvedValue({ ...bootstrap, threads, runtime });
     vi.mocked(api.navigation).mockResolvedValue({ ...navigation, threads, runtime });
 
@@ -247,10 +253,12 @@ describe("thread rest from the sidebar", () => {
   it.each([
     ["checks", /^Until checks finish/, "snooze-code-thread-until-checks"],
     ["time", /^In 1 hour/, "snooze-code-thread"],
+    ["legacy time", /^In 1 hour/, "snooze-code-thread"],
+    ["checks after Custom", /^Until checks finish/, "snooze-code-thread-until-checks"],
   ] as const)(
     "keeps a newer snooze when an older %s choice is refused",
-    async (_label, name, kind) => {
-      const { api, other } = await pendingChecks("github", "github.com");
+    async (label, name, kind) => {
+      const { api, other } = await pendingChecks("github", "github.com", label !== "legacy time");
       const changed = Promise.withResolvers<void>();
       const feed = vi.spyOn(machineChanges, "createMachineChangeClient").mockReturnValue({
         async *subscribe(_cursor, signal) {
@@ -272,7 +280,9 @@ describe("thread rest from the sidebar", () => {
         within(row.closest("div")!).getByRole("button", { name: "Thread actions" }),
       );
       await userEvent.click(await screen.findByRole("menuitem", { name: "Snooze…" }));
-      const choice = await screen.findByRole("button", { name }, snoozeDialogWait);
+      let choice = await screen.findByRole("button", { name }, snoozeDialogWait);
+      if (label === "checks after Custom")
+        await userEvent.click(screen.getByRole("button", { name: "Custom…" }));
 
       // Another window snoozes the same thread after this chooser loaded its head.
       const replacement = decodeCodeThread({
@@ -293,6 +303,10 @@ describe("thread rest from the sidebar", () => {
       });
       await act(async () => changed.resolve());
       await within(sidebar).findByText("Snoozed");
+      if (label === "checks after Custom") {
+        await userEvent.click(screen.getByRole("button", { name: "Back to snooze choices" }));
+        choice = await screen.findByRole("button", { name }, snoozeDialogWait);
+      }
       await userEvent.click(choice);
       expect(await screen.findByText("This thread changed in another window.")).toBeVisible();
       expect(api.execute).toHaveBeenCalledExactlyOnceWith(
