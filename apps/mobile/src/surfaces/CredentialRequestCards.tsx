@@ -157,7 +157,7 @@ function PendingOneUseCredentialCard(
   const caption = [mobileTypography.caption, { color: colors.textSecondary }];
   return (
     <AskCard testID="mobile-credential-request-card">
-      <AskCardHead kind="input" label={card.label} />
+      <AskCardHead kind="sign-in" label={card.label} />
       <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{card.reason}</Text>
       <Text style={caption}>{`${card.destination} · One use`}</Text>
       <Pressable
@@ -497,7 +497,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   settled: {
-    marginHorizontal: mobileSpacing.md,
     marginBottom: mobileSpacing.xs,
   },
 });

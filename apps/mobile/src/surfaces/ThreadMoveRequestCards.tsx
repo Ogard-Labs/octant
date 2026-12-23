@@ -1,16 +1,18 @@
 import { useCallback, useMemo, useState } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { createMobileThreadMoveRequestClient } from "@octant/client-runtime/thread-move-request-client";
 import type { MovedThreadReference } from "@octant/contracts";
 import type { ThreadMoveRequestCommand } from "@octant/contracts/thread-move-requests";
-import { radii, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
+import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
 import { decodeMovePhoneCards, MOVE_PHONE_PATH } from "@octant/contracts/thread-move-requests";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text } from "../ui/Text";
+import { ToolButton } from "../ui/ToolButton";
 import { AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 
@@ -73,49 +75,51 @@ export function ThreadMoveRequestCards(props: {
             : "Say which computer you linked."}
         </Text>
         {note === undefined ? null : <Text style={text}>{note}</Text>}
-        {props.watchingOnly === true
-          ? null
-          : [
-              ...link.joined.map((computer) => ({
-                key: computer.memberId,
-                label: `Linked ${computer.name}`,
-                command: {
-                  kind: "link-answer",
-                  thread: props.thread,
-                  requestId: link.requestId,
-                  answer: "linked",
-                  memberId: computer.memberId,
-                } satisfies ThreadMoveRequestCommand,
-              })),
-              ...(["declined", "failed"] as const).map((answerKind) => ({
-                key: answerKind,
-                label: answerKind === "declined" ? "Decline" : "It did not link",
-                command: {
-                  kind: "link-answer",
-                  thread: props.thread,
-                  requestId: link.requestId,
-                  answer: answerKind,
-                } satisfies ThreadMoveRequestCommand,
-              })),
-            ].map((choice) => (
-              <Pressable
-                accessibilityLabel={choice.label}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: busy, busy }}
-                disabled={busy}
-                key={choice.key}
-                onPress={() => void answer(choice.command)}
-                style={[styles.button, { borderColor: colors.border }, busy ? styles.busy : null]}
-              >
-                <Text style={title}>{choice.label}</Text>
-              </Pressable>
+        {props.watchingOnly === true ? null : (
+          <View style={[styles.answers, link.joined.length === 0 ? styles.pair : null]}>
+            {(["declined", "failed"] as const).map((answerKind) => (
+              <ToolButton
+                busy={busy}
+                key={answerKind}
+                label={answerKind === "declined" ? "Decline" : "It did not link"}
+                onPress={() =>
+                  void answer({
+                    kind: "link-answer",
+                    thread: props.thread,
+                    requestId: link.requestId,
+                    answer: answerKind,
+                  })
+                }
+              />
             ))}
+            {link.joined.map((computer) => (
+              <ToolButton
+                busy={busy}
+                key={computer.memberId}
+                label={`Linked ${computer.name}`}
+                onPress={() =>
+                  void answer({
+                    kind: "link-answer",
+                    thread: props.thread,
+                    requestId: link.requestId,
+                    answer: "linked",
+                    memberId: computer.memberId,
+                  })
+                }
+                primary
+              />
+            ))}
+          </View>
+        )}
       </AskCard>
     </AskSlot>
   );
 }
 
-/** Each host shows only decisions assigned to this phone. */
+/**
+ * Each host shows only decisions assigned to this phone. They stand on Home,
+ * which has no inset of its own.
+ */
 export function IncomingMoveCards({
   transport,
   authenticator,
@@ -164,7 +168,7 @@ export function IncomingMoveCards({
   }
   if (!cards.value?.length) return null;
   return (
-    <AskSlot>
+    <View style={styles.home}>
       {cards.value.map((card) => (
         <AskCard key={card.requestId}>
           <AskCardHead kind="permission" label="Incoming thread" />
@@ -178,24 +182,16 @@ export function IncomingMoveCards({
             Confirm the move on {card.source}.
           </Text>
           {notice && <Text style={{ color: colors.textSecondary }}>{notice}</Text>}
-          {[false, true].map((approve) => {
-            const label = approve ? "Approve move" : "Decline move";
-            return (
-              <Pressable
-                accessibilityLabel={label}
-                accessibilityRole="button"
-                disabled={busy}
-                key={label}
-                style={[styles.button, { borderColor: colors.border }, busy ? styles.busy : null]}
-                onPress={() => void decide(card.requestId, approve)}
-              >
-                <Text style={{ color: colors.textPrimary }}>{label}</Text>
-              </Pressable>
-            );
-          })}
+          <ApprovalDecisionButtons
+            allowLabel="Approve move"
+            busy={busy}
+            denyLabel="Decline move"
+            onAllow={() => void decide(card.requestId, true)}
+            onDeny={() => void decide(card.requestId, false)}
+          />
         </AskCard>
       ))}
-    </AskSlot>
+    </View>
   );
 }
 
@@ -211,15 +207,7 @@ function refusalNote(reason: string): string {
 }
 
 const styles = StyleSheet.create({
-  button: {
-    minHeight: 44,
-    alignSelf: "stretch",
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: mobileSpacing.xs,
-    paddingHorizontal: mobileSpacing.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radii.sm,
-  },
-  busy: { opacity: 0.5 },
+  home: { paddingHorizontal: mobileSpacing.md },
+  answers: { gap: mobileSpacing.sm, marginTop: mobileSpacing.xs },
+  pair: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end" },
 });

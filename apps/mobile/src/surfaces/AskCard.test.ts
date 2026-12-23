@@ -15,7 +15,9 @@ vi.mock("expo-haptics", () => ({
   ImpactFeedbackStyle: { Light: "light" },
   NotificationFeedbackType: { Success: "success" },
 }));
-vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("@expo/vector-icons", () => ({
+  Ionicons: (props: { readonly name: string }) => createElement("i", { "data-icon": props.name }),
+}));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
@@ -82,5 +84,49 @@ describe("AskCard and AskWell", () => {
       toggle?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
     expect(toggle?.textContent).toBe("Show less");
+  });
+
+  it("is as wide as what holds it, so a card in a thread meets the composer's sides", async () => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "dark",
+          surfaceStyle: "flat",
+          children: createElement(AskCard, { testID: "card", children: null }),
+        }),
+      );
+    });
+    const card = container.querySelector<HTMLElement>('[data-testid="card"]');
+    if (card === null) throw new Error("No card.");
+    const { marginLeft, marginRight, marginTop } = getComputedStyle(card);
+    expect(parseFloat(marginTop)).toBeGreaterThan(0);
+    expect([marginLeft, marginRight].map((side) => parseFloat(side) || 0)).toEqual([0, 0]);
+  });
+
+  it.each([
+    ["permission", "shield-checkmark-outline"],
+    ["question", "help-circle-outline"],
+    ["input", "chatbubble-outline"],
+    ["sign-in", "key-outline"],
+    ["proposal", "sparkles-outline"],
+  ] as const)("heads a %s card with the glyph the desktop uses for it", async (kind, glyph) => {
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "dark",
+          surfaceStyle: "flat",
+          children: createElement(AskCardHead, { kind }),
+        }),
+      );
+    });
+    expect(container.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe(glyph);
   });
 });
