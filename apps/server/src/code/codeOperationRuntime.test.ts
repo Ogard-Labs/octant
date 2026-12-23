@@ -20152,6 +20152,30 @@ describe("an accepted Code turn that never reaches its provider", () => {
     });
   }
 
+  it("a different operation on the same session cannot claim the running turn", async () => {
+    const connection = providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()));
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const command = start(fixture.prompt);
+    const competing = { ...command, operationId: operationId(62) };
+    try {
+      await expect(fixture.runtime.execute(windowId, command)).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await expect(fixture.runtime.execute(windowId, competing)).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "failed",
+      });
+      expect(fixture.runtime.operationLive?.(command.operationId)).toBe(true);
+      expect(fixture.runtime.operationLive?.(competing.operationId)).toBe(false);
+      expect(connection.send).toHaveBeenCalledOnce();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("a refused retry cannot release an earlier start still verifying its model", async () => {
     const connection = providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()));
     const entered = Promise.withResolvers<void>();
@@ -27042,28 +27066,31 @@ describe("continuing a Code turn a restart cut off", () => {
     }
   });
 
-  it("allows host-initiated and person-initiated Code turns on Google Antigravity personal sign-in", async () => {
-    const antigravity = provider();
-    const host = runtimeFixture({
-      provider: {
-        ...providerDriver(antigravity.connection),
-        kind: "antigravity",
-      } as ProviderDriver,
-    });
-    try {
-      await expect(host.runtime.execute(ROUTINE_HOST_SCOPE_ID, start(71))).resolves.toMatchObject({
-        kind: "provider-turn-state",
-        state: "running",
+  it.each([
+    { initiator: "host", scope: ROUTINE_HOST_SCOPE_ID },
+    { initiator: "person", scope: windowId },
+  ])(
+    "allows a $initiator to start a Code turn on Google Antigravity personal sign-in",
+    async ({ scope }) => {
+      const antigravity = provider();
+      const host = runtimeFixture({
+        provider: {
+          ...providerDriver(antigravity.connection),
+          kind: "antigravity",
+        } as ProviderDriver,
       });
-
-      await expect(host.runtime.execute(windowId, start(72))).resolves.toMatchObject({
-        kind: "provider-turn-state",
-        state: "running",
-      });
-    } finally {
-      host.close();
-    }
-  });
+      try {
+        await expect(host.runtime.execute(scope, start(71))).resolves.toMatchObject({
+          kind: "provider-turn-state",
+          state: "running",
+        });
+        await vi.waitFor(() => expect(antigravity.connection.send).toHaveBeenCalledOnce());
+      } finally {
+        await host.runtime.close();
+        host.close();
+      }
+    },
+  );
 
   it("holds a thread whose cut-off turn never reached its provider, instead of continuing the previous turn's session", async () => {
     const first = await hostRunningTurn();

@@ -4935,6 +4935,7 @@ describe("CodeOperationService", () => {
 
     expect(resolveThreadMentionContext).not.toHaveBeenCalled();
     expect(fixture.turns.start).toHaveBeenCalledWith({
+      command: startProviderTurn,
       windowId: ids.window,
       thread: thread(),
       operationId: startProviderTurn.operationId,
