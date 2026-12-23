@@ -44,6 +44,17 @@ describe("a connector app page's calls on the phone", () => {
     expect(readWebViewAppCall(page, { url: page, data: call({ payload: big }) })).toBeUndefined();
   });
 
+  it.each(["about:blank", "null"])("accepts only the paired shell's own calls at %s", (url) => {
+    const shell = { relayId: "this-document" };
+    const read = (data: string) => readConnectorAppCall(readWebViewMessage(shell, { url, data }));
+    expect(read(call(shell))).toMatchObject({ id: 3, name: "save-note" });
+    expect(read(call())).toBeUndefined();
+    expect(read(call({ relayId: "previous-document" }))).toBeUndefined();
+    expect(
+      readWebViewMessage(shell, { url: "https://outside.example/", data: call(shell) }),
+    ).toBeUndefined();
+  });
+
   it("hands the page its answer as data it cannot run", () => {
     const script = appResultScript(3, '{"refused":"declined"}</script>');
     const dispatched: Array<unknown> = [];

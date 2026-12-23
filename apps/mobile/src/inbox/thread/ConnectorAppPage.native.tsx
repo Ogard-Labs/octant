@@ -1,5 +1,6 @@
 import {
   connectorAppDisplayContext,
+  connectorAppPairedShell,
   relayConnectorAppCalls,
 } from "@octant/client-runtime/connector-app-calls";
 import type { ConnectorAppSavedFile } from "@octant/contracts/connector-apps";
@@ -8,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Alert, Linking, Platform, Share, StyleSheet, View } from "react-native";
 import { WebView } from "react-native-webview";
 import {
+  appLeftFrame,
   appResultScript,
   appTouches,
   phoneConnectorAppAnswers,
@@ -32,19 +34,26 @@ function confirmLink(url: string): Promise<boolean> {
 }
 
 /**
- * The app's ticketed page as the WebView's own document. The page is its own
- * parent. The phone reads one kind of message from it, a tool call the ticketed
- * page sends, and answers each by dispatching the computer's answer into the
- * page. The same path carries changes to the display mode. Nothing of Octant's session reaches it: no shared cookies,
- * a private store, and no file access. The page's own frame loads only the
- * one page, and a page that tries to leave is stopped, as a frame that loads
- * a second page is on the web. A subframe loads only what the page's policy
- * lets it frame: `blob:`, a blank or `srcdoc` document, or a declared frame
- * origin.
+ * The phone's local document relays calls and display changes for a sandboxed
+ * app frame. A legacy ticket can instead load a direct page. Neither receives
+ * Octant's session. Both use private storage without shared cookies or file
+ * access. A second page stops the app. Its subframes may load only local
+ * documents and declared frame origins.
  */
 export function ConnectorAppPage(props: ConnectorAppPageProps) {
   const { colors } = useTheme();
-  const { frameOrigins, src, stop, ask, askHost, displayMode } = props;
+  const { frameOrigins, source, stop, ask, askHost, displayMode, permissions } = props;
+  const document = useMemo(
+    () =>
+      source.kind === "paired"
+        ? {
+            html: connectorAppPairedShell(source.html, permissions, source.relayId),
+            baseUrl: "about:blank",
+          }
+        : { uri: source.uri },
+    [permissions, source],
+  );
+  const src = source.kind === "paired" ? "about:blank" : source.uri;
   // The library's component is generic over extra props; this page adds none.
   const view = useRef<WebView<unknown> | null>(null);
   const relay = useRef<ReturnType<typeof relayConnectorAppCalls> | undefined>(undefined);
@@ -103,7 +112,16 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
       onHttpError={() => stop("The computer refused the app's page.")}
       onLoad={shareMode}
       onMessage={(event) => {
-        relay.current?.take(readWebViewMessage(src, event.nativeEvent));
+        const message = readWebViewMessage(
+          source.kind === "paired" ? source : src,
+          event.nativeEvent,
+        );
+        if (source.kind === "paired" && appLeftFrame(message)) {
+          relay.current?.close();
+          stop("The app tried to open another page, so it was stopped.");
+          return;
+        }
+        relay.current?.take(message);
       }}
       onRenderProcessGone={() => stop("The app's page went away, so it was stopped.")}
       onShouldStartLoadWithRequest={(request) => {
@@ -112,7 +130,7 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
           { url: src, frameOrigins },
           { url: request.url, isTopFrame: request.isTopFrame },
         );
-        if (!allowed && request.isTopFrame) {
+        if (!allowed && request.isTopFrame !== false) {
           stop("The app tried to open another page, so it was stopped.");
         }
         return allowed;
@@ -125,7 +143,7 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
       ref={view}
       setSupportMultipleWindows={false}
       sharedCookiesEnabled={false}
-      source={{ uri: src }}
+      source={document}
       style={style}
       thirdPartyCookiesEnabled={false}
     />

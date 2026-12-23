@@ -1807,14 +1807,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(historyOnly || transport === undefined || mode === undefined || threadId === undefined
       ? {}
       : { attachments: { transport, mode, threadId } }),
-    // A connector app's page loads from the computer's own address, so the
-    // offline demo, which has none, draws no app.
+    // A paired transport can deliver a connector app even when the phone
+    // reaches the computer only through its relay.
     ...(historyOnly ||
     offlineDemo ||
     saved.shown !== undefined ||
     props.onScreen === false ||
     transport === undefined ||
-    selectedOrigin === undefined ||
     threadId === undefined
       ? {}
       : { connectorApps: { transport, origin: selectedOrigin, threadId } }),

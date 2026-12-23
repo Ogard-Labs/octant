@@ -240,7 +240,7 @@ function appsFor(
   turnId: string,
 ): ConnectorAppTurn | undefined {
   const { appTransport: transport, appOrigin: origin } = shared;
-  return transport === undefined || origin === undefined || threadId === undefined
+  return transport === undefined || threadId === undefined
     ? undefined
     : { transport, origin, mode, threadId, turnId };
 }

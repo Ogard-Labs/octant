@@ -442,16 +442,16 @@ with the call and draws it under the tool row
   initializes a session, so a server that offers its app only to such a
   client names it.
 - **Who sees it.** `POST /api/canvas/connector-app-run`
-  `{ mode, threadId, turnId, toolCallId, run, platform, scheme? }` answers a
+  `{ mode, threadId, turnId, toolCallId, run, platform, scheme?, pairedPage? }` answers a
   local window or a paired device that may read the thread, checked as the
   thread's transcript read is, and only where the call's step carries the
   stored page's digest. It answers the row's facts (server, address, size,
   left-out parts, Strict, permissions, declared hosts) and, with `run`, a
   single-use ticket for the page on the `design-page` path the gateway already
   forwards. The request names a step; it never carries a page. Only a remote
-  device's session may ask with `platform: "mobile"`, the one ticket whose
-  page loads as a top-level document; a local window or an agent grant asking
-  that way is answered unavailable. Outside Strict, an app whose connect,
+  device's session may ask with `platform: "mobile"`. A local window or an
+  agent grant asking that way is answered unavailable. Only a paired phone
+  can request `pairedPage: true`. Outside Strict, an app whose connect,
   resource and frame domains name more than 32 distinct hosts is answered
   unavailable on every platform, since the desktop routes at most 32 and a
   policy that named more would run the page everywhere but there.
@@ -487,23 +487,26 @@ with the call and draws it under the tool row
   nothing else, and its proxy is direct for them alone. The host grants only
   the declared permissions
   ([Canvas: design block](canvas.md#design-block)).
-- **Phone.** The phone draws a Chat, Work or Code call's app under the turn's calls
-  in a `react-native-webview` WebView, asked for through the gateway with
-  `platform: "mobile"`, under the same policy and gate, once the turn's run
-  of calls is open, so a settled turn's folded calls start no WebView. The
-  page is the WebView's own document (the adapter makes it its own parent).
-  The phone reads only an `app-call` message from the ticketed page's own
-  address, and answers it by dispatching the `app-result` into the page as a
-  JSON literal; it injects nothing else. The page route admits a document load
-  only for a ticket asked for by the phone. The WebView's own frame loads only
-  the one ticketed page and `about:blank`, and the app stops when it tries to
-  leave; a subframe (iOS asks for each) may also load `blob:`, `about:srcdoc`
-  and the declared frame origins the host names with the app (`frameOrigins`),
-  which its policy already admits. It shares no cookies, keeps a private store, has no file
-  access and opens no windows. It asks for the camera or microphone only when
-  the app declared one and enables location only when declared (the app holds
-  no location permission, so location stays unavailable). Inline, the page is 360pt
-  tall and scrolls inside. It can also expand to the available screen. **Stop** is a native control outside the WebView.
+- **Phone.** Opening a Chat, Work or Code call starts its app in a private
+  WebView under the same gate. Folded calls start no WebView. With
+  `pairedPage: true` the phone redeems a single-use ticket through
+  `GET /api/canvas/design-page-document` on the authenticated device
+  connection, including a pinned connection or relay. Only the device that
+  requested it can fetch the page. A browser navigation, the public page
+  route and a second fetch all fail. A paired ticket never falls back to an
+  unauthenticated load. An older host can still serve its original ticket
+  directly when reachable and trusted by the WebView.
+  The local shell loads at `about:blank`, without an address or ticket. It
+  embeds the app as an opaque `srcdoc` frame with scripts and forms. The
+  host puts the same content policy before any app markup. The iframe
+  enforces the sandbox and delegates only declared features. The shell
+  relays calls from that frame with a per-mount identifier kept outside the
+  app. This distinguishes shell messages when Android reports the same
+  address for child frames. The shell returns answers and display changes. On a second load it removes the frame and the phone stops the app.
+  The WebView shares no cookies, has no file access and opens no windows.
+  Native camera and microphone prompts and location remain subject to
+  platform permissions. Inline, the page scrolls within 360 points. Full
+  screen keeps the same WebView alive. **Stop** stays outside that view.
 
 - **An app's tool calls.** The adapter turns the app's `tools/call` into an
   `app-call` message `{ id, payload }` (payload at most 512 KiB) and the

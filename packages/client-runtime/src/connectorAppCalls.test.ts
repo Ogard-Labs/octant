@@ -6,6 +6,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   connectorAppResultPayload,
+  connectorAppPairedShell,
   readConnectorAppCall,
   relayConnectorAppCalls,
 } from "./connectorAppCalls";
@@ -20,6 +21,21 @@ const call = (id: number, payload = '{"name":"save-note","arguments":{"text":"hi
 describe("a connector app page's tool calls", () => {
   it("repeats the Canvas bridge channel", () => {
     expect(CONNECTOR_APP_BRIDGE_CHANNEL).toBe(CANVAS_DESIGN_BRIDGE_CHANNEL);
+  });
+
+  it("keeps the paired app inside its own frame and delegates only requested features", () => {
+    const page = connectorAppPairedShell(
+      "</script><script>window.app = true</script>",
+      ["camera"],
+      "test-mount",
+    );
+    expect(page).toContain('frame.setAttribute("sandbox", "allow-scripts allow-forms")');
+    expect(page).not.toContain("allow-same-origin");
+    expect(page).toContain(
+      "camera 'src'; microphone 'none'; geolocation 'none'; clipboard-write 'none'",
+    );
+    expect(page.match(/<script>/g)).toHaveLength(1);
+    expect(page.match(/<\/script>/g)).toHaveLength(1);
   });
 
   it("a forged, oversized or non-app page's call message is ignored", () => {

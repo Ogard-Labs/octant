@@ -1131,6 +1131,26 @@ describe("connector app page", () => {
     return match === null ? undefined : JSON.parse(match[1] ?? "");
   };
 
+  it("puts the paired app policy ahead of all markup and keeps its device id out of the page", () => {
+    const grant = app({
+      issuedTo: "remote-device:one",
+      platform: "mobile",
+      html: "<script>window.loaded = true</script><body>Forecast</body>",
+    });
+    for (const strict of [true, false]) {
+      const { html } = renderConnectorAppPage({ ...grant, strict });
+      const expected = connectorAppPagePolicy(strict ? undefined : grant.domains).replace(
+        "sandbox allow-scripts allow-forms; ",
+        "",
+      );
+      const head = html.slice(0, html.indexOf("<script>"));
+      expect(head).toContain(`<meta http-equiv="Content-Security-Policy" content="${expected}">`);
+      expect(html).not.toContain("remote-device:one");
+      expect(html).toContain(grant.html);
+      expect(island(html)).toMatchObject({ platform: "mobile" });
+    }
+  });
+
   it("an app's page is served with its input and result, and is not passed through the importer", () => {
     const { html, leftOut } = renderConnectorAppPage(app());
     // The page is served as stored: markup the design importer would rewrite

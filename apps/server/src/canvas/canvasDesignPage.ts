@@ -161,6 +161,8 @@ export interface CanvasDesignRunGrant {
  */
 export interface CanvasConnectorAppRunGrant {
   readonly kind: "connector-app";
+  /** Present only for an authenticated, fetch-only document for one paired device. */
+  readonly issuedTo?: string;
   readonly html: string;
   /** `undefined` for a part that was over its bound and left out. */
   readonly inputJson: string | undefined;
@@ -1635,6 +1637,16 @@ export function renderConnectorAppPage(grant: CanvasConnectorAppRunGrant): {
   const leftOut: Array<"input" | "result"> = [];
   let inputJson = grant.inputJson;
   let resultJson = grant.resultJson;
+  // A srcdoc has no response headers. Enforce the host's policy before any
+  // connector markup, even on a page with no valid head. The containing frame
+  // supplies sandbox, the one directive a meta element cannot enforce.
+  const pairedPolicy =
+    grant.issuedTo === undefined
+      ? undefined
+      : connectorAppPagePolicy(grant.strict ? undefined : grant.domains).replace(
+          /^sandbox [^;]+; /,
+          "",
+        );
   if (inputJson === undefined) leftOut.push("input");
   if (resultJson === undefined) leftOut.push("result");
   const render = () => {
@@ -1648,6 +1660,9 @@ export function renderConnectorAppPage(grant: CanvasConnectorAppRunGrant): {
         ...(grant.scheme === undefined ? {} : { scheme: grant.scheme }),
       }),
     ].join("");
+    if (pairedPolicy !== undefined) {
+      return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${pairedPolicy}"><meta name="referrer" content="no-referrer">${injected}${grant.html}`;
+    }
     const start = pageHeadStart(grant.html);
     if (start.kind === "head") {
       return `${grant.html.slice(0, start.at)}${injected}${grant.html.slice(start.at)}`;

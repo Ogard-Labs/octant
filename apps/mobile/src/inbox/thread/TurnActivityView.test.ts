@@ -2,7 +2,8 @@
 import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { MobileRemoteTransport } from "@octant/client-runtime";
+import { CONNECTOR_APP_BRIDGE_CHANNEL } from "@octant/contracts/connector-apps";
+import { markCarriedByRelay, type MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../../design-system/theme";
 import { ConnectorAppStage } from "./ConnectorAppStage";
 import type { ConnectorAppTurn } from "./connectorApp";
@@ -18,10 +19,25 @@ vi.mock("../../../design-system", async () => ({
   ...(await import("../../../design-system/theme")),
   ...(await import("../../../design-system/tokens")),
 }));
-// The WebView, as a plain element: the phone's build draws the real one.
-vi.mock("./ConnectorAppPage", () => ({
-  ConnectorAppPage: (props: { readonly src: string }) =>
-    createElement("iframe", { "data-testid": "app-webview", src: props.src }),
+// Render the native wrapper and replace only the platform WebView.
+interface ShownPage {
+  readonly source: { readonly uri?: string; readonly html?: string; readonly baseUrl?: string };
+  readonly onMessage: (event: {
+    readonly nativeEvent: { readonly url: string; readonly data: string };
+  }) => void;
+  readonly onShouldStartLoadWithRequest: (request: {
+    readonly url: string;
+    readonly isTopFrame: boolean;
+  }) => boolean;
+}
+let shownPage: ShownPage | undefined;
+vi.mock("./ConnectorAppPage", () => import("./ConnectorAppPage.native"));
+vi.mock("expo-file-system", () => ({}));
+vi.mock("react-native-webview", () => ({
+  WebView: (props: ShownPage) => {
+    shownPage = props;
+    return createElement("iframe", { "data-testid": "app-webview", src: props.source.uri });
+  },
 }));
 
 const PAGE = `/api/canvas/design-page?ticket=${"T".repeat(43)}`;
@@ -84,6 +100,8 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  shownPage = undefined;
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 const seen = (testId: string) =>
@@ -179,6 +197,178 @@ it("an app in a collapsed row on the phone asks for no page and starts no WebVie
   await settle();
   expect(authenticatedFetch).toHaveBeenCalled();
   expect(seen("app-webview")?.getAttribute("src")).toBe(`https://mac.tail1.ts.net${PAGE}`);
+});
+
+const pairedTransport = (status: number) => {
+  const fetch = vi.fn(
+    async (request: Parameters<MobileRemoteTransport["authenticatedFetch"]>[0]) => {
+      if (request.method === "GET")
+        return new Response("<p>Oslo temperature</p>", {
+          status,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        });
+      const old = await authenticatedFetch(request);
+      const app = (await old.json()) as { page?: string };
+      return Response.json(app.page ? { ...app, pairedPage: true } : app);
+    },
+  );
+  return { ...transport, authenticatedFetch: fetch };
+};
+
+const openApp = async (target: ConnectorAppTurn) => {
+  draw(
+    createElement(TurnActivityView, {
+      activity: settled,
+      connectorApps: target,
+      live: false,
+      replyDetail: "low",
+      testID: "activity",
+    }),
+  );
+  await act(async () => seen("mobile-tool-activity-toggle")?.click());
+  await settle();
+};
+
+it("loads a paired Chat app without an address and stops the frame when its document changes", async () => {
+  const paired = pairedTransport(200);
+  const id = "00000000-0000-4000-8000-000000000123";
+  vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(id);
+  await openApp({ ...turn, mode: "chat", origin: undefined, transport: paired });
+  expect(paired.authenticatedFetch).toHaveBeenCalledTimes(3);
+  expect(paired.authenticatedFetch).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({
+      body: expect.stringContaining('"pairedPage":true'),
+    }),
+  );
+  expect(paired.authenticatedFetch).toHaveBeenNthCalledWith(
+    3,
+    expect.objectContaining({
+      method: "GET",
+      path: "/api/canvas/design-page-document",
+      query: PAGE.slice(PAGE.indexOf("?")),
+    }),
+  );
+  const view = shownPage;
+  if (!view) throw new Error("The paired document was not loaded.");
+  expect(view.source.baseUrl).toBe("about:blank");
+  expect(view.source.uri).toBeUndefined();
+  expect(view.source.html).toContain("Oslo temperature");
+  expect(view.source.html).toContain('frame.setAttribute("sandbox"');
+  expect(view.source.html).not.toContain("ticket=");
+  expect(view.onShouldStartLoadWithRequest({ url: "about:srcdoc", isTopFrame: false })).toBe(true);
+  expect(view.source.html).toContain(id);
+  const left = (url: string, relayId?: string) =>
+    view.onMessage({
+      nativeEvent: {
+        url,
+        data: JSON.stringify({
+          channel: CONNECTOR_APP_BRIDGE_CHANNEL,
+          type: "app-left",
+          relayId,
+        }),
+      },
+    });
+  await act(async () => left("https://outside.test", id));
+  await act(async () => left("about:blank"));
+  await act(async () => left("null", "some-other-page"));
+  expect(seen("app-webview")).toBeDefined();
+  await act(async () => left("null", id));
+  expect(seen("app-webview")).toBeUndefined();
+  expect(seen("activity-app-call-app-run")).toBeDefined();
+});
+
+it("stops a paired app before navigating the top document away", async () => {
+  await openApp({ ...turn, transport: pairedTransport(200) });
+  const view = shownPage;
+  if (!view) throw new Error("The paired document was not loaded.");
+  await act(async () => {
+    expect(
+      view.onShouldStartLoadWithRequest({ url: "https://outside.test/", isTopFrame: true }),
+    ).toBe(false);
+  });
+  expect(seen("app-webview")).toBeUndefined();
+  expect(seen("activity-app-call-app-run")).toBeDefined();
+});
+
+it("withdraws a pending page read on Stop and ignores a late response", async () => {
+  const paired = pairedTransport(200);
+  let signal: AbortSignal | undefined;
+  let finish: ((response: Response) => void) | undefined;
+  const delayed: MobileRemoteTransport = {
+    ...paired,
+    authenticatedFetch: (request) => {
+      if (request.method !== "GET") return paired.authenticatedFetch(request);
+      signal = request.signal;
+      return new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    },
+  };
+  await openApp({ ...turn, transport: delayed });
+  expect(signal?.aborted).toBe(false);
+  await act(async () => seen("activity-app-call-app-stop")?.click());
+  expect(signal?.aborted).toBe(true);
+  await act(async () =>
+    finish?.(new Response("<p>Late</p>", { headers: { "content-type": "text/html" } })),
+  );
+  expect(seen("app-webview")).toBeUndefined();
+  expect(seen("activity-app-call-app-run")).toBeDefined();
+});
+
+it("never retries a refused paired ticket at the direct page address", async () => {
+  const paired = pairedTransport(404);
+  await openApp({ ...turn, transport: paired });
+  expect(paired.authenticatedFetch).toHaveBeenCalledTimes(3);
+  expect(seen("app-webview")).toBeUndefined();
+  expect(seen("activity-app-call-app-run")).toBeDefined();
+});
+
+it("can retry a rejected request shape on an older direct host before a ticket is issued", async () => {
+  const fetch = vi.fn(async (request: Parameters<MobileRemoteTransport["authenticatedFetch"]>[0]) =>
+    typeof request.body === "string" && request.body.includes("pairedPage")
+      ? new Response(null, { status: 400 })
+      : authenticatedFetch(request),
+  );
+  await openApp({ ...turn, transport: { ...transport, authenticatedFetch: fetch } });
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(shownPage?.source).toEqual({ uri: `https://mac.tail1.ts.net${PAGE}` });
+});
+
+it.each([200, 400])(
+  "does not use a saved direct address for a legacy relay response (%s)",
+  async (status) => {
+    const fetch = vi.fn(
+      async (request: Parameters<MobileRemoteTransport["authenticatedFetch"]>[0]) => {
+        if (
+          status === 400 &&
+          typeof request.body === "string" &&
+          request.body.includes("pairedPage")
+        ) {
+          return markCarriedByRelay(new Response(null, { status }));
+        }
+        return markCarriedByRelay(await authenticatedFetch(request));
+      },
+    );
+    await openApp({ ...turn, transport: { ...transport, authenticatedFetch: fetch } });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(shownPage).toBeUndefined();
+  },
+);
+
+it("does not retry a request shape or load a direct page when the relay has no address", async () => {
+  const fetch = vi.fn(async (request: Parameters<MobileRemoteTransport["authenticatedFetch"]>[0]) =>
+    typeof request.body === "string" && request.body.includes("pairedPage")
+      ? new Response(null, { status: 400 })
+      : authenticatedFetch(request),
+  );
+  await openApp({
+    ...turn,
+    origin: undefined,
+    transport: { ...transport, authenticatedFetch: fetch },
+  });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(shownPage).toBeUndefined();
 });
 
 it("keeps the Chat page mounted when it expands, exits, or gives way to an approval", async () => {

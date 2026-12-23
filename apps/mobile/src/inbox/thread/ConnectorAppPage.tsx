@@ -2,10 +2,11 @@ import type { ConnectorAppSurface } from "@octant/client-runtime/connector-app-c
 import type { ConnectorAppPermission } from "@octant/contracts/connector-apps";
 import { typography, useTheme } from "../../../design-system";
 import { Text } from "../../ui/Text";
+import type { ConnectorAppSource } from "./connectorApp";
 
 export interface ConnectorAppPageProps {
   readonly fullScreen: boolean;
-  readonly src: string;
+  readonly source: ConnectorAppSource;
   readonly title: string;
   readonly displayMode: ConnectorAppSurface["displayMode"];
   readonly permissions: ReadonlyArray<ConnectorAppPermission>;

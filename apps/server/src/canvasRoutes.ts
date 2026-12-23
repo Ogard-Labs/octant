@@ -926,6 +926,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       if (route === "design-page-document" && request.method === "GET") {
         return serveDesignPage(dependencies, request, url, {
           authenticatedPrincipalKey: designRunPrincipalKey(principal, authenticatedWindowId),
+          pairedPhone: principal.kind === "remote-device" && !isAgentGrantSession(principal),
         });
       }
 
@@ -4446,11 +4447,9 @@ async function issuePublishedSnapshotRun(
  * and reaches the domains it declared; in Strict it waits for Run and has no
  * network, which the page's ticket and policy carry.
  *
- * A `mobile` ticket is the one page the route serves as a top-level document
- * (the phone's WebView loads it as its own), so only a remote device's session
- * may ask for one. A local window, which draws the page in a frame or the
- * desktop's prototype host, is refused, and so is an agent grant's session:
- * neither has a reason to hold a page that loads outside a frame.
+ * Only a remote device session may ask for a phone ticket. Current phones
+ * fetch the document through their own authenticated connection. An older
+ * phone can still load a direct ticket as a top-level WebView document.
  */
 async function issueConnectorAppRun(
   dependencies: CanvasRouteDependencies,
@@ -4487,7 +4486,11 @@ async function issueConnectorAppRun(
       `This app declares ${String(declared.count)} hosts; Octant runs an app that declares at most ${String(CONNECTOR_APP_MAX_DECLARED_HOSTS)}.`,
     );
   }
+  if (input.pairedPage && input.platform !== "mobile") {
+    return unavailable("Only a paired phone can request an embedded app page.");
+  }
   const grant: CanvasConnectorAppRunGrant = {
+    ...(input.pairedPage ? { issuedTo: designRunPrincipalKey(principal, windowId) } : {}),
     kind: "connector-app",
     html: app.html,
     inputJson: app.inputJson,
@@ -4524,6 +4527,7 @@ async function issueConnectorAppRun(
     permissions: app.permissions,
     hosts: strict || declared.kind !== "declared" ? [] : declared.hosts,
     frameOrigins: strict ? [] : connectorAppFrameOrigins(app.domains),
+    ...(page !== undefined && input.pairedPage ? { pairedPage: true as const } : {}),
     ...(page === undefined ? {} : { page }),
   };
 }
@@ -4546,7 +4550,7 @@ async function serveDesignPage(
   dependencies: CanvasRouteDependencies,
   request: Request,
   url: URL,
-  options?: { readonly authenticatedPrincipalKey?: string },
+  options?: { readonly authenticatedPrincipalKey?: string; readonly pairedPhone?: boolean },
 ): Promise<Response> {
   const refuse = (status: number) =>
     new Response(request.method === "HEAD" ? null : canvasDesignPageRefusal(), {
@@ -4577,9 +4581,14 @@ async function serveDesignPage(
   const redeemed = dependencies.designRunTickets?.redeem(ticket);
   if (redeemed === undefined) return refuse(403);
   if (authenticatedPrincipalKey !== undefined) {
-    if (isConnectorAppRunGrant(redeemed) || redeemed.issuedTo !== authenticatedPrincipalKey) {
+    if (
+      redeemed.issuedTo !== authenticatedPrincipalKey ||
+      (isConnectorAppRunGrant(redeemed) && !options?.pairedPhone)
+    )
       return refuse(403);
-    }
+  } else if (isConnectorAppRunGrant(redeemed) && redeemed.issuedTo !== undefined) {
+    // Paired pages can only be fetched by the device that requested them.
+    return refuse(403);
   }
   if (
     authenticatedPrincipalKey === undefined &&

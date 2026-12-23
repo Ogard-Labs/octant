@@ -6,6 +6,7 @@ import {
   CONNECTOR_APP_FILE_MAX_BYTES,
   CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES,
   decodeConnectorAppPageRequest,
+  type ConnectorAppPermission,
   type ConnectorAppHostAsk,
   type ConnectorAppHostOutcome,
   type ConnectorAppPageRequest,
@@ -209,4 +210,65 @@ export function answerConnectorAppCalls(
     }
     return (await surface.save(outcome.files).catch(() => false)) ? result({}) : refusal("failed");
   };
+}
+
+/**
+ * The trusted document in a paired phone's private WebView. The app arrives
+ * over the device transport with its own policy already ahead of any markup.
+ * Keep it in an opaque frame and relay only calls from that frame and replies
+ * from the native view. Android can label every frame with the same URL. A
+ * per-mount relay id remains in the outer document and is attached only to
+ * native-bound messages. No device address, credential or ticket is embedded.
+ */
+export function connectorAppPairedShell(
+  html: string,
+  permissions: readonly ConnectorAppPermission[],
+  relayId: string,
+): string {
+  const allow = (["camera", "microphone", "geolocation", "clipboardWrite"] as const)
+    .map((permission) => {
+      const name = permission === "clipboardWrite" ? "clipboard-write" : permission;
+      return `${name} ${permissions.includes(permission) ? "'src'" : "'none'"}`;
+    })
+    .join("; ");
+  const source = JSON.stringify(html).replaceAll("<", "\\u003c");
+  return `<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body,iframe{margin:0;width:100%;height:100%;display:block;border:0;overflow:hidden}</style></head>
+<body><script>
+(function(){
+  "use strict";
+  var channel = ${JSON.stringify(CONNECTOR_APP_BRIDGE_CHANNEL)};
+  var relayId = ${JSON.stringify(relayId).replaceAll("<", "\\u003c")};
+  var frame = document.createElement("iframe");
+  frame.setAttribute("sandbox", "allow-scripts allow-forms");
+  frame.setAttribute("allow", ${JSON.stringify(allow)});
+  frame.referrerPolicy = "no-referrer";
+  var loaded = false;
+  var stopped = false;
+  function send(value) {
+    value.relayId = relayId;
+    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(value));
+  }
+  frame.addEventListener("load", function () {
+    if (loaded) {
+      stopped = true;
+      frame.remove();
+      send({channel:channel, type:"app-left"});
+    }
+    loaded = true;
+  });
+  window.addEventListener("message", function(event) {
+    var data = event.data;
+    if (stopped || !data || data.channel !== channel || typeof data.payload !== "string" || !Number.isSafeInteger(data.id)) return;
+    if (event.source === frame.contentWindow && event.origin === "null" && data.type === "app-call" && data.payload.length <= ${CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES}) {
+      send({channel:channel, type:"app-call", id:data.id, payload:data.payload});
+    } else if (event.source === null && data.type === "app-result") {
+      frame.contentWindow.postMessage({channel:channel, type:"app-result", id:data.id, payload:data.payload}, "*");
+    }
+  });
+  frame.srcdoc = ${source};
+  document.body.appendChild(frame);
+})();
+</script></body></html>`;
 }
