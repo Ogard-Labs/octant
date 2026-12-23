@@ -1,3 +1,4 @@
+import { useSettingsDisplay } from "../privacy/displayMask";
 import {
   AVATAR_ACCENTS,
   MAX_USER_DISPLAY_NAME_CHARACTERS,
@@ -76,6 +77,7 @@ const ACCENT_NAMES: Record<AvatarAccent, string> = {
  */
 export function ProfileEditor(props: ProfileEditorProps) {
   // The profile is saved on the host, so the host names its computer.
+  const display = useSettingsDisplay();
   const computer = thisComputerName(useHostPlatform());
   const nameId = useId();
   const emailId = useId();
@@ -226,7 +228,14 @@ export function ProfileEditor(props: ProfileEditorProps) {
   return (
     <div className="profile-editor">
       <div className="profile-editor__identity">
-        <UserAvatar profile={props.profile} size={56} />
+        <UserAvatar
+          profile={
+            display.enabled
+              ? { avatar: props.profile.avatar, accent: props.profile.accent }
+              : props.profile
+          }
+          size={56}
+        />
         <div className="profile-editor__identity-actions">
           <OctantButton
             disabled={disabled}
@@ -295,12 +304,11 @@ export function ProfileEditor(props: ProfileEditorProps) {
           autoComplete="name"
           disabled={props.disabled === true}
           id={nameId}
-          onBlur={(event) => setName(event.target.value, true)}
-          onChange={(event) => setName(event.target.value, false)}
+          onBlur={display.enabled ? undefined : (event) => setName(event.target.value, true)}
           placeholder="Your name"
           required={props.requiredNameMessage !== undefined}
           {...(props.nameRef === undefined ? {} : { ref: props.nameRef })}
-          value={nameDraft}
+          {...display.field(nameDraft, (value) => setName(value, false), "account")}
         />
         {nameMessage === undefined ? null : (
           /* ui-boundary-exception: inline-field-error */
@@ -324,11 +332,10 @@ export function ProfileEditor(props: ProfileEditorProps) {
           autoComplete="email"
           disabled={props.disabled === true}
           id={emailId}
-          onBlur={(event) => setEmail(event.target.value, true)}
-          onChange={(event) => setEmail(event.target.value, false)}
+          onBlur={display.enabled ? undefined : (event) => setEmail(event.target.value, true)}
           placeholder="you@example.com"
           type="email"
-          value={emailDraft}
+          {...display.field(emailDraft, (value) => setEmail(value, false), "account")}
         />
         <p className="profile-editor__hint" id={`${emailId}-hint`} role="status">
           {emailProblem ??

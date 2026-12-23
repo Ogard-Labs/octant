@@ -1,3 +1,4 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import "../styles/files-viewer.css";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { ChatThreadId } from "@octant/contracts/chat";
@@ -99,6 +100,7 @@ export function ChatCitedFilesViewer(props: ChatCitedFilesViewerProps) {
     };
   }, [requested]);
 
+  const display = useFileDisplay();
   const barLead = useDockBarLead();
   const rovingTab = activeHost ?? hostFiles[0]?.answer.path;
   const shownHost = hostFiles.find((tab) => tab.answer.path === activeHost);
@@ -106,16 +108,16 @@ export function ChatCitedFilesViewer(props: ChatCitedFilesViewerProps) {
   const tabs =
     hostFiles.length === 0 ? null : (
       <PanelTabStrip className="code-files-viewer__tabs" label="Open files" selectedId={activeHost}>
-        {hostFiles.map((tab) => (
+        {hostFiles.map((tab, index) => (
           <PanelTab
-            id={tab.answer.path}
+            id={display.enabled ? `host-${index}` : tab.answer.path}
             key={tab.answer.path}
-            label={pathBasename(tab.answer.path)}
+            label={pathBasename(display.text(tab.answer.path))}
             onClose={() => closeHost(tab.answer.path)}
             onSelect={() => setActiveHost(tab.answer.path)}
             roving={tab.answer.path === rovingTab}
             selected={tab.answer.path === activeHost}
-            title={tab.answer.path}
+            title={display.text(tab.answer.path)}
           />
         ))}
       </PanelTabStrip>
@@ -132,7 +134,7 @@ export function ChatCitedFilesViewer(props: ChatCitedFilesViewerProps) {
       )}
       {citeNotice === undefined ? null : (
         <OctantAlert className="code-files-viewer__notice" layout="row" tone="warning">
-          {citeNotice}
+          {display.text(citeNotice)}
         </OctantAlert>
       )}
       <div className="code-files-viewer__body">

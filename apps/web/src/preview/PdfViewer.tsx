@@ -1,3 +1,4 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -15,6 +16,8 @@ export function PdfViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
+  const display = useFileDisplay();
+  const title = display.text(props.manifest.target.displayName);
   const model = useMemo(() => buildPdfViewModel(props.chunks), [props.chunks]);
   const pageCount = model.pages.length;
   const [page, setPage] = useState(1);
@@ -55,8 +58,8 @@ export function PdfViewer(props: {
     <section className="preview-viewer" aria-label="PDF preview">
       <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
       <div className="preview-viewer__chrome">
-        <h2 className="preview-viewer__title" title={props.manifest.target.displayName}>
-          {props.manifest.target.displayName}
+        <h2 className="preview-viewer__title" title={title}>
+          {title}
         </h2>
         <div className="preview-viewer__meta">
           <span>
@@ -115,7 +118,7 @@ export function PdfViewer(props: {
         >
           <span className="preview-pdf__page-number">Page {currentPage}</span>
           {pageText.length > 0 ? (
-            pageText
+            display.lines(pageText)
           ) : (
             <span className="preview-pdf__page--empty">No extractable text on this page.</span>
           )}

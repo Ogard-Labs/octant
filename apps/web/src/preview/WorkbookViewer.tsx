@@ -9,6 +9,7 @@ import type {
 } from "@octant/contracts/previews";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
 import { usePreviewGridCell } from "./usePreviewGridCell";
+import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { DocumentQuote } from "./DocumentQuote";
 import { buildWorkbookViewModel } from "./previewChunkModel";
@@ -67,6 +68,7 @@ export function WorkbookViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
+  const title = useFileDisplay().text(props.manifest.target.displayName);
   const model = useMemo(() => buildWorkbookViewModel(props.chunks), [props.chunks]);
   const [activeName, setActiveName] = useState(model.worksheets[0]?.name);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -256,8 +258,8 @@ export function WorkbookViewer(props: {
     <section className="preview-viewer" aria-label="Workbook preview">
       <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
       <div className="preview-viewer__chrome">
-        <h2 className="preview-viewer__title" title={props.manifest.target.displayName}>
-          {props.manifest.target.displayName}
+        <h2 className="preview-viewer__title" title={title}>
+          {title}
         </h2>
         <div className="preview-viewer__meta">
           <span>

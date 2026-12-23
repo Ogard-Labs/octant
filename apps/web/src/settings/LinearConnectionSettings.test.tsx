@@ -1,3 +1,4 @@
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -60,6 +61,33 @@ async function openLinear() {
 
 describe("LinearConnectionSettings", () => {
   afterEach(() => writeHideAccountIdentities(false));
+
+  it("keeps the original account details out of a masked Settings view", async () => {
+    const client = makeClient({
+      authenticationSnapshot: async () => ({
+        ...readySnapshot,
+        account: {
+          login: "plain-login",
+          displayName: "Plain name",
+          source: "oauth",
+          scopes: ["read"],
+        },
+      }),
+    });
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <LinearConnectionSettings client={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(false));
+    await screen.findByText("plain-login");
+    await openLinear();
+    mounted.rerender(preview(true));
+    expect(mounted.container.innerHTML).not.toMatch(/plain-login|Plain name/);
+    expect(mounted.container).toHaveTextContent("••••");
+    mounted.rerender(preview(false));
+    expect(screen.getByText("Plain name")).toBeVisible();
+  });
 
   it("keeps fields and their draft mounted while refreshing connection status", async () => {
     const pending = Promise.withResolvers<IntegrationAuthenticationSnapshot>();

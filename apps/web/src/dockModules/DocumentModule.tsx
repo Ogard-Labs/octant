@@ -1,4 +1,5 @@
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
+import { useFileDisplay } from "../privacy/displayMask";
 import { unavailable } from "./moduleState";
 import { DockDocumentTool } from "../shell/DockDocumentTool";
 import { decodeCodeThreadId } from "@octant/contracts";
@@ -90,6 +91,7 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
       timer.current = setTimeout(preview.retry, 300);
     },
   });
+  const display = useFileDisplay();
   const choices = props.localDocuments ?? [];
   const heading = (
     <div className="preview-shell__document">
@@ -100,7 +102,7 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
           variant="bare"
           options={choices.map((choice) => ({
             id: choice.target.targetId,
-            label: choice.target.displayName + " · " + choice.origin,
+            label: display.text(choice.target.displayName) + " · " + choice.origin,
           }))}
           onValueChange={(id) => {
             const choice = choices.find((item) => item.target.targetId === id);
@@ -108,7 +110,7 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
           }}
         />
       ) : (
-        <h2 title={target.displayName}>{target.displayName}</h2>
+        <h2 title={display.text(target.displayName)}>{display.text(target.displayName)}</h2>
       )}
       <span className="oct-meta">{choices.length === 1 ? origin + " · " : ""}Read only</span>
     </div>

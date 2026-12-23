@@ -1,3 +1,4 @@
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   IntegrationClientFailure,
@@ -79,10 +80,6 @@ function remediationText(remediation: string): string {
   return /\bOCTANT_[A-Z0-9_]+\b/.test(remediation) ? LINEAR_SIGN_IN_UNAVAILABLE : remediation;
 }
 
-function accountLabel(entry: IntegrationAccountEntry): string {
-  return entry.account?.workspace ?? entry.account?.login ?? entry.accountRef;
-}
-
 function accountIsConnected(entry: IntegrationAccountEntry): boolean {
   return (
     entry.reconnectRequired !== true && (entry.state === "ready" || entry.state === "scope-limited")
@@ -111,6 +108,9 @@ export function LinearConnectionSettings({
   onProjectLinearTargetChange,
   focusedSetting,
 }: LinearConnectionSettingsProps) {
+  const display = useSettingsDisplay();
+  const accountLabel = (entry: IntegrationAccountEntry) =>
+    display.text(entry.account?.workspace ?? entry.account?.login ?? entry.accountRef, "account");
   const hideIdentities = useHideAccountIdentities();
   const [snapshotState, setSnapshotState] = useState<SnapshotState>({ kind: "loading" });
   const [refreshing, setRefreshing] = useState(false);
@@ -466,7 +466,11 @@ export function LinearConnectionSettings({
                 STATE_LABELS[entry.state],
                 ...(entry.account?.displayName === undefined
                   ? []
-                  : [hideIdentities ? hiddenIdentityName("name") : entry.account.displayName]),
+                  : [
+                      hideIdentities
+                        ? hiddenIdentityName("name")
+                        : display.text(entry.account.displayName, "account"),
+                    ]),
                 ...(entry.account?.source === undefined ? [] : [entry.account.source]),
                 ...(projects === undefined
                   ? []
@@ -944,6 +948,7 @@ interface SingleAccountProps {
  * not expose `GET /api/integrations/linear/accounts`.
  */
 function SingleAccountLinearSettings(props: SingleAccountProps) {
+  const display = useSettingsDisplay();
   const { snapshot, client, projects, bindableProjects, filters } = props;
   const account = snapshot.account;
   const connected = snapshot.state === "ready" || snapshot.state === "scope-limited";
@@ -963,7 +968,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
     <IntegrationServiceCard
       account={
         connected && account !== undefined ? (
-          <MaskedIdentity kind="account" value={account.login} />
+          <MaskedIdentity kind="account" value={display.text(account.login, "account")} />
         ) : (
           STATE_LABELS[snapshot.state]
         )
@@ -1008,7 +1013,12 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
               : [
                   {
                     label: "User",
-                    value: <MaskedIdentity kind="name" value={account.displayName} />,
+                    value: (
+                      <MaskedIdentity
+                        kind="name"
+                        value={display.text(account.displayName, "account")}
+                      />
+                    ),
                   },
                 ]),
             ...(account === undefined ? [] : [{ label: "Source", value: account.source }]),
