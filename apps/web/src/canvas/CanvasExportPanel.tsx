@@ -25,12 +25,8 @@ import {
   type CanvasExportTargetOffer,
   type CanvasExportTargetStatus,
 } from "@octant/contracts/canvas-export";
-import type {
-  FolderCandidateId,
-  FolderBrowseRequest,
-  FolderBrowseResult,
-} from "@octant/contracts/folder-browse";
-import { useState } from "react";
+import type { FolderCandidateId } from "@octant/contracts/folder-browse";
+import { useMemo, useState } from "react";
 import { FolderPicker } from "../projects/FolderPicker";
 import { AskAnswer, AskCardHead, AskCardQuestion } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -179,10 +175,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
 
   const chosenFormat = format !== undefined && formats.includes(format) ? format : formats[0];
   const folder = props.folder;
-  // Narrowed once here: an optional property of an optional object loses its
-  // narrowing inside a callback, which is where the picker is built.
   const folderView = folder?.view;
-  const folderBrowse = folder?.browse;
+  const browse = folder?.browse;
+  // The picker starts at home when its client changes. An unrelated Canvas
+  // refresh must keep the person in the folder they navigated into.
+  const pickerClient = useMemo(() => (browse === undefined ? undefined : { browse }), [browse]);
 
   async function prepare() {
     if (selected === undefined || !takes(selected) || chosenFormat === undefined || folder?.busy)
@@ -221,6 +218,17 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           setMessage("The version or destination changed. Review the copy again.");
           return;
         }
+        const path = result.card.destinationPath;
+        if (
+          selected.targetId === FOLDER_TARGET &&
+          folderView !== undefined &&
+          (path === undefined || path.slice(0, path.lastIndexOf("/")) !== folderView.folder)
+        ) {
+          setTargetId("");
+          setMessage("The export folder changed. Choose the folder again.");
+          await folder?.refresh?.();
+          return;
+        }
         setCard(result.card);
         setVisibility(result.card.destinationVisibility ?? "secret");
         setLinkExpiry(String(result.card.destinationLinkTerms?.defaultExpiryDays ?? ""));
@@ -238,9 +246,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   async function chooseFolder(candidateId: FolderCandidateId) {
     if (folder === undefined) return;
     setPickingFolder(false);
+    // A refused pick must not leave a previous folder or publisher selected.
+    setTargetId("");
+    setSavedPath(undefined);
+    setMessage(undefined);
     if (await folder.choose(candidateId)) {
-      setSavedPath(undefined);
-      setMessage(undefined);
       setTargetId(FOLDER_TARGET);
       props.onExportFolderChosen?.();
     }
@@ -312,12 +322,12 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         // Older hosts described every unrecorded attempt as delivered.
         const warning =
           result.kind === "unrecorded" ? " Octant could not record the export result." : "";
-        if (
-          card.targetId === FOLDER_TARGET &&
-          outcome.kind === "receipt" &&
-          outcome.receipt.kind === "path"
-        ) {
-          if (outcome.receipt.path !== card.destinationPath) {
+        if (card.targetId === FOLDER_TARGET && outcome.kind !== "refused") {
+          if (
+            outcome.kind !== "receipt" ||
+            outcome.receipt.kind !== "path" ||
+            outcome.receipt.path !== card.destinationPath
+          ) {
             recover();
             return;
           }
@@ -397,7 +407,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
             {folderView.folder ?? "No folder chosen yet"}
           </span>
           <OctantButton
-            disabled={busy || folder.busy || folderBrowse === undefined}
+            disabled={busy || folder.busy || pickerClient === undefined}
             onClick={() => setPickingFolder(true)}
             size="sm"
             type="button"
@@ -457,6 +467,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                   aria-label="Destination"
                   disabled={busy || folder?.busy === true}
                   id="canvas-export-destination"
+                  placeholder="Choose a destination"
                   onValueChange={(value) => {
                     setTargetId(value);
                     setFormat(undefined);
@@ -491,10 +502,10 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           )}
           {chosenFormat === undefined ? (
             <p className="canvas-export__note">
-              {frames !== undefined
-                ? "No destination can export these frames."
-                : props.folderOnly && selected?.status === "not-connected"
-                  ? "Choose a folder to see available formats."
+              {props.folderOnly && (selected === undefined || selected.status === "not-connected")
+                ? "Choose a folder to see available formats."
+                : frames !== undefined
+                  ? "No destination can export these frames."
                   : "No format is available for this destination."}
             </p>
           ) : (
@@ -733,9 +744,9 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         </p>
       )}
       <OctantDialogPresence>
-        {pickingFolder && folderView !== undefined && folderBrowse !== undefined ? (
+        {pickingFolder && folderView !== undefined && pickerClient !== undefined ? (
           <FolderPicker
-            client={{ browse: (request) => browseRequest(folderBrowse, request) }}
+            client={pickerClient}
             hint={`Choose a local folder or a folder synced by Google Drive, OneDrive, kDrive, Jottacloud Sync, Dropbox, Nextcloud or iCloud Drive. Custom locations work too. Octant remembers it for ${folderView.scope === "project" ? "this Project" : "threads without a Project"}.`}
             showMode={false}
             hostId={folderView.hostId}
@@ -749,23 +760,6 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       </OctantDialogPresence>
     </div>
   );
-}
-
-/**
- * The picker names the host and mode it browses with; this client already
- * knows both from the host, so it takes only the part of the request that
- * describes where in the tree the person is.
- */
-function browseRequest(
-  browse: NonNullable<CanvasExportFolderState["browse"]>,
-  request: FolderBrowseRequest,
-): Promise<FolderBrowseResult> {
-  return browse({
-    ...(request.parentCandidateId === undefined
-      ? {}
-      : { parentCandidateId: request.parentCandidateId }),
-    ...(request.search === undefined ? {} : { search: request.search }),
-  });
 }
 
 function destinationLabel(target: CanvasExportTargetOffer): string {

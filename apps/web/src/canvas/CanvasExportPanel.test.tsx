@@ -791,6 +791,19 @@ describe("CanvasExportPanel", () => {
       { targetId: folderTarget, label: folderLabel, formats: ["markdown"], status: "ready" },
     ],
   });
+  const reviewedCopy = {
+    canvasId,
+    versionId,
+    sequence: 1,
+    targetId: folderTarget,
+    destinationLabel: folderLabel,
+    approvalId,
+    format: "markdown",
+    title: "Report",
+    destinationPath: savedPath,
+    byteLength: 8,
+    payload: "# Report",
+  };
   const recorded = {
     exportId: "33333333-3333-4333-8333-333333333333",
     approvalId,
@@ -811,6 +824,73 @@ describe("CanvasExportPanel", () => {
       currentSequence: 3,
       entries,
     });
+
+  it("asks for a new folder choice if the host prepared a different directory", async () => {
+    const user = userEvent.setup();
+    const onDecide = vi.fn();
+    render(
+      <CanvasExportPanel
+        folderOnly
+        folder={{
+          view: decodeCanvasExportFolderView({
+            kind: "canvas-export-folder-view",
+            settings: {
+              kind: "canvas-export-folder-settings",
+              overrides: [],
+              version: 1,
+              updatedAt: recorded.recordedAt,
+            },
+            folder: "/Users/me/Delivery",
+            scope: "project",
+            hostId: "local",
+            mode: "work",
+          }),
+          busy: false,
+          message: undefined,
+          browse: vi.fn(),
+          choose: vi.fn(),
+        }}
+        offers={folderOffers}
+        onDecide={onDecide}
+        onPrepare={vi.fn().mockResolvedValue({
+          kind: "approval",
+          card: { ...reviewedCopy, destinationPath: "/Users/me/Delivery/Other/Report.md" },
+        })}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Choose the folder again");
+    expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { kind: "receipt", receipt: { kind: "remote-id", remoteId: "remote-copy" } },
+    { kind: "receipt", receipt: { kind: "path", path: "/Users/me/Personal/Report.md" } },
+    { kind: "unconfirmed", message: "Delivery interrupted." },
+  ])("checks history for a folder result without the reviewed path (%j)", async (outcome) => {
+    const user = userEvent.setup();
+    const onDecide = vi.fn().mockResolvedValue({
+      kind: "exported",
+      record: { ...recorded, canvasId, outcome },
+    });
+    render(
+      <CanvasExportPanel
+        folderOnly
+        offers={folderOffers}
+        loadHistory={async () => history()}
+        onPrepare={vi.fn().mockResolvedValue({ kind: "approval", card: reviewedCopy })}
+        onDecide={onDecide}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Check the folder");
+    expect(screen.queryByText(/remote-copy|Personal|Saved locally/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "Review copy" })).toBeNull();
+    expect(onDecide).toHaveBeenCalledOnce();
+  });
 
   it("distinguishes the last confirmed copy from a newer uncertain attempt and the selected older version", async () => {
     const user = userEvent.setup();
@@ -902,19 +982,7 @@ describe("CanvasExportPanel", () => {
     const user = userEvent.setup();
     const onPrepare = vi.fn().mockResolvedValue({
       kind: "approval",
-      card: {
-        canvasId,
-        versionId,
-        sequence: 1,
-        targetId: folderTarget,
-        destinationLabel: folderLabel,
-        approvalId,
-        format: "markdown",
-        title: "Report",
-        destinationPath: savedPath,
-        byteLength: 10,
-        payload: "# Report",
-      },
+      card: reviewedCopy,
     });
     const onDecide = vi.fn().mockRejectedValue(new Error("Disconnected"));
     const loadHistory = vi
@@ -1022,10 +1090,10 @@ describe("CanvasExportPanel", () => {
     expect(screen.queryByText(/Reading copy/)).toBeNull();
   });
 
-  it("shows the chosen folder and sends back the candidate the host listed", async () => {
+  it("requires another choice after a refused pick even when a publisher is ready", async () => {
     const user = userEvent.setup();
     const candidateId = "88888888-8888-4888-8888-888888888888";
-    const choose = vi.fn(async () => true);
+    const choose = vi.fn(async () => true).mockResolvedValueOnce(false);
     const onExportFolderChosen = vi.fn();
     render(
       <CanvasExportPanel
@@ -1060,7 +1128,7 @@ describe("CanvasExportPanel", () => {
             }),
           choose,
         }}
-        offers={offers()}
+        offers={{ ...offers(), targets: [...offers().targets, ...folderOffers.targets] }}
         onDecide={vi.fn()}
         onExportFolderChosen={onExportFolderChosen}
         onPrepare={vi.fn()}
@@ -1084,7 +1152,11 @@ describe("CanvasExportPanel", () => {
     await user.click(await screen.findByRole("button", { name: "Select" }));
 
     expect(choose).toHaveBeenCalledWith(candidateId);
-    expect(onExportFolderChosen).toHaveBeenCalled();
+    expect(onExportFolderChosen).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Review export" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Choose folder…" }));
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    expect(onExportFolderChosen).toHaveBeenCalledOnce();
   });
 
   it("shows the account and the public note, and sends the audience the person chose", async () => {

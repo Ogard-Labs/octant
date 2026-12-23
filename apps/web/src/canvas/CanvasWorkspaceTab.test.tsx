@@ -1,5 +1,5 @@
-import { decodeCanvasExportOfferList } from "@octant/contracts/canvas-export";
 import { decodeCanvasWorkspaceScope } from "@octant/contracts/canvas-cards";
+import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -29,6 +29,7 @@ import { HomePinningContext, useHomePinningPort } from "../home/homePinningConte
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
 import { DesignStudio } from "./studio/DesignStudio";
 import { canvasFixture } from "./test-fixtures";
+import { earlierVersionId, copyPath, folderCopyFixture } from "./folderCopyFixture";
 import { CANVAS_SELECTION_STALE_MESSAGE } from "./selectionAsk/canvasSelectionAsk";
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 import { installProseMirrorDom } from "./editor/proseMirrorDom.test-support";
@@ -606,76 +607,129 @@ describe("CanvasWorkspaceTab", () => {
     expect(reviseDiagramLayout).not.toHaveBeenCalled();
   });
 
-  it("saves a copy of the historical version on screen without offering a publisher", async () => {
-    const older = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
-    const exportOffers = vi.fn<NonNullable<CanvasClient["exportOffers"]>>(
-      async (_canvasId, selected) =>
-        decodeCanvasExportOfferList({
-          schemaVersion: 1,
-          kind: "canvas-export-offers",
-          canvasId: quarterlyCanvasId,
-          versionId: selected ?? readyVersion.version.versionId,
-          sequence: selected === undefined ? readyVersion.version.sequence : 1,
-          targets: [
-            {
-              targetId: "folder-on-this-mac",
-              label: "A folder on this computer",
-              formats: ["markdown"],
-              status: "ready",
-            },
-            {
-              targetId: "public-link",
-              label: "Public link",
-              formats: ["share-document"],
-              status: "ready",
-            },
-          ],
+  it.each(["unavailable", "changed"])(
+    "requires a new pick when folder confirmation is %s",
+    async (state) => {
+      const user = userEvent.setup();
+      const fixture = folderCopyFixture();
+      const originalRead = fixture.exportFolder;
+      const read = vi.spyOn(fixture, "exportFolder");
+      const prepare = vi.spyOn(fixture, "prepareExport");
+      const client = createCanvasClient(readyVersion, undefined, {
+        ...fixture,
+        get: async () => ({
+          ...readyVersion,
+          version: { ...readyVersion.version, versionId: earlierVersionId, sequence: 1 },
         }),
-    );
-    const prepareExport = vi.fn().mockResolvedValue({ kind: "refused", message: "Unavailable" });
-    const exportHistory = vi.fn().mockResolvedValue({
-      canvasId: quarterlyCanvasId,
-      scope: "folder",
-      currentSequence: 2,
-      entries: [],
-    });
+      });
+      render(
+        <CanvasWorkspaceTab
+          tab={{ ...canvasTab, initialVersionId: earlierVersionId }}
+          client={client}
+        />,
+      );
+      await openCanvasTool("Save a copy…");
+      await user.click(await screen.findByRole("button", { name: "Choose folder…" }));
+      await user.click(await screen.findByRole("button", { name: "Studio sync" }));
+      if (state === "unavailable") {
+        read.mockRejectedValueOnce(new Error("Offline"));
+      } else {
+        read.mockImplementationOnce(async () => {
+          const confirmed = await originalRead();
+          const folder = "/home/example/Personal";
+          return decodeCanvasExportFolderView({
+            ...confirmed,
+            folder,
+            settings: {
+              ...confirmed.settings,
+              version: 2,
+              overrides: [{ projectId: canvasInventoryProjectId, folder }],
+            },
+          });
+        });
+      }
+      await user.click(await screen.findByRole("button", { name: "Select" }));
+      expect(await screen.findByText(/couldn’t confirm the export folder/)).toBeVisible();
+      expect(screen.getByRole("button", { name: "Review copy" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Choose folder…" })).toBeEnabled();
+      expect(prepare).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps a nested folder and the historical version through refresh and recovers a lost receipt", async () => {
+    const user = userEvent.setup();
+    const fixture = folderCopyFixture();
+    const choose = vi.spyOn(fixture, "chooseExportFolder");
+    const offers = vi.spyOn(fixture, "exportOffers");
+    const prepare = vi.spyOn(fixture, "prepareExport");
+    const decide = vi.spyOn(fixture, "decideExport");
+    const history = vi.spyOn(fixture, "exportHistory");
     const client = createCanvasClient(readyVersion, undefined, {
-      exportHistory,
+      ...fixture,
       get: vi.fn<CanvasClient["get"]>(async (_id, selected) =>
-        selected === older
+        selected === earlierVersionId
           ? {
               ...readyVersion,
               version: {
                 ...readyVersion.version,
-                versionId: older,
+                versionId: earlierVersionId,
                 sequence: 1,
                 definition: { ...canvasFixture, title: "Earlier report" },
               },
             }
           : readyVersion,
       ),
-      exportOffers,
-      prepareExport,
-      decideExport: vi.fn(),
-      exportFolder: vi.fn(),
-      chooseExportFolder: vi.fn(),
-      browseFolders: vi.fn(),
     });
-    render(<CanvasWorkspaceTab tab={{ ...canvasTab, initialVersionId: older }} client={client} />);
+    const tab = { ...canvasTab, initialVersionId: earlierVersionId };
+    const { rerender } = render(<CanvasWorkspaceTab tab={tab} client={client} />);
     await screen.findByRole("heading", { name: "Earlier report" });
     await openCanvasTool("Save a copy…");
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Review copy" }));
-    expect(exportOffers).toHaveBeenCalledWith(quarterlyCanvasId, older);
-    expect(exportHistory).toHaveBeenCalledWith(quarterlyCanvasId, "folder");
-    expect(prepareExport).toHaveBeenCalledWith(
-      expect.objectContaining({
+    expect(await screen.findByRole("button", { name: "Review copy" })).toBeDisabled();
+    expect(screen.queryByText("Public link")).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Choose folder…" }));
+    await user.click(await screen.findByRole("button", { name: "Studio sync" }));
+    await screen.findByRole("button", { name: "Reports" });
+    rerender(<CanvasWorkspaceTab tab={tab} client={client} />);
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await waitFor(() =>
+      expect(choose).toHaveBeenCalledWith({
+        schemaVersion: 1,
+        kind: "choose-canvas-export-folder",
         canvasId: quarterlyCanvasId,
-        versionId: older,
-        expectedSequence: 1,
-        targetId: "folder-on-this-mac",
+        mode: "work",
+        candidateId: "77777777-7777-4777-8777-777777777777",
+        scope: "project",
+        expectedVersion: 0,
       }),
     );
-    expect(screen.queryByText("Public link")).toBeNull();
+    expect(await screen.findByTestId("canvas-export-folder")).toHaveTextContent(
+      "/Studio sync/Reports",
+    );
+    expect(offers).toHaveBeenLastCalledWith(quarterlyCanvasId, earlierVersionId);
+    await user.click(await screen.findByRole("button", { name: "Review copy" }));
+    expect(prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        canvasId: quarterlyCanvasId,
+        versionId: earlierVersionId,
+        expectedSequence: 1,
+        targetId: "folder-on-this-mac",
+        format: "markdown",
+      }),
+    );
+    expect(await screen.findByTestId("canvas-export-destination")).toHaveTextContent(copyPath);
+    expect(decide).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save a copy" }));
+    await user.click(await screen.findByRole("button", { name: "Copy path" }));
+    expect(await navigator.clipboard.readText()).toBe(copyPath);
+    expect(screen.queryByRole("button", { name: "Review copy" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    await openCanvasTool("Save a copy…");
+    await user.click(await screen.findByText("Export history"));
+    expect(await screen.findByText(/Version 2 is newer/)).toBeVisible();
+    expect(screen.getByText(copyPath)).toBeVisible();
+    expect(history).toHaveBeenLastCalledWith(quarterlyCanvasId, "folder");
+    expect(decide).toHaveBeenCalledOnce();
+    expect(prepare).toHaveBeenCalledOnce();
   });
 
   it("keeps Export disabled with an explanation while no destination is admitted", async () => {

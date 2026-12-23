@@ -5,6 +5,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { INITIAL_ARTIFACT_FILTERS } from "./useArtifactLibrary";
+import { folderCopyFixture } from "../canvas/folderCopyFixture";
 
 const exportOffers = vi.fn<(canvasId: string) => Promise<CanvasExportOfferList>>();
 
@@ -17,6 +18,7 @@ const refreshLibrary = vi.fn();
 
 vi.mock("@octant/client-runtime/canvas-client", () => ({
   createCanvasClient: () => ({
+    ...folderCopyFixture(),
     exportOffers,
     exportHistory,
     prepareExport,
@@ -168,6 +170,43 @@ describe("ArtifactLibrarySurface export", () => {
       format: "png",
       frameTheme: { scheme: expect.stringMatching(/^(light|dark)$/) },
     });
+  });
+
+  it("keeps a selected folder when it becomes unavailable and a publisher is ready", async () => {
+    const publisher = offersFor(firstCanvasId, "Publisher");
+    const folder = (await folderCopyFixture().exportOffers()).targets[0];
+    if (!folder) throw new Error("Expected a folder offer.");
+    const refreshed = Promise.withResolvers<CanvasExportOfferList>();
+    exportOffers
+      .mockResolvedValueOnce({ ...publisher, targets: [...publisher.targets, folder] })
+      .mockReturnValueOnce(refreshed.promise);
+    const user = userEvent.setup();
+    render(
+      <ArtifactLibrarySurface
+        onClose={vi.fn()}
+        onOpen={vi.fn()}
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="capability"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "More actions for Launch plan" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
+    await user.click(await screen.findByRole("button", { name: "Choose folder…" }));
+    await user.click(await screen.findByRole("button", { name: "Studio sync" }));
+    await user.click(await screen.findByRole("button", { name: "Select" }));
+    await waitFor(() => expect(exportOffers).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      refreshed.resolve({
+        ...publisher,
+        targets: [
+          ...publisher.targets,
+          { ...folder, status: "refused", message: "Folder unavailable." },
+        ],
+      });
+    });
+    expect(await screen.findByText("Folder unavailable.", { selector: "li > span" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Review export" })).toBeDisabled();
+    expect(prepareExport).not.toHaveBeenCalled();
   });
 
   it("shows the destinations of the artifact asked about last when an older answer arrives late", async () => {

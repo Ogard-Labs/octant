@@ -1,8 +1,8 @@
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CanvasId } from "@octant/contracts";
 import type { CanvasExportFolderView } from "@octant/contracts/canvas-export-folder";
-import type { FolderBrowseResult, FolderCandidateId } from "@octant/contracts/folder-browse";
-import { useCallback, useEffect, useState } from "react";
+import type { FolderCandidateId } from "@octant/contracts/folder-browse";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface CanvasExportFolderState {
   /** Where this Canvas exports to, as the host resolved it. */
@@ -13,12 +13,8 @@ export interface CanvasExportFolderState {
    * The host's folder browser for this Canvas. Absent on a host with no folder
    * surface at all, which is also why no chooser is shown.
    */
-  readonly browse:
-    | ((input: {
-        readonly parentCandidateId?: FolderCandidateId;
-        readonly search?: string;
-      }) => Promise<FolderBrowseResult>)
-    | undefined;
+  readonly browse: CanvasClient["browseFolders"];
+  readonly refresh?: () => Promise<CanvasExportFolderView | undefined>;
   /** Record a picked candidate. Answers whether the host took it. */
   readonly choose: (candidateId: FolderCandidateId) => Promise<boolean>;
 }
@@ -40,34 +36,38 @@ export function useCanvasExportFolder(options: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>(undefined);
 
+  // The library reuses this hook when the person opens a different artifact.
+  const scope = useRef(0);
+  const read = client?.exportFolder;
   const load = useCallback(async () => {
-    const read = client?.exportFolder;
     if (read === undefined || canvasId === undefined) return;
+    const current = scope.current;
     try {
-      setView(await read(canvasId));
+      const next = await read(canvasId);
+      if (current !== scope.current) return;
+      setView(next);
+      return next;
     } catch {
-      setView(undefined);
+      // Keep the picker available if a follow-up read failed.
+      return undefined;
     }
-  }, [client, canvasId]);
+  }, [read, canvasId]);
 
   useEffect(() => {
+    setView(undefined);
+    setBusy(false);
+    setMessage(undefined);
     void load();
+    return () => {
+      scope.current += 1;
+    };
   }, [load]);
-
-  const browse =
-    view === undefined || client?.browseFolders === undefined
-      ? undefined
-      : (input: { readonly parentCandidateId?: FolderCandidateId; readonly search?: string }) =>
-          client.browseFolders?.({
-            hostId: view.hostId,
-            mode: view.mode,
-            ...input,
-          }) ?? Promise.reject(new Error("Folder browsing is unavailable."));
 
   const choose = useCallback(
     async (candidateId: FolderCandidateId): Promise<boolean> => {
       const send = client?.chooseExportFolder;
       if (send === undefined || view === undefined || canvasId === undefined) return false;
+      const current = scope.current;
       setBusy(true);
       setMessage(undefined);
       try {
@@ -80,6 +80,7 @@ export function useCanvasExportFolder(options: {
           scope: view.scope,
           expectedVersion: view.settings.version,
         });
+        if (current !== scope.current) return false;
         if (result.kind === "canvas-export-folder-refused") {
           setMessage(result.message);
           // A choice in another window invalidates this expectedVersion.
@@ -87,17 +88,29 @@ export function useCanvasExportFolder(options: {
           if (result.reason === "stale-version") await load();
           return false;
         }
-        await load();
+        const confirmed = await load();
+        if (current !== scope.current) return false;
+        if (
+          confirmed?.folder === undefined ||
+          confirmed.settings.version !== result.settings.version
+        ) {
+          // A second window may have picked another folder between write and read.
+          if (confirmed === undefined) {
+            setView({ ...view, settings: result.settings, folder: undefined });
+          }
+          setMessage("Octant couldn’t confirm the export folder. Choose the folder again.");
+          return false;
+        }
         return true;
       } catch {
-        setMessage("The export folder could not be saved.");
+        if (current === scope.current) setMessage("The export folder could not be saved.");
         return false;
       } finally {
-        setBusy(false);
+        if (current === scope.current) setBusy(false);
       }
     },
     [client, canvasId, load, view],
   );
 
-  return { view, busy, message, browse, choose };
+  return { view, busy, message, browse: client?.browseFolders, choose, refresh: load };
 }

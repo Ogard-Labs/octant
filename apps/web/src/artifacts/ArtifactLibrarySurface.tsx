@@ -120,7 +120,9 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
     const current = (exportToken.current += 1);
     setExportEntry(entry);
     setExportMessage(undefined);
-    setExportOffers(undefined);
+    // Refreshing this dialog after a pick must preserve the folder selection.
+    // A remount would default back to the first ready publisher.
+    if (entry !== exportEntry) setExportOffers(undefined);
     try {
       const offers = await exportClient.exportOffers(entry.canvasId);
       if (exportToken.current !== current) return;
