@@ -155,6 +155,18 @@ describe("the Agents pane on the phone", () => {
     );
   });
 
+  it("says there are none only once the computer has answered", async () => {
+    const none = "This thread has no subagents.";
+    const empty = { subagents: [], liveTasks: [], refused: false };
+    const reading = await renderAgents({ agents: { ...empty, unanswered: "reading" } });
+    expect(reading.container.querySelector('[role="progressbar"]')).not.toBeNull();
+    expect(reading.container.textContent).not.toContain(none);
+    act(() => root?.unmount());
+    const failed = await renderAgents({ agents: { ...empty, unanswered: "failed" } });
+    expect(failed.container.textContent).toContain("Subagents could not be read.");
+    expect(failed.container.textContent).not.toContain(none);
+  });
+
   it("states how the thread's own session is doing and pauses it", async () => {
     const { commands, container, find } = await renderAgents({}, harnessView());
     expect(container.textContent).toContain("Agent coordination");

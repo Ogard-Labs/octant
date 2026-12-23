@@ -1369,7 +1369,10 @@ On the phone an Octant Harness reply's suggestions are chips at the end of the
 transcript. A tap shows where one runs and its prompt, and a button named for
 that starts it. The phone then says whether the prompt was sent, queued or not
 confirmed. An unsent prompt waits in a draft, this thread's after any words
-already there or the new thread's.
+already there or the new thread's. A start whose answer never reached the phone
+stays on screen as not confirmed, also after a reconnect, with **Try again**,
+until the computer answers for it or a later reply takes its place. The computer
+gives a repeat the first start's answer, so nothing starts twice.
 
 ## Turn figures and plan usage
 
@@ -2112,7 +2115,9 @@ or `Step n / total`, and opens a popover with title, step states, evidence, and
 start/finish/reopen/drop actions when approved. It must not invent progress from
 assistant prose or display an empty plan form. On the phone an approved plan is
 one line at the end of the transcript that opens a sheet with its steps. A tap
-on a step shows its named actions and changes nothing by itself.
+on a step shows its named actions and changes nothing by itself. A failed read
+keeps the last plan. When the plan is no longer approved the sheet closes, and
+only a tap opens it again.
 
 A Code thread without a current journaled plan offers Propose plan beside the
 composer's attachment controls. It opens the existing plan form in a labeled
@@ -2367,9 +2372,10 @@ change leaves it armed) the strip stays with Cancel resume alone. It never
 shows plan meters. On the phone, the working pill over the composer names the
 reset ("Usage limit resets 3:40 PM") or, when the provider gave none or it has
 passed, how long the turn has waited since it stopped ("Waiting on the usage
-limit for 3d 2h"), and a Code turn's waiting row adds no line of its own. The transcript keeps one quiet line per
+limit for 3d 2h"), and beside it a Code turn's waiting row adds no line of its own. The transcript keeps one quiet line per
 stop in Chat and Work, the provider's sentence and its reset as a clock time,
-and no actions. Code keeps that line for its latest provider turn only, once,
+and no actions. On the phone a stop gets its line once the working pill no
+longer names it. Code keeps that line for its latest provider turn only, once,
 not again beside its waiting row: an earlier stop's line goes when a later
 turn starts.
 

@@ -6,7 +6,7 @@ import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
-import { InlineThreadPlan } from "./InlineThreadPlan";
+import { InlineThreadPlan, useMobileThreadPlan } from "./InlineThreadPlan";
 import { WaitingAsks } from "./WaitingAsks";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -211,6 +211,77 @@ describe("inline mobile thread plan card", () => {
         status: "pending",
       },
     ]);
+  });
+
+  it("keeps an open sheet through a failed read and reopens it only on a tap", async () => {
+    const approved = {
+      id: ids.plan,
+      threadId: ids.thread,
+      revisionId: ids.revision,
+      title: "Roll out Android pane",
+      status: "approved" as const,
+      approvedRevisionId: ids.revision,
+      approvedAt: now,
+      steps: [
+        { stepId: ids.step, position: 0, title: "Open Android routes", status: "pending" as const },
+      ],
+      proposedAt: now,
+      updatedAt: now,
+      version: 2,
+    };
+    const { approvedRevisionId: _revision, approvedAt: _at, ...unapproved } = approved;
+    const proposed = { ...unapproved, status: "proposed" as const, version: 3 };
+    let answer = () => Response.json({ plan: approved, history: [] } as unknown);
+    const transport: MobileRemoteTransport = {
+      hostId: "11111111-1111-4111-8111-111111111111",
+      authenticatedFetch: async () => answer(),
+    };
+    let reload = async () => {};
+    const Shared = () => {
+      const state = useMobileThreadPlan({
+        transport,
+        threadId: ids.thread,
+        enabled: true,
+        refreshIntervalMs: 60_000,
+      });
+      reload = state.reload;
+      return createElement(InlineThreadPlan, {
+        canMutate: true,
+        phase: "approved",
+        state,
+        threadId: ids.thread,
+        transport,
+      });
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(ThemeProvider, { preference: "light", children: createElement(Shared) }),
+      );
+    });
+    const line = () =>
+      container.querySelector<HTMLElement>('[data-testid="mobile-thread-plan-approved"]');
+    await act(async () => line()?.click());
+    expect(container.textContent).toContain("0 of 1 done");
+
+    answer = () => Response.json({ error: "busy" }, { status: 503 });
+    await act(async () => reload());
+    expect(container.textContent).toContain("0 of 1 done");
+
+    answer = () => Response.json({ plan: proposed, history: [] });
+    await act(async () => reload());
+    expect(container.textContent).toBe("");
+    answer = () => Response.json({ plan: { ...approved, version: 4 }, history: [] });
+    await act(async () => reload());
+    expect(line()).not.toBeNull();
+    expect(container.textContent).not.toContain("0 of 1 done");
+
+    answer = () => Response.json({ plan: null, history: [] });
+    await act(async () => reload());
+    expect(container.textContent).toBe("");
   });
 
   it("joins the WaitingAsks pager stack when mounted with phase=proposed alongside another ask", async () => {

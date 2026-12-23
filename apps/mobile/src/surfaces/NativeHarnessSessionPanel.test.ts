@@ -984,4 +984,154 @@ describe("phone harness follow-ups", () => {
     );
     expect(setStringAsync).not.toHaveBeenCalled();
   });
+
+  /** Starts one of two suggestions on a computer that gives `answers` in turn. */
+  const startThrough = async (
+    answers: ReadonlyArray<() => Response>,
+    recorded: ReadonlyArray<string>,
+  ) => {
+    const suggestion = { id: suggestionId, title: "Cover the empty list", prompt };
+    const left = [...answers];
+    const asked: unknown[] = [];
+    const phone: MobileRemoteTransport = {
+      hostId: transport.hostId,
+      authenticatedFetch: async (request) => {
+        if (request.path.endsWith("/preview")) {
+          return Response.json({
+            preview: {
+              suggestion: { ...suggestion, target: "new-thread" },
+              wouldCreate: { kind: "new-thread", mode: "work", title: suggestion.title },
+            },
+          });
+        }
+        asked.push(JSON.parse(String(request.body)));
+        const answer = left.shift();
+        if (answer === undefined) throw new Error("Unexpected start.");
+        return answer();
+      },
+    };
+    const view = (activatedFollowUpIds: ReadonlyArray<string>) =>
+      decodeNativeHarnessSessionView({
+        ...pendingLeadApproval(),
+        approvals: [],
+        activatedFollowUpIds,
+        followUps: {
+          turnId: "00000000-0000-4000-8000-000000000098",
+          suggestions: [{ ...suggestion, target: "new-thread" }],
+        },
+      });
+    const onSeedDraft = vi.fn();
+    const onOpenThread = vi.fn();
+    const container = await renderPanel(view([]), phone, confirming(), false, "work", {
+      onOpenThread,
+      onSeedDraft,
+    });
+    await pressChoice(container, suggestion.title);
+    // The computer recorded the start, whatever became of its answer.
+    vi.mocked(loadMobileNativeHarnessSession).mockResolvedValue(view(recorded));
+    await pressChoice(container, "New thread");
+    const find = (testID: string) =>
+      container.querySelector<HTMLElement>(`[data-testid="${testID}"]`);
+    /** The connection comes back as a new one, and the panel is drawn anew on it. */
+    const reconnect = async () => {
+      await act(async () => roots.pop()?.unmount());
+      const again = await renderPanel(view(recorded), { ...phone }, confirming(), false, "work", {
+        onOpenThread,
+        onSeedDraft,
+      });
+      return {
+        container: again,
+        find: (testID: string) => again.querySelector<HTMLElement>(`[data-testid="${testID}"]`),
+      };
+    };
+    return { asked, container, find, onOpenThread, onSeedDraft, reconnect };
+  };
+  const lost = (): Response => {
+    throw new Error("The connection was lost.");
+  };
+  const turnedAway = (reason: string, message: string) => () =>
+    Response.json({ kind: "follow-up-refused", suggestionId, reason, message }, { status: 409 });
+  const startedElsewhere = (sent: boolean) => () =>
+    Response.json({
+      kind: "follow-up-activated",
+      suggestionId,
+      created: {
+        kind: "new-thread",
+        mode: "work",
+        title: "Cover the empty list",
+        threadId: startedId,
+      },
+      ...(sent ? { sent, delivery: "sent" } : { sent }),
+    });
+
+  it("keeps a start whose answer was lost until the computer answers for it", async () => {
+    const { asked, container, find, onOpenThread, onSeedDraft } = await startThrough(
+      [
+        lost,
+        turnedAway("already-activated", "The follow-up was refused: already-activated."),
+        startedElsewhere(true),
+      ],
+      [suggestionId],
+    );
+    const unconfirmed = () => find("mobile-native-harness-follow-up-unconfirmed")?.textContent;
+    expect(unconfirmed()).toContain(prompt);
+    expect(unconfirmed()).toContain("Octant could not confirm that this started.");
+
+    // The first start still runs, so nothing is known about it yet.
+    await pressChoice(container, "Try again");
+    expect(unconfirmed()).toContain("Octant could not confirm that this started.");
+    expect(container.textContent).not.toContain("refused");
+
+    await pressChoice(container, "Try again");
+    expect(unconfirmed()).toBeUndefined();
+    expect(find("mobile-native-harness-follow-up-said")?.textContent).toBe(
+      "Started “Cover the empty list”.",
+    );
+    await pressChoice(container, "Open");
+    expect(onOpenThread).toHaveBeenCalledWith(expect.objectContaining({ threadId: startedId }));
+    expect(onSeedDraft).not.toHaveBeenCalled();
+    expect(asked).toHaveLength(3);
+    expect(new Set(asked.map((body) => JSON.stringify(body))).size).toBe(1);
+  });
+
+  it("still offers a lost start again once the phone has reconnected", async () => {
+    const started = await startThrough([lost, startedElsewhere(true)], [suggestionId]);
+    const { container, find } = await started.reconnect();
+    expect(find("mobile-native-harness-follow-up-unconfirmed")?.textContent).toContain(prompt);
+    await pressChoice(container, "Try again");
+    expect(find("mobile-native-harness-follow-up-unconfirmed")).toBeNull();
+    await pressChoice(container, "Open");
+    expect(started.onOpenThread).toHaveBeenCalledWith(
+      expect.objectContaining({ threadId: startedId }),
+    );
+  });
+
+  it("puts the prompt in the started thread's draft when an unreadable answer is asked for again", async () => {
+    const { container, find, onSeedDraft } = await startThrough(
+      [() => new Response("<html>", { status: 502 }), startedElsewhere(false)],
+      [suggestionId],
+    );
+    expect(find("mobile-native-harness-follow-up-unconfirmed")).not.toBeNull();
+    expect(onSeedDraft).not.toHaveBeenCalled();
+    await pressChoice(container, "Try again");
+    expect(onSeedDraft).toHaveBeenCalledExactlyOnceWith(
+      prompt,
+      expect.objectContaining({ threadId: startedId }),
+    );
+    expect(find("mobile-native-harness-follow-up-unconfirmed")).toBeNull();
+  });
+
+  it("gives a refused start the computer's own words and offers the suggestion again", async () => {
+    const words = "That folder is no longer on this computer.";
+    const { container, find } = await startThrough(
+      [lost, turnedAway("target-unavailable", words)],
+      [],
+    );
+    // Its card stands for it, so the chip does not offer a second start.
+    expect(find(`mobile-native-harness-follow-up-${suggestionId}`)).toBeNull();
+    await pressChoice(container, "Try again");
+    expect(find("mobile-native-harness-follow-up-said")?.textContent).toBe(words);
+    expect(find("mobile-native-harness-follow-up-unconfirmed")).toBeNull();
+    expect(find(`mobile-native-harness-follow-up-${suggestionId}`)).not.toBeNull();
+  });
 });

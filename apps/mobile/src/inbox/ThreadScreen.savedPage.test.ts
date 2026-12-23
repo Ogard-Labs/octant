@@ -29,6 +29,18 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
         recent: undefined as ReturnType<typeof recentThreadTestSession> | undefined,
         chatTail: vi.fn(),
         noteToolsOff: vi.fn(),
+        /** The composer's own press of Send, and the words it holds. */
+        composer: {} as {
+          readonly value?: string;
+          readonly onChangeText?: (value: string) => void;
+          readonly onSubmit?: () => void;
+        },
+        /** Why the phone will not keep a message for later. */
+        outboxRefusal: undefined as string | undefined,
+        seedDraft: undefined as ((text: string, started: undefined) => void) | undefined,
+        streamFrame: undefined as ((view: unknown) => void) | undefined,
+        appListeners: new Set<(state: string) => void>(),
+        said: [] as Array<string>,
       },
       cachedFiles: new Map<string, number>(),
       nothing: () => null,
@@ -86,7 +98,19 @@ vi.mock("expo-file-system", () => ({
 vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
   Platform: { OS: "ios", select: (choices: Record<string, unknown>) => choices.ios },
-  AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+  AppState: {
+    currentState: "active",
+    addEventListener: (_event: string, listener: (state: string) => void) => {
+      context.appListeners.add(listener);
+      return { remove: () => context.appListeners.delete(listener) };
+    },
+  },
+  AccessibilityInfo: {
+    announceForAccessibility: (words: string) => void context.said.push(words),
+    isReduceMotionEnabled: async () => false,
+    isScreenReaderEnabled: async () => false,
+    addEventListener: () => ({ remove: () => undefined }),
+  },
 }));
 vi.mock("expo", () => ({
   useEvent: () => ({ status: "readyToPlay" }),
@@ -142,7 +166,7 @@ vi.mock("../outbox/OutboxContext", () => ({
   useOutbox: () => ({
     waitingFor: () => [],
     unsaved: false,
-    keep: () => undefined,
+    keep: () => context.outboxRefusal,
     remove: () => undefined,
     tryAgain: () => undefined,
   }),
@@ -154,7 +178,11 @@ vi.mock("./useRemoteSessionStanding", () => ({
   useRemoteSessionStanding: () =>
     context.standing ?? { actsAsHostPerson: true, accessLevel: "full" },
 }));
-vi.mock("./thread/chatEventLoop", () => ({ runChatEventLoop: async () => undefined }));
+vi.mock("./thread/chatEventLoop", () => ({
+  runChatEventLoop: async (input: { readonly onView: (view: unknown) => void }) => {
+    context.streamFrame = input.onView;
+  },
+}));
 vi.mock("../navigation/keyboardShortcuts", () => ({
   useThreadKeyboardShortcuts: (actions: ThreadShortcutActions) => {
     context.shortcuts = actions;
@@ -167,7 +195,12 @@ vi.mock("../surfaces/AgentProposalCards", () => ({
   RoutineProposalCard: nothing,
 }));
 vi.mock("../surfaces/BrowserSurfacePanel", () => ({ BrowserSurfacePanel: nothing }));
-vi.mock("../surfaces/NativeHarnessSessionPanel", () => ({ NativeHarnessSessionPanel: nothing }));
+vi.mock("../surfaces/NativeHarnessSessionPanel", () => ({
+  NativeHarnessSessionPanel: (props: { readonly onSeedDraft: typeof context.seedDraft }) => {
+    context.seedDraft = props.onSeedDraft;
+    return null;
+  },
+}));
 vi.mock("../surfaces/BrowserApprovalCard", () => ({ BrowserApprovalCard: nothing }));
 vi.mock("../surfaces/ExtensionToolApprovalCard", () => ({ ExtensionToolApprovalCard: nothing }));
 vi.mock("../surfaces/ThreadSecretCard", () => ({ ThreadSecretCards: nothing }));
@@ -202,18 +235,28 @@ vi.mock("../ui/AttachSourceSheet", () => ({ AttachSourceSheet: nothing }));
 vi.mock("../ui/FloatingComposer", () => ({
   FloatingComposer: (props: {
     readonly editable: boolean;
+    readonly busy?: boolean;
+    readonly queues?: boolean;
+    readonly keepsOpen?: boolean;
     readonly sendHeld?: boolean;
     readonly footerHint?: string;
-  }) =>
-    createElement(
+    readonly value?: string;
+    readonly onChangeText?: (value: string) => void;
+    readonly onSubmit?: () => void;
+  }) => {
+    context.composer = props;
+    return createElement(
       "div",
       {
         "data-testid": "composer",
         "data-editable": props.editable,
+        // A running turn closes the field unless its queue, or the wait for it, holds it open.
+        "data-busy-closed": props.busy === true && !props.queues && !props.keepsOpen,
         "data-send-held": props.sendHeld === true,
       },
       props.footerHint,
-    ),
+    );
+  },
 }));
 vi.mock("../ui/IconButton", () => ({ IconButton: nothing }));
 // The list's own windowing needs a laid-out screen; here it draws every part.
@@ -304,11 +347,12 @@ function session(
   };
 }
 
-const screen = (selected: MobileInboxRow) =>
+const screen = (selected: MobileInboxRow, onScreen = true) =>
   createElement(ThemeProvider, {
     preference: "light",
     children: createElement(ThreadScreen, {
       selected,
+      onScreen,
       onOpenThread: () => undefined,
       onOpenPullRequest: () => undefined,
     }),
@@ -316,18 +360,22 @@ const screen = (selected: MobileInboxRow) =>
 
 async function openScreen(
   transport: MobileRemoteTransport | undefined,
-  options: { readonly selected?: MobileInboxRow; readonly health?: string } = {},
+  options: {
+    readonly selected?: MobileInboxRow;
+    readonly health?: string;
+    readonly onScreen?: boolean;
+  } = {},
 ) {
   const node = document.createElement("div");
   const root = createRoot(node);
   const selected = options.selected ?? row;
-  const reach = async (health: string) => {
+  const reach = async (health: string, onScreen = options.onScreen) => {
     context.current = session(transport, health);
-    await act(async () => root.render(screen(selected)));
+    await act(async () => root.render(screen(selected, onScreen)));
     await act(async () => vi.advanceTimersByTimeAsync(0));
   };
   context.current = session(transport, options.health);
-  await act(async () => root.render(screen(selected)));
+  await act(async () => root.render(screen(selected, options.onScreen)));
   await act(async () => vi.advanceTimersByTimeAsync(0));
   return { node, root, reach };
 }
@@ -359,6 +407,9 @@ beforeEach(() => {
   context.lastStanding = undefined;
   context.chatTail.mockReset();
   context.noteToolsOff.mockReset();
+  context.outboxRefusal = undefined;
+  context.appListeners.clear();
+  context.said.length = 0;
   cachedFiles.clear();
   kept.pages.clear();
   kept.noted.length = 0;
@@ -482,6 +533,49 @@ it("shows the last read transcript page read-only when the computer cannot be re
   } finally {
     act(() => root.unmount());
   }
+});
+
+it("leaves a usage-limit stop to the pill only while the pill is drawn", async () => {
+  context.standing = { actsAsHostPerson: true, accessLevel: "full" };
+  const { transport, state } = computer();
+  state.away = false;
+  workReads.turns = [
+    {
+      turnId: "turn-live",
+      status: "waiting",
+      updatedAt: "2026-12-13T10:00:00.000Z",
+      failure: { usageLimit: { kind: "temporary" } },
+    },
+  ];
+  const { root, reach } = await openScreen(transport);
+  try {
+    expect(transcriptCalls.at(-1)?.stopInPill).toBe("turn-live");
+    state.away = true;
+    await reach("unavailable");
+    expect(transcriptCalls.at(-1)?.stopInPill).toBeUndefined();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("says a usage-limit stop in the transcript of a Tools off Chat, which has no pill", async () => {
+  context.standing = { actsAsHostPerson: true, accessLevel: "full" };
+  const held = { id: "a-held", outcome: "waiting", usageLimit: { kind: "temporary" } };
+  const view = (thread: object) => ({
+    thread,
+    turns: [{ id: "turn-held", attempts: [held] }],
+    workItems: [],
+  });
+  const { transport, state } = computer();
+  state.away = false;
+  const named = async (thread: object) => {
+    context.chatTail.mockResolvedValue({ view: view(thread), hasEarlier: false });
+    const { root } = await openScreen(transport, { selected: chatRow });
+    act(() => root.unmount());
+    return transcriptCalls.at(-1)?.stopInPill;
+  };
+  expect(await named(toolsOffView.thread)).toBeUndefined();
+  expect(await named({ ...toolsOffView.thread, toolsOff: false })).toBe("a-held");
 });
 
 it("shows no saved page notice when nothing was saved for the thread", async () => {
@@ -819,6 +913,228 @@ it("offers no earlier Chat page after a refused reopen", async () => {
     expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: undefined });
     expect(transcriptCalls.at(-1)?.earlier).toBeUndefined();
     expect(node.textContent).toContain("Access refused.");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+const runningTurn = {
+  turnId: "turn-running",
+  requestId: "request-running",
+  threadId,
+  status: "running",
+  acceptedAt: "2026-12-13T10:00:00.000Z",
+  updatedAt: "2026-12-13T10:00:00.000Z",
+  toolSteps: [],
+};
+const returnToApp = () =>
+  act(async () => {
+    for (const state of ["background", "active"])
+      for (const listener of context.appListeners) listener(state);
+  });
+const composerField = (node: Element) => node.querySelector('[data-testid="composer"]');
+const strip = (node: Element, id: string) => node.querySelector(`[data-testid="${id}"]`);
+
+/** A reachable computer whose queue answers when, and as, the test says. */
+function computerWithQueue() {
+  const queue = Promise.withResolvers<Response>();
+  const posted: Array<string> = [];
+  const { state, transport } = computer();
+  state.away = false;
+  return {
+    posted,
+    queue,
+    transport: {
+      hostId,
+      authenticatedFetch: async (input) => {
+        if (input.method === "POST") posted.push(input.path);
+        return input.path === "/api/thread-message-queue"
+          ? (await queue.promise).clone()
+          : transport.authenticatedFetch(input);
+      },
+    } satisfies MobileRemoteTransport,
+  };
+}
+
+it("leaves the field open, and sends nothing, until a running turn's queue has answered", async () => {
+  await leaveWorkThread();
+  workReads.turns = [runningTurn];
+  const { posted, queue, transport } = computerWithQueue();
+  const { node, root } = await openScreen(transport);
+  try {
+    expect(transcriptCalls.at(-1)?.awaitingLiveRead).toBe(false);
+    const field = composerField(node);
+    expect(field?.getAttribute("data-editable")).toBe("true");
+    expect(field?.getAttribute("data-busy-closed")).toBe("false");
+    expect(field?.getAttribute("data-send-held")).toBe("true");
+    await act(async () => context.composer.onChangeText?.("And the docs"));
+    await act(async () => context.composer.onSubmit?.());
+    await act(async () => context.shortcuts.send?.());
+    expect(posted.filter((path) => path === "/api/work/turns")).toEqual([]);
+
+    await act(async () =>
+      queue.resolve(
+        Response.json({
+          status: "ready",
+          snapshot: { scope: { mode: "work", threadId }, version: 1, paused: false, items: [] },
+        }),
+      ),
+    );
+    expect(field?.getAttribute("data-busy-closed")).toBe("false");
+    expect(field?.getAttribute("data-send-held")).toBe("false");
+    await act(async () => context.composer.onSubmit?.());
+    expect(posted.filter((path) => path === "/api/work/turns")).toEqual([]);
+    expect(posted).toContain("/api/thread-message-queue/commands");
+  } finally {
+    await act(async () => context.composer.onChangeText?.(""));
+    act(() => root.unmount());
+  }
+});
+
+it("closes the field for a running turn once the computer says its queue is not for this phone", async () => {
+  await leaveWorkThread();
+  workReads.turns = [runningTurn];
+  const { queue, transport } = computerWithQueue();
+  const { node, root } = await openScreen(transport);
+  try {
+    await act(async () => queue.resolve(new Response("{}", { status: 403 })));
+    expect(composerField(node)?.getAttribute("data-editable")).toBe("false");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("takes a failed first read's words off the page once a quiet read lands", async () => {
+  const { state, transport } = computer();
+  const { node, root } = await openScreen(transport, { health: "ready" });
+  try {
+    expect(node.textContent).toContain("Could not load the Work thread.");
+    state.away = false;
+    await returnToApp();
+    expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
+    expect(node.textContent).not.toContain("Could not load the Work thread.");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("opens the page again once a computer that refused it answers for it", async () => {
+  await leaveWorkThread();
+  let refuses = true;
+  const { state, transport } = computer();
+  state.away = false;
+  const { node, root } = await openScreen({
+    hostId,
+    authenticatedFetch: async (input) => {
+      if (refuses) throw new MobileInboxFailure("rejected", "Access refused.");
+      return transport.authenticatedFetch(input);
+    },
+  });
+  try {
+    expect(node.textContent).toContain("Access refused.");
+    refuses = false;
+    await returnToApp();
+    expect(node.textContent).not.toContain("Access refused.");
+    expect(transcriptCalls.at(-1)?.awaitingLiveRead).toBe(false);
+    expect(composerField(node)?.getAttribute("data-editable")).toBe("true");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("takes back why a message was not kept for later once it is", async () => {
+  context.lastStanding = { actsAsHostPerson: true, accessLevel: "full" };
+  const { node, root } = await openScreen(undefined);
+  try {
+    await act(async () => context.composer.onChangeText?.("Send this when it is back"));
+    context.outboxRefusal = "The phone keeps no more messages.";
+    await act(async () => context.composer.onSubmit?.());
+    expect(node.textContent).toContain("The phone keeps no more messages.");
+    context.outboxRefusal = undefined;
+    await act(async () => context.composer.onSubmit?.());
+    expect(context.composer.value).toBe("");
+    expect(node.textContent).not.toContain("The phone keeps no more messages.");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("keeps an unsent suggestion after the words already written, on screen or after leaving", async () => {
+  const { transport, state } = computer();
+  state.away = false;
+  const first = await openScreen(transport);
+  await act(async () => context.composer.onChangeText?.("Check the tests"));
+  await act(async () => context.seedDraft?.("Then the docs", undefined));
+  expect(context.composer.value).toBe("Check the tests\n\nThen the docs");
+  act(() => first.root.unmount());
+  // The computer answers for the suggestion once the person has left.
+  context.seedDraft?.("And the changelog", undefined);
+  const { root } = await openScreen(transport);
+  try {
+    expect(context.composer.value).toBe("Check the tests\n\nThen the docs\n\nAnd the changelog");
+  } finally {
+    await act(async () => context.composer.onChangeText?.(""));
+    act(() => root.unmount());
+  }
+});
+
+it("lists a Chat's images and Canvases as a turn starts or ends, and not with every frame", async () => {
+  const view = (lastSequence: number, outcome: string) => ({
+    thread: { id: threadId, version: 1, modelId: "model", providerInstanceId: "provider" },
+    turns: [
+      { id: "turn", createdAt: "2026-12-13T10:00:00.000Z", attempts: [{ id: "a", outcome }] },
+    ],
+    workItems: [],
+    messages: [],
+    lastSequence,
+  });
+  context.chatTail.mockResolvedValue({ view: view(1, "streaming"), hasEarlier: false });
+  const reads: Array<string> = [];
+  const { transport, state } = computer();
+  state.away = false;
+  const { root } = await openScreen(
+    {
+      hostId,
+      authenticatedFetch: async (input) => {
+        reads.push(input.path);
+        return transport.authenticatedFetch(input);
+      },
+    },
+    { selected: chatRow },
+  );
+  const lists = () =>
+    ["/api/image/jobs", "/api/canvas/thread-reference-cards"].map(
+      (list) => reads.filter((path) => path.split("?")[0] === list).length,
+    );
+  try {
+    const opened = lists();
+    expect(Math.min(...opened)).toBeGreaterThan(0);
+    for (const sequence of [2, 3, 4])
+      await act(async () => context.streamFrame?.(view(sequence, "streaming")));
+    expect(lists()).toEqual(opened);
+    await act(async () => context.streamFrame?.(view(5, "completed")));
+    expect(lists()).toEqual(opened.map((count) => count + 1));
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("says a lost connection once, and nothing while another page covers the thread", async () => {
+  const { transport, state } = computer();
+  state.away = false;
+  const { node, root, reach } = await openScreen(transport);
+  try {
+    expect(context.said).toEqual([]);
+    await reach("unavailable", false);
+    expect(strip(node, "mobile-thread-connection-status")).not.toBeNull();
+    await reach("unavailable");
+    expect(context.said).toEqual([]);
+    await reach("ready");
+    await reach("unavailable");
+    await reach("unavailable", false);
+    await reach("unavailable");
+    expect(context.said).toHaveLength(1);
+    expect(context.said[0]).toContain("Studio");
   } finally {
     act(() => root.unmount());
   }

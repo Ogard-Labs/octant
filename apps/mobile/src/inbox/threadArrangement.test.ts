@@ -189,6 +189,8 @@ describe("flattening grouped threads into one virtualized list", () => {
         item.kind === "row" ? [item.stateSaid] : [],
       );
     expect(said("ready-for-review", "Finished")).toEqual([true]);
+    // Activity heads its finished threads with the same word.
+    expect(said("finished", "Finished")).toEqual([true]);
     // First in the list with no heading, the row is the only one to say it.
     expect(said("ready-for-review", undefined)).toEqual([undefined]);
     expect(said("needs-input", "Needs you")).toEqual([undefined]);

@@ -20,6 +20,8 @@ export interface ThreadUi {
   /** A picked file is on its way to the computer. */
   readonly setUploading?: (uploading: boolean) => void;
   readonly setError: (message: string | undefined) => void;
+  /** Why the last read failed; undefined once one lands. */
+  readonly setLoadError?: (message: string | undefined) => void;
 }
 
 export interface MutationGate {

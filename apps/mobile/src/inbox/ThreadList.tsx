@@ -75,8 +75,10 @@ export function ThreadList(props: {
       const settles = keys === undefined && settleRows.length >= 2;
       return item.kind === "heading" ? (
         <GroupHeading
-          // Settle all already says how many.
-          count={settles && !item.folded ? undefined : item.count}
+          // Settle all says how many, unless it would leave some of them.
+          count={
+            settles && !item.folded && settleRows.length === item.count ? undefined : item.count
+          }
           folded={item.folded}
           inset={inset}
           label={item.label}
@@ -145,6 +147,9 @@ export function ThreadList(props: {
       extraData={extraData}
       getItemType={(item) => item.kind}
       keyboardDismissMode="on-drag"
+      // The sidebar's search keeps its keyboard up, and the first tap on a row
+      // or on Clear search only put it away.
+      keyboardShouldPersistTaps="handled"
       keyExtractor={(item) => item.key}
       ListFooterComponent={keys === undefined ? props.footer : undefined}
       ListFooterComponentStyle={footerColumn}

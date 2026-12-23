@@ -3,7 +3,6 @@ import { turnLoopNoticeSentence, turnStallNoticeSentence } from "@octant/domain"
 import { StyleSheet, View } from "react-native";
 import { typography, useTheme } from "../../../design-system";
 import { MOBILE_COPY } from "../../copy";
-import { formatScreenshotSafeLabel } from "../../security/screenshotSafeLabel";
 import { Text } from "../../ui/Text";
 import type { TurnOutcome } from "./turnOutcome";
 
@@ -11,9 +10,10 @@ const OUTCOME_WORD: Readonly<Record<TurnOutcome["kind"], string>> = {
   failed: MOBILE_COPY.turnFailed,
   interrupted: MOBILE_COPY.turnInterrupted,
   stopped: MOBILE_COPY.turnStopped,
+  waiting: MOBILE_COPY.needsAttention,
 };
 
-/** How a turn that did not finish ended, and why, under whatever it wrote. */
+/** How a turn that did not finish ended, and why in the computer's words, under what it wrote. */
 export function TurnOutcomeLine(props: {
   readonly outcome: TurnOutcome | undefined;
   readonly testID: string;
@@ -24,9 +24,9 @@ export function TurnOutcomeLine(props: {
   const ink =
     kind === "failed"
       ? colors.danger
-      : kind === "interrupted"
-        ? colors.textSecondary
-        : colors.textTertiary;
+      : kind === "stopped"
+        ? colors.textTertiary
+        : colors.textSecondary;
   return (
     <View testID={props.testID}>
       <Text style={[styles.word, kind === "stopped" ? null : styles.strong, { color: ink }]}>
@@ -34,7 +34,7 @@ export function TurnOutcomeLine(props: {
       </Text>
       {reason === undefined ? null : (
         <Text selectable style={[styles.word, { color: colors.textSecondary }]}>
-          {formatScreenshotSafeLabel(reason, 600)}
+          {reason}
         </Text>
       )}
     </View>

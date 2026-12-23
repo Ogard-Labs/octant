@@ -174,7 +174,11 @@ import { TranscriptList } from "./thread/TranscriptList";
 import type { TranscriptListRef } from "./thread/transcriptListShape";
 import { ResumeBar, type ThreadNotice } from "./thread/ResumeBar";
 import { threadConnectionNotice, useFirstConnection } from "./thread/threadConnectionNotice";
-import { turnEnding, useTurnAnnouncements } from "./thread/useTurnAnnouncements";
+import {
+  turnEnding,
+  useNoticeAnnouncement,
+  useTurnAnnouncements,
+} from "./thread/useTurnAnnouncements";
 import { workingPill } from "./thread/workingPillState";
 import { useThreadReplyDetail } from "./thread/useThreadReplyDetail";
 import type { ThreadHookInput, ThreadTarget, ThreadUi } from "./thread/threadTypes";
@@ -401,7 +405,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
     () => drafts.keepFileMentions(draftKey, fileMentionPaths),
     [draftKey, drafts, fileMentionPaths],
   );
-  const [error, setError] = useState<string | undefined>();
+  const [actionError, setActionError] = useState<string | undefined>();
+  const [loadError, setLoadError] = useState<string | undefined>();
+  // Acting again, or dismissing the strip, takes back whatever it said.
+  const setError = useCallback((message: string | undefined) => {
+    setActionError(message);
+    setLoadError(undefined);
+  }, []);
+  const error = actionError ?? loadError;
   // A send or another change in flight, apart from reading the thread and from
   // a file on its way: only the first may say "Working" and hold the draft.
   const [busy, setBusy] = useState(false);
@@ -567,14 +578,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
       setLoading,
       setUploading,
       setError,
+      setLoadError: (message) => {
+        setLoadError(message);
+        // The computer answers for the thread after all.
+        if (message === undefined) setReopenRefused(false);
+      },
       onReadRefused: (message) => {
         if (!waitingForLive.current || !hostId || !mode || !threadId) return;
         recentViews?.forgetThread(hostId, mode, threadId);
         setReopenRefused(true);
-        setError(message);
+        setLoadError(message);
       },
     }),
-    [hostId, mode, recentViews, threadId],
+    [hostId, mode, recentViews, setError, threadId],
   );
   const targetFor = (wanted: ThreadTarget["mode"]) =>
     identity === undefined || hostId === undefined || threadId === undefined || mode !== wanted
@@ -1003,6 +1019,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
         : selected?.mode === "code"
           ? `code:${String(code.thread?.version ?? 0)}:${String(code.conversation?.turns.length ?? 0)}:${code.conversation?.turns.at(-1)?.status ?? ""}`
           : undefined;
+  // What a turn makes is listed again as an attempt starts or ends. A Chat's
+  // sequence moves with every streamed frame, and each move would drop the
+  // read under way and ask again.
+  const newestChatAttempt = chat.view?.turns.at(-1)?.attempts.at(-1);
+  const turnRefreshKey =
+    selected?.mode === "chat"
+      ? `chat:${String(chat.view?.turns.length ?? 0)}:${String(newestChatAttempt?.id ?? "")}:${newestChatAttempt?.outcome ?? ""}`
+      : conversationRefreshKey;
   // A read-only pairing has no composer, so it has nothing to attach to either.
   const composerAccess = historyOnly
     ? { editable: false, reason: MOBILE_COPY.toolsOffReadOnly }
@@ -1086,6 +1110,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ) {
         drafts.noteUnanswered(draftKey, undefined);
         drafts.noteMayBeSent(draftKey, undefined);
+        ui.setError(undefined);
         sentPrompt("");
       }
     };
@@ -1213,8 +1238,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     onUnanswered: ({ id, text, typedByPerson, fileMentionPaths: mentionPaths }) =>
       keepForLater(text, typedByPerson, id, mentionPaths),
   });
-  // Where the queue cannot be read, a running turn still closes the composer.
+  // Where the queue cannot be used, a running turn still closes the composer.
+  // Until the computer has said so, only Send waits.
   const queues = mayAct && turnLive && turnControl.queue !== undefined;
+  const queueAwaited = mayAct && turnLive && turnControl.queueUnread;
   const mayQueue = queues || (isUnanswered && turnControl.queue !== undefined);
   const subagents = runningWorkTurn === undefined ? [] : turnSubagents(runningWorkTurn);
   const subagentsWorking = subagents.filter((agent) => agent.working).length;
@@ -1379,7 +1406,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
       const limited = chat.usageLimitedAttempt;
       return limited?.usageLimit === undefined
         ? undefined
-        : { resetsAt: limited.usageLimit.resetsAt, stoppedAt: limited.updatedAt };
+        : {
+            id: String(limited.id),
+            resetsAt: limited.usageLimit.resetsAt,
+            stoppedAt: limited.updatedAt,
+          };
     }
     if (selected?.mode === "work") {
       const last = work.turns?.at(-1);
@@ -1388,13 +1419,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
         limit === undefined ||
         parkedStopReleased(work.thread ?? {}, String(last.turnId))
         ? undefined
-        : { resetsAt: limit.resetsAt, stoppedAt: last.updatedAt };
+        : { id: String(last.turnId), resetsAt: limit.resetsAt, stoppedAt: last.updatedAt };
     }
     if (selected?.mode !== "code" || code.conversation?.hasLater !== false) return undefined;
     const last = code.conversation.turns.at(-1);
     return last?.usageLimit === undefined || parkedStopReleased(code.thread ?? {}, last.operationId)
       ? undefined
-      : { resetsAt: last.usageLimit.resetsAt, stoppedAt: last.updatedAt };
+      : {
+          id: last.operationId,
+          resetsAt: last.usageLimit.resetsAt,
+          stoppedAt: last.updatedAt,
+        };
   })();
   // A reset the pill names is looked at again when it comes, so the pill then
   // says how long the turn has waited instead of a time already past.
@@ -1421,8 +1456,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     usageLimitStop === undefined
       ? undefined
       : usageLimitWait(usageLimitStop.resetsAt, usageLimitStop.stoppedAt, new Date());
+  // A turn started elsewhere has its own way in, the queue; this strip starts one.
   const toolsChangedNow =
     !offlineDemo &&
+    !turnLive &&
     staleGate.allowProductMutations &&
     ((selected?.mode === "chat" && chat.toolsChanged) ||
       (selected?.mode === "work" && work.toolsChanged) ||
@@ -1541,16 +1578,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
           }),
     };
   })();
+  // Closing the field in mid-word drops the keyboard and what is typed next.
+  const draftKeptOpen = unreached || accessHeld || queueAwaited;
   // The person may write before the thread has been read; only Send waits for it.
   const draftOpen =
-    unreached ||
-    accessHeld ||
+    draftKeptOpen ||
     (composerAccess.editable && staleGate.allowProductMutations && (!turnLive || queues));
+  // With a turn running, a message goes out only through its queue: sent past
+  // one that is not known yet, it would start a second turn.
   const sendOpen =
     draftOpen &&
     !accessHeld &&
     !uploading &&
-    (unreached || (!loading && (mode !== "work" || work.thread !== undefined)));
+    (unreached ||
+      (!loading && (!turnLive || queues) && (mode !== "work" || work.thread !== undefined)));
   const appendToDraft = useCallback(
     (text: string) => setPrompt((draft) => appendTranscript(typedScope, draft, text)),
     [typedScope],
@@ -1558,17 +1599,19 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // A suggested message the computer did not send waits after any words already
   // written: here, or in the thread it was to start.
   const keepUnsentFollowUp = (text: string, started: StartedFollowUpThread | undefined) => {
-    const joined = (scope: string, written: string) => {
-      const next = written.trim().length === 0 ? text : `${written.trimEnd()}\n\n${text}`;
-      composerTextReplaced(scope, next);
-      return next;
-    };
-    if (started === undefined) {
-      setPrompt((current) => joined(typedScope, current));
-      return;
-    }
-    const key = `${selectedHost?.hostKeyFingerprint ?? ""}:${hostId ?? ""}:${started.mode}:${started.threadId}`;
-    drafts.keep(key, joined(`thread:${hostId ?? ""}:${started.threadId}`, drafts.read(key)));
+    const [key, scope] =
+      started === undefined
+        ? [draftKey, typedScope]
+        : [
+            `${selectedHost?.hostKeyFingerprint ?? ""}:${hostId ?? ""}:${started.mode}:${started.threadId}`,
+            `thread:${hostId ?? ""}:${started.threadId}`,
+          ];
+    const written = drafts.read(key);
+    const next = written.trim().length === 0 ? text : `${written.trimEnd()}\n\n${text}`;
+    composerTextReplaced(scope, next);
+    // Kept first: the answer can come after the person has left this screen.
+    drafts.keep(key, next);
+    if (started === undefined) setPrompt(next);
   };
   const voice = useVoiceDictation({
     transport: historyOnly || offlineDemo ? undefined : transport,
@@ -1742,6 +1785,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
           focus,
         )
       : undefined;
+  // The pill speaks for a live page over its composer, and for no other.
+  const pillHidden = historyOnly || unreached;
   const transcriptRows = useThreadTranscriptRows({
     agentLabels: historyOnly ? undefined : library?.agentLabels,
     toolsOff,
@@ -1785,6 +1830,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? { onOpenCitedFile: (path: string) => void citedFiles.open(path) }
       : {}),
     replyDetail,
+    stopInPill: pillHidden ? undefined : usageLimitStop?.id,
     turnActionsFor:
       !historyOnly && saved.shown === undefined ? turnActions.actionsFor : NO_TURN_ACTIONS,
     workTurns: saved.shown?.mode === "work" ? saved.shown.turns : work.turns,
@@ -2151,12 +2197,28 @@ export function ThreadScreen(props: ThreadScreenProps) {
     usageLimitLabel: usageLimitPill?.label,
     retryLabel: harnessRetry,
   });
+  const pillShown = !pillHidden && pillState !== undefined;
+  const pillLabel =
+    mode !== "chat" && subagentsWorking > 0 && pillState?.label === MOBILE_COPY.working
+      ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
+      : (pillState?.label ?? MOBILE_COPY.working);
+  const pillSpoken = turnLive ? usageLimitPill?.spoken : undefined;
+  const onScreen = props.onScreen !== false;
+  // Whether a held Code turn waits on the person is in the thread list, which
+  // is read again after a reconnect. Until then the pill's word is a guess.
+  const pillGuesses =
+    mode === "code" &&
+    turnHeld &&
+    usageLimitPill === undefined &&
+    currentRow !== undefined &&
+    checkedRow === undefined;
   const newestCodeTurn = code.conversation?.turns.at(-1);
   const newestWorkTurn = work.turns?.at(-1);
   useTurnAnnouncements({
     thread: draftKey,
+    onScreen,
     live: livePage === undefined || earlierCode ? undefined : turnLive,
-    needsPerson: needsPerson && usageLimitPill === undefined,
+    words: pillShown && !pillGuesses ? (pillSpoken ?? pillLabel) : undefined,
     ending:
       mode === "chat"
         ? turnEnding(runningChatTurn?.attempts.at(-1)?.outcome, undefined)
@@ -2164,6 +2226,29 @@ export function ThreadScreen(props: ThreadScreenProps) {
           ? turnEnding(newestWorkTurn?.status, newestWorkTurn?.failure?.message)
           : turnEnding(newestCodeTurn?.status, newestCodeTurn?.failure?.message),
   });
+  const savedWhen =
+    unavailable || saved.shown === undefined || saved.savedAt === undefined
+      ? undefined
+      : relativeTimeLabel(saved.savedAt);
+  const connection = threadConnectionNotice({
+    health: hostHealth,
+    phoneOffline: connectionStatus.kind === "offline",
+    behind:
+      chat.reconnecting || liveReadsFailing
+        ? "reply"
+        : connectionStatus.kind === "waiting-to-retry" || (accessHeld && standing.checking !== true)
+          ? "session"
+          : undefined,
+    settling: firstConnection,
+    computer: hostLabel ?? MOBILE_COPY.connectionAnyComputer,
+    saved: savedWhen,
+    sendsWait: unreached,
+    readOnly: toolsOff,
+    mayRetry: !historyOnly && !offlineDemo && selectedOrigin !== undefined,
+  });
+  const errorShown = unavailable || transcriptRows.length === 0 ? undefined : error;
+  useNoticeAnnouncement(errorShown, onScreen);
+  useNoticeAnnouncement(selected === undefined ? undefined : connection?.title, onScreen);
   const showChanges =
     !historyOnly &&
     changes !== undefined &&
@@ -2527,6 +2612,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     threadAgents.liveTasks,
     threadAgents.refused,
     threadAgents.subagents,
+    threadAgents.unanswered,
     threadTools,
     transport,
     usesInspectorColumn,
@@ -2883,34 +2969,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ) : null}
     </View>
   );
-  const savedWhen =
-    unavailable || saved.shown === undefined || saved.savedAt === undefined
-      ? undefined
-      : relativeTimeLabel(saved.savedAt);
-  const connection = threadConnectionNotice({
-    health: hostHealth,
-    phoneOffline: connectionStatus.kind === "offline",
-    behind:
-      chat.reconnecting || liveReadsFailing
-        ? "reply"
-        : connectionStatus.kind === "waiting-to-retry" || (accessHeld && standing.checking !== true)
-          ? "session"
-          : undefined,
-    settling: firstConnection,
-    computer: hostLabel ?? MOBILE_COPY.connectionAnyComputer,
-    saved: savedWhen,
-    sendsWait: unreached,
-    readOnly: toolsOff,
-    mayRetry: !historyOnly && !offlineDemo && selectedOrigin !== undefined,
-  });
   // Outside the transcript, which opens at its newest turn.
   const notices = (
     <View style={[styles.composerColumn, footGround]}>
-      {error === undefined || unavailable || transcriptRows.length === 0 ? null : (
+      {errorShown === undefined ? null : (
         <ResumeBar
-          announce
           icon="alert-circle-outline"
-          label={error}
+          label={errorShown}
           onDismiss={() => setError(undefined)}
           testID="mobile-thread-error"
           tone="danger"
@@ -2926,7 +2991,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 }
               : undefined
           }
-          announce
           detail={connection.detail}
           icon="wifi-outline"
           label={connection.title}
@@ -2951,12 +3015,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
       : (runningWorkTurn?.acceptedAt ?? runningCodeTurn?.startedAt);
   const composer = (
     <FloatingComposer
-      busy={!unreached && !fromMemory && pillState !== undefined}
-      busyLabel={
-        mode !== "chat" && subagentsWorking > 0 && pillState?.label === MOBILE_COPY.working
-          ? MOBILE_COPY.waitingOnSubagents(subagentsWorking)
-          : (pillState?.label ?? MOBILE_COPY.working)
-      }
+      busy={pillShown}
+      busyLabel={pillLabel}
       busySince={
         pillState?.showsClock !== true
           ? undefined
@@ -2964,8 +3024,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ? runningSince
             : usageLimitPill.since
       }
-      busySpoken={turnLive ? usageLimitPill?.spoken : undefined}
+      busySpoken={pillSpoken}
       editable={fromMemory ? heldAccess?.editable !== false : draftOpen}
+      keepsOpen={draftKeptOpen}
       sendHeld={fromMemory || !sendOpen}
       sendLabel={unreached ? MOBILE_COPY.outboxSend : undefined}
       solidPage={picture === "plain"}
@@ -3007,12 +3068,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               }
             : { readerThreadId: selected.threadId, projectId: routinesProjectId }
       }
-      onSubmit={() => {
-        if (unreached) sendLater();
-        else if (mayQueue) queueNow();
-        else if (mode === "chat") void sendNow(chat.send);
-        else sendFollowUp();
-      }}
+      onSubmit={triggerSubmit}
       {...(mode === "chat"
         ? {
             modelDriverKind:
@@ -3211,7 +3267,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     <>
                       <ThreadImageArtifacts
                         key={`images:${selected.hostId}:${selectedHost.credentialGeneration}:${selected.mode}:${selected.threadId}`}
-                        refreshKey={conversationRefreshKey}
+                        refreshKey={turnRefreshKey}
                         threadId={selected.threadId}
                         threadKind={`${selected.mode}-thread`}
                         transport={hostHealth === "ready" ? transport : undefined}
@@ -3247,7 +3303,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                             : String(chat.view.thread.projectId)
                           : (routinesProjectId ?? null)
                       }
-                      refreshKey={conversationRefreshKey}
+                      refreshKey={turnRefreshKey}
                       threadId={selected.threadId}
                       transport={transport}
                     />
@@ -3784,7 +3840,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     }
                   },
                 }}
-                busy={busy}
+                busy={busy || !sendOpen || turnControl.pending}
                 detail="Recent conversation carries over as text on a fresh session."
                 icon="construct-outline"
                 label="Tools changed since this session started."
@@ -3916,6 +3972,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           providerDirectory={models.providerDirectory}
           subagents={threadAgents.subagents}
           truncated={threadAgents.truncated}
+          unanswered={threadAgents.unanswered}
           visible={agentsOpen}
           {...(mayAct && transport !== undefined
             ? {

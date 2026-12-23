@@ -96,6 +96,9 @@ export function QueuedMessages(props: {
   );
   if (props.collapsed || items.length === 0) return null;
   const rows = queuedMessageRows(items, props.actions !== undefined);
+  // What stands behind a message going into the running turn may follow it
+  // there, unless it was sent to wait for the next one.
+  const steered = items.findIndex((item) => item.steering === true);
   const textAction = (label: string, onPress: () => void, disabled: boolean, testID: string) => (
     <Pressable
       accessibilityLabel={label}
@@ -122,7 +125,6 @@ export function QueuedMessages(props: {
         {items.map((item, index) => {
           const row = rows[index];
           const messageId = String(item.messageId);
-          const sending = item.steering === true || item.status !== "queued";
           const { actions } = props;
           if (editing?.messageId === messageId && actions !== undefined) {
             const draft = agentMentionDraft(
@@ -192,7 +194,13 @@ export function QueuedMessages(props: {
               </View>
               <View style={styles.line}>
                 <Text style={styles.state}>
-                  {sending ? MOBILE_COPY.queueSending : MOBILE_COPY.queueWaiting}
+                  {item.status !== "queued"
+                    ? MOBILE_COPY.queueSending
+                    : item.steering === true
+                      ? MOBILE_COPY.queueSteering
+                      : item.waitsForNextTurn === true || steered === -1 || index < steered
+                        ? MOBILE_COPY.queueWaitsForNextTurn
+                        : MOBILE_COPY.queueWaiting}
                 </Text>
                 {actions === undefined || row === undefined || row.actions.length === 0 ? null : (
                   <>

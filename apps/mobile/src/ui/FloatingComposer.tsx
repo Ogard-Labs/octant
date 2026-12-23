@@ -103,6 +103,11 @@ export interface FloatingComposerProps {
   readonly busy?: boolean;
   /** While a turn runs, a message may still be written and waits behind it. */
   readonly queues?: boolean;
+  /**
+   * The field stays open while a turn runs, though nothing can be queued yet:
+   * closing it would drop the keyboard and what is typed next. Send waits.
+   */
+  readonly keepsOpen?: boolean;
   /** A message is on its way, so it cannot be sent again. */
   readonly sending?: boolean;
   /** The words may be written, but the thread is not ready to take them yet. */
@@ -319,7 +324,9 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const marked = props.modelDriverKind !== undefined && hasProviderMark(props.modelDriverKind);
   const multiline = props.value !== undefined;
   const queues = props.busy === true && props.queues === true;
-  const editable = props.editable !== false && (props.busy !== true || queues);
+  const takesMessage = props.busy !== true || queues;
+  const open = takesMessage || props.keepsOpen === true;
+  const editable = props.editable !== false && open;
   const inserts =
     editable && multiline && props.onChangeText && !props.sending ? props.inserts : undefined;
   const insertScope = JSON.stringify([
@@ -380,11 +387,12 @@ export function FloatingComposer(props: FloatingComposerProps) {
     !picking &&
     props.sending !== true &&
     props.sendHeld !== true &&
+    takesMessage &&
     editable &&
     (props.value ?? "").trim().length > 0 &&
     props.onSubmit !== undefined;
 
-  const showVoice = (props.busy !== true || queues) && props.voice !== undefined;
+  const showVoice = open && props.voice !== undefined;
   const showStop = props.busy === true && props.onStop !== undefined;
   const showSend = props.onSubmit !== undefined && (!showStop || (queues && canSend));
   // Measure the pane, not the whole tablet. Keep space for a useful line

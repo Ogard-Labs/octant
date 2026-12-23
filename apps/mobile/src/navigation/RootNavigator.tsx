@@ -41,6 +41,7 @@ import { HostsScreen } from "../hosts/HostsScreen";
 import { inboxEmptyState } from "../inbox/inboxEmptyState";
 import { ThreadViewsContext, usePairedThreadViews } from "../inbox/useThreadViews";
 import { useFollowThreadList } from "../inbox/useFollowThreadList";
+import { useSnoozeSeen } from "../inbox/useSnoozeSeen";
 import { reviewStep } from "../inbox/computerActivity";
 import { useActivityRows } from "../inbox/useActivityRows";
 import { ThreadSheetProvider } from "../inbox/thread/ThreadSheetProvider";
@@ -200,6 +201,7 @@ function PadOpenThreadView(props: {
     reading(row);
     return () => reading(undefined);
   }, [marksRead, reading, row]);
+  useSnoozeSeen(props.open, onScreen);
   return (
     <ThreadScreen
       focusNonce={focusNonce}
@@ -530,6 +532,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       return () => reading(undefined);
     }, [reading, row]),
   );
+  useSnoozeSeen(route.params, onScreen);
   return (
     <ThreadScreen
       key={`${row.hostId}:${row.mode}:${row.threadId}`}

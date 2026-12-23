@@ -2,7 +2,13 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vitest";
-import { turnEnding, useTurnAnnouncements, type TurnEnding } from "./useTurnAnnouncements";
+import { MOBILE_COPY } from "../../copy";
+import {
+  turnEnding,
+  useNoticeAnnouncement,
+  useTurnAnnouncements,
+  type TurnEnding,
+} from "./useTurnAnnouncements";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const said = vi.hoisted(() => [] as Array<string>);
@@ -23,8 +29,9 @@ function open() {
       root.render(
         createElement(Thread, {
           thread: "one",
+          onScreen: true,
           live: false,
-          needsPerson: false,
+          words: state.live === true ? "Working" : undefined,
           ending: undefined,
           ...state,
         }),
@@ -42,12 +49,82 @@ it("says once that a turn began, needs the person and ended", () => {
   show({ live: false, ending: "finished" });
   expect(said).toEqual([]);
   show({ live: true });
-  show({ live: true, needsPerson: true });
-  show({ live: true, needsPerson: true });
-  show({ live: true });
+  show({ live: true, words: "Needs you" });
+  show({ live: true, words: "Needs you" });
   show({ live: false, ending: "finished" });
   show({ live: false, ending: "finished" });
   expect(said).toEqual(["Working", "Needs you", "Reply finished"]);
+});
+
+it("says what the pill says each time its state changes, and never a clock that counts on", () => {
+  const show = open();
+  show({ live: false });
+  show({ live: true, words: "Queued" });
+  show({ live: true, words: "Working" });
+  show({ live: true, words: "Provider busy, retrying 1/5 in 12 s" });
+  show({ live: true, words: "Provider busy, retrying 1/5 in 11 s" });
+  show({ live: true, words: "Usage limit resets 14:05" });
+  show({ live: true, words: "Waiting" });
+  expect(said).toEqual([
+    "Queued",
+    "Working",
+    "Provider busy, retrying 1/5 in 12 s",
+    "Usage limit resets 14:05",
+    "Waiting",
+  ]);
+});
+
+it("says once that the turn waits on subagents, however many are left", () => {
+  const show = open();
+  show({ live: false });
+  for (const count of [3, 2, 1, 2])
+    show({ live: true, words: MOBILE_COPY.waitingOnSubagents(count) });
+  expect(said).toEqual(["Waiting on 3 subagents"]);
+});
+
+it("says nothing as the pill is hidden and comes back unchanged", () => {
+  const show = open();
+  show({ live: false });
+  show({ live: true });
+  show({ live: true, words: undefined });
+  show({ live: true });
+  expect(said).toEqual(["Working"]);
+});
+
+it("says nothing out of sight, and repeats nothing on coming back", () => {
+  const show = open();
+  show({ live: false });
+  show({ live: true });
+  show({ live: true, onScreen: false });
+  show({ live: true });
+  show({ live: true, onScreen: false });
+  show({ live: true, words: "Needs you", onScreen: false });
+  show({ live: true, words: "Needs you" });
+  show({ live: false, ending: "finished", onScreen: false });
+  show({ live: false, ending: "finished" });
+  expect(said).toEqual(["Working"]);
+  show({ live: true });
+  expect(said).toEqual(["Working", "Working"]);
+});
+
+it("says a notice as it appears or changes, once, and only in sight", () => {
+  const root = createRoot(document.createElement("div"));
+  function Notice(props: { readonly words: string | undefined; readonly onScreen: boolean }) {
+    useNoticeAnnouncement(props.words, props.onScreen);
+    return null;
+  }
+  const show = (words: string | undefined, onScreen = true) =>
+    act(() => root.render(createElement(Notice, { words, onScreen })));
+  show(undefined);
+  show("Reconnecting");
+  show("Reconnecting", false);
+  show("Reconnecting");
+  show("Can't reach Studio", false);
+  show("Can't reach Studio");
+  expect(said).toEqual(["Reconnecting"]);
+  show(undefined);
+  show("Can't reach Studio");
+  expect(said).toEqual(["Reconnecting", "Can't reach Studio"]);
 });
 
 it.each<[TurnEnding, string]>([

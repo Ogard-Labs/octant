@@ -212,6 +212,35 @@ function enterText(field: HTMLTextAreaElement, text: string) {
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+it("keeps the field and its words while a running turn's queue is asked for, and sends nothing", async () => {
+  const onSubmit = vi.fn();
+  const voice = { state: "idle" as const, onPress: vi.fn(), notice: undefined };
+  const draft = { onSubmit, value: "And the docs", voice };
+  await draw(draft);
+  const field = host.querySelector("textarea");
+  field?.focus();
+  // Pressed as a return key would, which Send's own button cannot be here.
+  const pressReturn = () =>
+    act(async () =>
+      field?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
+    );
+  await draw({ ...draft, busy: true, keepsOpen: true });
+  expect(host.querySelector("textarea")).toBe(field);
+  expect(field?.readOnly).toBe(false);
+  expect(document.activeElement).toBe(field);
+  expect(all("mobile-composer-send")[0]?.getAttribute("aria-disabled")).toBe("true");
+  await pressReturn();
+  expect(onSubmit).not.toHaveBeenCalled();
+
+  await draw({ ...draft, busy: true, keepsOpen: true, queues: true });
+  await pressReturn();
+  expect(onSubmit).toHaveBeenCalledOnce();
+
+  // A queue this phone may not use still closes it.
+  await draw({ ...draft, busy: true });
+  expect(field?.readOnly).toBe(true);
+});
+
 it("previews one reply at a time and takes Space as an editable suggestion without sending", async () => {
   const onChangeText = vi.fn();
   const onSubmit = vi.fn();

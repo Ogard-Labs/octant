@@ -139,11 +139,42 @@ describe("QueuedMessages", () => {
     expect(container.textContent).toContain("Also update the docs");
     expect(container.textContent).toContain("Run the checks next");
     // What each one waits on is still said, though nothing here can change it.
-    expect(container.textContent).toContain("Queued");
+    expect(container.textContent).toContain("Waits for the next turn");
     expect(container.textContent).toContain("Sending");
     expect(container.querySelector("[data-testid^='mobile-thread-queue-edit-']")).toBeNull();
     expect(container.querySelector("[data-testid^='mobile-thread-queue-send-now-']")).toBeNull();
     expect(container.querySelector("[data-testid^='mobile-thread-queue-remove-']")).toBeNull();
+  });
+
+  it("tells a message going into the running turn from one that waits and one being delivered", () => {
+    const [waiting, delivering] = queueSnapshot.items;
+    const said = (item: unknown) => {
+      const queue = decodeThreadMessageQueueSnapshot({ ...queueSnapshot, items: [item] });
+      const prompt = String((item as { payload: { prompt: string } }).payload.prompt);
+      return renderQueue(
+        { actsAsHostPerson: false, accessLevel: "read-only" },
+        queue,
+      ).textContent?.replace(prompt, "");
+    };
+    expect(said(waiting)).toBe("Waits for the next turn");
+    expect(said({ ...waiting, steering: true })).toBe("Sending into the running turn");
+    expect(said(delivering)).toBe("Sending");
+  });
+
+  it("does not promise the next turn to a message that may follow the one going into this turn", () => {
+    const [first] = queueSnapshot.items;
+    const behind = (fields: object) => {
+      const queue = decodeThreadMessageQueueSnapshot({
+        ...queueSnapshot,
+        items: [
+          { ...first, steering: true },
+          { ...first, messageId: "00000000-0000-4000-8000-000000000303", ...fields },
+        ],
+      });
+      return renderQueue({ actsAsHostPerson: false, accessLevel: "read-only" }, queue).textContent;
+    };
+    expect(behind({})).toMatch(/Queued$/);
+    expect(behind({ waitsForNextTurn: true })).toMatch(/Waits for the next turn$/);
   });
 
   it("renders Edit, Send now, and Remove only for waiting rows on a control-capable pairing", () => {

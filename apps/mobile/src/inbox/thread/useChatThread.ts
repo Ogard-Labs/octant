@@ -217,7 +217,10 @@ export function useChatThread(
       view: () => viewRef.current ?? start,
       reread: async () => {
         const tail = await loadMobileChatTail(transport, threadId, heldNow);
-        if (guard.isSelected(identity)) setHasEarlier(tail.hasEarlier);
+        if (guard.isSelected(identity)) {
+          setHasEarlier(tail.hasEarlier);
+          ui.setLoadError?.(undefined);
+        }
         return tail.view;
       },
       signal: controller.signal,
@@ -229,7 +232,18 @@ export function useChatThread(
       },
     });
     return () => controller.abort();
-  }, [enabled, guard, hasView, heldNow, identity, setHasEarlier, showView, threadId, transport]);
+  }, [
+    enabled,
+    guard,
+    hasView,
+    heldNow,
+    identity,
+    setHasEarlier,
+    showView,
+    threadId,
+    transport,
+    ui,
+  ]);
 
   const mutateView = (failure: string, run: () => Promise<unknown>) => {
     if (

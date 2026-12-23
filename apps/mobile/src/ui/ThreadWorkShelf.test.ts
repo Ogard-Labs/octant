@@ -62,6 +62,22 @@ it("names each item's state in words, and the item each action is for", async ()
   expect(seen("mobile-work-complete-item-1")).toBeNull();
 });
 
+it("shows a to-do and a follow-up in full, so the person knows what they complete or cancel", async () => {
+  const title = "Reset the password form in /Users/me/app";
+  const detail = `Then ${"check every page again ".repeat(8)}and stop`;
+  const reason = `The bearer token check is ${"still ".repeat(30)}missing`;
+  show({
+    items: [{ ...item(1, "pending", title), detail }],
+    followUp: { state: "open", reason, triggerSequence: 3 } as unknown as ThreadFollowUp,
+    onCancelItem: vi.fn(),
+  });
+  await act(async () => seen("mobile-thread-work-toggle")?.click());
+  expect(seen("mobile-thread-follow-up")?.textContent).toContain(reason);
+  expect(host.textContent).toContain(title);
+  expect(host.textContent).toContain(detail);
+  expect(seen("mobile-work-cancel-item-1")?.getAttribute("aria-label")).toBe(`Cancel ${title}`);
+});
+
 it("shows a follow-up the thread asked for without counting work it does not have", async () => {
   const followUp = {
     state: "open",

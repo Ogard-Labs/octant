@@ -316,7 +316,7 @@ export function ThreadsScreen(props: {
     !(loading && rows.length === 0) &&
     !search.pending &&
     !search.unavailable.length &&
-    listItems.length === 0 &&
+    listItems.every((item) => item.kind === "older-settled") &&
     threadHits.length === 0;
   const { onQuickOpen, onSelectRole } = props;
   // After the last result, or where there is none: above the rows it pushed
@@ -619,7 +619,7 @@ export function ThreadsScreen(props: {
                 text={
                   transports.length === 0
                     ? MOBILE_COPY.inboxEmpty
-                    : narrowed
+                    : narrowed || olderSettled > 0
                       ? MOBILE_COPY.searchNone
                       : MOBILE_COPY.threadsNone
                 }

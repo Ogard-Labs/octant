@@ -1,5 +1,5 @@
 import { ToolButton } from "../ui/ToolButton";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import {
   executeMobileThreadPlanCommand,
@@ -67,7 +67,10 @@ export function useMobileThreadPlan(input: {
   const load = useCallback(async (): Promise<ThreadPlan | null> => {
     if (!enabled || transport === undefined || threadId === undefined) return null;
     const read = await readMobileThreadPlan(transport, threadId);
-    return read.status === "ready" ? read.projection.plan : null;
+    // Only the computer's own answer says there is no plan; a failed read is
+    // thrown so the last plan stays on screen.
+    if (read.status !== "ready") throw new Error(read.message);
+    return read.projection.plan;
   }, [enabled, threadId, transport]);
   const resource = usePolledResource(load, {
     intervalMs: refreshIntervalMs ?? 5_000,
@@ -144,6 +147,11 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
 
   const plan = planState.plan;
   const phase = props.phase ?? "all";
+  // The sheet leaves with the approved plan, and only a tap opens it again.
+  const approved = plan?.status === "approved";
+  useEffect(() => {
+    if (!approved) setOpen(false);
+  }, [approved]);
 
   if (plan === undefined || plan === null || plan.status === "withdrawn") return null;
   if (phase === "proposed" && plan.status !== "proposed") return null;

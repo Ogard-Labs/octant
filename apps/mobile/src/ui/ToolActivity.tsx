@@ -5,7 +5,7 @@ import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
-import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { shortenHomeFolder } from "../security/homeFolder";
 import { pressFeedback, transcriptTarget } from "./transcriptLayout";
 
 /**
@@ -242,7 +242,7 @@ function CallRow(props: {
   const preview =
     previewLine === undefined || previewLine.startsWith("{")
       ? undefined
-      : formatScreenshotSafeLabel(previewLine);
+      : shortenHomeFolder(previewLine);
   const tone =
     call.status === "failed"
       ? colors.danger
@@ -326,11 +326,11 @@ function CallRow(props: {
       </Pressable>
       {showArgument ? (
         <Text selectable style={[styles.recordText, { paddingBottom: space.xs }]}>
-          {formatScreenshotSafeLabel(call.argument ?? "", 1200)}
+          {shortenHomeFolder(call.argument ?? "", 1200)}
         </Text>
       ) : null}
       {showSummary ? (
-        <Text style={styles.summary}>{formatScreenshotSafeLabel(call.summary, 600)}</Text>
+        <Text style={styles.summary}>{shortenHomeFolder(call.summary, 600)}</Text>
       ) : null}
       {showRecord ? (
         <View style={styles.recordWell} testID="mobile-tool-call-record">
@@ -344,7 +344,7 @@ function CallRow(props: {
                     Input{call.record.inputTruncated === true ? " (truncated)" : ""}
                   </Text>
                   <Text selectable style={styles.recordText}>
-                    {formatScreenshotSafeLabel(call.record.inputText, 1200)}
+                    {shortenHomeFolder(call.record.inputText, 1200)}
                   </Text>
                 </>
               ) : null}
@@ -356,7 +356,7 @@ function CallRow(props: {
                     Output{call.record.outputTruncated === true ? " (truncated)" : ""}
                   </Text>
                   <Text selectable style={styles.recordText}>
-                    {formatScreenshotSafeLabel(call.record.outputText, 1600)}
+                    {shortenHomeFolder(call.record.outputText, 1600)}
                   </Text>
                 </>
               ) : null}

@@ -237,6 +237,69 @@ it("names a call in words with what it was asked, and never shows its raw argume
   expect(host.textContent).not.toContain('{"days"');
 });
 
+it("tells a call, a denied one, a task and a file with a full path from the next, without the home folder", () => {
+  const activity: TurnActivity = {
+    ...settled,
+    calls: [
+      { name: "Bash", status: "running", summary: "", argument: "cat /Users/me/app/package.json" },
+      { name: "Bash", status: "running", summary: "", argument: "ls /tmp/build" },
+      { name: "Bash", status: "running", summary: "", argument: "grep -r password src" },
+    ],
+    reviews: [
+      {
+        callsBefore: 3,
+        summary: "rm -rf /Users/me/app/dist",
+        decision: {
+          reviewer: "octant-shield",
+          stage: "deny-rule",
+          verdict: "deny",
+          reason: "/tmp/keys holds a bearer token.",
+        } as TurnReview["decision"],
+      },
+    ],
+  };
+  renderActivity(activity, true);
+  const previews = [...host.querySelectorAll('[data-testid="mobile-tool-part-preview"]')];
+  expect(previews.map((preview) => preview.textContent)).toEqual([
+    "cat ~/app/package.json",
+    "ls /tmp/build",
+    "grep -r password src",
+  ]);
+  expect(seen("activity-review")?.textContent).toMatch(
+    /^Octant Shield denied rm -rf ~\/app\/dist\/tmp\/keys holds a bearer token\.$/,
+  );
+  draw(
+    createElement(TurnPlanView, {
+      live: true,
+      plan: [{ id: "1", state: "running", text: "Reset the password form" }],
+      testID: "plan",
+    }),
+  );
+  expect(host.textContent).toContain("Reset the password form");
+  draw(
+    createElement(TurnFilesView, {
+      files: { files: [{ path: "/home/me/notes/password.md" }], total: 1, truncated: false },
+      testID: "files",
+    }),
+  );
+  expect(host.textContent).toContain("~/notes/password.md");
+});
+
+it("opens a call to what it was asked, line by line", async () => {
+  renderActivity(
+    {
+      ...settled,
+      calls: [
+        { name: "Bash", status: "done", summary: "", argument: "cd /Users/me/app\nbun run test" },
+      ],
+    },
+    false,
+  );
+  await act(async () => seen("mobile-tool-activity-toggle")?.click());
+  await act(async () => seen("mobile-tool-part-toggle")?.click());
+  expect(host.textContent).toContain("cd ~/app\nbun run test");
+});
+
 it("neither counts nor marks as failed a call the person stopped or a turn left behind", async () => {
   renderActivity(
     {

@@ -49,6 +49,7 @@ import { RoutineReceiptCard } from "../../ui/RoutineReceiptCard";
 import { TranscriptHandoffDivider } from "../../ui/TranscriptHandoffDivider";
 import {
   mobileChatTranscriptAnnotations,
+  providerMeta,
   resolveMobileTranscriptHandoff,
   type MobileChatTranscriptAnnotation,
   type MobileChatTranscriptAnnotations,
@@ -59,14 +60,20 @@ import type { MessageActionItem } from "../../ui/MessageActions";
 import { messageTime } from "../../ui/turnTime";
 import {
   chatAttemptActivity,
+  chatAttemptRuns,
   codeTurnActivity,
   isLiveChatAttempt,
-  isLiveWorkTurn,
   workTurnActivity,
+  workTurnRuns,
 } from "./turnActivity";
 import { isCodeTurnUnderWay } from "./codeConversationPage";
 import { TurnActivityView, TurnFilesView, TurnPlanView } from "./TurnActivityView";
-import { chatAttemptOutcome, codeTurnOutcome, workTurnOutcome } from "./turnOutcome";
+import {
+  chatAttemptOutcome,
+  codeTurnOutcome,
+  usageLimitLine,
+  workTurnOutcome,
+} from "./turnOutcome";
 import { TurnNote, TurnNotices, TurnOutcomeLine } from "./TurnNotes";
 import { DeliveredMessage } from "./DeliveredMessage";
 import { placeAttachments } from "./attachmentPlacement";
@@ -101,6 +108,8 @@ export interface ThreadTranscriptProps {
   ) => ReadonlyArray<MessageActionItem>;
   /** The thread's Reply detail level, the host's per-thread choice or its default. */
   readonly replyDetail: ReplyDetailLevel;
+  /** The turn or attempt whose usage-limit stop the working pill names, which needs no line. */
+  readonly stopInPill?: string | undefined;
   /** Host-advertised models, for resolving provider and model names on handoff dividers. */
   readonly modelOptions?: ReadonlyArray<MobileModelOption>;
   /** Full provider directory (including disabled/unready accounts) for historical handoff labels. */
@@ -367,12 +376,15 @@ interface TurnRowProps {
 }
 
 const WorkTurnRow = memo(function WorkTurnRow(
-  props: TurnRowProps & { readonly turn: WorkTurnState },
+  props: TurnRowProps & {
+    readonly turn: WorkTurnState;
+    readonly limitNote: string | undefined;
+  },
 ) {
   const { shared, turn, focused } = props;
   const { styles, replyDetail, onReplyOffset } = shared;
   const id = String(turn.turnId);
-  const live = isLiveWorkTurn(turn);
+  const live = workTurnRuns(turn);
   const activity = useMemo(() => workTurnActivity(turn), [turn]);
   const reply = turn.response ?? "";
   return (
@@ -435,6 +447,9 @@ const WorkTurnRow = memo(function WorkTurnRow(
         />
       )}
       <TurnOutcomeLine outcome={workTurnOutcome(turn)} testID={`mobile-work-outcome-${id}`} />
+      {props.limitNote === undefined ? null : (
+        <TurnNote testID={`mobile-work-limit-${id}`}>{props.limitNote}</TurnNote>
+      )}
       <TurnNotices
         loopNotice={turn.loopNotice}
         stallNotice={turn.stallNotice}
@@ -461,12 +476,18 @@ const WorkTurnRow = memo(function WorkTurnRow(
 }, sameRow);
 
 const CodeTurnRow = memo(function CodeTurnRow(
-  props: TurnRowProps & { readonly turn: MobileCodeConversationTurn; readonly live: boolean },
+  props: TurnRowProps & {
+    readonly turn: MobileCodeConversationTurn;
+    readonly live: boolean;
+    readonly limitNote: string | undefined;
+  },
 ) {
   const { shared, turn, live, focused } = props;
   const { styles, replyDetail, onReplyOffset } = shared;
   const id = turn.operationId;
-  const activity = useMemo(() => codeTurnActivity(turn, live), [live, turn]);
+  // Held at a usage limit the turn is under way, with nothing of it running.
+  const runs = live && turn.usageLimit === undefined;
+  const activity = useMemo(() => codeTurnActivity(turn, runs), [runs, turn]);
   const settled =
     turn.status === "completed" || turn.status === "failed" || turn.status === "interrupted";
   return (
@@ -504,7 +525,7 @@ const CodeTurnRow = memo(function CodeTurnRow(
       <TurnActivityView
         activity={activity}
         connectorApps={appsFor(shared, "code", shared.appThreadId, id)}
-        live={live}
+        live={runs}
         replyDetail={replyDetail}
         testID={`mobile-code-activity-${id}`}
         waiting={turn.status === "waiting"}
@@ -529,15 +550,21 @@ const CodeTurnRow = memo(function CodeTurnRow(
           {...(settled ? { at: turn.updatedAt } : {})}
           {...(shared.openCitedFile === undefined ? {} : { onOpenCitedFile: shared.openCitedFile })}
         />
-      ) : turn.status === "completed" ? (
+      ) : turn.status === "completed" && turn.replyMissing !== true ? (
         <TurnNote testID={`mobile-code-no-reply-${id}`}>{MOBILE_COPY.replyNone}</TurnNote>
       ) : null}
-      {turn.replyTruncated === true ? (
+      {turn.replyMissing === true ? (
+        <TurnNote testID={`mobile-code-reply-missing-${id}`}>
+          {turn.reply.length > 0 ? MOBILE_COPY.replyPartMissing : MOBILE_COPY.replyMissing}
+        </TurnNote>
+      ) : null}
+      {turn.replyTruncated === true && !live ? (
         <TurnNote testID={`mobile-code-cut-${id}`}>{MOBILE_COPY.replyCutShort}</TurnNote>
       ) : null}
-      {/* A turn held at a usage limit says so once, in the working pill
-      over the composer, with its reset; a line here repeated it. */}
       <TurnOutcomeLine outcome={codeTurnOutcome(turn)} testID={`mobile-code-outcome-${id}`} />
+      {props.limitNote === undefined ? null : (
+        <TurnNote testID={`mobile-code-limit-${id}`}>{props.limitNote}</TurnNote>
+      )}
       <TurnNotices
         loopNotice={turn.loopNotice}
         stallNotice={turn.stallNotice}
@@ -617,6 +644,7 @@ function ChatSources(props: {
 function ChatAttemptEnd(props: {
   readonly shared: TranscriptShared;
   readonly attempt: ChatAttempt;
+  readonly limitNote: string | undefined;
   readonly citations: ReadonlyArray<ChatCitation> | undefined;
 }) {
   const { attempt } = props;
@@ -624,6 +652,9 @@ function ChatAttemptEnd(props: {
   return (
     <>
       <TurnOutcomeLine outcome={chatAttemptOutcome(attempt)} testID={`mobile-chat-outcome-${id}`} />
+      {props.limitNote === undefined ? null : (
+        <TurnNote testID={`mobile-chat-limit-${id}`}>{props.limitNote}</TurnNote>
+      )}
       <TurnNotices
         loopNotice={attempt.loopNotice}
         stallNotice={attempt.stallNotice}
@@ -652,9 +683,11 @@ function drawsActivity(attempt: ChatAttempt): boolean {
 /** Whether an attempt that wrote nothing still leaves something to read. */
 const drawsEnd = (
   attempt: ChatAttempt,
+  limitNote: string | undefined,
   citations: ReadonlyArray<ChatCitation> | undefined,
 ): boolean =>
   chatAttemptOutcome(attempt) !== undefined ||
+  limitNote !== undefined ||
   attempt.loopNotice !== undefined ||
   attempt.stallNotice !== undefined ||
   citations !== undefined;
@@ -672,12 +705,13 @@ const ChatAttemptRow = memo(function ChatAttemptRow(props: {
   readonly after: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
   /** The attempt wrote nothing, so how it ended is said here. */
   readonly ends: boolean;
+  readonly limitNote: string | undefined;
   readonly citations: ReadonlyArray<ChatCitation> | undefined;
 }) {
   const { shared, attempt } = props;
   const id = String(attempt.id);
   const threadId = String(attempt.threadId);
-  const live = isLiveChatAttempt(attempt);
+  const live = chatAttemptRuns(attempt);
   const activity = useMemo(() => chatAttemptActivity(attempt), [attempt]);
   return (
     <View style={shared.styles.message}>
@@ -694,7 +728,12 @@ const ChatAttemptRow = memo(function ChatAttemptRow(props: {
       />
       <TurnPlanView live={live} plan={activity.plan} testID={`mobile-chat-plan-${id}`} />
       {props.ends ? (
-        <ChatAttemptEnd attempt={attempt} citations={props.citations} shared={shared} />
+        <ChatAttemptEnd
+          attempt={attempt}
+          citations={props.citations}
+          limitNote={props.limitNote}
+          shared={shared}
+        />
       ) : null}
       <ChatAnnotations after annotations={props.after} id={id} shared={shared} />
     </View>
@@ -720,6 +759,7 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
   readonly after: ReadonlyArray<MobileChatTranscriptAnnotation> | undefined;
   /** The attempt this is the last message of. */
   readonly ends: ChatAttempt | undefined;
+  readonly limitNote: string | undefined;
   readonly citations: ReadonlyArray<ChatCitation> | undefined;
 }) {
   const { shared, content, sentWith } = props;
@@ -799,7 +839,12 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
         />
       )}
       {props.ends === undefined ? null : (
-        <ChatAttemptEnd attempt={props.ends} citations={props.citations} shared={shared} />
+        <ChatAttemptEnd
+          attempt={props.ends}
+          citations={props.citations}
+          limitNote={props.limitNote}
+          shared={shared}
+        />
       )}
       <ChatAnnotations after annotations={props.after} id={id} shared={shared} />
     </View>
@@ -1061,6 +1106,47 @@ export function useThreadTranscriptRows(
     }
     return map;
   }, [codeTurns, modelOptions, providerDirectory]);
+  // One line per usage-limit stop, except the one the working pill names now.
+  // Code keeps its latest turn's alone, as on the desktop.
+  const { stopInPill } = props;
+  const limitNotes = useMemo(() => {
+    const notes = new Map<string, string>();
+    const add = (
+      id: string,
+      limit: Parameters<typeof usageLimitLine>[0],
+      ran: Parameters<typeof providerMeta>[2],
+    ) => {
+      const { providerName, fullLabel } = providerMeta(modelOptions, providerDirectory, ran);
+      notes.set(
+        id,
+        usageLimitLine(limit, providerName === undefined ? undefined : fullLabel, new Date()),
+      );
+    };
+    for (const turn of workTurns ?? []) {
+      const limit = turn.failure?.usageLimit;
+      if (limit !== undefined && String(turn.turnId) !== stopInPill)
+        add(String(turn.turnId), limit, turn.authority);
+    }
+    for (const attempt of view?.turns.flatMap((turn) => turn.attempts) ?? []) {
+      if (attempt.usageLimit !== undefined && String(attempt.id) !== stopInPill)
+        add(String(attempt.id), attempt.usageLimit, attempt);
+    }
+    const codeTurn = codeConversation?.hasLater === false ? codeTurns?.at(-1) : undefined;
+    if (codeTurn?.usageLimit !== undefined && codeTurn.operationId !== stopInPill)
+      add(codeTurn.operationId, codeTurn.usageLimit, {
+        providerInstanceId: codeTurn.providerInstanceId ?? "",
+        modelId: codeTurn.modelId ?? "",
+      });
+    return notes;
+  }, [
+    codeConversation?.hasLater,
+    codeTurns,
+    modelOptions,
+    providerDirectory,
+    stopInPill,
+    view,
+    workTurns,
+  ]);
   const attachmentsByMessage = useMemo(
     () =>
       view === undefined
@@ -1220,6 +1306,7 @@ export function useThreadTranscriptRows(
             first={index === 0 && !hasEarlier}
             focused={id === focusTurnId}
             handoff={workHandoffs.get(id)}
+            limitNote={limitNotes.get(id)}
             newest={index === workTurns.length - 1}
             promptTargets={mobileWorkTurnTargets(workTurns, index, "user")}
             replyTargets={
@@ -1251,6 +1338,7 @@ export function useThreadTranscriptRows(
             first={index === 0 && !hasEarlier}
             focused={id === focusTurnId}
             handoff={codeHandoffs.get(id)}
+            limitNote={limitNotes.get(id)}
             live={codeConversation !== undefined && isCodeTurnUnderWay(codeConversation, turn)}
             newest={index === codeTurns.length - 1}
             promptTargets={mobileCodeTurnTargets(codeTurns, index, "user")}
@@ -1364,6 +1452,7 @@ export function useThreadTranscriptRows(
               beforeId={id}
               citations={undefined}
               ends={false}
+              limitNote={undefined}
               shared={shared}
             />,
           );
@@ -1380,6 +1469,7 @@ export function useThreadTranscriptRows(
             fallbackNote={fallbackByContentId.get(id)}
             focused={focused}
             joined={reply?.body}
+            limitNote={ended === undefined ? undefined : limitNotes.get(String(ended.id))}
             newestReply={index === newestReply}
             question={(index > 0 || hasEarlier) && content.role.toLowerCase() === "user"}
             retryable={mayRetry(started) || unanswered.some(mayRetry)}
@@ -1397,11 +1487,12 @@ export function useThreadTranscriptRows(
         for (const attempt of unanswered) {
           const attemptId = String(attempt.id);
           const citations = sources.get(attemptId);
+          const limitNote = limitNotes.get(attemptId);
           const above = chatAnnotations.beforeContentId.get(attemptId);
           const below = chatAnnotations.afterContentId.get(attemptId);
           if (
             drawsActivity(attempt) ||
-            drawsEnd(attempt, citations) ||
+            drawsEnd(attempt, limitNote, citations) ||
             above !== undefined ||
             below !== undefined
           )
@@ -1414,6 +1505,7 @@ export function useThreadTranscriptRows(
                 beforeId={attemptId}
                 citations={citations}
                 ends
+                limitNote={limitNote}
                 shared={shared}
               />,
             );
@@ -1444,6 +1536,7 @@ export function useThreadTranscriptRows(
     focusTurnId,
     hasEarlier,
     history,
+    limitNotes,
     looseAttachments,
     messageTimes,
     messages,

@@ -5,7 +5,6 @@ import type { ThreadFollowUp, ThreadWorkItem } from "@octant/contracts";
 import { Icon } from "./Icon";
 import { ToolButton } from "./ToolButton";
 import { radii, space, typography, useTheme } from "../../design-system";
-import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { pressFeedback, transcriptTarget } from "./transcriptLayout";
 import { MOBILE_COPY } from "../copy";
 
@@ -88,7 +87,7 @@ export function ThreadWorkShelf(props: {
       {openFollowUp === undefined ? null : (
         <View style={styles.row} testID="mobile-thread-follow-up">
           <Text style={styles.title}>
-            {MOBILE_COPY.followUpRequired}: {formatScreenshotSafeLabel(openFollowUp.reason)}
+            {MOBILE_COPY.followUpRequired}: {openFollowUp.reason}
           </Text>
           {onCompleteFollowUp === undefined ? null : (
             <ToolButton
@@ -121,21 +120,18 @@ export function ThreadWorkShelf(props: {
       )}
       {expanded
         ? currentItems.map((item) => {
-            const title = formatScreenshotSafeLabel(item.title);
             const status = MOBILE_COPY.workStatus[item.status];
             return (
               <View key={String(item.id)} style={[styles.row, styles.nextRow]}>
-                <Text style={styles.title}>{title}</Text>
+                <Text style={styles.title}>{item.title}</Text>
                 <Text style={styles.meta}>
-                  {item.detail === undefined
-                    ? status
-                    : `${status} · ${formatScreenshotSafeLabel(item.detail)}`}
+                  {item.detail === undefined ? status : `${status} · ${item.detail}`}
                 </Text>
                 {onCompleteItem === undefined && onCancelItem === undefined ? null : (
                   <View style={styles.actions}>
                     {onCompleteItem === undefined ? null : (
                       <ToolButton
-                        accessibilityLabel={`${MOBILE_COPY.workComplete} ${title}`}
+                        accessibilityLabel={`${MOBILE_COPY.workComplete} ${item.title}`}
                         label={MOBILE_COPY.workComplete}
                         onPress={() => onCompleteItem(item)}
                         testID={`mobile-work-complete-${item.id}`}
@@ -143,7 +139,7 @@ export function ThreadWorkShelf(props: {
                     )}
                     {onCancelItem === undefined ? null : (
                       <ToolButton
-                        accessibilityLabel={`${MOBILE_COPY.workCancel} ${title}`}
+                        accessibilityLabel={`${MOBILE_COPY.workCancel} ${item.title}`}
                         label={MOBILE_COPY.workCancel}
                         onPress={() => onCancelItem(item)}
                         testID={`mobile-work-cancel-${item.id}`}

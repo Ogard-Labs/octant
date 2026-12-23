@@ -9,6 +9,7 @@ function recorder() {
     setBusy: (busy) => calls.push(`busy:${busy}`),
     setLoading: (loading) => calls.push(`loading:${loading}`),
     setError: (message) => calls.push(`error:${message ?? "none"}`),
+    setLoadError: (message) => calls.push(`load-error:${message ?? "none"}`),
   };
   return { calls, ui };
 }
@@ -167,11 +168,80 @@ describe("run load", () => {
       ui,
       failure: "Could not load the thread.",
       load: async () => "page",
-      onLoaded: (page) => calls.push(page),
+      onLoaded: (page) => void calls.push(page),
       onFailed: () => undefined,
     });
 
-    expect(calls).toEqual(["loading:true", "error:none", "loading:false", "page"]);
+    expect(calls).toEqual([
+      "loading:true",
+      "error:none",
+      "loading:false",
+      "page",
+      "load-error:none",
+    ]);
+  });
+
+  it("takes back a failed read's words with the next one that lands, and leaves an action's", async () => {
+    const guard = createSelectedThreadGuard();
+    guard.select("h:a");
+    const { calls, ui } = recorder();
+    const read = (quiet: boolean, load: () => Promise<string>) =>
+      runLoad({
+        guard,
+        identity: "h:a",
+        quiet,
+        ui,
+        failure: "Could not load the thread.",
+        load,
+        onLoaded: () => undefined,
+        onFailed: () => undefined,
+      });
+
+    await read(false, async () => {
+      throw new Error("offline");
+    });
+    expect(calls.at(-1)).toBe("load-error:Could not load the thread.");
+    calls.length = 0;
+    await read(true, async () => "page");
+    expect(calls).toEqual(["load-error:none"]);
+  });
+
+  it("leaves a failed read's words where what landed was not shown", async () => {
+    const guard = createSelectedThreadGuard();
+    guard.select("h:a");
+    const { calls, ui } = recorder();
+    const outcome = await runLoad({
+      guard,
+      identity: "h:a",
+      quiet: true,
+      ui,
+      failure: "Could not load the thread.",
+      load: async () => "the page before",
+      onLoaded: () => "dropped",
+      onFailed: () => undefined,
+    });
+    expect(outcome).toBe("loaded");
+    expect(calls).toEqual([]);
+  });
+
+  it("says nothing of a read that failed after a newer one was shown", async () => {
+    const guard = createSelectedThreadGuard();
+    guard.select("h:a");
+    const { calls, ui } = recorder();
+    const outcome = await runLoad({
+      guard,
+      identity: "h:a",
+      quiet: false,
+      ui,
+      failure: "Could not load the thread.",
+      load: async () => {
+        throw new Error("offline");
+      },
+      onLoaded: () => undefined,
+      onFailed: () => "superseded",
+    });
+    expect(outcome).toBe("failed");
+    expect(calls).toEqual(["loading:true", "error:none", "loading:false"]);
   });
 
   it("stays silent when a quiet reload fails", async () => {
@@ -189,7 +259,7 @@ describe("run load", () => {
         throw new Error("offline");
       },
       onLoaded: () => undefined,
-      onFailed: () => calls.push("cleared"),
+      onFailed: () => void calls.push("cleared"),
     });
 
     expect(calls).toEqual([]);

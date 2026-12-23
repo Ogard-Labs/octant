@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   activateMobileNativeHarnessFollowUp,
@@ -18,6 +18,7 @@ import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
+import { useUnconfirmedFollowUps } from "./unconfirmedFollowUps";
 
 /** The thread a suggestion started, enough of it to open. */
 export interface StartedFollowUpThread {
@@ -100,9 +101,40 @@ function confirmLabel(created: NativeHarnessFollowUpCreation): string {
   return created.mode === "chat" ? MOBILE_COPY.followUpNewChat : MOBILE_COPY.followUpNewThread;
 }
 
+/** What a suggestion asks and where it runs, above what the person can do with it. */
+function SuggestionCard(props: {
+  readonly preview: NativeHarnessFollowUpPreview;
+  readonly testID: string;
+  readonly children: ReactNode;
+}) {
+  const { colors } = useTheme();
+  const { suggestion, wouldCreate } = props.preview;
+  return (
+    <View
+      style={[
+        styles.preview,
+        { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.border },
+      ]}
+      testID={props.testID}
+    >
+      <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+        {runsWhere(wouldCreate)}
+      </Text>
+      <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
+        {suggestion.title}
+      </Text>
+      <Text style={[mobileTypography.detail, { color: colors.textPrimary }]}>
+        {suggestion.prompt}
+      </Text>
+      {props.children}
+    </View>
+  );
+}
+
 /**
  * The next tasks the lead suggested, at the end of the thread. A tap shows what
- * one would start; its button names where it runs and starts it.
+ * one would start; its button names where it runs and starts it. A start whose
+ * answer never arrived stays, with a way to ask for that answer again.
  */
 export function NativeHarnessFollowUps(props: {
   readonly transport: MobileRemoteTransport;
@@ -118,17 +150,25 @@ export function NativeHarnessFollowUps(props: {
 }) {
   const { colors } = useTheme();
   const [preview, setPreview] = useState<NativeHarnessFollowUpPreview>();
+  const turnId = props.followUps?.turnId;
+  const {
+    starts: unconfirmed,
+    add: holdStart,
+    remove: forgetStart,
+  } = useUnconfirmedFollowUps(props.transport.hostId, props.threadId, String(turnId));
   const [said, setSaid] = useState<{
     readonly words: string;
     readonly started?: StartedFollowUpThread | undefined;
   }>();
   const open = (props.followUps?.suggestions ?? []).filter(
-    (suggestion) => !props.activatedIds.includes(String(suggestion.id)),
+    (suggestion) =>
+      !props.activatedIds.includes(String(suggestion.id)) &&
+      !unconfirmed.some((held) => held.suggestion.id === suggestion.id),
   );
   const shown = open.some((suggestion) => suggestion.id === preview?.suggestion.id)
     ? preview
     : undefined;
-  if (open.length === 0 && said === undefined) return null;
+  if (open.length === 0 && unconfirmed.length === 0 && said === undefined) return null;
 
   const look = async (suggestion: NativeHarnessFollowUpSuggestion) => {
     const refused = await props.run(async () => {
@@ -143,21 +183,32 @@ export function NativeHarnessFollowUps(props: {
     setSaid(refused === undefined ? undefined : { words: refused });
   };
   const start = async (chosen: NativeHarnessFollowUpPreview) => {
-    const turnId = props.followUps?.turnId;
     if (turnId === undefined) return;
+    const retrying = unconfirmed.includes(chosen);
+    const closePreview = () => setPreview((current) => (current === chosen ? undefined : current));
     const refused = await props.run(async () => {
       const result = await activateMobileNativeHarnessFollowUp({
         transport: props.transport,
         threadId: props.threadId,
         turnId: String(turnId),
         suggestionId: String(chosen.suggestion.id),
-      });
-      if (result?.kind !== "follow-up-activated") {
-        return result?.message ?? MOBILE_COPY.followUpNotStarted;
+      }).catch(() => undefined);
+      // The computer may have started it even so. It answers a repeat with the
+      // first start's own answer, and turns one away only while that one runs.
+      if (
+        result === undefined ||
+        (retrying && result.kind === "follow-up-refused" && result.reason === "already-activated")
+      ) {
+        if (!retrying) holdStart(chosen);
+        closePreview();
+        setSaid(undefined);
+        return undefined;
       }
+      forgetStart(chosen);
+      if (result.kind !== "follow-up-activated") return result.message;
       const outcome = outcomeOf(result);
       if (outcome.seeds) props.onSeedDraft(chosen.suggestion.prompt, outcome.started);
-      setPreview(undefined);
+      closePreview();
       setSaid(outcome);
       return undefined;
     });
@@ -181,22 +232,7 @@ export function NativeHarnessFollowUps(props: {
         </View>
       )}
       {shown === undefined ? null : (
-        <View
-          style={[
-            styles.preview,
-            { backgroundColor: colors.surfaceElevatedSolid, borderColor: colors.border },
-          ]}
-          testID="mobile-native-harness-preview"
-        >
-          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-            {runsWhere(shown.wouldCreate)}
-          </Text>
-          <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
-            {shown.suggestion.title}
-          </Text>
-          <Text style={[mobileTypography.detail, { color: colors.textPrimary }]}>
-            {shown.suggestion.prompt}
-          </Text>
+        <SuggestionCard preview={shown} testID="mobile-native-harness-preview">
           <View style={styles.actions}>
             <ToolButton
               label={MOBILE_COPY.followUpCancel}
@@ -211,8 +247,32 @@ export function NativeHarnessFollowUps(props: {
               testID="mobile-native-harness-confirm"
             />
           </View>
-        </View>
+        </SuggestionCard>
       )}
+      {unconfirmed.map((held) => (
+        <SuggestionCard
+          key={String(held.suggestion.id)}
+          preview={held}
+          testID="mobile-native-harness-follow-up-unconfirmed"
+        >
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[mobileTypography.caption, { color: colors.textSecondary }]}
+          >
+            {MOBILE_COPY.followUpStartUnconfirmed}
+          </Text>
+          <View style={styles.actions}>
+            <ToolButton
+              accessibilityLabel={`${MOBILE_COPY.followUpTryAgain}: ${held.suggestion.title}`}
+              busy={props.busy}
+              label={MOBILE_COPY.followUpTryAgain}
+              onPress={() => void start(held)}
+              primary
+              testID="mobile-native-harness-follow-up-retry"
+            />
+          </View>
+        </SuggestionCard>
+      ))}
       {said === undefined ? null : (
         <View style={styles.said}>
           <Text

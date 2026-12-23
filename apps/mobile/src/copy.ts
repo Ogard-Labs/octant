@@ -101,6 +101,8 @@ export const MOBILE_COPY = {
   replyCutShort: "This reply was cut short: only its first parts are kept.",
   replyNone: "The provider turn finished without a visible reply.",
   promptMissing: "This message could not be loaded.",
+  replyMissing: "This reply could not be loaded.",
+  replyPartMissing: "Part of this reply could not be loaded.",
   /** A turn the computer wrote, headed by what it delivered. */
   deliveredSideTask: "Report from side task",
   deliveredDelegation: "Results from agents on other members",
@@ -163,6 +165,8 @@ export const MOBILE_COPY = {
   computerUnreached: "Your computer could not be reached. Nothing changed.",
   queueWaiting: "Queued",
   queueSending: "Sending",
+  queueSteering: "Sending into the running turn",
+  queueWaitsForNextTurn: "Waits for the next turn",
   queueRemove: "Remove from queue",
   queueKeepsThreadModel:
     "The model you chose goes with a message sent after this turn. Send it when the turn ends.",
@@ -204,6 +208,7 @@ export const MOBILE_COPY = {
   subagentsTitle: "Agents",
   subagentsPillHint: "Shows each subagent in this thread.",
   subagentsEmpty: "This thread has no subagents.",
+  subagentsUnread: "Subagents could not be read.",
   subagentsOnComputer: "Open this thread on its computer to see its subagents.",
   subagentsTruncated:
     "Not every subagent is listed here: this thread has more than the phone shows.",
@@ -498,6 +503,17 @@ export const MOBILE_COPY = {
   turnUsageLimitResets: (time: string): string => `Usage limit resets ${time}`,
   turnUsageLimitWaiting: "Waiting on the usage limit",
   turnUsageLimitWaitingFor: "Waiting on the usage limit for",
+  /** The line a usage-limit stop leaves in the transcript, as the desktop words it. */
+  usageLimitStop: {
+    temporary: (provider: string): string => `${provider} reached a temporary rate limit.`,
+    exhausted: (provider: string): string =>
+      `${provider}'s usage allowance on this account is exhausted.`,
+    billing: (provider: string): string =>
+      `${provider} reports a billing or credit problem on this account.`,
+  },
+  usageLimitProvider: "The provider",
+  usageLimitResetsAt: (time: string): string => `It resets at ${time}.`,
+  usageLimitResetUnknown: "The provider did not say when this clears.",
   steeredMessage: "Sent while the turn ran",
   steeredByAgent: "Sent by the agent that started this thread, while the turn ran",
   routineReceiptLabel: "Created automation",
@@ -555,7 +571,9 @@ export const MOBILE_COPY = {
   followUpStartsChat: "Starts a new chat.",
   followUpStartsWorktree: "Starts a new Code thread on its own worktree.",
   followUpNoPreview: "Your computer could not open this suggestion. Try again.",
-  followUpNotStarted: "Your computer did not start this suggestion.",
+  followUpStartUnconfirmed:
+    "Octant could not confirm that this started. Trying again does not start it twice.",
+  followUpTryAgain: "Try again",
   followUpSent: "Sent.",
   followUpQueued: "Queued.",
   followUpUnconfirmed: "Octant could not confirm the send. Check the thread before trying again.",

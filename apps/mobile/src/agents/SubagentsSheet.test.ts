@@ -104,6 +104,23 @@ const steerable: MobileSubagent = {
   steerable: true,
 };
 
+it("says there are no subagents only once the computer has said so", () => {
+  const open = (unanswered?: "reading" | "failed") =>
+    show(
+      createElement(SubagentsSheet, {
+        liveTasks: [],
+        onClose: () => undefined,
+        providerDirectory: directory,
+        subagents: [],
+        visible: true,
+        ...(unanswered === undefined ? {} : { unanswered }),
+      }),
+    ).textContent;
+  expect(open("reading")).toBe("");
+  expect(open("failed")).toBe("Subagents could not be read.");
+  expect(open()).toBe("This thread has no subagents.");
+});
+
 function type(host: HTMLElement, testID: string, value: string) {
   const field = host.querySelector(`[data-testid="${testID}"]`);
   if (!(field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement)) {

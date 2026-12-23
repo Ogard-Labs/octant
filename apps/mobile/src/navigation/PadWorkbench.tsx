@@ -6,7 +6,7 @@ import {
 } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput, type TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,6 +16,7 @@ import { useAppearance } from "../appearance/AppearanceContext";
 import { IconButton } from "../ui/IconButton";
 import { InboxScreen } from "../inbox/InboxScreen";
 import { inboxStatusCounts } from "../inbox/inboxWorkPresentation";
+import { useMinute } from "../inbox/useMinute";
 import { SidebarChecks, useThreadChecks } from "../inbox/useThreadSelection";
 import { ThreadChangeResult } from "../inbox/ThreadUndo";
 import { ActionMenu } from "../ui/ActionMenu";
@@ -110,7 +111,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     return () => clearTimeout(timer);
   }, [props.searchFocusNonce]);
 
-  const counts = useMemo(() => inboxStatusCounts(rows), [rows]);
+  const now = useMinute();
+  const counts = useMemo(() => inboxStatusCounts(rows, now), [now, rows]);
   const sidebarListKind: "threads" | "inbox" | "prs" =
     props.activePlace === "inbox" ? "inbox" : props.activePlace === "prs" ? "prs" : "threads";
 
@@ -202,6 +204,16 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   // The page's actions first, then how the sidebar's threads are narrowed
   // and arranged, then the destinations kept off the rail.
   const { pageActions, role, arrangement, onSelectRole, onSelectArrangement, onQuickOpen } = props;
+  // What the list opens takes the stage, which the search field's keyboard would cover.
+  const leaveSearch = useCallback(() => searchInputRef.current?.blur(), []);
+  const { onOpenThread } = props;
+  const openThread = useCallback(
+    (row: MobileInboxRow, focusTurnId?: string) => {
+      leaveSearch();
+      onOpenThread(row, focusTurnId);
+    },
+    [leaveSearch, onOpenThread],
+  );
   const pageKey = (label: string, testID: string | undefined) => testID ?? label;
   // The page's latest handler, not the one drawn with the menu.
   const pressLatest = (action: ScreenHeaderAction) => () =>
@@ -274,7 +286,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
             id: "go-to",
             label: MOBILE_COPY.goToAnything,
             icon: "search" as const,
-            onPress: () => onQuickOpen(),
+            onPress: () => onQuickOpen(activeQuery),
           },
           ...(props.onConversationOnly
             ? [
@@ -383,7 +395,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
               sidebarListKind === "inbox" ? (
                 <InboxScreen
                   embeddedInSidebar
-                  onOpenThread={(row) => props.onOpenThread(row)}
+                  onOpenThread={openThread}
                   selectedKey={props.selectedThreadKey}
                 />
               ) : sidebarListKind === "prs" ? (
@@ -392,17 +404,23 @@ export function PadWorkbench(props: PadWorkbenchProps) {
                   externalQuery={prQuery}
                   onExternalQueryChange={setPrQuery}
                   onOpen={props.onOpenPullRequest}
-                  onOpenThread={(row) => props.onOpenThread(row)}
+                  onOpenThread={openThread}
                   selectedKey={props.selectedPullRequestKey}
                 />
               ) : (
                 <ThreadsScreen
                   arrangement={props.arrangement}
                   embeddedInSidebar
-                  onOpenActivity={props.onOpenActivity}
+                  onOpenActivity={(viewId) => {
+                    leaveSearch();
+                    props.onOpenActivity(viewId);
+                  }}
                   role={props.role}
-                  onOpenArchived={props.onOpenArchived}
-                  onOpenThread={props.onOpenThread}
+                  onOpenArchived={() => {
+                    leaveSearch();
+                    props.onOpenArchived();
+                  }}
+                  onOpenThread={openThread}
                   onQuickOpen={onQuickOpen}
                   onSelectArrangement={props.onSelectArrangement}
                   onSelectRole={props.onSelectRole}

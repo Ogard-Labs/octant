@@ -50,20 +50,26 @@ const MODES: ReadonlySet<unknown> = new Set(["chat", "work", "code"]);
 /**
  * What of a row outlives the app. A turn shown working, an ask shown waiting or a
  * limit shown without its reset may have ended hours ago, and whether it was read is the phone's own mark.
+ * A snooze set during a turn ends with that turn. While the turn runs only the
+ * computer can say when, so such a snooze is kept until its wake time.
  */
 function lasting(row: MobileInboxRow): MobileInboxRow {
   const {
     unread: _unread,
-    live: _live,
+    live,
     turnStartedAt: _turnStartedAt,
     turnProgress: _turnProgress,
     awaitingKind: _awaitingKind,
     waitingAsk: _waitingAsk,
     limited: _limited,
     waitingSince: _waitingSince,
+    snooze,
     ...kept
   } = row;
-  return kept;
+  if (snooze === undefined) return kept;
+  if (live !== "working") return { ...kept, snooze };
+  const { duringTurn: _duringTurn, ...rest } = snooze;
+  return { ...kept, snooze: rest };
 }
 
 /** The text to keep for these rows, or none when no paired computer has any. */

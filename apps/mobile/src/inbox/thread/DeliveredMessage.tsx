@@ -80,6 +80,7 @@ function AgentResult(props: { readonly block: ChildResultBlock }) {
     return (
       <View style={styles.ended}>
         <Title>{title}</Title>
+        <TurnNote>{block.task}</TurnNote>
         <TurnNote>{block.text ?? MOBILE_COPY.deliveredNoReason}</TurnNote>
       </View>
     );

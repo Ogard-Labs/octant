@@ -546,26 +546,6 @@ it("moves its age and ends its snooze as the minutes pass, with no new data", as
   }
 });
 
-it("tells the computer that an ended snooze was seen when its thread is opened", async () => {
-  const at = new Date(Date.now() - 7_200_000).toISOString();
-  const ended = { at, until: new Date(Date.now() - 60_000).toISOString() };
-  const woken = row({ version: 4, snooze: ended });
-  const host = await draw(woken);
-  await press(host, "mobile-home-thread-row-code-t");
-  expect(session.open).toHaveBeenCalledWith(woken);
-  expect(session.command).toHaveBeenCalledWith(
-    expect.objectContaining({ row: woken, action: { kind: "wake" } }),
-  );
-  session.command.mockClear();
-  // Opening one that still sleeps, or that is settled underneath, changes nothing.
-  const asleep = { at, until: new Date(Date.now() + 3_600_000).toISOString() };
-  for (const fields of [{ snooze: asleep }, { snooze: ended, completedAt: at }]) {
-    await renderRow(row({ version: 4, ...fields }));
-    await press(host, "mobile-home-thread-row-code-t");
-  }
-  expect(session.command).not.toHaveBeenCalled();
-});
-
 it("leaves Finished to the heading over it, and still says it to a screen reader", async () => {
   const finished = row({ unread: true });
   const host = await draw(finished);

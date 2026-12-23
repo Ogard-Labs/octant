@@ -1,5 +1,4 @@
-import { useEffect } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Text } from "../../ui/Text";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
@@ -34,8 +33,6 @@ export interface ThreadNotice {
 export function ResumeBar(
   props: ThreadNotice & {
     readonly busy?: boolean;
-    /** Says the label to a screen reader when it appears or changes. */
-    readonly announce?: boolean;
     readonly testID?: string;
     readonly detailTestID?: string;
   },
@@ -61,10 +58,6 @@ export function ResumeBar(
     detail: { ...typography.meta, color: colors.textSecondary },
     actions: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space.sm },
   });
-  const said = props.announce === true ? props.label : undefined;
-  useEffect(() => {
-    if (said !== undefined) AccessibilityInfo.announceForAccessibility(said);
-  }, [said]);
   const testID = props.testID ?? "mobile-thread-resume";
   const busy = props.busy === true;
   return (

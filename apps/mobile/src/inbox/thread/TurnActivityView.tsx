@@ -10,7 +10,7 @@ import { reviewVerdictWords } from "@octant/domain/turn-outcome-words";
 import { Text } from "../../ui/Text";
 import { MOBILE_COPY } from "../../copy";
 import { LARGE_TEXT, radii, space, typography, useTheme } from "../../../design-system";
-import { formatScreenshotSafeLabel } from "../../security/screenshotSafeLabel";
+import { shortenHomeFolder } from "../../security/homeFolder";
 import { Icon } from "../../ui/Icon";
 import { ThinkingLine } from "../../ui/ReasoningPart";
 import { activityLine, pressFeedback, transcriptTarget } from "../../ui/transcriptLayout";
@@ -290,9 +290,8 @@ function ReviewLine(props: { readonly review: TurnReview; readonly testID: strin
     [colors],
   );
   const verdict = reviewVerdictWords(decision);
-  const call = formatScreenshotSafeLabel(props.review.summary);
-  const reason =
-    decision.reason === undefined ? undefined : formatScreenshotSafeLabel(decision.reason, 600);
+  const call = shortenHomeFolder(props.review.summary);
+  const reason = decision.reason === undefined ? undefined : shortenHomeFolder(decision.reason);
   return (
     <View
       accessibilityLabel={[`${verdict}: ${call}`, reason]
@@ -410,7 +409,7 @@ export function TurnPlanView(props: {
                 task.state === "unfinished"
                   ? MOBILE_COPY.notFinished
                   : MOBILE_COPY.planTaskState[task.state]
-              }, ${formatScreenshotSafeLabel(task.text)}`}
+              }, ${shortenHomeFolder(task.text)}`}
               accessible
               key={task.id}
               style={styles.task}
@@ -419,7 +418,7 @@ export function TurnPlanView(props: {
                 <Icon color={taskInk(task.state)} name={TASK_ICON[task.state]} size={15} />
               </View>
               <Text style={[styles.taskText, task.state === "completed" ? styles.taskDone : null]}>
-                {formatScreenshotSafeLabel(task.text)}
+                {shortenHomeFolder(task.text)}
               </Text>
             </View>
           ))}
@@ -568,7 +567,7 @@ export function TurnFilesView(props: {
             </View>
           )}
           {group.files.map((file) => {
-            const path = formatScreenshotSafeLabel(file.path);
+            const path = shortenHomeFolder(file.path);
             const name = path.lastIndexOf("/") + 1;
             const lines =
               file.insertions === undefined

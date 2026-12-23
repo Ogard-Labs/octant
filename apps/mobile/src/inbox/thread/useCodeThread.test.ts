@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { recentThreadTestSession } from "./recentThreadViews.test-support";
 import { createSelectedThreadGuard } from "./selectedThreadGuard";
 import type { RefreshOptions } from "./threadTypes";
@@ -22,6 +22,13 @@ const asked = vi.hoisted(() => ({
         readonly hasEarlier: boolean;
         readonly hasLater: boolean;
       },
+  // While set, page reads wait here until the test answers them, in any order.
+  waitingPages: undefined as
+    | undefined
+    | Array<{
+        readonly answer: (turns: ReadonlyArray<Record<string, unknown>>) => void;
+        readonly fail: () => void;
+      }>,
   follows: [] as Array<{ readonly operationId: string; readonly cursor: number }>,
   followAnswers: [] as Array<unknown>,
   earlierReads: [] as Array<unknown>,
@@ -36,6 +43,7 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     asked.earlierReads.push(options);
     return asked.earlierPage;
   },
+  sendMobileCodeTurn: async () => undefined,
   followMobileCodeOperation: async (
     _transport: unknown,
     _threadId: string,
@@ -72,6 +80,19 @@ vi.mock("./codeConversationPage", async () => ({
     if (asked.failing) throw new Error("offline");
     asked.reads.push({ anchor, focus });
     asked.knownText.push(knownText);
+    const waitingPages = asked.waitingPages;
+    if (waitingPages !== undefined) {
+      return new Promise((resolve, reject) => {
+        waitingPages.push({
+          fail: () => reject(new Error("offline")),
+          answer: (turns) =>
+            resolve({
+              loaded: { turns, hasEarlier: false, hasLater: false, text: new Map() },
+              anchoredAt: undefined,
+            }),
+        });
+      });
+    }
     // A hit's page is an older one, anchored on that hit.
     if (asked.page !== undefined) {
       return {
@@ -92,9 +113,16 @@ vi.mock("./useThreadAttachments", () => ({
   useThreadAttachments: () => ({ pending: [], sent: () => undefined }),
 }));
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+afterEach(() => {
+  asked.waitingPages = undefined;
+  asked.page = undefined;
+  asked.failing = false;
+});
 
 const guard = createSelectedThreadGuard();
 const transport: MobileRemoteTransport = { hostId: "host", authenticatedFetch: vi.fn() };
+const setLoadError = vi.fn<(message: string | undefined) => void>();
+const ui = { setBusy: () => undefined, setError: () => undefined, setLoadError };
 let refresh: ((options?: RefreshOptions) => Promise<unknown>) | undefined;
 let latest: ReturnType<typeof useCodeThread> | undefined;
 
@@ -109,7 +137,7 @@ function Harness(props: {
       target: { identity: "host:t1", hostId: "host", threadId: "t1", mode: "code" },
       guard,
       recent: props.recent,
-      ui: { setBusy: () => undefined, setError: () => undefined },
+      ui,
       gate: { allowProductMutations: true, message: "" },
       prompt: "",
       typedScope: "thread:host:t1",
@@ -251,6 +279,203 @@ it("grows a running reply from operation frames without reading the conversation
   expect(latest?.runningTurn?.operationId).toBe("op-running");
   act(() => root.unmount());
   asked.page = undefined;
+});
+
+const toolFrame = (cursor: number) => ({
+  threadId: "t1",
+  operationId: "op-running",
+  cursor,
+  occurredAt: "2026-12-14T08:00:00.000Z",
+  event: { kind: "tool-activity" },
+});
+
+/** The open thread on a running turn, with every later page read answered by the test. */
+async function openRunningTurn(reply: string, frames: ReadonlyArray<unknown>) {
+  guard.select("host:t1");
+  asked.reads.length = 0;
+  asked.follows.length = 0;
+  asked.followAnswers.length = 0;
+  asked.page = { turns: [runningTurn(reply)], hasEarlier: false, hasLater: false };
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness, { focus: undefined })));
+  asked.followAnswers.push(...frames);
+  const waiting: NonNullable<typeof asked.waitingPages> = [];
+  await act(async () => {
+    const opened = refresh?.();
+    // The page of the open itself is answered at once; those after it wait.
+    await Promise.resolve();
+    asked.waitingPages = waiting;
+    await opened;
+  });
+  return {
+    waiting,
+    close: () => act(() => root.unmount()),
+  };
+}
+
+it("keeps the words a running reply already shows when a read that lacks them lands", async () => {
+  const { waiting, close } = await openRunningTurn("First.", [
+    { status: "frames", frames: [providerContentFrame(1, "First.")], cursor: 1 },
+    { status: "frames", frames: [toolFrame(2)], cursor: 2 },
+    { status: "frames", frames: [providerContentFrame(3, " Two more sentences.")], cursor: 3 },
+  ]);
+  try {
+    await vi.waitFor(() => expect(latest?.turns?.at(-1)?.reply).toBe("First. Two more sentences."));
+    expect(waiting).toHaveLength(1);
+    // The computer gives only a long reply's first parts and says so.
+    await act(async () =>
+      waiting[0]?.answer([
+        { ...runningTurn("First."), updatedAt: "2", steps: [{}], replyTruncated: true },
+      ]),
+    );
+    const turn = latest?.turns?.at(-1);
+    expect(turn?.steps).toHaveLength(1);
+    expect(turn?.reply).toBe("First. Two more sentences.");
+    expect(turn).not.toHaveProperty("replyTruncated");
+
+    // The ended turn is shown as the computer settled it.
+    const settled = refresh?.({ quiet: true });
+    await act(async () => {
+      waiting[1]?.answer([{ ...runningTurn("First."), status: "completed", updatedAt: "3" }]);
+      await settled;
+    });
+    expect(latest?.turns?.at(-1)?.reply).toBe("First.");
+  } finally {
+    close();
+  }
+});
+
+it("keeps a running reply whole when a read lacks a part from its middle", async () => {
+  const { waiting, close } = await openRunningTurn("One. ", [
+    { status: "frames", frames: [providerContentFrame(1, "One. Two. Three.")], cursor: 1 },
+    { status: "frames", frames: [toolFrame(2)], cursor: 2 },
+  ]);
+  try {
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    await act(async () =>
+      waiting[0]?.answer([
+        { ...runningTurn("One. Three."), updatedAt: "2", steps: [{}], replyMissing: true },
+      ]),
+    );
+    const turn = latest?.turns?.at(-1);
+    expect(turn?.steps).toHaveLength(1);
+    expect(turn?.reply).toBe("One. Two. Three.");
+    expect(turn).not.toHaveProperty("replyMissing");
+  } finally {
+    close();
+  }
+});
+
+it("keeps saying a jump to the latest turns failed when the page left behind lands after it", async () => {
+  const { waiting, close } = await openRunningTurn("", []);
+  try {
+    const quiet = refresh?.({ quiet: true });
+    expect(waiting).toHaveLength(1);
+    asked.failing = true;
+    await act(async () => latest?.jumpToLatest());
+    expect(setLoadError).toHaveBeenLastCalledWith("Could not load the thread.");
+    await act(async () => {
+      waiting[0]?.answer([runningTurn("Left behind.")]);
+      await quiet;
+    });
+    expect(latest?.turns).toBeUndefined();
+    expect(setLoadError).toHaveBeenLastCalledWith("Could not load the thread.");
+  } finally {
+    close();
+  }
+});
+
+it("reads a busy running turn one page at a time, with one more for what changed meanwhile", async () => {
+  const { waiting, close } = await openRunningTurn(
+    "",
+    [1, 2, 3, 4].map((cursor) => ({
+      status: "frames",
+      frames: [toolFrame(cursor)],
+      cursor,
+    })),
+  );
+  // Follows 1 to 4 each found a tool step; the fifth is parked.
+  await vi.waitFor(() => expect(asked.follows).toHaveLength(5));
+  expect(waiting).toHaveLength(1);
+  await act(async () => waiting[0]?.answer([runningTurn("")]));
+  expect(waiting).toHaveLength(2);
+
+  void refresh?.({ quiet: true });
+  close();
+  await act(async () => waiting[1]?.answer([runningTurn("")]));
+  // The screen is gone, so what waited behind the read is not read.
+  expect(waiting).toHaveLength(2);
+});
+
+it("lets the person's own refresh pass a quiet read and say it failed, and drops an older read that lands last", async () => {
+  const { waiting, close } = await openRunningTurn("", []);
+  try {
+    const quiet = refresh?.({ quiet: true });
+    const own = refresh?.();
+    expect(waiting).toHaveLength(2);
+    await act(async () => {
+      waiting[1]?.answer([{ ...runningTurn(""), updatedAt: "3", steps: [{}, {}] }]);
+      await own;
+    });
+    expect(latest?.turns?.at(-1)?.steps).toHaveLength(2);
+    await act(async () => {
+      waiting[0]?.answer([{ ...runningTurn(""), updatedAt: "2", steps: [{}] }]);
+      await quiet;
+    });
+    expect(latest?.turns?.at(-1)?.steps).toHaveLength(2);
+
+    void refresh?.({ quiet: true });
+    asked.failing = true;
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await refresh?.();
+    });
+    expect(outcome).toBe("failed");
+  } finally {
+    close();
+  }
+});
+
+it("keeps what a newer read showed, and says nothing, when an older one fails after it", async () => {
+  const { waiting, close } = await openRunningTurn("", []);
+  try {
+    setLoadError.mockClear();
+    const own = refresh?.();
+    const quiet = refresh?.({ quiet: true });
+    await act(async () => {
+      waiting[1]?.answer([runningTurn("Newer.")]);
+      await quiet;
+    });
+    await act(async () => {
+      waiting[0]?.fail();
+      await own;
+    });
+    expect(latest?.turns?.at(-1)?.reply).toBe("Newer.");
+    expect(setLoadError).not.toHaveBeenCalledWith("Could not load the thread.");
+  } finally {
+    close();
+  }
+});
+
+it("keeps what a newer read showed when the read after a follow-up lands late, and asks for no text it holds", async () => {
+  const { waiting, close } = await openRunningTurn("", []);
+  try {
+    const sent = latest?.sendFollowUp();
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    expect(asked.knownText.at(-1)?.get("kept")).toBe("text");
+    const quiet = refresh?.({ quiet: true });
+    await act(async () => {
+      waiting[1]?.answer([runningTurn("Newer.")]);
+      await quiet;
+    });
+    await act(async () => {
+      waiting[0]?.answer([runningTurn("")]);
+      await sent;
+    });
+    expect(latest?.turns?.at(-1)?.reply).toBe("Newer.");
+  } finally {
+    close();
+  }
 });
 
 it("asks the host for no more than the thread's record, one window and a few frame reads in a minute of an idle running turn", async () => {

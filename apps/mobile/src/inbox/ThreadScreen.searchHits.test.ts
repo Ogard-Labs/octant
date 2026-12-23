@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { AccessibilityInfo } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
@@ -38,6 +39,7 @@ const harness = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
   return {
     scrollToEndCalls: 0,
+    subagentsUnanswered: undefined as "reading" | "failed" | undefined,
     restored: [] as Array<{ key: string; viewOffset?: number }>,
     anchor: undefined as { key: string; offset: number } | undefined,
     changes: false,
@@ -74,6 +76,12 @@ const harness = vi.hoisted(() => {
     sentWorkMentions: [] as Array<ReadonlyArray<string> | undefined>,
     sentCodeMentions: [] as Array<ReadonlyArray<string> | undefined>,
     running: false,
+    /** Holds a file on its way to the computer. */
+    setUploading: undefined as undefined | ((uploading: boolean) => void),
+    toolsChanged: false,
+    codeHeld: false,
+    /** Whether the computer has answered with its thread list on this connection. */
+    listRead: true,
     reduceMotion: true,
     pendingAttachments: [{ id: "att-1", displayName: "spec.pdf" }],
     threadChangedCount: 0,
@@ -204,7 +212,7 @@ vi.mock("./MobileThreadsContext", async () => {
   return {
     useMobileThreads: () => ({
       rows: harness.rows,
-      currentLists: new Map([[stableFixtures.transport, Date.now()]]),
+      currentLists: new Map(harness.listRead ? [[stableFixtures.transport, Date.now()]] : []),
       drafts,
       readingPositions: harness.readingPositions,
       lastStanding: () => ({ accessLevel: "full", actsAsHostPerson: true }),
@@ -270,7 +278,7 @@ vi.mock("../agents/useThreadSubagents", () => {
     truncated: false,
     refresh: () => undefined,
   };
-  return { useThreadSubagents: () => read };
+  return { useThreadSubagents: () => ({ ...read, unanswered: harness.subagentsUnanswered }) };
 });
 
 vi.mock("./thread/useTurnControl", () => ({
@@ -347,7 +355,9 @@ vi.mock("./thread/useWorkThread", () => ({
   useWorkThread: (input: {
     readonly fileMentionPaths?: ReadonlyArray<string>;
     readonly setPrompt: (next: string) => void;
+    readonly ui: { readonly setUploading?: (uploading: boolean) => void };
   }) => ({
+    toolsChanged: harness.toolsChanged,
     thread: {
       id: "t-work",
       projectId: "proj-1",
@@ -372,7 +382,9 @@ vi.mock("./thread/useWorkThread", () => ({
       },
     ],
     live: harness.running,
-    refresh: async () => undefined,
+    refresh: async () => {
+      harness.setUploading = input.ui.setUploading;
+    },
     sendFollowUp: async () => {
       harness.sentWorkMentions.push(input.fileMentionPaths);
       input.setPrompt("");
@@ -420,7 +432,8 @@ vi.mock("./thread/useCodeThread", () => ({
       ],
     },
     turns: [],
-    live: false,
+    live: harness.codeHeld,
+    runningTurn: harness.codeHeld ? { operationId: "op-2", status: "waiting" } : undefined,
     rereads: false,
     looksForNewTurn: false,
     noticeTurnStartedElsewhere: async () => undefined,
@@ -618,6 +631,7 @@ let container: HTMLDivElement;
 
 beforeEach(() => {
   harness.rows = [];
+  harness.subagentsUnanswered = undefined;
   harness.restored = [];
   harness.pairing += 1;
   harness.readingPositions = createReadingPositions();
@@ -648,6 +662,10 @@ beforeEach(() => {
   harness.sentWorkMentions = [];
   harness.sentCodeMentions = [];
   harness.running = false;
+  harness.toolsChanged = false;
+  harness.codeHeld = false;
+  harness.listRead = true;
+  harness.setUploading = undefined;
   harness.reduceMotion = true;
   stableFixtures.codeThread.executionPolicy = "approval-gated";
   harness.scrollAnimated = undefined;
@@ -984,6 +1002,59 @@ it("follows a sent message to the newest turn, and leaves the reader in place fo
   expect(control("mobile-thread-jump-to-latest")).not.toBeNull();
 });
 
+it("holds Continue with updated tools, as it holds Send, while a file is on its way", async () => {
+  harness.toolsChanged = true;
+  await renderThread({ mode: "work" });
+  const goOn = () => control("mobile-thread-resume-action");
+  expect(goOn()?.textContent).toContain("Continue with updated tools");
+  await act(async () => harness.setUploading?.(true));
+  await act(async () => goOn()?.click());
+  expect(harness.sentWorkMentions).toHaveLength(0);
+  await act(async () => harness.setUploading?.(false));
+  await act(async () => goOn()?.click());
+  expect(harness.sentWorkMentions).toHaveLength(1);
+});
+
+it("offers Continue with updated tools only between turns", async () => {
+  harness.toolsChanged = true;
+  harness.running = true;
+  await renderThread({ mode: "work" });
+  expect(control("mobile-thread-resume-action")).toBeNull();
+  harness.running = false;
+  await renderThread({ mode: "work" });
+  expect(control("mobile-thread-resume-action")?.textContent).toContain(
+    "Continue with updated tools",
+  );
+});
+
+it("says what a held Code turn waits for only once the thread list says whether that is the person", async () => {
+  const said = vi.spyOn(AccessibilityInfo, "announceForAccessibility");
+  try {
+    const asks: MobileInboxRow = {
+      ...ROWS.code,
+      waitingAsk: { label: "Run bun test" },
+    };
+    harness.rows = [ROWS.code];
+    await renderThread({ mode: "code" });
+    harness.codeHeld = true;
+    harness.listRead = false;
+    await renderThread({ mode: "code" });
+    expect(said).not.toHaveBeenCalled();
+    harness.listRead = true;
+    harness.rows = [asks];
+    await renderThread({ mode: "code" });
+    expect(said.mock.calls).toEqual([["Needs you"]]);
+    // Read again after a reconnect, the same wait is not said twice.
+    harness.listRead = false;
+    await renderThread({ mode: "code" });
+    harness.listRead = true;
+    await renderThread({ mode: "code" });
+    expect(said).toHaveBeenCalledOnce();
+  } finally {
+    said.mockRestore();
+  }
+});
+
 it.each([true, false])(
   "scrolls to a search hit with motion only while the person has not asked for less (%s)",
   async (reduceMotion) => {
@@ -1215,6 +1286,14 @@ describe("iPad column search-hit invariants across Chat, Work, and Code", () => 
     expect(container.querySelector('[data-testid="hosted-inspector"]')).not.toBeNull();
     expect(nonNullPublishes).toBe(1);
     expect(publishCalls - publishesBeforeOpen).toBeLessThanOrEqual(2);
+
+    // Typing draws the screen again and leaves the column alone; a first read
+    // of the agents that failed has something new to say there.
+    await act(async () => harness.latestComposerOnChange?.("a"));
+    expect(nonNullPublishes).toBe(1);
+    harness.subagentsUnanswered = "failed";
+    await act(async () => harness.latestComposerOnChange?.("ab"));
+    expect(nonNullPublishes).toBe(2);
   });
 
   it("propagates picked @file mentions to Work and Code follow-ups and omits removed mentions", async () => {

@@ -31,6 +31,7 @@ import type { CodeOperationCommand, CodeThread } from "@octant/contracts";
 import { CreatePullRequestSheet } from "../pulls/CreatePullRequestSheet";
 import type { RemoteThreadSurfaceKind } from "@octant/client-runtime";
 import { subagentsPillLabel } from "../agents/subagentsPresentation";
+import type { ThreadSubagents } from "../agents/useThreadSubagents";
 import { MOBILE_COPY } from "../copy";
 import type { MobileThreadSurfaceOption } from "../surfaces/threadSurfacePresentation";
 import { isPreviewImage } from "../surfaces/filePreviewCache";
@@ -106,6 +107,8 @@ export interface ThreadPanesContentProps {
     readonly liveTasks: ReadonlyArray<MobileLiveTask>;
     /** The computer refused: this device may not read the thread's subagents. */
     readonly refused: boolean;
+    /** Set until a read has answered, so an empty list is not taken for none. */
+    readonly unanswered?: ThreadSubagents["unanswered"];
   };
   /** Opens the sheet that lists each subagent. */
   readonly onOpenAgents: () => void;
@@ -1135,7 +1138,7 @@ function AgentsPane(props: {
   readonly watchingOnly: boolean;
 }) {
   const { colors } = useTheme();
-  const { subagents, liveTasks, refused } = props.agents;
+  const { subagents, liveTasks, refused, unanswered } = props.agents;
   const counts = [
     subagentsPillLabel(subagents),
     liveTasks.length === 0 ? undefined : MOBILE_COPY.subagentsLiveTasks(liveTasks.length),
@@ -1163,13 +1166,19 @@ function AgentsPane(props: {
         </ListSection>
       ) : refused && props.mode === "code" ? (
         <CodeAgentCounts threadId={props.threadId} transport={props.transport} />
+      ) : unanswered === "reading" ? (
+        <Loading />
       ) : (
         <ListSection title={SUBAGENTS}>
-          <ListNote
-            last
-            text={refused ? MOBILE_COPY.subagentsOnComputer : MOBILE_COPY.subagentsEmpty}
-            tone={colors.textSecondary}
-          />
+          {unanswered === "failed" ? (
+            <ReadNote read={{ status: "unavailable", message: MOBILE_COPY.subagentsUnread }} />
+          ) : (
+            <ListNote
+              last
+              text={refused ? MOBILE_COPY.subagentsOnComputer : MOBILE_COPY.subagentsEmpty}
+              tone={colors.textSecondary}
+            />
+          )}
         </ListSection>
       )}
     </View>

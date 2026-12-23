@@ -367,6 +367,11 @@ describe("message actions in a long thread", () => {
       host.querySelector(`[data-testid="mobile-code-activity-${id}"]`)?.outerHTML ?? "";
     expect(activity("op2")).toMatch(/running/i);
     expect(activity("op1")).not.toMatch(/running/i);
+    // One its provider stopped at a usage limit is still held, with nothing running.
+    const held = { ...turn(3), status: "waiting" as const, reply: "", steps };
+    const limited = render([{ ...held, usageLimit: { kind: "temporary" } }]);
+    expect(limited.innerHTML).not.toMatch(/running/i);
+    expect(render([held]).innerHTML).toMatch(/running/i);
   });
   it("shows one action row, under the newest reply, for a thread of ten turns", () => {
     const host = render(Array.from({ length: 10 }, (_, index) => turn(index)));
@@ -640,6 +645,115 @@ describe("how a turn that did not finish ended", () => {
     expect(text("mobile-work-outcome-w1")).toBe("You stopped this turn");
   });
 
+  it("shows a reason as the computer gave it, with its paths and line breaks", () => {
+    const message = "ENOENT: no such file, open '/Users/me/app/x.ts'\n\nCheck the password store.";
+    const { text } = transcript(work([{ status: "failed", failure: { message } }]));
+    expect(text("mobile-work-outcome-w1")).toBe(`Failed${message}`);
+    const refused = { outcome: "failed", reply: "Half", failure: { code: "unauthorized" } };
+    expect(transcript(chat([{ attempts: [refused] }])).text("mobile-chat-outcome-a1-1")).toBe(
+      "FailedThe provider refused this turn's authorization.",
+    );
+  });
+
+  it("says why a Work turn cut off mid-way waits for the person, with its calls left unfinished", () => {
+    const step = { toolCallId: "c1", toolName: "Bash", state: "running", summary: "bun test" };
+    const failure = {
+      category: "interrupted",
+      message: "Provider turn timed out with an ambiguous outcome.",
+    };
+    const { host, text, draw } = transcript(
+      work([{ status: "waiting", response: "", toolSteps: [step], failure }]),
+    );
+    expect(text("mobile-work-outcome-w1")).toBe(`Needs you${failure.message}`);
+    expect(host.textContent).not.toContain("Running");
+    // One that waits for an answer is still under way, and its card says for what.
+    draw(work([{ status: "waiting", response: "", toolSteps: [step] }]));
+    expect(text("mobile-work-outcome-w1")).toBeUndefined();
+    expect(host.textContent).toContain("Running");
+  });
+
+  it("keeps one line for each usage-limit stop of a Work thread but the one the working pill names", () => {
+    const resetsAt = "2026-11-25T14:30:00.000Z";
+    const held = (kind: string, reset?: string) => ({
+      status: "waiting",
+      response: "",
+      authority: { providerInstanceId: "p", modelId: "m" },
+      failure: {
+        category: "unavailable",
+        message: "429 too many requests",
+        usageLimit: { kind, ...(reset === undefined ? {} : { resetsAt: reset }) },
+      },
+    });
+    const thread: Partial<Props> = {
+      ...work([
+        held("exhausted", resetsAt),
+        held("temporary"),
+        held("billing", resetsAt),
+        held("temporary", resetsAt),
+      ]),
+      providerDirectory: [
+        {
+          providerInstanceId: "p",
+          displayName: "Work account",
+          models: [{ modelId: "m", displayName: "Swift" }],
+        },
+      ] as never,
+    };
+    const { host, text, draw } = transcript({ ...thread, stopInPill: "w4" });
+    expect(text("mobile-work-limit-w1")).toBe(
+      `Work account — Swift's usage allowance on this account is exhausted. It resets at ${messageTime(resetsAt, new Date())}.`,
+    );
+    expect(text("mobile-work-limit-w2")).toBe(
+      "Work account — Swift reached a temporary rate limit. The provider did not say when this clears.",
+    );
+    expect(text("mobile-work-limit-w3")).toBe(
+      "Work account — Swift reports a billing or credit problem on this account.",
+    );
+    expect(text("mobile-work-limit-w4")).toBeUndefined();
+    expect(host.textContent).not.toContain("429");
+    // A saved page has no pill, and neither has a stop another account took over.
+    draw(thread);
+    expect(text("mobile-work-limit-w4")).toMatch(/reached a temporary rate limit/);
+  });
+
+  it("keeps a line for the stop that holds a Code thread, and for no stop before it", () => {
+    const held = { status: "waiting" as const, reply: "", usageLimit: { kind: "temporary" } };
+    const thread = code([held, held] as never);
+    const { text, draw } = transcript({ ...thread, stopInPill: "op2" });
+    expect(text("mobile-code-limit-op1")).toBeUndefined();
+    expect(text("mobile-code-limit-op2")).toBeUndefined();
+    draw(thread);
+    expect(text("mobile-code-limit-op1")).toBeUndefined();
+    expect(text("mobile-code-limit-op2")).toMatch(/reached a temporary rate limit/);
+    // The thread went on after this older page, so nothing on it is held.
+    draw({ codeConversation: { ...thread.codeConversation, hasLater: true } as never });
+    expect(text("mobile-code-limit-op2")).toBeUndefined();
+  });
+
+  it("keeps a line for a Chat attempt that stopped at a usage limit before it wrote a word", () => {
+    const held = {
+      outcome: "waiting",
+      providerInstanceId: "p",
+      modelId: "m",
+      usageLimit: { kind: "temporary" },
+    };
+    const step = { toolCallId: "c1", toolName: "search", state: "running", summary: "Bergen" };
+    const { host, text } = transcript({
+      ...chat([
+        { attempts: [{ ...held, toolSteps: [step] }] },
+        { attempts: [held] },
+        { attempts: [held] },
+      ]),
+      stopInPill: "a3-1",
+    });
+    const line =
+      "The provider reached a temporary rate limit. The provider did not say when this clears.";
+    expect(text("mobile-chat-limit-a1-1")).toBe(line);
+    expect(text("mobile-chat-limit-a2-1")).toBe(line);
+    expect(text("mobile-chat-limit-a3-1")).toBeUndefined();
+    expect(host.textContent).not.toContain("Running");
+  });
+
   it("tells a Code turn the person stopped from one that failed", () => {
     const { text } = transcript(
       code([
@@ -677,9 +791,10 @@ describe("how a turn that did not finish ended", () => {
     expect(retries).toHaveLength(1);
     await act(async () => retries[0]?.click());
     expect(retry).toHaveBeenCalledOnce();
-    // The working pill names a usage limit and its reset, so the line gives no reason.
-    draw(chat([{ attempts: [{ ...failed, usageLimit: { resetsAt: "x" } }] }]));
+    // A usage limit is the reason, in a line of its own with the reset.
+    draw(chat([{ attempts: [{ ...failed, usageLimit: { kind: "exhausted" } }] }]));
     expect(text("mobile-chat-outcome-a1-1")).toBe("Failed");
+    expect(text("mobile-chat-limit-a1-1")).toMatch(/usage allowance on this account is exhausted/);
     draw(chat([{ attempts: [{ outcome: "cancelled", reply: "Half" }] }]));
     expect(text("mobile-chat-outcome-a1-1")).toBe("You stopped this turn");
   });
@@ -804,6 +919,19 @@ describe("messages the person did not write in the composer", () => {
     expect(text("mobile-work-delivery-w1")).toMatch(/Find the log.*It is in logs\/\./s);
   });
 
+  it("says what an agent that ended without a result was asked to do", () => {
+    const ended = [
+      "A subagent you delegated ended without completing.",
+      "Subagent: research (p/m)",
+      "Run: run-1 (generation 1)",
+      "Task: Find the log",
+      "",
+      "Outcome: failed — The provider went away.",
+    ].join("\n");
+    const { text } = transcript(work([{ prompt: ended, delivery: { kind: "agent-result" } }]));
+    expect(text("mobile-work-delivery-w1")).toMatch(/Find the log.*The provider went away\./s);
+  });
+
   it("marks a follow-up the person scheduled, without the heading written for the agent", () => {
     const prompt = automationFollowUpTurnPrompt("Check the build again");
     for (const { host } of [transcript(work([{ prompt }])), transcript(code([{ prompt }]))]) {
@@ -834,6 +962,18 @@ describe("messages the person did not write in the composer", () => {
     expect(text("mobile-code-prompt-missing-op1")).toBe("This message could not be loaded.");
     expect(text("mobile-code-prompt-missing-op2")).toBeUndefined();
   });
+
+  it("says a Code reply could not be loaded, whole or in part, and not that there was none", () => {
+    const { text } = transcript(
+      code([
+        { reply: "", replyMissing: true },
+        { reply: "Half", replyMissing: true },
+      ]),
+    );
+    expect(text("mobile-code-reply-missing-op1")).toBe("This reply could not be loaded.");
+    expect(text("mobile-code-no-reply-op1")).toBeUndefined();
+    expect(text("mobile-code-reply-missing-op2")).toBe("Part of this reply could not be loaded.");
+  });
 });
 
 describe("what a turn says beside its reply", () => {
@@ -851,6 +991,9 @@ describe("what a turn says beside its reply", () => {
     expect(text("mobile-code-no-reply-op2")).toMatch(/without a visible reply/);
     expect(text("mobile-code-notice-op3-loop")).toBeTruthy();
     expect(text("mobile-code-cut-op3")).toBeUndefined();
+    // Its frames may still bring the rest.
+    const live = transcript(code([{ status: "incomplete", reply: "Part", replyTruncated: true }]));
+    expect(live.text("mobile-code-cut-op1")).toBeUndefined();
   });
 
   it("says what Strict kept above the reply, again only when that changes", () => {

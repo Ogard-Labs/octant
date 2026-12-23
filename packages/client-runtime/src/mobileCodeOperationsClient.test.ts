@@ -543,7 +543,7 @@ describe("mobile Code follow-through", () => {
       }
     ).items;
 
-  it("asks the host only for the text of turns still running or not yet shown when a page is read again", async () => {
+  it("asks the host only for the text not yet held when a page is read again, also of a running turn", async () => {
     const batches: Array<ReadonlyArray<{ operationId: string; contentId: string }>> = [];
     const base = transport([]);
     const recording: MobileRemoteTransport = {
@@ -565,19 +565,30 @@ describe("mobile Code follow-through", () => {
     expect(batches).toHaveLength(1);
     expect(again).toEqual(first);
 
-    const running = transport([], { status: "incomplete" });
+    const nextContentId = "87000000-0000-4000-8000-000000000009";
+    const running = transport([], {
+      status: "incomplete",
+      assistant: [reference(replyContentId, 20), reference(nextContentId, 6)],
+    });
     const runningRecording: MobileRemoteTransport = {
       hostId: running.hostId,
       authenticatedFetch: async (input) => {
         if (input.path === "/api/code/evidence/batch") {
           batches.push(batchItems(input.body));
+          return jsonResponse({
+            threadId,
+            items: batchItems(input.body).map((item) => ({ ...item, text: " More." })),
+          });
         }
         return running.authenticatedFetch(input);
       },
     };
-    await loadMobileCodeConversation(runningRecording, threadId, { knownText: first.text });
+    const grown = await loadMobileCodeConversation(runningRecording, threadId, {
+      knownText: first.text,
+    });
     expect(batches).toHaveLength(2);
-    expect(batches[1]).toHaveLength(2);
+    expect(batches[1]).toEqual([{ operationId, contentId: nextContentId }]);
+    expect(grown.turns[0]?.reply).toBe("Done: the test now passes. More.");
 
     await loadMobileCodeConversation(recording, threadId, {
       knownText: new Map([[`${operationId}:${promptContentId}`, "Fix the test"]]),
@@ -857,6 +868,169 @@ describe("mobile Code follow-through", () => {
     const empty = await loadMobileCodeConversation(answering(""), threadId);
     expect(empty.turns[0]).toMatchObject({ prompt: "" });
     expect(empty.turns[0]).not.toHaveProperty("promptMissing");
+  });
+
+  /**
+   * A thread of three turns, each with a prompt and two reply pieces, whose
+   * host refuses every batch that asks for one of `lost`.
+   */
+  function threadWithLostText(lost: ReadonlyArray<string>, refusal: () => Response) {
+    const turns = [1, 2, 3].map((turn) => ({
+      operationId: `86000000-0000-4000-8000-${String(turn).padStart(12, "0")}`,
+      providerInstanceId,
+      modelId: "model-a",
+      sessionId: "89000000-0000-4000-8000-000000000001",
+      prompt: reference(contentId(turn, 0), 8),
+      assistant: [reference(contentId(turn, 1), 8), reference(contentId(turn, 2), 8)],
+      status: "completed",
+      startedAt: now,
+      updatedAt: now,
+    }));
+    const batchSizes: number[] = [];
+    let open = 0;
+    let mostAtOnce = 0;
+    const port: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: async ({ path, body }) => {
+        if (path.endsWith("/conversation/window")) {
+          return jsonResponse({ version: 1, threadId, turns, hasEarlier: false, hasLater: false });
+        }
+        const items = batchItems(body);
+        batchSizes.push(items.length);
+        open += 1;
+        mostAtOnce = Math.max(mostAtOnce, open);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        open -= 1;
+        return items.some((item) => lost.includes(item.contentId))
+          ? refusal()
+          : jsonResponse({
+              threadId,
+              items: items.map((item) => ({ ...item, text: `${item.contentId.slice(-2)} ` })),
+            });
+      },
+    };
+    return { port, batchSizes, mostAtOnce: () => mostAtOnce };
+  }
+  const contentId = (turn: number, part: number) =>
+    `87000000-0000-4000-8000-0000000000${turn}${part}`;
+
+  it("leaves out only the text the host cannot give and says which message lost it", async () => {
+    const { port, batchSizes, mostAtOnce } = threadWithLostText(
+      [contentId(1, 0), contentId(2, 2)],
+      () => jsonResponse({ category: "unavailable", message: "That text is unavailable." }, 503),
+    );
+    const { turns } = await loadMobileCodeConversation(port, threadId);
+    expect(turns.map((turn) => [turn.prompt, turn.reply])).toEqual([
+      ["", "11 12 "],
+      ["20 ", "21 "],
+      ["30 ", "31 32 "],
+    ]);
+    expect(turns.map((turn) => turn.promptMissing)).toEqual([true, undefined, undefined]);
+    expect(turns.map((turn) => turn.replyMissing)).toEqual([undefined, true, undefined]);
+    // Each refused batch is halved until the lost piece is on its own.
+    expect(batchSizes).toEqual([9, 5, 4, 2, 2, 1, 1]);
+    expect(mostAtOnce()).toBeLessThanOrEqual(4);
+  });
+
+  it("fails the read when the host gives none of the text, but not over the one piece still lost", async () => {
+    const all = [1, 2, 3].flatMap((turn) => [0, 1, 2].map((part) => contentId(turn, part)));
+    const refusal = () =>
+      jsonResponse(
+        { category: "unavailable", message: "Octant Code service is unavailable." },
+        503,
+      );
+    await expect(
+      loadMobileCodeConversation(threadWithLostText(all, refusal).port, threadId),
+    ).rejects.toMatchObject({
+      category: "unavailable",
+      message: "Could not load the Code conversation text from the host.",
+    });
+
+    const { port, batchSizes } = threadWithLostText([contentId(2, 2)], refusal);
+    const { text } = await loadMobileCodeConversation(port, threadId);
+    batchSizes.length = 0;
+    // The newest turn has two new pieces, which come in one batch of their own.
+    const held = new Map([...text].filter(([key]) => !/3[12]$/.test(key)));
+    const again = await loadMobileCodeConversation(port, threadId, { knownText: held });
+    expect(batchSizes).toEqual([2, 1]);
+    expect(again.turns.map((turn) => turn.replyMissing)).toEqual([undefined, true, undefined]);
+  });
+
+  it("asks for the newest turn's words apart from those of an older turn that lost them all", async () => {
+    const { port, batchSizes } = threadWithLostText(
+      [0, 1, 2].map((part) => contentId(1, part)),
+      () => jsonResponse({ category: "unavailable", message: "That text is unavailable." }, 503),
+    );
+    const { text } = await loadMobileCodeConversation(port, threadId);
+    batchSizes.length = 0;
+    const held = new Map([...text].filter(([key]) => !/3[12]$/.test(key)));
+    const again = await loadMobileCodeConversation(port, threadId, { knownText: held });
+    expect(batchSizes).toEqual([2, 3, 2, 1, 1, 1]);
+    expect(again.turns.map((turn) => turn.reply)).toEqual(["", "21 22 ", "31 32 "]);
+  });
+
+  it("does not ask piece by piece for a long page the host refuses whole", async () => {
+    let asked = 0;
+    const pieces = Array.from(
+      { length: 200 },
+      (_, at) => `87000000-0000-4000-8000-${String(at).padStart(12, "0")}`,
+    );
+    const port: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: async ({ path }) => {
+        if (path.endsWith("/conversation/window")) {
+          return jsonResponse({
+            version: 1,
+            threadId,
+            turns: [
+              {
+                operationId,
+                providerInstanceId,
+                modelId: "model-a",
+                sessionId: "89000000-0000-4000-8000-000000000001",
+                prompt: reference(contentId(1, 0), 8),
+                assistant: pieces.map((piece) => reference(piece, 8)),
+                status: "completed",
+                startedAt: now,
+                updatedAt: now,
+              },
+            ],
+            hasEarlier: false,
+            hasLater: false,
+          });
+        }
+        asked += 1;
+        return jsonResponse({ category: "unavailable", message: "Unavailable." }, 503);
+      },
+    };
+    await expect(loadMobileCodeConversation(port, threadId)).rejects.toThrow(
+      "Could not load the Code conversation text",
+    );
+    expect(asked).toBeLessThanOrEqual(40);
+  });
+
+  it("fails the read when the connection, not the text, is refused", async () => {
+    const gate = threadWithLostText([contentId(1, 0)], () =>
+      jsonResponse(
+        {
+          product: "Octant",
+          status: "rejected",
+          category: "unavailable",
+          message: "Remote request rejected.",
+        },
+        429,
+      ),
+    );
+    await expect(loadMobileCodeConversation(gate.port, threadId)).rejects.toMatchObject({
+      category: "unavailable",
+    });
+    expect(gate.batchSizes).toEqual([9]);
+    const offline = threadWithLostText([contentId(1, 0)], () => {
+      throw new TypeError("Network request failed");
+    });
+    await expect(loadMobileCodeConversation(offline.port, threadId)).rejects.toThrow(
+      "Network request failed",
+    );
   });
 
   it("refuses a Code conversation whose threadId does not match the request", async () => {

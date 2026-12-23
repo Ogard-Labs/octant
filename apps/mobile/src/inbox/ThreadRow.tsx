@@ -12,7 +12,7 @@ import {
 import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import type { MobileThreadDetail } from "@octant/contracts";
-import { setMobileThreadRest, type MobileInboxRow } from "@octant/client-runtime";
+import type { MobileInboxRow } from "@octant/client-runtime";
 import { presentStaleHostSecurity } from "@octant/domain";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { useMobileSession } from "../session/MobileSessionContext";
@@ -39,7 +39,6 @@ import { threadRowActions } from "./threadRowActions";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import { ThreadRowMenu, type ThreadRowMenuProps } from "./ThreadRowMenu";
 import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
-import { mobileThreadWoke } from "./threadArrangement";
 import { useMinute } from "./useMinute";
 import { useThreadRowAction } from "./useThreadRowAction";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
@@ -540,18 +539,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
     const under = branch === undefined || !showDetails ? 0 : lineGap + branchHeight;
     return { right: 0, bottom: Math.max(0, bodyPadding + under + middle(detailHeight)) };
   };
-  // Opening a thread whose snooze ended is the acknowledgement, as on the
-  // desktop: its computer drops the spent snooze and the row stops saying so.
-  // A settled one stays settled, since waking it would bring it back too.
-  const open = () => {
-    props.onOpen(row);
-    if (!canChange || transport === undefined || row.completedAt !== undefined) return;
-    if (!mobileThreadWoke(row, new Date())) return;
-    setMobileThreadRest({ transport, row, action: { kind: "wake" } }).then(
-      () => refresh(),
-      () => undefined,
-    );
-  };
   const content = (
     <ThreadRowSwipe
       leading={leading}
@@ -591,7 +578,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
             // Simulator the release reached the row while the menu was open, and
             // the thread opened under it.
             onLongPress={selecting ? undefined : (onLongPress ?? holdForSystemMenu)}
-            onPress={() => (selecting ? props.onSelect?.(row) : open())}
+            onPress={() => (selecting ? props.onSelect?.(row) : props.onOpen(row))}
             style={({ pressed }) => [
               styles.row,
               selected ? styles.selected : null,

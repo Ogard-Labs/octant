@@ -71,9 +71,14 @@ export function isLiveChatAttempt(attempt: ChatAttempt): boolean {
   );
 }
 
+/** Whether its calls and tasks still run: a provider that stopped at a usage limit left them. */
+export function chatAttemptRuns(attempt: ChatAttempt): boolean {
+  return isLiveChatAttempt(attempt) && attempt.usageLimit === undefined;
+}
+
 /** Tool activity, reasoning duration, task progress, and connector apps reported on one Chat attempt. */
 export function chatAttemptActivity(attempt: ChatAttempt): TurnActivity {
-  const live = isLiveChatAttempt(attempt);
+  const live = chatAttemptRuns(attempt);
   const steps = attempt.toolSteps ?? [];
   return {
     ...callsAndReviews(steps.map(toolStepEntry), live),
@@ -184,8 +189,13 @@ export function isLiveWorkTurn(turn: WorkTurnState): boolean {
   return turn.status === "accepted" || turn.status === "running" || turn.status === "waiting";
 }
 
+/** Whether its calls and tasks still run: a turn cut off mid-way waits for the person without them. */
+export function workTurnRuns(turn: WorkTurnState): boolean {
+  return isLiveWorkTurn(turn) && turn.failure === undefined;
+}
+
 export function workTurnActivity(turn: WorkTurnState): TurnActivity {
-  const live = isLiveWorkTurn(turn);
+  const live = workTurnRuns(turn);
   return {
     ...callsAndReviews((turn.toolSteps ?? []).map(toolStepEntry), live),
     apps: keptApps(turn.toolSteps ?? []),
@@ -204,7 +214,7 @@ export function workTurnActivity(turn: WorkTurnState): TurnActivity {
   };
 }
 
-/** `live` is `isCodeTurnUnderWay`, which needs the turn's place in its page. */
+/** `live` says its calls still run, which needs the turn's place in its page (`isCodeTurnUnderWay`). */
 export function codeTurnActivity(turn: MobileCodeConversationTurn, live: boolean): TurnActivity {
   const changed = turn.changedFiles;
   return {

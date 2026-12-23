@@ -213,6 +213,9 @@ export type ThreadListItem =
       readonly count: number;
     };
 
+/** The groups headed Finished: List's, and Activity's. */
+const FINISHED_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "finished"]);
+
 /** The Status headings that offer Settle all: what is finished and unopened, and what is quiet. */
 const SETTLE_ALL_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "idle"]);
 
@@ -277,7 +280,7 @@ export function flattenThreadGroups(
       });
     }
     if (group.folded) continue;
-    const stateSaid = label !== undefined && group.id === "ready-for-review";
+    const stateSaid = label !== undefined && FINISHED_GROUPS.has(group.id);
     group.rows.forEach((row, index) => {
       const next = group.rows[index + 1];
       items.push({

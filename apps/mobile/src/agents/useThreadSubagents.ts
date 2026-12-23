@@ -14,12 +14,16 @@ import { samePolledValue } from "../runtime/usePolledResource";
 const WORKING_INTERVAL_MS = 3_000;
 /** How often it is read while nothing is; a new subagent starts with a turn. */
 const IDLE_INTERVAL_MS = 30_000;
+/** One array, so a list nobody has answered yet keeps its identity between renders. */
+const NO_SUBAGENTS: ReadonlyArray<MobileSubagent> = [];
 
 export interface ThreadSubagents {
   readonly subagents: ReadonlyArray<MobileSubagent>;
   readonly liveTasks: ReadonlyArray<MobileLiveTask>;
   /** The computer refused: this device may not read the thread's subagents. */
   readonly refused: boolean;
+  /** Set until a read answers, when an empty list is not yet a thread without subagents. */
+  readonly unanswered: "reading" | "failed" | undefined;
   /** The computer holds more than the phone shows: the oldest finished ones are left out. */
   readonly truncated: boolean;
   readonly refresh: () => void;
@@ -38,17 +42,20 @@ export function useThreadSubagents(input: {
   readonly turnLive: boolean;
 }): ThreadSubagents {
   const { transport, threadId, mode, turnLive } = input;
-  const [subagents, setSubagents] = useState<ReadonlyArray<MobileSubagent>>([]);
+  // Undefined until a read answers, so an empty list is only ever an answer.
+  const [listed, setListed] = useState<ReadonlyArray<MobileSubagent>>();
   const [liveTasks, setLiveTasks] = useState<ReadonlyArray<MobileLiveTask>>([]);
   const [refused, setRefused] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [truncated, setTruncated] = useState(false);
   const [tick, setTick] = useState(0);
   const reading = useRef<AbortController | undefined>(undefined);
 
   useEffect(() => {
-    setSubagents([]);
+    setListed(undefined);
     setLiveTasks([]);
     setRefused(false);
+    setFailed(false);
     setTruncated(false);
   }, [transport, threadId]);
 
@@ -63,6 +70,7 @@ export function useThreadSubagents(input: {
     return () => subscription?.remove();
   }, []);
 
+  const subagents = listed ?? NO_SUBAGENTS;
   const working = turnLive || subagents.some((subagent) => mobileSubagentIsActive(subagent.status));
 
   useEffect(() => {
@@ -70,6 +78,7 @@ export function useThreadSubagents(input: {
     const controller = new AbortController();
     reading.current?.abort();
     reading.current = controller;
+    let settled = false;
     void (async () => {
       const [read, tasks] = await Promise.all([
         readMobileSubagents({ transport, threadId, signal: controller.signal }),
@@ -78,15 +87,18 @@ export function useThreadSubagents(input: {
           : readMobileLiveTasks({ transport, mode, threadId, signal: controller.signal }),
       ]);
       if (controller.signal.aborted) return;
+      settled = true;
       if (read.status === "listed") {
-        setSubagents((previous) =>
+        setListed((previous) =>
           samePolledValue(previous, read.subagents) ? previous : read.subagents,
         );
         setTruncated(read.truncated);
         setRefused(false);
       } else if (read.status === "refused") {
-        setSubagents((previous) => (previous.length === 0 ? previous : []));
+        setListed(undefined);
         setRefused(true);
+      } else {
+        setFailed(true);
       }
       if (tasks?.status === "listed") {
         setLiveTasks((previous) =>
@@ -97,7 +109,11 @@ export function useThreadSubagents(input: {
       }
     })();
     const timer = setTimeout(
-      () => setTick((value) => value + 1),
+      () => {
+        // The next read drops this one, so one still out has failed too.
+        if (!settled) setFailed(true);
+        setTick((value) => value + 1);
+      },
       working ? WORKING_INTERVAL_MS : IDLE_INTERVAL_MS,
     );
     return () => {
@@ -107,5 +123,6 @@ export function useThreadSubagents(input: {
   }, [active, transport, threadId, mode, working, tick]);
 
   const refresh = useCallback(() => setTick((value) => value + 1), []);
-  return { subagents, liveTasks, refused, truncated, refresh };
+  const unanswered = listed !== undefined || refused ? undefined : failed ? "failed" : "reading";
+  return { subagents, liveTasks, refused, unanswered, truncated, refresh };
 }

@@ -20,6 +20,7 @@ import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
 import { useThreadViews } from "./useThreadViews";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
+import { useMinute } from "./useMinute";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { threadRowInk } from "./threadRowPresentation";
@@ -59,13 +60,14 @@ export function HomeScreen(props: HomeScreenProps) {
       void refreshIfStale();
     }, [refreshIfStale]),
   );
-  const counts = useMemo(() => inboxStatusCounts(rows), [rows]);
+  const now = useMinute();
+  const counts = useMemo(() => inboxStatusCounts(rows, now), [now, rows]);
   // Where a thread row's state moves under its title, three tiles side by
   // side no longer hold their labels either.
   const stacked = useWindowDimensions().fontScale >= LARGE_TEXT;
   const priorityRows = useMemo(
-    () => inboxPriorityRows(rows, embedded ? STAGE_RECENT_LIMIT : HOME_RECENT_LIMIT),
-    [embedded, rows],
+    () => inboxPriorityRows(rows, embedded ? STAGE_RECENT_LIMIT : HOME_RECENT_LIMIT, now),
+    [embedded, now, rows],
   );
   const hostToneColor = (kind: Parameters<typeof hostHealthTone>[0]): string => {
     const tone = hostHealthTone(kind);

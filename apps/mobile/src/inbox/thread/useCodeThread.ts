@@ -1,5 +1,5 @@
 import { typedClaimFor } from "@octant/client-runtime/typed-composer-text";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   loadMobileCodeConversation,
   loadMobileCodeThreadView,
@@ -24,6 +24,7 @@ import {
 import { growRunningReply, keepUnchangedTurns } from "./codeLiveTurn";
 import { runCodeOperationFollow } from "./codeOperationFollow";
 import type { LoadEarlierState } from "./LoadEarlier";
+import { createQuietReads } from "./quietReads";
 import { runLoad, runMutation, sendThenReload } from "./runMutation";
 import type { LiveRefreshOutcome, RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useRecentThread } from "./useRecentThread";
@@ -141,12 +142,18 @@ export function useCodeThread(
   const lastRecordReadAt = useRef(0);
   const lastStateSignature = useRef<string | undefined>(undefined);
   const lastActivitySignature = useRef<string | undefined>(undefined);
-  // The text of the parts shown; a finished turn's text is not asked for again.
+  // The text of the parts shown, which is not asked for again.
   const knownText = useRef<ReadonlyMap<string, string> | undefined>(undefined);
   // Bumped whenever the reader leaves a page (Jump to latest, a follow-up). The
   // selected-thread guard lets reads of one thread overlap, so a read of the
   // page left behind could otherwise land last and put it back.
   const pageGeneration = useRef(0);
+  // Reads of one thread may overlap (a person's own refresh beside a quiet
+  // one), so each is numbered as it starts, and one that started before what is
+  // shown is dropped instead of putting older turns back.
+  const readsStarted = useRef(0);
+  const shownPageRead = useRef(0);
+  const shownRecordRead = useRef(0);
   // A search hit is looked for on the next load: the thread's first, or the
   // one a new hit in the open thread asks for. The screen stays mounted for a
   // second hit in it (an iPad's column), so its draft and files stay too.
@@ -175,12 +182,20 @@ export function useCodeThread(
     anchor.current = focus.current === undefined ? held?.anchor : undefined;
   }, [held, liveConversation, identity]);
 
-  const refresh = useCallback(
+  // Remembered at once, since a read or a frame can land before the next render.
+  const show = useCallback((next: MobileCodeConversation) => {
+    shown.current = next;
+    knownText.current = next.text;
+    setConversation(next);
+  }, []);
+
+  const read = useCallback(
     async (options?: RefreshOptions): Promise<LiveRefreshOutcome | undefined> => {
       if (!enabled || transport === undefined || identity === undefined || threadId === undefined) {
         return undefined;
       }
       const generation = pageGeneration.current;
+      const started = (readsStarted.current += 1);
       // A live tick reads the conversation alone. The record is read on open,
       // on a refresh the person or the screen asked for, when a turn changed
       // state, and every few seconds, because a settled thread's record can
@@ -221,34 +236,57 @@ export function useCodeThread(
           return [view as CodeThreadView | undefined, page] as const;
         },
         onLoaded: ([view, { loaded, anchoredAt }]) => {
-          if (view !== undefined) {
+          if (view !== undefined && started > shownRecordRead.current) {
+            shownRecordRead.current = started;
             lastRecordReadAt.current = Date.now();
             setRecord({ identity, thread: view.thread, checkoutKind: view.checkout.kind });
           }
-          if (generation !== pageGeneration.current) return;
+          if (generation !== pageGeneration.current || started < shownPageRead.current)
+            return "dropped";
+          shownPageRead.current = started;
           pendingFocus.current = undefined;
           anchor.current = anchoredAt;
           lastStateSignature.current = turnStateSignature(loaded.turns);
           const activity = turnActivitySignature(loaded.turns);
           outcome = activity === lastActivitySignature.current ? "unchanged" : "changed";
           lastActivitySignature.current = activity;
-          const next = joinConversationPage(shown.current, loaded);
-          knownText.current = next.text;
-          setConversation(next);
+          show(joinConversationPage(shown.current, loaded));
+          return undefined;
         },
         onFailed: () => {
+          // A newer read answered meanwhile, and what it brought stays.
+          if (started < shownPageRead.current) return "superseded";
           setRecord(undefined);
           setConversation(undefined);
           lastRecordReadAt.current = 0;
           lastStateSignature.current = undefined;
           lastActivitySignature.current = undefined;
           knownText.current = undefined;
+          return undefined;
         },
       });
       if (result === "failed") return "failed";
       return result === "stale" ? undefined : outcome;
     },
-    [enabled, guard, identity, threadId, transport, ui],
+    [enabled, guard, identity, show, threadId, transport, ui],
+  );
+  const readRef = useRef(read);
+  readRef.current = read;
+  const quietReads = useMemo(
+    () =>
+      createQuietReads<LiveRefreshOutcome>(
+        (options) => readRef.current({ ...options, quiet: true }),
+        "failed",
+      ),
+    // Another thread or connection does not wait for a read of the one before.
+    [identity, transport],
+  );
+  useEffect(() => () => quietReads.cancel(), [quietReads]);
+  /** Read the thread again: at once when the person asks, in turn when the screen does. */
+  const refresh = useCallback(
+    (options?: RefreshOptions) =>
+      options?.quiet === true ? quietReads.ask(options) : read(options),
+    [quietReads, read],
   );
 
   // A new hit (or the same hit tapped again) loads its page; the thread opened
@@ -265,8 +303,9 @@ export function useCodeThread(
     pendingFocus.current = focusOperationId;
     anchor.current = undefined;
     pageGeneration.current += 1;
-    void refresh({ quiet: true });
-  }, [focusNonce, focusOperationId, refresh]);
+    // The person's own tap: it does not wait behind a read of the page they left.
+    void read({ quiet: true });
+  }, [focusNonce, focusOperationId, read]);
 
   const sendFollowUp = async (options?: {
     readonly toolCatalogHandoff?: boolean;
@@ -311,7 +350,16 @@ export function useCodeThread(
               anchor.current = undefined;
               pageGeneration.current += 1;
             },
-            reload: () => loadMobileCodeConversation(transport, threadId),
+            reload: async () => ({
+              started: (readsStarted.current += 1),
+              page: await loadCodeConversationPage(
+                transport,
+                threadId,
+                undefined,
+                undefined,
+                knownText.current,
+              ),
+            }),
           });
         } catch (cause) {
           if (cause instanceof MobileInboxFailure && cause.category === "tools-changed") {
@@ -321,10 +369,10 @@ export function useCodeThread(
           throw cause;
         }
       },
-      onDone: (loaded) => {
-        if (loaded === undefined) return;
-        knownText.current = loaded.text;
-        setConversation(loaded);
+      onDone: (reloaded) => {
+        if (reloaded === undefined || reloaded.started < shownPageRead.current) return;
+        shownPageRead.current = reloaded.started;
+        show(keepUnchangedTurns(shown.current, reloaded.page.loaded));
       },
     });
   };
@@ -392,13 +440,12 @@ export function useCodeThread(
         hasLater: current.hasLater,
         text: new Map([...page.text, ...current.text]),
       };
-      knownText.current = joined.text;
-      setConversation(joined);
+      show(joined);
       setEarlier("idle");
     } catch {
       if (guard.isSelected(identity)) setEarlier("failed");
     }
-  }, [earlier, enabled, guard, identity, threadId, transport]);
+  }, [earlier, enabled, guard, identity, show, threadId, transport]);
 
   // A running newest turn grows from its operation frames, read after a
   // cursor, instead of the conversation window re-read every few hundred
@@ -432,7 +479,7 @@ export function useCodeThread(
         const held = shown.current;
         const grown =
           held === undefined ? undefined : growRunningReply(held, followedOperation, text);
-        if (grown !== undefined) setConversation(grown);
+        if (grown !== undefined) show(grown);
       },
       onNeedsRead: () => void refreshRef.current({ quiet: true, transcriptOnly: true }),
       onEnded: () => undefined,
@@ -445,7 +492,7 @@ export function useCodeThread(
       controller.abort();
       setFollowing(false);
     };
-  }, [followedOperation, guard, identity, threadId, transport]);
+  }, [followedOperation, guard, identity, show, threadId, transport]);
 
   const turns = conversation?.turns;
   const runningTurn =
