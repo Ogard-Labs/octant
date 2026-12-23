@@ -77,8 +77,6 @@ export interface QuestionnaireCardProps {
   readonly onSend: (answer: QuestionCardAnswer) => Promise<string | undefined>;
   /** Ends the ask without an answer, where the mode offers that. */
   readonly onDismiss?: (() => Promise<string | undefined>) | undefined;
-  /** Drawn inside another card, so it takes no outer margin of its own. */
-  readonly embedded?: boolean;
   readonly testID?: string;
 }
 
@@ -281,12 +279,8 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
   const sendLabel = several ? MOBILE_COPY.workQuestionSendAnswers : MOBILE_COPY.questionSendAnswer;
 
   return (
-    <AskCard
-      accessibilityLabel={title}
-      embedded={props.embedded}
-      testID={props.testID ?? "mobile-questionnaire"}
-    >
-      <AskCardHead kind="question" label={label} embedded={props.embedded} />
+    <AskCard accessibilityLabel={title} testID={props.testID ?? "mobile-questionnaire"}>
+      <AskCardHead kind="question" label={label} />
       {props.source === undefined ? null : (
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           {props.source}

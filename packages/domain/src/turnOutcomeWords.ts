@@ -1,0 +1,130 @@
+import type { ChatAttemptFailure, ReviewDecision } from "@octant/contracts";
+
+/** "12s", "1m 5s", "2h 3m": how long a turn has run, from whole seconds. */
+export function turnDurationLabel(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+}
+
+/**
+ * How long a finished turn took, from when it was created to its last change.
+ * Only a completed turn reports it: for any other outcome the last change is
+ * whatever ended it, which is not the same as time spent working.
+ */
+export function turnWorkedFor(
+  outcome: string,
+  createdAt: string,
+  updatedAt: string,
+): string | undefined {
+  if (outcome !== "completed") return undefined;
+  const started = Date.parse(createdAt);
+  const ended = Date.parse(updatedAt);
+  if (Number.isNaN(started) || Number.isNaN(ended)) return undefined;
+  const seconds = Math.floor((ended - started) / 1000);
+  if (seconds < 1) return undefined;
+  return `Worked for ${turnDurationLabel(seconds)}`;
+}
+
+/**
+ * The transcript's own words for a failed Chat turn, keyed by the bounded
+ * failure code the attempt carries. Provider categories and the runner's own
+ * slugs share the one table; a code nobody wrote copy for still gets a
+ * sentence rather than silence.
+ */
+const CHAT_FAILURE_SENTENCES: Readonly<Record<string, string>> = {
+  "capacity-unavailable": "The provider could not take this turn right now.",
+  "event-budget-exceeded": "The turn exceeded its event limit and was stopped.",
+  exhausted: "The spend ceiling for this scope is exhausted.",
+  incomplete: "The provider ended the turn without a result.",
+  incompatible: "The provider is incompatible with this Octant version.",
+  interrupted: "The provider interrupted this turn.",
+  "invalid-configuration": "The provider refused its configured arguments.",
+  "missing-turn-bound": "The spend ceiling refused this turn's cost estimate.",
+  "no-visible-reply": "The provider finished without producing a reply.",
+  "output-budget-exceeded":
+    "The reply got longer than Octant keeps, so it was stopped. What came before is kept.",
+  overrun: "The turn exceeded its spend ceiling.",
+  "provider-failed": "The provider reported a failure.",
+  protocol: "The provider did not answer the turn protocol correctly.",
+  "rate-limited": "The provider is rate-limited; retry shortly.",
+  "research-failed": "Research failed during this turn.",
+  "research-timed-out": "Research did not return before the turn deadline.",
+  "stale-resume": "The provider could not resume its earlier session.",
+  "stop-unconfirmed": "Stop was not confirmed. The provider may still be working.",
+  "timed-out": "The provider stopped responding and the turn timed out.",
+  "tool-failed": "An app-managed tool call failed during this turn.",
+  "tool-timed-out": "A tool call did not finish before the time limit.",
+  unauthenticated: "The provider requires authentication.",
+  unauthorized: "The provider refused this turn's authorization.",
+  unavailable: "The provider is unavailable.",
+  "unknown-spend": "The spend ceiling could not account for this turn's cost.",
+  unsupported: "The provider does not support this turn.",
+};
+
+/**
+ * Why a Chat attempt failed: the host's own refusal text, then what the
+ * provider's process said, then the sentence for its code.
+ */
+export function chatAttemptFailureSentence(failure: ChatAttemptFailure): string {
+  return (
+    failure.message ??
+    failure.diagnostic?.stderrContext ??
+    CHAT_FAILURE_SENTENCES[String(failure.code)] ??
+    "The turn failed."
+  );
+}
+
+/** The host's sentence for a turn the person stopped, with Stop or Stop by force. */
+const PERSON_STOP = /^(?:Code turn was cancelled\.|The provider attempt was stopped by force\.)\s*/;
+
+/**
+ * Whether an interrupted Code turn is one the person stopped. The host says so
+ * only in the turn's text, so that is what is read. Such a turn is one quiet
+ * line, never a failure.
+ */
+export function stoppedByPerson(turn: {
+  readonly status?: string | undefined;
+  readonly text: string;
+}): boolean {
+  return turn.status === "interrupted" && PERSON_STOP.test(turn.text);
+}
+
+/** A stopped turn's text without the host's sentence, which its heading already says. */
+export function withoutPersonStop(text: string): string {
+  return text.replace(PERSON_STOP, "");
+}
+
+/** The host's sentence for a call that Stop ended. */
+const STOPPED_CALL = "App-managed action was cancelled.";
+
+/**
+ * Whether Stop ended this tool call. The host records it as failed, but the
+ * person asked for it, so it is neither drawn nor counted as a failure.
+ */
+export function toolCallStopped(call: {
+  readonly state: string;
+  readonly summary?: string | undefined;
+}): boolean {
+  return call.state === "failed" && call.summary?.trim() === STOPPED_CALL;
+}
+
+const SHIELD_VERDICT_WORDS = {
+  allow: "Octant Shield allowed",
+  ask: "Octant Shield asked you",
+  deny: "Octant Shield denied",
+} as const;
+
+/** The provider's own reviewer, named as the provider's and never as Shield's. */
+const PROVIDER_VERDICT_WORDS = {
+  allow: "Approved by the provider's review",
+  deny: "Denied by the provider's review",
+} as const;
+
+/** What a reviewer answered for one call, in that reviewer's own name. */
+export function reviewVerdictWords(decision: ReviewDecision): string {
+  return decision.reviewer === "provider"
+    ? PROVIDER_VERDICT_WORDS[decision.verdict]
+    : SHIELD_VERDICT_WORDS[decision.verdict];
+}

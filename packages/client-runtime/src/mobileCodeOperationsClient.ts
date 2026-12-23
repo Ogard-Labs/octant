@@ -22,6 +22,7 @@ import {
   CodePlannerView,
   CodeEvidenceBatchResponse,
   CodeEvidenceReference,
+  CodeFailure,
   decodeCodeOperationCommand,
   decodeHostAnswer,
   OWNER_UNLOCK_HEADER,
@@ -503,7 +504,24 @@ export interface MobileCodeConversationTurn {
   readonly modelId?: string;
   readonly handoff?: CodeConversationTurn["handoff"];
   readonly prompt: string;
-  readonly assistant: ReadonlyArray<string>;
+  /** The computer no longer gives the prompt's text, which is not a prompt with none. */
+  readonly promptMissing?: true;
+  /**
+   * The turn's one reply. The host keeps a streamed reply as one piece of
+   * evidence per chunk, so the pieces are joined here, unchanged, before
+   * anything reads them: a piece on its own is not Markdown.
+   */
+  readonly reply: string;
+  /** The host kept only the reply's first parts, so it is shown as cut short. */
+  readonly replyTruncated?: true;
+  /** The computer no longer gives some of the reply's text; `reply` holds the pieces it does. */
+  readonly replyMissing?: true;
+  /** Why a turn that failed or was interrupted ended, in the host's sanitized words. */
+  readonly failure?: Pick<NonNullable<CodeConversationTurn["failure"]>, "message">;
+  /** What Strict kept for the launch this turn ran on; absent when it was not Strict. */
+  readonly strictKept?: NonNullable<CodeConversationTurn["strictKept"]>;
+  /** The host started this turn to deliver owed reports; its message is not the person's. */
+  readonly delivery?: NonNullable<CodeConversationTurn["delivery"]>;
   /** What the turn did besides writing its message, oldest first; reasoning text is not read. */
   readonly steps: ReadonlyArray<MobileCodeTurnStep>;
   readonly stepsTruncated: boolean;
@@ -539,6 +557,12 @@ export type MobileCodeTurnStep = Extract<
  */
 export const MOBILE_CODE_CONVERSATION_TURNS = 20;
 
+/**
+ * How many pieces of evidence one page resolves. A reply can take up to 256 of
+ * them, so this holds the longest one whole and leaves room for older turns.
+ */
+export const MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS = 8 * MAX_CODE_EVIDENCE_BATCH_ITEMS;
+
 /** The forward walk's page bound, for a host without the window read. */
 const MAX_MOBILE_FORWARD_PAGES = 100;
 
@@ -551,8 +575,7 @@ export interface MobileCodeConversation {
   readonly hasLater: boolean;
   /**
    * The text of every part shown, keyed `${operationId}:${contentId}`. A later
-   * read passes it back as `knownText` so settled turns are not downloaded
-   * again.
+   * read passes it back as `knownText` so no part is downloaded twice.
    */
   readonly text: ReadonlyMap<string, string>;
 }
@@ -599,9 +622,9 @@ export async function readMobileCodeNewestTurn(
 /**
  * A Code thread's newest turns with the text behind every prompt and reply.
  * The window route hands back references; the evidence batch route resolves
- * them in one batch. Turns are kept newest first while their references fit
- * that batch, so the newest turn always shows (a very long one its first
- * parts) and an older turn is left out rather than shown blank.
+ * them, in as many batches as they take. Turns are kept newest first while
+ * their references fit the page's bound, so the newest turn always shows whole
+ * and an older turn is left out rather than shown blank.
  */
 export async function loadMobileCodeConversation(
   transport: MobileRemoteTransport,
@@ -621,17 +644,18 @@ export async function loadMobileCodeConversation(
     readonly before?: string;
     /**
      * Text a previous read of this thread already holds, keyed as
-     * `MobileCodeConversation.text`. A part found here is not requested again
-     * unless its turn is still running or waiting: a finished turn's text
-     * cannot change. Known parts still count toward the batch bound, so the
-     * page kept is the page a read without them would keep.
+     * `MobileCodeConversation.text`. A part found here is never requested
+     * again: a part's text cannot change, and a running turn's new words come
+     * as new parts. Known parts still count toward the page's evidence bound
+     * (`MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS`), so the page kept is the
+     * page a read without them would keep.
      */
     readonly knownText?: ReadonlyMap<string, string>;
   } = {},
 ): Promise<MobileCodeConversation> {
   const read = await readCodeTurns(transport, threadId, options);
   const kept: CodeConversationTurn[] = [];
-  const wanted: Array<{ operationId: string; contentId: string }> = [];
+  const wanted: EvidenceItem[] = [];
   for (const turn of [...read.turns].reverse()) {
     const items = [
       { operationId: String(turn.operationId), contentId: String(turn.prompt.contentId) },
@@ -640,40 +664,37 @@ export async function loadMobileCodeConversation(
         contentId: String(part.contentId),
       })),
     ];
-    if (kept.length > 0 && wanted.length + items.length > MAX_CODE_EVIDENCE_BATCH_ITEMS) break;
+    if (kept.length > 0 && wanted.length + items.length > MOBILE_CODE_CONVERSATION_EVIDENCE_ITEMS) {
+      break;
+    }
     kept.unshift(turn);
-    wanted.push(...items.slice(0, MAX_CODE_EVIDENCE_BATCH_ITEMS - wanted.length));
+    wanted.push(...items);
   }
   const text = new Map<string, string>();
-  const unsettled = new Set(
-    kept
-      .filter((turn) => turn.status === "incomplete" || turn.status === "waiting")
-      .map((turn) => String(turn.operationId)),
-  );
   const known = options.knownText;
   const requested = wanted.filter((item) => {
     const key = `${item.operationId}:${item.contentId}`;
     const held = known?.get(key);
-    if (held === undefined || unsettled.has(item.operationId)) return true;
+    if (held === undefined) return true;
     text.set(key, held);
     return false;
   });
-  if (requested.length > 0) {
-    const batch = await decodeJson(
-      await transport.authenticatedFetch({
-        method: "POST",
-        path: "/api/code/evidence/batch",
-        body: JSON.stringify({ threadId, items: requested }),
-      }),
-      decodeHostAnswer(CodeEvidenceBatchResponse),
-      "Could not load the Code conversation text from the host.",
-    );
-    if (String(batch.threadId) !== threadId) {
-      throw new MobileInboxFailure("unavailable", "Code evidence identity mismatch.");
-    }
-    for (const item of batch.items) {
-      text.set(`${item.operationId}:${item.contentId}`, item.text);
-    }
+  // What a page read again still lacks of an older turn may have been refused
+  // before. Asked for apart, it does not cost the newest turn's words their batch.
+  const newest = String(kept.at(-1)?.operationId);
+  const readAgain = text.size > 0;
+  const refusedBefore = (item: EvidenceItem) => readAgain && item.operationId !== newest;
+  const evidence = await readEvidence(transport, threadId, [
+    requested.filter((item) => !refusedBefore(item)),
+    requested.filter(refusedBefore),
+  ]);
+  for (const item of evidence.items) {
+    text.set(`${item.operationId}:${item.contentId}`, item.text);
+  }
+  // With nothing to show of the whole page, Code is out of order rather than a
+  // piece lost, and a page of blanks would replace the one the phone saved.
+  if (evidence.refused && text.size === 0) {
+    throw new MobileInboxFailure("unavailable", EVIDENCE_UNREAD);
   }
   const resolve = (operationId: string, contentId: string) =>
     text.get(`${operationId}:${contentId}`) ?? "";
@@ -685,9 +706,23 @@ export async function loadMobileCodeConversation(
       modelId: String(turn.modelId),
       ...(turn.handoff === undefined ? {} : { handoff: turn.handoff }),
       prompt: resolve(String(turn.operationId), String(turn.prompt.contentId)),
-      assistant: turn.assistant
+      ...(text.has(`${String(turn.operationId)}:${String(turn.prompt.contentId)}`)
+        ? {}
+        : { promptMissing: true as const }),
+      reply: turn.assistant
         .map((part) => resolve(String(turn.operationId), String(part.contentId)))
-        .filter((part) => part.length > 0),
+        .join(""),
+      ...(turn.assistantTruncated === true ? { replyTruncated: true as const } : {}),
+      ...(turn.assistant.every((part) =>
+        text.has(`${String(turn.operationId)}:${String(part.contentId)}`),
+      )
+        ? {}
+        : { replyMissing: true as const }),
+      ...((turn.status === "failed" || turn.status === "interrupted") && turn.failure !== undefined
+        ? { failure: { message: turn.failure.message } }
+        : {}),
+      ...(turn.strictKept === undefined ? {} : { strictKept: turn.strictKept }),
+      ...(turn.delivery === undefined ? {} : { delivery: turn.delivery }),
       steps: (turn.steps ?? []).filter(
         (step): step is MobileCodeTurnStep => step.kind !== "reasoning",
       ),
@@ -715,6 +750,98 @@ export async function loadMobileCodeConversation(
     hasLater: read.hasLater,
     text,
   };
+}
+
+interface EvidenceItem {
+  readonly operationId: string;
+  readonly contentId: string;
+}
+
+const EVIDENCE_UNREAD = "Could not load the Code conversation text from the host.";
+
+/** How many parts of refused batches are asked for at once, to spare a phone's connection. */
+const EVIDENCE_PARTS_AT_ONCE = 4;
+/**
+ * How many requests one read spends on refused batches. Finding a lost piece in
+ * a full batch takes 12; a host that refuses everything is not asked piece by
+ * piece for a whole page.
+ */
+const EVIDENCE_PART_REQUESTS = 32;
+
+/**
+ * The text behind groups of a page's evidence references, in as many batches as
+ * they take. The host refuses a whole batch when it cannot give one piece of it,
+ * so a refused batch is asked for again in halves until the pieces refused are
+ * on their own, and only those are left out.
+ */
+async function readEvidence(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  groups: ReadonlyArray<ReadonlyArray<EvidenceItem>>,
+): Promise<{ readonly items: CodeEvidenceBatchResponse["items"]; readonly refused: boolean }> {
+  const items: Array<CodeEvidenceBatchResponse["items"][number]> = [];
+  let refused = false;
+  /** Read one batch; the halves to ask for instead when it was refused. */
+  const read = async (asked: ReadonlyArray<EvidenceItem>) => {
+    const answer = await readEvidenceBatch(transport, threadId, asked);
+    if (answer !== undefined) {
+      items.push(...answer);
+      return [];
+    }
+    refused = true;
+    const middle = Math.ceil(asked.length / 2);
+    return asked.length === 1 ? [] : [asked.slice(0, middle), asked.slice(middle)];
+  };
+  const batches = groups.flatMap((group) =>
+    Array.from({ length: Math.ceil(group.length / MAX_CODE_EVIDENCE_BATCH_ITEMS) }, (_, at) =>
+      group.slice(at * MAX_CODE_EVIDENCE_BATCH_ITEMS, (at + 1) * MAX_CODE_EVIDENCE_BATCH_ITEMS),
+    ),
+  );
+  let parts = (await Promise.all(batches.map(read))).flat();
+  for (let left = EVIDENCE_PART_REQUESTS; parts.length > 0 && left > 0;) {
+    const now = parts.slice(0, Math.min(EVIDENCE_PARTS_AT_ONCE, left));
+    left -= now.length;
+    parts = [...parts.slice(now.length), ...(await Promise.all(now.map(read))).flat()];
+  }
+  return { items, refused };
+}
+
+/** The text behind up to one batch of a thread's evidence references; undefined when refused. */
+async function readEvidenceBatch(
+  transport: MobileRemoteTransport,
+  threadId: string,
+  items: ReadonlyArray<EvidenceItem>,
+): Promise<CodeEvidenceBatchResponse["items"] | undefined> {
+  const response = await transport.authenticatedFetch({
+    method: "POST",
+    path: "/api/code/evidence/batch",
+    body: JSON.stringify({ threadId, items }),
+  });
+  if (!response.ok && (await refusedByCode(response))) return undefined;
+  const batch = await decodeJson(
+    response,
+    decodeHostAnswer(CodeEvidenceBatchResponse),
+    EVIDENCE_UNREAD,
+  );
+  if (String(batch.threadId) !== threadId) {
+    throw new MobileInboxFailure("unavailable", "Code evidence identity mismatch.");
+  }
+  return batch.items;
+}
+
+/**
+ * Whether Code itself refused the request, so asking for less can help. The
+ * remote gate's own refusal (signed out, too many requests) says the same of
+ * every request and names the product, which Code's answer never does.
+ */
+async function refusedByCode(response: Response): Promise<boolean> {
+  try {
+    const answer: unknown = await response.clone().json();
+    decodeHostAnswer(CodeFailure)(answer);
+    return !Object.hasOwn(answer as object, "product");
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   type TodoRecord,
 } from "@octant/domain/todo-policy";
 import {
+  FOLLOW_UP_BLOCK_LANGUAGE,
   decodeChatBootstrap,
   decodeChatThread,
   decodeCodeThread,
@@ -110,6 +111,25 @@ const SAMPLE_DELIVERIES: Readonly<
     review: "pending",
   },
 };
+
+/** Where the sample stream was cut, repeated to the end of the reply. */
+const STREAMED_PIECE_LENGTHS = [4, 9, 23, 41, 7, 30] as const;
+
+/**
+ * A Code reply as a computer keeps it: one piece of text per stretch the
+ * provider streamed, cut wherever the stream was, so in the middle of a line,
+ * a word or a fence. A surface puts them back together with nothing between.
+ */
+function streamedPieces(reply: string): ReadonlyArray<string> {
+  const pieces: string[] = [];
+  let from = 0;
+  for (let step = 0; from < reply.length; step += 1) {
+    const size = STREAMED_PIECE_LENGTHS[step % STREAMED_PIECE_LENGTHS.length] ?? reply.length;
+    pieces.push(reply.slice(from, from + size));
+    from += size;
+  }
+  return pieces;
+}
 
 /** What the sample computer answers in place of an agent, in the words a person reads. */
 function sampleReply(prompt: string): string {
@@ -1298,9 +1318,13 @@ function createMockTransport(input: {
       '  panes[0]?.id ?? "context",',
       ");",
       "```",
+      "",
+      // Every reply ends with the block the computer reads its suggestions from.
+      `\`\`\`${FOLLOW_UP_BLOCK_LANGUAGE}`,
+      '{"next":"Now add tests for the sheet.","suggestions":[]}',
+      "```",
     ].join("\n");
     const promptId = "83000000-0000-4000-8000-000000000001";
-    const replyId = "83000000-0000-4000-8000-000000000002";
     const encoder = new TextEncoder();
     codeEvidence.set(promptId, {
       contentId: promptId,
@@ -1308,11 +1332,14 @@ function createMockTransport(input: {
       byteLength: encoder.encode(prompt).byteLength,
       text: prompt,
     });
-    codeEvidence.set(replyId, {
-      contentId: replyId,
-      digest: "7".repeat(64),
-      byteLength: encoder.encode(reply).byteLength,
-      text: reply,
+    const replyPieces = streamedPieces(reply).map((text, index) => {
+      const piece = {
+        contentId: mockUuid(0x9a, index + 1),
+        digest: mockDigest(700 + index),
+        byteLength: encoder.encode(text).byteLength,
+      };
+      codeEvidence.set(piece.contentId, { ...piece, text });
+      return piece;
     });
     const earlierTurns = Array.from({ length: CODE_EARLIER_TURNS }, (_, index) => {
       const step = index + 1;
@@ -1371,13 +1398,7 @@ function createMockTransport(input: {
           digest: "6".repeat(64),
           byteLength: encoder.encode(prompt).byteLength,
         },
-        assistant: [
-          {
-            contentId: replyId,
-            digest: "7".repeat(64),
-            byteLength: encoder.encode(reply).byteLength,
-          },
-        ],
+        assistant: replyPieces,
         usage: {
           inputTokens: 41_000,
           outputTokens: 1_800,

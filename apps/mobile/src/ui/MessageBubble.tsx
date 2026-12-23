@@ -15,7 +15,12 @@ import { resolveChatMessageParts } from "./messageDocument";
 import { ReasoningPart } from "./ReasoningPart";
 import { ToolActivity, type ToolCall } from "./ToolActivity";
 import { mobileReplyDetailPresentation } from "./replyDetailPresentation";
-import { holdsControls, messageAccessibility, spokenMessage } from "./messageSpeech";
+import {
+  messageAccessibility,
+  replyHoldsControls,
+  sentHoldsControls,
+  spokenMessage,
+} from "./messageSpeech";
 import { useScreenReaderRunning } from "./useScreenReader";
 import { messageTime } from "./turnTime";
 import { activityLine, transcriptTarget } from "./transcriptLayout";
@@ -98,9 +103,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
   const disabled = useContext(MessageActionsDisabledContext);
   const actionRow = !disabled && (props.actionRow === true || revealed || screenReader);
   const heardAsOne = (text: string, actions: ReadonlyArray<MessageActionItem>) =>
-    actions.length === 0 || holdsControls(text)
-      ? {}
-      : messageAccessibility(spokenMessage(text), actions);
+    actions.length === 0 ? {} : messageAccessibility(spokenMessage(text), actions);
   const menuTitle = props.at === undefined ? undefined : messageTime(props.at, new Date());
   const parts = useMemo(
     () =>
@@ -113,18 +116,37 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
       ),
     [props.body, props.parts, props.role],
   );
+  const citedFiles = props.onOpenCitedFile !== undefined;
+  const holdsControls = useMemo(
+    () =>
+      user
+        ? []
+        : parts.map(
+            (part) => part.kind === "markdown" && replyHoldsControls(part.text, { citedFiles }),
+          ),
+    [citedFiles, parts, user],
+  );
+  // A reply is copied and spoken as it is shown: without its thinking, its tool
+  // calls and the blocks meant for the computer.
+  const answer = useMemo(
+    () =>
+      parts
+        .flatMap((part) => (part.kind === "markdown" && part.text !== "" ? [part.text] : []))
+        .join("\n\n"),
+    [parts],
+  );
 
   const readAloud = useContext(ReadAloudContext);
   const reading = readAloud?.activeKey === props.body;
   const readAloudAction: ReadonlyArray<MessageActionItem> =
-    readAloud === undefined || user || research || props.body.trim() === ""
+    readAloud === undefined || user || research || answer === ""
       ? []
       : [
           {
             id: "read-aloud",
             label: reading ? MOBILE_COPY.readAloudStop : MOBILE_COPY.readAloud,
             icon: reading ? "stop" : "volume-high-outline",
-            onPress: reading ? readAloud.stop : () => readAloud.speak(props.body, props.body),
+            onPress: reading ? readAloud.stop : () => readAloud.speak(props.body, answer),
           },
         ];
   const copy: MessageActionItem = {
@@ -132,7 +154,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
     label: "Copy",
     icon: "copy-outline",
     onPress: async () => {
-      await Clipboard.setStringAsync(props.body);
+      await Clipboard.setStringAsync(user ? props.body : answer);
     },
   };
   const styles = useMemo(
@@ -177,7 +199,10 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
           style={styles.userMenu}
           title={menuTitle}
         >
-          <View style={[styles.bubble, styles.bubbleUser]} {...heardAsOne(shown, actions)}>
+          <View
+            style={[styles.bubble, styles.bubbleUser]}
+            {...(sentHoldsControls(shown) ? {} : heardAsOne(shown, actions))}
+          >
             <MessageBlocks text={shown} tone="user" />
           </View>
         </MessageMenu>
@@ -196,7 +221,8 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
   const actions = disabled
     ? []
     : [
-        ...(research ? [] : [copy, ...(props.extraActions ?? [])]),
+        ...(answer === "" || research ? [] : [copy]),
+        ...(research ? [] : (props.extraActions ?? [])),
         ...readAloudAction,
         ...(props.turnActions ?? []),
       ];
@@ -225,8 +251,9 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
                   defaultExpanded={presentation.reasoningExpanded}
                   key={key}
                   preview={presentation.reasoningPreview}
-                  text={part.text}
-                />
+                >
+                  <MessageBlocks text={part.text} tone="thinking" />
+                </ReasoningPart>
               );
             }
             if (part.kind === "tools") {
@@ -244,7 +271,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
               <View
                 key={key}
                 style={styles.prose}
-                {...heardAsOne(part.text, actions)}
+                {...(holdsControls[index] === true ? {} : heardAsOne(part.text, actions))}
                 {...(props.testID === undefined ? {} : { testID: `${props.testID}-prose` })}
               >
                 <MessageBlocks

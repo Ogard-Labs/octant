@@ -6,59 +6,99 @@ export type ReplySegment =
   | { readonly kind: "prose"; readonly markdown: string }
   | { readonly kind: "code"; readonly language?: string; readonly code: string };
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
+const FENCE = /^( {0,3})(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
+// A fence wherever it stands: also deeper in a list, in a quote, or on the line
+// of its own list mark.
+const ANY_FENCE = /^[\s>]*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,}|~{3,})([^`]*)$/;
+
+/** The mark of the fence open after `line`, given the one open before it. */
+function fenceAfter(line: string, open: string | undefined): string | undefined {
+  const match = ANY_FENCE.exec(line);
+  const mark = match?.[1];
+  if (open === undefined) return mark;
+  return mark?.startsWith(open) === true && match?.[2]?.trim() === "" ? undefined : open;
+}
 
 /**
- * A reply as prose for the system's text and code for its own block. A fence
- * still being written is code already, so a streaming reply does not jump.
- * With `citedFiles`, a file the reply links or names in inline code becomes a
- * link that opens it (see `citedFilePathFromReplyLink`).
+ * Text taken apart at its fenced blocks, each run as it was written. A block in
+ * a list step is indented to the step's text, and that indent is the list's:
+ * left in, it broke a pasted script. A fence still being written is code
+ * already, so a streaming reply does not jump. A block deeper in a list or in a
+ * quote stays in the prose, since taking it out would end the list around it.
+ */
+function splitAtFences(text: string): ReadonlyArray<ReplySegment> {
+  const runs: ReplySegment[] = [];
+  let lines: string[] = [];
+  let open:
+    | { readonly indent: number; readonly mark: string; readonly language: string }
+    | undefined;
+  let inner: string | undefined;
+  const endRun = () => {
+    const written = lines.join("\n");
+    if (open !== undefined) {
+      runs.push({
+        kind: "code",
+        ...(open.language === "" ? {} : { language: open.language }),
+        code: written,
+      });
+    } else if (lines.length > 0) {
+      runs.push({ kind: "prose", markdown: written });
+    }
+    lines = [];
+  };
+  for (const line of text.replaceAll("\r\n", "\n").split("\n")) {
+    let from = 0;
+    while (open !== undefined && from < open.indent && line[from] === " ") from += 1;
+    const written = line.slice(from);
+    const match = FENCE.exec(written);
+    const mark = match?.[2] ?? "";
+    const language = match?.[3] ?? "";
+    if (open === undefined && inner === undefined && mark !== "") {
+      endRun();
+      open = { indent: match?.[1]?.length ?? 0, mark, language };
+    } else if (open !== undefined && mark.startsWith(open.mark) && language === "") {
+      endRun();
+      open = undefined;
+    } else {
+      if (open === undefined) inner = fenceAfter(line, inner);
+      lines.push(written);
+    }
+  }
+  endRun();
+  return runs;
+}
+
+/**
+ * A reply as prose for the system's text and code for its own block. With
+ * `citedFiles`, a file the reply links or names in inline code becomes a link
+ * that opens it (see `citedFilePathFromReplyLink`).
  */
 export function replySegments(
   text: string,
   options?: { readonly citedFiles?: boolean },
 ): ReadonlyArray<ReplySegment> {
-  const segments: ReplySegment[] = [];
-  let prose: string[] = [];
-  let code: string[] | undefined;
-  let fence = "";
-  let language = "";
-  const endProse = () => {
-    const written = prose.join("\n").replace(/^\n+|\s+$/g, "");
-    const markdown = withoutRemoteMedia(
-      options?.citedFiles === true ? withCitedFileLinks(written) : written,
-    );
-    if (markdown.length > 0) segments.push({ kind: "prose", markdown });
-    prose = [];
-  };
-  const endCode = () => {
-    segments.push({
-      kind: "code",
-      ...(language === "" ? {} : { language }),
-      code: (code ?? []).join("\n"),
-    });
-    code = undefined;
-  };
-  for (const line of text.split("\n")) {
-    const match = FENCE.exec(line);
-    const mark = match?.[1] ?? "";
-    if (code !== undefined) {
-      const closes =
-        mark !== "" && mark[0] === fence[0] && mark.length >= fence.length && match?.[2] === "";
-      if (closes) endCode();
-      else code.push(line);
-    } else if (mark !== "") {
-      endProse();
-      fence = mark;
-      language = match?.[2] ?? "";
-      code = [];
-    } else {
-      prose.push(line);
-    }
-  }
-  if (code !== undefined) endCode();
-  endProse();
-  return segments;
+  return splitAtFences(text).flatMap((run): ReadonlyArray<ReplySegment> => {
+    if (run.kind === "code") return [run];
+    const written = run.markdown.replace(/^\n+|\s+$/g, "");
+    const markdown = withoutRemoteMedia(withFileLinks(written, options?.citedFiles === true));
+    return markdown.length === 0 ? [] : [{ kind: "prose", markdown }];
+  });
+}
+
+/**
+ * A person's message as they typed it: only a fenced block is taken apart, and
+ * every other line break, indent, number and mark stays. A blank line beside a
+ * block is the room the block already keeps around itself.
+ */
+export function sentSegments(text: string): ReadonlyArray<ReplySegment> {
+  const runs = splitAtFences(text);
+  return runs.flatMap((run, index): ReadonlyArray<ReplySegment> => {
+    if (run.kind === "code") return [run];
+    let markdown = run.markdown;
+    if (index > 0) markdown = markdown.replace(/^[ \t]*\n/, "");
+    if (index < runs.length - 1) markdown = markdown.replace(/\n[ \t]*$/, "");
+    return runs.length > 1 && markdown.trim() === "" ? [] : [{ kind: "prose", markdown }];
+  });
 }
 
 // Invisible, and enough to stop the two characters around it being read as one
@@ -125,14 +165,38 @@ const CITED_FILE_LINK = "#octant-file-";
 
 // A link or a picture with its target, or a code span; whichever starts first.
 const LINK_OR_CODE = /(!?)\[([^[\]\n]{0,300})\]\(([^()\n]{1,4100})\)|(`+)([^`\n]{1,4100}?)\4(?!`)/g;
+// What Markdown accepts between a link's parentheses: an address, bare or in
+// angle brackets, and a title.
+const TARGET = /^\s*(?:<([^<>]*)>|([^\s<>]+))(?:\s+(?:"[^"]*"|'[^']*'))?\s*$/;
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+const LIST_MARK = /^\s*(?:[-*+]|\d{1,9}[.)])\s/;
 
 /**
- * Turns the files a reply cites into links to them: a link whose target is a
- * path, and inline code that reads as one with a folder (`src/app.ts:42`).
- * What the reply wrote stays as its words; only the target changes.
+ * Settles what each link that is not to a web page does. With `citedFiles`, the
+ * files a reply cites become links to them: a link whose target is a path, and
+ * inline code that reads as one with a folder (`src/app.ts:42`). Every other
+ * link to a path or a place in the page opens nothing here, so it reads as its
+ * words. Code the prose still holds stays as it was written.
  */
-function withCitedFileLinks(markdown: string): string {
-  return markdown.replace(
+function withFileLinks(markdown: string, citedFiles: boolean): string {
+  let fence: string | undefined;
+  let list = false;
+  return markdown
+    .split("\n")
+    .map((line) => {
+      const before = fence;
+      fence = fenceAfter(line, fence);
+      if (before !== undefined || fence !== undefined) return line;
+      if (LIST_MARK.test(line)) list = true;
+      else if (/^\S/.test(line)) list = false;
+      const indentedCode = !list && /^(?: {4}|\t)/.test(line);
+      return indentedCode ? line : lineWithFileLinks(line, citedFiles);
+    })
+    .join("\n");
+}
+
+function lineWithFileLinks(line: string, citedFiles: boolean): string {
+  return line.replace(
     LINK_OR_CODE,
     (
       whole: string,
@@ -143,16 +207,17 @@ function withCitedFileLinks(markdown: string): string {
       code: string | undefined,
     ) => {
       if (ticks !== undefined) {
-        const file = code === undefined ? undefined : citedFileFromCode(code);
+        const file = citedFiles && code !== undefined ? citedFileFromCode(code) : undefined;
         return file === undefined ? whole : `[${whole}](${citedFileLink(file.path)})`;
       }
       if (bang === "!" || words === undefined || target === undefined) return whole;
-      const written = target.trim();
-      const href = written.startsWith("<")
-        ? written.slice(1, written.indexOf(">") < 0 ? undefined : written.indexOf(">"))
-        : (written.split(/\s+/u)[0] ?? "");
-      const file = citedFileFromHref(href);
-      return file === undefined ? whole : `[${words}](${citedFileLink(file.path)})`;
+      const [, bracketed, bare] = TARGET.exec(target) ?? [];
+      const address = bracketed ?? bare;
+      if (address === undefined) return whole;
+      const file = citedFileFromHref(address);
+      if (file !== undefined && citedFiles) return `[${words}](${citedFileLink(file.path)})`;
+      if (file === undefined && SCHEME.test(address)) return whole;
+      return words.trim() === "" ? address : words;
     },
   );
 }

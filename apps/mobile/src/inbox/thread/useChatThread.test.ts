@@ -57,6 +57,9 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const transport: MobileRemoteTransport = { hostId: "host", authenticatedFetch: vi.fn() };
 
+const setLoadError = vi.fn<(message: string | undefined) => void>();
+const ui = { setBusy: () => undefined, setError: () => undefined, setLoadError };
+
 const view = (...ids: ReadonlyArray<string>): FakeView => ({
   thread: { id: "chat-1" },
   turns: ids.map((id) => ({ id })),
@@ -101,7 +104,7 @@ function render(
       target: { identity, hostId, threadId: "chat-1", mode: "chat" },
       guard,
       recent,
-      ui: { setBusy: () => undefined, setError: () => undefined },
+      ui,
       gate: { allowProductMutations: true, message: "" },
       prompt: "Follow up",
       typedScope: "thread:host:chat-1",
@@ -287,6 +290,7 @@ it("keeps a page loaded with Load earlier while a newest-window read from the st
     | { readonly reread: () => Promise<FakeView> }
     | undefined;
   if (loop === undefined) throw new Error("The event loop did not start.");
+  setLoadError.mockClear();
 
   // The stream asks for the newest window; it answers only after Load earlier lands.
   let answer: () => void = () => undefined;
@@ -306,9 +310,12 @@ it("keeps a page loaded with Load earlier while a newest-window read from the st
   });
   await act(async () => latest.current?.loadEarlier());
   expect(latest.current?.hasEarlier).toBe(false);
+  expect(setLoadError).not.toHaveBeenCalled();
   answer();
   const next = await act(async () => reread);
 
+  // The stream's read is a good one, so what an earlier failed read said goes.
+  expect(setLoadError).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(next?.turns.map((turn) => turn.id)).toEqual(["a", "b", "c", "d", "e"]);
   expect(latest.current?.hasEarlier).toBe(false);
   act(() => root.unmount());

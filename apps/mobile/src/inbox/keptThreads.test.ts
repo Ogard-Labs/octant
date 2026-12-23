@@ -1,6 +1,7 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { describe, expect, it } from "vitest";
 import { KEPT_ROWS, keptThreadsText, restoreKeptThreads } from "./keptThreads";
+import { mobileThreadShelf, mobileThreadWoke } from "./threadArrangement";
 
 const studio = { hostId: "studio", hostKeyFingerprint: "key-1", keyId: "phone-1" };
 const laptop = { hostId: "laptop", hostKeyFingerprint: "key-2", keyId: "phone-1" };
@@ -75,6 +76,37 @@ describe("the thread list kept on the phone", () => {
     expect(kept?.limited).toBeUndefined();
     expect(kept?.waitingSince).toBeUndefined();
     expect(kept?.latestTurnFailed).toBe(true);
+  });
+
+  it("holds a kept snooze until its wake time, since only the computer knows the turn it was set during has ended", () => {
+    const snooze = { at: "2026-11-25T09:00:00.000Z", until: "2026-11-26T09:00:00.000Z" };
+    const running = row("a", "studio", {
+      live: "working",
+      snooze: { ...snooze, duringTurn: true },
+    });
+    const text = keptThreadsText({ rows: [running], projects: [], standings: none }, [studio]);
+    const [kept] = restoreKeptThreads(text ?? null, [studio]).rows;
+    if (kept === undefined) throw new Error("The thread was not kept.");
+    const before = new Date("2026-11-25T12:00:00.000Z");
+    expect(mobileThreadShelf(kept, before)).toBe("snoozed");
+    expect(mobileThreadWoke(kept, before)).toBe(false);
+    expect(mobileThreadWoke(kept, new Date(snooze.until))).toBe(true);
+  });
+
+  it("keeps a thread awake whose snooze had already ended with its turn", () => {
+    const ended = row("a", "studio", {
+      snooze: {
+        at: "2026-11-25T09:00:00.000Z",
+        until: "2026-11-26T09:00:00.000Z",
+        duringTurn: true,
+      },
+    });
+    const text = keptThreadsText({ rows: [ended], projects: [], standings: none }, [studio]);
+    const [kept] = restoreKeptThreads(text ?? null, [studio]).rows;
+    if (kept === undefined) throw new Error("The thread was not kept.");
+    const before = new Date("2026-11-25T12:00:00.000Z");
+    expect(mobileThreadShelf(kept, before)).toBe("active");
+    expect(mobileThreadWoke(kept, before)).toBe(true);
   });
 
   it("gives nothing back to a computer paired again under another key, or no longer paired", () => {

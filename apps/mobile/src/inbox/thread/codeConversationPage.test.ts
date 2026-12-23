@@ -6,6 +6,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import {
+  isCodeTurnUnderWay,
   rereadsCodeThread,
   loadCodeConversationPage,
   looksForTurnStartedElsewhere,
@@ -30,7 +31,7 @@ function page(
       operationId,
       status: "completed",
       prompt: operationId,
-      assistant: [],
+      reply: "",
       routines: [],
       steps: [],
       stepsTruncated: false,
@@ -102,6 +103,30 @@ describe("whether the phone keeps re-reading a Code thread", () => {
 
   it("does not take an earlier turn left incomplete for one that runs", () => {
     expect(rereadsCodeThread([{ status: "incomplete" }, { status: "completed" }])).toBe(false);
+  });
+});
+
+describe("whether a Code turn is under way", () => {
+  const ended = (hasLater: boolean) => ({
+    hasLater,
+    turns: [
+      { operationId: "older", status: "incomplete" as const },
+      { operationId: "newest", status: "incomplete" as const },
+    ],
+  });
+
+  it("takes the newest turn the host still calls incomplete for the one the agent works on", () => {
+    const [older, newest] = ended(false).turns;
+    expect(isCodeTurnUnderWay(ended(false), newest!)).toBe(true);
+    expect(isCodeTurnUnderWay(ended(false), older!)).toBe(false);
+    // The last turn of an earlier page is not the thread's newest.
+    expect(isCodeTurnUnderWay(ended(true), newest!)).toBe(false);
+  });
+
+  it("counts a turn held for the person, and no turn that ended", () => {
+    const shown = ended(false);
+    expect(isCodeTurnUnderWay(shown, { operationId: "older", status: "waiting" })).toBe(true);
+    expect(isCodeTurnUnderWay(shown, { operationId: "newest", status: "completed" })).toBe(false);
   });
 });
 

@@ -18,14 +18,14 @@ export function ThreadListNotices() {
         message: {
           color: colors.danger,
           fontSize: typography.detail.fontSize,
-          lineHeight: 18,
+          lineHeight: typography.detail.lineHeight,
           paddingHorizontal: space.md,
           marginBottom: space.sm,
         },
         reason: {
           color: colors.textSecondary,
           fontSize: typography.detail.fontSize,
-          lineHeight: 18,
+          lineHeight: typography.detail.lineHeight,
           paddingHorizontal: space.md,
           marginBottom: space.md,
         },
@@ -69,7 +69,7 @@ export function ThreadListNotices() {
           >
             <Text style={styles.message}>
               {failure.category === "incompatible"
-                ? `${label} sent thread data this app version can't read. Update the app or the host.`
+                ? `${label} sent thread data this app version can't read. Update Octant here or on that computer.`
                 : `${label}: ${failure.message}`}
             </Text>
             <Pressable

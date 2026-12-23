@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { useTheme } from "../../design-system";
+import { radii, useTheme } from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
-import { Icon } from "../ui/Icon";
 import { sidebarLayout, SIDEBAR_MIN } from "./columns";
 
 export function useSidebarWidth(width: number, taken: number) {
@@ -24,10 +23,14 @@ export function useSidebarWidth(width: number, taken: number) {
 
 export type SidebarWidth = ReturnType<typeof useSidebarWidth>;
 
-/** A grip in the sidebar header keeps drag gestures clear of swipeable rows. */
+/**
+ * A grip in the sidebar header keeps drag gestures clear of swipeable rows. It
+ * is drawn as a bar to pull: the arrows it had mean a handoff elsewhere here.
+ */
 export function SidebarGrip({ sidebar }: { readonly sidebar: SidebarWidth }) {
   const { colors } = useTheme();
   const start = useRef(0);
+  const [held, setHeld] = useState(false);
   if (sidebar.max <= SIDEBAR_MIN) return null;
   return (
     <View
@@ -47,18 +50,28 @@ export function SidebarGrip({ sidebar }: { readonly sidebar: SidebarWidth }) {
       onStartShouldSetResponder={() => true}
       onResponderGrant={(event) => {
         start.current = event.nativeEvent.pageX - sidebar.width;
+        setHeld(true);
       }}
       onResponderMove={(event) => sidebar.preview(event.nativeEvent.pageX - start.current)}
-      onResponderRelease={(event) => sidebar.commit(event.nativeEvent.pageX - start.current)}
-      onResponderTerminate={() => sidebar.preview(undefined)}
+      onResponderRelease={(event) => {
+        setHeld(false);
+        sidebar.commit(event.nativeEvent.pageX - start.current);
+      }}
+      onResponderTerminate={() => {
+        setHeld(false);
+        sidebar.preview(undefined);
+      }}
       style={styles.grip}
       testID="mobile-sidebar-resize"
     >
-      <Icon color={colors.textSecondary} name="swap-horizontal-outline" size={20} />
+      <View
+        style={[styles.bar, { backgroundColor: held ? colors.textSecondary : colors.textTertiary }]}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   grip: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
+  bar: { width: 4, height: 22, borderRadius: radii.pill },
 });

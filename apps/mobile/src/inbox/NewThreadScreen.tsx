@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
-import * as Clipboard from "expo-clipboard";
 import type { CodeNewThreadWorkspace } from "@octant/contracts";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
-import { buildMobilePromptDeepLink } from "../notifications/deepLinks";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
 import { ChoicePill } from "../ui/ChoicePill";
+import { ComposerSurface } from "../ui/ComposerSurface";
 import { FloatingComposer } from "../ui/FloatingComposer";
 import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
@@ -57,7 +56,6 @@ const QUESTION_TEXT_SCALE = 1.3;
 export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | undefined }) {
   const page = useNewThreadPage();
   const { colors } = useTheme();
-  const [linkCopied, setLinkCopied] = useState(false);
   const insets = useSafeAreaInsets();
   const { takesKeyboard } = page;
   const [autoFocus] = useState(takesKeyboard);
@@ -96,6 +94,16 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
         },
         // The column a thread's transcript and composer keep.
         foot: { width: "100%", maxWidth: 760, alignSelf: "center" },
+        // Over the page's end, so it comes and goes without moving anything.
+        passing: {
+          position: "absolute",
+          left: space.md,
+          right: space.md,
+          bottom: "100%",
+          alignItems: "center",
+          paddingBottom: space.sm,
+        },
+        passingContent: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
         above: { paddingHorizontal: space.md, paddingBottom: space.xs, gap: space.sm },
         // A pill's glass casts past the strip, which would cut it off.
         deliveryRow: { flexGrow: 0, overflow: "visible" },
@@ -236,12 +244,12 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 />
               ) : (
                 <Text
-                  accessibilityLabel={page.placementLabel ?? "No host"}
+                  accessibilityLabel={page.placementLabel ?? MOBILE_COPY.newThreadNoComputer}
                   numberOfLines={1}
                   style={styles.contextText}
                   testID="mobile-home-composer-host-label"
                 >
-                  {page.placementLabel ?? "No host"}
+                  {page.placementLabel ?? MOBILE_COPY.newThreadNoComputer}
                 </Text>
               )}
             </View>
@@ -252,6 +260,19 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             in the middle of the page it went out of sight wherever the
             keyboard left the question no room. */}
         <View style={styles.foot}>
+          {page.promptLinkNotice === undefined ? null : (
+            <View pointerEvents="none" style={styles.passing}>
+              <ComposerSurface contentStyle={styles.passingContent} radius={22}>
+                <Text
+                  accessibilityLiveRegion="polite"
+                  style={styles.contextText}
+                  testID="mobile-new-thread-prompt-link-notice"
+                >
+                  {page.promptLinkNotice}
+                </Text>
+              </ComposerSurface>
+            </View>
+          )}
           <View style={styles.above}>
             {page.delivery === undefined ? null : (
               <ScrollView
@@ -415,7 +436,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                   onPress={page.onRefreshHost}
                   testID="mobile-home-composer-refresh-host"
                 >
-                  <Text style={styles.refresh}>Refresh host</Text>
+                  <Text style={styles.refresh}>{MOBILE_COPY.newThreadTryAgain}</Text>
                 </Pressable>
               </View>
             )}
@@ -488,39 +509,6 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 {page.draftNotice}
               </Text>
             )}
-            {page.prompt.trim().length > 0 ? (
-              <Pressable
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={() => {
-                  const url = buildMobilePromptDeepLink({
-                    mode: page.mode,
-                    prompt: page.prompt,
-                    ...(page.selectedProjectId !== undefined &&
-                    page.selectedProjectId !== NO_PROJECT_OPTION_ID
-                      ? { projectId: page.selectedProjectId }
-                      : {}),
-                  });
-                  void Clipboard.setStringAsync(url)
-                    .then(() => {
-                      setLinkCopied(true);
-                      setTimeout(() => setLinkCopied(false), 1_500);
-                    })
-                    .catch(() => undefined);
-                }}
-                style={styles.source}
-                testID="mobile-new-thread-copy-prompt-link"
-              >
-                <Icon
-                  color={colors.textSecondary}
-                  name={linkCopied ? "checkmark" : "link-outline"}
-                  size={15}
-                />
-                <Text style={styles.contextText}>
-                  {linkCopied ? "Prompt link copied" : "Copy prompt link"}
-                </Text>
-              </Pressable>
-            ) : null}
             {page.error === undefined ? null : (
               <Text selectable style={styles.error}>
                 {page.error}

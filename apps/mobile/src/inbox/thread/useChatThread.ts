@@ -120,8 +120,6 @@ export function useChatThread(
     }
     return loadMobileChatTail(transport, threadId, heldNow);
   }, [heldNow, threadId, transport]);
-  const [pendingPrompt, setPendingPrompt] = useState<string | undefined>();
-  const [pendingFailure, setPendingFailure] = useState<string | undefined>();
   const [toolsChanged, setToolsChanged] = useState(false);
   const attachments = useThreadAttachments("chat", {
     ...input,
@@ -142,8 +140,6 @@ export function useChatThread(
     setLoaded(undefined);
     setHasEarlier(held?.hasEarlier ?? false);
     setEarlier("idle");
-    setPendingPrompt(undefined);
-    setPendingFailure(undefined);
     setToolsChanged(false);
     setReconnecting(false);
   }, [identity]);
@@ -221,7 +217,10 @@ export function useChatThread(
       view: () => viewRef.current ?? start,
       reread: async () => {
         const tail = await loadMobileChatTail(transport, threadId, heldNow);
-        if (guard.isSelected(identity)) setHasEarlier(tail.hasEarlier);
+        if (guard.isSelected(identity)) {
+          setHasEarlier(tail.hasEarlier);
+          ui.setLoadError?.(undefined);
+        }
         return tail.view;
       },
       signal: controller.signal,
@@ -233,7 +232,18 @@ export function useChatThread(
       },
     });
     return () => controller.abort();
-  }, [enabled, guard, hasView, heldNow, identity, setHasEarlier, showView, threadId, transport]);
+  }, [
+    enabled,
+    guard,
+    hasView,
+    heldNow,
+    identity,
+    setHasEarlier,
+    showView,
+    threadId,
+    transport,
+    ui,
+  ]);
 
   const mutateView = (failure: string, run: () => Promise<unknown>) => {
     if (
@@ -361,11 +371,6 @@ export function useChatThread(
       onDone: (next) => {
         // The sent turn stays on screen until the reload shows it.
         if (next !== undefined) applyTail(next);
-        setPendingPrompt(undefined);
-      },
-      onFailed: (message) => {
-        setPendingPrompt(undefined);
-        setPendingFailure(message);
       },
     });
   };
@@ -486,8 +491,6 @@ export function useChatThread(
     retryableAttempt,
     usageLimitedAttempt,
     toolsChanged,
-    pendingPrompt,
-    pendingFailure,
     pendingAttachments,
     modelOptionId,
     modelChoice,

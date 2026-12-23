@@ -109,9 +109,10 @@ export async function pasteClipboardImage(): Promise<PastedClipboardImage> {
 
 /**
  * The camera and the pickers leave their copy in the app's cache. The phone
- * keeps no copy beyond the upload, so that copy is deleted once the upload
- * ends, whichever way it ended. A file outside the cache is not the app's own
- * and is left alone.
+ * keeps no copy it does not show, so that copy is deleted once the upload
+ * ends, whichever way it ended. A picture waiting in the composer keeps its
+ * copy until it is sent, removed or left behind. A file outside the cache is
+ * not the app's own and is left alone.
  */
 export function discardPickedCopy(uri: string): void {
   try {

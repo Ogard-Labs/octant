@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { Animated, StyleSheet, View } from "react-native";
 import { radii, space, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { SIDEBAR_ROW } from "./sidebarRow";
 import { useReduceMotion } from "./useReduceMotion";
 
 // Title widths that read as a list and not as a table.
@@ -17,9 +18,12 @@ export function SkeletonRows(props: {
   readonly rows?: number;
   /** Rows without the leading mark, as Pull requests draws them. */
   readonly plain?: boolean;
+  /** Inside the workbench's sidebar, whose rows have a smaller mark further in. */
+  readonly inset?: boolean;
   readonly testID?: string;
 }) {
   const { colors } = useTheme();
+  const inset = props.inset === true;
   const reduceMotion = useReduceMotion();
   const breath = useRef(new Animated.Value(0.55)).current;
   useEffect(() => {
@@ -43,15 +47,20 @@ export function SkeletonRows(props: {
           minHeight: 60,
           flexDirection: "row",
           alignItems: "center",
-          gap: 12,
-          paddingHorizontal: space.md,
+          gap: inset ? SIDEBAR_ROW.gap : 12,
+          paddingHorizontal: inset ? SIDEBAR_ROW.edge : space.md,
         },
-        mark: { width: 30, height: 30, borderRadius: radii.sm, backgroundColor: colors.control },
+        mark: {
+          width: inset ? SIDEBAR_ROW.mark : 30,
+          height: inset ? SIDEBAR_ROW.mark : 30,
+          borderRadius: inset ? radii.xs : radii.sm,
+          backgroundColor: colors.control,
+        },
         lines: { flex: 1, gap: 8 },
         line: { height: 12, borderRadius: radii.xs, backgroundColor: colors.control },
         second: { width: "38%", height: 10 },
       }),
-    [colors],
+    [colors, inset],
   );
   return (
     <Animated.View

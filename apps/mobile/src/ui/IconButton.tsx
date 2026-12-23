@@ -17,7 +17,7 @@ export interface IconButtonProps {
   readonly size?: number;
   readonly iconSize?: number;
   readonly color?: string;
-  readonly variant?: "solid" | "ghost" | "send" | "stop";
+  readonly variant?: "solid" | "ghost" | "send";
   readonly disabled?: boolean;
   readonly style?: StyleProp<ViewStyle>;
 }
@@ -43,10 +43,7 @@ export function IconButton(props: IconButtonProps) {
           backgroundColor: colors.send,
         },
         sendDisabled: {
-          backgroundColor: colors.glassFillThin,
-        },
-        stop: {
-          backgroundColor: withAlpha(colors.danger, 0.18),
+          backgroundColor: withAlpha(colors.textStrong, 0.08),
         },
         disabled: {
           opacity: 0.4,
@@ -65,15 +62,13 @@ export function IconButton(props: IconButtonProps) {
     props.color ??
     (variant === "send"
       ? colors.sendLabel
-      : variant === "stop"
-        ? colors.danger
-        : variant === "ghost"
-          ? colors.textSecondary
-          : colors.textPrimary);
+      : variant === "ghost"
+        ? colors.textSecondary
+        : colors.textPrimary);
 
   const body = (
     <Icon
-      color={disabled && variant === "send" ? colors.textTertiary : color}
+      color={disabled && variant === "send" ? colors.textSecondary : color}
       name={props.name}
       size={iconSize}
     />
@@ -122,7 +117,6 @@ export function IconButton(props: IconButtonProps) {
         styles.base,
         variant === "ghost" ? styles.ghost : null,
         variant === "send" ? styles.send : null,
-        variant === "stop" ? styles.stop : null,
         pressed && !disabled ? { opacity: 0.72 } : null,
         disabled && variant === "send" ? styles.sendDisabled : null,
         disabled && variant !== "send" ? styles.disabled : null,

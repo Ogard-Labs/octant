@@ -30,6 +30,7 @@ import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
 import { threadRowInk } from "./threadRowPresentation";
 import { useFollowThreadList } from "./useFollowThreadList";
+import { useMinute } from "./useMinute";
 import { ChoicePill } from "../ui/ChoicePill";
 import { ToolButton } from "../ui/ToolButton";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
@@ -90,9 +91,10 @@ export function ActivityScreen(props: {
     () => new Map([...byHost].map(([id, views]) => [id, views.hidden.activity])),
     [byHost],
   );
+  const now = useMinute();
   const activity = useMemo(
-    () => computerActivity(rows, current, computer, new Date()),
-    [rows, current, computer],
+    () => computerActivity(rows, current, computer, now),
+    [rows, current, computer, now],
   );
   const visible = useMemo(
     () => activity.groups.filter((g) => g.id === "asking" || !omitted?.includes(g.id)),
@@ -228,7 +230,7 @@ export function ActivityScreen(props: {
                 {computer || status || collectionId ? (
                   <ToolButton
                     testID="mobile-activity-clear"
-                    label="Clear filters"
+                    label={MOBILE_COPY.clearFilters}
                     onPress={clear}
                   />
                 ) : null}
@@ -242,7 +244,11 @@ export function ActivityScreen(props: {
                       ? "Computer unavailable"
                       : MOBILE_COPY.allHosts
                 }
-                action={computer || status ? { label: "Clear filters", onPress: clear } : undefined}
+                action={
+                  computer || status
+                    ? { label: MOBILE_COPY.clearFilters, onPress: clear }
+                    : undefined
+                }
               />
             )}
             {collection?.members.some((member) => !memberView(member, byHost)) ? (

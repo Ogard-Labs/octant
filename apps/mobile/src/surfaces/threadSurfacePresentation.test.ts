@@ -96,9 +96,9 @@ describe("the surfaces a thread offers on the phone", () => {
     );
   });
 
-  it("says what a tap does and what stays on the Mac", () => {
+  it("says what a tap does and what stays on the computer", () => {
     expect(browserSurfaceReachNote("interactive")).toContain("Tap to click");
-    expect(browserSurfaceReachNote("interactive")).toContain("stay on the Mac");
+    expect(browserSurfaceReachNote("interactive")).toContain("stay on the computer");
     expect(browserSurfaceReachNote("read-only")).toContain("Watching only");
     expect(browserSurfaceReachNote("unavailable")).toContain("does not share");
   });

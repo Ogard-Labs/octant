@@ -334,7 +334,11 @@ async function settle(): Promise<void> {
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
     });
 }
-async function render(props: RootNavigatorProps = {}, rightInset = 0): Promise<void> {
+async function render(
+  props: RootNavigatorProps = {},
+  rightInset = 0,
+  leftInset = 0,
+): Promise<void> {
   const navigator = createElement(RootNavigator, props);
   await act(async () =>
     root.render(
@@ -348,7 +352,7 @@ async function render(props: RootNavigatorProps = {}, rightInset = 0): Promise<v
           // The browser provider measures zero in jsdom, even with initial metrics.
           children: rightInset
             ? createElement(SafeAreaInsetsContext.Provider, {
-                value: { top: 0, right: rightInset, bottom: 20, left: 0 },
+                value: { top: 0, right: rightInset, bottom: 20, left: leftInset },
                 children: navigator,
               })
             : navigator,
@@ -980,20 +984,29 @@ describe("the phone's navigation", () => {
     const width = document.documentElement.clientWidth;
     await resize(952);
     try {
-      await render({}, 84);
+      await render({}, 84, 62);
       const controls = seen("mobile-pad-controls");
       expect(controls && getComputedStyle(controls).paddingRight).toBe("84px");
-      const columns = seen("mobile-place-columns");
-      const tiles = seen("mobile-home-count-tiles");
-      expect(columns?.contains(tiles ?? null)).toBe(true);
-      let right = 0;
-      let left = 0;
-      for (let node = tiles; node && node !== columns; node = node.parentElement ?? undefined) {
-        const style = getComputedStyle(node);
-        right += parseFloat(style.paddingRight) || 0;
-        left += parseFloat(style.paddingLeft) || 0;
-      }
-      expect({ left, right }).toEqual({ left: 16, right: 16 });
+      const gutters = () => {
+        const columns = seen("mobile-place-columns");
+        const tiles = seen("mobile-home-count-tiles");
+        expect(columns?.contains(tiles ?? null)).toBe(true);
+        let right = 0;
+        let left = 0;
+        for (let node = tiles; node && node !== columns; node = node.parentElement ?? undefined) {
+          const style = getComputedStyle(node);
+          right += parseFloat(style.paddingRight) || 0;
+          left += parseFloat(style.paddingLeft) || 0;
+        }
+        return { left, right };
+      };
+      // The sidebar stands over the left cutout; once it is closed the stage keeps clear of it.
+      const sidebar = seen("mobile-pad-sidebar");
+      expect(sidebar && getComputedStyle(sidebar).paddingLeft).toBe("62px");
+      expect(gutters()).toEqual({ left: 16, right: 16 });
+      await press("mobile-sidebar-toggle");
+      expect(seen("mobile-pad-sidebar")).toBeUndefined();
+      expect(gutters()).toEqual({ left: 62 + 16, right: 16 });
     } finally {
       await resize(width);
     }
@@ -1080,13 +1093,21 @@ describe("the phone's navigation", () => {
     try {
       await render();
       expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
+      // The glass is part of the field, not a way out of it.
+      await press("mobile-sidebar-search-glyph");
+      expect(document.activeElement).toBe(seen("mobile-sidebar-search"));
+      expect(seen("mobile-go-to-input")).toBeUndefined();
       await typeInSearch(seen("mobile-sidebar-search"), "work");
       // The overview in the stage lists recent threads too, so look in the sidebar.
       const sidebar = (row: string) =>
         seen("mobile-pad-sidebar")?.querySelector(`[data-testid="${row}"]`) ?? null;
-      expect(sidebar("mobile-home-thread-row-work-work")).not.toBeNull();
+      const match = sidebar("mobile-home-thread-row-work-work");
+      expect(match).not.toBeNull();
       expect(sidebar("mobile-home-thread-row-code-code")).toBeNull();
-      await press("mobile-sidebar-go-to");
+      // Wider results come after the match, which stays where it was.
+      const wider = sidebar("mobile-threads-search-everywhere");
+      expect(wider && match?.compareDocumentPosition(wider)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      await press("mobile-threads-search-everywhere");
       expect(seen("mobile-go-to-input")).toHaveProperty("value", "work");
       await typeInSearch(seen("mobile-go-to-input"), "code");
       await press("mobile-go-to-filter");
@@ -1096,6 +1117,85 @@ describe("the phone's navigation", () => {
     } finally {
       // The place keeps its search for the app's life, and the next test with it.
       act(() => livePlaceListState.threads.keep({ search: "" }));
+      await resize(width);
+    }
+  });
+
+  it("puts the sidebar's search keyboard away once a row opens its thread", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      await render();
+      const field = () => seen("mobile-sidebar-search");
+      for (const [place, thread] of [
+        ["threads", "code"],
+        ["inbox", "waiting"],
+      ]) {
+        await press(`mobile-tab-${place}`);
+        await press("mobile-sidebar-search-glyph");
+        expect(document.activeElement).toBe(field());
+        await press(`mobile-home-thread-row-code-${thread}`);
+        expect(seen("thread")?.textContent).toBe(thread);
+        expect(document.activeElement).not.toBe(field());
+      }
+    } finally {
+      await resize(width);
+    }
+  });
+
+  it("carries the words typed in the sidebar's Inbox into Go to anything", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      await render();
+      await press("mobile-tab-inbox");
+      await typeInSearch(seen("mobile-sidebar-search"), "invoice");
+      await press("mobile-stage-more");
+      await press("mobile-stage-more-app-go-to");
+      expect(seen("mobile-go-to-input")).toHaveProperty("value", "invoice");
+    } finally {
+      act(() => livePlaceListState.inbox.keep({ search: "" }));
+      await resize(width);
+    }
+  });
+
+  it("counts a thread on the badge, Overview and Activity as its snooze runs out, with no word from its computer", async () => {
+    const width = document.documentElement.clientWidth;
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-17T10:00:00.000Z") });
+    await resize(1024);
+    try {
+      context.session = {
+        ...session,
+        health: session.hosts.map(({ hostId }) => ({ hostId, kind: "ready" })),
+      };
+      const snooze = { at: "2026-12-17T09:00:00.000Z", until: "2026-12-17T10:05:00.000Z" };
+      context.rows = [row("held", { status: "waiting", snooze })];
+      // The app coming forward reads the clock at once.
+      const lookAt = async (time: string) => {
+        vi.setSystemTime(time);
+        await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+        await settle();
+      };
+      await render();
+      const badge = () => seen("mobile-tab-inbox")?.getAttribute("aria-label");
+      const counted = () => seen("mobile-counted-threads")?.querySelector('[role="button"]');
+      const asleep = badge();
+      expect(seen("mobile-tile-attention")?.textContent).toBe("0");
+      await lookAt("2026-12-17T10:05:00.000Z");
+      expect(seen("mobile-tile-attention")?.textContent).toBe("1");
+      expect(badge()).not.toBe(asleep);
+      await lookAt("2026-12-17T10:00:00.000Z");
+      await press("mobile-tile-attention");
+      expect(counted()).toBeNull();
+      await lookAt("2026-12-17T10:05:00.000Z");
+      expect(counted()?.textContent).toContain("held");
+      await lookAt("2026-12-17T10:00:00.000Z");
+      await press("mobile-sidebar-activity");
+      expect(seen("mobile-activity-asking")?.textContent).toBe("0");
+      await lookAt("2026-12-17T10:05:00.000Z");
+      expect(seen("mobile-activity-asking")?.textContent).toBe("1");
+    } finally {
+      vi.useRealTimers();
       await resize(width);
     }
   });
@@ -1196,6 +1296,94 @@ describe("the phone's navigation", () => {
     } finally {
       await resize(width);
     }
+  });
+
+  it("offers the way back from a search that finds nothing, and a wider one with its words", async () => {
+    livePlaceListState.threads.keep({ search: "nothing like it" });
+    try {
+      await render();
+      expect(seen("mobile-home-thread-row-code-code")).toBeUndefined();
+      await press("mobile-threads-search-everywhere");
+      expect(seen("mobile-go-to-input")).toHaveProperty("value", "nothing like it");
+      await press("mobile-go-to-filter");
+      // Not until the computers have searched their messages for it too.
+      expect(seen("mobile-threads-clear-search")).toBeUndefined();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      });
+      await press("mobile-threads-clear-search");
+      expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
+    } finally {
+      act(() => livePlaceListState.threads.keep({ search: "" }));
+    }
+  });
+
+  it("says that nothing matches, with the way back, above the older settled threads still held back", async () => {
+    context.older.set(studio, [row("old", { completedAt: "2026-01-02T00:00:00.000Z" })]);
+    livePlaceListState.threads.keep({ search: "nothing like it" });
+    try {
+      await render();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      });
+      const clear = seen("mobile-threads-clear-search");
+      const older = seen("mobile-threads-show-older-settled");
+      expect(seen("mobile-threads")?.textContent).toContain("No threads match.");
+      expect(older && clear?.compareDocumentPosition(older)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      await press("mobile-threads-clear-search");
+      expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
+      expect(seen("mobile-threads-show-older-settled")).toBeDefined();
+    } finally {
+      act(() => livePlaceListState.threads.keep({ search: "" }));
+    }
+  });
+
+  it("offers a choice of computer only while there is one to make", async () => {
+    await render();
+    expect(seen("mobile-threads-filter-host")).toBeDefined();
+    context.session = { ...session, hosts: session.hosts.slice(0, 1) };
+    await render();
+    expect(seen("mobile-threads-filter-host")).toBeUndefined();
+    // A filter left on a computer that is gone is cleared from its pill.
+    context.session = {
+      ...session,
+      hosts: session.hosts.slice(0, 1),
+      inboxHostFilter: laptop,
+    };
+    await render();
+    expect(seen("mobile-threads-filter-host")).toBeDefined();
+  });
+
+  it("names a recent notification's thread before what happened to it", async () => {
+    context.session = {
+      ...session,
+      transports: [
+        {
+          hostId: studio,
+          authenticatedFetch: async ({ path }: { readonly path: string }) =>
+            Response.json(
+              path === "/api/remote/auth/push-deliveries"
+                ? {
+                    hostId: studio,
+                    deliveries: [
+                      {
+                        threadId: "work",
+                        kind: "completion",
+                        outcome: "delivered",
+                        recordedAt: "2026-11-28T11:50:00.000Z",
+                      },
+                    ],
+                  }
+                : { status: "unavailable", reason: "off" },
+            ),
+        },
+      ],
+    };
+    await render();
+    await press("mobile-tab-inbox");
+    expect(seen("mobile-recent-notification-work")?.getAttribute("aria-label")).toMatch(
+      /^work, .+ · Studio, .+ ago$/,
+    );
   });
 
   it("keeps the bar in a thread, and Back returns to the list it was opened from", async () => {
@@ -1523,6 +1711,46 @@ describe("the phone's navigation", () => {
     expect(consumed).toHaveBeenCalledOnce();
     await back();
     expect(seen("mobile-threads")).toBeDefined();
+  });
+
+  it("tells the computer that an ended snooze was seen, whether a link or a row opened its thread", async () => {
+    const width = document.documentElement.clientWidth;
+    const linked = "60000000-0000-4000-8000-000000000001";
+    const listed = "60000000-0000-4000-8000-000000000002";
+    const at = "2026-01-01T08:00:00.000Z";
+    const woken: string[] = [];
+    const answering = (hostId: string): MobileRemoteTransport => ({
+      hostId,
+      authenticatedFetch: async ({ path, body }) => {
+        if (path === "/api/remote/auth/device") return pairedDevice(studio);
+        if (path !== "/api/chat/commands") return Response.json({});
+        const { kind, threadId } = JSON.parse(String(body)) as Record<string, string>;
+        woken.push(`${kind} ${threadId}`);
+        context.rows = (context.rows as ReadonlyArray<MobileInboxRow>).map((entry) =>
+          entry.threadId === threadId ? row(threadId, { mode: "chat", version: 5 }) : entry,
+        );
+        return Response.json({}, { status: 409 });
+      },
+    });
+    context.session = {
+      ...session,
+      hosts: session.hosts.map((host) => ({ ...host, keyId: "seen" })),
+      health: session.hosts.map(({ hostId }) => ({ hostId, kind: "ready" })),
+      transports: session.hosts.map(({ hostId }) => answering(hostId)),
+    };
+    const ended = { mode: "chat", version: 4, snooze: { at, until: "2026-01-01T09:00:00.000Z" } };
+    context.rows = [linked, listed].map((id) => row(id, ended as Partial<MobileInboxRow>));
+    try {
+      await render({ pendingDeepLinkRow: row(linked, { mode: "chat" }) });
+      expect(seen("thread")?.textContent).toBe(linked);
+      expect(woken).toEqual([`wake-chat-thread ${linked}`]);
+      await resize(1024);
+      await press(`mobile-home-thread-row-chat-${listed}`);
+      expect(seen("thread")?.textContent).toBe(listed);
+      expect(woken).toEqual([`wake-chat-thread ${linked}`, `wake-chat-thread ${listed}`]);
+    } finally {
+      await resize(width);
+    }
   });
 
   it("leaves the person on the screen they were on when a link is refused, with the reason", async () => {

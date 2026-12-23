@@ -1,5 +1,6 @@
 import { lazy, Suspense, useContext, useEffect, useState } from "react";
 import { LazyPartBoundary } from "../shell/windowNotice";
+import { turnDurationLabel } from "@octant/domain/turn-outcome-words";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import {
   formatClockTime,
@@ -206,11 +207,11 @@ export function TurnElapsed(props: { readonly startedAt: string; readonly inline
   return props.inline ? (
     <>
       <span aria-hidden="true">·</span>
-      <span className="turn-header__elapsed">{formatDuration(seconds)}</span>
+      <span className="turn-header__elapsed">{turnDurationLabel(seconds)}</span>
     </>
   ) : (
     <span className="turn-activity__duration" title="Time since the turn started">
-      {formatDuration(seconds)}
+      {turnDurationLabel(seconds)}
     </span>
   );
 }
@@ -229,13 +230,6 @@ function useElapsedSeconds(startedAt: string): number | undefined {
     return () => clearInterval(timer);
   }, [start]);
   return Number.isNaN(start) ? undefined : Math.max(0, Math.floor((now - start) / 1000));
-}
-
-function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
 
 /**
@@ -306,25 +300,6 @@ export function TurnTime(props: {
       )}
     </span>
   );
-}
-
-/**
- * How long a finished turn took, from when it was created to its last change.
- * Only a completed turn reports it: for any other outcome the last change is
- * whatever ended it, which is not the same as time spent working.
- */
-export function turnWorkedFor(
-  outcome: TurnHeaderOutcome,
-  createdAt: string,
-  updatedAt: string,
-): string | undefined {
-  if (outcome !== "completed") return undefined;
-  const started = Date.parse(createdAt);
-  const ended = Date.parse(updatedAt);
-  if (Number.isNaN(started) || Number.isNaN(ended)) return undefined;
-  const seconds = Math.floor((ended - started) / 1000);
-  if (seconds < 1) return undefined;
-  return `Worked for ${formatDuration(seconds)}`;
 }
 
 /** Clock time for today, date and time for anything older. */

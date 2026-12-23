@@ -70,14 +70,41 @@ export function growRunningReply(
   const at = conversation.turns.findIndex((turn) => turn.operationId === operationId);
   const turn = conversation.turns[at];
   if (turn === undefined || turn.status !== "incomplete") return undefined;
-  if (text.length <= turn.assistant.join("").length) return undefined;
+  if (text.length <= turn.reply.length) return undefined;
   const turns = conversation.turns.slice();
-  turns[at] = { ...turn, assistant: [text] };
+  turns[at] = withStreamedReply(turn, text);
   return { ...conversation, turns };
 }
 
-const sameStrings = (a: ReadonlyArray<string>, b: ReadonlyArray<string>): boolean =>
-  a.length === b.length && a.every((value, index) => value === b[index]);
+/** The turn with the reply its frames built, which says nothing of what a read lacked of it. */
+function withStreamedReply(
+  turn: MobileCodeConversationTurn,
+  reply: string,
+): MobileCodeConversationTurn {
+  const { replyTruncated: _cut, replyMissing: _lost, ...whole } = turn;
+  return { ...whole, reply };
+}
+
+const isRunning = (turn: MobileCodeConversationTurn) =>
+  turn.status === "incomplete" || turn.status === "waiting";
+
+/**
+ * The read's turn, with the held reply while that is the same reply grown
+ * further. A running reply never shrinks: a read may have started before the
+ * newest frames, the computer gives only a long reply's first parts, and it can
+ * lack a part from the middle that the frames brought.
+ */
+function keepStreamedReply(
+  held: MobileCodeConversationTurn,
+  read: MobileCodeConversationTurn,
+): MobileCodeConversationTurn {
+  return isRunning(held) &&
+    isRunning(read) &&
+    held.reply.length > read.reply.length &&
+    (held.reply.startsWith(read.reply) || (read.replyMissing === true && !held.replyMissing))
+    ? withStreamedReply(read, held.reply)
+    : read;
+}
 
 /** Whether a re-read turn shows what the held one already shows. */
 function sameTurn(held: MobileCodeConversationTurn, read: MobileCodeConversationTurn): boolean {
@@ -88,14 +115,15 @@ function sameTurn(held: MobileCodeConversationTurn, read: MobileCodeConversation
     held.prompt === read.prompt &&
     held.steps.length === read.steps.length &&
     held.steeredMessages?.length === read.steeredMessages?.length &&
-    sameStrings(held.assistant, read.assistant)
+    held.reply === read.reply
   );
 }
 
 /**
- * Keep the turn objects the screen already holds when a re-read shows the same
- * thing, so the rows built from them are not rebuilt and a read that changed
- * nothing sets no state. Returns `held` itself when every turn is unchanged.
+ * Keep what the screen already holds: the longer reply of a running turn, and
+ * the turn objects a re-read shows the same thing for, so the rows built from
+ * them are not rebuilt and a read that changed nothing sets no state. Returns
+ * `held` itself when nothing changed.
  */
 export function keepUnchangedTurns(
   held: MobileCodeConversation | undefined,
@@ -105,12 +133,16 @@ export function keepUnchangedTurns(
   const byOperation = new Map(held.turns.map((turn) => [turn.operationId, turn]));
   const turns = read.turns.map((turn) => {
     const previous = byOperation.get(turn.operationId);
-    return previous !== undefined && sameTurn(previous, turn) ? previous : turn;
+    if (previous === undefined) return turn;
+    const next = keepStreamedReply(previous, turn);
+    return sameTurn(previous, next) ? previous : next;
   });
   const unchanged =
     turns.length === held.turns.length &&
     turns.every((turn, index) => turn === held.turns[index]) &&
     read.hasEarlier === held.hasEarlier &&
     read.hasLater === held.hasLater;
-  return unchanged ? held : { ...read, turns };
+  if (!unchanged) return { ...read, turns };
+  // Text read for nothing new is still remembered, so it is not asked for again.
+  return read.text.size === held.text.size ? held : { ...held, text: read.text };
 }

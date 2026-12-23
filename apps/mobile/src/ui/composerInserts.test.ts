@@ -15,7 +15,7 @@ it("keeps the most recent visible prompts once, without replies, empty words or 
       operationId: String(index),
       status: "completed",
       prompt,
-      assistant: ["Answer"],
+      reply: "Answer",
       steps: [],
       stepsTruncated: false,
       routines: [],

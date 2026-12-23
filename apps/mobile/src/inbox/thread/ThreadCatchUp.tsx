@@ -1,14 +1,19 @@
 import { Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { space, typography, useTheme } from "../../../design-system";
+import { BAR_TEXT_SCALE } from "../../navigation/stageBar";
 import { Text } from "../../ui/Text";
 import { IconButton } from "../../ui/IconButton";
 import type { MarkedRow } from "./readingPositions";
+
+export const CATCH_UP_HEIGHT = Platform.OS === "android" ? 48 : 44;
 
 /** A shortcut points to the first turn counted, never to a guessed tool result. */
 export function ThreadCatchUp(props: {
   readonly changes: ReadonlyArray<MarkedRow>;
   readonly question: boolean;
   readonly failingPull: number | undefined;
+  /** Floating over the stage's list, which keeps one height clear for it. */
+  readonly onStage?: boolean;
   readonly onJump: (key: string) => void;
   readonly onQuestion: () => void;
   readonly onChecks: () => void;
@@ -16,6 +21,7 @@ export function ThreadCatchUp(props: {
 }) {
   const { colors } = useTheme();
   const { changes, onJump } = props;
+  const textScale = props.onStage ? BAR_TEXT_SCALE : undefined;
   const first = changes[0];
   const completed = changes.filter((row) => row.mark?.status === "completed");
   const failed = changes.filter((row) => row.mark?.status === "failed");
@@ -36,7 +42,9 @@ export function ThreadCatchUp(props: {
       ]}
       testID={`mobile-thread-${id}`}
     >
-      <Text style={[styles.label, { color: colors.accent }]}>{title}</Text>
+      <Text maxFontSizeMultiplier={textScale} style={[styles.label, { color: colors.accent }]}>
+        {title}
+      </Text>
     </Pressable>
   );
   const jump = (id: string, label: string, row: MarkedRow | undefined) =>
@@ -49,7 +57,10 @@ export function ThreadCatchUp(props: {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.links}
       >
-        <Text style={[styles.heading, { color: colors.textSecondary }]}>
+        <Text
+          maxFontSizeMultiplier={textScale}
+          style={[styles.heading, { color: colors.textSecondary }]}
+        >
           {first ? "Since last visit" : "Needs attention"}
         </Text>
         {jump("first-unread", "First unread", first)}
@@ -65,7 +76,7 @@ export function ThreadCatchUp(props: {
         name="close"
         accessibilityLabel="Dismiss catch-up"
         variant="ghost"
-        size={Platform.OS === "android" ? 48 : 44}
+        size={CATCH_UP_HEIGHT}
         iconSize={16}
         onPress={props.onDismiss}
         testID="mobile-thread-catch-up-dismiss"
@@ -79,7 +90,7 @@ const styles = StyleSheet.create({
   links: { alignItems: "center", paddingLeft: space.md },
   heading: { fontSize: typography.meta.fontSize, paddingRight: space.xs },
   action: {
-    minHeight: Platform.OS === "android" ? 48 : 44,
+    minHeight: CATCH_UP_HEIGHT,
     justifyContent: "center",
     paddingHorizontal: space.sm,
   },

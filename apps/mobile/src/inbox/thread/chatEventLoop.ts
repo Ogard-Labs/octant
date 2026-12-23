@@ -14,7 +14,9 @@ import {
  * frame, so a reply shows as it is written and no frame costs a thread read.
  * A frame the view cannot absorb (a settled attempt, an attempt or turn the
  * view does not hold, a missing body), a gap and a return to the foreground
- * after a failure read the newest window again through `reread`. It keeps
+ * after a failure read the newest window again through `reread`. The host ends
+ * a stream after so many frames, so one that brought some is opened again at
+ * once: a wait there held back words already written. It keeps
  * reconnecting on error, pauses cleanly while backgrounded, and reports
  * `reconnecting` once two attempts in a row failed so the screen does not look
  * frozen while the host is away.
@@ -75,6 +77,7 @@ export async function runChatEventLoop(input: {
         continue;
       }
     }
+    const openedAt = cursor;
     let receivedFrame = false;
     let backgrounded = false;
     const attemptAbort = new AbortController();
@@ -119,13 +122,16 @@ export async function runChatEventLoop(input: {
         idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
         continue;
       }
+      const grew = !needsReload && cursor > openedAt;
       if (needsReload) {
         if (!(await reload())) return;
       }
       consecutiveFailures = 0;
       input.onReconnecting(false);
-      const delayMs = receivedFrame ? MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS : idleDelayMs;
-      if (!(await waitForDelayOrWake(signal, delayMs))) return;
+      if (!grew) {
+        const delayMs = receivedFrame ? MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS : idleDelayMs;
+        if (!(await waitForDelayOrWake(signal, delayMs))) return;
+      }
     } catch {
       if (signal.aborted) return;
       if (backgrounded || AppState.currentState !== "active") {

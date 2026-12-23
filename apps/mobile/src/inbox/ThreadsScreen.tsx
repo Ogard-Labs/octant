@@ -27,6 +27,7 @@ import { searchHitsBesideList, threadMatchesQuery } from "./agentsListPresentati
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
+import { useMinute } from "./useMinute";
 import { SearchProgress, useTranscriptSearch } from "./TranscriptSearch";
 import { SearchPill } from "./SearchPill";
 import { ThreadListNotices } from "./ThreadListNotices";
@@ -167,6 +168,8 @@ export function ThreadsScreen(props: {
       ),
     [filteredRows, query, projectName, hostLabel],
   );
+  // A snooze that runs out moves its thread with no word from the computer.
+  const now = useMinute();
   const groups = useMemo(
     () =>
       arrangeMobileThreads({
@@ -174,8 +177,9 @@ export function ThreadsScreen(props: {
         arrangement: props.arrangement,
         projectName,
         isScratchProject,
+        now,
       }),
-    [isScratchProject, projectName, props.arrangement, shown],
+    [isScratchProject, now, projectName, props.arrangement, shown],
   );
   // A computer in the view may have its first matching row on a later page.
   const viewHosts = hosts
@@ -303,6 +307,50 @@ export function ThreadsScreen(props: {
   const showRolePill =
     props.role === "coordinators" || (!embedded && rows.some((row) => row.coordinator === true));
   const showArrangementPill = !embedded || props.arrangement !== "status";
+  // One computer leaves nothing to choose. A filter left on a computer that is
+  // gone keeps the pill, which is where it is cleared.
+  const showComputerPill = hosts.length > 1 || inboxHostFilter !== "all";
+
+  const searching = query.trim().length > 0;
+  const nothingShown =
+    !(loading && rows.length === 0) &&
+    !search.pending &&
+    !search.unavailable.length &&
+    listItems.every((item) => item.kind === "older-settled") &&
+    threadHits.length === 0;
+  const { onQuickOpen, onSelectRole } = props;
+  // After the last result, or where there is none: above the rows it pushed
+  // them down at the first letter.
+  const searchEverywhere =
+    searching && onQuickOpen !== undefined ? () => onQuickOpen(query) : undefined;
+  const clearNarrowing = () => {
+    keep({ search: "", project: "all", saved: undefined, collectionId: undefined });
+    setInboxHostFilter("all");
+    onSelectRole("all");
+  };
+  const waysBack = [
+    filtered || props.role !== "all"
+      ? {
+          label: MOBILE_COPY.clearFilters,
+          onPress: clearNarrowing,
+          testID: "mobile-threads-clear-filters",
+        }
+      : {
+          label: MOBILE_COPY.clearSearch,
+          onPress: () => keep({ search: "" }),
+          testID: "mobile-threads-clear-search",
+        },
+    ...(searchEverywhere === undefined
+      ? []
+      : [
+          {
+            label: MOBILE_COPY.searchEverywhere,
+            onPress: searchEverywhere,
+            testID: "mobile-threads-search-everywhere",
+          },
+        ]),
+  ];
+  const narrowed = searching || filtered || props.role !== "all";
 
   const styles = useMemo(
     () =>
@@ -387,17 +435,18 @@ export function ThreadsScreen(props: {
                       ? "Collection unavailable"
                       : undefined)
                 }
+                inset={embedded}
                 onPress={() => props.onOpenActivity?.()}
                 testID="mobile-threads-focus"
                 last
               />
             ) : null}
-            {props.onQuickOpen ? (
+            {onQuickOpen !== undefined && !embedded ? (
               <ListRow
                 icon="search"
-                label={query.trim() ? "Search everywhere" : MOBILE_COPY.goToAnything}
+                label={MOBILE_COPY.goToAnything}
                 last
-                onPress={() => props.onQuickOpen?.(query)}
+                onPress={() => onQuickOpen(query)}
                 testID="mobile-threads-go-to"
               />
             ) : null}
@@ -426,23 +475,26 @@ export function ThreadsScreen(props: {
                 }}
                 testID="mobile-thread-views-open"
               />
-              <ChoicePill
-                neutral="all"
-                onSelect={(hostId) => {
-                  if (saved?.hostId !== hostId) keep({ saved: undefined, collectionId: undefined });
-                  setInboxHostFilter(hostId);
-                  // A Project leaves the filter with the computer that holds it.
-                  const held = livePlaceListState.threads.read().project;
-                  if (held !== "all" && held.hostId !== hostId) keep({ project: "all" });
-                }}
-                options={[
-                  { id: "all", label: MOBILE_COPY.allHosts },
-                  ...hosts.map((host) => ({ id: host.hostId, label: host.label })),
-                ]}
-                selected={inboxHostFilter}
-                testID="mobile-threads-filter-host"
-                title={MOBILE_COPY.workspaces}
-              />
+              {showComputerPill ? (
+                <ChoicePill
+                  neutral="all"
+                  onSelect={(hostId) => {
+                    if (saved?.hostId !== hostId)
+                      keep({ saved: undefined, collectionId: undefined });
+                    setInboxHostFilter(hostId);
+                    // A Project leaves the filter with the computer that holds it.
+                    const held = livePlaceListState.threads.read().project;
+                    if (held !== "all" && held.hostId !== hostId) keep({ project: "all" });
+                  }}
+                  options={[
+                    { id: "all", label: MOBILE_COPY.allHosts },
+                    ...hosts.map((host) => ({ id: host.hostId, label: host.label })),
+                  ]}
+                  selected={inboxHostFilter}
+                  testID="mobile-threads-filter-host"
+                  title={MOBILE_COPY.workspaces}
+                />
+              ) : null}
               <ChoicePill
                 neutral="all"
                 onSelect={(id) => {
@@ -518,6 +570,7 @@ export function ThreadsScreen(props: {
               <ListRow
                 label={collection ? "Some views are unavailable" : "Collection unavailable"}
                 detail="Choose another view or reconnect the computer."
+                inset={embedded}
                 onPress={() => setViewsOpen(true)}
                 last
               />
@@ -526,6 +579,7 @@ export function ThreadsScreen(props: {
               <ListRow
                 icon="pulse-outline"
                 accessory="chevron"
+                inset={embedded}
                 label={collection || active ? "View activity" : "Project overview"}
                 last
                 onPress={() => props.onOpenActivity?.(overviewId)}
@@ -549,7 +603,7 @@ export function ThreadsScreen(props: {
                 />
               </ListSection>
             ) : null}
-            {loading && rows.length === 0 ? <SkeletonRows /> : null}
+            {loading && rows.length === 0 ? <SkeletonRows inset={embedded} /> : null}
             <SearchProgress
               search={search}
               label={(id) =>
@@ -558,17 +612,14 @@ export function ThreadsScreen(props: {
                   : hostLabel(id)
               }
             />
-            {!(loading && rows.length === 0) &&
-            !search.pending &&
-            !search.unavailable.length &&
-            listItems.length === 0 &&
-            threadHits.length === 0 ? (
+            {nothingShown ? (
               <EmptyPlace
+                actions={transports.length > 0 && narrowed ? waysBack : undefined}
                 icon="chatbubbles-outline"
                 text={
                   transports.length === 0
                     ? MOBILE_COPY.inboxEmpty
-                    : query.trim().length > 0 || filtered || props.role !== "all"
+                    : narrowed || olderSettled > 0
                       ? MOBILE_COPY.searchNone
                       : MOBILE_COPY.threadsNone
                 }
@@ -625,16 +676,29 @@ export function ThreadsScreen(props: {
         items={listItems}
         onOpen={props.onOpenThread}
         footer={
-          props.onOpenArchived === undefined ? undefined : (
-            <ListRow
-              accessory="chevron"
-              icon="folder-outline"
-              label={MOBILE_COPY.archivedThreads}
-              last
-              onPress={props.onOpenArchived}
-              testID="mobile-threads-open-archived"
-            />
-          )
+          <>
+            {searchEverywhere === undefined || nothingShown ? null : (
+              <ListRow
+                icon="search"
+                inset={embedded}
+                label={MOBILE_COPY.searchEverywhere}
+                last
+                onPress={searchEverywhere}
+                testID="mobile-threads-search-everywhere"
+              />
+            )}
+            {props.onOpenArchived === undefined ? null : (
+              <ListRow
+                accessory="chevron"
+                icon="folder-outline"
+                inset={embedded}
+                label={MOBILE_COPY.archivedThreads}
+                last
+                onPress={props.onOpenArchived}
+                testID="mobile-threads-open-archived"
+              />
+            )}
+          </>
         }
         hideOlderCount={
           restricted ||
@@ -642,7 +706,7 @@ export function ThreadsScreen(props: {
           !!active ||
           heldProject !== "all" ||
           props.role !== "all" ||
-          query.trim().length > 0
+          searching
         }
         onShowOlderSettled={() => {
           if (!hasSettledGroup && folded.has("settled")) toggleGroup("settled");

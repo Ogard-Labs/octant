@@ -1,0 +1,100 @@
+import { decodeDiagnosticFailureCode, decodeUtcTimestamp } from "@octant/contracts";
+import { describe, expect, it } from "vitest";
+import {
+  chatAttemptFailureSentence,
+  reviewVerdictWords,
+  stoppedByPerson,
+  toolCallStopped,
+  turnDurationLabel,
+  turnWorkedFor,
+  withoutPersonStop,
+} from "./turnOutcomeWords";
+
+const decidedAt = decodeUtcTimestamp("2026-11-14T12:00:00.000Z");
+
+describe("How long a turn ran", () => {
+  it("keeps the seconds of a long turn and counts hours in minutes", () => {
+    expect(turnDurationLabel(12)).toBe("12s");
+    expect(turnDurationLabel(65)).toBe("1m 5s");
+    expect(turnDurationLabel(7_380)).toBe("2h 3m");
+  });
+
+  it("says it only for a completed turn that took a second or more", () => {
+    const start = "2026-11-14T12:00:00.000Z";
+    expect(turnWorkedFor("completed", start, "2026-11-14T12:01:05.900Z")).toBe("Worked for 1m 5s");
+    expect(turnWorkedFor("completed", start, "2026-11-14T12:00:00.900Z")).toBeUndefined();
+    expect(turnWorkedFor("failed", start, "2026-11-14T12:01:05.900Z")).toBeUndefined();
+    expect(turnWorkedFor("completed", start, "not a date")).toBeUndefined();
+  });
+});
+
+describe("Why a Chat attempt failed", () => {
+  it("prefers the host's own words, then the process's, then the code's sentence", () => {
+    const diagnostic = {
+      stage: "launch",
+      kind: "exited",
+      stderrContext: "Provider authentication is required.",
+    } as const;
+    const failure = { code: decodeDiagnosticFailureCode("rate-limited") };
+    expect(
+      chatAttemptFailureSentence({ ...failure, diagnostic, message: "This folder is missing." }),
+    ).toBe("This folder is missing.");
+    expect(chatAttemptFailureSentence({ ...failure, diagnostic })).toBe(
+      "Provider authentication is required.",
+    );
+    expect(chatAttemptFailureSentence(failure)).toBe(
+      "The provider is rate-limited; retry shortly.",
+    );
+  });
+
+  it("still says so for a code nobody wrote a sentence for", () => {
+    expect(chatAttemptFailureSentence({ code: decodeDiagnosticFailureCode("some-new-slug") })).toBe(
+      "The turn failed.",
+    );
+  });
+});
+
+describe("What the person stopped", () => {
+  it("reads a turn they stopped, and leaves out the sentence its heading says", () => {
+    const text = "Code turn was cancelled. The provider may still be working.";
+    expect(stoppedByPerson({ status: "interrupted", text })).toBe(true);
+    expect(withoutPersonStop(text)).toBe("The provider may still be working.");
+    expect(
+      stoppedByPerson({
+        status: "interrupted",
+        text: "The provider attempt was stopped by force.",
+      }),
+    ).toBe(true);
+  });
+
+  it("does not take another interruption or a failure for a stop", () => {
+    expect(stoppedByPerson({ status: "interrupted", text: "Octant restarted." })).toBe(false);
+    expect(stoppedByPerson({ status: "failed", text: "Code turn was cancelled." })).toBe(false);
+  });
+
+  it("tells a call that Stop ended from one that failed", () => {
+    const summary = "App-managed action was cancelled.";
+    expect(toolCallStopped({ state: "failed", summary })).toBe(true);
+    expect(toolCallStopped({ state: "failed", summary: "exit 1" })).toBe(false);
+    expect(toolCallStopped({ state: "failed" })).toBe(false);
+    expect(toolCallStopped({ state: "completed", summary })).toBe(false);
+  });
+});
+
+describe("A reviewer's verdict", () => {
+  it("is named as the reviewer that gave it", () => {
+    const shield = {
+      reviewer: "octant-shield",
+      stage: "deny-rule",
+      reason: "It deletes files outside the Project.",
+      latencyMs: 4,
+      decidedAt,
+    } as const;
+    expect(reviewVerdictWords({ ...shield, verdict: "allow" })).toBe("Octant Shield allowed");
+    expect(reviewVerdictWords({ ...shield, verdict: "ask" })).toBe("Octant Shield asked you");
+    expect(reviewVerdictWords({ ...shield, verdict: "deny" })).toBe("Octant Shield denied");
+    expect(reviewVerdictWords({ reviewer: "provider", verdict: "deny", decidedAt })).toBe(
+      "Denied by the provider's review",
+    );
+  });
+});

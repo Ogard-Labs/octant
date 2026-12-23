@@ -18,16 +18,21 @@ const row = (
   ...(live === undefined ? {} : { live }),
 });
 
+const now = new Date("2026-08-10T10:00:00.000Z");
+
 describe("Inbox work presentation", () => {
   it("reads a thread's section from the host's facts, never from its lifecycle text", () => {
     expect(
-      inboxStatusCounts([
-        row("code", "failed", "failed"),
-        row("code", "waiting for approval", "waiting"),
-        row("code", "interrupted", "interrupted"),
-        row("code", "active", "working", "working"),
-        row("code", "active", "asking", "needs-input"),
-      ]),
+      inboxStatusCounts(
+        [
+          row("code", "failed", "failed"),
+          row("code", "waiting for approval", "waiting"),
+          row("code", "interrupted", "interrupted"),
+          row("code", "active", "working", "working"),
+          row("code", "active", "asking", "needs-input"),
+        ],
+        now,
+      ),
     ).toMatchObject({ working: 1, needsAttention: 2 });
   });
 
@@ -41,23 +46,26 @@ describe("Inbox work presentation", () => {
         row("work", "archived", "work-recent"),
       ],
       3,
+      now,
     ).map((entry) => entry.threadId);
     expect(ids).toEqual(["code-attention", "work-working", "code-recent"]);
   });
 
   it("counts only Work and Code work for the Inbox dashboard", () => {
     expect(
-      inboxStatusCounts([
-        row("chat", "active", "chat"),
-        row("work", "active", "work-working", "working"),
-        row("code", "active", "code-attention", "needs-input"),
-        row("code", "archived", "code-recent"),
-      ]),
+      inboxStatusCounts(
+        [
+          row("chat", "active", "chat"),
+          row("work", "active", "work-working", "working"),
+          row("code", "active", "code-attention", "needs-input"),
+          row("code", "archived", "code-recent"),
+        ],
+        now,
+      ),
     ).toEqual({ all: 3, working: 1, needsAttention: 1, toReview: 0 });
   });
 
   it("counts a finished turn to review wherever it runs, and a pull request's review never", () => {
-    const now = new Date("2026-08-10T10:00:00.000Z");
     const counts = (fields: Partial<MobileInboxRow>) =>
       inboxStatusCounts([{ ...row("chat", "active", "thread"), ...fields }], now).toReview;
     expect(counts({ unread: true })).toBe(1);
@@ -68,7 +76,6 @@ describe("Inbox work presentation", () => {
   });
 
   it("shows the same active waits on the badge, Overview and Inbox, including waits without a question", () => {
-    const now = new Date("2026-08-10T10:00:00Z");
     const rows: ReadonlyArray<MobileInboxRow> = [
       { ...row("code", "waiting", "review"), reviewState: "pending" },
       { ...row("code", "waiting", "done"), completedAt: now.toISOString() },
@@ -94,10 +101,12 @@ describe("Inbox work presentation", () => {
       row("chat", "active", "quiet chat", "working"),
       { ...row("code", "active", "finished"), unread: true },
     ];
-    const counts = inboxStatusCounts(rows);
-    expect(inboxCountedRows(rows, "working").map((item) => item.threadId)).toEqual(["working"]);
-    expect(counts.working).toBe(inboxCountedRows(rows, "working").length);
-    expect(counts.needsAttention).toBe(inboxCountedRows(rows, "attention").length);
-    expect(counts.toReview).toBe(inboxCountedRows(rows, "review").length);
+    const counts = inboxStatusCounts(rows, now);
+    expect(inboxCountedRows(rows, "working", now).map((item) => item.threadId)).toEqual([
+      "working",
+    ]);
+    expect(counts.working).toBe(inboxCountedRows(rows, "working", now).length);
+    expect(counts.needsAttention).toBe(inboxCountedRows(rows, "attention", now).length);
+    expect(counts.toReview).toBe(inboxCountedRows(rows, "review", now).length);
   });
 });

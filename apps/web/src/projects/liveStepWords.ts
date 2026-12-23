@@ -1,5 +1,5 @@
 import type { ThreadLiveStep } from "@octant/contracts";
-import { toolDisplayName, toolKind } from "../transcript/toolKinds";
+import { toolDisplayName, toolKind } from "@octant/domain/tool-kinds";
 
 /**
  * A file's own name from a checkout-relative or folded path ("…/notes.md"),

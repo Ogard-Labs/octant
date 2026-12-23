@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readableModelId } from "./providerModelLabel";
+import { readableModelId } from "./readableModelId";
 
 describe("naming a model no catalogue has described", () => {
   it("reads a raw id as words and a version", () => {

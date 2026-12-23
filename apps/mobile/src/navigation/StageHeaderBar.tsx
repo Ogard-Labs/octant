@@ -10,6 +10,7 @@ import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { PointerHover } from "../ui/PointerHover";
 import type { MobileIconName } from "../ui/symbols";
 import type { ScreenHeaderAction } from "./ScreenHeader";
+import { BAR_TEXT_SCALE } from "./stageBar";
 
 /**
  * The open page's actions as the workbench's More menu shows them. The menu
@@ -95,12 +96,28 @@ function actionsSignature(actions: ReadonlyArray<ScreenHeaderAction>): string {
 }
 
 /**
+ * Fades what scrolls under a bar over a few points, so a line of text is never
+ * cut across. It is the page's own colour, so it needs a plain page or a bar
+ * of that colour above it.
+ */
+export function UnderBarFade(props: { readonly top: 0 | "100%" }) {
+  const { colors } = useTheme();
+  return (
+    <LinearGradient
+      colors={[colors.canvas, withAlpha(colors.canvas, 0)]}
+      pointerEvents="none"
+      style={[styles.fade, { top: props.top }]}
+    />
+  );
+}
+
+/**
  * Bar for a root page inside the iPad/tablet workbench stage (an open thread
  * or pull request): the sidebar button, then the title and its second line.
  * The page's actions go to the workbench's More menu while the page is on top.
  * A floating bar lies over the page, which scrolls under it and fades out
  * beneath the title. The page leaves room for the expanded bar, including
- * any Next action, at the start of its content.
+ * Next and Since last visit, at the start of its content.
  */
 export function StageHeaderBar(props: {
   readonly controls: StageBarControls;
@@ -108,9 +125,14 @@ export function StageHeaderBar(props: {
   readonly subtitle?: string | undefined;
   readonly actions?: ReadonlyArray<ScreenHeaderAction> | undefined;
   readonly floating?: boolean | undefined;
-  /** While reading earlier turns, Next takes the title's place beside the toggle. */
+  /**
+   * While reading earlier turns the bar folds to one row: Next beside the
+   * toggle, or the title when no other thread waits.
+   */
   readonly reading?: boolean;
   readonly next?: ReactNode;
+  /** Since last visit, at the bar's foot whether or not the bar is folded. */
+  readonly catchUp?: ReactNode;
 }) {
   const { colors } = useTheme();
   const topInset = props.controls.topInset ?? 0;
@@ -145,43 +167,36 @@ export function StageHeaderBar(props: {
         // The toggle alone over the transcript hid a table's first column
         // heading. Fade the text just below the controls, including Next.
         solid: { backgroundColor: colors.canvas },
-        fade: { position: "absolute", left: 0, right: 0, top: "100%", height: space.md },
         titles: { flex: 1, minWidth: 0, gap: 1 },
-        title: {
-          color: colors.textStrong,
-          fontSize: typography.title.fontSize,
-          fontWeight: "700",
-          letterSpacing: -0.3,
-        },
-        subtitle: {
-          color: colors.textSecondary,
-          fontSize: typography.detail.fontSize,
-        },
+        // The phone bar's title and second line, so one thread reads the same in both.
+        title: { ...typography.pageTitle, color: colors.textStrong },
+        subtitle: { ...typography.meta, color: colors.textSecondary },
       }),
     [colors, reading, topInset],
   );
   return (
     <View pointerEvents="box-none" style={[barStyles.solid, floating ? barStyles.floating : null]}>
-      {floating ? (
-        <LinearGradient
-          colors={[colors.canvas, withAlpha(colors.canvas, 0)]}
-          pointerEvents="none"
-          style={barStyles.fade}
-        />
-      ) : null}
+      {floating ? <UnderBarFade top="100%" /> : null}
       <View pointerEvents="box-none" style={barStyles.bar}>
         <StageSidebarToggle controls={props.controls} />
         {reading && props.next ? (
           props.next
         ) : (
           <View style={barStyles.titles}>
-            {reading ? null : (
-              <Text accessibilityRole="header" numberOfLines={1} style={barStyles.title}>
-                {props.title}
-              </Text>
-            )}
-            {props.subtitle !== undefined && props.subtitle.length > 0 ? (
-              <Text numberOfLines={1} style={barStyles.subtitle}>
+            <Text
+              accessibilityRole="header"
+              maxFontSizeMultiplier={BAR_TEXT_SCALE}
+              numberOfLines={1}
+              style={barStyles.title}
+            >
+              {props.title}
+            </Text>
+            {!reading && props.subtitle !== undefined && props.subtitle.length > 0 ? (
+              <Text
+                maxFontSizeMultiplier={BAR_TEXT_SCALE}
+                numberOfLines={1}
+                style={barStyles.subtitle}
+              >
                 {props.subtitle}
               </Text>
             ) : null}
@@ -189,6 +204,7 @@ export function StageHeaderBar(props: {
         )}
       </View>
       {reading ? null : props.next}
+      {props.catchUp}
     </View>
   );
 }
@@ -202,6 +218,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pressed: { opacity: 0.6 },
+  fade: { position: "absolute", left: 0, right: 0, height: space.md },
 });
 
 /** Calm centered empty state for an open stage with no selected thread or pull request. */

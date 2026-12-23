@@ -24,12 +24,13 @@ import type { QuestionnaireCardProps } from "../transcript/QuestionnaireCard";
 import type { ProviderUsageLimit } from "@octant/contracts/providers";
 import type { ThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
+import { chatAttemptFailureSentence, turnWorkedFor } from "@octant/domain/turn-outcome-words";
 import { attemptReplyText, resolvedContent } from "./chatReply";
 import type { PickerGroup } from "@octant/domain";
 import { threadHandoffDisclosure } from "../providers/conversationHandoff";
 import { providerModelLabel } from "../providers/providerModelLabel";
 import { TurnActions } from "../transcript/TurnActions";
-import { TurnHeader, TurnLiveLine, TurnTime, turnWorkedFor } from "../transcript/TurnHeader";
+import { TurnHeader, TurnLiveLine, TurnTime } from "../transcript/TurnHeader";
 import {
   TranscriptHandoff,
   handoffEndpointLabel,
@@ -211,42 +212,6 @@ const attemptLabels: Record<ChatAttemptOutcome, string> = {
 };
 
 /**
- * The transcript's own words for a failed turn, keyed by the bounded failure
- * code the attempt carries. Provider categories and the runner's own slugs
- * share the one table; a code nobody wrote copy for still gets a sentence
- * rather than silence.
- */
-const attemptFailureSentences: Record<string, string> = {
-  "capacity-unavailable": "The provider could not take this turn right now.",
-  "event-budget-exceeded": "The turn exceeded its event limit and was stopped.",
-  exhausted: "The spend ceiling for this scope is exhausted.",
-  incomplete: "The provider ended the turn without a result.",
-  incompatible: "The provider is incompatible with this Octant version.",
-  interrupted: "The provider interrupted this turn.",
-  "invalid-configuration": "The provider refused its configured arguments.",
-  "missing-turn-bound": "The spend ceiling refused this turn's cost estimate.",
-  "no-visible-reply": "The provider finished without producing a reply.",
-  "output-budget-exceeded":
-    "The reply got longer than Octant keeps, so it was stopped. What came before is kept.",
-  overrun: "The turn exceeded its spend ceiling.",
-  "provider-failed": "The provider reported a failure.",
-  protocol: "The provider did not answer the turn protocol correctly.",
-  "rate-limited": "The provider is rate-limited; retry shortly.",
-  "research-failed": "Research failed during this turn.",
-  "research-timed-out": "Research did not return before the turn deadline.",
-  "stale-resume": "The provider could not resume its earlier session.",
-  "stop-unconfirmed": "Stop was not confirmed. The provider may still be working.",
-  "timed-out": "The provider stopped responding and the turn timed out.",
-  "tool-failed": "An app-managed tool call failed during this turn.",
-  "tool-timed-out": "A tool call did not finish before the time limit.",
-  unauthenticated: "The provider requires authentication.",
-  unauthorized: "The provider refused this turn's authorization.",
-  unavailable: "The provider is unavailable.",
-  "unknown-spend": "The spend ceiling could not account for this turn's cost.",
-  unsupported: "The provider does not support this turn.",
-};
-
-/**
  * The run-state word an attempt stopped on a usage limit wears instead of
  * "Waiting" — parked is its outcome, limited is its reason.
  */
@@ -256,27 +221,19 @@ const usageLimitLabels: Record<ProviderUsageLimit["kind"], string> = {
   billing: "Billing problem",
 };
 
-function attemptFailureSentence(attempt: ChatAttempt): string {
-  return (
-    attempt.failure?.message ??
-    attempt.failure?.diagnostic?.stderrContext ??
-    attemptFailureSentences[String(attempt.failure?.code ?? "")] ??
-    "The turn failed."
-  );
-}
-
 function AttemptFailureNotice(props: { readonly attempt: ChatAttempt }) {
-  const code = props.attempt.failure?.code;
+  const failure = props.attempt.failure;
+  const code = failure?.code;
   const seen = useRef(code);
   const [announce, setAnnounce] = useState(false);
   useEffect(() => {
     if (code !== undefined && seen.current === undefined) setAnnounce(true);
     seen.current = code;
   }, [code]);
-  if (props.attempt.failure === undefined) return null;
+  if (failure === undefined) return null;
   return (
     <p className="chat-transcript__failure" {...(announce ? { role: "alert" as const } : {})}>
-      {attemptFailureSentence(props.attempt)}
+      {chatAttemptFailureSentence(failure)}
     </p>
   );
 }

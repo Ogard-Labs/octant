@@ -1,31 +1,36 @@
 import { memo, useContext, useMemo } from "react";
 import { MessageActionsDisabledContext } from "./MessageActionsDisabledContext";
-import * as Clipboard from "expo-clipboard";
-import { Alert, Linking, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
-import { MOBILE_COPY } from "../copy";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
 import { EnrichedMarkdownText, type MarkdownStyle } from "react-native-enriched-markdown";
 import { fonts, radii, space, typography, useTheme, type ThemeColors } from "../../design-system";
-import { PlainBlocks, ReplyCode, type MessageBlocksProps } from "./PlainBlocks";
+import { PlainBlocks, ReplyCode, replyCodeLine, type MessageBlocksProps } from "./PlainBlocks";
 import { citedFilePathFromReplyLink, replySegments } from "./replyMarkdown";
-import { useWhileHere } from "./useWhileHere";
+import { useIncreasedContrast } from "./useIncreasedContrast";
+import { useLinkOffer } from "./useLinkOffer";
 
 /**
- * Asks first, with the address written out: a reply can name one place and
- * lead to another, and opening it tells that place whatever the address holds.
+ * No mathematics in a reply: the app carries no renderer for it, and iOS then
+ * drew `$(foo) and $(bar)` without its dollar signs.
  */
-function offerLink(url: string, whileHere: (act: () => void) => () => void): void {
-  if (!/^https?:\/\//i.test(url)) return;
-  let host = url;
-  try {
-    host = new URL(url).host;
-  } catch {
-    return;
-  }
-  Alert.alert(MOBILE_COPY.linkOpen(host), url, [
-    { text: "Cancel", style: "cancel" },
-    { text: MOBILE_COPY.linkCopy, onPress: whileHere(() => void Clipboard.setStringAsync(url)) },
-    { text: MOBILE_COPY.linkOpenAction, onPress: whileHere(() => void Linking.openURL(url)) },
-  ]);
+const MARKDOWN_FLAGS = { latexMath: false } as const;
+
+/** The room between a reply's prose and a code block. */
+const SEGMENT_GAP = 12;
+const PARAGRAPH_GAP = 10;
+/** The room over a heading. */
+const HEADING_GAP = 24;
+
+/** iOS takes the larger of two margins that meet, Android both. */
+const headingMargin = () => (Platform.OS === "android" ? HEADING_GAP - PARAGRAPH_GAP : HEADING_GAP);
+
+/**
+ * How much of the first line's margin a run of prose drops. The renderer draws a
+ * heading's margin even where nothing stands over it: at the start of a reply it
+ * all goes, and after a code block the room between them counts towards it.
+ */
+function droppedMargin(markdown: string, first: boolean): number {
+  if (!/^ {0,3}#{1,6}[ \t]+[^\s#]/.test(markdown)) return 0;
+  return first ? headingMargin() : headingMargin() - (HEADING_GAP - SEGMENT_GAP);
 }
 
 /** A reply as the system's own text: selection, the edit menu, links and tables. */
@@ -33,21 +38,40 @@ export const MessageBlocks = memo(function MessageBlocks(props: MessageBlocksPro
   return props.tone === "user" ? <PlainBlocks {...props} /> : <Reply {...props} />;
 });
 
+export interface ReplyLook {
+  /** Thinking: a step smaller than the reply and in the quieter ink. */
+  readonly quiet?: boolean;
+  /** Where a link's colour alone does not set it apart from the prose. */
+  readonly underlineLinks?: boolean;
+}
+
 /** A reply's markdown in theme colours; the library's own defaults are light-mode ink. */
-export function replyMarkdownStyle(colors: ThemeColors, scale = 1): MarkdownStyle {
-  const body = { color: colors.textPrimary, fontSize: typography.body.fontSize * scale };
-  const reading = { ...body, lineHeight: typography.body.lineHeight * scale, marginBottom: 10 };
+export function replyMarkdownStyle(
+  colors: ThemeColors,
+  scale = 1,
+  look: ReplyLook = {},
+): MarkdownStyle {
+  const quiet = look.quiet === true;
+  const ink = quiet ? colors.textSecondary : colors.textPrimary;
+  const body = {
+    // Android's own face differs by maker; the app draws DM Sans there.
+    ...(Platform.OS === "android" ? { fontFamily: fonts.androidSans } : {}),
+    color: ink,
+    fontSize: (quiet ? typography.detail.fontSize : typography.body.fontSize) * scale,
+    lineHeight: (quiet ? 20 : typography.body.lineHeight) * scale,
+  };
+  const reading = { ...body, marginBottom: PARAGRAPH_GAP };
   // A heading inside a reply is a label, not a page's title.
   const label = {
     ...body,
-    color: colors.textStrong,
+    color: quiet ? ink : colors.textStrong,
     fontWeight: "600",
-    marginTop: 10,
-    marginBottom: 4,
+    marginTop: headingMargin(),
+    marginBottom: 12,
   } as const;
   return {
     paragraph: { ...reading, marginTop: 0 },
-    h1: { ...label, fontSize: typography.title.fontSize * scale },
+    h1: quiet ? label : { ...label, fontSize: typography.title.fontSize * scale },
     h2: label,
     h3: label,
     h4: label,
@@ -57,21 +81,37 @@ export function replyMarkdownStyle(colors: ThemeColors, scale = 1): MarkdownStyl
       ...reading,
       // A shared column keeps wrapped lines aligned across bullets, tasks and
       // single-digit steps. The renderer widens it for longer numbers.
-      markerMinWidth: space.md,
-      marginLeft: space.md,
+      // It grows with the text, or a deeper step stood left of its parent's words.
+      markerMinWidth: space.md * Math.max(1, scale),
+      marginLeft: space.md * Math.max(1, scale),
       gapWidth: space.sm,
       bulletColor: colors.textSecondary,
       markerColor: colors.textSecondary,
       itemSpacing: space.xs,
     },
-    strong: { color: colors.textPrimary },
-    link: { color: colors.link, underline: true },
+    strong: { color: ink },
+    link: { color: colors.link, underline: look.underlineLinks === true },
+    // No fill: the library's hugs the letters, with no room at either end.
     code: {
       fontFamily: fonts.mono,
-      fontSize: typography.detail.fontSize * scale,
-      color: colors.textSecondary,
+      fontSize: (quiet ? typography.caption.fontSize : typography.detail.fontSize) * scale,
+      color: ink,
       backgroundColor: "transparent",
       borderColor: "transparent",
+    },
+    // The library draws a block only inside a quote or a deeper list step; it
+    // wears the reply's own block (see ReplyCode).
+    codeBlock: {
+      fontFamily: fonts.mono,
+      fontSize: typography.detail.fontSize * scale,
+      lineHeight: replyCodeLine * scale,
+      color: colors.textPrimary,
+      backgroundColor: colors.surfaceSolid,
+      borderColor: colors.hairlineStrong,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: radii.md,
+      padding: space.sm,
+      marginBottom: PARAGRAPH_GAP,
     },
     blockquote: {
       ...body,
@@ -80,7 +120,7 @@ export function replyMarkdownStyle(colors: ThemeColors, scale = 1): MarkdownStyl
       borderWidth: 2,
       gapWidth: 12,
       backgroundColor: "transparent",
-      marginBottom: 10,
+      marginBottom: PARAGRAPH_GAP,
     },
     thematicBreak: {
       color: colors.hairlineStrong,
@@ -113,8 +153,9 @@ export function replyMarkdownStyle(colors: ThemeColors, scale = 1): MarkdownStyl
 }
 
 function Reply(props: MessageBlocksProps) {
-  const { colors } = useTheme();
-  const whileHere = useWhileHere();
+  const { colors, accentStyle } = useTheme();
+  const offerLink = useLinkOffer();
+  const increasedContrast = useIncreasedContrast();
   const disabled = useContext(MessageActionsDisabledContext);
   const openCitedFile = props.onOpenCitedFile;
   const citesFiles = openCitedFile !== undefined;
@@ -125,45 +166,58 @@ function Reply(props: MessageBlocksProps) {
   const pressLink = (url: string) => {
     const path = citedFilePathFromReplyLink(url);
     if (path !== undefined && openCitedFile !== undefined) openCitedFile(path);
-    else offerLink(url, whileHere);
+    else offerLink(url);
   };
   // The iOS inline-code renderer reads UIApplication during off-main layout.
   // Give it sizes from React Native's live Dynamic Type scale exactly once.
   const { fontScale } = useWindowDimensions();
   const scale = Platform.OS === "ios" ? fontScale : 1;
-  const markdownStyle = useMemo(() => replyMarkdownStyle(colors, scale), [colors, scale]);
+  const quiet = props.tone === "thinking";
+  const underlineLinks = accentStyle === "mono" || increasedContrast;
+  const markdownStyle = useMemo(
+    () => replyMarkdownStyle(colors, scale, { quiet, underlineLinks }),
+    [colors, quiet, scale, underlineLinks],
+  );
   return (
-    <View style={{ gap: space.xs }} testID={props.testID ?? "mobile-message-blocks"}>
-      {segments.map((segment, index) =>
-        segment.kind === "code" ? (
-          <ReplyCode
-            code={segment.code}
-            key={index}
-            {...(segment.language === undefined ? {} : { language: segment.language })}
-          />
-        ) : (
-          <EnrichedMarkdownText
-            allowFontScaling={Platform.OS !== "ios"}
-            enableBlockContextMenu={!disabled}
-            // A long press would load the page to preview it.
-            enableLinkPreview={false}
-            enableTaskListItemToggle={false}
-            flavor="github"
-            key={index}
-            markdown={segment.markdown}
-            markdownStyle={markdownStyle}
-            onLinkLongPress={({ url }) => {
-              if (!disabled) offerLink(url, whileHere);
-            }}
-            onLinkPress={({ url }) => {
-              if (!disabled) pressLink(url);
-            }}
-            // The parser is given no picture; this is what it would be answered.
-            resolveImageSource={() => ({ uri: "" })}
-            selectable={!disabled}
-          />
-        ),
-      )}
+    <View style={{ gap: SEGMENT_GAP }} testID={props.testID ?? "mobile-message-blocks"}>
+      {segments.map((segment, index) => {
+        if (segment.kind === "code")
+          return (
+            <ReplyCode
+              code={segment.code}
+              key={index}
+              {...(segment.language === undefined ? {} : { language: segment.language })}
+            />
+          );
+        const dropped = droppedMargin(segment.markdown, index === 0);
+        return (
+          // Cut off here rather than laid over the row above, whose touches the
+          // empty margin would take.
+          <View key={index} style={dropped === 0 ? undefined : { overflow: "hidden" }}>
+            <EnrichedMarkdownText
+              allowFontScaling={Platform.OS !== "ios"}
+              enableBlockContextMenu={!disabled}
+              // A long press would load the page to preview it.
+              enableLinkPreview={false}
+              enableTaskListItemToggle={false}
+              flavor="github"
+              markdown={segment.markdown}
+              markdownStyle={markdownStyle}
+              md4cFlags={MARKDOWN_FLAGS}
+              onLinkLongPress={({ url }) => {
+                if (!disabled) offerLink(url);
+              }}
+              onLinkPress={({ url }) => {
+                if (!disabled) pressLink(url);
+              }}
+              // The parser is given no picture; this is what it would be answered.
+              resolveImageSource={() => ({ uri: "" })}
+              selectable={!disabled}
+              {...(dropped === 0 ? {} : { containerStyle: { marginTop: -dropped } })}
+            />
+          </View>
+        );
+      })}
     </View>
   );
 }

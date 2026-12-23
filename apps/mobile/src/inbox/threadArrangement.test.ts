@@ -173,13 +173,27 @@ describe("flattening grouped threads into one virtualized list", () => {
     expect(new Set(items.map((item) => item.key)).size).toBe(items.length);
   });
 
-  it("leaves only the counted heading of a folded group", () => {
+  it("leaves only the heading of a folded group, and counts every group folded or open", () => {
     const items = flattenThreadGroups([
       group("working", "Working", ["t1"]),
       group("settled", "Settled", ["t2", "t3", "t4"], true),
     ]);
     expect(items.map((item) => item.kind)).toEqual(["heading", "row", "heading"]);
-    expect(items[2]).toMatchObject({ kind: "heading", label: "Settled (3)", folded: true });
+    expect(items[0]).toMatchObject({ kind: "heading", label: "Working", count: 1 });
+    expect(items[2]).toMatchObject({ kind: "heading", label: "Settled", count: 3, folded: true });
+  });
+
+  it("marks the rows under a drawn Finished heading, which says their state for them", () => {
+    const said = (id: string, label: string | undefined) =>
+      flattenThreadGroups([group(id, label, ["t1"])]).flatMap((item) =>
+        item.kind === "row" ? [item.stateSaid] : [],
+      );
+    expect(said("ready-for-review", "Finished")).toEqual([true]);
+    // Activity heads its finished threads with the same word.
+    expect(said("finished", "Finished")).toEqual([true]);
+    // First in the list with no heading, the row is the only one to say it.
+    expect(said("ready-for-review", undefined)).toEqual([undefined]);
+    expect(said("needs-input", "Needs you")).toEqual([undefined]);
   });
 
   it("marks the last row of each group, and the row above the selected one", () => {

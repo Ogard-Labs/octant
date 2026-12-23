@@ -8,7 +8,7 @@ import type {
   ThreadToolStep,
 } from "@octant/contracts";
 import { completedCallDurationMs } from "@octant/domain/turn-activity-timing";
-import { toolDisplayName, toolKind } from "./toolKinds";
+import { toolDisplayName, toolKind } from "@octant/domain/tool-kinds";
 
 /**
  * What a running turn is doing, beyond the message it is writing.

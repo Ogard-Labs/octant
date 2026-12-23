@@ -5,7 +5,7 @@ import { Icon } from "../ui/Icon";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { MOBILE_COPY, mobileHostHealthLabel, MOBILE_SCREEN_TITLES } from "../copy";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { LARGE_TEXT, radii, space, typography, useTheme } from "../../design-system";
 import { hostHealthTone } from "../hosts/hostHealthTone";
 import type { CountedThreads } from "../navigation/routes";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
@@ -20,9 +20,9 @@ import { inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
 import { useThreadViews } from "./useThreadViews";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
+import { useMinute } from "./useMinute";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
-import { LARGE_TEXT } from "./ThreadRow";
 import { threadRowInk } from "./threadRowPresentation";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
@@ -60,13 +60,14 @@ export function HomeScreen(props: HomeScreenProps) {
       void refreshIfStale();
     }, [refreshIfStale]),
   );
-  const counts = useMemo(() => inboxStatusCounts(rows), [rows]);
+  const now = useMinute();
+  const counts = useMemo(() => inboxStatusCounts(rows, now), [now, rows]);
   // Where a thread row's state moves under its title, three tiles side by
   // side no longer hold their labels either.
   const stacked = useWindowDimensions().fontScale >= LARGE_TEXT;
   const priorityRows = useMemo(
-    () => inboxPriorityRows(rows, embedded ? STAGE_RECENT_LIMIT : HOME_RECENT_LIMIT),
-    [embedded, rows],
+    () => inboxPriorityRows(rows, embedded ? STAGE_RECENT_LIMIT : HOME_RECENT_LIMIT, now),
+    [embedded, now, rows],
   );
   const hostToneColor = (kind: Parameters<typeof hostHealthTone>[0]): string => {
     const tone = hostHealthTone(kind);

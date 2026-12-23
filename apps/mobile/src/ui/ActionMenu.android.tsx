@@ -27,7 +27,11 @@ export function ActionMenu(props: ActionMenuProps) {
         accessibilityRole="button"
         style={{ width: 48, height: 48, alignItems: "center", justifyContent: "center" }}
       >
-        <Icon color={colors.textPrimary} name={props.icon} size={23} />
+        <Icon
+          color={props.color ?? colors.textPrimary}
+          name={props.icon}
+          size={props.iconSize ?? 23}
+        />
       </View>
     </MenuView>
   );

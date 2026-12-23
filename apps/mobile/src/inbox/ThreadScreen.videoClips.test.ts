@@ -65,7 +65,9 @@ vi.mock("react-native-safe-area-context", () => ({
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
 }));
+vi.mock("expo-linear-gradient", () => ({ LinearGradient: () => null }));
 vi.mock("../session/MobileSessionContext", () => ({ useMobileSession: () => context.current }));
 vi.mock("./MobileThreadsContext", async () => {
   const { createThreadDrafts } = await import("./threadDrafts");

@@ -3,6 +3,10 @@ import type { MobileModelOption } from "@octant/client-runtime";
 export interface PendingAttachment {
   readonly id: string;
   readonly displayName: string;
+  /** Absent for a file handed over without one, which shows a plain file mark. */
+  readonly mediaType?: string;
+  /** The phone's own copy of a picked picture, kept only while it waits here. */
+  readonly previewUri?: string;
 }
 
 export type PendingAttachmentEvent =
@@ -34,6 +38,17 @@ export function pendingAttachmentsReducer(
     return next.length === current.length ? current : next;
   }
   return current.length === 0 ? current : [];
+}
+
+/** The picture copies that no longer belong to a waiting attachment. */
+export function releasedPreviews(
+  before: ReadonlyArray<PendingAttachment>,
+  after: ReadonlyArray<PendingAttachment>,
+): ReadonlyArray<string> {
+  const kept = new Set(after.map((item) => item.previewUri));
+  return before.flatMap((item) =>
+    item.previewUri === undefined || kept.has(item.previewUri) ? [] : [item.previewUri],
+  );
 }
 
 export function modelOptionForThread(

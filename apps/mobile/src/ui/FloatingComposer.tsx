@@ -18,13 +18,13 @@ import {
   useWindowDimensions,
   View,
   type TextInputKeyPressEvent,
+  type TextStyle,
 } from "react-native";
 import { Text, TextInput, type TextInputRef } from "./Text";
 import { Icon } from "./Icon";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import type { ComposerVoice } from "../voice/useVoiceDictation";
 import { classifyComposerKeyPress } from "./composerKeyInput";
-import { LiquidGlassGroup } from "./LiquidGlassSurface";
 import { ComposerSurface } from "./ComposerSurface";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 import { ComposerInsertSheet } from "./ComposerInsertSheet";
@@ -45,6 +45,7 @@ import { useKeyboardHeight } from "./KeyboardRoom";
 import { NativeKeyboardScope } from "./NativeKeyboardScope";
 import { hasProviderMark, ProviderMark } from "./ProviderMark";
 import { SlashCommandSuggestions } from "./SlashCommandSuggestions";
+import { transcriptTarget } from "./transcriptLayout";
 import { WorkingPill } from "./WorkingPill";
 import type { ProviderSlashCommand } from "@octant/contracts";
 
@@ -52,9 +53,19 @@ import type { ProviderSlashCommand } from "@octant/contracts";
 // it takes the message's room. The message itself follows the system size.
 const CONTROL_TEXT_SCALE = 1.3;
 const INPUT_LINE_HEIGHT = 22;
+const KEYBOARD_CORNER = 40;
+/** What a button takes of the line, with the space beside it. */
+const BUTTON_ROOM = 36;
+/** The access level's pill, and the least a model's name is given on New thread. */
+const CHIP_ROOM = 112;
+/** A pill's chevron and the space before it. */
+const CHEVRON_ROOM = 17;
+const pillSlop = { top: (transcriptTarget - 32) / 2, bottom: (transcriptTarget - 32) / 2 };
 
 export interface FloatingComposerProps {
   readonly placeholder: string;
+  /** The field's own name for a screen reader, where the placeholder is a prompt. */
+  readonly inputLabel?: string;
   readonly value?: string;
   /** The draft this composer holds, which says whose typing a send may claim. */
   readonly typedScope: string;
@@ -92,8 +103,17 @@ export interface FloatingComposerProps {
   readonly busy?: boolean;
   /** While a turn runs, a message may still be written and waits behind it. */
   readonly queues?: boolean;
+  /**
+   * The field stays open while a turn runs, though nothing can be queued yet:
+   * closing it would drop the keyboard and what is typed next. Send waits.
+   */
+  readonly keepsOpen?: boolean;
   /** A message is on its way, so it cannot be sent again. */
   readonly sending?: boolean;
+  /** The words may be written, but the thread is not ready to take them yet. */
+  readonly sendHeld?: boolean;
+  /** Send's name when it does something other than send now. */
+  readonly sendLabel?: string | undefined;
   readonly editable?: boolean;
   /** Takes the keyboard as its page opens: a page opened to write its first message. */
   readonly autoFocus?: boolean;
@@ -125,6 +145,13 @@ export interface FloatingComposerProps {
   readonly onChooseFileMention?: (relativePath: string) => void;
   /** Optional scope for read-only `#` PR/issue autocomplete (`POST /api/thread-mentions/trackers`). */
   readonly trackerMentionScope?: TrackerMentionScope | undefined;
+  /**
+   * Over a plain page the transcript passes behind the composer while the
+   * keyboard is up, so the whole foot stands on the page's colour: no letters
+   * beside the field, and none behind the draft. Off over a picture, which
+   * shows through.
+   */
+  readonly solidPage?: boolean | undefined;
 }
 
 export function FloatingComposer(props: FloatingComposerProps) {
@@ -155,7 +182,16 @@ export function FloatingComposer(props: FloatingComposerProps) {
           paddingHorizontal: space.md,
           paddingBottom: space.sm,
           paddingTop: space.xs,
-          backgroundColor: "transparent",
+          backgroundColor: props.solidPage ? colors.canvas : "transparent",
+        },
+        // The keyboard's rounded corners show what is under them.
+        skirt: {
+          position: "absolute",
+          left: 0,
+          right: 0,
+          top: "100%",
+          height: KEYBOARD_CORNER,
+          backgroundColor: colors.canvas,
         },
         card: { paddingHorizontal: 6, paddingVertical: 5 },
         line: { flexDirection: "row", alignItems: "center", gap: 2 },
@@ -217,26 +253,22 @@ export function FloatingComposer(props: FloatingComposerProps) {
           color: colors.textSecondary,
           fontSize: typography.caption.fontSize,
         },
-        modelChipWide: { maxWidth: 220 },
-        modelChip: {
-          maxWidth: 128,
-          flexShrink: 1,
+        // Every picker on this line wears it: two neighbours in two looks
+        // read as two kinds of control.
+        pill: {
           flexDirection: "row",
           alignItems: "center",
+          flexShrink: 1,
           gap: 4,
-          minHeight: 30,
-          marginVertical: 2,
+          minHeight: 32,
           paddingHorizontal: 8,
           borderRadius: radii.pill,
-          backgroundColor: colors.glassFillThin,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: colors.glassStroke,
+          backgroundColor: withAlpha(colors.textStrong, 0.06),
         },
-        // A mark names the model by itself, so it needs no box around it.
-        modelMark: { backgroundColor: "transparent", borderWidth: 0, paddingHorizontal: 6 },
-        modelLabel: {
+        pillPressed: { backgroundColor: withAlpha(colors.textStrong, 0.11) },
+        pillText: {
+          ...typography.caption,
           color: colors.textPrimary,
-          fontSize: typography.caption.fontSize,
           fontWeight: "500",
           flexShrink: 1,
         },
@@ -248,7 +280,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
           lineHeight: 16,
         },
       }),
-    [colors, lineBox, maxDraftHeight],
+    [colors, lineBox, maxDraftHeight, props.solidPage],
   );
 
   const inputRef = useRef<TextInputRef>(null);
@@ -292,7 +324,9 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const marked = props.modelDriverKind !== undefined && hasProviderMark(props.modelDriverKind);
   const multiline = props.value !== undefined;
   const queues = props.busy === true && props.queues === true;
-  const editable = props.editable !== false && (props.busy !== true || queues);
+  const takesMessage = props.busy !== true || queues;
+  const open = takesMessage || props.keepsOpen === true;
+  const editable = props.editable !== false && open;
   const inserts =
     editable && multiline && props.onChangeText && !props.sending ? props.inserts : undefined;
   const insertScope = JSON.stringify([
@@ -352,11 +386,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const canSend =
     !picking &&
     props.sending !== true &&
+    props.sendHeld !== true &&
+    takesMessage &&
     editable &&
     (props.value ?? "").trim().length > 0 &&
     props.onSubmit !== undefined;
 
-  const showVoice = (props.busy !== true || queues) && props.voice !== undefined;
+  const showVoice = open && props.voice !== undefined;
   const showStop = props.busy === true && props.onStop !== undefined;
   const showSend = props.onSubmit !== undefined && (!showStop || (queues && canSend));
   // Measure the pane, not the whole tablet. Keep space for a useful line
@@ -369,12 +405,12 @@ export function FloatingComposer(props: FloatingComposerProps) {
     showSend,
   ].filter(Boolean).length;
   const thread = props.threadModel;
-  const chipWidth = props.modelLabel === undefined ? 0 : marked ? 48 : thread ? 106 : 112;
+  const chipWidth = props.modelLabel === undefined ? 0 : CHIP_ROOM;
   const threadMark = thread?.driverKind !== undefined && hasProviderMark(thread.driverKind);
-  // Leave room for the model beside access. On a narrow pane, move the
-  // controls below the draft before collapsing the model to a mark.
-  const identityWidth = thread === undefined ? 0 : 128;
-  const remaining = lineWidth - buttonCount * 36 - chipWidth - identityWidth;
+  // Leave room for the model's name, alone or beside access. On a narrow pane,
+  // move the controls below the draft before collapsing the model to a mark.
+  const identityWidth = thread === undefined ? 0 : 134;
+  const remaining = lineWidth - buttonCount * BUTTON_ROOM - chipWidth - identityWidth;
   const recording = showVoice && props.voice?.state !== "idle";
   const [choice, setChoice] = useState<{ readonly key: string; readonly index: number | null }>();
   const predictions = props.prediction;
@@ -408,12 +444,16 @@ export function FloatingComposer(props: FloatingComposerProps) {
     recording;
   // Reserve a usable line for a draft. Put the label on the controls row
   // whenever the model and the access control cannot share it with the text.
-  const textRoom =
+  const wholeRoom =
     lineWidth -
-    buttonCount * 36 -
-    (thread ? chipWidth : 0) -
+    buttonCount * BUTTON_ROOM -
+    (thread ? chipWidth + 4 : 0) -
     (tall ? 0 : 106 * Math.max(1, fontScale));
-  const showName = !recording && textRoom >= (thread ? 88 : 112);
+  // Two pills on a phone's row leave the model a few letters. Their fill says
+  // they open, so the chevrons go before the name does.
+  const chevrons = thread === undefined || wholeRoom >= 130;
+  const textRoom = chevrons ? wholeRoom : wholeRoom + CHEVRON_ROOM;
+  const showName = !recording && textRoom >= (thread ? 88 : CHIP_ROOM);
   const showThreadMark = threadMark && (!showName || textRoom >= 130);
   const labelWidth = Math.min(220, Math.max(48, textRoom));
 
@@ -499,18 +539,49 @@ export function FloatingComposer(props: FloatingComposerProps) {
   useEffect(() => {
     if (!reason) setExplainingModel(false);
   }, [reason]);
-  const pressModel =
-    props.onPressThreadModel ?? (reason ? () => setExplainingModel((open) => !open) : undefined);
+  const pressModel = reason ? () => setExplainingModel((open) => !open) : undefined;
   const ThreadControl = pressModel ? Pressable : View;
+  const chevron = chevrons ? (
+    <Icon color={colors.textSecondary} name="chevron-down" size={13} />
+  ) : null;
+  const threadName = (style: TextStyle) => (
+    <>
+      {showThreadMark && thread?.driverKind !== undefined ? (
+        <ProviderMark driverKind={thread.driverKind} size={18} />
+      ) : null}
+      {!threadMark || showName ? (
+        <Text maxFontSizeMultiplier={CONTROL_TEXT_SCALE} numberOfLines={1} style={style}>
+          {thread?.modelLabel}
+        </Text>
+      ) : null}
+    </>
+  );
+  // A model that cannot be changed here is a label, not a control.
   const identity =
-    thread === undefined ? null : (
+    thread === undefined ? null : props.onPressThreadModel ? (
+      <Pressable
+        accessibilityLabel={thread.fullLabel}
+        accessibilityRole="button"
+        hitSlop={pillSlop}
+        onPress={props.onPressThreadModel}
+        style={({ pressed }) => [
+          styles.pill,
+          { maxWidth: labelWidth },
+          pressed ? styles.pillPressed : null,
+        ]}
+        testID="mobile-composer-thread-model"
+      >
+        {threadName(styles.pillText)}
+        {chevron}
+      </Pressable>
+    ) : (
       <ThreadControl
         accessible
         accessibilityLabel={reason ? `${thread.fullLabel}. ${reason}` : thread.fullLabel}
         {...(pressModel
           ? {
               onPress: pressModel,
-              ...(reason ? { accessibilityState: { expanded: explainingModel } } : {}),
+              accessibilityState: { expanded: explainingModel },
               accessibilityRole: "button" as const,
               hitSlop: { top: 6, bottom: 6 },
             }
@@ -522,21 +593,8 @@ export function FloatingComposer(props: FloatingComposerProps) {
         ]}
         testID="mobile-composer-thread-model"
       >
-        {showThreadMark && thread.driverKind !== undefined ? (
-          <ProviderMark driverKind={thread.driverKind} size={18} />
-        ) : null}
-        {!threadMark || showName ? (
-          <Text
-            maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
-            numberOfLines={1}
-            style={styles.identityText}
-          >
-            {thread.modelLabel}
-          </Text>
-        ) : null}
-        {props.onPressThreadModel ? (
-          <Icon color={colors.textSecondary} name="chevron-down" size={13} />
-        ) : reason ? (
+        {threadName(styles.identityText)}
+        {reason ? (
           <Icon color={colors.textSecondary} name="information-circle-outline" size={14} />
         ) : null}
       </ThreadControl>
@@ -546,14 +604,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
       <Pressable
         accessibilityLabel={props.modelLabel}
         accessibilityRole="button"
-        hitSlop={8}
+        hitSlop={pillSlop}
         onPress={props.onPressModel}
-        style={[
-          styles.modelChip,
-          thread ? { paddingHorizontal: 5 } : null,
-          marked && !showName ? styles.modelMark : null,
-          tall ? styles.modelChipWide : null,
-          marked && showName ? { maxWidth: labelWidth } : null,
+        style={({ pressed }) => [
+          styles.pill,
+          { maxWidth: marked && showName ? labelWidth : tall ? 220 : 128 },
+          thread ? { marginLeft: 2 } : null,
+          pressed ? styles.pillPressed : null,
         ]}
         testID="mobile-composer-model"
       >
@@ -566,15 +623,15 @@ export function FloatingComposer(props: FloatingComposerProps) {
           <Text
             maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
             numberOfLines={1}
-            style={styles.modelLabel}
+            style={styles.pillText}
           >
             {props.modelLabel}
           </Text>
         )}
-        <Icon color={colors.textSecondary} name="chevron-down" size={13} />
+        {chevron}
       </Pressable>
     ) : props.modelLabel !== undefined ? (
-      <Text maxFontSizeMultiplier={CONTROL_TEXT_SCALE} numberOfLines={1} style={styles.modelLabel}>
+      <Text maxFontSizeMultiplier={CONTROL_TEXT_SCALE} numberOfLines={1} style={styles.pillText}>
         {props.modelLabel}
       </Text>
     ) : null;
@@ -590,12 +647,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
           onPress={props.onStop}
           size={34}
           testID="mobile-composer-stop"
-          variant="stop"
+          // In Send's place it is the one filled button; beside Send it is quiet.
+          variant={showSend ? "ghost" : "send"}
         />
       ) : null}
       {showSend ? (
         <IconButton
-          accessibilityLabel={queues ? MOBILE_COPY.queueSend : "Send"}
+          accessibilityLabel={queues ? MOBILE_COPY.queueSend : (props.sendLabel ?? "Send")}
           disabled={!canSend}
           name="arrow-up"
           onPress={submitNow}
@@ -610,18 +668,17 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const working =
     props.busy === true ? (
       <WorkingPill
-        label={props.busyLabel ?? "Working"}
+        label={props.busyLabel ?? MOBILE_COPY.working}
         since={props.busySince}
         spoken={props.busySpoken}
       />
     ) : null;
   const typing = focused && keyboard > 0;
   return (
-    <LiquidGlassGroup
-      spacing={space.xs}
-      style={styles.wrap}
-      testID={props.testID ?? "mobile-floating-composer"}
-    >
+    // Not one glass group: a group draws its glass beneath everything in it, so
+    // a ground inside it would cover the pills.
+    <View style={styles.wrap} testID={props.testID ?? "mobile-floating-composer"}>
+      {props.solidPage ? <View pointerEvents="none" style={styles.skirt} /> : null}
       {typing && (props.queueSummary || props.agents) ? (
         <ScrollView
           horizontal
@@ -760,7 +817,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
               ) : null}
               <TextInput
                 key="draft"
-                accessibilityLabel={props.placeholder}
+                accessibilityLabel={props.inputLabel ?? props.placeholder}
                 autoFocus={props.autoFocus === true}
                 ref={inputRef}
                 editable={editable}
@@ -933,6 +990,6 @@ export function FloatingComposer(props: FloatingComposerProps) {
           }}
         />
       )}
-    </LiquidGlassGroup>
+    </View>
   );
 }

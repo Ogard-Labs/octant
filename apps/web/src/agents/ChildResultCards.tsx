@@ -3,14 +3,18 @@ import type { ResultQuoteSource } from "../composer/resultQuoteDraft";
 import { SelectionThreadSurface } from "../transcript/SelectionThread";
 import type { AgentResultSteeredIntoTurn } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
+import {
+  childResultTitle,
+  parseChildResultDelivery,
+  type ChildResultBlock,
+} from "@octant/domain/child-result-delivery";
 import { useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { ChatRichText } from "../chat/ChatRichText";
 import { modelDisplayName } from "../providers/providerModelLabel";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ResultDisclosure } from "./AgentRunResults";
 import "./agent-hierarchy.css";
-import { parseChildResultDelivery, type ChildResultBlock } from "./childResultDelivery";
-import { SubagentStatusIcon, subagentRoleWord, subagentStatusWord } from "./subagentStatus";
+import { SubagentStatusIcon, subagentRoleWord } from "./subagentStatus";
 import { buildSubagentRows, subagentRunTime } from "./subagentRows";
 import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
 import { ThreadSubagentsContext } from "./threadSubagents";
@@ -73,6 +77,7 @@ function ChildResultCard(
     block.kind === "raw"
       ? "an agent result"
       : `the ${subagentRoleWord(block.role).toLowerCase()} agent (generation ${block.generation})`;
+  const title = childResultTitle(block);
   const target =
     scope?.target?.row === props.rowKey && scope?.target?.block === props.blockKey
       ? scope.target
@@ -96,9 +101,9 @@ function ChildResultCard(
   );
   if (block.kind === "raw") {
     return (
-      <article aria-label="Agent result" className="child-result">
+      <article aria-label={title} className="child-result">
         <header className="child-result__head">
-          <span className="child-result__title">Agent result</span>
+          <span className="child-result__title">{title}</span>
         </header>
         {resultText(block.text)}
       </article>
@@ -106,8 +111,6 @@ function ChildResultCard(
   }
   const finished = block.outcome === "finished";
   const lifecycle = finished ? "completed" : (block.status ?? "failed");
-  const role = subagentRoleWord(block.role);
-  const state = finished ? "finished" : subagentStatusWord(lifecycle).toLowerCase();
   const providerName = props.providerGroups?.find(
     (group) => String(group.instance.id) === block.providerInstanceId,
   )?.instance.displayName;
@@ -121,15 +124,13 @@ function ChildResultCard(
   const attribution = [providerName, model].filter((part) => part !== undefined).join(" · ");
   const card = (
     <article
-      aria-label={`${role} agent ${state}`}
+      aria-label={title}
       className="child-result"
       data-outcome={finished ? "finished" : "stopped"}
     >
       <header className="child-result__head">
         <SubagentStatusIcon lifecycleStatus={lifecycle} />
-        <span className="child-result__title">
-          {role} agent {state}
-        </span>
+        <span className="child-result__title">{title}</span>
         <span className="child-result__attribution">{attribution}</span>
       </header>
       <p className="child-result__task">{block.task}</p>
@@ -154,7 +155,7 @@ function ChildResultCard(
     </article>
   );
   return finished ? (
-    <FinishedResult generation={block.generation} role={role} runId={block.runId} target={target}>
+    <FinishedResult generation={block.generation} title={title} runId={block.runId} target={target}>
       {card}
     </FinishedResult>
   ) : (
@@ -168,7 +169,7 @@ function ChildResultCard(
  * or failed keeps the card, because that is news the person should see.
  */
 function FinishedResult(props: {
-  readonly role: string;
+  readonly title: string;
   readonly runId: string;
   readonly generation: string;
   readonly target: object | undefined;
@@ -200,7 +201,8 @@ function FinishedResult(props: {
     <div className="child-result-quiet">
       <p className="child-result-quiet__line">
         <span>
-          {props.role} agent finished{ran === "" ? "" : ` · worked ${ran}`}
+          {props.title}
+          {ran === "" ? "" : ` · worked ${ran}`}
         </span>
         <OctantButton
           aria-controls={id}

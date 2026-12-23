@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decodeChatThreadView } from "@octant/contracts";
 import {
-  chatAttemptStatusLabel,
   latestActiveChatAttempt,
   latestRetryableChatAttempt,
   latestUsageLimitedChatAttempt,
@@ -91,9 +90,26 @@ describe("mobileChatAttempt helpers", () => {
     expect(latestRetryableChatAttempt(view)?.outcome).toBe("failed");
   });
 
-  it("labels attempt outcomes", () => {
-    expect(chatAttemptStatusLabel("streaming")).toBe("Streaming");
-    expect(chatAttemptStatusLabel("failed")).toBe("Failed");
+  it("offers no retry of a failure that a later attempt or turn got past", () => {
+    const failed = viewWithAttempt("failed");
+    const [turn] = failed.turns;
+    const [attempt] = turn?.attempts ?? [];
+    if (turn === undefined || attempt === undefined) throw new Error("Missing attempt");
+    const answered = {
+      ...attempt,
+      id: "88888888-8888-4888-8888-888888888888" as typeof attempt.id,
+      outcome: "completed" as const,
+    };
+    const retried = { ...failed, turns: [{ ...turn, attempts: [attempt, answered] }] };
+    expect(latestRetryableChatAttempt(retried)).toBeUndefined();
+    const next = {
+      ...turn,
+      id: "99999999-9999-4999-8999-999999999999" as typeof turn.id,
+      attempts: [answered],
+    };
+    expect(latestRetryableChatAttempt({ ...failed, turns: [turn, next] })).toBeUndefined();
+    // The other way round, the newest turn is the one that failed.
+    expect(latestRetryableChatAttempt({ ...failed, turns: [next, turn] })?.outcome).toBe("failed");
   });
 
   it("identifies a usage-limited waiting attempt and drops it once released", () => {

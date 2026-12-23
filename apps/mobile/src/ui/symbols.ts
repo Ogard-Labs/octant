@@ -113,6 +113,8 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "reader-outline": "plus.forwardslash.minus",
   "refresh-outline": "arrow.clockwise",
   remove: "minus",
+  // A reply that stopped at its length: the words go on from here.
+  "return-down-forward-outline": "arrow.turn.down.right",
   "return-up-back-outline": "arrow.uturn.left",
   search: "magnifyingglass",
   star: "star.fill",

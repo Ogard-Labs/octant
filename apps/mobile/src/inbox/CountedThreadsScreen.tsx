@@ -12,6 +12,7 @@ import type { MobileIconName } from "../ui/symbols";
 import { useThreadViews } from "./useThreadViews";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
+import { useMinute } from "./useMinute";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadList } from "./ThreadList";
 import { useThreadSelection } from "./useThreadSelection";
@@ -56,7 +57,8 @@ export function CountedThreadsScreen(props: {
       void refreshIfStale();
     }, [refreshIfStale]),
   );
-  const counted = useMemo(() => inboxCountedRows(rows, props.view), [props.view, rows]);
+  const now = useMinute();
+  const counted = useMemo(() => inboxCountedRows(rows, props.view, now), [now, props.view, rows]);
   const items = useMemo(
     () => flattenThreadGroups([{ id: props.view, rows: counted, folded: false, foldable: false }]),
     [counted, props.view],

@@ -19,6 +19,11 @@ export interface PlaceSplitHostProps {
    * sidebar slides over the stage instead, with a dimmed stage that closes it.
    */
   readonly sidebarOverlays?: boolean | undefined;
+  /**
+   * The left cutout, which a docked sidebar stands over. The stage keeps clear
+   * of it itself while no docked sidebar does.
+   */
+  readonly stageInsetLeft?: number | undefined;
   /** Closes an overlaid sidebar from the dimmed stage. */
   readonly onDismissSidebar?: (() => void) | undefined;
 }
@@ -46,6 +51,7 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
   const inspectorWidth = inspectorColumnWidth(props.width);
   const hidden = props.sidebarHidden === true;
   const overlays = props.sidebarOverlays === true;
+  const stageInset = props.stageInsetLeft ?? 0;
   const dockedShown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
   const overlayShown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
   // Taken out of layout and accessibility once the slide out ends.
@@ -118,15 +124,23 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
           {props.list}
         </Animated.View>
       </Animated.View>
-      <View
+      <Animated.View
         // Behind an open overlaid sidebar the stage is out of reach to a
         // screen reader too, as it is to a finger under the dimmed layer.
         accessibilityElementsHidden={overlays && !hidden}
         importantForAccessibility={overlays && !hidden ? "no-hide-descendants" : "auto"}
-        style={[styles.fill, { backgroundColor: colors.canvas }]}
+        style={[
+          styles.fill,
+          {
+            backgroundColor: colors.canvas,
+            paddingLeft: overlays
+              ? stageInset
+              : dockedShown.interpolate({ inputRange: [0, 1], outputRange: [stageInset, 0] }),
+          },
+        ]}
       >
         {props.thread}
-      </View>
+      </Animated.View>
       {props.showInspector ? (
         <View
           style={{ width: inspectorWidth, backgroundColor: colors.sidebar }}

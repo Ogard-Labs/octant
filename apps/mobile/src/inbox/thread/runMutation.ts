@@ -67,7 +67,12 @@ export async function sendThenReload<T>(input: {
 }
 
 /**
- * Read-side twin of `runMutation`: a quiet reload never shows busy or errors.
+ * Read-side twin of `runMutation`: it shows loading, never busy, since nothing
+ * the person sent is in flight. A quiet reload shows neither, and no error. Any
+ * read put on screen takes back what a failed one said, and nothing else: a
+ * refused action's words stay, and so do a failed read's when what landed was
+ * dropped for a page the reader has left. Nor does a read that fails after a
+ * newer one was put on screen say anything.
  * Says how the read ended, so a live loop can back off from a host that does
  * not answer.
  */
@@ -78,18 +83,18 @@ export async function runLoad<T>(input: {
   readonly ui: ThreadUi;
   readonly failure: string;
   readonly load: () => Promise<T>;
-  readonly onLoaded: (value: T) => void;
-  readonly onFailed: () => void;
+  readonly onLoaded: (value: T) => "dropped" | void;
+  readonly onFailed: () => "superseded" | void;
 }): Promise<"loaded" | "failed" | "stale"> {
   if (!input.quiet) {
-    input.ui.setBusy(true);
+    input.ui.setLoading?.(true);
     input.ui.setError(undefined);
   }
   const result = await input.guard.guarded(input.identity, input.load);
   if (result.status === "stale") return "stale";
-  if (!input.quiet) input.ui.setBusy(false);
+  if (!input.quiet) input.ui.setLoading?.(false);
   if (result.status === "done") {
-    input.onLoaded(result.value);
+    if (input.onLoaded(result.value) !== "dropped") input.ui.setLoadError?.(undefined);
     return "loaded";
   }
   if (input.quiet) {
@@ -98,7 +103,7 @@ export async function runLoad<T>(input: {
       input.ui.onReadRefused?.(result.cause.message);
     return "failed";
   }
-  input.onFailed();
-  input.ui.setError(failureMessage(result.cause, input.failure));
+  if (input.onFailed() !== "superseded")
+    input.ui.setLoadError?.(failureMessage(result.cause, input.failure));
   return "failed";
 }

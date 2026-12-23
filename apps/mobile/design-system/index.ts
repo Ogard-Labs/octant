@@ -6,6 +6,7 @@ export {
   space,
   radii,
   typography,
+  LARGE_TEXT,
   fonts,
   type GlassMaterial,
   type ThemeColors,

@@ -310,9 +310,9 @@ import {
   TurnHeader,
   TurnLiveLine,
   TurnTime,
-  turnWorkedFor,
   type TurnHeaderOutcome,
 } from "../transcript/TurnHeader";
+import { turnWorkedFor } from "@octant/domain/turn-outcome-words";
 import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import {
   TranscriptHandoff,

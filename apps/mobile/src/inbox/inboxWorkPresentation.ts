@@ -44,7 +44,7 @@ function counted(row: MobileInboxRow): boolean {
 export function inboxCountedRows(
   rows: ReadonlyArray<MobileInboxRow>,
   section: "attention" | "working" | "review",
-  now: Date = new Date(),
+  now: Date,
 ): ReadonlyArray<MobileInboxRow> {
   if (section === "review") return rowsToReview(rows, now);
   if (section === "attention") return rows.filter((row) => needsInboxAttention(row, now));
@@ -67,7 +67,7 @@ export function rowsToReview(
 
 export function inboxStatusCounts(
   rows: ReadonlyArray<MobileInboxRow>,
-  now: Date = new Date(),
+  now: Date,
 ): InboxStatusCounts {
   return {
     all: rows.filter(counted).length,
@@ -92,8 +92,8 @@ const SECTION_ORDER: Readonly<Record<InboxWorkSectionId, number>> = {
 export function inboxPriorityRows(
   rows: ReadonlyArray<MobileInboxRow>,
   limit: number,
+  now: Date,
 ): ReadonlyArray<MobileInboxRow> {
-  const now = new Date();
   return rows
     .filter((row) => row.mode !== "chat" || row.waitingAsk !== undefined)
     .map((row, index) => ({

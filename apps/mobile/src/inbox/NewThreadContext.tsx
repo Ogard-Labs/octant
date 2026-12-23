@@ -42,8 +42,9 @@ import {
 import type { TerminalSessionSummary } from "@octant/client-runtime";
 import type { Todo } from "@octant/contracts/todos";
 import { isValidBranchName } from "@octant/domain/code-worktree-naming";
+import * as Clipboard from "expo-clipboard";
 import { MOBILE_COPY } from "../copy";
-import type { MobilePromptLinkTarget } from "../notifications/deepLinks";
+import { buildMobilePromptDeepLink, type MobilePromptLinkTarget } from "../notifications/deepLinks";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import {
@@ -208,6 +209,8 @@ export interface NewThreadPage {
   readonly editable: boolean;
   /** Calm notice for the current draft (e.g. hidden characters cleaned from a prompt link). */
   readonly draftNotice?: string | undefined;
+  /** What Copy prompt link did, for a moment. */
+  readonly promptLinkNotice?: string | undefined;
   readonly error: string | undefined;
   /** Projects on the selected computer, plus its private folder option. */
   readonly projects: ReadonlyArray<{ readonly id: string; readonly label: string }>;
@@ -231,7 +234,7 @@ export interface NewThreadPage {
   readonly attachments: {
     readonly held: ReadonlyArray<HeldAttachment>;
     readonly onRemove: (id: string) => void;
-    /** Absent where the mode or the model takes none before the thread exists. */
+    /** Opens the + sheet, which copies a prompt link even where no file is taken. */
     readonly onPressAttach: (() => void) | undefined;
   };
   /** What a new Code thread delivers and where it starts; absent in the other modes. */
@@ -272,6 +275,8 @@ const HOME_TYPED_SCOPE = "mobile-home";
 
 /** Sentinel for a fresh, host-created working folder. Never sent as a Project ID. */
 export const NO_PROJECT_OPTION_ID = "__octant_no_project__";
+
+const PROMPT_LINK_NOTICE_MS = 2_500;
 
 function normalizedRepositoryIdentity(repo: string, host?: string): string | undefined {
   const parts = repo
@@ -560,6 +565,12 @@ export function NewThreadProvider(props: {
     [attachmentMode, effectiveSelectedModel],
   );
   const [attachOpen, setAttachOpen] = useState(false);
+  const [promptLinkNotice, setPromptLinkNotice] = useState<string>();
+  useEffect(() => {
+    if (promptLinkNotice === undefined) return;
+    const timer = setTimeout(() => setPromptLinkNotice(undefined), PROMPT_LINK_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [promptLinkNotice]);
   const firstFiles = useNewThreadAttachments({
     mode: attachmentMode,
     offer: attachmentOffer,
@@ -1040,9 +1051,7 @@ export function NewThreadProvider(props: {
         });
       }
       setComposerError(
-        cause instanceof MobileInboxFailure
-          ? cause.message
-          : "Could not create a thread on the host.",
+        cause instanceof MobileInboxFailure ? cause.message : MOBILE_COPY.newThreadFailed,
       );
     } finally {
       creatingRef.current = false;
@@ -1418,6 +1427,7 @@ export function NewThreadProvider(props: {
     creating,
     editable: composerEditable,
     draftNotice: draftNotice ?? cloudWakeNotice,
+    promptLinkNotice,
     error: composerError,
     modelLabel: effectiveModelLabel,
     modelDriverKind: effectiveSelectedModel?.driverKind,
@@ -1453,10 +1463,7 @@ export function NewThreadProvider(props: {
         firstFiles.remove(id);
         setCodeRetry(undefined);
       },
-      onPressAttach:
-        attachmentOffer.sources.length === 0 || !composerEditable
-          ? undefined
-          : () => setAttachOpen(true),
+      onPressAttach: composerEditable ? () => setAttachOpen(true) : undefined,
     },
     delivery:
       composerMode !== "code" || selectedCodeProject === undefined
@@ -1573,6 +1580,19 @@ export function NewThreadProvider(props: {
     takesKeyboard,
   };
 
+  const copyPromptLink = () => {
+    const linkedProjectId = usingScratch ? undefined : chosenProject?.projectId;
+    const url = buildMobilePromptDeepLink({
+      mode: composerMode,
+      prompt,
+      ...(linkedProjectId === undefined ? {} : { projectId: linkedProjectId }),
+    });
+    Clipboard.setStringAsync(url).then(
+      () => setPromptLinkNotice(MOBILE_COPY.promptLinkCopied),
+      () => setPromptLinkNotice(MOBILE_COPY.promptLinkNotCopied),
+    );
+  };
+
   return (
     <Context.Provider value={value}>
       <PageContext.Provider value={page}>{props.children}</PageContext.Provider>
@@ -1586,6 +1606,7 @@ export function NewThreadProvider(props: {
           setAttachOpen(false);
           void firstFiles.pick(source);
         }}
+        promptLink={{ disabled: prompt.trim().length === 0, onCopy: copyPromptLink }}
         sources={attachmentOffer.sources}
         visible={attachOpen}
       />

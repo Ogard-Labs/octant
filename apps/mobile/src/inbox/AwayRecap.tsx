@@ -77,11 +77,13 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
         <SectionList
           sections={groups.flatMap(([kind, label]) => {
             const data = recap.filter((entry) => entry.kind === kind);
-            return data.length === 0 ? [] : [{ title: `${label} · ${data.length}`, data }];
+            return data.length === 0 ? [] : [{ title: label, data }];
           })}
           stickySectionHeadersEnabled={false}
           keyExtractor={({ row }) => `${row.hostId}:${row.mode}:${row.threadId}`}
-          renderSectionHeader={({ section }) => <GroupHeading label={section.title} />}
+          renderSectionHeader={({ section }) => (
+            <GroupHeading count={section.data.length} label={section.title} />
+          )}
           renderItem={({ item: { row, kind }, index, section }) => (
             <ListRow
               label={formatScreenshotSafeLabel(row.title)}

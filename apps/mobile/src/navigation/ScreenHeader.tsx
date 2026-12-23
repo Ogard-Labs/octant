@@ -18,11 +18,7 @@ import type { MobileIconName } from "../ui/IconButton";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import { systemSymbol } from "../ui/symbols";
 import { typography, useTheme } from "../../design-system";
-import { OnWorkbenchStage } from "./stageBar";
-
-// A system bar keeps its height at every text size, so two lines in it stop
-// growing where they would no longer fit. The system's own bar titles do too.
-const BAR_TEXT_SCALE = 1.15;
+import { BAR_TEXT_SCALE, OnWorkbenchStage } from "./stageBar";
 
 // What Back and the bar's margins take from its one line, and what each item at
 // the trailing edge takes with its share of the space around it. A title that

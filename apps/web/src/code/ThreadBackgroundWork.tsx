@@ -14,6 +14,7 @@ import type {
   ThreadWaitCommand,
   ThreadWorkingSubagentWait,
 } from "@octant/contracts/thread-waits";
+import { threadBackgroundSummary } from "@octant/domain/thread-background-summary";
 import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ThreadSubagentOpenContext } from "../agents/threadSubagents";
 import {
@@ -398,12 +399,12 @@ export function ThreadBackgroundWork<Id extends string>(props: {
           <Terminal aria-hidden="true" size={16} className="thread-background-work__icon" />
           <div className="thread-background-work__summary">
             <span className="thread-background-work__state">
-              {backgroundSummary(
-                shownTasks.length,
-                shownWaits,
-                shownWakeups,
-                shownSubagents.length,
-              )}
+              {threadBackgroundSummary({
+                tasks: shownTasks.length,
+                pullRequests: shownWaits,
+                wakeups: shownWakeups,
+                agents: shownSubagents.length,
+              })}
             </span>
             {/* One entry reads after the state, set off by a dot ("Waiting ·
                 Watching pull request"); several read as a muted list after the
@@ -546,40 +547,4 @@ function toLiveTaskWait(task: CodeLiveTask): ThreadLiveTaskWait {
     ...(task.startedAt === undefined ? {} : { startedAt: task.startedAt }),
     ...(task.stoppable === true ? { stoppable: true } : {}),
   };
-}
-
-function count(n: number, one: string, many: string): string {
-  return n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
-}
-
-/** The row's lead words: what the thread is doing, counted when there is more than one. */
-function backgroundSummary(
-  tasks: number,
-  waits: ReadonlyArray<CodeThreadPullRequestWait>,
-  wakeups: ReadonlyArray<ThreadWakeup>,
-  agents: number,
-): string {
-  const pausedPullRequests =
-    waits.length > 0 && wakeups.length === 0 && agents === 0 && waits.every((wait) => wait.paused);
-  const waitingParts: string[] = [];
-  const merges = waits.filter((wait) => wait.target.forge === "gitlab").length;
-  const pulls = waits.length - merges;
-  if (pulls > 0) waitingParts.push(count(pulls, "pull request", "pull requests"));
-  if (merges > 0) waitingParts.push(count(merges, "merge request", "merge requests"));
-  if (wakeups.length > 0) waitingParts.push(count(wakeups.length, "wake-up", "wake-ups"));
-  if (agents > 0) waitingParts.push(count(agents, "agent", "agents"));
-
-  if (waitingParts.length === 0) {
-    return tasks === 1 ? "Running" : `Running ${count(tasks, "task", "tasks")}`;
-  }
-  if (tasks > 0) {
-    return `Running ${count(tasks, "task", "tasks")}, ${pausedPullRequests ? "paused" : "waiting"} on ${waitingParts.join(", ")}`;
-  }
-  const waitingCount = waits.length + wakeups.length + agents;
-  if (waitingCount === 1) {
-    if (pausedPullRequests) return "Paused";
-    if (wakeups.length === 1 && wakeups[0]?.status === "missed") return "Missed wake-up";
-    return "Waiting";
-  }
-  return `${pausedPullRequests ? "Paused" : "Waiting"} on ${waitingParts.join(", ")}`;
 }

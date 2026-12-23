@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { MobileModelOption } from "@octant/client-runtime";
-import { modelOptionForThread, pendingAttachmentsReducer } from "./pendingAttachments";
+import {
+  modelOptionForThread,
+  pendingAttachmentsReducer,
+  releasedPreviews,
+} from "./pendingAttachments";
 
 const photo = { id: "att-1", displayName: "photo.png" };
 
@@ -21,6 +25,26 @@ describe("pending attachments", () => {
     expect(pendingAttachmentsReducer([photo, doc], { type: "remove", id: photo.id })).toEqual([
       doc,
     ]);
+  });
+
+  it("releases a picture's copy when it is removed, sent or left behind, and not before", () => {
+    const first = { ...photo, mediaType: "image/png", previewUri: "file:///cache/one.png" };
+    const second = {
+      id: "att-3",
+      displayName: "two.png",
+      mediaType: "image/png",
+      previewUri: "file:///cache/two.png",
+    };
+    const doc = { id: "att-2", displayName: "spec.pdf", mediaType: "application/pdf" };
+    const waiting = [first, doc, second];
+    const after = (event: Parameters<typeof pendingAttachmentsReducer>[1]) =>
+      releasedPreviews(waiting, pendingAttachmentsReducer(waiting, event));
+
+    expect(after({ type: "staged", attachments: [photo] })).toEqual([]);
+    expect(after({ type: "remove", id: doc.id })).toEqual([]);
+    expect(after({ type: "remove", id: first.id })).toEqual([first.previewUri]);
+    expect(after({ type: "sent" })).toEqual([first.previewUri, second.previewUri]);
+    expect(after({ type: "thread-changed" })).toEqual([first.previewUri, second.previewUri]);
   });
 });
 

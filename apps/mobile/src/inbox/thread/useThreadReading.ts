@@ -9,16 +9,20 @@ interface ReadingInput {
   readonly positions: ReadingPositions;
   readonly rows: ReadonlyArray<MarkedRow>;
   readonly list: RefObject<TranscriptListRef | null>;
+  /** What stands over the list's head, which a turn shown from its start must clear. */
+  readonly listTop: { readonly current: number };
   readonly earlier: { readonly state: LoadEarlierState; readonly onLoad: () => void } | undefined;
   readonly visible: boolean;
   readonly live: boolean;
   readonly held: boolean;
   readonly focused: boolean;
+  /** The person asked for less movement, so a jump lands without travelling. */
+  readonly reduceMotion: boolean;
 }
 
 /** A search, notification or explicit jump always wins over a pending restore. */
 export function useThreadReading(input: ReadingInput) {
-  const { thread, positions, rows, list, earlier, visible, live, focused } = input;
+  const { thread, positions, rows, list, listTop, earlier, visible, live, focused } = input;
   const open = () => ({
     thread,
     pending: positions.restoring(),
@@ -104,7 +108,7 @@ export function useThreadReading(input: ReadingInput) {
         void list.current.scrollToKey({
           key: found.key,
           viewPosition: atOldEnd ? 1 : 0,
-          viewOffset: place === undefined ? 0 : -place.offset,
+          viewOffset: place === undefined ? (atOldEnd ? 0 : listTop.current) : -place.offset,
           animated: false,
         });
       setAwayFromEnd(true);
@@ -123,6 +127,7 @@ export function useThreadReading(input: ReadingInput) {
     earlier,
     keys,
     list,
+    listTop,
     live,
     oldest,
     place,
@@ -168,7 +173,7 @@ export function useThreadReading(input: ReadingInput) {
     dismiss();
     setAwayFromEnd(false);
     if (canRecord) positions.keep(thread, undefined);
-    void list.current?.scrollToEnd({ animated: true });
+    void list.current?.scrollToEnd({ animated: !input.reduceMotion });
   };
   return {
     awayFromEnd,

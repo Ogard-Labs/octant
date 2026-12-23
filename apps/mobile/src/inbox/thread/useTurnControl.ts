@@ -29,6 +29,11 @@ const DRAFT_CHANGED_WHILE_DECLINING =
 export interface TurnControl {
   /** The computer's own queue; undefined where this phone may not read or use one. */
   readonly queue: ThreadMessageQueueSnapshot | undefined;
+  /**
+   * The computer has not said yet whether this phone may use its queue. No
+   * queue after it has answered is a no.
+   */
+  readonly queueUnread: boolean;
   /** A change to the queue is on its way. */
   readonly pending: boolean;
   /** Queues the draft; `typedByPerson` when the person typed it on this phone. */
@@ -77,6 +82,7 @@ export function useTurnControl(
   const mode = target?.mode;
   const threadId = target?.threadId;
   const [queue, setQueue] = useState<ThreadMessageQueueSnapshot | undefined>();
+  const [queueUnread, setQueueUnread] = useState(true);
   const shown = useRef(identity);
   shown.current = identity;
 
@@ -84,7 +90,9 @@ export function useTurnControl(
     if (transport === undefined || mode === undefined || threadId === undefined) return;
     try {
       const held = await loadMobileMessageQueue(transport, { mode, threadId });
-      if (shown.current === identity) setQueue(held);
+      if (shown.current !== identity) return;
+      setQueue(held);
+      setQueueUnread(false);
     } catch {
       // A read that was lost says nothing about the queue, so what was read
       // before stands; taking it as none closed the composer in mid-turn.
@@ -93,6 +101,7 @@ export function useTurnControl(
 
   useEffect(() => {
     setQueue(undefined);
+    setQueueUnread(true);
     void read();
   }, [read]);
   const waiting = (queue?.items.length ?? 0) > 0;
@@ -118,6 +127,9 @@ export function useTurnControl(
     // A paused or held queue keeps the message, so nothing is sent now.
     const held = queue?.paused === true || queue?.holdReason !== undefined;
     if (!live || held || input.declineApprovals === undefined) return "none";
+    // What the last try was refused for says nothing of this one, and a message
+    // the agent takes as its reason goes through nothing else that clears it.
+    ui.setError(undefined);
     changing.current = true;
     setPending(true);
     let declined: WaitingApprovalsDeclined;
@@ -166,6 +178,7 @@ export function useTurnControl(
 
   return {
     queue,
+    queueUnread,
     pending,
     queueMessage: async (typedByPerson) => {
       const prompt = input.prompt.trim();
