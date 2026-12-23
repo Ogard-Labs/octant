@@ -44,11 +44,34 @@ Core built foundation:
   computers. The source stays read-only after release. Prepare several
   moves before shutting down or send a separate Git handover.
 
+## Cleanup after the interface refresh
+
+Recheck the refreshed shell before extracting components. Preserve the locked
+composer, focus behavior and documented keyboard shortcuts.
+
+1. Exercise opening and closing every page over a draft, a thread and a split
+   pane, including Archive and the libraries. Confirm that the drawer closes,
+   covered panes leave keyboard navigation and the correct dock returns.
+   Replace the independent page toggles with one typed navigation state once
+   the remaining combinations are known.
+2. Separate thread actions, draft selection and data subscriptions from the
+   shell, one responsibility at a time. Check paired and offline behavior.
+   Keep the shared Inbox and run monitors live. Verify that hidden optional
+   surfaces do no periodic work and that opening a thread reads only its data.
+3. Split Code command handling by lifecycle, checkout and run ownership.
+   Keep permission checks before effects. Compare rejection, replay and
+   retry tests before moving each group. Retire compatibility fields only
+   after old journals and paired clients have a verified upgrade path.
+4. Evaluate the same tasks on a clean install and a large existing store.
+   Compare startup reads, interaction delays and UI evidence with the
+   refreshed baseline. Revisit styling only after this review.
+
 ## Planned tracks (in Linear)
 
 Active planned and remaining tracks live in Linear:
 
-- **Bots** — expand beyond Navigator (built today as the lead bot) to the full
+- **Bots** stay blocked until the maintainer accepts the first usable dogfood
+  version. Then expand beyond Navigator (built today as the lead bot) to the full
   bot registry, per-bot home Projects, unattended bot jobs, and channel bots
   ([Bots](design/bots.md)).
 - **One kind of thread** — verify the shared list, Project picker and older
