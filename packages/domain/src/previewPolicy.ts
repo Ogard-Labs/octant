@@ -244,7 +244,7 @@ export function validatePreviewSelection(
         ? { ok: true }
         : { ok: false, code: "out-of-bounds" };
     case "document":
-      return requireBound(selection.blockIndex, bounds.blocks)
+      return requireBound(selection.blockIndex + 1, bounds.blocks)
         ? { ok: true }
         : { ok: false, code: "out-of-bounds" };
     case "slides":

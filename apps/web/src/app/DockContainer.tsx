@@ -64,7 +64,6 @@ import {
   useBrowserTabPages,
 } from "../browser/browserTabPages";
 import type { PageIconState } from "../shell/PageFavicon";
-import { DockThreadOverviewContent } from "../shell/DockThreadOverviewContent";
 import { runningNowThreads } from "../shell/dockThreadOverviewModel";
 import { remoteAccessAdministrationOf, type OctantHostBridge } from "../shell/hostBridge";
 import { allDockToolButtons, type DockToolButtonsModel } from "../shell/dockToolButtonsModel";
@@ -240,6 +239,7 @@ export interface DockContainerProps {
   readonly projectPullRequestReviewOpen: boolean;
   /** Like `codeThreadController`: only while a tool is on screen. */
   readonly providerController?: ProviderController;
+  readonly onFullReview?: () => void;
   readonly requestedCodeReviewFile?: {
     readonly threadKey: string;
     readonly request: CodeReviewFileRequest;
@@ -293,6 +293,11 @@ function pullRequestLinkedToThread(
       item.identity.number === pullRequest.number,
   );
 }
+
+// Opening a document directly needs neither the overview nor its readers.
+const DockThreadOverviewContent = lazy(async () => ({
+  default: (await import("../shell/DockThreadOverviewContent")).DockThreadOverviewContent,
+}));
 
 const ToolPanel = lazy(async () => ({
   default: (await import("../shell/RightUtilityDock")).RightUtilityDock,
@@ -506,7 +511,10 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             actions.setRequestedAgentReview({ threadKey: dockThreadKey, request });
           }}
           {...(requestedCodeReviewFile?.threadKey === dockThreadKey
-            ? { requestedCodeReviewFile: requestedCodeReviewFile.request }
+            ? {
+                requestedCodeReviewFile: requestedCodeReviewFile.request,
+                ...(props.onFullReview === undefined ? {} : { onFullReview: props.onFullReview }),
+              }
             : {})}
           {...(requestedCitedFile?.threadKey === dockThreadKey
             ? { requestedCitedFile: requestedCitedFile.request }
@@ -920,7 +928,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         onPreviewWidth={actions.setPreviewContextWidth}
         onSelectSurface={actions.selectDockTab}
         open={dockPresentedOpen}
-        overview={dockOverview}
+        overview={dockOverview && <Suspense fallback={null}>{dockOverview}</Suspense>}
         plan={
           bottomPanelOpen && activeBottomSurface?.id === "plan" ? undefined : threadUtility("plan")
         }

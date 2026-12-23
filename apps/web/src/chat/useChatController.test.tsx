@@ -3962,6 +3962,28 @@ describe("useChatController thread windows", () => {
     expect(host.thread).not.toHaveBeenCalled();
   });
 
+  it("marks the cached Chat page only until the first new read lands", async () => {
+    const host = windowHost(100);
+    const first = renderWindowed(host);
+    await waitFor(() => expect(indexes(first.result.current.activeView)).toHaveLength(30));
+    first.unmount();
+    const next = deferred<Awaited<ReturnType<typeof host.threadWindow>>>();
+    host.threadWindow.mockReturnValueOnce(next.promise);
+    const { result } = renderHook(() =>
+      useChatController({
+        client: first.client,
+        serverUrl: "http://127.0.0.1",
+        windowCapability: capability,
+        activeThreadId: threadId,
+        navigationRefreshMs: 0,
+      }),
+    );
+    expect(indexes(result.current.activeView)).toHaveLength(30);
+    expect(result.current.transcriptWindow?.awaitingRefresh).toBe(true);
+    await act(async () => next.resolve(await host.threadWindow(threadId, { limit: 30 })));
+    expect(result.current.transcriptWindow?.awaitingRefresh).toBeUndefined();
+  });
+
   it("adds the previous page above the loaded turns until none are left", async () => {
     const host = windowHost(45);
     const { result } = renderWindowed(host);

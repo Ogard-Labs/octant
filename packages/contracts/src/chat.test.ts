@@ -182,6 +182,13 @@ describe("chat contracts", () => {
     };
     expect(decodeToolsOffChatMessage(text)).toEqual(text);
     const create = { kind: "create-tools-off-chat-thread", ...creation };
+    for (const reviewedEndpointDigest of [null, "a".repeat(64)]) {
+      const reviewed = { ...create, reviewedEndpointDigest };
+      expect(decodeChatRouteCommand(reviewed)).toEqual(reviewed);
+    }
+    expect(() =>
+      decodeChatRouteCommand({ ...create, reviewedEndpointDigest: "invalid" }),
+    ).toThrow();
     const send = { kind: "send-tools-off-chat-turn", ...text };
     for (const command of [create, send]) {
       expect(decodeChatRouteCommand(command)).toEqual(command);

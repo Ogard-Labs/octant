@@ -167,6 +167,13 @@ reading order, with column headers only where the file marks them. Wrap cell
 text and let keyboard users scroll a wide table within the pane. Keep the
 paragraph count and the limited-fidelity notice visible above the reading area.
 
+With a matching editable composer beside Document, show **Quote** and the
+selected location in the viewer controls. Mark the selected Word paragraph
+in the accent. Click a paragraph or focus the reading area and use Up or
+Down to move between nonempty paragraphs. Shift+Tab reaches the quote
+button. For other formats use the existing cell, slide or page controls.
+Return focus to the composer only after a successful [copy to the draft](workspace.md#panes-and-content-navigation).
+
 In both Document and its full tab, keep the worksheet tabs and read-only
 formula bar above the scrolling grid. Show the selected address, value or
 formula and any stored result status. Keep a date or an uncertain serial and

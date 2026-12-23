@@ -1,3 +1,4 @@
+import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import type { FederatedHostLifecycleSnapshot } from "@octant/client-runtime/host-federation-lifecycle";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
@@ -172,7 +173,14 @@ export interface MachineConnectionsMapProps {
   readonly fixture?: MachineConnectionMapInput | undefined;
 }
 
-function ConnectionRecovery({ host }: { readonly host: FederatedHostLifecycleSnapshot }) {
+function ConnectionRecovery({
+  host,
+  label,
+}: {
+  readonly host: FederatedHostLifecycleSnapshot;
+  readonly label: string;
+}) {
+  const display = useSettingsDisplay();
   const federation = useHostFederationStack();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string>();
@@ -201,7 +209,7 @@ function ConnectionRecovery({ host }: { readonly host: FederatedHostLifecycleSna
       {host.actions.canReconnect && (
         <div className="connections-map__actions">
           <OctantButton
-            aria-label={`Reconnect to ${host.displayName}`}
+            aria-label={`Reconnect to ${label}`}
             disabled={busy}
             onClick={() => void reconnect()}
             size="sm"
@@ -212,7 +220,7 @@ function ConnectionRecovery({ host }: { readonly host: FederatedHostLifecycleSna
           </OctantButton>
           {failure && (
             <span role="status" className="connections-map__node-meta">
-              {failure}
+              {display.text(failure, "host")}
             </span>
           )}
         </div>
@@ -231,6 +239,7 @@ export function MachineConnectionsMap({
   onStartDirectPairing,
   fixture,
 }: MachineConnectionsMapProps) {
+  const display = useSettingsDisplay();
   const federation = useHostFederationStack();
   const lifecycleHosts = useSyncExternalStore(
     (listener) => federation?.lifecycle.subscribe(listener) ?? (() => {}),
@@ -247,7 +256,7 @@ export function MachineConnectionsMap({
   const [draggedId, setDraggedId] = useState<string | undefined>();
   const [dropTargetId, setDropTargetId] = useState<string | undefined>();
   const [activePlans, setActivePlans] = useState<ReadonlyArray<MachinePairLinkPlan>>([]);
-  const [actionMessage, setActionMessage] = useState<string>();
+  const [actionMessage, setActionMessage] = useState<MachineConnectionNode | string>();
   const [linkRevision, setLinkRevision] = useState(0);
 
   const listenerHostname = listenerStatus?.hostname;
@@ -304,6 +313,10 @@ export function MachineConnectionsMap({
   }, [federation, fixture, lifecycleHosts, listenerStatus?.origin, rosterSnapshot, windowRefusals]);
 
   const connectionMap = useMemo(() => buildMachineConnectionMap(mapInput), [mapInput]);
+  const hostName = useHostNames(
+    connectionMap.nodes.map((node) => node.id),
+    "Computer",
+  );
   const nodeById = useMemo(
     () => new Map(connectionMap.nodes.map((node) => [node.id, node])),
     [connectionMap.nodes],
@@ -376,9 +389,7 @@ export function MachineConnectionsMap({
         if (target === undefined) return;
         if (onStartDirectPairing !== undefined) {
           onStartDirectPairing(target);
-          setActionMessage(
-            `Paste ${target.displayName}'s pairing code under Other computers to pair directly.`,
-          );
+          setActionMessage(target);
         } else {
           setActionMessage(plan.summary);
         }
@@ -398,11 +409,11 @@ export function MachineConnectionsMap({
     return (
       <label className="connections-map__node-select">
         <OctantCheckbox
-          aria-label={`Select ${node.displayName}`}
+          aria-label={`Select ${hostName(node.id, node.displayName)}`}
           checked={selectedIds.includes(node.id)}
           onChange={(event) => toggleSelected(node.id, event.target.checked)}
         />
-        <span>{node.displayName}</span>
+        <span>{hostName(node.id, node.displayName)}</span>
       </label>
     );
   }
@@ -411,9 +422,9 @@ export function MachineConnectionsMap({
     const host = lifecycleById.get(node.id);
     if (host?.kind !== "remote") return null;
     return node.status === "offline" ? (
-      <ConnectionRecovery host={host} />
+      <ConnectionRecovery host={host} label={hostName(node.id, node.displayName)} />
     ) : (
-      <DisconnectComputer host={host} />
+      <DisconnectComputer host={host} label={hostName(node.id, node.displayName)} />
     );
   }
 
@@ -422,7 +433,7 @@ export function MachineConnectionsMap({
     const selected = selectedIds.includes(node.id);
     return (
       <div
-        aria-label={`${node.displayName} map node`}
+        aria-label={`${hostName(node.id, node.displayName)} map node`}
         className={`connections-map__node connections-map__node--${node.kind === "this-computer" ? "local" : "remote"}`}
         data-connected={node.status === "connected"}
         data-drop-target={dropTargetId === node.id ? "true" : "false"}
@@ -481,7 +492,7 @@ export function MachineConnectionsMap({
           <p className="connections-map__node-meta">{node.statusLabel}</p>
         ) : null}
         {node.origin === undefined ? null : (
-          <p className="connections-map__node-origin">{node.origin}</p>
+          <p className="connections-map__node-origin">{display.text(node.origin, "host")}</p>
         )}
         {recoveryFor(node)}
         {localNode && node.kind === "remote" && canReview(localNode) && canReview(node) ? (
@@ -489,7 +500,7 @@ export function MachineConnectionsMap({
             size="sm"
             type="button"
             variant="secondary"
-            aria-label={`Link ${localNode.displayName} with ${node.displayName}`}
+            aria-label={`Link ${hostName(localNode.id, localNode.displayName)} with ${hostName(node.id, node.displayName)}`}
             onClick={() => linkPair(localNode.id, node.id)}
           >
             Review link
@@ -543,10 +554,9 @@ export function MachineConnectionsMap({
                 <OctantInput
                   aria-label="Find a computer"
                   className="connections-map__search"
-                  onChange={(event) => setQuery(event.target.value)}
                   placeholder="Find by name or address"
                   type="search"
-                  value={query}
+                  {...display.field(query, setQuery, "host")}
                 />
                 <OctantToggleGroup<"map" | "list">
                   aria-label="Connection view"
@@ -660,9 +670,16 @@ export function MachineConnectionsMap({
                   <div className="connections-map__plan-row" key={`${plan.fromId}:${plan.toId}`}>
                     <div className="connections-map__list-copy">
                       <span className="connections-map__plan-pair">
-                        {plan.fromName} ↔ {plan.toName}
+                        {hostName(plan.fromId, plan.fromName)} ↔ {hostName(plan.toId, plan.toName)}
                       </span>
-                      <p className="connections-map__node-meta">{plan.summary}</p>
+                      <p className="connections-map__node-meta">
+                        {display.enabled && from && to
+                          ? planMachinePairLink(
+                              { ...from, displayName: hostName(from.id, from.displayName) },
+                              { ...to, displayName: hostName(to.id, to.displayName) },
+                            ).summary
+                          : display.text(plan.summary, "host")}
+                      </p>
                     </div>
                     {plan.action === "pair-directly" ? (
                       <OctantButton
@@ -671,14 +688,18 @@ export function MachineConnectionsMap({
                         type="button"
                         variant="default"
                       >
-                        Pair with {plan.targetName}
+                        Pair with {hostName(plan.targetNodeId, plan.targetName)}
                       </OctantButton>
                     ) : null}
                   </div>
                 );
               })}
               {actionMessage === undefined ? null : (
-                <SettingsState kind="empty">{actionMessage}</SettingsState>
+                <SettingsState kind="empty">
+                  {typeof actionMessage === "string"
+                    ? display.text(actionMessage, "host")
+                    : `Paste ${hostName(actionMessage.id, actionMessage.displayName)}'s pairing code under Other computers to pair directly.`}
+                </SettingsState>
               )}
             </div>
           )}
@@ -703,13 +724,15 @@ export function MachineConnectionsMap({
                             : `${edge?.label ?? node.trustLabel ?? "Unknown"} · ${node.statusLabel}`}
                         </span>
                         {node.origin && (
-                          <span className="connections-map__node-origin">{node.origin}</span>
+                          <span className="connections-map__node-origin">
+                            {display.text(node.origin, "host")}
+                          </span>
                         )}
                         {recoveryFor(node)}
                       </div>
                       {pairWithLocal === undefined ? null : (
                         <OctantButton
-                          aria-label={`Link ${localNode?.displayName ?? "This computer"} with ${node.displayName}`}
+                          aria-label={`Link ${localNode ? hostName(localNode.id, localNode.displayName) : "This computer"} with ${hostName(node.id, node.displayName)}`}
                           onClick={() => {
                             if (localNode !== undefined) linkPair(localNode.id, node.id);
                           }}
@@ -735,14 +758,14 @@ export function MachineConnectionsMap({
                     <li className="connections-map__list-row" key={edge.id}>
                       <div className="connections-map__list-copy">
                         <span>
-                          {from.displayName} ↔ {to.displayName}
+                          {hostName(from.id, from.displayName)} ↔ {hostName(to.id, to.displayName)}
                         </span>
                         <span className="connections-map__node-meta">
                           Both in the hub (from roster; not a measured connection)
                         </span>
                       </div>
                       <OctantButton
-                        aria-label={`Inspect link between ${from.displayName} and ${to.displayName}`}
+                        aria-label={`Inspect link between ${hostName(from.id, from.displayName)} and ${hostName(to.id, to.displayName)}`}
                         onClick={() => linkPair(from.id, to.id)}
                         size="sm"
                         type="button"

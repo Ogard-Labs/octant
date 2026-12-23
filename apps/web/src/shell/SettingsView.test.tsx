@@ -1434,6 +1434,19 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ providerSelfUpdate: true });
   });
 
+  it("lets the local computer stop reading one runtime's session history", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings({
+      providerController: providerControllerFixture(),
+      discoveryController: discoveryControllerFixture(),
+      initialDeepLink: { section: "providers", setting: "provider-usage-access" },
+    });
+    const access = await screen.findByRole("switch", { name: "Read Codex usage history" });
+    expect(access).toBeChecked();
+    await user.click(access);
+    expect(props.onSettingsChange).toHaveBeenCalledWith({ disabledUsageHistoryDrivers: ["codex"] });
+  });
+
   it("lists the provider catalog on Providers & Models and opens a driver's setup without another scan", async () => {
     const providerController = providerControllerFixture();
     const discoveryController = discoveryControllerFixture();

@@ -5,6 +5,7 @@ import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCallback,
   useContext,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -28,7 +29,7 @@ import { ThreadFindContext, useHostTurnMatches, type ThreadFindMode } from "./th
 import { TranscriptOutline, type TranscriptOutlinePreview } from "./TranscriptOutline";
 import { ArrowDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
-import { scrollMemory, type TranscriptScrollMemory } from "./transcriptScrollMemory";
+import { transcriptScrollMemory } from "./transcriptScrollMemory";
 import {
   clearTranscriptMatches,
   findTranscriptMatches,
@@ -66,6 +67,8 @@ export interface TranscriptWindowProps<T> {
   readonly compactionSubject?: ContextSubjectRef;
   /** Identifies the thread so leaving and returning restores this scroll offset. */
   readonly restoreKey: string;
+  /** The visible page is from a previous visit while the opening read runs. */
+  readonly awaitingRefresh?: boolean;
   /** Identifies readable content in the trail before the thread has a first turn. */
   readonly emptyContentKey?: string;
   readonly estimateSize?: number;
@@ -114,6 +117,8 @@ export interface TranscriptWindowProps<T> {
    * page arriving below it must not carry the reader to its end.
    */
   readonly followOutput?: boolean;
+  /** Where to keep the reading position when extra status rows follow the reply. */
+  readonly isMessage?: (item: T) => boolean;
   readonly role?: "log" | "region";
   readonly ariaLabel?: string;
   readonly lead?: ReactNode;
@@ -147,8 +152,6 @@ const OUTLINE_GUTTER_PX = 48;
 /** How far below the frame's top a turn may start and still be the one being read. */
 const OUTLINE_CURRENT_SLACK_PX = 32;
 const DEFAULT_OVERSCAN = 8;
-/** Visiting many threads must not retain every snapshot for the session. */
-const MAX_SCROLL_MEMORY = 16;
 
 const ROW_FOCUSABLE =
   "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex='-1'])";
@@ -293,37 +296,30 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   );
 
   const restoreKey = props.restoreKey;
-  const viewStore = useContext(WorkspaceViewStateContext);
-  const savedView = viewStore?.read(`transcript:${restoreKey}`);
+  const viewStore = useContext(WorkspaceViewStateContext) ?? transcriptScrollMemory;
+  const viewKey = `transcript:${restoreKey}`;
   const resultQuote = useResultQuoteScope();
   const resultRevealKey = resultQuote?.revealRow;
-  const firstKey = items[0] === undefined ? undefined : itemKey(items[0], 0);
-  const remembered =
-    (viewStore === undefined ? scrollMemory.get(restoreKey) : undefined) ??
-    (savedView?.kind === "transcript"
-      ? {
-          offset: savedView.offset,
-          following: savedView.following,
-          firstKey: savedView.firstKey,
-          measurements: [],
-        }
-      : undefined);
-  const contentKey = firstKey ?? props.emptyContentKey;
-  const restored = remembered?.firstKey === contentKey ? remembered : undefined;
-  // A list that mounts empty beside a saved view of a reader who had scrolled
-  // away must not start out following: the first page arrives before the
-  // restore below has run, and the virtualizer follows that append to the end,
-  // past the position being restored.
-  const awaitingSavedView =
-    items.length === 0 && savedView?.kind === "transcript" && !savedView.following;
-  const followingRef = useRef(
-    follows && !awaitingSavedView && (restored?.following === true || restored === undefined),
+  const contentKey = items[0] === undefined ? props.emptyContentKey : itemKey(items[0], 0);
+  const loaded = contentKey !== undefined;
+  const endIndex = props.isMessage ? items.findLastIndex(props.isMessage) : items.length - 1;
+  const endKey = keyAt(endIndex);
+  // Read once on entry, even when that takes a page load. A prepend or a
+  // write during a stream must never restart restoration.
+  const restored = useMemo(() => {
+    const view = loaded ? viewStore.read(viewKey) : undefined;
+    return view?.kind === "transcript" ? view : undefined;
+  }, [viewKey, viewStore, loaded]);
+  const settledRef = useRef<typeof restored>(undefined);
+  const awaitingRefresh = restored !== undefined && props.awaitingRefresh === true;
+  const restoreRef = useRef<{ readonly stop: () => void; readonly place: () => void } | undefined>(
+    undefined,
   );
+  const followingRef = useRef(follows && loaded && restored === undefined);
   const appliedRevealKeyRef = useRef<string | undefined>(undefined);
   const pendingFocusRef = useRef<
     { readonly index: number; readonly edge: "start" | "end" } | undefined
   >(undefined);
-  const firstKeyRef = useRef(contentKey);
   const lastKeyRef = useRef(lastKeyOf(items, itemKey));
   const countRef = useRef(items.length);
   // One index map per item list: the reveal target and every pinned key resolve
@@ -336,12 +332,21 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     });
     return index;
   }, [items, itemKey]);
+  const keyIndexRef = useRef(keyIndex);
+  keyIndexRef.current = keyIndex;
   const missingResultRow =
     resultRevealKey !== undefined && !keyIndex.has(resultRevealKey) ? resultRevealKey : undefined;
   const revealKey =
     missingResultRow === undefined ? (resultRevealKey ?? props.revealKey) : props.revealKey;
   const revealIndex = revealKey === undefined ? -1 : (keyIndex.get(revealKey) ?? -1);
   const pinnedFromKeys = new Set<number>();
+  // Measure a saved row even if the new page opens far from it. Only this
+  // one extra row is needed, regardless of the length of the history.
+  const canRestore = revealKey === undefined && props.followOutput !== false;
+  if (canRestore && restored?.anchor !== undefined && settledRef.current !== restored) {
+    const index = keyIndex.get(restored.anchor.key);
+    if (index !== undefined) pinnedFromKeys.add(index);
+  }
   if (props.pinnedKeys !== undefined) {
     for (const key of props.pinnedKeys) {
       const index = keyIndex.get(key);
@@ -356,7 +361,9 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     overscan,
     gap,
     scrollMargin,
-    scrollEndThreshold: FOLLOW_THRESHOLD_PX,
+    // The virtual distance excludes the lead and clamps at zero. Even zero
+    // would follow a streaming resize there. Keep the prepend anchor only.
+    scrollEndThreshold: followingRef.current ? FOLLOW_THRESHOLD_PX : -1,
     // Follow appended rows only while this list is following. The virtualizer
     // on its own follows whenever the view sits at the end, which carried a
     // reader at the bottom of a jumped-to run to the newest message when the
@@ -391,8 +398,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       }
       return [...merged].sort((left, right) => left - right);
     },
-    initialOffset: restored === undefined || restored.following ? 0 : restored.offset,
-    initialMeasurementsCache: restored === undefined ? [] : [...restored.measurements],
+    initialOffset: canRestore && restored && !restored.following ? restored.offset : 0,
     scrollToFn: scrollTranscriptTo,
   });
 
@@ -476,7 +482,8 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       setTrailSize(trail === null ? 0 : trail.offsetHeight);
       // The frame itself can shrink under a following list, as when the
       // composer below it grows; the list stays at its end.
-      if (followingRef.current && align === "end") scrollEnd(scroll);
+      if (restoreRef.current) restoreRef.current.place();
+      else if (followingRef.current && align === "end") scrollEnd(scroll);
     };
     updateChrome();
     if (typeof ResizeObserver === "undefined") return;
@@ -505,96 +512,150 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     return () => observer.disconnect();
   }, [align, hasLead, hasTrail]);
 
-  useLayoutEffect(() => {
-    return () => {
-      const offset = virtualizer.scrollOffset;
-      if (offset === null) return;
-      if (viewStore === undefined)
-        rememberScroll(restoreKey, {
-          offset,
-          measurements: virtualizer.takeSnapshot(),
-          following: followingRef.current,
-          firstKey: firstKeyRef.current,
-        });
-    };
-  }, [restoreKey, virtualizer, viewStore]);
-
-  // Updated after the cleanup above has read it, so leaving a thread records
-  // the first row it was showing rather than the next thread's.
-  useLayoutEffect(() => {
-    firstKeyRef.current = contentKey;
-  }, [contentKey]);
-
-  // The virtualizer starts from a remembered offset, but the frame itself
-  // mounts at the top, and its rows lay out a frame or two later, so until
-  // then it cannot scroll that far. Left there, the restored rows were drawn
-  // where the reader had been while the frame showed the empty space above
-  // them, and a thread came back blank until it was scrolled. The offset is
-  // applied again each frame until it holds, and never after the reader moves.
-  // A jump to a row decides where the list opens instead, so a pending reveal
-  // skips the restore or ends it, rather than the two pulling the frame back
-  // and forth.
-  const revealPendingRef = useRef(revealKey !== undefined);
-  revealPendingRef.current = revealKey !== undefined;
-  useLayoutEffect(() => {
-    const scroll = scrollElementRef.current;
-    if (scroll === null || restored === undefined) return;
-    followingRef.current = follows && restored.following;
-    if (restored.following) return;
-    if (savedView?.kind === "transcript" && Math.abs(savedView.width - scroll.clientWidth) > 1) {
-      followingRef.current = follows;
-      if (follows) scrollToContentEnd(scroll);
-      else scroll.scrollTop = 0;
+  function rememberPosition(scroll: HTMLElement): void {
+    if (
+      contentKey === undefined ||
+      scroll.clientHeight === 0 ||
+      scroll.clientWidth === 0 ||
+      (awaitingRefresh && restoreRef.current !== undefined) ||
+      props.followOutput === false
+    )
       return;
-    }
-    if (revealPendingRef.current) return;
-    const offset = restored.offset;
-    const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
-    let handle: number | undefined;
-    let attempts = 0;
-    const stop = () => {
-      if (handle !== undefined) cancelAnimationFrame(handle);
-      handle = undefined;
-      for (const type of inputs) scroll.removeEventListener(type, stop);
-    };
-    const apply = () => {
-      handle = undefined;
-      if (revealPendingRef.current) {
-        stop();
-        return;
-      }
-      scroll.scrollTop = offset;
-      if (Math.abs(scroll.scrollTop - offset) <= 1 || (attempts += 1) >= RESTORE_ATTEMPT_FRAMES) {
-        stop();
-        return;
-      }
-      handle = requestAnimationFrame(apply);
-    };
-    if (typeof requestAnimationFrame !== "function") {
-      scroll.scrollTop = offset;
-      return;
-    }
-    for (const type of inputs) scroll.addEventListener(type, stop, { passive: true });
-    apply();
-    return stop;
-  }, [restoreKey, contentKey, viewStore]);
+    const following = followingRef.current;
+    const offset = scroll.scrollTop;
+    const row = following
+      ? virtualizer.measurementsCache[endIndex]
+      : virtualizer.getVirtualItemForOffset(offset);
+    viewStore.write(viewKey, {
+      kind: "transcript",
+      offset,
+      following,
+      firstKey: contentKey,
+      width: scroll.clientWidth,
+      ...(row === undefined || (!following && offset < row.start)
+        ? {}
+        : { anchor: { key: String(row.key), offset: following ? row.size : offset - row.start } }),
+    });
+  }
 
   useLayoutEffect(() => {
-    followingRef.current =
-      follows &&
-      !awaitingSavedView &&
-      (restored?.following === true ||
-        restored === undefined ||
-        (savedView?.kind === "transcript" &&
-          Math.abs(savedView.width - (scrollElementRef.current?.clientWidth ?? 0)) > 1));
-    userDetachedRef.current = false;
+    settledRef.current = undefined;
     appliedRevealKeyRef.current = undefined;
     setStickyKeys(new Set());
-    setAwayFromEnd(false);
     setLiveMessage("");
     lastKeyRef.current = lastKeyOf(items, itemKey);
     countRef.current = items.length;
   }, [restoreKey, viewStore]);
+
+  // A pane can receive more messages while hidden. Take its unread range
+  // on first visible placement, then keep the keys fixed as rows measure.
+  const unreadRange = useEffectEvent((key: string) => {
+    let next = (keyIndex.get(key) ?? -1) + 1;
+    while (next < endIndex && props.isMessage) {
+      const item = items[next];
+      if (item === undefined || props.isMessage(item)) break;
+      next++;
+    }
+    return { next: keyAt(next), end: endKey };
+  });
+
+  // The first layout has estimates. Keep the same passage in place while
+  // the row and the rows above it measure, until the reader chooses a place.
+  useLayoutEffect(() => {
+    if (restored !== undefined && settledRef.current === restored) return;
+    const scroll = scrollElementRef.current;
+    followingRef.current = follows && loaded;
+    userDetachedRef.current = false;
+    setAwayFromEnd(false);
+    if (scroll === null || restored === undefined) return;
+    // A reveal or a missing row also consumes the initial position. Never
+    // pin it later if that reveal clears or an older page brings it back.
+    settledRef.current = restored;
+    if (props.followOutput === false) {
+      // Chat remounts the newest run on Jump to latest. A detached search
+      // result must not leave a position there for that command to restore.
+      viewStore.write(viewKey, { ...restored, following: true, anchor: undefined });
+      return;
+    }
+    if (revealKey !== undefined) return;
+    const { anchor, following } = restored;
+    if (anchor === undefined && (following || restored.firstKey !== contentKey)) return;
+    if (
+      anchor &&
+      !keyIndex.has(anchor.key) &&
+      !awaitingRefresh &&
+      scroll.clientHeight > 0 &&
+      scroll.clientWidth > 0
+    )
+      return;
+    settledRef.current = undefined;
+
+    let range: ReturnType<typeof unreadRange> | undefined;
+    const measurement = (key: string | undefined) => {
+      const index = key === undefined ? undefined : keyIndexRef.current.get(key);
+      return index === undefined ? undefined : virtualizer.measurementsCache[index];
+    };
+    const target = () => {
+      if (Math.abs(restored.width - scroll.clientWidth) > 1) return;
+      if (!anchor) return restored.offset;
+      const row = measurement(anchor.key);
+      if (row === undefined) return;
+      if (!following) return row.start + anchor.offset;
+      range ??= unreadRange(anchor.key);
+      // The reply may have grown in place. Otherwise skip the gap and
+      // resume at the first appended message, clear of the top fade.
+      const start =
+        row.size > anchor.offset ? row.start + anchor.offset : measurement(range.next)?.start;
+      const end = measurement(range.end);
+      if (start !== undefined && end !== undefined && end.end - start > scroll.clientHeight)
+        return Math.max(0, start - 16);
+    };
+
+    const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    let handle: number | undefined;
+    let attempts = 0;
+    let stable = 0;
+    let lastOffset: number | undefined;
+    const cancel = () => {
+      if (handle !== undefined) cancelAnimationFrame(handle);
+      restoreRef.current = undefined;
+      for (const type of inputs) scroll.removeEventListener(type, stop);
+    };
+    const stop = () => {
+      cancel();
+      settledRef.current = restored;
+    };
+    const place = () => {
+      // The frame observer resumes placement once a hidden pane has size.
+      if (scroll.clientHeight === 0 || scroll.clientWidth === 0) return;
+      const offset = target();
+      followingRef.current = follows && offset === undefined;
+      userDetachedRef.current = offset !== undefined;
+      setAwayFromEnd(follows && offset !== undefined);
+      if (followingRef.current) scrollEnd(scroll);
+      else scroll.scrollTop = offset ?? 0;
+      // Position the cached page, but leave the mark for the first fresh
+      // read. A reader's own movement still spends it immediately.
+      if (awaitingRefresh || handle !== undefined) return;
+      stable = lastOffset === scroll.scrollTop ? stable + 1 : 0;
+      lastOffset = scroll.scrollTop;
+      if (
+        ++attempts >= RESTORE_ATTEMPT_FRAMES ||
+        stable >= REVEAL_STABLE_FRAMES ||
+        typeof requestAnimationFrame !== "function"
+      )
+        stop();
+      else
+        handle = requestAnimationFrame(() => {
+          handle = undefined;
+          place();
+        });
+    };
+    restoreRef.current = { stop, place };
+    for (const type of inputs) scroll.addEventListener(type, stop, { passive: true });
+    place();
+    return cancel;
+  }, [viewKey, viewStore, loaded, restored, awaitingRefresh]);
 
   // Rows measure taller than their estimate once they mount, which moves the
   // end of the list after it was scrolled there. Following the total size
@@ -605,16 +666,26 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   const totalSize = virtualizer.getTotalSize();
   useLayoutEffect(() => {
     const scroll = scrollElementRef.current;
-    if (scroll === null || align !== "end" || !followingRef.current) return;
-    scrollEnd(scroll);
-  }, [align, items.length, restoreKey, trailSize, scrollMargin, totalSize, virtualizer]);
+    if (scroll === null) return;
+    if (restoreRef.current) restoreRef.current.place();
+    else if (align === "end" && followingRef.current) scrollEnd(scroll);
+    if (!followingRef.current && !restoreRef.current) return;
+    // A short thread can fit entirely in the frame and never emit a scroll.
+    rememberPosition(scroll);
+  }, [
+    align,
+    items.length,
+    restoreKey,
+    trailSize,
+    scrollMargin,
+    totalSize,
+    virtualizer,
+    viewStore,
+    endKey,
+  ]);
 
   useLayoutEffect(refreshOutline, [outlineRows, totalSize, scrollMargin]);
 
-  // The key-to-index map of the latest render, for the reveal settling below,
-  // which outlives the render that started it.
-  const keyIndexRef = useRef(keyIndex);
-  keyIndexRef.current = keyIndex;
   const onRevealedRef = useRef(props.onRevealed);
   onRevealedRef.current = (key) => {
     if (key === resultRevealKey) {
@@ -655,6 +726,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       settleRevealRef.current = undefined;
       return;
     }
+    restoreRef.current?.stop();
     if (revealKey === appliedRevealKeyRef.current) return;
     const index = items.findIndex((item, itemIndex) => itemKey(item, itemIndex) === revealKey);
     if (index < 0) return;
@@ -806,6 +878,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
       findRow.row >= (seedFromRowRef.current ?? 0);
     revealedVisualRef.current = visual;
     if ((revealAfterQueryRef.current || newVisual) && findRow !== undefined) {
+      restoreRef.current?.stop();
       revealAfterQueryRef.current = false;
       followingRef.current = false;
       virtualizer.scrollToIndex(findRow.row, { align: "center" });
@@ -843,6 +916,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   }
 
   function jumpToLatest(): void {
+    restoreRef.current?.stop();
     const scroll = scrollElementRef.current;
     if (scroll === null) return;
     userDetachedRef.current = false;
@@ -850,6 +924,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     setAwayFromEnd(false);
     if (items.length > 0) virtualizer.scrollToIndex(items.length - 1, { align: "end" });
     scrollEnd(scroll);
+    rememberPosition(scroll);
   }
 
   // A turn's mark puts the top of its row under the frame's top fade. The
@@ -859,6 +934,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   // any scroll that ends there. Without this, the same mark left following on
   // or off depending on where the reader started.
   function jumpToOutlineMark(mark: number): void {
+    restoreRef.current?.stop();
     const index = outlineRows[mark];
     const scroll = scrollElementRef.current;
     const key = index === undefined ? undefined : keyAt(index);
@@ -1123,14 +1199,7 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     lastScrollTopRef.current = scroll.scrollTop;
     followingRef.current = follows && !userDetachedRef.current && isAtContentEnd(scroll);
     setAwayFromEnd(follows && !followingRef.current);
-    if (firstKeyRef.current !== undefined)
-      viewStore?.write(`transcript:${restoreKey}`, {
-        kind: "transcript",
-        offset: scroll.scrollTop,
-        following: followingRef.current,
-        firstKey: firstKeyRef.current,
-        width: scroll.clientWidth,
-      });
+    rememberPosition(scroll);
   }
 
   const list = (
@@ -1395,16 +1464,6 @@ function lastKeyOf<T>(
 ): string | undefined {
   const last = items[items.length - 1];
   return last === undefined ? undefined : itemKey(last, items.length - 1);
-}
-
-function rememberScroll(key: string, memory: TranscriptScrollMemory): void {
-  scrollMemory.delete(key);
-  scrollMemory.set(key, memory);
-  while (scrollMemory.size > MAX_SCROLL_MEMORY) {
-    const oldest = scrollMemory.keys().next().value;
-    if (oldest === undefined) break;
-    scrollMemory.delete(oldest);
-  }
 }
 
 function scrollTranscriptTo(

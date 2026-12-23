@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PreviewChunk, PreviewManifest, SlideTable } from "@octant/contracts/previews";
 import { OctantButton } from "../ui/base/OctantButton";
+import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
+import { DocumentQuote } from "./DocumentQuote";
 import { buildSlidesViewModel } from "./previewChunkModel";
 
 function renderBody(
@@ -76,6 +78,7 @@ export function SlidesViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
+  const fileTitle = useFileDisplay().text(props.manifest.target.displayName);
   const model = useMemo(() => buildSlidesViewModel(props.chunks), [props.chunks]);
   const slideCount = model.slides.length;
   const [slide, setSlide] = useState(1);
@@ -117,14 +120,20 @@ export function SlidesViewer(props: {
     <section className="preview-viewer" aria-label="Slides preview">
       <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
       <div className="preview-viewer__chrome">
-        <h2 className="preview-viewer__title" title={props.manifest.target.displayName}>
-          {props.manifest.target.displayName}
+        <h2 className="preview-viewer__title" title={fileTitle}>
+          {fileTitle}
         </h2>
         <div className="preview-viewer__meta">
           <span>
             {current} / {slideCount}
           </span>
         </div>
+        <DocumentQuote
+          manifest={props.manifest}
+          region={{ kind: "slides", slide: current }}
+          label={`slide ${current}`}
+          text={slideText}
+        />
         <nav className="preview-nav" aria-label="Slide navigation">
           <OctantButton
             type="button"

@@ -1,12 +1,16 @@
 import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
-import { decodeProviderInstance, decodeProviderInstanceId } from "@octant/contracts";
+import {
+  decodeShellSettingsReplacement,
+  decodeProviderInstance,
+  decodeProviderInstanceId,
+} from "@octant/contracts";
 import type {
   FederatedHostTransportSlot,
   HostFederationTransports,
 } from "@octant/client-runtime/host-federation-transports";
 import type { SecretStoresClient } from "@octant/client-runtime/secret-stores-client";
 import { defaultShellSettings } from "@octant/domain";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { readyPairedBridge } from "../host/pairedComputerTestBridge.test-support";
@@ -126,6 +130,58 @@ describe("RemoteComputerProviderScope", () => {
       expect(sent.some((url) => url.pathname.startsWith("/api/providers"))).toBe(false);
     } finally {
       restrictedBridge.disconnect();
+    }
+  });
+
+  it("updates access while a paired computer stays connected", async () => {
+    let full = true;
+    const bridge = await readyPairedBridge([], {
+      actsAsHostPerson: true,
+      accessLevel: "full",
+      wrapFetch: (send) => async (input, init) => {
+        const response = await send(input, init);
+        const path = new URL(input instanceof Request ? input.url : String(input)).pathname;
+        if (full || path !== "/api/remote/auth/device") return response;
+        return Response.json({
+          ...(await response.json()),
+          actsAsHostPerson: false,
+          accessLevel: "read-only",
+        });
+      },
+      handleProductRequest: ({ path }) =>
+        path === "/api/providers/bootstrap"
+          ? Response.json({
+              instances: [],
+              defaults: { permissionPersistence: "current-session", version: 1 },
+              observedStates: [],
+            })
+          : undefined,
+    });
+    try {
+      render(
+        <RemoteComputerProviderScope
+          externalUrlHost={undefined}
+          slot={{
+            hostId: DEVBOX_ID,
+            kind: "remote",
+            displayName: "devbox01",
+            state: { kind: "ready", hostId: String(DEVBOX_ID), displayName: "devbox01" },
+            bridge,
+          }}
+        >
+          {() => <div>Remote controls</div>}
+        </RemoteComputerProviderScope>,
+      );
+      expect(await screen.findByText("Remote controls")).toBeVisible();
+      full = false;
+      fireEvent(window, new Event("online"));
+      expect(await screen.findByText("Full access required on devbox01")).toBeVisible();
+      expect(screen.queryByText("Remote controls")).toBeNull();
+      full = true;
+      fireEvent(window, new Event("online"));
+      expect(await screen.findByText("Remote controls")).toBeVisible();
+    } finally {
+      bridge.disconnect();
     }
   });
 
@@ -292,13 +348,46 @@ describe("RemoteComputerProviderScope", () => {
 });
 
 describe("SettingsView provider computer switching", () => {
-  it("switches Providers & Models to a paired computer, hides local-only sections, and keeps the selection across Octant Harness", async () => {
+  it("edits provider, agent and thread settings on the same computer without changing local settings", async () => {
     const user = userEvent.setup();
     const sent: URL[] = [];
+    const localChange = vi.fn();
+    const agentWrites: unknown[] = [];
+    let remoteSettings: ReturnType<typeof defaultShellSettings> = {
+      ...defaultShellSettings(),
+      providerSelfUpdate: true,
+      disabledUsageHistoryDrivers: ["codex", "claude"],
+      threadSettleRules: { whenPullRequestMerges: false },
+    };
+    let version = 12;
     const bridge = await readyPairedBridge(sent, {
       actsAsHostPerson: true,
       accessLevel: "full",
-      handleProductRequest: ({ path }) => {
+      handleProductRequest: ({ path, method, body }) => {
+        if (path === "/api/shell/settings") {
+          if (method === "POST") {
+            const next = decodeShellSettingsReplacement(body);
+            if (next.expectedVersion !== version) return new Response(null, { status: 409 });
+            remoteSettings = next.settings;
+            version++;
+            return Response.json({ kind: "settings-replaced", settings: remoteSettings, version });
+          }
+          return Response.json({ settings: remoteSettings, version });
+        }
+        if (path === "/api/agent-run-settings") {
+          if (method === "PUT") agentWrites.push(body);
+          return Response.json({
+            settings: {
+              creationPosture: method === "PUT" ? "automatic" : "off",
+              version: 3,
+              updatedAt: NOW,
+            },
+          });
+        }
+        if (path === "/api/native-harness/routing")
+          return Response.json({
+            settings: { configuration: { slots: [], jobSlots: [] }, version: 0 },
+          });
         if (path === "/api/providers/bootstrap") {
           return Response.json({
             instances: [remoteClaudeInstance()],
@@ -351,7 +440,7 @@ describe("SettingsView provider computer switching", () => {
           onResetLayout={vi.fn()}
           onResetNativeBounds={vi.fn()}
           onSearchChange={vi.fn()}
-          onSettingsChange={vi.fn()}
+          onSettingsChange={localChange}
           search=""
           settings={defaultShellSettings()}
           sidebarVibrancySupported
@@ -362,20 +451,56 @@ describe("SettingsView provider computer switching", () => {
       await user.click(await screen.findByRole("option", { name: "devbox01" }));
 
       expect(await screen.findByText("Devbox Claude")).toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: "Stalled turns" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: "Provider channels" })).not.toBeInTheDocument();
-      expect(
-        screen.getByText(/Stalled turns and provider channel settings are changed on/),
-      ).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Stalled turns" })).toBeInTheDocument();
+      const update = screen.getByRole("switch", { name: "Let providers update themselves" });
+      expect(update).toBeChecked();
+      await user.click(update);
+      await waitFor(() => expect(remoteSettings.providerSelfUpdate).toBe(false));
+      await user.click(screen.getByText("Usage access"));
+      const access = screen.getByRole("switch", { name: "Read Claude Code usage history" });
+      expect(access).not.toBeChecked();
+      await user.click(access);
+      await waitFor(() => expect(remoteSettings.disabledUsageHistoryDrivers).toEqual(["codex"]));
 
       await user.click(screen.getByRole("button", { name: "Octant Harness" }));
       expect(await screen.findByText("Octant Harness on devbox01.")).toBeInTheDocument();
+      await user.click(await screen.findByRole("switch", { name: "Let threads start agents" }));
+      await waitFor(() =>
+        expect(agentWrites).toEqual([{ creationPosture: "automatic", expectedVersion: 3 }]),
+      );
+      expect(sent.map((url) => url.pathname)).toEqual(
+        expect.arrayContaining(["/api/providers/discovery/scan", "/api/native-harness/routing"]),
+      );
+
+      await user.click(screen.getByRole("button", { name: "Compaction" }));
+      const compact = await screen.findByRole("switch", { name: "Background compaction" });
+      const previous = remoteSettings.backgroundCompaction === true;
+      await user.click(compact);
+      await waitFor(() => expect(remoteSettings.backgroundCompaction).toBe(!previous));
+
+      const beforeThreads = sent.length;
+      await user.click(screen.getByRole("button", { name: "General" }));
+      expect(await screen.findByText("Thread rules on devbox01.")).toBeVisible();
+      const mergeRule = await screen.findByRole("switch", { name: "When its pull request merges" });
+      expect(mergeRule).not.toBeChecked();
+      expect(screen.queryByRole("switch", { name: "When you mark it Done" })).toBeNull();
       expect(
-        screen.getByText(
-          /Model roles, agent settings, Navigator models, and automatic model calls are changed on/,
-        ),
-      ).toBeInTheDocument();
-      expect(sent.map((url) => url.pathname)).toContain("/api/providers/discovery/scan");
+        screen.queryByRole("switch", { name: "When its agent reports it finished" }),
+      ).toBeNull();
+      expect(
+        sent.slice(beforeThreads).some((url) => url.pathname.startsWith("/api/providers")),
+      ).toBe(false);
+      version++;
+      await user.click(mergeRule);
+      expect(await screen.findByText(/Settings changed on that computer/)).toBeVisible();
+      expect(remoteSettings.threadSettleRules?.whenPullRequestMerges).toBe(false);
+      await user.click(screen.getByRole("button", { name: "Reload settings" }));
+      await user.click(await screen.findByRole("switch", { name: "When its pull request merges" }));
+      await waitFor(() =>
+        expect(remoteSettings.threadSettleRules?.whenPullRequestMerges).toBe(true),
+      );
+      expect(remoteSettings.providerSelfUpdate).toBe(false);
+      expect(localChange).not.toHaveBeenCalled();
     } finally {
       bridge.disconnect();
     }

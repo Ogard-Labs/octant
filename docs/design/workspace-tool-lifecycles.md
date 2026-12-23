@@ -128,6 +128,16 @@ pulled in during this turn" when the whole comparison is kept
 ([Turn changes](code-worktrees.md#turn-changes-and-checkout-records)).
 Changed-file receipts and Review cover the checkout only, not extra Project folders.
 
+**Review changes since this message** on the person's own local Code prompt
+compares the checkpoint immediately before that turn with a fresh snapshot of
+the same checkout. This read-only view identifies both trees and the snapshot
+time. It includes subsequent changes by any writer and omits edits since
+reverted. A partial comparison is labelled. Missing checkpoints, changed
+bindings, unavailable access and Plan explain why the comparison cannot be
+shown. No other baseline or saved turn capture is substituted. Reopening the
+action takes a new snapshot. **Full review** returns to the ordinary checkout
+review in one action. The comparison creates no saved review or line notes.
+
 A running local Code turn can publish versioned comparisons from the durable
 working-tree checkpoint recorded when it started. Each capture names its turn,
 checkout, starting tree, captured tree, immutable journal cursor, version and

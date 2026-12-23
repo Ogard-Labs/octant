@@ -279,30 +279,92 @@ describe("discoveryRoutes", () => {
     expect(result!.status).toBe(503);
   });
 
-  it("scans and connects for a device the host's own person paired, journaled as the device, and refuses a restricted device and the native picker", async () => {
-    const deviceId = "00000000-0000-4000-8000-00000000d001";
-    const fromDevice = (
-      path: string,
-      admittedBy: "host-person" | "hub-roster",
-      body?: unknown,
-    ): Request => {
-      const request = makeRequest(path, body === undefined ? {} : { body });
-      request.headers.delete("x-octant-window-capability");
-      bindPrincipalRouteContext(request, {
-        principal: createRemoteDevicePrincipal({
-          hostId: "00000000-0000-4000-8000-00000000d002" as never,
-          deviceId: deviceId as never,
-          credentialGeneration: 1,
-          origin: "https://octant.example",
-          protocolVersion: 1,
-          capabilityDigest: "c".repeat(64),
-          sessionId: "00000000-0000-4000-8000-00000000d003" as never,
-          admittedBy,
-        }),
-        scopeId: deviceId as never,
-      });
-      return request;
+  const deviceId = "00000000-0000-4000-8000-00000000d001";
+  const fromDevice = (
+    path: string,
+    admittedBy: "host-person" | "hub-roster",
+    body?: unknown,
+    accessLevel?: "read-only" | "approve-and-steer",
+  ): Request => {
+    const request = makeRequest(path, body === undefined ? {} : { body });
+    request.headers.delete("x-octant-window-capability");
+    bindPrincipalRouteContext(request, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "00000000-0000-4000-8000-00000000d002" as never,
+        deviceId: deviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.example",
+        protocolVersion: 1,
+        capabilityDigest: "c".repeat(64),
+        sessionId: "00000000-0000-4000-8000-00000000d003" as never,
+        admittedBy,
+        ...(accessLevel === undefined ? {} : { accessLevel }),
+      }),
+      scopeId: deviceId as never,
+    });
+    return request;
+  };
+
+  it("checks only a Full pairing's choice from the host's latest scan and records the device", async () => {
+    const path = "/api/providers/discovery/use-scanned-binary";
+    const instanceId = decodeProviderInstanceId("00000000-0000-4000-8000-000000000902");
+    const instance = createCodexProvider({
+      id: instanceId,
+      displayName: "Codex",
+      binaryPath: "/gone/bin/codex",
+      existingInstances: [],
+      expectedVersion: 0 as AggregateVersion,
+      createdAt: "2026-07-25T10:00:00.000Z" as UtcTimestamp,
+      enabled: false,
+    });
+    const checkPickedBinary = vi.fn(
+      async () => ({ status: "accepted", version: "0.49.1" }) as const,
+    );
+    const applyProviderCommand = vi.fn(async () => undefined);
+    const handler = createDiscoveryRouteHandler({
+      discoveryService: { ...makeFakeDiscoveryService(), checkPickedBinary },
+      windowAuthorityStore: makeFakeWindowAuthorityStore(),
+      readInstance: () => instance,
+      applyProviderCommand,
+    });
+    const command = {
+      kind: "locate-binary",
+      instanceId,
+      scannedBinaryPath: "/usr/local/bin/codex",
     };
+    const receipt = { kind: "locate-binary", instanceId, receiptId: "A".repeat(43) };
+    expect((await handler(fromDevice(path, "hub-roster", command)))?.status).toBe(403);
+    for (const level of ["read-only", "approve-and-steer"] as const)
+      expect((await handler(fromDevice(path, "host-person", command, level)))?.status).toBe(403);
+    for (const body of [
+      receipt,
+      { ...command, ...receipt },
+      { ...command, scannedBinaryPath: "/other/codex" },
+    ])
+      expect((await handler(fromDevice(path, "host-person", body)))?.status).toBe(400);
+    expect(checkPickedBinary).not.toHaveBeenCalled();
+    expect(applyProviderCommand).not.toHaveBeenCalled();
+
+    const response = await handler(fromDevice(path, "host-person", command));
+    expect(await response?.json()).toEqual({
+      kind: "binary-located",
+      instanceId,
+      version: "0.49.1",
+    });
+    expect(checkPickedBinary).toHaveBeenCalledWith("codex", command.scannedBinaryPath);
+    expect(applyProviderCommand).toHaveBeenCalledWith(
+      deviceId,
+      {
+        kind: "change-provider-binary",
+        instanceId,
+        expectedVersion: instance.version,
+        binaryPath: command.scannedBinaryPath,
+      },
+      { kind: "remote-device", actorId: deviceId, deviceId },
+    );
+  });
+
+  it("scans and connects for a device the host's own person paired, journaled as the device, and refuses a restricted device and the native picker", async () => {
     const createFromDiscovery = vi.fn(async () => ({
       instanceId: decodeProviderInstanceId("00000000-0000-4000-8000-000000000902"),
     }));
@@ -352,7 +414,7 @@ describe("discoveryRoutes", () => {
       expect.objectContaining(device),
     );
 
-    // Pointing a runtime at a binary goes through the host's native picker.
+    // Picker receipts stay with the window that made them.
     expect(
       (
         await handler(

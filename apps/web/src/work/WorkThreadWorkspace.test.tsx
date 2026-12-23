@@ -3292,6 +3292,30 @@ describe("WorkThreadWorkspace", () => {
       );
     }
 
+    it("resumes at the first new prompt after a recent Work page refreshes", async () => {
+      const page = (count: number) => ({
+        threadId,
+        turns: pagedTurns.slice(0, count),
+        liveCursor: count,
+      });
+      const next = Promise.withResolvers<ReturnType<typeof page>>();
+      const client = {
+        transcript: vi.fn().mockResolvedValueOnce(page(1)).mockReturnValue(next.promise),
+      };
+      const first = renderPaged(client);
+      await screen.findByText("Prompt 0");
+      first.unmount();
+      renderPaged(client);
+      expect(screen.getByText("Prompt 0")).toBeVisible();
+      await act(async () => next.resolve(page(12)));
+      const row = (await screen.findByText("Prompt 1")).closest<HTMLElement>(
+        "[data-transcript-row]",
+      );
+      const frame = screen.getByRole("log", { name: "Work transcript" });
+      expect(row?.style.transform).toBe(`translateY(${String(frame.scrollTop + 16)}px)`);
+      expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
+    });
+
     it("opens on its newest turns and loads the page before on request", async () => {
       const client = pagedClient();
       renderPaged(client);

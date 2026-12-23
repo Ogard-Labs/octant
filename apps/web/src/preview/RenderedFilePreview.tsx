@@ -1,3 +1,4 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import "../styles/rendered-file-preview.css";
 import type { PreviewableImageMediaType } from "@octant/contracts";
 import { useMemo, useState, type ReactNode } from "react";
@@ -44,6 +45,7 @@ export function RenderedMarkdownPreview(props: {
   readonly text: string;
   readonly emptyMessage?: string;
 }): ReactNode {
+  const display = useFileDisplay();
   return (
     <div
       className="rendered-file-preview rendered-file-preview--markdown"
@@ -51,10 +53,14 @@ export function RenderedMarkdownPreview(props: {
     >
       {props.text.trim() === "" ? (
         <p className="rendered-file-preview__empty" role="status">
-          {props.emptyMessage ?? "Nothing to preview."}
+          {display.text(props.emptyMessage ?? "Nothing to preview.")}
         </p>
       ) : (
-        <Markdown body={props.text} />
+        <Markdown
+          body={display.lines(props.text)}
+          omitLinkTargets={display.enabled}
+          still={display.enabled}
+        />
       )}
     </div>
   );
@@ -69,7 +75,11 @@ export function RenderedHtmlPreview(props: {
   readonly html: string;
   readonly fileName: string;
 }): ReactNode {
-  const srcDoc = useMemo(() => sandboxedHtmlSrcDoc(props.html), [props.html]);
+  const display = useFileDisplay();
+  const srcDoc = useMemo(
+    () => sandboxedHtmlSrcDoc(display.lines(props.html)),
+    [display, props.html],
+  );
   return (
     <div
       className="rendered-file-preview rendered-file-preview--html"
@@ -80,7 +90,7 @@ export function RenderedHtmlPreview(props: {
         referrerPolicy="no-referrer"
         sandbox=""
         srcDoc={srcDoc}
-        title={`HTML preview of ${pathBasename(props.fileName)}`}
+        title={`HTML preview of ${pathBasename(display.text(props.fileName))}`}
       />
     </div>
   );
@@ -98,7 +108,8 @@ export function RenderedSvgPreview(props: {
     () => (props.svg.trim() === "" ? undefined : svgDataUrl(props.svg)),
     [props.svg],
   );
-  const label = pathBasename(props.fileName);
+  const display = useFileDisplay();
+  const label = pathBasename(display.text(props.fileName));
   return (
     <div
       className="rendered-file-preview rendered-file-preview--image"
@@ -148,7 +159,8 @@ export function RenderedImagePreview(props: {
     () => imageDataUrl(props.mediaType, props.bytes),
     [props.mediaType, props.bytes],
   );
-  const label = pathBasename(props.fileName);
+  const display = useFileDisplay();
+  const label = pathBasename(display.text(props.fileName));
   const size = props.byteLength ?? props.bytes.byteLength;
 
   const openInDefaultApp = async () => {

@@ -12,7 +12,11 @@ import type {
   ProviderObservedState,
 } from "@octant/contracts";
 import { ProviderRuntimeIntegrationFacts } from "./ProviderRuntimeIntegrationFacts";
-import { acpAgentProfile, type AcpAgentProviderInstance } from "@octant/contracts";
+import {
+  acpAgentProfile,
+  isIsolatedAcpAuthentication,
+  type AcpAgentProviderInstance,
+} from "@octant/contracts";
 import {
   formatOpenCodeAuthCommand,
   canLocateRuntimeBinary,
@@ -27,10 +31,18 @@ import {
   supportsProviderCliUpdate,
 } from "@octant/domain";
 import { CircleCheck, ChevronDown, ChevronLeft, ChevronUp, Ellipsis } from "../ui/icons";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ProviderFact } from "./ProviderFact";
 import { ProviderToolVerification } from "./ProviderToolVerification";
-import { AccountSignIn, signsInWithOwnCli } from "./AccountSignIn";
+import { AccountSignIn, ProviderComputerNameContext, signsInWithOwnCli } from "./AccountSignIn";
 import { ClaudeArtifactDeliverySetting } from "./ClaudeArtifactDeliverySetting";
 import { ClaudeCodeModeSetting } from "./ClaudeCodeModeSetting";
 import {
@@ -88,6 +100,7 @@ import {
   turnModesLabel,
   driverLabel,
   outsideDriverHoldGuidance,
+  providerRefusalCopy,
   providerRefusalGuidance,
   providerWithheldReason,
   formatProbeTimestamp,
@@ -149,6 +162,8 @@ export type ProviderSettingsListProps = Pick<
   | "onClearProviderCredential"
   | "onProviderOAuth"
   | "onBeginProviderAuthentication"
+  | "onCancelProviderAuthentication"
+  | "onSignOutProviderCli"
   | "onOpenExternalUrl"
   | "onCompleteProviderAuthentication"
   | "onUpdateProviderCli"
@@ -446,6 +461,8 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         onClearProviderCredential={props.onClearProviderCredential}
         {...(props.onProviderOAuth === undefined ? {} : { onProviderOAuth: props.onProviderOAuth })}
         onBeginProviderAuthentication={props.onBeginProviderAuthentication}
+        onCancelProviderAuthentication={props.onCancelProviderAuthentication}
+        onSignOutProviderCli={props.onSignOutProviderCli}
         onOpenExternalUrl={props.onOpenExternalUrl}
         onCompleteProviderAuthentication={props.onCompleteProviderAuthentication}
         {...(props.onUpdateProviderCli === undefined
@@ -860,6 +877,8 @@ interface ProviderRowProps {
   readonly onClearProviderCredential: ProviderSettingsViewProps["onClearProviderCredential"];
   readonly onProviderOAuth?: ProviderSettingsViewProps["onProviderOAuth"];
   readonly onBeginProviderAuthentication: ProviderSettingsViewProps["onBeginProviderAuthentication"];
+  readonly onCancelProviderAuthentication?: ProviderSettingsViewProps["onCancelProviderAuthentication"];
+  readonly onSignOutProviderCli?: ProviderSettingsViewProps["onSignOutProviderCli"];
   readonly onOpenExternalUrl?: ProviderSettingsViewProps["onOpenExternalUrl"];
   readonly onCompleteProviderAuthentication: ProviderSettingsViewProps["onCompleteProviderAuthentication"];
   readonly onUpdateProviderCli?: ProviderSettingsViewProps["onUpdateProviderCli"];
@@ -905,6 +924,13 @@ function ProviderRow(props: ProviderRowProps) {
   const renaming = renamingAt !== undefined && renamingAt.version === props.instance.version;
   const [locating, setLocating] = useState(false);
   const [signInRequest, setSignInRequest] = useState(0);
+  const [signingIn, setSigningIn] = useState(false);
+  const [accountAction, setAccountAction] = useState<{
+    readonly kind: "change" | "sign-out";
+    readonly account: ProviderInstance;
+  }>();
+  const [signOutCount, setSignOutCount] = useState(0);
+  const computer = useContext(ProviderComputerNameContext) ?? thisComputerName(hostPlatform);
   const [located, setLocated] = useState<Exclude<LocateBinaryOutcome, { kind: "cancelled" }>>();
   const [modelQuery, setModelQuery] = useState("");
   const hiddenModelIds = useMemo(
@@ -923,7 +949,7 @@ function ProviderRow(props: ProviderRowProps) {
     props.observed?.models.filter((model) =>
       `${model.displayName} ${model.id}`.toLowerCase().includes(modelSearch),
     ) ?? [];
-  const disabled = props.busy || props.probing || props.updating;
+  const disabled = props.busy || props.probing || props.updating || signingIn;
   const installedVersion = props.observed?.detectedVersion;
   const updateAvailable =
     props.onUpdateProviderCli !== undefined &&
@@ -1055,6 +1081,8 @@ function ProviderRow(props: ProviderRowProps) {
     usesCredential ||
     (setupGuidance !== null && setupGuidance !== undefined);
   const ownCliSignIn = props.instance.enabled && signsInWithOwnCli(props.instance);
+  // A standalone logout can target the computer's personal login.
+  const isolated = isIsolatedAcpAuthentication(acpInstance?.configuration.authentication);
   // Sign in is a button of its own while the account needs it; once signed
   // in, signing in again is a rare step and waits in the "…" menu.
   const signInLeads = ownCliSignIn && props.observed?.readiness === "unauthenticated";
@@ -1068,12 +1096,28 @@ function ProviderRow(props: ProviderRowProps) {
           },
         ]
       : []),
-    ...(ownCliSignIn && !signInLeads
+    // Kilo refuses login while the current account is healthy.
+    ...(ownCliSignIn &&
+    !signInLeads &&
+    !(props.instance.driverKind === "kilo" && readiness === "ready")
       ? [
           {
             disabled,
-            label: "Sign in",
-            onSelect: () => setSignInRequest((request) => request + 1),
+            label: readiness === "ready" ? "Change account…" : "Sign in",
+            onSelect: () => {
+              if (readiness === "ready")
+                setAccountAction({ kind: "change", account: props.instance });
+              else setSignInRequest((request) => request + 1);
+            },
+          },
+        ]
+      : []),
+    ...(ownCliSignIn && !isolated && !signInLeads && props.onSignOutProviderCli !== undefined
+      ? [
+          {
+            disabled,
+            label: "Sign out…",
+            onSelect: () => setAccountAction({ kind: "sign-out", account: props.instance }),
           },
         ]
       : []),
@@ -1423,11 +1467,13 @@ function ProviderRow(props: ProviderRowProps) {
               )}
               {ownCliSignIn ? (
                 <AccountSignIn
+                  key={`${signOutCount}-${props.instance.version}`}
                   disabled={disabled}
-                  displayName={name}
-                  instanceId={props.instance.id}
+                  instance={props.instance}
                   onBegin={props.onBeginProviderAuthentication}
+                  onCancel={props.onCancelProviderAuthentication}
                   onComplete={props.onCompleteProviderAuthentication}
+                  onWaitingChange={setSigningIn}
                   onSignedIn={() => void props.onProbe(props.instance.id, { quiet: true })}
                   {...(props.onOpenExternalUrl === undefined
                     ? {}
@@ -1483,6 +1529,56 @@ function ProviderRow(props: ProviderRowProps) {
               )}
             </div>
           </section>
+          <OctantDialogPresence>
+            {accountAction?.kind === "change" ? (
+              <OctantConfirmDialog
+                title={`Change account for ${accountAction.account.displayName} on ${computer}?`}
+                confirmLabel="Sign in"
+                confirmDisabled={
+                  accountAction.account.version !== props.instance.version || disabled
+                }
+                onCancel={() => setAccountAction(undefined)}
+                onConfirm={() => {
+                  setAccountAction(undefined);
+                  setSignInRequest((request) => request + 1);
+                }}
+              >
+                {isolated ? (
+                  <>
+                    Signing in again replaces only this separate{" "}
+                    {acpInstance?.driverKind === "antigravity" ? "Google " : ""}login on {computer}.
+                  </>
+                ) : (
+                  <>
+                    Signing in again can replace the login the CLI and other apps use on {computer}.
+                  </>
+                )}{" "}
+                Choose Add account to keep both logins.
+              </OctantConfirmDialog>
+            ) : accountAction?.kind === "sign-out" &&
+              !isolated &&
+              props.onSignOutProviderCli !== undefined ? (
+              <OctantConfirmDialog
+                title={`Sign out of ${accountAction.account.displayName} on ${computer}?`}
+                confirmLabel="Sign out"
+                destructive
+                pending={props.busy}
+                onCancel={() => setAccountAction(undefined)}
+                onConfirm={() => {
+                  void props.onSignOutProviderCli?.(accountAction.account).then((ok) => {
+                    setAccountAction(undefined);
+                    if (ok) {
+                      setSignOutCount((count) => count + 1);
+                      void props.onProbe(accountAction.account.id, { quiet: true });
+                    }
+                  });
+                }}
+              >
+                Other apps using this CLI login on {computer} may ask you to sign in again. Octant
+                keeps the provider and its saved API keys.
+              </OctantConfirmDialog>
+            ) : null}
+          </OctantDialogPresence>
           {located === undefined ? null : located.kind === "located" ? (
             <p className="provider-card__guidance" role="status">
               Octant checked the chosen binary and will use it ({located.version}).
@@ -2090,15 +2186,16 @@ function ProviderRow(props: ProviderRowProps) {
                       {props.instance.configuration.gatewayBaseUrl}
                     </ProviderFact>
                   )}
-                  {props.usageLimitsClient === undefined ? null : (
-                    <ProviderUsageLimitsPanel
-                      client={props.usageLimitsClient}
-                      compact
-                      instances={[props.instance]}
-                    />
-                  )}
                 </div>
               )}
+              {props.usageLimitsClient !== undefined &&
+              (isClaude || isCodex || props.instance.driverKind === "antigravity") ? (
+                <ProviderUsageLimitsPanel
+                  client={props.usageLimitsClient}
+                  compact
+                  instances={[props.instance]}
+                />
+              ) : null}
               {props.instance.driverKind !== "claude" ||
               props.onSetClaudeArtifactDelivery === undefined ? null : (
                 <ClaudeArtifactDeliverySetting
@@ -2753,11 +2850,8 @@ function authenticationGuidance(
   const computer = thisComputerName(hostPlatform);
   if (isAcpAgentInstance(instance)) {
     const profile = acpAgentProfile(instance.driverKind);
-    if (
-      instance.configuration.authentication === "isolated-google" ||
-      instance.configuration.authentication === "isolated-account"
-    )
-      return "Run this account's sign-in command from its settings, then check the connection again.";
+    if (isIsolatedAcpAuthentication(instance.configuration.authentication))
+      return providerRefusalCopy("authentication-required", instance).nextStep;
     return instance.configuration.authentication === "api-key"
       ? `Add or replace the ${profile.apiKeyLabel ?? "API key"} on ${computer}, then check the connection again.`
       : profile.signInGuidance;

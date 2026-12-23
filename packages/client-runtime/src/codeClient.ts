@@ -2,6 +2,10 @@ import type {
   CodeBranchPreview,
   CodeBranchPreviewQuery,
 } from "@octant/contracts/code-branch-preview";
+import type {
+  CodeChangesSinceMessageQuery,
+  CodeChangesSinceMessageResult,
+} from "@octant/contracts/code-changes-since-message";
 import {
   CodeLineAttributionResult,
   decodeCodeLineAttributionQuery,
@@ -204,6 +208,10 @@ export interface CodeClient extends Partial<ProjectHookClient> {
   readonly repoLessonNotes?: true;
   /** `"poll"` when thread events are read without waiting; see `CodeClientOptions`. */
   readonly threadEvents?: "poll";
+  readChangesSinceMessage?(
+    input: CodeChangesSinceMessageQuery,
+    signal?: AbortSignal,
+  ): Promise<CodeChangesSinceMessageResult>;
   readLineAttribution?(
     input: CodeLineAttributionQuery,
     signal?: AbortSignal,
@@ -1396,6 +1404,21 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
           ...(signal === undefined ? {} : { signal }),
         },
         decodeHostAnswer(CodeEvidenceBatchResponse),
+      );
+    },
+    async readChangesSinceMessage(input, signal) {
+      const { decodeCodeChangesSinceMessageQuery, CodeChangesSinceMessageResult } =
+        await import("@octant/contracts/code-changes-since-message");
+      return request(
+        fetch,
+        new URL("/api/code/git/changes-since-message", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(decodeCodeChangesSinceMessageQuery(input)),
+          ...(signal === undefined ? {} : { signal }),
+        },
+        decodeHostAnswer(CodeChangesSinceMessageResult),
       );
     },
     async readLineAttribution(input, signal) {

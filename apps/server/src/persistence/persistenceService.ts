@@ -87,6 +87,7 @@ import {
   recordJournalWatermark,
 } from "./journalWatermark";
 import { sweepUnrecordedSessionData } from "./unrecordedSessionSweep";
+import { releaseInheritedGitRequirement } from "./inheritedGitRequirement";
 import {
   CheckpointAheadOfJournal,
   ProjectionQuarantined,
@@ -801,6 +802,18 @@ async function acquirePersistence(options: PersistenceLiveOptions): Promise<Pers
         category: "recovery-required",
         message: "Octant storage requires recovery before startup.",
         recovery: "store-damaged",
+      });
+    }
+    // Only a store that just passed its checks takes this write, so a refused
+    // start leaves its journal as it found it.
+    if (releaseInheritedGitRequirement({ connection, journal, now: clock() })) {
+      status = databaseStatus({
+        connection,
+        journal,
+        projections,
+        compatibility,
+        verifiedThrough: statusVerifiedThrough,
+        sqliteIntegrity: "ok",
       });
     }
     // Readiness gates answer from the latest inspection and never start one.

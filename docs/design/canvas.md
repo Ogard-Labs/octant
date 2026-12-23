@@ -2147,7 +2147,7 @@ backdrop blur, while a same-origin frame with exact colour keeps its ground,
 gradients, and filter blur, and its text is selectable. The slide kit uses
 no shadows, so its slides print as text.
 
-The PowerPoint form (`pptx`, Canvas export format) is a deck's slides
+The PowerPoint form for a destination (`pptx`, Canvas export format) is a deck’s slides
 alone, written without a dependency as the Word export is: one 1920 by 1080
 PNG per slide across a 16:9 slide, with the slide's title in the title
 placeholder beneath the picture and as the picture's description, so the
@@ -2155,9 +2155,10 @@ outline and a screen reader name every slide. A slide's title is its own,
 else its frame's, its block's title, a heading's text, or a metric's label,
 else "Slide N". The slides are pictures and their text cannot be edited:
 the format reads "PowerPoint (slide pictures, not editable)", the card says
-so, and the file's description does too. Editable text shapes are left out,
-because translating HTML and CSS into slide shapes would need a second
-layout engine. A Canvas with no deck is not offered the form, and a
+so, and the file's description does too. Translating HTML and CSS into
+editable shapes would need a second layout engine. The separate **Save as
+PowerPoint (.pptx)…** download uses native shapes only for supported typed
+slides. A Canvas with no deck is not offered the form, and a
 destination that takes nothing else is listed as refused with the reason; a
 request for it anyway is refused before anything is drawn. The folder
 destination offers it; an older host's journal skips an
@@ -5979,17 +5980,40 @@ minutes (`CANVAS_PICTURE_DRAWING_DEADLINE_MS`) closed and answered
 network off as the PNG export draws it, and returns it the same way
 ([Deck blocks](#deck-blocks)).
 
-**Editable downloads.** **Save as Word (.docx)**, **Save as Excel (.xlsx)…**
-and **Save as CSV…** use the same reader-authorized `POST /api/canvas/html-file`
-request. The host reads the named version, including one opened from history,
+**Editable downloads.** **Save as Word (.docx)**, **Save as PowerPoint
+(.pptx)…**, **Save as Excel (.xlsx)…** and **Save as CSV…** use the same
+reader-authorized `POST /api/canvas/html-file` request. The host reads the
+named version, including one opened from history,
 and refuses a missing or mismatched version. It excludes discarded directions
-before building the Word outline, notes and tables or choosing a spreadsheet.
-Word and Excel use the selected version’s paper look and creation time. The
-file name comes from its title, falling back to `canvas` when the title
-contains a path or credential.
+before building the Word outline, notes and tables or choosing a spreadsheet
+or deck. Word, Excel and PowerPoint use the selected version’s paper look
+and creation time. The file name comes from its title, falling back to
+`canvas` when the title contains a path or credential.
 
 Word carries supported text and tables as editable content. The host checks
 the 7 MiB file limit before encoding the bytes for the requesting window.
+
+For **Save as PowerPoint (.pptx)…**, choose one active **Deck** and review
+the outgoing slide text before **Download PPTX**. Number multiple choices
+in document order. Pin the preview and request to the version shown, even
+when a new head arrives. The `pptx` download requires `pptx: { blockId }`.
+Refuse a missing or ambiguous deck or slide source in this version.
+
+Write editable titles, headers, footers, positions and takeaways on 16:9
+slides. Support short prose and simple bullet lists in rich text, small
+plain tables as native tables, and big-number metrics with their displayed
+format and unit. Prose and tables use headline or split layouts. Keep up to
+eight lines of text and six data rows, with up to six columns or three in a
+split layout. Leave out speaker notes, transitions, builds and other blocks.
+Replace detected paths and secrets with `[redacted]` in the preview and file.
+Fonts and layout may differ. For unsupported content, including design
+frames, sheet-backed data or content too large for the layout, identify the
+first affected slide and disable the download. Offer **Print / Save PDF**
+for a fixed copy of the Canvas. Never silently substitute pictures or skip a
+slide. The host reopens the generated presentation and checks the slide
+count and absence of pictures before returning it. Report that the download
+was requested. The window cannot verify whether the browser saved the file.
+On an uncertain handoff, ask the reader to check Downloads before retrying.
 
 For Excel and CSV, choose a **Workbook** from the selected version. Number
 the choices in document order when there are several, since titles can
@@ -6031,7 +6055,8 @@ workbook or, for CSV, its first sheet.
 These downloads create independent files. Editing a download leaves Canvas
 unchanged. The reader gets the file directly, with no destination approval,
 receipt or export history entry. The plugin and journal formats used by
-**Save a copy** do not include DOCX, XLSX or CSV.
+**Save a copy** do not include DOCX, XLSX or CSV. Its PowerPoint option
+continues to save slide pictures.
 
 **Save a copy.** In the Canvas menu the person can save the selected
 committed version, including an older version opened from history. The

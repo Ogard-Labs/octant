@@ -4,7 +4,7 @@ import {
   type LocalUsageHistoryRequest,
   type LocalUsageHistoryResponse,
 } from "@octant/contracts";
-import type { ProviderLocalUsageHistorySource } from "@octant/provider-sdk";
+import type { UsageHistorySource } from "./providers/providerUsageHistorySources";
 import { authenticateRoutePrincipal } from "./principalRouteContext";
 import { principalActsAsHostPerson } from "./clientPrincipal";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
@@ -20,9 +20,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 export interface LocalUsageHistoryRouteDependencies {
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly allowedRendererHttpOrigin?: string | null;
-  readonly sources:
-    | ReadonlyArray<ProviderLocalUsageHistorySource>
-    | (() => ReadonlyArray<ProviderLocalUsageHistorySource>);
+  readonly sources: ReadonlyArray<UsageHistorySource> | (() => ReadonlyArray<UsageHistorySource>);
   readonly lastReadStore?: LocalUsageHistoryLastReadStore;
   readonly now?: () => number;
   readonly clock?: () => string;
@@ -131,15 +129,15 @@ function json(value: unknown, status: number, origin: string | null): Response {
  * the read time it actually covers, and the caller reads again.
  */
 function localUsageHistoryViewKey(
-  sources: ReadonlyArray<ProviderLocalUsageHistorySource>,
+  sources: ReadonlyArray<UsageHistorySource>,
   request: LocalUsageHistoryRequest,
 ): string {
-  const kinds = [...new Set(sources.map((source) => source.sourceKind))].sort();
+  const keys = sources.map((source) => source.cacheKey ?? source.sourceKind).sort();
   // Exact length, not rounded days: two windows that round to the same day
   // count are still different views (24 hours is not 25), and a preferLastRead
   // answer for the shorter one must not stand in for the longer.
   const windowMs = Date.parse(request.to) - Date.parse(request.from);
-  return `${kinds.join(",")}|${request.timeZone}|${windowMs}ms`;
+  return JSON.stringify([keys, request.timeZone, windowMs]);
 }
 
 /** A stored reading that no longer decodes is a miss; the next read replaces it. */

@@ -48,6 +48,139 @@ describe("Review beside the active thread", () => {
     localStorage.clear();
   });
 
+  const since = { checkoutId: ids.checkout as never, sinceOperationId: ids.operation as never };
+  const snapshot = {
+    status: "ready",
+    baseline: "a".repeat(40),
+    tree: "b".repeat(40),
+    capturedAt: "2026-12-18T10:00:00.000Z",
+    changedFiles: { files: [], total: 2, truncated: false },
+    diff: { text: DIFF, truncated: false },
+  };
+
+  it("compares the selected message with one snapshot until Full review is requested", async () => {
+    const user = userEvent.setup();
+    const read = vi.fn().mockResolvedValue(snapshot);
+    const props = bound({ readChangesSinceMessage: read });
+    render(<DockReviewTool {...props} requestedCodeReviewFile={since} />);
+    expect(await screen.findByText(/Before this message/)).toHaveTextContent("aaaaaaaa");
+    expect(screen.getByText(/Snapshot/)).toHaveTextContent("bbbbbbbb");
+    expect(screen.getByText(/other people/)).toBeVisible();
+    expect(screen.getByRole("region", { name: "Changes since this message" })).toHaveTextContent(
+      "const answer = 42;",
+    );
+    expect(read).toHaveBeenCalledWith(
+      {
+        checkoutId: ids.checkout,
+        threadId: ids.thread,
+        turnOperationId: ids.operation,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(props.client.executeOperation).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Comment on|Discard|Stage/ })).toBeNull();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Full review" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("button", { name: "Refresh review" })).toBeVisible();
+    expect(screen.queryByText(/Before this message/)).toBeNull();
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers Full review when the client cannot compare changes since a message", () => {
+    const props = bound();
+    render(<DockReviewTool {...props} requestedCodeReviewFile={since} />);
+    expect(
+      screen.getByText("This version of Octant cannot show changes since a message."),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Full review" })).toBeEnabled();
+    expect(props.client.executeOperation).not.toHaveBeenCalled();
+  });
+
+  it("never substitutes the working tree for a missing checkpoint, lost access or Plan", async () => {
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({
+        status: "unavailable",
+        explanation: "No checkpoint for this message.",
+      })
+      .mockRejectedValueOnce(new Error("denied"));
+    const props = bound({ readChangesSinceMessage: read });
+    const { rerender } = render(<DockReviewTool {...props} requestedCodeReviewFile={since} />);
+    expect(await screen.findByText(/No checkpoint/)).toBeVisible();
+    rerender(
+      <DockReviewTool
+        {...props}
+        requestedCodeReviewFile={{ ...since, checkoutId: ids.otherCheckout as never }}
+      />,
+    );
+    expect(screen.getByText(/different checkout/)).toBeVisible();
+    rerender(
+      <DockReviewTool
+        {...bound({ readChangesSinceMessage: read }, "plan")}
+        requestedCodeReviewFile={since}
+      />,
+    );
+    expect(screen.getByText(/Plan/)).toBeVisible();
+    expect(read).toHaveBeenCalledOnce();
+    rerender(<DockReviewTool {...props} requestedCodeReviewFile={since} />);
+    expect(await screen.findByText(/Check your access/)).toBeVisible();
+    expect(props.client.executeOperation).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes no net changes from a truncated patch when opening the same message again", async () => {
+    const empty = {
+      ...snapshot,
+      changedFiles: { files: [], total: 0, truncated: false },
+      diff: { text: "", truncated: false },
+    };
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(empty)
+      .mockResolvedValueOnce({
+        ...empty,
+        diff: { text: "", truncated: true },
+      });
+    const props = bound({ readChangesSinceMessage: read });
+    const { rerender } = render(<DockReviewTool {...props} requestedCodeReviewFile={since} />);
+    expect(await screen.findByText("No changes since this message")).toBeVisible();
+    rerender(<DockReviewTool {...props} requestedCodeReviewFile={{ ...since }} />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Partial comparison");
+    expect(screen.queryByText("No changes since this message")).toBeNull();
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a late snapshot on rebind and identifies incomplete diffs", async () => {
+    const late = Promise.withResolvers<typeof snapshot>();
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce({
+        ...snapshot,
+        diff: { text: RUN_DIFF, truncated: true },
+      });
+    const props = bound({ readChangesSinceMessage: read });
+    const { rerender } = render(<DockReviewTool {...props} requestedCodeReviewFile={since} />);
+    rerender(
+      <DockReviewTool
+        {...props}
+        view={{
+          ...props.view,
+          checkout: { ...props.view.checkout, id: ids.otherCheckout as never },
+        }}
+        requestedCodeReviewFile={since}
+      />,
+    );
+    expect(read.mock.calls[0]?.[1].aborted).toBe(true);
+    await act(async () => late.resolve(snapshot));
+    expect(
+      screen.getByRole("region", { name: "Changes since this message" }),
+    ).not.toHaveTextContent("const answer = 42;");
+    rerender(<DockReviewTool {...props} requestedCodeReviewFile={since} />);
+    expect(await screen.findByText(/partial/i)).toBeVisible();
+    expect(screen.getByText(/run.ts/)).toBeVisible();
+  });
+
   it("offers only the chosen file of the working checkout to a phone", async () => {
     const offer = vi.fn();
     const user = userEvent.setup();
@@ -395,7 +528,11 @@ function review(
   return {
     view: {
       checkout: { id: threadId === ids.thread ? ids.checkout : ids.otherCheckout },
-      thread: { id: threadId, executionPolicy },
+      thread: {
+        id: threadId,
+        executionPolicy,
+        checkoutId: threadId === ids.thread ? ids.checkout : ids.otherCheckout,
+      },
     },
     client: {
       operationContent: vi.fn(async () => new TextEncoder().encode(DIFF)),

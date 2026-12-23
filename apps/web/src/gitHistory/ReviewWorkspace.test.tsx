@@ -1,6 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeCodeThreadId } from "@octant/contracts/code";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import type { AgentRunReviewResponse } from "@octant/contracts";
@@ -48,7 +48,25 @@ function available(
   };
 }
 
+it("brings a reopened message to the front even if its last review was left on Local commits", async () => {
+  const user = userEvent.setup();
+  const request = { checkoutId: undefined, sinceOperationId: "message-id" as never };
+  const { rerender } = render(
+    <ReviewWorkspace threadId={threadId} requestedCodeReviewFile={request} />,
+  );
+  const changes = await screen.findByRole("button", { name: "Discard local changes" });
+  await user.click(screen.getByText("Local commits"));
+  expect(changes).not.toBeVisible();
+  rerender(<ReviewWorkspace threadId={threadId} requestedCodeReviewFile={request} />);
+  expect(changes).not.toBeVisible();
+  rerender(<ReviewWorkspace threadId={threadId} requestedCodeReviewFile={{ ...request }} />);
+  expect(changes).toBeVisible();
+});
+
 describe("saved child review", () => {
+  beforeEach(() => {
+    vi.mocked(DockReviewTool).mockClear();
+  });
   it("opens only the requested captured file and keeps all partial and binary changes reachable", async () => {
     const user = userEvent.setup();
     const review = vi.fn(async () => available());

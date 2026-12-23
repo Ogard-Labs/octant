@@ -68,7 +68,14 @@ import { useMachineChangeFeed } from "../polling/useMachineChangeFeed";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 
 const STANDING_REFRESH_INTERVAL_MS = 10_000;
-const PAIRED_DESKTOP_SETTINGS_SECTIONS: ReadonlySet<HostSettingsSection> = new Set(["providers"]);
+const PAIRED_DESKTOP_SETTINGS_SECTIONS: ReadonlySet<HostSettingsSection> = new Set([
+  "providers",
+  "automatic-models",
+  "threads",
+  "compaction",
+  "sync",
+  "updates",
+]);
 
 /** The pending app sign-in a link from its sign-in page names, if this address is one. */
 function readSignInRequest(): string | undefined {
@@ -539,6 +546,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
       </ContinuityScreenContext.Provider>
 
       <RemoteHostSettings
+        computerName={remoteHostName}
         agentGrants={agentGrants}
         currentDeviceId={session?.deviceId}
         codeClient={clients.code}

@@ -24,8 +24,16 @@ usage files under the adapter's documented roots, keeping accounting facts
 only; malformed input makes coverage partial, never a false zero. The
 accounting checkpoint is a versioned, bounded, rebuildable cache apart from
 the journal and ledger, and opaque identities prevent double counting. History
-readers exist for Claude Code, Codex, Pi, Oh My Pi and OpenCode. Pi and Oh
-My Pi each read the person's sessions and Octant's own sessions for that
+readers exist for Claude Code, Codex, Pi, Oh My Pi and OpenCode.
+
+In Providers & Models, the person can turn off local usage history for any of
+these runtimes on the selected computer. Each choice applies to every account
+of that runtime and stays on that computer. All readers start enabled. From
+the next request, Usage skips disabled readers and uses an earlier reading
+only for the same set of sources and accounts. Turning a reader off keeps
+existing checkpoints, quota readings and Octant's ledger intact.
+
+Pi and Oh My Pi each read the person's sessions and Octant's own sessions for that
 runtime. Oh My Pi counts assistant records and background `model_usage`
 entries. The reader includes the runtime in each record's identity so a Pi entry and
 an Oh My Pi entry cannot displace one another. OpenCode's reader
@@ -44,8 +52,8 @@ into a new session, so a Pi, Oh My Pi or OpenCode entry's identity is its own id
 creation time, model and counts, never a file or session, and a copied entry
 counts once. A response that ended before any tokens is skipped; usage the
 reader cannot parse makes coverage partial. History
-reaches Usage only through a local authenticated endpoint returning bounded
-aggregates, never model tools or remote clients. A quota reset is never
+reaches Usage as bounded aggregates through an authenticated endpoint for
+a local window or a device the person paired at Full access. A quota reset is never
 assumed to refill. An earlier stored reading answers only when asked, saying
 it is earlier with its range, coverage and time, and the surface reads again
 at once.

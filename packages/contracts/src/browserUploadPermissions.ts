@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { AutomationId } from "./automation";
+import { AutomationId } from "./automationSchedule";
 import { CodeRelativePath } from "./code";
 import { StoredBrowserProfile } from "./browserProfiles";
 import { BrowserSessionTarget } from "./browserSessionGrants";

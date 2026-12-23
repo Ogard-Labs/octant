@@ -743,6 +743,8 @@ const PromptText = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(
 // Neither input extends an ordinary Chat command. An older host must reject
 // the new kind even if it ignores unknown fields on familiar commands.
 const ToolsOffChatCreation = Schema.Struct({
+  // Request precondition only. Null means the reviewed local Ollama route.
+  reviewedEndpointDigest: Schema.optional(Schema.NullOr(ContentDigest)),
   toolsOff: Schema.Literal(true),
   title: NonEmptyTrimmedString,
   providerInstanceId: ProviderInstanceId,

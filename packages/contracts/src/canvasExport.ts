@@ -701,8 +701,8 @@ export const CANVAS_HTML_FILE_IMAGES_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
  * What one HTML-file request takes: HTML document, mockup TSX handoff, Word
- * `.docx`, CSV, Excel `.xlsx`, one design frame as a PNG (`frame-png`), or one
- * deck slide as a PNG (`slide-png`).
+ * `.docx`, CSV, Excel `.xlsx`, editable PowerPoint `.pptx`, one design frame as
+ * a PNG (`frame-png`), or one deck slide as a PNG (`slide-png`).
  */
 export const CanvasHtmlFileForm = Schema.Literals([
   "document",
@@ -710,6 +710,7 @@ export const CanvasHtmlFileForm = Schema.Literals([
   "docx",
   "csv",
   "xlsx",
+  "pptx",
   "frame-png",
   "slide-png",
 ]);
@@ -744,6 +745,13 @@ export type CanvasHtmlFileCsv = typeof CanvasHtmlFileCsv.Type;
 export const CanvasHtmlFileXlsx = Schema.Struct({ blockId: CanvasBlockId });
 export type CanvasHtmlFileXlsx = typeof CanvasHtmlFileXlsx.Type;
 
+export const CANVAS_PPTX_MIME_TYPE =
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+/** Editable downloads take exactly one deck from the named version. */
+export const CanvasHtmlFilePptx = Schema.Struct({ blockId: CanvasBlockId });
+export type CanvasHtmlFilePptx = typeof CanvasHtmlFilePptx.Type;
+
 export const CanvasHtmlFileRequest = Schema.Struct({
   schemaVersion: CanvasExportSchemaVersion,
   kind: Schema.Literal("canvas-html-file"),
@@ -761,7 +769,11 @@ export const CanvasHtmlFileRequest = Schema.Struct({
   csv: Schema.optional(CanvasHtmlFileCsv),
   /** Older Excel clients omit this and receive the first active workbook. */
   xlsx: Schema.optional(CanvasHtmlFileXlsx),
+  pptx: Schema.optional(CanvasHtmlFilePptx),
 }).check(
+  Schema.makeFilter((request) => (request.form === "pptx") === (request.pptx !== undefined), {
+    message: "An editable PowerPoint download names one deck, and only it names a deck.",
+  }),
   Schema.makeFilter((request) => request.xlsx === undefined || request.form === "xlsx", {
     message: "Only an Excel download can select a whole workbook.",
   }),
@@ -809,7 +821,7 @@ export const CanvasHtmlFileResult = Schema.Union([
       ),
     ),
   }),
-  // Binary or tabular export (Word `.docx`, CSV, Excel `.xlsx`), returned
+  // Binary or tabular export (Word `.docx`, CSV, Excel `.xlsx`, PowerPoint `.pptx`), returned
   // directly to the local window for save/download without leaving the host.
   Schema.Struct({
     kind: Schema.Literal("ready-binary"),

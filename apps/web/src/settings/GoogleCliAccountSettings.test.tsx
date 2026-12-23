@@ -1,3 +1,4 @@
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import type { SecretStoresClient } from "@octant/client-runtime/secret-stores-client";
 import { decodeSecretStoresResult, type SecretStoresResult } from "@octant/contracts/secret-stores";
 import { act, render, screen } from "@testing-library/react";
@@ -26,6 +27,28 @@ async function confirm() {
   await user.click(await screen.findByRole("button", { name: "Use this service account" }));
 }
 describe("Google account consent is bound to its current host", () => {
+  it("projects account and secret item details without changing the active reference or draft", async () => {
+    const client: SecretStoresClient = {
+      read: vi.fn(),
+      execute: vi.fn(async () => snapshot(selection)),
+    };
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <GoogleCliAccountSettings client={client} linkedStore={linkedStore} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(false));
+    await screen.findByRole("button", { name: "Remove Google Cloud account" });
+    const input = screen.getByLabelText("Service account email");
+    await userEvent.setup().type(input, "next@example.org");
+    mounted.rerender(preview(true));
+    expect(mounted.container.innerHTML).not.toMatch(/commands@|next@|Private\/Google/);
+    mounted.rerender(preview(false));
+    expect(input).toHaveValue("next@example.org");
+    expect(mounted.container).toHaveTextContent(selection.reference);
+    expect(client.execute).toHaveBeenCalledTimes(1);
+  });
+
   it("does not let an older initial account read erase a subsequently confirmed selection", async () => {
     const old = Promise.withResolvers<SecretStoresResult>();
     const client: SecretStoresClient = {

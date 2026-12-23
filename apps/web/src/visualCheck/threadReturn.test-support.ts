@@ -1,0 +1,50 @@
+import { resolve } from "node:path";
+import type { Page } from "playwright-core";
+import { expect } from "vitest";
+import { WIDE } from "./sceneList";
+
+/** Real row measurement, focus, and wrapping in a desktop window and narrow split. */
+export async function verifyThreadReturn(page: Page, artifacts: string) {
+  await page.addScriptTag({
+    type: "module",
+    url: "/src/visualCheck/threadReturn.browser.test-support.tsx",
+  });
+  await page.waitForFunction(() => typeof window.showThreadReturn === "function");
+  const probe = page.locator("[data-return-probe]");
+  const scroll = probe.locator("[data-transcript-window]");
+  const atEnd = () => scroll.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+  for (const width of [WIDE.width, 320]) {
+    await page.setViewportSize({ width, height: WIDE.height });
+    await page.evaluate(() => window.showThreadReturn("read"));
+    await probe.locator('[data-line="79"]').waitFor();
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await expect.poll(atEnd).toBeLessThan(2);
+    await page.evaluate(() => window.showThreadReturn("review"));
+    await probe.getByRole("table", { name: "Diff for main.ts" }).waitFor();
+    const full = probe.getByRole("button", { name: "Full review" });
+    const box = await full.boundingBox();
+    if (!box) throw Error("Missing Full review control");
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    await full.focus();
+    await page.screenshot({ path: resolve(artifacts, `message-review-${width}.png`) });
+    await page.keyboard.press("Enter");
+    expect(await probe.getAttribute("data-full-review")).toBe(`return-${width}`);
+    await page.evaluate(() => window.showThreadReturn("return"));
+    const jump = probe.getByRole("button", { name: "Jump to latest" });
+    await jump.waitFor();
+    const unseen = probe.locator('[data-line="80"]');
+    await expect
+      .poll(() =>
+        unseen.evaluate((el) => {
+          const top = el.getBoundingClientRect().top;
+          return top >= 0 && top < 48;
+        }),
+      )
+      .toBe(true);
+    await jump.focus();
+    await page.screenshot({ path: resolve(artifacts, `thread-return-${width}.png`) });
+    await page.keyboard.press("Enter");
+    await expect.poll(atEnd).toBeLessThan(2);
+  }
+}

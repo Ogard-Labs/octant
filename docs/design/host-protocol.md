@@ -58,8 +58,10 @@
   [Octant Connect](octant-connect.md) is contacted only at the address the
   person entered and only after they continue from it. A computer signed in to it
   sends signed requests to read and change its own entry, the list, who is
-  accepted and the profile, looks at the profile copy every ten minutes while the profile
-  follows, and keeps one outgoing WebSocket open while it is on the list, plus
+  accepted and any copies the person chose to sync. It checks the profile every
+  ten minutes and [thread settings](octant-connect.md#thread-settings) about once
+  a minute while their separate switches are on, and on startup and edits.
+  It keeps one outgoing WebSocket open while it is on the list, plus
   one for each connection it carries. Signing out ends all of it. A phone signed
   in to it asks who is accepted and which computers there are while the app is
   open, once a minute, and dials it for a computer once the direct routes failed.

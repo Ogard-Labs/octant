@@ -1,3 +1,4 @@
+import { useFileDisplay } from "../privacy/displayMask";
 import {
   CodeLineAttributionPopover,
   type EditorLineAttributionRequest,
@@ -273,6 +274,8 @@ function AvailableEditor(
     readonly file: Extract<CodeEditorFileProjection, { readonly state: "available" }>;
   },
 ) {
+  const display = useFileDisplay();
+  const shownPath = display.text(props.file.path);
   const viewStore = useContext(WorkspaceViewStateContext);
 
   const [loadState, setLoadState] = useState<LoadState>({ kind: "loading" });
@@ -1031,7 +1034,7 @@ function AvailableEditor(
           {
             kind: "button" as const,
             id: "save",
-            label: `Save ${props.file.path}`,
+            label: `Save ${shownPath}`,
             title: "Save",
             icon: Save,
             onSelect: saveNow,
@@ -1045,7 +1048,7 @@ function AvailableEditor(
           {
             kind: "button" as const,
             id: "open-external",
-            label: `Open ${props.file.path} externally`,
+            label: `Open ${shownPath} externally`,
             title: "Open externally",
             icon: ExternalLink,
             onSelect: openExternal,
@@ -1070,8 +1073,8 @@ function AvailableEditor(
   const crumbs = (
     <nav aria-label="File location" className="code-editor-pane__crumbs">
       {repeatFileNameSuppressed ? null : (
-        <span className="code-editor-pane__path" title={props.file.path}>
-          {props.file.path.split("/").map((part, index) => (
+        <span className="code-editor-pane__path" title={shownPath}>
+          {shownPath.split("/").map((part, index) => (
             <span key={index}>
               {index > 0 ? <span aria-hidden="true"> / </span> : null}
               {part}
@@ -1088,7 +1091,7 @@ function AvailableEditor(
           stood alone before Preview and Source and named nothing. */}
       {repeatFileNameSuppressed ? null : (
         <span className="code-editor-pane__crumb-note">
-          {props.checkoutLabel ?? String(checkoutId).slice(0, 8)}
+          {display.text(props.checkoutLabel ?? String(checkoutId).slice(0, 8))}
         </span>
       )}
       {previewKind === undefined ? null : (
@@ -1099,7 +1102,7 @@ function AvailableEditor(
 
   return (
     <section
-      aria-label={`Code editor for ${props.file.path}`}
+      aria-label={`Code editor for ${shownPath}`}
       className="code-editor-pane"
       onPointerLeave={() => attributionHoverStore.set(undefined)}
       ref={paneRef}
@@ -1123,13 +1126,13 @@ function AvailableEditor(
         ) : null
       ) : (
         <header className="code-editor-pane__head">
-          <h1 className="sr-only">{props.file.path}</h1>
+          <h1 className="sr-only">{shownPath}</h1>
           {crumbs}
           <div className="code-editor-pane__actions">
             {showSave ? (
               <OctantIconButton
                 disabled={saveDisabled}
-                label={`Save ${props.file.path}`}
+                label={`Save ${shownPath}`}
                 onClick={saveNow}
                 type="button"
               >
@@ -1138,7 +1141,7 @@ function AvailableEditor(
             ) : null}
             {props.onOpenExternalEditor === undefined ? null : (
               <OctantIconButton
-                label={`Open ${props.file.path} externally`}
+                label={`Open ${shownPath} externally`}
                 onClick={openExternal}
                 type="button"
               >
@@ -1368,7 +1371,7 @@ function AvailableEditor(
             closeReferences();
             retryLanguage();
           }}
-          checkout={props.checkoutLabel ?? String(checkoutId).slice(0, 8)}
+          checkout={display.text(props.checkoutLabel ?? String(checkoutId).slice(0, 8))}
           busy={visibleReferences.busy}
           {...(visibleReferences.result === undefined ? {} : { result: visibleReferences.result })}
           onChoose={chooseReference}
@@ -1456,7 +1459,7 @@ function AvailableEditor(
           <MonacoEditorAdapter
             controlsRef={editorControls}
             toolbar={false}
-            ariaLabel={`Editor for ${props.file.path}`}
+            ariaLabel={`Editor for ${shownPath}`}
             {...(props.onAddSelectionToChat === undefined
               ? {}
               : {
@@ -1610,6 +1613,8 @@ function ImageFilePane(props: {
   readonly file: Extract<CodeEditorFileProjection, { readonly state: "image" }>;
   readonly onOpenInDefaultApp?: () => Promise<void>;
 }) {
+  const display = useFileDisplay();
+  const shownPath = display.text(props.file.path);
   const [load, setLoad] = useState<
     | { readonly kind: "loading" }
     | { readonly kind: "ready"; readonly bytes: Uint8Array }
@@ -1633,10 +1638,10 @@ function ImageFilePane(props: {
   }, [props.client, contentId]);
 
   return (
-    <section aria-label={`Image preview for ${props.file.path}`} className="code-editor-pane">
+    <section aria-label={`Image preview for ${shownPath}`} className="code-editor-pane">
       <nav aria-label="File location" className="code-editor-pane__crumbs">
-        <span className="code-editor-pane__path" title={props.file.path}>
-          {props.file.path.split("/").map((part, index) => (
+        <span className="code-editor-pane__path" title={shownPath}>
+          {shownPath.split("/").map((part, index) => (
             <span key={index}>
               {index > 0 ? <span aria-hidden="true"> / </span> : null}
               {part}
@@ -1645,7 +1650,7 @@ function ImageFilePane(props: {
         </span>
         <span className="code-editor-pane__crumb-note">Read only</span>
         <span className="code-editor-pane__crumb-note">
-          {props.checkoutLabel ?? String(props.file.checkoutId).slice(0, 8)}
+          {display.text(props.checkoutLabel ?? String(props.file.checkoutId).slice(0, 8))}
         </span>
       </nav>
       {load.kind === "loading" ? <p role="status">Loading image…</p> : null}
@@ -1673,6 +1678,7 @@ function ReadOnlyFile(props: {
   readonly file: Extract<CodeEditorFileProjection, { readonly state: "read-only" }>;
   readonly onOpenInDefaultApp?: () => Promise<void>;
 }) {
+  const shownPath = useFileDisplay().text(props.file.path);
   const [opening, setOpening] = useState(false);
   const [failure, setFailure] = useState<string>();
 
@@ -1690,9 +1696,9 @@ function ReadOnlyFile(props: {
   };
 
   return (
-    <section aria-label={`Read-only file ${props.file.path}`} className="code-editor-pane">
+    <section aria-label={`Read-only file ${shownPath}`} className="code-editor-pane">
       <div className="code-editor-pane__readonly">
-        <h1>{props.file.path}</h1>
+        <h1>{shownPath}</h1>
         <p>
           {props.file.reason === "binary"
             ? "Binary files are read-only."
@@ -1725,10 +1731,12 @@ function ReadOnlyFile(props: {
 function UnavailableFile(props: {
   readonly file: Extract<CodeEditorFileProjection, { readonly state: "unavailable" }>;
 }) {
+  const display = useFileDisplay();
+  const shownPath = display.text(props.file.path);
   return (
-    <section aria-label={`Unavailable file ${props.file.path}`} className="code-editor-pane">
-      <h1>{props.file.path}</h1>
-      <OctantAlert tone="warning">{props.file.reason}</OctantAlert>
+    <section aria-label={`Unavailable file ${shownPath}`} className="code-editor-pane">
+      <h1>{shownPath}</h1>
+      <OctantAlert tone="warning">{display.text(props.file.reason)}</OctantAlert>
     </section>
   );
 }

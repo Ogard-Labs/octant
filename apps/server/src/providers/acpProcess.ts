@@ -33,9 +33,11 @@ import type {
   ProviderNativeSetup,
 } from "@octant/contracts";
 import { Effect, Schema, type Scope } from "effect";
+import { supportsIsolatedAcpSignIn, type IsolatedAcpSignInKind } from "@octant/domain";
 import {
   HOST_PASSTHROUGH_VARIABLES,
   PROTOCOL_STREAM_GUARDS,
+  accountAcpProfile,
   acpLoadsAllOwnSetup,
   acpReleaseClaim,
   acpSubagentsRun,
@@ -164,7 +166,8 @@ export interface AcpConfinementInput {
    * command-line switch only some releases accept.
    */
   readonly version?: string;
-  /** A non-mutating readiness check may contact the provider without a thread. */
+  /** Standalone Settings operations, including sign-in, use the probe's
+   * confinement and provider network access without a thread. */
   readonly purpose?: "probe" | "session";
   readonly environment: NodeJS.ProcessEnv;
   /** Exact loopback ports owned by app-managed ACP tool bridges for this process. */
@@ -269,7 +272,15 @@ interface VibeRelocation {
   readonly current: () => boolean;
 }
 
+export type AcpAccountSignInKind = "antigravity" | IsolatedAcpSignInKind;
+
 export interface AcpProcessPort {
+  /** The local adapter chooses the sign-in command and confines it to its own account. */
+  readonly prepareAccountSignIn?: (input: {
+    readonly kind: AcpAccountSignInKind;
+    readonly binaryPath: string;
+    readonly managedHome: string;
+  }) => Effect.Effect<AcpLaunchSpec, ProviderFailure, Scope.Scope>;
   /** Only a local Vibe installation can offer the sibling app server. */
   readonly relocateVibeSession?: (
     input: AcpProcessStartInput & { readonly move: VibeRelocation },
@@ -669,8 +680,14 @@ function hostExtensionDenyPaths(
   const hostEntries = (profile.process.hostDeniedEntries ?? []).filter(
     (entry) => !released.hostEntries.has(entry),
   );
+  // A probe can run in the separate account's home. Its own setup folder
+  // (e.g. .kimi-code) is then the credential root, not a Project override.
+  // Keep the host entry denials inside it, and the whole-folder denial
+  // whenever the working directory is a real Project.
   const rootEntries = (profile.process.forbiddenRootEntries ?? []).filter(
-    (entry) => !released.rootEntries.has(entry),
+    (entry) =>
+      !released.rootEntries.has(entry) &&
+      !(profile.process.isolatedSetupDirectory === entry && join(root, entry) === hostDirectory),
   );
   return [
     ...(hostDirectory === undefined ? [] : hostEntries.map((entry) => join(hostDirectory, entry))),
@@ -813,7 +830,9 @@ export function makeAcpConfinementLive(options: AcpConfinementOptions = {}): Acp
           ...hostAuthentication.forbiddenPaths,
           ...hostExtensionDenyPaths(
             profile,
-            hostAuthentication.writePaths[0] ?? hostAuthentication.readPaths[0],
+            profile.process.isolatedSetupDirectory
+              ? join(managedHome, profile.process.isolatedSetupDirectory)
+              : (hostAuthentication.writePaths[0] ?? hostAuthentication.readPaths[0]),
             root,
             {
               executionPolicy: input.executionPolicy,
@@ -2210,12 +2229,88 @@ export function makeAcpProcessLive(options: AcpProcessOptions = {}): AcpProcessP
               : Effect.succeed(result),
           ),
         ),
+    prepareAccountSignIn: ({ kind, binaryPath, managedHome }) =>
+      Effect.gen(function* () {
+        if (platform === "win32" && !options.windowsCatalogUnconfined?.()) {
+          return yield* Effect.fail(failure("incompatible", WINDOWS_SANDBOX_MISSING_REASON));
+        }
+        // Use the same account, filesystem and network boundary as a connection
+        // check. The login process speaks only to the user, never JSON-RPC.
+        if (kind !== "antigravity" && !supportsIsolatedAcpSignIn(kind, platform)) {
+          return yield* Effect.fail(
+            failure(
+              "unsupported",
+              "This computer cannot sign in to this separate account in Octant.",
+            ),
+          );
+        }
+        const account = accountAcpProfile(
+          kind,
+          kind === "antigravity" ? "isolated-google" : "isolated-account",
+        );
+        const profile = {
+          ...account,
+          process: {
+            ...account.process,
+            args: () => accountSignInArgs(kind, managedHome),
+          },
+        };
+        const environment = {
+          ...sanitizeAcpEnvironment(profile, inheritedEnvironment, {
+            managedHome,
+            executionPolicy: "plan",
+          }),
+          // Kilo pins the storage backend on first sign-in. Later launches
+          // follow that choice in the account's own XDG data directory.
+          ...(kind === "kilo" ? { KILO_ACCOUNT_BACKEND: "file" } : {}),
+          ...(kind === "kimi-code" ? { COLUMNS: "512", NO_COLOR: "1" } : {}),
+        };
+        const profileHosts = profile.runtimeHosts?.({});
+        const network =
+          platform === "win32"
+            ? undefined
+            : yield* acquireProviderRuntimeNetwork(options.runtimeNetwork, {
+                runtime: "acp",
+                profileId: profile.kind,
+                ...(profileHosts?.length ? { profileHosts } : {}),
+                root: managedHome,
+                executionPolicy: "plan",
+                loopbackPorts: [],
+                environment,
+              });
+        return yield* confinement.prepare({
+          profile,
+          binaryPath,
+          managedHome,
+          root: managedHome,
+          mode: "code",
+          executionPolicy: "plan",
+          purpose: "probe",
+          environment,
+          ...(network === undefined ? {} : { network }),
+        });
+      }),
     relocateVibeSession: (input) =>
       Effect.scoped(local.start(input, input.move)).pipe(
         Effect.map((result) => result === true),
         Effect.catch(() => Effect.succeed(false)),
       ),
   };
+}
+
+function accountSignInArgs(kind: AcpAccountSignInKind, home: string): readonly string[] {
+  switch (kind) {
+    case "antigravity":
+      return ["acp", "--login", "--disable-telemetry", "--gemini-dir", join(home, ".gemini")];
+    case "grok":
+      return ["login", "--device-auth"];
+    case "kimi-code":
+      return ["login"];
+    case "kilo":
+      return ["account", "login", "--device"];
+    case "devin":
+      return ["auth", "login", "--force-manual-token-flow", "--process-model", "in-process"];
+  }
 }
 
 function pathExists(path: string): boolean {

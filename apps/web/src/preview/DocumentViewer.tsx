@@ -1,27 +1,36 @@
-import { useMemo, type ReactNode } from "react";
+import { DocumentQuote, useDocumentQuoteAvailable } from "./DocumentQuote";
+import { useMemo, useState, type ReactNode } from "react";
 import type { PreviewChunk, PreviewManifest } from "@octant/contracts/previews";
+import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { buildDocumentViewModel, type DocumentViewModel } from "./previewChunkModel";
 
 type Block = DocumentViewModel["blocks"][number];
 const headings = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 
-function renderList(list: Extract<Block, { kind: "list" }>): ReactNode {
+function renderList(
+  list: Extract<Block, { kind: "list" }>,
+  selected: number | undefined,
+): ReactNode {
   const List = list.ordered ? "ol" : "ul";
   return (
     <List key={list.index}>
       {list.items.map((item) => (
         <li key={item.index}>
-          {item.text || "\u00a0"}
-          {item.children.map(renderList)}
+          <span {...paragraphProps(item.index, selected)}>{item.text || "\u00a0"}</span>
+          {item.children.map((child) => renderList(child, selected))}
         </li>
       ))}
     </List>
   );
 }
 
-function renderBlock(block: Block) {
-  if (block.kind === "list") return renderList(block);
+function paragraphProps(index: number, selected: number | undefined) {
+  return { "data-paragraph": index, "data-selected": selected === index ? "true" : undefined };
+}
+
+function renderBlock(block: Block, selected: number | undefined) {
+  if (block.kind === "list") return renderList(block, selected);
   if (block.kind === "table") {
     const label = `Table ${block.table}`;
     return (
@@ -41,7 +50,9 @@ function renderBlock(block: Block) {
                   {cells.map(({ column, paragraphs }) => (
                     <Cell key={column} scope={header ? "col" : undefined}>
                       {paragraphs.map(({ index, text }) => (
-                        <p key={index}>{text || "\u00a0"}</p>
+                        <p key={index} {...paragraphProps(index, selected)}>
+                          {text || "\u00a0"}
+                        </p>
                       ))}
                     </Cell>
                   ))}
@@ -56,14 +67,25 @@ function renderBlock(block: Block) {
   if (block.level && block.text) {
     const Heading = headings[block.level - 1];
     return Heading ? (
-      <Heading key={block.index}>{block.text}</Heading>
+      <Heading key={block.index} {...paragraphProps(block.index, selected)}>
+        {block.text}
+      </Heading>
     ) : (
-      <div key={block.index} role="heading" aria-level={block.level}>
+      <div
+        key={block.index}
+        {...paragraphProps(block.index, selected)}
+        role="heading"
+        aria-level={block.level}
+      >
         {block.text}
       </div>
     );
   }
-  return <p key={block.index}>{block.text || "\u00a0"}</p>;
+  return (
+    <p key={block.index} {...paragraphProps(block.index, selected)}>
+      {block.text || "\u00a0"}
+    </p>
+  );
 }
 
 /** Read-only DOCX body. Only host-provided roles change the markup. */
@@ -71,8 +93,17 @@ export function DocumentViewer(props: {
   readonly manifest: PreviewManifest;
   readonly chunks: ReadonlyArray<PreviewChunk>;
 }) {
+  const title = useFileDisplay().text(props.manifest.target.displayName);
   const model = useMemo(() => buildDocumentViewModel(props.chunks), [props.chunks]);
 
+  const enabled = useDocumentQuoteAvailable();
+  const [chosen, choose] = useState(0);
+  const paragraphs = model.selectable;
+  const current = Math.max(
+    0,
+    paragraphs.findIndex((entry) => entry.index === chosen),
+  );
+  const selected = enabled ? paragraphs[current] : undefined;
   if (model.blocks.length === 0) {
     return (
       <section className="preview-viewer" aria-label="Document preview">
@@ -88,17 +119,58 @@ export function DocumentViewer(props: {
     <section className="preview-viewer" aria-label="Document preview">
       <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
       <div className="preview-viewer__chrome">
-        <h2 className="preview-viewer__title" title={props.manifest.target.displayName}>
-          {props.manifest.target.displayName}
+        <h2 className="preview-viewer__title" title={title}>
+          {title}
         </h2>
         <div className="preview-viewer__meta">
           <span>
             {model.paragraphCount} {model.paragraphCount === 1 ? "paragraph" : "paragraphs"}
           </span>
         </div>
+        {selected && (
+          <DocumentQuote
+            manifest={props.manifest}
+            region={{ kind: "document", blockIndex: selected.index }}
+            label={`paragraph ${selected.index + 1}`}
+            text={selected.text}
+          />
+        )}
       </div>
       <div className="preview-viewer__body">
-        <article className="preview-document">{model.blocks.map(renderBlock)}</article>
+        <article
+          className="preview-document"
+          tabIndex={selected ? 0 : undefined}
+          aria-label={selected ? "Document paragraphs" : undefined}
+          aria-description={
+            selected
+              ? `Paragraph ${selected.index + 1}. Use Up or Down to select a paragraph, then Shift+Tab to quote it.`
+              : undefined
+          }
+          aria-keyshortcuts={selected ? "ArrowUp ArrowDown" : undefined}
+          onClick={(event) => {
+            if (!selected || !(event.target instanceof Element)) return;
+            const paragraph = event.target.closest<HTMLElement>("[data-paragraph]");
+            if (paragraph?.textContent?.trim()) choose(Number(paragraph.dataset.paragraph));
+          }}
+          onKeyDown={(event) => {
+            if (
+              !selected ||
+              event.currentTarget !== event.target ||
+              event.shiftKey ||
+              (event.key !== "ArrowUp" && event.key !== "ArrowDown")
+            )
+              return;
+            event.preventDefault();
+            const next = paragraphs[current + (event.key === "ArrowDown" ? 1 : -1)];
+            if (!next) return;
+            choose(next.index);
+            event.currentTarget
+              .querySelector<HTMLElement>(`[data-paragraph="${next.index}"]`)
+              ?.scrollIntoView?.({ block: "nearest" });
+          }}
+        >
+          {model.blocks.map((block) => renderBlock(block, selected?.index))}
+        </article>
       </div>
     </section>
   );

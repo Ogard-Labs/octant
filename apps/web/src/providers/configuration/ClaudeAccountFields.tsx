@@ -165,7 +165,7 @@ export function ClaudeAccountSettingsFields(props: {
       settingPrefix={
         props.instanceId === undefined ? "provider-create-claude" : `provider-${props.instanceId}`
       }
-      signInDescription="Sign in only with this unmodified command in a terminal for this account. Octant never reads, stores, or injects provider credentials. If you previously connected Claude for agents, revoke that leftover token with Anthropic."
+      signInDescription="Octant never reads, stores, or injects provider credentials. If you previously connected Claude for agents, revoke that leftover token with Anthropic."
     />
   );
 }
@@ -188,7 +188,7 @@ export function CodexAccountSettingsFields(props: {
       settingPrefix={
         props.instanceId === undefined ? "provider-create-codex" : `provider-${props.instanceId}`
       }
-      signInDescription="Sign in only with this unmodified command in a terminal for this account. Octant never reads, stores, or injects provider credentials, including auth.json and the keyring."
+      signInDescription="Octant never reads, stores, or injects provider credentials, including auth.json and the keyring."
     />
   );
 }
@@ -238,13 +238,6 @@ function ProviderAccountSettingsFields(props: {
         ...(commandDirectory === undefined ? {} : { stateDirectory: commandDirectory }),
       })
     : undefined;
-  // The create form has no directory yet, so it has no command to point at.
-  const assignedDirectoryDescription =
-    signInCommand !== undefined
-      ? "Octant assigns this account its own directory. Sign in only with the command below."
-      : props.showSignInCommand === false
-        ? "Octant assigns this account its own directory."
-        : "Octant assigns this account its own directory. Its sign-in command appears once the account is added.";
   return (
     <>
       <SettingRow
@@ -253,7 +246,7 @@ function ProviderAccountSettingsFields(props: {
             ? "This account still uses a directory you chose, so it keeps that login. Re-assign to Octant's directory only if you want a new login on the assigned path. Threads this account already started stay in the old directory and cannot continue after that."
             : displayed.kind === "assigned-default"
               ? props.defaultDirectoryDescription
-              : assignedDirectoryDescription
+              : "Octant assigns this account its own directory."
         }
         label="Account directory"
         scope="host"
@@ -293,8 +286,9 @@ function ProviderAccountSettingsFields(props: {
       </SettingRow>
       {signInCommand === undefined ? null : (
         <SettingRow
-          description={props.signInDescription}
-          label="Sign in"
+          description="Choose Sign in on the account or run this command on the computer running the CLI."
+          more={props.signInDescription}
+          label="Sign-in command"
           scope="host"
           settingId={`${props.settingPrefix}-auth-login`}
         >

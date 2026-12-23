@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { validatePreviewSelection } from "@octant/domain/preview-policy";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import { PreviewClientFailure } from "@octant/client-runtime/preview-client";
 import type {
@@ -7,6 +8,7 @@ import type {
   PreviewKind,
   PreviewManifest,
   PreviewOutcome,
+  PreviewSelection,
   PreviewSourceVersion,
   PreviewTarget,
 } from "@octant/contracts/previews";
@@ -51,6 +53,7 @@ export interface UsePreviewControllerOptions {
 export interface PreviewController {
   readonly model: PreviewControllerModel;
   readonly retry: () => void;
+  readonly checkSelection: (selection: PreviewSelection) => Promise<boolean>;
   readonly cancel: () => void;
   readonly handoff: (kind: PreviewHandoffKind) => Promise<void>;
   readonly cancelHandoff: () => void;
@@ -96,7 +99,48 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
   const modelRef = useRef(model);
   useLayoutEffect(() => {
     modelRef.current = model;
+    return () => {
+      modelRef.current = INITIAL_MODEL;
+    };
   }, [model]);
+
+  // The visible chunks belong to one complete, authorized read. Recheck its
+  // exact source on use without replacing the view or resetting its position.
+  async function checkSelection(selection: PreviewSelection): Promise<boolean> {
+    const { client, target, scope } = options;
+    if (
+      !client ||
+      target?.kind !== "file" ||
+      modelRef.current !== model ||
+      (model.status !== "ready" && model.status !== "limited-fidelity") ||
+      !model.manifest?.capabilities.canSelect ||
+      !validatePreviewSelection(selection, model.manifest).ok
+    )
+      return false;
+    let next: PreviewControllerModel;
+    try {
+      const reply = await client.refresh(target, model.manifest.sourceVersion);
+      if (modelRef.current !== model) return false;
+      if (reply.kind === "ready" || reply.kind === "limited-fidelity") {
+        const { manifest } = reply;
+        if (
+          matchesManifest(target, manifest) &&
+          manifest.capabilities.canSelect &&
+          manifest.sourceVersion.byteSize === model.manifest.sourceVersion.byteSize &&
+          validatePreviewSelection(selection, manifest).ok
+        )
+          return true;
+        next = { ...INITIAL_MODEL, target, status: "stale", canRetry: true };
+      } else {
+        next = modelFromOutcome(reply, target);
+      }
+    } catch (error) {
+      if (modelRef.current !== model) return false;
+      next = failureModel(error, target);
+    }
+    setView({ client, scope, model: next });
+    return false;
+  }
 
   const retry = useCallback(() => setRetryToken((v) => v + 1), []);
 
@@ -252,6 +296,7 @@ export function usePreviewController(options: UsePreviewControllerOptions): Prev
 
   return {
     model,
+    checkSelection,
     retry,
     cancel,
     handoff,
@@ -282,6 +327,14 @@ function sameSource(a: PreviewTarget, b: PreviewTarget): boolean {
   );
 }
 
+function matchesManifest(target: PreviewTarget, manifest: PreviewManifest): boolean {
+  return (
+    sameSource(target, manifest.target) &&
+    (manifest.target.boundCodeThreadId === undefined ||
+      manifest.target.boundCodeThreadId === target.boundCodeThreadId)
+  );
+}
+
 async function runPreview(
   client: PreviewClient,
   target: PreviewTarget,
@@ -303,11 +356,7 @@ async function runPreview(
     const { sourceVersion } = manifest;
     // The host builds the manifest from its file record, which can omit the
     // Code thread. Check any returned binding and keep the original on every read.
-    if (
-      !sameSource(target, manifest.target) ||
-      (manifest.target.boundCodeThreadId !== undefined &&
-        manifest.target.boundCodeThreadId !== target.boundCodeThreadId)
-    ) {
+    if (!matchesManifest(target, manifest)) {
       return stale();
     }
 
