@@ -65,14 +65,14 @@
   ring's updates, and nothing more, for the reason above.
 - **The feed lists each headless build.** Beside the desktop documents, each
   Octant ring's mailbox holds `<ring>/<target>.octant-headless.json` for
-  darwin-arm64, linux-x64 and linux-arm64: the version, target, ring, the
+  darwin-arm64, linux-x64, linux-arm64 and win32-x64. It includes the version, target, ring, the
   build's URL on its release and its SHA-256, signed with that ring's feed
   key over their canonical encoding. Its fields differ from a desktop
   release's (`target` where those name `platform` and `arch`), so neither
   kind's signature verifies as the other, and no desktop install reads the
   name. The release workflow's signing job writes it with
   `scripts/sign-update-feed.ts --headless` once the build is attached, using
-  the key that job already holds; Octant Nightly's preview ring lists none.
+  the key that job already holds. Nightly uses the preview ring.
   It is how a host downloads a build for a server it installs or updates
   over SSH ([Hub and spokes: adding a computer over
   SSH](hub-and-spokes.md#adding-a-computer-over-ssh)): only when no
@@ -137,9 +137,12 @@
     are refused. Forwarding on the private listener and the desktop
     paired-computer channel admits `POST /api/host-control/update` for
     person-paired devices only. The request body carries intent only (request
-    id, expected current version, and drain choice — never a URL, file path,
-    version choice, or command arguments); one update runs per host, idempotent
-    by request id. Every requested update and terminal or waiting step is
+    id, expected current version, drain choice and optional channel or exact
+    version). The host resolves the signed build itself and accepts no URL, file
+    path or command arguments. A fleet request without a channel or version
+    follows that computer's saved channel and skips pins before fetching.
+    The host rechecks that choice before installing the prepared archive.
+    One update runs per host, idempotent by request id. Every requested update and terminal or waiting step is
     journaled as `host-update.requested@1` and `host-update.step@1` with actor,
     versions, ring, drain choice, step, and a closed failure reason (never URLs
     or raw command output).
@@ -166,8 +169,9 @@ bootstrap` on macOS) so stopping the service never kills the upgrader. A
     The runner writes an atomic result file (`host-update-result.json`) in the
     host's state directory; whichever version starts next journals the terminal
     `host-update.step@1` outcome and serves it on `status`. The host data map
-    discloses that a headless host contacts the signed release feed only when
-    explicitly asked to update, with no automatic checks.
+    discloses when the host contacts the signed release feed. Manual and pinned
+    hosts make no automatic checks. Other modes require an explicit opt-in
+    under the [host update policy](host-lifecycle.md#authoritative-host-update-management-and-automatic-policy).
   - **Remote desktop app updates.** On a desktop host, `/api/host-control/update`
     records the intent-only request and hands it to desktop main over the
     loopback-only `/api/desktop/host-update` bridge (authenticated with the
@@ -437,7 +441,7 @@ is current.
 
 ## Headless release builds and shell installer
 
-Headless archives (`linux-x64`, `linux-arm64`, `darwin-arm64`) are published and
+Headless archives (`linux-x64`, `linux-arm64`, `darwin-arm64`, `win32-x64`) are published and
 signed for all three rings: Stable (`stable`), Preview (`candidate`), and
 Nightly (`preview`).
 

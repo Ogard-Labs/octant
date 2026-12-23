@@ -47,10 +47,21 @@ describe("openLocalControlSession", () => {
         },
         fetch: mockFetch(() => Promise.reject(new Error("connection refused"))),
       });
-      expect(session.kind).toBe("refuses");
+      expect(session).toMatchObject({ kind: "refuses", missingEndpoint: true });
     } finally {
       await rm(directory, { recursive: true, force: true });
     }
+  });
+
+  it("distinguishes denied registration from a missing local endpoint", async () => {
+    await withRunningHost(async (host) => {
+      const session = await openLocalControlSession({
+        host,
+        fetch: mockFetch(async () => new Response(null, { status: 403 })),
+      });
+      expect(session.kind).toBe("refuses");
+      expect(session).not.toHaveProperty("missingEndpoint");
+    });
   });
 
   it("refuses the command when the running server never grants it authority", async () => {

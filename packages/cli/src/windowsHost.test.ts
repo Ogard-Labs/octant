@@ -18,6 +18,7 @@ import {
   createWindowsHostOwnerPort,
   defaultWindowsHeadlessInstallRootFromProfile,
   openWindowsCliHost,
+  openWindowsUpdateSession,
   runWindowsMaintenanceHold,
   runWindowsWebCommand,
   spawnWindowsMaintenanceHoldProcess,
@@ -245,6 +246,47 @@ describe("opening the web client on Windows", () => {
       },
     };
   }
+
+  it("registers an update session against the owner authenticated by the native Windows pipe", async () => {
+    const host = attachedWindowsHost();
+    const request = vi.fn(async (input: string | Request | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      expect(url.origin).toBe("http://127.0.0.1:13773");
+      if (url.pathname === "/api/desktop/window-authorities")
+        return new Response(null, { status: 204 });
+      expect(new Headers(init?.headers).has("x-octant-window-capability")).toBe(true);
+      return Response.json({ ok: true });
+    });
+    const call = Object.assign(request, { preconnect: globalThis.fetch.preconnect });
+    const session = await openWindowsUpdateSession(host, call);
+    if (session.kind !== "opened") throw new Error("No Windows session");
+    await expect(
+      session.send({
+        path: "/api/host-control/update",
+        method: "POST",
+        body: { action: "inspect" },
+      }),
+    ).resolves.toEqual({ status: 200, body: { ok: true } });
+    await session.close();
+    expect(request.mock.calls.map(([, init]) => init?.method)).toEqual(["POST", "POST", "DELETE"]);
+    request.mockClear();
+    const receipt = await host.startup.readHostInfo();
+    if (!receipt) throw new Error("Missing fixture receipt");
+    const changed = {
+      ...host,
+      startup: {
+        ...host.startup,
+        readHostInfo: async () => ({ ...receipt, instanceId: profileId }),
+      },
+    };
+    expect(await openWindowsUpdateSession(changed, call)).toMatchObject({ kind: "refuses" });
+    expect(request).not.toHaveBeenCalled();
+    expect(await openWindowsUpdateSession({ ...host, native: native() }, call)).toMatchObject({
+      kind: "refuses",
+      missingEndpoint: true,
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
 
   it("prints only the manual launch URL and not an opened confirmation when the browser opener fails", async () => {
     const chunks: string[] = [];
@@ -501,7 +543,7 @@ describe("Windows headless install root and upgrade ports", () => {
       },
     });
 
-    await expect(ports.requestOwnerStop()).resolves.toBe(true);
+    await expect(ports.requestOwnerStop()).resolves.toBe("already-stopped");
     const maintenance = await ports.acquireMaintenanceOwner();
     await maintenance.release();
     await ports.startService();

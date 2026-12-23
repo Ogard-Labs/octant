@@ -167,6 +167,114 @@ describe("headless auto-update and compatibility policies", () => {
     expect(shouldQuarantineVersion({ outcome: "failed", consecutiveFailures: 3 })).toBe(true);
   });
 
+  it("skips the missing hour in spring and respects both occurrences of a fall window", () => {
+    const window = {
+      daysOfWeek: [0],
+      startHour: 2,
+      startMinute: 0,
+      durationMinutes: 30,
+      timeZone: "Europe/Oslo",
+    };
+    for (const instant of ["2026-03-29T00:59:00Z", "2026-03-29T01:00:00Z"]) {
+      expect(isInsideMaintenanceWindow(Date.parse(instant), window)).toBe(false);
+    }
+    for (const instant of ["2026-10-25T00:15:00Z", "2026-10-25T01:15:00Z"]) {
+      expect(isInsideMaintenanceWindow(Date.parse(instant), window)).toBe(true);
+    }
+  });
+
+  it.each([
+    ["stable", "candidate"],
+    ["stable", "preview"],
+    ["candidate", "stable"],
+    ["candidate", "preview"],
+    ["preview", "stable"],
+    ["preview", "candidate"],
+  ] as const)(
+    "checks each %s to %s transition before unattended installation",
+    (currentRing, targetRing) => {
+      const version = (ring: typeof currentRing, minor: number) =>
+        `1.${minor}.0${ring === "stable" ? "" : `-${ring}.20261218.1`}`;
+      const currentVersion = version(currentRing, 1);
+      const targetVersion = version(targetRing, 2);
+      const transition = {
+        currentVersion,
+        currentRing,
+        targetVersion,
+        targetRing,
+        currentStoreVersion: 2,
+        targetStoreVersion: 2,
+      };
+      expect(evaluateChannelTransition(transition)).toMatchObject({
+        kind: "install",
+        crossChannel: true,
+      });
+      expect(evaluateChannelTransition({ ...transition, targetStoreVersion: 1 })).toMatchObject({
+        kind: "hold-until-newer",
+        reason: "older-store-version",
+      });
+      expect(
+        evaluateChannelTransition({ ...transition, targetVersion: version(targetRing, 0) }),
+      ).toMatchObject({ kind: "hold-until-newer", reason: "older-version" });
+      const nowMs = Date.parse(TS);
+      const cycle = {
+        hostId: "host",
+        policy: { ...defaultHostUpdatePolicy(TS, targetRing), mode: "install-when-idle" as const },
+        installOwner: "self-managed" as const,
+        nowMs,
+        lastCheckAtMs: nowMs,
+        installedVersion: currentVersion,
+        installedStoreVersion: 2,
+        consecutiveFailures: 0,
+        quarantinedVersions: [],
+        workInFlightCount: 0,
+        pendingApprovalCount: 0,
+        updateInFlight: false,
+      };
+      const available = {
+        version: targetVersion,
+        ring: targetRing,
+        storeVersion: 2,
+        downloaded: true,
+      };
+      expect(evaluateAutoUpdateCycle({ ...cycle, available })).toMatchObject({ kind: "install" });
+      expect(
+        evaluateAutoUpdateCycle({ ...cycle, available: { ...available, ring: currentRing } }),
+      ).toMatchObject({ kind: "defer", reason: "wrong-ring" });
+      expect(
+        evaluateAutoUpdateCycle({
+          ...cycle,
+          available: { ...available, version: version(targetRing, 0) },
+        }),
+      ).toMatchObject({ kind: "idle", reason: "up-to-date" });
+      if (currentRing !== "stable" && targetRing !== "stable") {
+        const equivalent = version(targetRing, 1);
+        expect(evaluateChannelTransition({ ...transition, targetVersion: equivalent })).toEqual({
+          kind: "up-to-date",
+        });
+        expect(
+          evaluateAutoUpdateCycle({ ...cycle, available: { ...available, version: equivalent } }),
+        ).toMatchObject({ kind: "idle", reason: "up-to-date" });
+      }
+    },
+  );
+
+  it("allows an exact older release only with an identical store schema", () => {
+    const transition = {
+      currentRing: "preview",
+      currentVersion: "1.2.0-preview.20261218.5",
+      currentStoreVersion: 50,
+      targetRing: "stable",
+      targetVersion: "1.1.0",
+      allowSameStoreExact: true,
+    } as const;
+    for (const targetStoreVersion of [49, 50, 51]) {
+      expect(evaluateChannelTransition({ ...transition, targetStoreVersion }).kind).toBe(
+        targetStoreVersion === 50 ? "install" : "hold-until-newer",
+      );
+    }
+  });
+
   it("blocks silent downgrades and older store versions during channel transitions", () => {
     expect(
       evaluateChannelTransition({

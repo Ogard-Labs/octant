@@ -1,11 +1,20 @@
 import type { Dirent } from "node:fs";
-import { lstat, readdir, readFile, readlink, rm } from "node:fs/promises";
-import { isAbsolute, join, resolve, sep } from "node:path";
+import { lstat, readdir, readFile, realpath, rm } from "node:fs/promises";
+import { dirname, join, resolve, sep } from "node:path";
 import {
   decodeHeadlessArtifactManifest,
+  evaluateInstallationAction,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
+  HostUpdateLockError,
+  hostUpdatePolicyPath,
+  HostUpdatePolicyStore,
+  installDirectoryIdentity,
   readInstallationRecord,
+  resolveInstallation,
+  withInstallOperation,
+  type InstallOperation,
 } from "@octant/host-runtime";
+import { inspectPrivateCopy, isOwnedInstallDirectory, isSelectedDirectory } from "./installStaging";
 
 /**
  * Confined retention planner and explicit cleanup for headless update storage:
@@ -30,14 +39,21 @@ export interface RetainedVersionInfo {
   readonly keepReason?: string;
 }
 
+// Local review evidence only. Keep filesystem identities out of the CLI JSON.
+const copyIdentity = Symbol("reviewed installation copy");
+const reviewedRoot = Symbol("reviewed installation root");
+const reviewedVersions = Symbol("reviewed versions directory");
 export interface UpdateStorageCleanupEntry {
   readonly category: "version" | "staging" | "cached-build";
   readonly path: string;
   readonly label: string;
   readonly bytes: number;
+  readonly [copyIdentity]?: string;
 }
 
 export interface UpdateStorageCleanupPlan {
+  readonly [reviewedRoot]: string;
+  readonly [reviewedVersions]: string | undefined;
   readonly installRoot: string;
   readonly cacheDirectory: string;
   readonly retainedVersions: ReadonlyArray<RetainedVersionInfo>;
@@ -47,6 +63,7 @@ export interface UpdateStorageCleanupPlan {
 
 export interface PlanUpdateStorageCleanupOptions {
   readonly installRoot: string;
+  readonly rootIdentity?: string;
   readonly cacheDirectory: string;
   readonly pinnedVersion?: string;
   readonly keepFallbackCount?: number;
@@ -54,25 +71,31 @@ export interface PlanUpdateStorageCleanupOptions {
 }
 
 export async function planUpdateStorageCleanup(
-  options: PlanUpdateStorageCleanupOptions,
+  requested: PlanUpdateStorageCleanupOptions,
+  operation?: InstallOperation,
 ): Promise<UpdateStorageCleanupPlan> {
+  const options = {
+    ...requested,
+    installRoot:
+      operation?.installRoot ??
+      (requested.rootIdentity ? requested.installRoot : await realpath(requested.installRoot)),
+  };
+  const identity = installDirectoryIdentity(options.installRoot);
+  if (
+    !identity ||
+    (operation && operation.rootIdentity !== identity) ||
+    (options.rootIdentity && options.rootIdentity !== identity)
+  )
+    throw new HostUpdateLockError("installation", "lock-unavailable");
   const keepFallbackCount = Math.max(1, options.keepFallbackCount ?? 1);
   const versionsDir = join(options.installRoot, "versions");
   const stagingDir = join(options.installRoot, "staging");
 
-  const activeTarget = await readlink(join(options.installRoot, "current")).catch(() => undefined);
-  const cleanedActiveTarget =
-    activeTarget !== undefined &&
-    activeTarget.startsWith("\\\\?\\") &&
-    /^[A-Za-z]:\\/.test(activeTarget.slice(4))
-      ? activeTarget.slice(4)
-      : activeTarget;
-  const resolvedActive =
-    cleanedActiveTarget === undefined
-      ? undefined
-      : isAbsolute(cleanedActiveTarget)
-        ? resolve(cleanedActiveTarget)
-        : resolve(options.installRoot, cleanedActiveTarget);
+  const link = join(options.installRoot, "current");
+  const current = await lstat(link).catch(() => undefined);
+  const resolvedActive = current?.isSymbolicLink()
+    ? await realpath(link).catch(() => undefined)
+    : undefined;
 
   const record = await readInstallationRecord(options.installRoot);
   const lastHealthyVersion = record.status === "ok" ? record.record.lastHealthyVersion : undefined;
@@ -80,7 +103,12 @@ export async function planUpdateStorageCleanup(
   const retained: RetainedVersionInfo[] = [];
   const removals: UpdateStorageCleanupEntry[] = [];
 
-  const versionEntries = await safeReadDir(versionsDir);
+  const versionsIdentity = (await isOwnedInstallDirectory(versionsDir))
+    ? installDirectoryIdentity(versionsDir)
+    : undefined;
+  const versionEntries = versionsIdentity ? await safeReadDir(versionsDir) : [];
+  // If a version cannot be inspected, its archive may be the only usable copy.
+  const keepVersionSet = new Set(versionEntries.map((entry) => entry.name));
   const nonActiveVersions: Array<{
     readonly version: string;
     readonly path: string;
@@ -101,12 +129,15 @@ export async function planUpdateStorageCleanup(
     if (manifestText === undefined) continue;
     let storeVersion: number | undefined;
     try {
-      storeVersion = decodeHeadlessArtifactManifest(manifestText).storeVersion;
+      const manifest = decodeHeadlessArtifactManifest(manifestText);
+      if (manifest.artifactVersion !== entry.name) continue;
+      storeVersion = manifest.storeVersion;
     } catch {
       continue;
     }
     const bytes = await measureDirectoryBytes(entryPath);
-    const resolvedEntry = resolve(entryPath);
+    const resolvedEntry = await realpath(entryPath).catch(() => undefined);
+    if (resolvedEntry === undefined) continue;
     const active =
       resolvedActive !== undefined &&
       (process.platform === "win32"
@@ -151,14 +182,22 @@ export async function planUpdateStorageCleanup(
     return right.modifiedMs - left.modifiedMs;
   });
 
+  // An absent, dangling or unrecognized selection is not proof that any
+  // version is disposable. Keep every possible source until it is repaired.
+  const activeKnown = retained.some((entry) => entry.active);
   nonActiveVersions.forEach((entry, index) => {
-    if (index < keepFallbackCount) {
+    if (!activeKnown || index < keepFallbackCount) {
       retained.push({
         ...entry,
         active: false,
-        keepReason: entry.version === lastHealthyVersion ? "last-healthy-fallback" : "fallback",
+        keepReason: !activeKnown
+          ? "selection-unknown"
+          : entry.version === lastHealthyVersion
+            ? "last-healthy-fallback"
+            : "fallback",
       });
     } else {
+      keepVersionSet.delete(entry.version);
       removals.push({
         category: "version",
         path: entry.path,
@@ -168,7 +207,41 @@ export async function planUpdateStorageCleanup(
     }
   });
 
-  const stagingEntries = await safeReadDir(stagingDir);
+  const stagingEntries = (await isOwnedInstallDirectory(stagingDir))
+    ? await safeReadDir(stagingDir)
+    : [];
+  const copies = stagingEntries.filter(
+    (entry) =>
+      entry.isDirectory() &&
+      entry.name.startsWith(".install-") &&
+      !options.inFlightStagingNames?.has(entry.name),
+  );
+  if (copies.length > 0) {
+    const inspect = async (held: InstallOperation) => {
+      if (held.installRoot !== options.installRoot || held.rootIdentity !== identity) return;
+      for (const { name } of copies) {
+        const copy = await inspectPrivateCopy(stagingDir, name);
+        if (!copy || copy.version === lastHealthyVersion || copy.version === options.pinnedVersion)
+          continue;
+        removals.push({
+          category: "staging",
+          path: join(stagingDir, name),
+          label: name,
+          bytes: copy.bytes,
+          [copyIdentity]: copy.identity,
+        });
+      }
+    };
+    if (operation) await inspect(operation);
+    else {
+      // Dry runs cannot create a lock. A busy or missing lock proves nothing about a copy.
+      await withInstallOperation(options.installRoot, inspect, { existingOnly: true }).catch(
+        (error) => {
+          if (!(error instanceof HostUpdateLockError)) throw error;
+        },
+      );
+    }
+  }
   for (const entry of stagingEntries) {
     if (entry.isSymbolicLink() || entry.name.startsWith(".")) continue;
     if (options.inFlightStagingNames?.has(entry.name) === true) continue;
@@ -184,8 +257,12 @@ export async function planUpdateStorageCleanup(
     });
   }
 
-  const keepVersionSet = new Set(retained.map((item) => item.version));
-  const cacheEntries = await safeReadDir(options.cacheDirectory);
+  if (lastHealthyVersion !== undefined) keepVersionSet.add(lastHealthyVersion);
+  if (options.pinnedVersion !== undefined) keepVersionSet.add(options.pinnedVersion);
+  const cacheEntries =
+    activeKnown && (await isOwnedInstallDirectory(options.cacheDirectory))
+      ? await safeReadDir(options.cacheDirectory)
+      : [];
   for (const entry of cacheEntries) {
     if (!entry.isFile() || entry.isSymbolicLink()) continue;
     if (entry.name.startsWith(".download-")) continue;
@@ -205,6 +282,8 @@ export async function planUpdateStorageCleanup(
 
   const reclaimableBytes = removals.reduce((sum, entry) => sum + entry.bytes, 0);
   return {
+    [reviewedRoot]: identity,
+    [reviewedVersions]: versionsIdentity,
     installRoot: options.installRoot,
     cacheDirectory: options.cacheDirectory,
     retainedVersions: retained,
@@ -215,7 +294,64 @@ export async function planUpdateStorageCleanup(
 
 export async function applyUpdateStorageCleanup(
   plan: UpdateStorageCleanupPlan,
+  policyStore: HostUpdatePolicyStore,
 ): Promise<{ readonly removedCount: number; readonly reclaimedBytes: number }> {
+  if (
+    plan.removals.length === 0 ||
+    installDirectoryIdentity(plan.installRoot) !== plan[reviewedRoot]
+  )
+    return { removedCount: 0, reclaimedBytes: 0 };
+  return withInstallOperation(plan.installRoot, async (operation) => {
+    if (operation.installRoot !== plan.installRoot || operation.rootIdentity !== plan[reviewedRoot])
+      return { removedCount: 0, reclaimedBytes: 0 };
+    // Never extend a reviewed cleanup to new paths or remove a selection or
+    // fallback which became protected while the command was awaiting consent.
+    const { pinnedVersion } = await policyStore.read();
+    const current = await planUpdateStorageCleanup(
+      {
+        installRoot: plan.installRoot,
+        cacheDirectory: plan.cacheDirectory,
+        ...(pinnedVersion === undefined ? {} : { pinnedVersion }),
+      },
+      operation,
+    );
+    const reviewed = new Map(plan.removals.map((entry) => [entry.path, entry]));
+    return removePlannedEntries(
+      {
+        ...current,
+        removals: current.removals.filter((entry) => {
+          if (entry.category !== "staging" && current[reviewedVersions] !== plan[reviewedVersions])
+            return false;
+          const previous = reviewed.get(entry.path);
+          return previous !== undefined && previous[copyIdentity] === entry[copyIdentity];
+        }),
+      },
+      policyStore,
+    );
+  });
+}
+
+async function removePlannedEntries(
+  plan: UpdateStorageCleanupPlan,
+  policyStore: HostUpdatePolicyStore,
+) {
+  if (plan.removals.length === 0) return { removedCount: 0, reclaimedBytes: 0 };
+  return policyStore.withStablePin((pinnedVersion) => removeUnpinnedEntries(plan, pinnedVersion));
+}
+
+async function removeUnpinnedEntries(
+  plan: UpdateStorageCleanupPlan,
+  pinnedVersion: string | undefined,
+) {
+  if (installDirectoryIdentity(plan.installRoot) !== plan[reviewedRoot])
+    return { removedCount: 0, reclaimedBytes: 0 };
+  const installation = await resolveInstallation({ installRoot: plan.installRoot });
+  if (!evaluateInstallationAction(installation, "repair").allowed)
+    throw new HostUpdateLockError("installation", "lock-unavailable");
+  const active = plan.retainedVersions.find((entry) => entry.active);
+  const activeIdentity = active && installDirectoryIdentity(active.path);
+  const lastHealthyVersion = installation.record?.lastHealthyVersion;
+  const versionsDir = join(plan.installRoot, "versions");
   const allowedRoots = [
     resolve(plan.installRoot, "versions"),
     resolve(plan.installRoot, "staging"),
@@ -224,11 +360,41 @@ export async function applyUpdateStorageCleanup(
   let removedCount = 0;
   let reclaimedBytes = 0;
   for (const entry of plan.removals) {
+    if (entry.category !== "staging") {
+      const version =
+        entry.category === "version" ? entry.label : CACHED_TARBALL.exec(entry.label)?.[1];
+      if (!version || version === pinnedVersion || version === lastHealthyVersion) continue;
+    }
     const resolved = resolve(entry.path);
     const confined = allowedRoots.some((root) => resolved.startsWith(`${root}${sep}`));
     if (!confined) continue;
+    if (!(await isOwnedInstallDirectory(dirname(resolved)))) continue;
+    if (entry[copyIdentity] !== undefined) {
+      const current = await inspectPrivateCopy(dirname(resolved), entry.label);
+      if (
+        !current ||
+        current.identity !== entry[copyIdentity] ||
+        current.version === pinnedVersion ||
+        current.version === lastHealthyVersion
+      )
+        continue;
+    }
     const stats = await lstat(resolved).catch(() => undefined);
     if (stats === undefined || stats.isSymbolicLink()) continue;
+    if (installDirectoryIdentity(plan.installRoot) !== plan[reviewedRoot]) break;
+    if (
+      entry.category !== "staging" &&
+      (!activeIdentity ||
+        active.version !== installation.selectedVersion ||
+        !isSelectedDirectory(plan.installRoot, activeIdentity) ||
+        !plan[reviewedVersions] ||
+        installDirectoryIdentity(versionsDir) !== plan[reviewedVersions])
+    )
+      continue;
+    if (stats.isDirectory()) {
+      const identity = installDirectoryIdentity(resolved);
+      if (!identity || isSelectedDirectory(plan.installRoot, identity)) continue;
+    }
     await rm(resolved, { recursive: entry.category !== "cached-build", force: true });
     removedCount += 1;
     reclaimedBytes += entry.bytes;
@@ -242,19 +408,27 @@ export async function applyUpdateStorageCleanup(
  * `<dataDir>/headless-builds`; never touches backups or user data.
  */
 export async function pruneUpdateStorageAfterUpgrade(options: {
-  readonly installRoot: string;
+  readonly operation: InstallOperation;
   readonly dataDirectory: string;
-  readonly pinnedVersion?: string;
+  readonly configDirectory: string;
   readonly keepFallbackCount?: number;
 }): Promise<{ readonly removedCount: number; readonly reclaimedBytes: number }> {
-  const plan = await planUpdateStorageCleanup({
-    installRoot: options.installRoot,
-    cacheDirectory: join(options.dataDirectory, "headless-builds"),
-    keepFallbackCount: options.keepFallbackCount ?? 1,
-    ...(options.pinnedVersion === undefined ? {} : { pinnedVersion: options.pinnedVersion }),
-  });
-  if (plan.removals.length === 0) return { removedCount: 0, reclaimedBytes: 0 };
-  return await applyUpdateStorageCleanup(plan);
+  // A pin can be saved after the runner handoff or during health checks.
+  // An unreadable policy aborts this best-effort cleanup.
+  const policyStore = new HostUpdatePolicyStore({ path: hostUpdatePolicyPath(options) });
+  const { pinnedVersion } = await policyStore.read();
+  if (installDirectoryIdentity(options.operation.installRoot) !== options.operation.rootIdentity)
+    return { removedCount: 0, reclaimedBytes: 0 };
+  const plan = await planUpdateStorageCleanup(
+    {
+      installRoot: options.operation.installRoot,
+      cacheDirectory: join(options.dataDirectory, "headless-builds"),
+      keepFallbackCount: options.keepFallbackCount ?? 1,
+      ...(pinnedVersion === undefined ? {} : { pinnedVersion }),
+    },
+    options.operation,
+  );
+  return await removePlannedEntries(plan, policyStore);
 }
 
 async function safeReadDir(directory: string): Promise<ReadonlyArray<Dirent>> {

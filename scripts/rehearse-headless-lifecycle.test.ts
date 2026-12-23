@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -12,7 +12,11 @@ it.runIf(["darwin-arm64", "linux-arm64", "linux-x64"].includes(target))(
     const work = mkdtempSync(join(tmpdir(), "octant-private-rehearsal-"));
     try {
       const out = join(work, "matrix.json");
-      const temporary = join(work, "snapshots ?#%");
+      // Exercise the same directory alias as /var -> /private/var on macOS.
+      const storage = join(work, "storage");
+      mkdirSync(storage);
+      symlinkSync(storage, join(work, "alias"), "dir");
+      const temporary = join(work, "alias", "snapshots ?#%");
       mkdirSync(temporary);
       const { status, stdout, stderr } = spawnSync(
         "bun",
