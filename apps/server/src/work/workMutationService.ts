@@ -1349,8 +1349,6 @@ export class WorkMutationService {
     }
     const sequence = entry.sequence + 1;
     const sourceVersion = computeSourceVersion(exportBytes, occurredAt);
-    if (samePath && isOffice(entry.format))
-      this.#resolution.rememberInstalledFile(sourceVersion, resolved.sourceIdentity);
     const versionId = decodeWorkArtifactVersionId(this.#uuid());
     const producedVersion: WorkArtifactVersion = {
       versionId,
@@ -1400,7 +1398,7 @@ export class WorkMutationService {
           producedAt: occurredAt,
         };
     const outcome: WorkMutationSuccessOutcome = { kind: "exported", handoff };
-    return this.#commitSuccess(
+    const reply = await this.#commitSuccess(
       request,
       entry.artifactId,
       entry.sequence,
@@ -1418,6 +1416,15 @@ export class WorkMutationService {
         alreadyWritten: exportBytesAlreadyWritten,
       }),
     );
+    if (samePath && isOffice(entry.format) && reply.outcome.kind === "exported") {
+      // External handoff advances only the sequence. After replay this can be
+      // the first time the host has seen the retained version's physical file.
+      this.#resolution.rememberInstalledFile(
+        handoff.handoffKind === "external-handoff" ? entry.currentSourceVersion : sourceVersion,
+        resolved.sourceIdentity,
+      );
+    }
+    return reply;
   }
 
   // A version, identity transform, same-file export or delete can append without

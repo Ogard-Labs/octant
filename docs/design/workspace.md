@@ -2364,6 +2364,8 @@ original bytes in place. Before recording a version, identity transform,
 same-file export or deletion, the host rechecks that the same path still
 names the single-link file it read, with its original change time. An open
 descriptor alone can keep pointing at a file another writer replaced.
+An external handoff keeps the previous source version, so a successful
+same-file export pins that version to the verified file even after replay.
 
 Cancellation or a failed append can undo only that installation while its
 identity, content and authority still match. If the journal reports a commit

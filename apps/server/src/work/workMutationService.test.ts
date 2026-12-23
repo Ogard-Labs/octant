@@ -344,6 +344,39 @@ describe("WorkMutationService", () => {
       },
     );
 
+    it("pins the replayed source after external handoff and refuses a byte-identical replacement", async () => {
+      const fs = workFilesystemFixture();
+      const append = vi.fn<WorkMutationEventStorePort["append"]>(({ frame }) => frame);
+      const first = createService(fs, { append });
+      const revise = await original(first.service);
+      const creation = append.mock.calls[0]?.[0].frame;
+      if (!creation) throw new Error("Missing creation frame");
+      const { service, projection } = createService(fs, { append });
+      projection.apply(structuredClone(creation));
+      const exported = await service.mutate(
+        {
+          kind: "export-artifact",
+          requestId: ids.request,
+          projectId: ids.project,
+          artifactId: revise.artifactId,
+          expectedArtifactVersion: 1,
+          exportFormat: "docx",
+        },
+        fullContext,
+      );
+      expect(exported.outcome).toMatchObject({
+        kind: "exported",
+        handoff: { handoffKind: "external-handoff" },
+      });
+      const bytes = await fs.readFile(path);
+      fs.putFile(path, bytes);
+      const reply = await service.mutate({ ...revise, expectedArtifactVersion: 2 }, fullContext);
+      expect(reply.outcome.kind).toBe("stale");
+      expect(await fs.readFile(path)).toEqual(bytes);
+      expect(projection.lookup(revise.artifactId)?.sequence).toBe(2);
+      expect(append).toHaveBeenCalledTimes(2);
+    });
+
     it("refuses a version when the original file was moved behind a link", async () => {
       const fs = workFilesystemFixture();
       const { service, projection } = createService(fs);
