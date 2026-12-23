@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   assessBranchIntegrationProgress,
   type BranchIntegrationProgress,
+  type BranchIntegrationRecheck,
 } from "./parallelRunPolicy";
 
 const id = (n: number) => `12345678-1234-4234-8234-${String(n).padStart(12, "0")}`;
@@ -33,6 +34,19 @@ const preview = decodeCodeBranchPreview({
 });
 if (preview.kind !== "preview") throw new Error(preview.message);
 const sources = preview.sources;
+const recheck = (
+  order: typeof sources = sources,
+): Extract<BranchIntegrationRecheck, { kind: "checked" }> => {
+  const trees = new Map(
+    order.flatMap((source, i) =>
+      source.state === "clean"
+        ? [[source.threadId, { kind: "simulated", tree: oid(20 + i) }] as const]
+        : [],
+    ),
+  );
+  return { kind: "checked", preview: { ...preview, sources: order }, trees };
+};
+const reviewed = recheck();
 const destination = {
   branch: "integration",
   checkoutId: decodeCodeCheckoutId(id(30)),
@@ -61,7 +75,6 @@ function merge(index: number) {
     parents: [index === 0 ? oid(1) : oid(9 + index), source.commit],
     commit,
     tree: oid(20 + index),
-    reviewedTree: oid(20 + index),
     attempt: 1,
     check: { attempt: 1, commit, revision, result: "passed" as const },
   };
@@ -80,30 +93,30 @@ function progress(
 describe("ordered integration recovery from host observations", () => {
   it("rebuilds every prefix twice without repeating a source or changing the review", () => {
     const steps = [first, second, third];
-    const before = structuredClone(preview);
+    const before = structuredClone(reviewed);
     for (const count of [0, 1, 2, 3]) {
       const head = steps[count - 1]?.commit ?? oid(1);
       const facts = progress(steps.slice(0, count), head);
       const expected =
         count === 3 ? { kind: "verified", head } : { kind: "remaining", step: count + 1, head };
       for (let i = 0; i < 2; i++) {
-        expect(assessBranchIntegrationProgress(preview, structuredClone(facts))).toEqual(expected);
+        expect(assessBranchIntegrationProgress(reviewed, structuredClone(facts))).toEqual(expected);
       }
     }
-    expect(preview).toEqual(before);
+    expect(reviewed).toEqual(before);
   });
 
   it("parks interrupted and conflicting steps, accepts only the reviewed resolution and checks it before advancing", () => {
     for (const kind of ["conflict", "uncertain"] as const) {
       const held = { kind, threadId: second.threadId };
       const facts = { ...progress([first, held]), clean: false };
-      expect(assessBranchIntegrationProgress(preview, facts)).toMatchObject({
+      expect(assessBranchIntegrationProgress(reviewed, facts)).toMatchObject({
         kind: "held",
         reason: kind,
         step: 2,
       });
       expect(
-        assessBranchIntegrationProgress(preview, { ...facts, steps: [first, held, third] }),
+        assessBranchIntegrationProgress(reviewed, { ...facts, steps: [first, held, third] }),
       ).toMatchObject({ kind: "refused" });
     }
     for (const replacement of [
@@ -115,29 +128,67 @@ describe("ordered integration recovery from host observations", () => {
       { ...second, commit: first.commit },
       { ...second, commit: "0".repeat(40) },
       { ...second, commit: "a".repeat(64) },
-      { ...second, tree: "0".repeat(40), reviewedTree: "0".repeat(40) },
+      { ...second, tree: oid(99), reviewedTree: oid(99) },
       third,
     ]) {
       expect(
-        assessBranchIntegrationProgress(preview, progress([first, replacement], second.commit)),
+        assessBranchIntegrationProgress(reviewed, progress([first, replacement], second.commit)),
       ).toMatchObject({ kind: "refused", step: 2 });
     }
     expect(
-      assessBranchIntegrationProgress(preview, progress([first, second], second.commit)),
+      assessBranchIntegrationProgress(reviewed, progress([first, second], second.commit)),
     ).toEqual({ kind: "remaining", step: 3, head: second.commit });
+  });
+
+  it("checks a separately reviewed resolution against the exact parent and attempt", () => {
+    const resolution = {
+      kind: "resolution" as const,
+      parent: first.commit,
+      attempt: 2,
+      tree: oid(99),
+    };
+    const resolved = {
+      ...second,
+      tree: resolution.tree,
+      attempt: 2,
+      check: { ...second.check, attempt: 2 },
+    };
+    const facts = progress([first, resolved], resolved.commit);
+    const assess = (review: typeof resolution) => {
+      const trees = new Map(reviewed.trees);
+      trees.set(second.threadId, review);
+      return assessBranchIntegrationProgress({ ...reviewed, trees }, facts);
+    };
+    expect(assessBranchIntegrationProgress(reviewed, facts)).toMatchObject({
+      kind: "refused",
+      step: 2,
+    });
+    for (const changes of [{ parent: oid(78) }, { attempt: 1 }, { tree: oid(76) }]) {
+      expect(assess({ ...resolution, ...changes })).toMatchObject({ kind: "refused", step: 2 });
+    }
+    expect(assess(resolution)).toEqual({ kind: "remaining", step: 3, head: resolved.commit });
+  });
+
+  it("requires fresh tree evidence for every clean source before accepting a prefix", () => {
+    const trees = new Map(reviewed.trees);
+    trees.delete(third.threadId);
+    expect(assessBranchIntegrationProgress({ ...reviewed, trees }, progress([first]))).toEqual({
+      kind: "refused",
+      reason: "selection",
+    });
   });
 
   it("holds failed and interrupted checks and rejects stale, late or out-of-order results", () => {
     expect(
       assessBranchIntegrationProgress(
-        preview,
+        reviewed,
         progress([first, { ...second, check: undefined }], second.commit),
       ),
     ).toEqual({ kind: "held", reason: "unchecked", step: 2, head: second.commit });
     for (const result of ["failed", "interrupted"] as const) {
       const failed = { ...second, check: { ...second.check, result } };
       expect(
-        assessBranchIntegrationProgress(preview, progress([first, failed], second.commit)),
+        assessBranchIntegrationProgress(reviewed, progress([first, failed], second.commit)),
       ).toEqual({
         kind: "held",
         reason: result,
@@ -145,7 +196,7 @@ describe("ordered integration recovery from host observations", () => {
         head: second.commit,
       });
       expect(
-        assessBranchIntegrationProgress(preview, progress([first, failed, third], third.commit)),
+        assessBranchIntegrationProgress(reviewed, progress([first, failed, third], third.commit)),
       ).toMatchObject({ kind: "refused", step: 2 });
     }
     for (const changes of [
@@ -155,19 +206,19 @@ describe("ordered integration recovery from host observations", () => {
     ]) {
       const retried = { ...second, attempt: 2, check: { ...second.check, attempt: 2, ...changes } };
       expect(
-        assessBranchIntegrationProgress(preview, progress([first, retried], second.commit)),
+        assessBranchIntegrationProgress(reviewed, progress([first, retried], second.commit)),
       ).toMatchObject({ kind: "refused", step: 2 });
     }
     const retried = { ...second, attempt: 2, check: { ...second.check, attempt: 2 } };
     expect(
-      assessBranchIntegrationProgress(preview, progress([first, retried, third], third.commit)),
+      assessBranchIntegrationProgress(reviewed, progress([first, retried, third], third.commit)),
     ).toEqual({ kind: "verified", head: third.commit });
   });
 
   it("never advances with an altered review, changed destination, lost access, pause or cancellation", () => {
     const facts = progress([first]);
     const assess = (changes: Partial<BranchIntegrationProgress>) =>
-      assessBranchIntegrationProgress(preview, { ...facts, ...changes });
+      assessBranchIntegrationProgress(reviewed, { ...facts, ...changes });
     for (const changes of [
       { revision: "b".repeat(64) },
       { clean: false },
@@ -208,27 +259,23 @@ describe("ordered integration recovery from host observations", () => {
   });
 
   it("keeps already included sources in the order without advancing the destination head", () => {
-    const current = {
-      ...preview,
-      sources: sources.map((s, i) => (i === 1 ? { ...s, state: "included" as const } : s)),
-    };
+    const current = recheck(
+      sources.map((s, i) => (i === 1 ? { ...s, state: "included" as const } : s)),
+    );
     const included = { threadId: second.threadId, kind: "included" as const };
     expect(assessBranchIntegrationProgress(current, progress([first, included]))).toEqual({
       kind: "remaining",
       step: 3,
       head: first.commit,
     });
-    expect(assessBranchIntegrationProgress(preview, progress([first, included]))).toMatchObject({
+    expect(assessBranchIntegrationProgress(reviewed, progress([first, included]))).toMatchObject({
       kind: "refused",
       step: 2,
     });
     expect(
       assessBranchIntegrationProgress(current, progress([first, second], second.commit)),
     ).toMatchObject({ kind: "refused", step: 2 });
-    const unchanged = {
-      ...preview,
-      sources: sources.map((s) => ({ ...s, state: "included" as const })),
-    };
+    const unchanged = recheck(sources.map((s) => ({ ...s, state: "included" as const })));
     expect(
       assessBranchIntegrationProgress(
         unchanged,
@@ -265,9 +312,7 @@ describe("ordered integration recovery from host observations", () => {
         { ...examples, state: "included" as const, dependsOn: [2] },
       ],
     ]) {
-      expect(
-        assessBranchIntegrationProgress({ ...preview, sources: plan }, progress([first])),
-      ).toEqual({
+      expect(assessBranchIntegrationProgress(recheck(plan), progress([first]))).toEqual({
         kind: "refused",
         reason: "selection",
       });
@@ -277,14 +322,11 @@ describe("ordered integration recovery from host observations", () => {
   it("accepts a later ancestor and another branch at the same commit as included", () => {
     const [parser, formatter, examples] = sources;
     if (!parser || !formatter || !examples) throw new Error("Missing fixture source");
-    const current = {
-      ...preview,
-      sources: [
-        { ...parser, dependsOn: [2] },
-        { ...formatter, state: "included" as const },
-        { ...examples, state: "included" as const, commit: formatter.commit },
-      ],
-    };
+    const current = recheck([
+      { ...parser, dependsOn: [2] },
+      { ...formatter, state: "included" as const },
+      { ...examples, state: "included" as const, commit: formatter.commit },
+    ]);
     expect(
       assessBranchIntegrationProgress(
         current,

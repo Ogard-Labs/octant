@@ -372,6 +372,7 @@ type OrderedSources = Extract<CodeBranchPreview, { kind: "preview" }>["sources"]
 function orderRefusal(base: BranchPin, sources: OrderedSources) {
   const inBase = new Set([base.commit]);
   const included = new Set<string>();
+  const commitAt = (step: number) => sources[step - 1]?.commit;
   for (const [index, source] of sources.entries()) {
     const { commit, state, dependsOn } = source;
     const invalid = refuse("invalid-order", index + 1);
@@ -383,7 +384,12 @@ function orderRefusal(base: BranchPin, sources: OrderedSources) {
       inBase.add(commit);
       continue;
     }
-    if (new Set(dependsOn).size !== dependsOn.length) return invalid;
+    // Branches at the same commit must name the same ancestors, each exactly once.
+    const ancestors = new Set(dependsOn.map(commitAt));
+    if (ancestors.size !== dependsOn.length) return invalid;
+    const missingAncestor = (step: number) => !ancestors.has(commitAt(step));
+    const prior = sources.slice(0, index).find((pin) => pin.commit === commit)?.dependsOn;
+    if (prior && (prior.length !== ancestors.size || prior.some(missingAncestor))) return invalid;
     for (const step of dependsOn) {
       const ancestor = sources[step - 1];
       if (
@@ -391,8 +397,8 @@ function orderRefusal(base: BranchPin, sources: OrderedSources) {
         ancestor.commit === commit ||
         inBase.has(ancestor.commit) ||
         (step > index + 1 && ancestor.state !== "included") ||
-        // A missing transitive ancestor also rules out cycles, since a step cannot depend on itself.
-        ancestor.dependsOn.some((parent) => !dependsOn.includes(parent))
+        // Transitive ancestry also rules out cycles, since a commit cannot depend on itself.
+        ancestor.dependsOn.some(missingAncestor)
       )
         return invalid;
       included.add(ancestor.commit);
@@ -405,6 +411,24 @@ function orderRefusal(base: BranchPin, sources: OrderedSources) {
 export type BranchIntegrationStep = Pick<OrderedSources[number], "commit" | "dependsOn"> &
   ({ readonly state: "included" } | { readonly state: "clean"; readonly tree: string });
 
+type ReviewedTree =
+  | { readonly kind: "simulated"; readonly tree: string }
+  | {
+      readonly kind: "resolution";
+      readonly tree: string;
+      readonly parent: string;
+      readonly attempt: number;
+    };
+
+/** The public preview alone cannot establish the expected result of a merge. */
+export type BranchIntegrationRecheck =
+  | Extract<CodeBranchPreview, { kind: "refused" }>
+  | {
+      readonly kind: "checked";
+      readonly preview: Extract<CodeBranchPreview, { kind: "preview" }>;
+      readonly trees: ReadonlyMap<CodeThreadId, ReviewedTree>;
+    };
+
 /** Match each simulated step to its pin. The temporary trees stay on the host. */
 export function reviewBranchIntegrationOrder(
   selection: Extract<BranchIntegrationPreflight, { kind: "ready" }>,
@@ -412,6 +436,7 @@ export function reviewBranchIntegrationOrder(
 ) {
   if (steps.length !== selection.sources.length) return refuse("invalid-order");
   const sources: Array<OrderedSources[number]> = [];
+  const trees = new Map<CodeThreadId, ReviewedTree>();
   for (const [index, source] of selection.sources.entries()) {
     const step = steps[index];
     if (
@@ -424,8 +449,9 @@ export function reviewBranchIntegrationOrder(
     )
       return refuse("invalid-order", index + 1);
     sources.push({ ...source, state: step.state, dependsOn: step.dependsOn });
+    if (step.state === "clean") trees.set(source.threadId, { kind: "simulated", tree: step.tree });
   }
-  return orderRefusal(selection.base, sources) ?? { kind: "checked" as const, sources };
+  return orderRefusal(selection.base, sources) ?? { kind: "checked" as const, sources, trees };
 }
 
 type IntegrationObservation = {
@@ -437,8 +463,6 @@ type IntegrationObservation = {
       readonly commit: string;
       readonly parents: ReadonlyArray<string>;
       readonly tree: string;
-      /** The simulated merge result or the person's explicitly reviewed conflict resolution. */
-      readonly reviewedTree: string;
       readonly attempt: number;
       readonly check:
         | undefined
@@ -484,15 +508,22 @@ export type BranchIntegrationAssessment =
  * No result grants permission to act.
  */
 export function assessBranchIntegrationProgress(
-  current: CodeBranchPreview,
+  recheck: BranchIntegrationRecheck,
   progress: BranchIntegrationProgress,
 ): BranchIntegrationAssessment {
+  if (recheck.kind !== "checked") return { kind: "refused", reason: "selection" };
+  const { preview: current, trees } = recheck;
   const { revision, destination, checkout, control, steps } = progress;
   if (
-    current.kind !== "preview" ||
     current.revision !== revision ||
     selectionRefusal(current) ||
-    orderRefusal(current.base, current.sources)
+    orderRefusal(current.base, current.sources) ||
+    current.sources.some(({ state, threadId }) => {
+      const expected = trees.get(threadId);
+      return state === "included"
+        ? expected !== undefined
+        : !expected || !validObject(expected.tree, current.base.commit.length);
+    })
   ) {
     return { kind: "refused", reason: "selection" };
   }
@@ -531,15 +562,18 @@ export function assessBranchIntegrationProgress(
       if (step !== steps.length || checkout.head.oid !== head) return invalid;
       return { kind: "held", reason: observation.kind, step, head };
     }
-    const { parents, commit, tree, reviewedTree, check, attempt } = observation;
+    const { parents, commit, tree, check, attempt } = observation;
+    const expected = trees.get(source.threadId);
     if (
       parents.length !== 2 ||
       parents[0] !== head ||
       parents[1] !== source.commit ||
       seen.has(commit) ||
       !validObject(commit, base.commit.length) ||
-      tree !== reviewedTree ||
-      !validObject(tree, base.commit.length) ||
+      !expected ||
+      tree !== expected.tree ||
+      (expected.kind === "resolution" &&
+        (expected.parent !== head || expected.attempt !== attempt)) ||
       !Number.isSafeInteger(attempt) ||
       attempt < 1 ||
       (check &&

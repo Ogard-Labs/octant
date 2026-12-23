@@ -885,13 +885,15 @@ This preview grants no authority, runs no checks from the criteria and
 creates no run or journal entry. A [recovery simulation](../../packages/domain/src/branchIntegrationProgress.test.ts)
 pairs a fresh Board recheck with in-memory observations. It validates the
 entire selection and dependency order before reconstructing the completed
-steps. It checks the destination receipt, branch, head, parents and
-reviewed trees, and accepts checks only for the matching attempt,
-commit and selection. Included sources keep the same head. A conflict,
-uncertain outcome, failed or interrupted check, pause or cancellation stops
-progress. A replacement resolution must match the reviewed tree and pass
-its checks. A plan-run selection, **Integrate**, durable recovery and
-execution remain proposed.
+steps. The host keeps the expected tree for each clean source with the
+recheck. A merge observation cannot supply its own expected tree. Recovery
+checks the destination receipt, branch, head and parents, and accepts checks
+only for the matching attempt, commit and selection. Included sources keep
+the same head. A conflict, uncertain outcome, failed or interrupted check,
+pause or cancellation stops progress. A replacement must match a separately
+reviewed resolution for that source, parent and attempt and pass its checks.
+A plan-run selection, **Integrate**, durable recovery and execution remain
+proposed.
 
 From the [Board](workspace.md#boards-and-integrations) or plan run, review
 2–6 ordered source branches, their full commits, base and acceptance criteria.

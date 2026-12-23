@@ -1337,18 +1337,19 @@ with Git's read confinement, using a temporary object directory for trees
 and synthetic parents. This preserves ancestry across steps without
 writing to the repository. Mark a commit already reachable from the base
 or earlier steps as included. Show selected ancestors in either order,
-excluding commits already in the base. A later ancestor is already included
-by its earlier descendant. Require one result per pinned commit in order,
-with consistent dependencies and a full tree ID for each clean merge.
-Recheck eligibility and pins before reporting success or the first
-conflicting step.
+excluding commits already in the base. Count each ancestor commit once.
+Branches pointing to the same commit must agree on its ancestors. A later
+ancestor is already included by its earlier descendant. Require one result
+per pinned commit in order, with consistent dependencies and a full tree ID
+for each clean merge. Recheck eligibility and pins before reporting success
+or the first conflicting step.
 
 Two paths to the same physical worktree cannot count as distinct sources.
 The review digest covers the local Git common directory, resolved worktree
 paths, devices and inodes, checkout kinds, managed ownership receipts and
-ordered simulation results. Only the digest crosses the boundary for host
-identities and temporary tree IDs. An unavailable Git answer never counts
-as a clean result.
+ordered simulation results. Compare the values of each step in a fixed
+field order. Only the digest crosses the boundary for host identities and
+temporary tree IDs. An unavailable Git answer never counts as a clean result.
 
 ## Host reads of a bound root
 

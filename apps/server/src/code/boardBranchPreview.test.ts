@@ -13,7 +13,7 @@ import {
 import { assessBranchIntegrationProgress, type BranchIntegrationProgress } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import { boardBranchConflicts } from "./boardBranchConflicts";
-import { previewBoardBranches } from "./boardBranchPreview";
+import { previewBoardBranches, reviewBoardBranches } from "./boardBranchPreview";
 
 const id = (number: number) => `10000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 const now = "2026-07-20T22:00:00.000Z";
@@ -213,6 +213,16 @@ describe("Board branch preview", () => {
     const { steps } = await previewBranchOrder();
     const [first, second, third] = steps;
     if (!first || !second || !third) throw new Error("Missing fixture step");
+    const reordered = steps.map(({ tree, dependsOn, commit, state }) => ({
+      dependsOn,
+      tree,
+      commit,
+      state,
+    }));
+    previewBranchOrder.mockResolvedValueOnce({ kind: "checked", steps: reordered });
+    expect(
+      await previewBoardBranches({ ...query, expectedRevision: reviewed.revision }, access),
+    ).toEqual(reviewed);
     for (const replacement of [
       { ...second, tree: "e".repeat(40) },
       { ...second, dependsOn: [1] },
@@ -343,7 +353,6 @@ describe("Board branch preview", () => {
           commit,
           parents: [reviewed.base.commit, first.commit],
           tree,
-          reviewedTree: tree,
           attempt: 1,
           check: { attempt: 1, commit, revision: reviewed.revision, result: "passed" },
         },
@@ -352,10 +361,17 @@ describe("Board branch preview", () => {
     const recheck = { ...query, expectedRevision: reviewed.revision };
     const recover = async (access: Parameters<typeof previewBoardBranches>[1]) =>
       assessBranchIntegrationProgress(
-        await previewBoardBranches(recheck, access),
+        await reviewBoardBranches(recheck, access),
         structuredClone(progress),
       );
     expect(await recover(fixture().access)).toEqual({ kind: "remaining", step: 2, head: commit });
+    const changed = "9".repeat(40);
+    expect(
+      assessBranchIntegrationProgress(await reviewBoardBranches(recheck, fixture().access), {
+        ...progress,
+        steps: progress.steps.map((step) => ({ ...step, tree: changed, reviewedTree: changed })),
+      }),
+    ).toEqual({ kind: "refused", reason: "evidence", step: 1 });
     const { access, observeIntegrationSource } = fixture();
     const moved = {
       ...access,

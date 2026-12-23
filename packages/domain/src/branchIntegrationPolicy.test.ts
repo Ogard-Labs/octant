@@ -8,8 +8,10 @@ import { decodeBindingRevisionId, decodeProjectId } from "@octant/contracts/proj
 import { describe, expect, it } from "vitest";
 import {
   preflightBranchIntegration,
+  reviewBranchIntegrationOrder,
   type BranchIntegrationReview,
   type BranchIntegrationSourceObservation,
+  type BranchIntegrationStep,
 } from "./parallelRunPolicy";
 
 const scope = {
@@ -58,6 +60,65 @@ function checkSecond(changes: Partial<BranchIntegrationSourceObservation>) {
     sources: [observe(parser), { ...observe(formatter), ...changes }, observe(examples)],
   });
 }
+
+describe("branch integration order", () => {
+  function order(...steps: BranchIntegrationStep[]) {
+    const sources = steps.map(({ commit }, index) => ({
+      ...source(`part/${index}`, index + 1),
+      commit,
+    }));
+    const selection = check({ ...review, sources });
+    if (selection.kind !== "ready") throw new Error(selection.message);
+    return reviewBranchIntegrationOrder(selection, steps);
+  }
+
+  const first = {
+    state: "clean",
+    commit: parser.commit,
+    tree: "b".repeat(40),
+    dependsOn: [],
+  } as const;
+  const second = { ...first, commit: formatter.commit };
+  const third = { ...first, commit: examples.commit };
+  const alias = { state: "included", commit: parser.commit, dependsOn: [] } as const;
+
+  it("refuses a cycle introduced through two repeated commits", () => {
+    expect(
+      order(
+        first,
+        second,
+        { ...alias, dependsOn: [2] },
+        { ...alias, commit: second.commit, dependsOn: [1] },
+      ),
+    ).toMatchObject({ kind: "refused", reason: "invalid-order", step: 3 });
+  });
+
+  it("refuses different ancestors of the same commit even when the counts match", () => {
+    expect(
+      order(second, third, { ...first, dependsOn: [1] }, { ...alias, dependsOn: [2] }),
+    ).toMatchObject({ kind: "refused", reason: "invalid-order", step: 4 });
+  });
+
+  it("refuses two dependencies that name the same ancestor commit", () => {
+    expect(order(first, alias, { ...second, dependsOn: [1, 2] })).toMatchObject({
+      kind: "refused",
+      reason: "invalid-order",
+      step: 3,
+    });
+  });
+
+  it("accepts different branches naming the same later ancestor", () => {
+    expect(
+      order(
+        { ...third, dependsOn: [2, 4] },
+        { ...alias, dependsOn: [3] },
+        { ...alias, commit: second.commit },
+        { ...alias, commit: second.commit },
+        { ...alias, dependsOn: [4] },
+      ),
+    ).toMatchObject({ kind: "checked" });
+  });
+});
 
 describe("branch integration preflight", () => {
   it("returns the reviewed base, criteria and source links in the person's order", () => {

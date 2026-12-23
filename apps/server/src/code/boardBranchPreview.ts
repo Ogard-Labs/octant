@@ -8,6 +8,7 @@ import {
   preflightBranchIntegration,
   reviewBranchIntegrationOrder,
   type BranchIntegrationPreflight,
+  type BranchIntegrationRecheck,
   type BranchIntegrationSourceObservation,
 } from "@octant/domain";
 import type { CodeFileRootResolution } from "./codeService";
@@ -112,6 +113,15 @@ export async function previewBoardBranches(
   query: CodeBranchPreviewQuery,
   access: BoardBranchAccess,
 ): Promise<CodeBranchPreview> {
+  const result = await reviewBoardBranches(query, access);
+  return result.kind === "checked" ? result.preview : result;
+}
+
+/** Keep the verified trees with the host recheck, outside the Board response. */
+export async function reviewBoardBranches(
+  query: CodeBranchPreviewQuery,
+  access: BoardBranchAccess,
+): Promise<BranchIntegrationRecheck> {
   const { projectId, baseBranch, sources, acceptanceCriteria } = query;
   const { git, signal } = access;
   if (!access.current() || signal.aborted) return refused(unavailable);
@@ -279,15 +289,29 @@ export async function previewBoardBranches(
     return refused("This branch conflicts with the base or an earlier source.", ordered.step);
   const plan = reviewBranchIntegrationOrder(checked, ordered.steps);
   if (plan.kind === "refused") return reviewRefusal(plan);
-  const revision = selection + checksum([selection, ordered.steps]);
+  const revision =
+    selection +
+    checksum([
+      selection,
+      ordered.steps.map((step) => [
+        step.commit,
+        step.state,
+        step.dependsOn,
+        step.state === "clean" ? step.tree : null,
+      ]),
+    ]);
   if (query.expectedRevision !== undefined && query.expectedRevision !== revision)
     return refused("The simulated branch order changed. Preview the current branches again.");
   return {
-    kind: "preview",
-    revision,
-    ...scope,
-    base: checked.base,
-    acceptanceCriteria,
-    sources: plan.sources,
+    kind: "checked",
+    trees: plan.trees,
+    preview: {
+      kind: "preview",
+      revision,
+      ...scope,
+      base: checked.base,
+      acceptanceCriteria,
+      sources: plan.sources,
+    },
   };
 }
