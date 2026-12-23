@@ -5,6 +5,7 @@ import type {
 import { useState } from "react";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { useHideAccountIdentities } from "../privacy/hideAccountIdentities";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -108,6 +109,7 @@ export function CloudCopyForm(props: {
     props.available.some((item) => item.opaqueRef === selected);
   return (
     <form
+      noValidate
       aria-label="Save a copy"
       className="grid min-w-0 gap-2"
       onSubmit={(event) => {
@@ -264,10 +266,14 @@ export function CloudDocumentCreate({
             </OctantButton>
           </div>
           {operation && (
-            <p role="alert">Creation is unconfirmed. Check the result before trying again.</p>
+            <OctantAlert layout="row" tone="warning">
+              Creation is unconfirmed. Check the result before trying again.
+            </OctantAlert>
           )}
           {status === "failed" && (
-            <p role="alert">The document couldn’t be created. Check the name and destination.</p>
+            <OctantAlert layout="row" tone="warning">
+              The document couldn’t be created. Check the name and destination.
+            </OctantAlert>
           )}
         </>
       )}

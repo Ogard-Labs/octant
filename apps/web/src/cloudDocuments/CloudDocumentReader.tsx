@@ -403,6 +403,7 @@ function NativeSelection(props: {
   return (
     <>
       <form
+        noValidate
         className="flex min-w-0 items-center gap-2"
         onSubmit={(event) => {
           event.preventDefault();

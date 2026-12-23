@@ -4,6 +4,7 @@ import type {
   CloudDocumentEntry,
 } from "@octant/contracts/cloud-documents";
 import { useEffect, useRef, useState } from "react";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -47,6 +48,7 @@ export function CloudFolder(
         />
       ) : (
         <form
+          noValidate
           role="search"
           className="flex min-w-0 items-center gap-1"
           onSubmit={(event) => {
@@ -189,6 +191,7 @@ function OpenLink(props: {
   return (
     <>
       <form
+        noValidate
         className="flex min-w-0 items-center gap-1"
         onSubmit={(event) => {
           event.preventDefault();
@@ -212,7 +215,11 @@ function OpenLink(props: {
           <X size={16} aria-hidden="true" />
         </OctantIconButton>
       </form>
-      {state === "refused" && <p role="alert">This account couldn’t open that link.</p>}
+      {state === "refused" && (
+        <OctantAlert layout="row" tone="warning">
+          This account couldn’t open that link.
+        </OctantAlert>
+      )}
     </>
   );
 }
