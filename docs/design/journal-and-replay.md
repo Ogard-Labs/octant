@@ -550,13 +550,13 @@ flowchart LR
   operation frames, gaps in publication, external writes, purges and rebuilds
   force a fresh projection read. An unpublished head bypasses the retained
   list. Histories read inside a journal transaction are never retained.
-  Work checks the current turn projection for child reports before loading
-  observations. Both modes still read live waits
-  and check visibility on every refresh. The list answers each Project once
-  and batches mode checks, linked-issue versions and touched issues. No
-  Code list read runs a statement per listed thread (at 6,000 threads the Code
-  lists ran 11,234 and 9,829 statements; they now run under 60). The Work reads
-  and the phone's thread list still run some per thread; their budgets are in
+  Work remembers which lists of turns have no child reports. A report
+  invalidates that answer, and accepting a turn, rewinding or restoring a
+  snapshot replaces the list. Both modes still read live waits and check
+  visibility on every refresh. The list answers each Project once and
+  batches mode checks, linked-issue versions and touched issues. Code,
+  Work and the combined phone read avoid a query per thread on the seeded
+  store. See the current limits in
   [Renderer startup and read budgets](workspace.md#renderer-startup-and-read-budgets).
   Decoded thread and Project rows are kept between reads the same way: Code
   and Chat thread rows and Project rows, per store, keyed by id, and bounded

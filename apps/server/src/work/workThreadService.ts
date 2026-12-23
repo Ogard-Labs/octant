@@ -846,8 +846,9 @@ export class WorkThreadService {
       } = {
         threadId: thread.id,
         executing: activity.executing,
-        ...this.#waitingFacts(thread, activity, turn),
       };
+      const waiting = this.#waitingFacts(thread, activity, turn);
+      if (waiting !== undefined) Object.assign(row, waiting);
       if (activity.turnStartedAt !== undefined)
         row.turnStartedAt = decodeTimestamp(activity.turnStartedAt);
       if (activity.liveStep !== undefined) row.liveStep = activity.liveStep;
@@ -934,17 +935,19 @@ export class WorkThreadService {
     thread: WorkThread,
     activity: WorkThreadRuntimeActivity,
     turn: WorkTurnState | undefined,
-  ): Pick<
-    WorkThreadNavigationRuntime,
-    "awaitingInput" | "awaitingKind" | "limited" | "latestTurnFailed" | "stoppedTurnId"
-  > {
+  ):
+    | Pick<
+        WorkThreadNavigationRuntime,
+        "awaitingInput" | "awaitingKind" | "limited" | "latestTurnFailed" | "stoppedTurnId"
+      >
+    | undefined {
     if (
       turn?.status !== "waiting" &&
       turn?.status !== "failed" &&
       activity.awaitingInput !== true &&
       activity.awaitingKind === undefined
     )
-      return {};
+      return undefined;
     const stop = currentUsageLimitStop(
       thread,
       turn === undefined
@@ -1009,7 +1012,7 @@ export class WorkThreadService {
     waits?: ReadonlyMap<string, string>,
   ): Partial<SidebarThreadStatusInput> {
     const turn = this.#latestTurn(thread.id);
-    const waitingFacts = this.#waitingFacts(thread, activity, turn);
+    const waitingFacts = this.#waitingFacts(thread, activity, turn) ?? {};
     const waitingSince = this.#waitingSinceFor(thread, activity, waitingFacts, waits);
     const working = activity.executing;
     const awaitingInput = waitingFacts.awaitingInput === true;

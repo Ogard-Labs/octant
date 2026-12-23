@@ -4699,22 +4699,20 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     onPullRequestSnapshotRefreshed((rows) => {
       void failingChecksFollowUps.observe(rows);
     });
-    const boardMetadata = (
+    const boardHistories = (
       ids: ReadonlyArray<CodeThreadId>,
       scope: "board" | "phone" = "board",
     ) => {
       try {
-        return metadataFor(
-          scope === "phone"
-            ? codeBoardEventStore.threadListPullRequestHistories(
-                ids,
-                persistence.readCodeThreadActivity(),
-              )
-            : codeBoardEventStore.summariesForThreads(ids),
-        );
+        return scope === "phone"
+          ? codeBoardEventStore.threadListPullRequestHistories(
+              ids,
+              persistence.readCodeThreadActivity(),
+            )
+          : codeBoardEventStore.summariesForThreads(ids);
       } catch {
         // A failed batch still permits recovery for individual threads.
-        return codeThreadMetadataService;
+        return undefined;
       }
     };
     const codeBoardOf = (
@@ -4745,7 +4743,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               followUp: followUps.has(String(entry.thread.id)),
             })),
         },
-        metadata: boardMetadata(ids),
+        metadata: metadataFor(boardHistories(ids)),
         runtime: {
           observe: (threadId) => {
             const thread = threads.get(threadId);
@@ -5163,13 +5161,15 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 navigation,
                 await hostCodeService.checkoutsForListedThreads(windowId, navigation.threads),
               );
-        const metadata = boardMetadata(
+        const histories = boardHistories(
           entries.map(({ thread }) => thread.id),
           "phone",
         );
+        const read = (id: CodeThreadId) =>
+          histories?.get(id) ?? codeBoardEventStore.summaryForThread(id);
         return threadListBoardCards(
           entries,
-          metadata,
+          (thread) => codeThreadMetadataService.threadListFields(thread, read),
           await projectPullRequestService.boardSnapshot(windowId),
         );
       },

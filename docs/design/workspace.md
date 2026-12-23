@@ -4010,12 +4010,17 @@ Apple M5 Max shared with other test runs, as evidence and not a gate (median of
 96.8 to 27.4 ms on Bun, and code-navigation from 96.9 to 17.0 ms on Node and
 from 77.9 to 19.9 ms on Bun.
 
-The phone's combined list now uses one Chat runtime query, Work navigation
-and the same authorized Code rows for navigation and board facts. Skipping
-histories without child reports or issue writes brings the warmed seeded read
-from 71 to 65 statements for the same 1,557,309 bytes and 4,200 threads.
-Work navigation uses 24 statements and Work bootstrap 16. The host still
-checks checkout recovery and reads current pull request facts.
+The phone's combined list uses one Chat runtime query, Work navigation
+and the same authorized Code rows for navigation and board facts. The host
+checks checkout recovery and current pull request facts. Projects sharing a
+root can share one Git observation within a read. If no repository connects,
+the pull request snapshot needs no host-wide thread scan.
+
+On the warmed 6,000-thread fixture the combined list fell from 71 to 53
+statements for the same 1,557,309 bytes and 4,200 threads. Work navigation and
+bootstrap use 16 statements each for 1,400 threads. Code navigation uses 29
+and bootstrap 40. Runtime work and linked issues use indexed lookups for the
+requested thread ids. The byte and statement limits are unchanged.
 
 These full-read budgets still apply when a client can
 [refresh changed rows](host-reads-and-commands.md#sidebar-navigation-reads).

@@ -175,20 +175,39 @@ export class CodeThreadMetadataService {
     return decodeCodeThreadOperationalMetadataView({ version: 1, threads: projected });
   }
 
-  /** The phone doesn't derive a delivery status or carry a previous board view. */
-  async threadListFields(thread: CodeThread) {
-    const { worktree, linkedPullRequest, reviewState } = await this.#observations(thread);
-    return { worktree, linkedPullRequest, reviewState };
+  /**
+   * Phone cards use persisted checkout and pull request evidence only.
+   * Read the already batched history synchronously, without a promise chain
+   * per card or a live Git or forge observation.
+   */
+  threadListFields(thread: CodeThread, read: (id: CodeThreadId) => CodeThreadOperationHistory) {
+    let history: CodeThreadOperationHistory;
+    try {
+      history = read(thread.id);
+    } catch {
+      history = { status: "rebuild-required" };
+    }
+    return this.#boardFields(
+      thread,
+      { status: "unavailable" },
+      cachedGithubObservationFromHistory(history),
+    );
   }
 
   async #observations(thread: CodeThread, previous?: CodeThreadOperationalMetadata) {
     const history = await this.#readHistory(thread.id);
     const git = await this.#observeGit(thread);
     const github = await this.#observeGithub(thread, history);
+    return { history, git, github, ...this.#boardFields(thread, git, github, previous) };
+  }
+
+  #boardFields(
+    thread: CodeThread,
+    git: CodeGitWorktreeObservation,
+    github: CodeGithubMetadataObservation,
+    previous?: CodeThreadOperationalMetadata,
+  ) {
     return {
-      history,
-      git,
-      github,
       worktree: buildWorktree(git, thread.checkoutId),
       linkedPullRequest: buildLinkedPullRequest(
         github,

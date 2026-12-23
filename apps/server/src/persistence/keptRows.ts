@@ -162,7 +162,7 @@ class KeptCodeActivity {
           number,
           { readonly lastSequence: number; readonly lastTurnAt: string }
         >;
-        rows: ReadonlyArray<CodeThreadActivity>;
+        readonly rows: CodeThreadActivity[];
       }
     | undefined;
 
@@ -214,7 +214,7 @@ class KeptCodeActivity {
       if (typeof dataVersion === "number" && rows.length <= 4096) {
         this.#snapshot = {
           dataVersion,
-          rows: Object.freeze(rows),
+          rows: rows.slice(),
           index: new Map(rows.map((row, index) => [row.threadId, index])),
           changes: new Map(),
         };
@@ -222,7 +222,7 @@ class KeptCodeActivity {
       return rows;
     }
     if (snapshot.changes.size > 0) {
-      const rows = snapshot.rows.slice();
+      const rows = snapshot.rows;
       for (const [index, change] of snapshot.changes) {
         const prior = rows[index];
         if (!prior || change.lastSequence <= prior.lastSequence) {
@@ -235,10 +235,10 @@ class KeptCodeActivity {
         textSince.set(next, textSince.get(prior) ?? prior.lastSequence);
         rows[index] = next;
       }
-      snapshot.rows = Object.freeze(rows);
       snapshot.changes.clear();
     }
-    return snapshot.rows;
+    // Only immutable rows are shared with callers. Prior answers must stay put.
+    return snapshot.rows.slice();
   }
 }
 

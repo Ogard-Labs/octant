@@ -159,6 +159,11 @@ describe("a Work turn's steered child results and messages", () => {
       }),
     );
     expect(projection.hasChildObservations(accepted.threadId)).toBe(true);
+    const restored = new WorkTurnProjection();
+    restored.apply(accepted);
+    expect(restored.hasChildObservations(accepted.threadId)).toBe(false);
+    restored.restore(projection.snapshotState());
+    expect(restored.hasChildObservations(accepted.threadId)).toBe(true);
   });
 
   it("rebuild onto the turn they entered from the journal, once each", () => {
