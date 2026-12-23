@@ -18,6 +18,7 @@ import type {
   ThreadFolderProposalGroup,
   ThreadFolderProposalId,
 } from "@octant/contracts/thread-folders";
+import { Schema } from "effect";
 
 export const PLATFORM_TOOL_CONTRIBUTION_KIND = "platform-tool" as const;
 export type PlatformToolContributionKind = typeof PLATFORM_TOOL_CONTRIBUTION_KIND;
@@ -266,6 +267,64 @@ export interface PlatformHtmlVisualHostPort {
     | { readonly status: "rendered"; readonly canvasId: string; readonly versionId?: string }
     | { readonly status: "refused"; readonly message: string }
   >;
+}
+
+const documentHandle = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,256}$/));
+const documentRegion = {
+  opaqueRef: documentHandle,
+  revision: documentHandle,
+  text: Schema.String.check(Schema.isMaxLength(65_536)),
+};
+const strictDocumentFields = { onExcessProperty: "error" } as const;
+
+/** One whole native region. The host binds opaqueRef to both the item and anchor. */
+export const PlatformSelectedDocumentReadOutcome = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("read"),
+    kind: Schema.Literals(["paragraph", "formula", "shape"]),
+    ...documentRegion,
+  }),
+  Schema.Struct({ status: Schema.Literal("refused") }),
+]);
+export type PlatformSelectedDocumentReadOutcome = typeof PlatformSelectedDocumentReadOutcome.Type;
+export const decodePlatformSelectedDocumentReadOutcome = Schema.decodeUnknownResult(
+  PlatformSelectedDocumentReadOutcome,
+  strictDocumentFields,
+);
+
+/** Echo both host-issued handles from read and supply only the new text. */
+export const PlatformSelectedDocumentReplaceInput = Schema.Struct(documentRegion);
+export type PlatformSelectedDocumentReplaceInput = typeof PlatformSelectedDocumentReplaceInput.Type;
+export const decodePlatformSelectedDocumentReplaceInput = Schema.decodeUnknownResult(
+  PlatformSelectedDocumentReplaceInput,
+  strictDocumentFields,
+);
+
+/** Only verified same-item read-back yields a new revision. Never retry an unconfirmed write. */
+export const PlatformSelectedDocumentReplaceOutcome = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("replaced"), revision: documentHandle }),
+  Schema.Struct({ status: Schema.Literals(["refused", "conflict", "unconfirmed"]) }),
+]);
+export type PlatformSelectedDocumentReplaceOutcome =
+  typeof PlatformSelectedDocumentReplaceOutcome.Type;
+export const decodePlatformSelectedDocumentReplaceOutcome = Schema.decodeUnknownResult(
+  PlatformSelectedDocumentReplaceOutcome,
+  strictDocumentFields,
+);
+
+/**
+ * One explicit selection on a live local Work or Code turn. Decoding grants
+ * no authority. The host rechecks the tool, turn, agent grant, selection and
+ * approval for each operation, after waits and before returning content.
+ */
+export interface PlatformSelectedDocumentHostPort {
+  /** Plan requires a separately approved read under an existing read-only grant. */
+  readonly read: (signal?: AbortSignal) => Promise<PlatformSelectedDocumentReadOutcome>;
+  /** Absent in Plan and unless the provider can enforce the revision at final commit. */
+  readonly replace?: (
+    input: PlatformSelectedDocumentReplaceInput,
+    signal?: AbortSignal,
+  ) => Promise<PlatformSelectedDocumentReplaceOutcome>;
 }
 
 /** Capability-scoped host port for submitting schema-validated structured turn outputs. */
@@ -568,6 +627,8 @@ export interface PlatformToolHostPort {
   readonly environment?: PlatformEnvironmentHostPort;
   readonly theme?: PlatformThemeHostPort;
   readonly html?: PlatformHtmlVisualHostPort;
+  /** Absent unless the host admits this tool for the selected native region. */
+  readonly selectedDocument?: PlatformSelectedDocumentHostPort;
   readonly structuredOutput?: PlatformStructuredOutputHostPort;
   readonly midTurnMessage?: PlatformMidTurnMessageHostPort;
   /** Present only on a coordinator's Code turn. */
