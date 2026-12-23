@@ -220,6 +220,13 @@ describe.skipIf(!canRunThrowawaySshd)("a server Project's file browser", () => {
     });
   });
 
+  it("limits discovery to immediate children on the server", async () => {
+    const listed = await files().list({ threadId, checkoutId, rootOnly: true });
+    expect(listed.status === "listed" && listed.listing.entries.map((entry) => entry.path)).toEqual(
+      ["logo.bin", "README.md", "src"],
+    );
+  });
+
   it("lists one folder below the root", async () => {
     const listed = await files().list({ threadId, checkoutId, directory: path("src/deep") });
     expect(listed.status === "listed" && listed.listing.entries.map((entry) => entry.path)).toEqual(

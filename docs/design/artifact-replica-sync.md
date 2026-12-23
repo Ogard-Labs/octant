@@ -584,6 +584,9 @@ them in.
   and Stop takes effect after the current atomic upload. A stopped publication
   stays stopped across restart, while unrelated queued work can continue. Source
   authority is rechecked before queueing and each upload; sync off calls no store.
+  Only a visible window with the publishing artifact selected refreshes its
+  progress. Returning to the window refreshes it immediately. Publication
+  itself continues when the window is hidden.
 - **Synchronized deletion.** A separate, explicitly confirmed action in Versions
   publishes a tombstone for the known version heads, preserving local history and
   the provider's stored copies. It uses an already published bundle, so deletion

@@ -35,7 +35,14 @@ selection, `xcodebuild -license check`, Simulator listing, or project listing â€
 so the setup checklist marks that row and treats earlier rows as passed; a host
 that omits it leaves every row unchecked. The tab appears only for a checkout
 with an `.xcodeproj` or `.xcworkspace` at its root, and a project added while the
-thread is open appears without reloading. `xcodebuild` has no option for a bare
+thread is open appears without reloading. Discovery requests the immediate
+children of the checkout with `rootOnly=1` on `/api/code/files/listing`.
+The same checkout and file access rules apply to local and server Projects.
+An older host that refuses the query with HTTP 400 gets one retry with its
+ordinary bounded listing. Hiding the window releases the discovery watch
+until it becomes visible again.
+
+`xcodebuild` has no option for a bare
 Swift package, so an `octant_apple` request naming `Package.swift` fails at the
 `project` step saying an Xcode project or workspace is needed. A Simulator
 created after discovery is found by reading the device list again when a request

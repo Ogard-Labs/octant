@@ -90,6 +90,36 @@ describe("code file listing client", () => {
     expect(url).toContain(`checkoutId=${String(checkoutId)}`);
   });
 
+  it("uses a root listing and retries the same checkout on an older host", async () => {
+    const fetchImpl = vi.fn(async (url: RequestInfo | URL) =>
+      String(url).includes("rootOnly=1")
+        ? new Response(null, { status: 400 })
+        : Response.json(listedResult),
+    );
+    const result = await client(fetchImpl as unknown as typeof globalThis.fetch).list({
+      threadId,
+      checkoutId,
+      rootOnly: true,
+    });
+    expect(result.status).toBe("listed");
+    const urls = fetchImpl.mock.calls.map(([url]) => String(url));
+    expect(urls).toHaveLength(2);
+    expect(urls[0]).toBe(String(urls[1]) + "&rootOnly=1");
+    expect(urls[1]).toContain("threadId=" + threadId + "&checkoutId=" + checkoutId);
+  });
+
+  it("does not retry a refused root listing", async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 403 }));
+    await expect(
+      client(fetchImpl as unknown as typeof globalThis.fetch).list({
+        threadId,
+        checkoutId,
+        rootOnly: true,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
   it("passes a subdirectory through when one is requested", async () => {
     const fetchImpl = vi.fn(async () => Response.json(listedResult));
     await client(fetchImpl as unknown as typeof globalThis.fetch).list({

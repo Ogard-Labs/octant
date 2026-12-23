@@ -54,7 +54,11 @@ export async function listServerDirectory(
     readonly maxEntries: number;
     readonly omitHidden?: boolean;
   },
-  input: { readonly directory?: string | undefined; readonly signal?: AbortSignal | undefined },
+  input: {
+    readonly directory?: string | undefined;
+    readonly rootOnly?: boolean | undefined;
+    readonly signal?: AbortSignal | undefined;
+  },
 ): Promise<ServerDirectoryListing> {
   const server = options.server();
   if (server === undefined || input.signal?.aborted)
@@ -71,9 +75,13 @@ export async function listServerDirectory(
       category: "not-found",
       message: "That folder is not inside this Project on the server.",
     };
+  // Ordinary walks probe one level past the limit to detect truncation.
+  // A root listing is complete without opening any of its children.
+  const maxDepth = input.rootOnly ? 1 : options.maxDepth;
+  const scanDepth = input.rootOnly ? 1 : maxDepth + 1;
   const call = await options.connection.run(server, {
     script: withProtectedPaths(BROWSE_SCRIPT),
-    args: [start, root, String(options.maxDepth + 1)],
+    args: [start, root, String(scanDepth)],
     timeoutMs: 30_000,
     maxOutputBytes: 8 * 1024 * 1024,
     ...(input.signal === undefined ? {} : { signal: input.signal }),
@@ -152,7 +160,7 @@ export async function listServerDirectory(
     }
     if (options.omitHidden === true && path.split("/").some((part) => part.startsWith(".")))
       continue;
-    if (posix.relative(resolved, candidate).split("/").length > options.maxDepth) {
+    if (posix.relative(resolved, candidate).split("/").length > maxDepth) {
       truncated = true;
       continue;
     }

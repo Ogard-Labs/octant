@@ -898,6 +898,7 @@ export interface CodeServerCheckoutPort {
     readonly threadId: CodeThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly directory?: CodeRelativePath | undefined;
+    readonly rootOnly?: boolean | undefined;
     readonly signal?: AbortSignal | undefined;
   }) => Promise<CodeFileListingResult>;
   readonly open: (input: {
@@ -1386,6 +1387,8 @@ export interface CodeListFilesInput {
   readonly checkoutId: CodeCheckoutId;
   /** Subdirectory relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
+  /** Request only immediate children of the checkout root. */
+  readonly rootOnly?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -6222,6 +6225,7 @@ export class CodeService {
         threadId: thread.id,
         checkoutId: checkout.id,
         directory: input.directory,
+        ...(input.rootOnly ? { rootOnly: true } : {}),
         signal: input.signal,
       });
     }
@@ -6249,6 +6253,7 @@ export class CodeService {
       checkoutId: checkout.id,
       rootPath: root.rootPath,
       ...listingDirectory(root, input.directory),
+      ...(input.rootOnly ? { rootOnly: true } : {}),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
   }

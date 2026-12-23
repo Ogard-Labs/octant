@@ -24,6 +24,8 @@ export interface CodeFileListingQuery {
   readonly checkoutId: CodeCheckoutId;
   /** Subdirectory relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
+  /** Request only immediate children of the checkout root. */
+  readonly rootOnly?: boolean | undefined;
 }
 
 export interface CodeSearchRequestQuery {
@@ -97,13 +99,24 @@ export function createCodeFileListingClient(
       if (query.directory !== undefined) {
         url.searchParams.set("directory", String(query.directory));
       }
-      let response: Response;
-      try {
-        response = await fetch(url.toString(), {
+      const rootOnly = query.rootOnly === true && query.directory === undefined;
+      if (rootOnly) url.searchParams.set("rootOnly", "1");
+      const read = () =>
+        fetch(url.toString(), {
           method: "GET",
           headers: { "x-octant-window-capability": options.windowCapability },
           ...(signal === undefined ? {} : { signal }),
         });
+      let response: Response;
+      try {
+        response = await read();
+        // Older hosts reject unknown query parameters. Keep the same checkout
+        // and authority, and fall back to their bounded tree listing only once.
+        if (rootOnly && response.status === 400 && !signal?.aborted) {
+          await response.body?.cancel();
+          url.searchParams.delete("rootOnly");
+          response = await read();
+        }
       } catch {
         throw new CodeFileListingClientFailure("Code file listing is unavailable.", 0);
       }

@@ -332,6 +332,8 @@ export interface CodeFileListingInput {
   readonly checkoutId: typeof CodeCheckoutId.Type;
   /** Subdirectory relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
+  /** Request only immediate children of the checkout root. */
+  readonly rootOnly?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -4158,10 +4160,12 @@ function decodeFileListingQuery(url: URL): Omit<CodeFileListingInput, "signal"> 
   const threadId = url.searchParams.get("threadId");
   const checkoutId = url.searchParams.get("checkoutId");
   const directory = url.searchParams.get("directory");
+  const rootOnly = url.searchParams.get("rootOnly");
   if (
     threadId === null ||
     checkoutId === null ||
-    url.searchParams.size > (directory === null ? 2 : 3)
+    (rootOnly !== null && (rootOnly !== "1" || directory !== null)) ||
+    url.searchParams.size > (directory === null && rootOnly === null ? 2 : 3)
   ) {
     throw new CodeRouteRejected("Code file listing query is invalid.", 400);
   }
@@ -4169,6 +4173,7 @@ function decodeFileListingQuery(url: URL): Omit<CodeFileListingInput, "signal"> 
     return {
       threadId: decodeCodeThreadId(threadId),
       checkoutId: decodeCheckoutId(checkoutId),
+      ...(rootOnly === "1" ? { rootOnly: true } : {}),
       ...(directory === null ? {} : { directory: decodeCodeProjectFilePath(directory) }),
     };
   } catch {

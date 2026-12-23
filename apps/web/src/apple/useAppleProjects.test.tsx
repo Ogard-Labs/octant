@@ -1,6 +1,6 @@
 import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts";
 import type { CodeFileListingClient } from "@octant/client-runtime";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useAppleProjects } from "./useAppleProjects";
 
@@ -34,6 +34,51 @@ function listingClient() {
 }
 
 describe("useAppleProjects", () => {
+  it("only reads and watches visible checkouts, retaining the same project's entry while hidden", async () => {
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    const setVisibility = (value: DocumentVisibilityState) => {
+      act(() => {
+        visibility.mockReturnValue(value);
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+    };
+    try {
+      const { client, list } = listingClient();
+      const watch = vi.mocked(client.watch);
+      const { result, rerender, unmount } = renderHook(
+        (current: CodeCheckoutId) => useAppleProjects({ client, threadId, checkoutId: current }),
+        { initialProps: checkoutId },
+      );
+      expect(list).not.toHaveBeenCalled();
+      expect(watch).not.toHaveBeenCalled();
+      setVisibility("visible");
+      await waitFor(() => expect(result.current).toHaveLength(1));
+      expect(list).toHaveBeenCalledWith(
+        { threadId, checkoutId, rootOnly: true },
+        expect.anything(),
+      );
+      expect(watch).toHaveBeenCalledOnce();
+      setVisibility("hidden");
+      expect(watch.mock.calls[0]?.[1].aborted).toBe(true);
+      expect(result.current).toHaveLength(1);
+      const other = "ba7962df-f652-4c9a-974f-c7610319d706" as CodeCheckoutId;
+      rerender(other);
+      expect(result.current).toEqual([]);
+      expect(list).toHaveBeenCalledOnce();
+      expect(watch).toHaveBeenCalledOnce();
+      setVisibility("visible");
+      await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+      expect(list).toHaveBeenLastCalledWith(
+        { threadId, checkoutId: other, rootOnly: true },
+        expect.anything(),
+      );
+      expect(watch).toHaveBeenCalledTimes(2);
+      unmount();
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
   it("lists while the view still reports the checkout waiting, and names the Xcode project at the root", async () => {
     // Observed 2026-09-19: after a relaunch the thread view kept reporting
     // the checkout waiting although the listing endpoint resolved it fine —
@@ -75,6 +120,25 @@ describe("useAppleProjects", () => {
     notify?.();
 
     await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+  });
+
+  it("ignores ordinary source edits but refreshes incomplete change notices", async () => {
+    const { client, list } = listingClient();
+    const seen = Promise.withResolvers<void>();
+    const next = Promise.withResolvers<void>();
+    (client.watch as ReturnType<typeof vi.fn>).mockImplementation(async function* () {
+      const change = { kind: "code-file-change", threadId, checkoutId, paths: ["src/page.ts"] };
+      yield { ...change, truncated: false };
+      seen.resolve();
+      await next.promise;
+      yield { ...change, truncated: true };
+    });
+    const { unmount } = renderHook(() => useAppleProjects({ client, threadId, checkoutId }));
+    await act(() => seen.promise);
+    expect(list).toHaveBeenCalledOnce();
+    next.resolve();
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    unmount();
   });
 
   it("retries a listing refused while the checkout was waiting once the view reports it available", async () => {

@@ -106,6 +106,18 @@ describe("Code file listing route", () => {
     expect(listFiles.mock.calls[0]?.[1]).toMatchObject({ threadId, checkoutId });
   });
 
+  it("accepts the root-only option only once and only for the checkout root", async () => {
+    const { handler, listFiles } = createRoute();
+    const url = listingUrl + "&rootOnly=1";
+    expect((await handler(get(url)))?.status).toBe(200);
+    expect(listFiles.mock.calls[0]?.[1]).toMatchObject({ threadId, checkoutId, rootOnly: true });
+    for (const suffix of ["rootOnly=2", "rootOnly=1&rootOnly=1", "rootOnly=1&directory=src"]) {
+      expect((await handler(get(listingUrl + "&" + suffix)))?.status).toBe(400);
+    }
+    expect((await handler(new Request(url)))?.status).toBe(401);
+    expect(listFiles).toHaveBeenCalledOnce();
+  });
+
   it("passes a requested subdirectory through", async () => {
     const { handler, listFiles } = createRoute();
     await handler(get(`${listingUrl}&directory=apps%2Fweb`));
