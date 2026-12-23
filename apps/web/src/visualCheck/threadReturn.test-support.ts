@@ -63,9 +63,14 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
       ["End", "8"],
     ] as const) {
       await page.keyboard.press("Enter");
-      await page.getByRole("option", { name: count, exact: true }).waitFor();
+      // The popup mounts before the select transfers keyboard focus. Sending
+      // End or Enter during that transition can reselect the previous limit.
+      const focused = page.locator(":focus");
+      await page.getByRole("option", { selected: true }).and(focused).waitFor();
       await page.keyboard.press(key);
+      await page.getByRole("option", { name: count, exact: true }).and(focused).waitFor();
       await page.keyboard.press("Enter");
+      await page.getByRole("listbox").waitFor({ state: "hidden" });
       await expect.poll(hasFocus).toBe(true);
       expect(await limit.textContent()).toBe(count);
       expect(await summary.textContent()).toBe(
