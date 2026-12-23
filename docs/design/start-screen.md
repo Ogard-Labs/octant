@@ -1455,11 +1455,16 @@ rings each account's logo with what it has left, and names a limited account
 ## First run
 
 First run requires a usable provider and a model the selected thread can
-use. On a local host that supports private folders with Git optional, the
-initial choice is **No project**. Choosing **Start a thread** opens the normal
-Code draft without creating a folder or starting a turn. Only Send can do
-that. Where the host requires a folder, choose an existing Project or create
-one before starting from this page.
+use. Offer **No project** as the initial choice only after Octant has read
+the local host's platform, Code settings and Project list. Windows and hosts
+that require a Git repository always need a Project. While any answer is
+missing, keep the folder requirement so setup cannot promise an unsupported
+draft or overlook a folder the person added.
+
+With **No project**, choosing **Start a thread** opens the normal Code draft.
+Sending the first message creates the private folder and starts the turn.
+If the person leaves the final step while settings are being saved, keep
+setup open and leave the draft unopened.
 
 **Your first thread** shows the [mode](../architecture.md#security-and-authority)
 new threads start in. Auto is selected where the provider's reviewer or

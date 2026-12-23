@@ -1483,7 +1483,7 @@ describe("App", () => {
       <App
         codeClient={codeClient}
         contextClient={contextClient()}
-        hostClient={hostClient() as never}
+        hostClient={firstRunComputer()}
         isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects({
@@ -1559,6 +1559,93 @@ describe("App", () => {
         }),
       ),
     );
+  });
+
+  function firstRunComputer(platform: "darwin" | "win32" = "darwin") {
+    return {
+      list: vi.fn(async () => [
+        {
+          hostId: LOCAL_HOST_ID,
+          displayName: "This computer",
+          health: "healthy" as const,
+          capabilities: ["chat", "work", "code"],
+          platform,
+        },
+      ]),
+    };
+  }
+
+  async function firstRunWithoutFolder(
+    options: {
+      readonly gitRequired?: boolean;
+      readonly platform?: "darwin" | "win32";
+      readonly hostUnread?: boolean;
+      readonly projectsUnread?: boolean;
+    } = {},
+  ) {
+    const codeApi = codes();
+    const initialCode = await codeApi.bootstrap();
+    const settings = {
+      ...initialCode.settings,
+      requireGitRepository: options.gitRequired === true,
+    };
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...initialCode, settings });
+    vi.mocked(codeApi.execute).mockImplementation(async (command) => {
+      if (command.kind !== "update-code-settings") throw new Error(`Unexpected ${command.kind}`);
+      return { kind: "settings-updated", settings };
+    });
+    const computer = firstRunComputer(options.platform);
+    if (options.hostUnread) computer.list.mockRejectedValue(new Error("Host unavailable"));
+    const projectApi = projects({ ...projectBootstrap(), active: [], availability: [] });
+    if (options.projectsUnread)
+      vi.mocked(projectApi.bootstrap).mockRejectedValue(new Error("Projects unavailable"));
+    const createScratchProject = vi.fn();
+    const initialShell = bootstrap();
+    render(
+      <App
+        codeClient={codeApi}
+        contextClient={contextClient()}
+        hostClient={computer}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={{ ...projectApi, createScratchProject }}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client({
+          ...initialShell,
+          settings: { ...initialShell.settings, firstRunOnboarding: "pending" },
+        })}
+      />,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Welcome to Octant" });
+    await waitFor(() => expect(computer.list).toHaveBeenCalled());
+    await act(() => vi.dynamicImportSettled());
+    return { setup: within(dialog), createScratchProject, codeApi };
+  }
+
+  it("opens a No project draft from first run without creating a folder or sending a turn", async () => {
+    const { setup, createScratchProject, codeApi } = await firstRunWithoutFolder();
+    await userEvent.click(await setup.findByRole("button", { name: "Start a thread" }));
+    await act(() => vi.dynamicImportSettled());
+    expect(await screen.findByRole("button", { name: "Project: No project" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("");
+    expect(screen.queryByRole("dialog", { name: "Welcome to Octant" })).toBeNull();
+    expect(createScratchProject).not.toHaveBeenCalled();
+    expect(codeApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "create-code-thread" }),
+    );
+  });
+
+  it.each([
+    { reason: "Git is required", options: { gitRequired: true } },
+    { reason: "the host runs Windows", options: { platform: "win32" } },
+    { reason: "the host could not be read", options: { hostUnread: true } },
+    { reason: "the Project list could not be read", options: { projectsUnread: true } },
+  ] as const)("still asks for a folder in first run when $reason", async ({ options }) => {
+    const { setup } = await firstRunWithoutFolder(options);
+    expect(await setup.findByRole("heading", { name: "Needs a Project" })).toBeVisible();
+    expect(setup.getByRole("button", { name: "Choose a folder…" })).toBeVisible();
+    expect(setup.queryByRole("button", { name: "Start a thread" })).toBeNull();
   });
 
   it("keeps Chat's model choice when switching from a Code draft with its own default", async () => {

@@ -661,6 +661,30 @@ describe("FirstRunOnboarding", () => {
     expect(scan).not.toHaveBeenCalled();
   });
 
+  it("leaves a No project draft unopened if the person leaves the last step while settings save", async () => {
+    const user = userEvent.setup();
+    const pending = Promise.withResolvers<boolean>();
+    const onSetDefaultMode = vi.fn(() => pending.promise);
+    const view = mount({ ...readyHandoff(), projects: [], allowNoProject: true, onSetDefaultMode });
+    await user.click(screen.getByRole("button", { name: "Start a thread" }));
+    expect(onSetDefaultMode).toHaveBeenCalledOnce();
+    await user.click(railStep("Project"));
+    await act(async () => pending.resolve(true));
+    expect(view.controller.complete).not.toHaveBeenCalled();
+    expect(view.onStartThread).not.toHaveBeenCalled();
+  });
+
+  it("explains private folder creation only while No project is available", async () => {
+    const view = mount({ ...readyHandoff(), projects: [], allowNoProject: true });
+    await userEvent.click(railStep("Project"));
+    expect(
+      screen.getByText(/creates a private folder when you send your first message/),
+    ).toBeVisible();
+    view.rerender({ allowNoProject: false });
+    expect(screen.queryByText(/creates a private folder/)).toBeNull();
+    expect(screen.getByText(/Choose a folder for your first thread/)).toBeVisible();
+  });
+
   it("can choose a folder or return to No project without inheriting its prompt", async () => {
     const user = userEvent.setup();
     const view = mount({ ...readyHandoff(), allowNoProject: true });

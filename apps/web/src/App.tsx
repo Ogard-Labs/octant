@@ -13593,8 +13593,12 @@ function LaunchedShell(
               // read Chat's draft as the Code model.
               codeModel: codeController.bootstrap?.settings.defaultModel,
               projects: firstRunProjects,
+              // Wait for the host and Project list before offering a private
+              // draft. A missing answer says nothing about folder support.
               allowNoProject:
+                hostPlatform !== undefined &&
                 hostPlatform !== "win32" &&
+                projectController.status === "ready" &&
                 codeController.bootstrap?.settings.requireGitRepository === false,
               ...(firstRunProviderFolderScan === undefined
                 ? {}

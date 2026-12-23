@@ -106,6 +106,12 @@ describe("first-run handoff readiness", () => {
     });
   });
 
+  it("still asks for a provider when a private folder is available", () => {
+    const handoff = resolve({ allowNoProject: true });
+    expect(handoff.facts.map((fact) => fact.ready)).toEqual([false, true, false]);
+    expect(handoff.primary).toMatchObject({ kind: "setup", target: "providers" });
+  });
+
   it("can start without a Project only when allowed and a usable model is available", () => {
     const ready = {
       providerOverall: "ready",
