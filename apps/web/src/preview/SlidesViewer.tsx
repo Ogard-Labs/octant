@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PreviewChunk, PreviewManifest, SlideTable } from "@octant/contracts/previews";
 import { OctantButton } from "../ui/base/OctantButton";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
+import { DocumentQuote } from "./DocumentQuote";
 import { buildSlidesViewModel } from "./previewChunkModel";
 
 function renderBody(
@@ -125,6 +126,12 @@ export function SlidesViewer(props: {
             {current} / {slideCount}
           </span>
         </div>
+        <DocumentQuote
+          manifest={props.manifest}
+          region={{ kind: "slides", slide: current }}
+          label={`slide ${current}`}
+          text={slideText}
+        />
         <nav className="preview-nav" aria-label="Slide navigation">
           <OctantButton
             type="button"

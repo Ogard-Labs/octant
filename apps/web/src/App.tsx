@@ -184,6 +184,7 @@ import type {
   ContinuationMessage,
 } from "@octant/contracts/continue-on-desktop";
 import { PhoneContinuationProvider } from "./continuity/PhoneContinuation";
+import { DocumentComposerProvider } from "./preview/documentComposer";
 import { ThreadPaneContainer } from "./app/ThreadPaneContainer";
 import { useStableActions } from "./app/useStableActions";
 import { PaneDockToolsContext, type PaneDockTools, type ThreadPanel } from "./shell/PaneDockTools";
@@ -14707,7 +14708,7 @@ function LaunchedShell(
       }
     >
       <InboxNavigationContext.Provider value={inboxNavigation}>
-        {windowContents}
+        <DocumentComposerProvider scope={documentScope}>{windowContents}</DocumentComposerProvider>
       </InboxNavigationContext.Provider>
     </PhoneContinuationProvider>
   );
