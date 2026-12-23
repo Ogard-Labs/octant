@@ -6,6 +6,9 @@ import type {
 } from "@octant/contracts/code-branch-preview";
 import {
   preflightBranchIntegration,
+  reviewBranchIntegrationOrder,
+  type BranchIntegrationPreflight,
+  type BranchIntegrationRecheck,
   type BranchIntegrationSourceObservation,
 } from "@octant/domain";
 import type { CodeFileRootResolution } from "./codeService";
@@ -36,6 +39,19 @@ function refused(message: string, step?: number): Extract<CodeBranchPreview, { k
 
 const unavailable =
   "This selection is no longer available. Refresh the Board and select the branches again.";
+
+function reviewRefusal({
+  message,
+  step,
+}: Extract<BranchIntegrationPreflight, { kind: "refused" }>) {
+  return { kind: "refused" as const, message, ...(step === undefined ? {} : { step }) };
+}
+
+// The opaque revision holds two non-authorizing checksums. Check the selection
+// before asking Git to simulate it, then check the exact result of that simulation.
+function checksum(value: unknown) {
+  return createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 32);
+}
 
 export function boardBranchEntry(
   projectId: CodeThread["projectId"],
@@ -97,6 +113,15 @@ export async function previewBoardBranches(
   query: CodeBranchPreviewQuery,
   access: BoardBranchAccess,
 ): Promise<CodeBranchPreview> {
+  const result = await reviewBoardBranches(query, access);
+  return result.kind === "checked" ? result.preview : result;
+}
+
+/** Keep the verified trees with the host recheck, outside the Board response. */
+export async function reviewBoardBranches(
+  query: CodeBranchPreviewQuery,
+  access: BoardBranchAccess,
+): Promise<BranchIntegrationRecheck> {
   const { projectId, baseBranch, sources, acceptanceCriteria } = query;
   const { git, signal } = access;
   if (!access.current() || signal.aborted) return refused(unavailable);
@@ -150,13 +175,13 @@ export async function previewBoardBranches(
     !signal.aborted &&
     access.current() &&
     access.canAccessProject() &&
-    roots.every((root) => root.current?.() !== false) &&
+    roots.every((root) => root.current?.() === true) &&
     entries.every((entry) => boardBranchCurrent(entry, access));
   for (const { thread, checkout } of entries) {
     if (!current()) return refused(unavailable);
     const root = await access.resolve(thread, checkout);
     if (
-      !root ||
+      !root?.current ||
       roots.some(
         (other) =>
           other.rootPath === root.rootPath ||
@@ -182,7 +207,7 @@ export async function previewBoardBranches(
         signal,
       );
       if (!current()) return refused(unavailable);
-      if (!observed)
+      if (!observed?.commonDirectory)
         return refused("Git could not verify this worktree and its status.", index + 1);
       if (!observed.base) return refused("The local base branch could not be resolved.");
       if (!observed.commit) return refused("The source branch could not be resolved.", index + 1);
@@ -214,32 +239,22 @@ export async function previewBoardBranches(
   if (facts.kind !== "observed") return facts;
   if (!root || !current()) return refused(unavailable);
   const review = preflightBranchIntegration(facts, facts);
-  if (review.kind === "refused")
-    return {
-      kind: "refused",
-      message: review.message,
-      ...(review.step === undefined ? {} : { step: review.step }),
-    };
-  // A checksum identifies a snapshot within this caller's scope. It grants no rights.
-  const revision = createHash("sha256")
-    .update(
-      JSON.stringify([
-        access.windowId,
-        review,
-        commonDirectory,
-        entries.map(({ thread, checkout }, index) => [
-          thread.version,
-          thread.executionPolicy,
-          roots[index]?.rootPath,
-          roots[index]?.rootIdentity.device,
-          roots[index]?.rootIdentity.inode,
-          checkout.kind,
-          checkout.kind === "managed-worktree" ? checkout.ownershipReceiptId : null,
-        ]),
-      ]),
-    )
-    .digest("hex");
-  if (query.expectedRevision !== undefined && query.expectedRevision !== revision) {
+  if (review.kind === "refused") return reviewRefusal(review);
+  const selection = checksum([
+    access.windowId,
+    review,
+    commonDirectory,
+    entries.map(({ thread, checkout }, index) => [
+      thread.version,
+      thread.executionPolicy,
+      roots[index]?.rootPath,
+      roots[index]?.rootIdentity.device,
+      roots[index]?.rootIdentity.inode,
+      checkout.kind,
+      checkout.kind === "managed-worktree" ? checkout.ownershipReceiptId : null,
+    ]),
+  ]);
+  if (query.expectedRevision !== undefined && !query.expectedRevision.startsWith(selection)) {
     return refused(
       "The reviewed selection or a commit changed. Preview the current branches again.",
     );
@@ -255,27 +270,48 @@ export async function previewBoardBranches(
   const latest = await observe();
   if (latest.kind !== "observed") return latest;
   const checked = preflightBranchIntegration(review, latest);
-  if (checked.kind === "refused")
-    return {
-      kind: "refused",
-      message: checked.message,
-      ...(checked.step === undefined ? {} : { step: checked.step }),
-    };
-  const stillListed = new Set((await access.listed()).map((thread) => thread.id));
-  if (!current() || checked.sources.some((source) => !stillListed.has(source.threadId)))
-    return refused(unavailable);
+  if (checked.kind === "refused") return reviewRefusal(checked);
+  const stillListed = new Map((await access.listed()).map((thread) => [thread.id, thread]));
+  if (!current()) return refused(unavailable);
+  for (const [index, source] of checked.sources.entries()) {
+    const live = boardBranchEntry(projectId, source, stillListed.get(source.threadId), access);
+    const original = entries[index]?.thread;
+    if (
+      !live ||
+      live.thread.version !== original?.version ||
+      live.thread.executionPolicy !== original.executionPolicy ||
+      live.thread.bindingRevisionId !== scope.bindingRevisionId ||
+      live.thread.repositoryId !== scope.repositoryId
+    )
+      return refused(unavailable, index + 1);
+  }
   if (ordered.kind === "conflict")
     return refused("This branch conflicts with the base or an earlier source.", ordered.step);
-  if (ordered.steps.length !== checked.sources.length) return refused(unavailable);
+  const plan = reviewBranchIntegrationOrder(checked, ordered.steps);
+  if (plan.kind === "refused") return reviewRefusal(plan);
+  const revision =
+    selection +
+    checksum([
+      selection,
+      ordered.steps.map((step) => [
+        step.commit,
+        step.state,
+        step.dependsOn,
+        step.state === "clean" ? step.tree : null,
+      ]),
+    ]);
+  if (query.expectedRevision !== undefined && query.expectedRevision !== revision)
+    return refused("The simulated branch order changed. Preview the current branches again.");
   return {
-    kind: "preview",
-    revision,
-    ...scope,
-    base: checked.base,
-    acceptanceCriteria,
-    sources: checked.sources.flatMap((source, index) => {
-      const step = ordered.steps[index];
-      return step ? [{ ...source, ...step }] : [];
-    }),
+    kind: "checked",
+    trees: plan.trees,
+    preview: {
+      kind: "preview",
+      revision,
+      ...scope,
+      base: checked.base,
+      acceptanceCriteria,
+      sources: plan.sources,
+    },
   };
 }
