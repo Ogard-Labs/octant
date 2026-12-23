@@ -9,7 +9,7 @@ import {
   Wrench,
   type IconComponent,
 } from "../ui/icons";
-import type { ToolKind } from "./toolKinds";
+import type { ToolKind } from "@octant/domain/tool-kinds";
 
 /**
  * What kind of work a tool call is, as one glyph: the leading mark of a tool

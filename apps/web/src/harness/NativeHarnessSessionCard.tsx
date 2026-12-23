@@ -7,7 +7,6 @@ import { QuestionnaireSummary } from "../transcript/QuestionnaireSummary";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   HarnessQuestionFile,
-  NativeHarnessRouteDecision,
   NativeHarnessSessionStatus,
   NativeHarnessSessionView,
 } from "@octant/contracts";
@@ -16,9 +15,13 @@ import {
   type NativeHarnessClient,
 } from "@octant/client-runtime/native-harness-client";
 import {
+  nativeHarnessInterventionText,
+  nativeHarnessRestartsLabel,
+  nativeHarnessRouteSentence,
   nativeHarnessSessionHeld,
   nativeHarnessStatusLabel,
   nativeHarnessTaskLabel,
+  readableModelId,
   sessionStatsInputOf,
   threadStats,
 } from "@octant/domain";
@@ -31,7 +34,6 @@ import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import "./native-harness.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
-import { readableModelId } from "../providers/providerModelLabel";
 import type { StatusTone } from "@octant/theme/status-presentation";
 
 export interface NativeHarnessSessionCardProps {
@@ -45,26 +47,6 @@ export interface NativeHarnessSessionCardProps {
   readonly facts?: ReactNode;
   /** What stands in the card's place when the thread has no session. */
   readonly withoutSession?: ReactNode;
-}
-
-function describeRoute(decision: NativeHarnessRouteDecision): string {
-  const model = "candidate" in decision ? String(decision.candidate.modelId) : undefined;
-  switch (decision.kind) {
-    case "inherited-parent":
-      return `${decision.job}: inherited parent model (${model})`;
-    case "primary":
-      return `${decision.job} → ${decision.slotId} (${model})`;
-    case "failure-fallback":
-      return `${decision.job} → ${decision.slotId}: fell back to ${model} after ${decision.reason}`;
-    case "reverted-to-primary":
-      return `${decision.job} → ${decision.slotId}: back on ${model}`;
-    case "overflow-promotion":
-      return `${decision.job} → ${decision.slotId}: promoted to ${model} for ${decision.requiredTokens} tokens`;
-    case "unconfigured-slot":
-      return `${decision.job}: slot ${decision.requestedSlotId} is not configured, ran on ${decision.slotId} (${model})`;
-    case "unroutable":
-      return `${decision.job} → ${decision.slotId}: no model (${decision.reason})`;
-  }
 }
 
 /** The session's state on the shared chip, in the tone every state list uses. */
@@ -250,6 +232,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
     (stat) => stat.key !== "input" && stat.key !== "output",
   );
   const paused = nativeHarnessSessionHeld(view.session.status);
+  const restarts = nativeHarnessRestartsLabel(view.session.cutovers);
 
   return (
     <section aria-label="Agent coordination" className="native-harness-card">
@@ -403,13 +386,10 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
         </dd>
         <dt>Turns</dt>
         <dd>{view.session.turnsRun}</dd>
-        {/* "Restarted from a summary 0 times" told a person nothing. */}
-        {view.session.cutovers === 0 ? null : (
+        {restarts === undefined ? null : (
           <>
             <dt>Restarted from a summary</dt>
-            <dd>
-              {view.session.cutovers === 1 ? "Once" : `${String(view.session.cutovers)} times`}
-            </dd>
+            <dd>{restarts}</dd>
           </>
         )}
         {stats.length === 0 ? null : (
@@ -456,7 +436,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
                 className={`native-harness-route native-harness-route--${decision.kind}`}
                 key={index}
               >
-                {describeRoute(decision)}
+                {nativeHarnessRouteSentence(decision)}
               </li>
             ))}
           </ul>
@@ -468,12 +448,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           <ul className="native-harness-card__list">
             {view.interventions.slice(-5).map((intervention) => (
               <li key={String(intervention.id)}>
-                <strong>{intervention.kind}</strong>{" "}
-                {intervention.kind === "redirect"
-                  ? intervention.instruction
-                  : intervention.kind === "second-opinion"
-                    ? intervention.answer
-                    : intervention.reason}
+                <strong>{intervention.kind}</strong> {nativeHarnessInterventionText(intervention)}
               </li>
             ))}
           </ul>

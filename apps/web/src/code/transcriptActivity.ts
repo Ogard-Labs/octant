@@ -1,7 +1,7 @@
 import type { CodeOperationEvent } from "@octant/contracts";
 import { completedCallDurationMs } from "@octant/domain/turn-activity-timing";
 import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
-import { callArgument } from "../transcript/toolKinds";
+import { callArgument } from "@octant/domain/tool-kinds";
 import type { TurnActivity, TurnActivityRow } from "../transcript/turnActivity";
 
 export type TaskActivityRow = Extract<TurnActivityRow, { kind: "task" }>;

@@ -1,0 +1,70 @@
+import { decodeNativeHarnessRouteDecision } from "@octant/contracts";
+import { describe, expect, it } from "vitest";
+import {
+  nativeHarnessApprovalCall,
+  nativeHarnessApprovalQuestion,
+  nativeHarnessApprovalReason,
+  nativeHarnessRestartsLabel,
+  nativeHarnessRouteSentence,
+} from "./nativeHarnessSessionPolicy";
+
+const candidate = (modelId: string) => ({
+  hostId: "00000000-0000-4000-8000-0000000000aa",
+  providerInstanceId: "00000000-0000-4000-8000-000000000001",
+  modelId,
+});
+const decided = { decidedAt: "2026-09-05T12:05:00.000Z", rejected: [] };
+
+describe("An approval's own words", () => {
+  it("asks what the call does, says why, and shows the call without its tool's name", () => {
+    const approval = {
+      toolName: "bash",
+      approvalClass: "shell-commands",
+      summary: "bash: npm test",
+    } as const;
+    expect(nativeHarnessApprovalQuestion(approval)).toBe("Run a shell command");
+    expect(nativeHarnessApprovalReason(approval)).toBe(
+      "This thread asks before it runs a command.",
+    );
+    expect(nativeHarnessApprovalCall(approval)).toBe("npm test");
+  });
+
+  it("still gives a reason for a class it has no words for", () => {
+    expect(nativeHarnessApprovalReason({ approvalClass: "something-new" })).toBe(
+      "This thread asks before it does this.",
+    );
+  });
+});
+
+describe("A session's facts in words", () => {
+  it("names the job, the slot and the model of a routing decision", () => {
+    expect(
+      nativeHarnessRouteSentence(
+        decodeNativeHarnessRouteDecision({
+          ...decided,
+          kind: "primary",
+          job: "lead",
+          slotId: "default",
+          candidate: candidate("frontier-large"),
+        }),
+      ),
+    ).toBe("lead → default (frontier-large)");
+    expect(
+      nativeHarnessRouteSentence(
+        decodeNativeHarnessRouteDecision({
+          ...decided,
+          kind: "unroutable",
+          job: "lead",
+          slotId: "default",
+          reason: "slot-empty",
+        }),
+      ),
+    ).toBe("lead → default: no model (slot-empty)");
+  });
+
+  it("says nothing of a session that never restarted from a summary", () => {
+    expect(nativeHarnessRestartsLabel(0)).toBeUndefined();
+    expect(nativeHarnessRestartsLabel(1)).toBe("Once");
+    expect(nativeHarnessRestartsLabel(3)).toBe("3 times");
+  });
+});

@@ -1,5 +1,10 @@
 import { useState, type ReactNode } from "react";
 import type { NativeHarnessApproval } from "@octant/contracts";
+import {
+  nativeHarnessApprovalCall,
+  nativeHarnessApprovalQuestion,
+  nativeHarnessApprovalReason,
+} from "@octant/domain";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -30,53 +35,6 @@ export interface HarnessApprovalPanelProps {
 
 const hostKey = (host: { readonly host: string; readonly port: number }) =>
   `${host.host}:${String(host.port)}`;
-
-/**
- * What the call does, as the card's question puts it. The tool's own name
- * ("bash") and the approval class ("shell-commands") are the host's words;
- * a person reads what wants to happen.
- */
-const TOOL_QUESTIONS: Readonly<Record<NativeHarnessApproval["toolName"], string>> = {
-  read: "Read a file",
-  grep: "Search the files",
-  glob: "Find files",
-  bash: "Run a shell command",
-  edit: "Edit a file",
-  write: "Write a file",
-  "web-fetch": "Open a web page",
-  "web-search": "Search the web",
-  "todo-write": "Update its list of steps",
-  "context-remaining": "Check the context left",
-  "journal-lookup": "Read the thread's history",
-  "second-opinion": "Ask another model",
-  "ask-user": "Ask you a question",
-  goal: "Set the thread's goal",
-  "goal-check": "Check the thread's goal",
-  skill: "Use a skill",
-  diagnostics: "Read the code's problems",
-  delegate: "Start a child run",
-  "provider-action": "Run a provider action",
-};
-
-function toolLabel(approval: NativeHarnessApproval): string {
-  return TOOL_QUESTIONS[approval.toolName];
-}
-
-/** Why the card asks, by the kind of call the thread checks with the person first. */
-const CLASS_REASONS: Readonly<Record<string, string>> = {
-  "shell-commands": "This thread asks before it runs a command.",
-  terminal: "This thread asks before it uses the terminal.",
-  "network-access": "This thread asks before it reaches the network.",
-};
-
-function askReason(approval: NativeHarnessApproval): string {
-  return CLASS_REASONS[approval.approvalClass] ?? "This thread asks before it does this.";
-}
-
-/** The call itself: the host's summary without the tool name it starts with. */
-function callOf(approval: NativeHarnessApproval): string {
-  return approval.summary.replace(/^[a-z-]+: /, "");
-}
 
 /** A child's run, provider and model as the approval names them. */
 function childLine(approval: NativeHarnessApproval): ReactNode {
@@ -162,19 +120,21 @@ export function HarnessApprovalPanel(props: HarnessApprovalPanelProps) {
       }
       context={
         <>
-          <AskWell copyable label="The call it asks about" text={callOf(approval)} />
+          <AskWell
+            copyable
+            label="The call it asks about"
+            text={nativeHarnessApprovalCall(approval)}
+          />
           {approval.detail === undefined ? null : (
             <pre className="native-harness-question__detail">{approval.detail}</pre>
           )}
         </>
       }
-      detail={
-        approval.source === undefined ? askReason(approval) : "Allow this request for this child."
-      }
+      detail={nativeHarnessApprovalReason(approval)}
       {...(props.error === undefined ? {} : { error: props.error })}
       kind="permission"
       label="Approval requested"
-      summary={toolLabel(approval)}
+      summary={nativeHarnessApprovalQuestion(approval)}
       {...(where === undefined ? {} : { where })}
     >
       {props.children}
@@ -243,12 +203,18 @@ export function HarnessApprovalLostPanel(props: {
   return (
     <OctantApprovalCard
       actions={props.children}
-      context={<AskWell copyable label="The call it asks about" text={callOf(approval)} />}
+      context={
+        <AskWell
+          copyable
+          label="The call it asks about"
+          text={nativeHarnessApprovalCall(approval)}
+        />
+      }
       detail="Octant restarted while this was waiting, so it did not run. Resume to continue; the agent asks again if it still needs it."
       {...(props.error === undefined ? {} : { error: props.error })}
       kind="permission"
       label="Approval was waiting at restart"
-      summary={toolLabel(approval)}
+      summary={nativeHarnessApprovalQuestion(approval)}
     />
   );
 }

@@ -188,7 +188,7 @@ export function callDurationLabel(durationMs: number): string {
 }
 
 /** The compact form an inline suffix uses where a long label would wrap. */
-export function compactDuration(durationMs: number): string {
+function compactDuration(durationMs: number): string {
   if (durationMs < 1_000) return `${Math.max(0, Math.round(durationMs))}ms`;
   const seconds = Math.floor(durationMs / 1_000);
   if (seconds < 60) return `${seconds}s`;
