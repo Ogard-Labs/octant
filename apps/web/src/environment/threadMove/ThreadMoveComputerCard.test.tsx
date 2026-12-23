@@ -283,7 +283,9 @@ it("offers only a fresh preview when the person picks one of two same-name Proje
     });
     await user.click(screen.getByRole("button", { name: "Ask phone" }));
     expect(calls.at(-1)).toMatchObject({ kind: "preview", projectChoice, askPhone: review });
-    expect(await screen.findByText(/Open Home on the selected phone/)).toBeVisible();
+    expect(
+      await screen.findByText(/Open Threads on the selected phone, or Overview on an iPad/),
+    ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Move conversation" }));
     expect(calls.at(-1)).toEqual({
       kind: "confirm",
