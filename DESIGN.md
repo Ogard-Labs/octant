@@ -3395,8 +3395,7 @@ pass or redesign leaves these rules intact. If the lock in
   Keep 44pt and 48dp touch targets respectively and wrap as text grows. A
   simple permission pairs **Deny** and **Allow once** when they fit. With
   more choices, keep the reading order above and give each its own row. See
-  [Phone questions and
-  approvals](docs/design/thread-view.md#plan-mode-asks).
+  [Phone questions and approvals](docs/design/thread-view.md#plan-mode-asks).
 - **Once answered.** A sign-in leaves one quiet line at the end of the
   conversation (Saved securely, Declined) until its turn ends; an answered
   question leaves its summary in the transcript.
