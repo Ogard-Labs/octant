@@ -903,6 +903,28 @@ describe("Settings › Octant Connect", () => {
     expect(commands).toEqual([]);
   });
 
+  it("shows nothing of the account that another one took the place of", async () => {
+    let read = account;
+    const { hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => read,
+    });
+    const send = vi.spyOn(hub, "hubAdministrationRequest");
+    show({ hub });
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out Ada's phone" }));
+    expect(screen.getByRole("dialog")).toBeVisible();
+    read = { ...account, entries: account.entries.filter(({ current }) => current) };
+    send.mockResolvedValueOnce({
+      status: 200,
+      body: connectStatus({ signedIn: signedInAs({ email: "other@example.com" as never }) }),
+    });
+    await act(async () => {
+      await connectHostOf(hub).refresh();
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("Ada's phone")).toBeNull());
+  });
+
   it("retries the host's selected groups and keeps its selection when a change is refused", async () => {
     const groups = ["limits"] as const;
     const { hub, commands } = connectHub({

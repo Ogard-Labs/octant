@@ -1634,7 +1634,7 @@ describe("accept once", () => {
           expect(first.connect.status().standing).toMatchObject({ kind: "replaced", kept: false }),
         10_000,
       );
-      // It keeps its own list, so what it shares goes on with that one.
+      // It keeps its own list, and its choice to share settings waits for that one.
       expect(first.held.state.threadSettings).toBeDefined();
       expect(first.devices).toMatchObject([{ fingerprint: key.fingerprint, state: "active" }]);
       expect(first.held.state.circle).toEqual(circle);

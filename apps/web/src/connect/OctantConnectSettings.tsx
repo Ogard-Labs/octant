@@ -255,6 +255,8 @@ function SignedIn(
   const settled = connectStandingIsSettled(status);
   const focusedSetting = drawnSetting(props.focusedSetting, { needsPerson, settled, signedIn });
   const focused = (settingId: string) => focusedSetting === settingId;
+  // Another account's devices are read, and its groups chosen, anew.
+  const person = `${signedIn.address} ${signedIn.email}`;
   return (
     <>
       <SettingsSection description={INTRO} title="Sign in">
@@ -333,6 +335,7 @@ function SignedIn(
             externalUrlHost={props.externalUrlHost}
             focusedSetting={focusedSetting}
             hub={props.hub}
+            key={`devices of ${person}`}
             onRead={setAccount}
             signedIn={signedIn}
             status={status}
@@ -343,8 +346,7 @@ function SignedIn(
               <ConnectComputerChoices
                 connect={connect}
                 focusedSetting={focusedSetting}
-                // Another account's groups are chosen anew.
-                key={`${signedIn.address} ${signedIn.email}`}
+                key={`choices of ${person}`}
                 onSettingsChange={props.onSettingsChange}
                 profile={props.settings.userProfile}
                 status={status}
