@@ -1,12 +1,26 @@
 import { connectRefusalWords } from "@octant/client-runtime/connect-words";
-import type { ConnectHostStatus, ConnectThreadSettings } from "@octant/contracts/octant-connect";
+import {
+  CONNECT_THREAD_GROUPS,
+  DEFAULT_CONNECT_THREAD_GROUPS,
+  type ConnectHostStatus,
+  type ConnectThreadGroup,
+  type ConnectThreadSettingsPart,
+} from "@octant/contracts/octant-connect";
+import { useId, useState } from "react";
 import { SettingRow, SettingsFactList, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type { ConnectHost } from "./useConnectHost";
 
 type ThreadSync = NonNullable<ConnectHostStatus["threadSettings"]>;
 type Change = Parameters<ConnectHost["run"]>[0];
+const groupLabels: Readonly<Record<ConnectThreadGroup, string>> = {
+  settle: "Settle rules",
+  archive: "Archive timing",
+  limits: "Stalled-turn limits",
+  compaction: "Compaction defaults",
+};
 
 export function ConnectThreadSettingsRows(props: {
   readonly sync: ThreadSync;
@@ -16,7 +30,22 @@ export function ConnectThreadSettingsRows(props: {
   readonly change: (command: Change) => void;
 }) {
   const { sync, busy, accepted, focused, change } = props;
-  const toggle = (enabled: boolean) => change({ kind: "sync-thread-settings", enabled });
+  const costNote = useId();
+  const [draft, setDraft] = useState<readonly ConnectThreadGroup[]>(DEFAULT_CONNECT_THREAD_GROUPS);
+  const groups = sync.kind === "off" ? draft : sync.groups;
+  const save = (next: readonly ConnectThreadGroup[]) =>
+    change(
+      next.length === 0
+        ? { kind: "sync-thread-settings", enabled: false }
+        : { kind: "sync-thread-settings", enabled: true, groups: next },
+    );
+  const select = (group: ConnectThreadGroup, checked: boolean) => {
+    const next = CONNECT_THREAD_GROUPS.filter((item) =>
+      item === group ? checked : groups.includes(item),
+    );
+    if (sync.kind === "off" || next.length === 0) setDraft(next);
+    if (sync.kind !== "off") save(next);
+  };
   const choose = (keep: "this-computer" | "connect") => {
     if (sync.kind === "choose")
       change({ kind: "choose-thread-settings", keep, mine: sync.mine, revision: sync.revision });
@@ -28,20 +57,48 @@ export function ConnectThreadSettingsRows(props: {
         description={
           !accepted
             ? "Accept this computer in Octant Connect to start syncing."
-            : "Share Settle and archive rules, stalled-turn limits and compaction defaults, which can trigger paid model calls."
+            : groups.length === 0
+              ? "Select at least one group below to turn on sync."
+              : sync.kind === "off"
+                ? "When you turn this on, whoever runs Octant Connect can read the checked settings."
+                : "Whoever runs Octant Connect can read each group as soon as you check it."
         }
-        more="Turn this on once per computer. The Connect operator can read these settings. Provider accounts, sign-ins, permissions, per-account overrides and appearance stay on each computer. Turning sync off keeps your current choices."
+        more="Choose what to share on each computer. Provider choices, account overrides, paths, credentials, permissions and appearance stay local. Turning sync off keeps this computer’s settings and leaves the shared copy in Connect."
         scope="host"
         focused={focused}
         settingId="connect-thread-settings"
       >
         <OctantSwitch
           label="Sync thread settings"
+          describedBy="connect-thread-settings-description"
           checked={sync.kind !== "off"}
-          disabled={busy || (sync.kind === "off" && !accepted)}
-          onCheckedChange={toggle}
+          disabled={busy || (sync.kind === "off" && (!accepted || groups.length === 0))}
+          onCheckedChange={(enabled) => {
+            if (!enabled) setDraft(groups);
+            save(enabled ? groups : []);
+          }}
         />
       </SettingRow>
+      {CONNECT_THREAD_GROUPS.map((group) => (
+        <label className="check w-full" key={group}>
+          <OctantCheckbox
+            aria-label={groupLabels[group]}
+            aria-describedby={group === "compaction" ? costNote : undefined}
+            checked={groups.includes(group)}
+            disabled={busy}
+            onChange={(event) => select(group, event.target.checked)}
+          />
+          <span>
+            {groupLabels[group]}
+            {group === "compaction" ? (
+              <>
+                {" "}
+                · <span id={costNote}>Automatic compaction can trigger paid model calls.</span>
+              </>
+            ) : null}
+          </span>
+        </label>
+      ))}
       {sync.kind === "in-step" ? (
         <SettingsState kind="empty">
           {sync.at === undefined
@@ -58,7 +115,7 @@ export function ConnectThreadSettingsRows(props: {
         >
           <OctantButton
             disabled={busy}
-            onClick={() => toggle(true)}
+            onClick={() => save(groups)}
             size="sm"
             variant="secondary"
             type="button"
@@ -71,7 +128,8 @@ export function ConnectThreadSettingsRows(props: {
         <>
           <SettingRow
             label="Choose thread settings"
-            description="Choose which copy of the rules below to use on every computer with sync on."
+            description="Choose which copy to keep for the differences below."
+            more="One choice applies to all the differences shown here. Other groups keep syncing."
             scope="host"
             settingId="connect-thread-settings-choice"
           >
@@ -101,57 +159,71 @@ export function ConnectThreadSettingsRows(props: {
   );
 }
 
-function differentSettings(mine: ConnectThreadSettings, theirs: ConnectThreadSettings) {
-  const here = labels(mine);
-  const there = labels(theirs);
-  return Object.entries(here).flatMap(([label, value]) =>
-    value === there[label]
-      ? []
-      : [
-          {
-            label,
-            value: `This computer · ${value} / Octant Connect · ${there[label]}`,
-          },
-        ],
-  );
+function differentSettings(
+  mine: readonly ConnectThreadSettingsPart[],
+  theirs: readonly ConnectThreadSettingsPart[],
+) {
+  return mine.flatMap((part) => {
+    const other = theirs.find((entry) => entry.group === part.group);
+    if (other === undefined) return [];
+    const there = labels(other);
+    return Object.entries(labels(part)).flatMap(([label, value]) =>
+      value === there[label]
+        ? []
+        : [{ label, value: `This computer · ${value} / Octant Connect · ${there[label]}` }],
+    );
+  });
 }
 
-function labels(s: ConnectThreadSettings): Readonly<Record<string, string>> {
+function labels(s: ConnectThreadSettingsPart): Readonly<Record<string, string>> {
   const on = (enabled: boolean | undefined) => (enabled ? "On" : "Off");
   const days = (n: number) => (n === 1 ? "1 day" : `${n} days`);
   const minutes = (n: number | null) => (n === null ? "Off" : `${n} min`);
   const percent = (n: number | null) => (n === null ? "Off" : `${n}%`);
-  const rules = s.threadSettleRules;
-  return {
-    "Settle automatically": on(s.putAwayThreadsWhenDone),
-    "Marked Done": on(rules.whenMarkedDone),
-    "Agent reports it finished": on(rules.whenFinishedReport),
-    "Pull request merges": on(rules.whenPullRequestMerges),
-    "Pull request closes without merging": on(rules.whenPullRequestClosesUnmerged),
-    "Keep threads with an open pull request": on(rules.keepWithOpenPullRequest),
-    "Settle after no activity":
-      rules.afterInactiveDays === undefined ? "Off" : days(rules.afterInactiveDays),
-    "Archive settled threads":
-      s.completedThreadArchiveAfterDays === null
-        ? "Never"
-        : days(s.completedThreadArchiveAfterDays),
-    "Stalled-turn limit": minutes(s.stalledTurnLimitMinutes),
-    "Stalled-turn limit at Full access": minutes(s.fullAccessStalledTurnLimitMinutes),
-    "Tool-call pause limit": minutes(s.providerToolCallPauseLimitMinutes),
-    "Background work limit": minutes(s.backgroundSessionIdleLimitMinutes),
-    "Octant compaction": percent(s.autoCompactOctantWindowPercent),
-    "Runtime compaction":
-      s.autoCompactRuntimeWindowPercent === null
-        ? "Runtime decides"
-        : percent(s.autoCompactRuntimeWindowPercent),
-    "Idle compaction": minutes(s.autoCompactIdleMinutes),
-    "Plan limit compaction": percent(s.autoCompactLimitPercent),
-    "Claude Code after a pause": {
-      "when-you-return": "When you return",
-      "before-cache-expiry": "Before the cache expires",
-      never: "Never",
-    }[s.claudeQuietCompaction],
-    "Claude Code on a schedule": on(s.claudeScheduleCompaction),
-    "Background compaction": on(s.backgroundCompaction),
-  };
+  switch (s.group) {
+    case "settle": {
+      const rules = s.threadSettleRules;
+      return {
+        "Settle automatically": on(s.putAwayThreadsWhenDone),
+        "Marked Done": on(rules.whenMarkedDone),
+        "Agent reports it finished": on(rules.whenFinishedReport),
+        "Pull request merges": on(rules.whenPullRequestMerges),
+        "Pull request closes without merging": on(rules.whenPullRequestClosesUnmerged),
+        "Keep threads with an open pull request": on(rules.keepWithOpenPullRequest),
+        "Settle after no activity":
+          rules.afterInactiveDays === undefined ? "Off" : days(rules.afterInactiveDays),
+      };
+    }
+    case "archive":
+      return {
+        "Archive settled threads":
+          s.completedThreadArchiveAfterDays === null
+            ? "Never"
+            : days(s.completedThreadArchiveAfterDays),
+      };
+    case "limits":
+      return {
+        "Stalled-turn limit": minutes(s.stalledTurnLimitMinutes),
+        "Stalled-turn limit at Full access": minutes(s.fullAccessStalledTurnLimitMinutes),
+        "Tool-call pause limit": minutes(s.providerToolCallPauseLimitMinutes),
+        "Background work limit": minutes(s.backgroundSessionIdleLimitMinutes),
+      };
+    case "compaction":
+      return {
+        "Octant compaction": percent(s.autoCompactOctantWindowPercent),
+        "Runtime compaction":
+          s.autoCompactRuntimeWindowPercent === null
+            ? "Runtime decides"
+            : percent(s.autoCompactRuntimeWindowPercent),
+        "Idle compaction": minutes(s.autoCompactIdleMinutes),
+        "Plan limit compaction": percent(s.autoCompactLimitPercent),
+        "Claude Code after a pause": {
+          "when-you-return": "When you return",
+          "before-cache-expiry": "Before the cache expires",
+          never: "Never",
+        }[s.claudeQuietCompaction],
+        "Claude Code on a schedule": on(s.claudeScheduleCompaction),
+        "Background compaction": on(s.backgroundCompaction),
+      };
+  }
 }

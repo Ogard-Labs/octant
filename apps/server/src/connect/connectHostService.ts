@@ -29,6 +29,7 @@ import {
   type ConnectRegistration,
   type ConnectRole,
   type ConnectSignedIn,
+  type ShellSettings,
   type UserProfile,
 } from "@octant/contracts";
 import {
@@ -54,6 +55,8 @@ import {
   connectNameFrom,
   connectPageIsOwn,
   connectRoleMay,
+  connectThreadSettingsPart,
+  sameThreadSettingsPart,
   decideConnectProfileStep,
   readConnectTypedCode,
   type ConnectReply,
@@ -288,8 +291,22 @@ export class ConnectHostService {
     this.#contact?.reachChanged(mode);
   }
 
-  threadSettingsChanged(): void {
-    if (this.#state.threadSettings === undefined || this.#stopped) return;
+  threadSettingsChanged(change?: {
+    readonly previous: ShellSettings;
+    readonly settings: ShellSettings;
+  }): void {
+    const sync = this.#state.threadSettings;
+    if (sync === undefined || this.#stopped) return;
+    if (
+      change &&
+      sync.groups.every((group) =>
+        sameThreadSettingsPart(
+          connectThreadSettingsPart(change.previous, group),
+          connectThreadSettingsPart(change.settings, group),
+        ),
+      )
+    )
+      return;
     this.#later(async () => this.#threadSettings?.sync());
   }
 
@@ -460,7 +477,7 @@ export class ConnectHostService {
       case "sync-thread-settings":
         return this.#threadSettings === undefined
           ? "not-offered"
-          : this.#threadSettings.enable(true);
+          : this.#threadSettings.enable(true, command.groups);
       case "choose-thread-settings":
         return this.#threadSettings === undefined
           ? "not-offered"

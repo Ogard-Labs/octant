@@ -3,7 +3,8 @@
 A small service you run on your own server. Each of your computers and phones
 signs in to it once and is accepted once, on a computer you already use. Then it
 has all your computers, at home and away. Computers can share a profile and
-[thread settings](../../docs/design/octant-connect.md#thread-settings) independently. It runs beside the [Canvas share service](../share/README.md), so one
+[thread settings](../../docs/design/octant-connect.md#thread-settings) independently.
+It runs beside the [Canvas share service](../share/README.md), so one
 setup gives you both. Ogard Labs runs no such service and Octant works without
 one. The rules are in [Octant Connect](../../docs/design/octant-connect.md).
 
@@ -105,6 +106,28 @@ Someone you add can publish pages under your domain, and Connect carries their
 connections. They see nothing of yours. You are the one answering for their
 data here: see [What the service keeps](../../docs/design/octant-connect.md#what-the-service-keeps).
 
+## Thread settings
+
+Turn on **Sync thread settings** in **Settings › Octant Connect** on each
+accepted computer that should take part. Choose the groups on each computer.
+Settle and archive start selected. Stalled-turn limits and compaction defaults
+are optional. Compaction can make paid model calls.
+
+The operator can read the shared settings. Each computer signs the groups it
+changes and receives only the groups it asks for. Changing one group keeps
+the others, including their signatures. Turning sync off keeps local choices.
+Sync pauses if a selected group was last signed by a computer that has since
+been removed. Check the list of accepted computers before sharing again.
+
+**Delete settings copy…** removes all groups for the account. Connect keeps
+the revision of the last deletion, even after someone shares a new copy.
+This lets a computer that was offline notice the deletion when it reconnects.
+
+Update the service and the participating computers together. An earlier
+development build stored all settings in one signed copy. Sync pauses if it
+finds that format. Check your local choices before deleting the old copy
+and starting sync again from the computer whose choices you want to share.
+
 ## Backups
 
 ```sh
@@ -112,10 +135,10 @@ connect backup /data/backup.sqlite
 docker compose -f apps/connect/compose.yaml cp connect:/data/backup.sqlite .
 ```
 
-A backup holds email addresses, computer names, profiles and shared thread settings. `connect restore
-<file>` puts it back without any app's key, so everyone signs in again and a
-device you signed out since stays out. After putting back a copy of the whole
-disk, run `connect sign-out-everyone` yourself.
+A backup holds email addresses, computer names, profiles and shared thread
+settings. `connect restore <file>` puts it back without any app's key, so
+everyone signs in again and a device you signed out since stays out. After
+putting back a copy of the whole disk, run `connect sign-out-everyone` yourself.
 
 ## Without Docker
 

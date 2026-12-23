@@ -351,47 +351,52 @@ authenticates and authorizes nothing, on Connect as in [Settings](settings.md).
 
 ## Thread settings
 
-**Sync thread settings** is a separate choice on each accepted computer. It
-starts off, including when the person already syncs their profile. Enabling
-it shares these global choices as one copy on the same Connect account.
+**Sync thread settings** starts off on each accepted computer, even when
+the person syncs their profile. Before turning it on they can choose any
+combination of the four groups below. Only the first two start checked.
+The selection belongs to this computer. Pairing and accepting a computer
+never enable sync.
 
-- The automatic Settle switch, each trigger, the hold for an open pull request,
-  the inactivity interval and when to archive settled threads. The copy keeps
-  the triggers even when the switch is off. An older computer with no inactivity
-  rule keeps that choice as Off.
-- [Compaction](automatic-compaction.md) defaults for Octant and runtime windows,
-  idle time, account limits, background summaries, and Claude Code quiet and
-  scheduled compaction. Automatic summaries can use paid model calls.
-- The stalled-turn limits including the separate Full access choice, the
-  tool-call pause limit and the background session idle limit.
+| Group                   | Shared choices                                                                                                                                                                                                               |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Settle rules**        | Automatic Settle, each trigger, the hold for an open pull request and the inactivity interval. Keep the triggers when the switch is off. An older computer with no inactivity rule keeps it off.                             |
+| **Archive timing**      | How long to wait before archiving settled threads, including Never.                                                                                                                                                          |
+| **Stalled-turn limits** | The ordinary and Full access limits, tool-call pause limit and background session idle limit.                                                                                                                                |
+| **Compaction defaults** | Global [compaction](automatic-compaction.md) choices for Octant and runtime windows, idle time, account limits, background summaries and Claude Code quiet and scheduled runs. Automatic summaries can use paid model calls. |
 
-A host selects only these fields for both sending and journaling. Each keeps
-its own provider accounts, overrides, paths, permissions, sign-ins, secrets,
-appearance and other settings. The service operator can read the shared
-settings. Only a signed-in computer with a proven identity on the accepted
-list can read, replace or delete the copy through the API. Each change carries
-that computer's signature over the list identity, revision and normalized
-choices. The receiver checks the values and the signature against its own list.
-A copy from an unrecognized or removed signer pauses sync. Check the accepted
-computers before deleting that copy and turning sync back on.
+Each host asks for, sends and journals only selected groups. Provider accounts,
+overrides, paths, permissions, sign-ins, secrets, appearance and other settings
+stay local. The service operator can read shared settings. Only a signed-in
+computer with a proven identity on the accepted list can read, replace or
+delete the copy. Each group carries its writer's signature over the list
+identity, revision, group and normalized choices. The receiver checks all
+returned groups against its selection and its own list before applying any.
+An unrecognized or removed signer pauses sync. Check the accepted computers
+before deleting that copy and turning sync back on.
 
-A computer checks when sync starts, after a local edit commits, at startup and
-about once a minute. It retains the last agreed values and revision across
-restarts. With no copy yet, the first computer sends its choices. If the
-copies differ at first, both have changed or a restore brings back different
-values at an earlier or equal revision, the person picks which copy to keep.
-The host checks both again before acting. Otherwise the one changed side wins.
-A write names the revision it saw. A stale write causes another read, and an
-outage leaves local changes available for the next check. An older service
-without the route leaves sync paused until it is updated.
+A computer checks when sync starts, after a selected edit commits, at startup
+and about once a minute. It retains the selection and the last agreed values
+and revision per group across restarts. The first computer to share a group
+sends its choices. When copies differ at first, both sides have changed or
+a restore brings back different values at an earlier or equal revision, the
+person picks a side for the displayed conflicts together. The host checks
+both copies again before acting. Other groups keep syncing independently.
 
-Turning the switch off keeps the choices on that computer. **Delete settings
-copy…** removes the copy only if its revision is still current. Each computer
-that had seen it stops syncing when it next sees the deletion and keeps its
-local settings. Signing out locally, changing accounts or starting a new list
-of accepted computers clears the sync choice.
-Neither direct pairing nor syncing the profile opts a computer into these
-requests.
+A write names the latest revision for the whole copy and replaces only the
+groups it includes. Other groups keep their revision and signature. A stale
+write causes another read. An outage leaves local edits available for the
+next check. A service without the route leaves sync paused until updated.
+
+Unchecking a group stops sync for it here and keeps both copies. Checking it
+again compares the copies afresh. Turning the switch off or unchecking the
+last group stops all thread settings sync here, even offline. **Delete
+settings copy…** removes all shared groups for this account only if the
+revision is still current. A new copy keeps the revision of the last deletion.
+Each participating computer records the revision it saw before its first write
+and stops syncing when it learns of a deletion, even if the reply was lost or
+someone has shared a new group since. It keeps its local settings. Signing
+out locally, changing accounts or starting a new list of accepted computers
+clears the sync choice.
 
 ## Share links
 
@@ -544,9 +549,11 @@ computers the person does not have, and that none of their own ever asked.
   typed there. `sign-in` then shows this computer's own code and waits until
   another computer accepts it. `accept` asks for the code the new device shows and
   prints none, so a person cannot accept without having looked.
-  `octant connect thread-settings on|off` controls sync there. When
-  `octant connect status` shows different copies, `octant connect thread-settings use-here` or
-  `octant connect thread-settings use-connect` selects one.
+  `octant connect thread-settings on` selects Settle rules and archive timing.
+  With `on --groups` supply the full comma-separated selection from `settle`,
+  `archive`, `limits` and `compaction`. Use `off` to stop. When
+  `octant connect status` shows conflicts, `octant connect thread-settings use-here`
+  or `octant connect thread-settings use-connect` selects a side for those groups.
 
 Signing out works without an answer from the service. The computer or phone
 forgets its key at once and says that the service may still list it.

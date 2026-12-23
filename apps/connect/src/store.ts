@@ -7,7 +7,7 @@ import type {
   ConnectPlatform,
   ConnectRegistration,
   ConnectRole,
-  SignedConnectThreadSettings,
+  ConnectThreadSettingsCopy,
   ConnectSignInMethod,
 } from "@octant/contracts/octant-connect";
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
@@ -577,23 +577,24 @@ export class ConnectStore {
     })();
   }
 
-  threadSettings(accountId: string): { readonly revision: number; readonly signed: unknown } {
+  /** Keep the raw copy available for a revision check even if this build cannot read it. */
+  threadSettings(accountId: string): {
+    readonly revision: number;
+    readonly settings: string | null;
+  } {
     const row = this.#db
       .query<{ revision: number; settings: string | null }, [string]>(
         "SELECT revision, settings FROM thread_settings WHERE account_id = ?",
       )
       .get(accountId);
-    return {
-      revision: row?.revision ?? 0,
-      signed: row === null || row.settings === null ? undefined : JSON.parse(row.settings),
-    };
+    return row ?? { revision: 0, settings: null };
   }
 
   /** Keep a deletion's revision so an offline edit cannot bring the copy back. */
   writeThreadSettings(
     accountId: string,
     baseRevision: number,
-    settings: SignedConnectThreadSettings | undefined,
+    settings: ConnectThreadSettingsCopy | undefined,
   ): boolean {
     return this.#db.transaction(() => {
       if (this.threadSettings(accountId).revision !== baseRevision) return false;

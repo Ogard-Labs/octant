@@ -106,9 +106,10 @@ export class ConnectHostStore {
     // another page is open. Unchanged polls should never refresh the shell.
     if (
       previous !== undefined &&
-      after?.kind === "in-step" &&
+      after !== undefined &&
+      after.kind !== "off" &&
       after.at !== undefined &&
-      (before?.kind !== "in-step" || before.at !== after.at)
+      (before === undefined || before.kind === "off" || before.at !== after.at)
     ) {
       announceShellSettingsWritten();
     }

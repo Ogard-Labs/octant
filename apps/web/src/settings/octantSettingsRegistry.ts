@@ -2598,7 +2598,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Sync thread settings",
           scope: "host",
           keywords:
-            "sync settings across computers settle rules archive compaction limits stalled turns",
+            "octant connect sync settings across computers choose groups settle rules archive timing compaction defaults stalled-turn limits stalled turns",
         },
         {
           id: settingId("connect-share"),

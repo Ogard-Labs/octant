@@ -19,7 +19,11 @@ import {
   connectProofPayload,
   connectRoleMay,
   connectThreadSettingsOf,
+  connectThreadSettingsPart,
+  connectThreadSettingsPatch,
+  connectThreadSettingsText,
   sameConnectThreadSettings,
+  sameThreadSettingsPart,
   decideConnectThreadSettingsStep,
   connectServerCode,
   connectSharePassIsTimely,
@@ -162,6 +166,12 @@ describe("what a sign-in may do", () => {
     expect(connectRoleMay("desktop", "be-listed")).toBe(true);
   });
 
+  it("lets desktop and headless computers sync settings, excluding devices", () => {
+    expect(connectRoleMay("computer", "sync-thread-settings")).toBe(true);
+    expect(connectRoleMay("desktop", "sync-thread-settings")).toBe(true);
+    expect(connectRoleMay("device", "sync-thread-settings")).toBe(false);
+  });
+
   it("asks again after 90 days unused", () => {
     const day = 86_400_000;
     expect(connectEntryIsIdle(0, 90 * day)).toBe(false);
@@ -260,8 +270,9 @@ describe("a name on the list", () => {
 
 describe("thread settings across computers", () => {
   const mine = connectThreadSettingsOf(defaultShellSettings());
-  const edited = { ...mine, completedThreadArchiveAfterDays: null };
-  const synced = { revision: 3, settings: mine };
+  const archive = connectThreadSettingsPart(mine, "archive");
+  const edited = { group: "archive", completedThreadArchiveAfterDays: null } as const;
+  const synced = { revision: 3, settings: archive };
 
   it("keeps only shared rules, including disabled triggers and the older quiet compaction choice", () => {
     const local = {
@@ -271,7 +282,7 @@ describe("thread settings across computers", () => {
       claudeCacheCompaction: true,
       claudeChrome: true,
       providerSelfUpdate: true,
-      accountCompaction: {},
+      accountCompaction: { one: { backgroundCompaction: true } },
     };
     const shared = connectThreadSettingsOf(local);
     expect(shared).toEqual({
@@ -289,33 +300,93 @@ describe("thread settings across computers", () => {
     expect(sameConnectThreadSettings(local, shared)).toBe(true);
   });
 
-  it("asks about differing settings even at the same revision after a restore", () => {
-    for (const revision of [2, 3]) {
-      expect(
-        decideConnectThreadSettingsStep({
-          mine,
-          synced,
-          theirs: { revision, settings: edited },
-        }).kind,
-      ).toBe("ask");
-    }
-    expect(decideConnectThreadSettingsStep({ mine: edited, synced, theirs: synced }).kind).toBe(
-      "send",
-    );
+  it("writes only selected groups and leaves unselected local choices untouched", () => {
+    const settle = connectThreadSettingsPart(mine, "settle");
+    const limits = connectThreadSettingsPart(mine, "limits");
+    const compaction = connectThreadSettingsPart(mine, "compaction");
+    expect(connectThreadSettingsPatch([settle, archive, limits, compaction])).toEqual(mine);
+    expect(connectThreadSettingsPatch([settle, archive])).toEqual({
+      putAwayThreadsWhenDone: mine.putAwayThreadsWhenDone,
+      threadSettleRules: mine.threadSettleRules,
+      completedThreadArchiveAfterDays: mine.completedThreadArchiveAfterDays,
+    });
+    expect(connectThreadSettingsPatch([limits])).toEqual({
+      stalledTurnLimitMinutes: mine.stalledTurnLimitMinutes,
+      fullAccessStalledTurnLimitMinutes: mine.fullAccessStalledTurnLimitMinutes,
+      providerToolCallPauseLimitMinutes: mine.providerToolCallPauseLimitMinutes,
+      backgroundSessionIdleLimitMinutes: mine.backgroundSessionIdleLimitMinutes,
+    });
+    const local = {
+      ...defaultShellSettings(),
+      backgroundCompaction: true,
+      providerTelemetry: true,
+    };
+    const changed = { ...local, ...connectThreadSettingsPatch([edited]) };
+    expect(changed).toEqual({ ...local, completedThreadArchiveAfterDays: null });
+    expect(sameThreadSettingsPart(settle, connectThreadSettingsPart(changed, "settle"))).toBe(true);
     expect(
-      decideConnectThreadSettingsStep({
-        mine,
-        synced,
-        theirs: { revision: 4, settings: edited },
-      }).kind,
-    ).toBe("take");
+      sameThreadSettingsPart(compaction, connectThreadSettingsPart(changed, "compaction")),
+    ).toBe(false);
   });
 
-  it("never republishes a deleted copy while the first choice is pending", () => {
-    const theirs = { revision: 4, settings: undefined };
-    expect(decideConnectThreadSettingsStep({ mine, theirs }).kind).toBe("send");
-    expect(decideConnectThreadSettingsStep({ mine, seen: true, theirs }).kind).toBe("stop");
-    expect(decideConnectThreadSettingsStep({ mine: edited, synced, theirs }).kind).toBe("stop");
+  it("signs a normalized group for the accepted list and that group's revision", () => {
+    const compact = {
+      group: "settle",
+      putAwayThreadsWhenDone: false,
+      threadSettleRules: {},
+    } as const;
+    const explicit = connectThreadSettingsPart({ ...mine, ...compact }, "settle");
+    expect(sameThreadSettingsPart(compact, explicit)).toBe(true);
+    expect(connectThreadSettingsText("list", 3, compact)).toBe(
+      connectThreadSettingsText("list", 3, explicit),
+    );
+    const text = connectThreadSettingsText("list", 3, edited);
+    expect(text).toBe(
+      'octant/connect-thread-settings/v2|list|3|archive|{"completedThreadArchiveAfterDays":null}',
+    );
+    expect(connectThreadSettingsText("other", 3, edited)).not.toBe(text);
+    expect(connectThreadSettingsText("list", 4, edited)).not.toBe(text);
+    expect(connectThreadSettingsText("list", 3, archive)).not.toBe(text);
+  });
+
+  it("seeds a new group and refuses to republish a previously synced group that disappeared", () => {
+    expect(
+      decideConnectThreadSettingsStep({ mine: archive, synced: undefined, theirs: undefined }),
+    ).toBe("send");
+    expect(decideConnectThreadSettingsStep({ mine: edited, synced, theirs: undefined })).toBe(
+      "stop",
+    );
+    expect(
+      decideConnectThreadSettingsStep({ mine: archive, synced: undefined, theirs: synced }),
+    ).toBe("take");
+    expect(
+      decideConnectThreadSettingsStep({ mine: edited, synced: undefined, theirs: synced }),
+    ).toBe("ask");
+  });
+
+  it("tracks changes to this group independently and asks when both sides diverge", () => {
+    const newer = { revision: 4, settings: edited };
+    expect(decideConnectThreadSettingsStep({ mine: archive, synced, theirs: synced })).toBe(
+      "nothing",
+    );
+    expect(decideConnectThreadSettingsStep({ mine: edited, synced, theirs: synced })).toBe("send");
+    expect(decideConnectThreadSettingsStep({ mine: archive, synced, theirs: newer })).toBe("take");
+    expect(decideConnectThreadSettingsStep({ mine: edited, synced, theirs: newer })).toBe("take");
+    expect(
+      decideConnectThreadSettingsStep({
+        mine: { ...edited, completedThreadArchiveAfterDays: 30 },
+        synced,
+        theirs: newer,
+      }),
+    ).toBe("ask");
+  });
+
+  it("asks about differing settings even at the same revision after a restore", () => {
+    for (const revision of [2, 3]) {
+      const theirs = { revision, settings: edited };
+      expect(decideConnectThreadSettingsStep({ mine: archive, synced, theirs })).toBe("ask");
+      expect(decideConnectThreadSettingsStep({ mine: edited, synced, theirs })).toBe("take");
+    }
   });
 });
 

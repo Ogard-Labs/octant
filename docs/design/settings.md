@@ -862,16 +862,19 @@ computer itself, and a paired browser shows one line saying so.
   gave is offered while the profile has none. **Public links** offers the share
   service beside Connect with **Use this address**, says when it is in use, and
   leaves the Public links switch as it is.
-- **Sync thread settings** starts off and is separate from profile sync. Turn
-  it on once per accepted computer. It shares Settle and archive rules,
-  stalled-turn limits and global compaction defaults, which can trigger paid
-  calls. The Connect operator can read the copy. Per-account overrides,
-  credentials, permissions, provider choices and appearance stay local.
-  When copies differ on first sync or after concurrent edits, show only the
-  differences and let the person choose the copy. Refresh open Settings when
-  the host accepts a change. A pause explains why and offers **Try again**.
-  Switching sync off keeps the current choices. See [Octant
-  Connect](octant-connect.md) for signed copies and revision checks.
+- **Sync thread settings** starts off and is separate from profile sync.
+  Show a checklist before enabling it on each accepted computer. **Settle
+  rules** and **Archive timing** start checked. **Stalled-turn limits** and
+  **Compaction defaults** start unchecked. Explain that automatic compaction
+  can trigger paid calls. The Connect operator can read shared values.
+  Per-account overrides, paths, credentials, permissions, provider choices
+  and appearance stay local. With sync on, changes to the checklist take
+  effect immediately. Clearing the last group turns sync off. Keep local
+  values when sync stops. Show only the differences in conflicting groups
+  and let the person choose a side while other groups keep syncing. Refresh
+  open Settings when the host accepts changes. A pause explains why and
+  offers **Try again**. See [Octant Connect](octant-connect.md#thread-settings)
+  for signed copies, revision checks and account-wide deletion.
 - **Account** holds the linked provider with **Unlink…** or **Link…**, the
   profile copy with **Delete copy…** and the separate **Delete settings copy…**.
   Each of these and each sign-out asks first,

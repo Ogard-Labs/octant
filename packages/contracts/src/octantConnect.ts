@@ -343,15 +343,37 @@ export const decodeConnectProfileWrite = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
-/** Only these global choices can follow a person between computers. */
-export const ConnectThreadSettings = Schema.Struct({
+export const CONNECT_THREAD_GROUPS = ["settle", "archive", "limits", "compaction"] as const;
+export const ConnectThreadGroup = Schema.Literals(CONNECT_THREAD_GROUPS);
+export type ConnectThreadGroup = typeof ConnectThreadGroup.Type;
+export const DEFAULT_CONNECT_THREAD_GROUPS = [
+  "settle",
+  "archive",
+] as const satisfies readonly ConnectThreadGroup[];
+export const ConnectThreadGroups = Schema.Array(ConnectThreadGroup).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(CONNECT_THREAD_GROUPS.length),
+  Schema.makeFilter((groups) => new Set(groups).size === groups.length),
+);
+export const decodeConnectThreadGroups = Schema.decodeUnknownSync(
+  ConnectThreadGroups,
+  STRICT_DECODE_OPTIONS,
+);
+
+const settleFields = {
   putAwayThreadsWhenDone: Schema.Boolean,
   threadSettleRules: ThreadSettleRules,
+};
+const archiveFields = {
   completedThreadArchiveAfterDays: Schema.NullOr(CompletedThreadArchiveAfterDays),
+};
+const limitFields = {
   stalledTurnLimitMinutes: Schema.NullOr(StalledTurnLimitMinutes),
   fullAccessStalledTurnLimitMinutes: Schema.NullOr(StalledTurnLimitMinutes),
   providerToolCallPauseLimitMinutes: Schema.NullOr(ProviderToolCallPauseLimitMinutes),
   backgroundSessionIdleLimitMinutes: Schema.NullOr(BackgroundSessionIdleLimitMinutes),
+};
+const compactionFields = {
   autoCompactOctantWindowPercent: Schema.NullOr(AutoCompactWindowPercent),
   autoCompactRuntimeWindowPercent: Schema.NullOr(AutoCompactWindowPercent),
   autoCompactIdleMinutes: Schema.NullOr(AutoCompactIdleMinutes),
@@ -359,19 +381,50 @@ export const ConnectThreadSettings = Schema.Struct({
   claudeQuietCompaction: ClaudeQuietCompaction,
   backgroundCompaction: Schema.Boolean,
   claudeScheduleCompaction: Schema.Boolean,
+};
+
+/** The full local reading. Only individually selected parts go over the wire. */
+export const ConnectThreadSettings = Schema.Struct({
+  ...settleFields,
+  ...archiveFields,
+  ...limitFields,
+  ...compactionFields,
 });
 export type ConnectThreadSettings = typeof ConnectThreadSettings.Type;
 
+export const ConnectThreadSettingsPart = Schema.Union([
+  Schema.Struct({ group: Schema.Literal("settle"), ...settleFields }),
+  Schema.Struct({ group: Schema.Literal("archive"), ...archiveFields }),
+  Schema.Struct({ group: Schema.Literal("limits"), ...limitFields }),
+  Schema.Struct({ group: Schema.Literal("compaction"), ...compactionFields }),
+]);
+export type ConnectThreadSettingsPart = typeof ConnectThreadSettingsPart.Type;
+const conflicts = Schema.Array(ConnectThreadSettingsPart).check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(CONNECT_THREAD_GROUPS.length),
+  Schema.makeFilter((parts) => new Set(parts.map((part) => part.group)).size === parts.length),
+);
+
 export const SignedConnectThreadSettings = Schema.Struct({
-  settings: ConnectThreadSettings,
+  revision: PositiveInt,
+  settings: ConnectThreadSettingsPart,
   by: digest,
   signature: ConnectSignature,
 });
 export type SignedConnectThreadSettings = typeof SignedConnectThreadSettings.Type;
+const signedParts = Schema.Array(SignedConnectThreadSettings).check(
+  Schema.isMaxLength(CONNECT_THREAD_GROUPS.length),
+  Schema.makeFilter(
+    (parts) => new Set(parts.map((part) => part.settings.group)).size === parts.length,
+  ),
+);
 export const ConnectThreadSettingsCopy = Schema.Struct({
   status: Schema.Literal("ok"),
   revision: NonNegativeInt,
-  signed: Schema.optional(SignedConnectThreadSettings),
+  /** Preserved across new writes so offline computers can notice an intervening deletion. */
+  deletedAtRevision: Schema.optional(PositiveInt),
+  /** Absent after deletion. Empty when none of the requested groups has a copy yet. */
+  signed: Schema.optional(signedParts),
 });
 export type ConnectThreadSettingsCopy = typeof ConnectThreadSettingsCopy.Type;
 export const decodeConnectThreadSettingsCopy = Schema.decodeUnknownSync(
@@ -379,7 +432,7 @@ export const decodeConnectThreadSettingsCopy = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 export const decodeConnectThreadSettingsWrite = Schema.decodeUnknownSync(
-  Schema.Struct({ baseRevision: NonNegativeInt, signed: SignedConnectThreadSettings }),
+  Schema.Struct({ baseRevision: NonNegativeInt, signed: signedParts.check(Schema.isMinLength(1)) }),
   STRICT_DECODE_OPTIONS,
 );
 
@@ -716,12 +769,23 @@ export const ConnectHostStatus = Schema.Struct({
   threadSettings: Schema.optional(
     Schema.Union([
       Schema.Struct({ kind: Schema.Literal("off") }),
-      Schema.Struct({ kind: Schema.Literal("in-step"), at: Schema.optional(UtcTimestamp) }),
-      Schema.Struct({ kind: Schema.Literal("paused"), problem: ConnectHostRefusalKind }),
+      Schema.Struct({
+        kind: Schema.Literal("in-step"),
+        groups: ConnectThreadGroups,
+        at: Schema.optional(UtcTimestamp),
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("paused"),
+        groups: ConnectThreadGroups,
+        at: Schema.optional(UtcTimestamp),
+        problem: ConnectHostRefusalKind,
+      }),
       Schema.Struct({
         kind: Schema.Literal("choose"),
-        mine: ConnectThreadSettings,
-        theirs: ConnectThreadSettings,
+        groups: ConnectThreadGroups,
+        at: Schema.optional(UtcTimestamp),
+        mine: conflicts,
+        theirs: conflicts,
         revision: NonNegativeInt,
       }),
     ]),
@@ -771,10 +835,14 @@ export const ConnectHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("start-over") }),
   /** Lets a device back in that the person removed on this computer. */
   Schema.Struct({ kind: Schema.Literal("let-back-in"), entryId: ConnectEntryId }),
-  Schema.Struct({ kind: Schema.Literal("sync-thread-settings"), enabled: Schema.Boolean }),
+  Schema.Struct({
+    kind: Schema.Literal("sync-thread-settings"),
+    enabled: Schema.Boolean,
+    groups: Schema.optional(ConnectThreadGroups),
+  }),
   Schema.Struct({
     kind: Schema.Literal("choose-thread-settings"),
-    mine: ConnectThreadSettings,
+    mine: conflicts,
     keep: Schema.Literals(["this-computer", "connect"]),
     revision: NonNegativeInt,
   }),

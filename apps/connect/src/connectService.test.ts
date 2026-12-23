@@ -1,17 +1,31 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
 import { createHmac, randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { ConnectAccount, ConnectRole } from "@octant/contracts/octant-connect";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
+import type {
+  ConnectAccount,
+  ConnectRole,
+  ConnectThreadSettingsPart,
+} from "@octant/contracts/octant-connect";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import {
+  connectCircleEntryText,
   connectCircleLastText,
   connectComputerClaimText,
+  nextConnectCircleEntry,
 } from "@octant/domain/octant-connect-circle";
+import {
+  connectThreadSettingsOf,
+  connectThreadSettingsText,
+} from "@octant/domain/octant-connect-policy";
+import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { runAdmin } from "./adminCli.ts";
 import { type ConnectConfig, readConnectConfig } from "./config.ts";
+import { sha256Hex } from "./keys.ts";
 import { AddressLimits, networkKey } from "./limits.ts";
 import type { Mail } from "./mail.ts";
 import { type ConnectService, ConnectStartRefused, startConnectService } from "./server.ts";
@@ -163,15 +177,19 @@ async function listComputer(key: TestKey, name = "Studio") {
   expect((await ask("PUT", "/v1/account/this", update, key)).body.status).toBe("done");
 }
 
-/** The computer shows that the identity it is listed under is its own. */
-async function proveComputer(key: TestKey) {
-  const member = {
+function memberOf(identity: TestKey, hostId: string) {
+  return {
     role: "computer",
-    publicKey: HOST_KEY.spki,
-    hostId: decodeStableHostId(HOST_ID),
+    publicKey: identity.spki,
+    hostId: decodeStableHostId(hostId),
   } as const;
+}
+
+/** The computer shows that the identity it is listed under is its own. */
+async function proveComputer(key: TestKey, identity = HOST_KEY, hostId = HOST_ID) {
+  const member = memberOf(identity, hostId);
   const text = connectComputerClaimText({ connectKeyFingerprint: key.fingerprint, member });
-  const claim = { member, signature: signText(HOST_KEY, text) };
+  const claim = { member, signature: signText(identity, text) };
   return await ask("PUT", "/v1/circle/computer", claim, key);
 }
 
@@ -713,6 +731,208 @@ describe("a computer whose sign-in ended", () => {
     const other = { ...signed, circleId: "d".repeat(64) };
     expect((await ask("POST", "/v1/circle/last", other)).body.kind).toBe("bad-proof");
     expect((await ask("POST", "/v1/circle/last", { circleId: "c" })).body.kind).toBe("invalid");
+  });
+});
+
+describe("selective thread settings sync", () => {
+  const path = "/v1/thread-settings";
+  const settle = { group: "settle", putAwayThreadsWhenDone: true, threadSettleRules: {} } as const;
+  const archive = { group: "archive", completedThreadArchiveAfterDays: 14 } as const;
+
+  async function computers() {
+    start();
+    const first = await signIn("desktop");
+    const second = await signIn("computer");
+    const other = testKey();
+    const otherId = "a2f77ea0-0616-4fd8-a919-e8766c2063c0";
+    expect((await proveComputer(first)).status).toBe(200);
+    expect((await proveComputer(second, other, otherId)).status).toBe(200);
+    const at = decodeUtcTimestamp(new Date(now).toISOString());
+    const begin = nextConnectCircleEntry({
+      circle: undefined,
+      at,
+      by: IDENTITY,
+      change: { kind: "start", member: memberOf(HOST_KEY, HOST_ID) },
+    });
+    const circleId = sha256Hex(connectCircleEntryText(begin));
+    const accept = nextConnectCircleEntry({
+      circle: { digests: [circleId] },
+      at,
+      by: IDENTITY,
+      change: { kind: "accept", member: memberOf(other, otherId) },
+    });
+    const entries = [begin, accept].map((entry) => ({
+      ...entry,
+      signature: signText(HOST_KEY, connectCircleEntryText(entry)),
+    }));
+    const write = { after: 0, startOver: true, entries };
+    expect((await ask("POST", "/v1/circle", write, first)).status).toBe(200);
+
+    const client = (key: TestKey, identity: TestKey) => ({
+      sign: (revision: number, settings: ConnectThreadSettingsPart) => ({
+        settings,
+        revision,
+        by: identity.fingerprint,
+        signature: signText(identity, connectThreadSettingsText(circleId, revision, settings)),
+      }),
+      read: async (query = "") => (await ask("GET", path + query, undefined, key)).body,
+      put: async (baseRevision: number, signed: readonly unknown[]) =>
+        (await ask("PUT", path, { baseRevision, signed }, key)).body,
+      remove: async (revision: number) =>
+        (await ask("DELETE", `${path}?revision=${revision}`, undefined, key)).body,
+    });
+    const removeHeadless = async () => {
+      const removal = nextConnectCircleEntry({
+        circle: { digests: [circleId, sha256Hex(connectCircleEntryText(accept))] },
+        at,
+        by: IDENTITY,
+        change: { kind: "remove", member: other.fingerprint },
+      });
+      const entry = { ...removal, signature: signText(HOST_KEY, connectCircleEntryText(removal)) };
+      const update = { after: 2, entries: [entry] };
+      expect((await ask("POST", "/v1/circle", update, first)).status).toBe(200);
+    };
+    return { desktop: client(first, HOST_KEY), headless: client(second, other), removeHeadless };
+  }
+
+  test("reads only requested groups and preserves another computer's signed revisions", async () => {
+    const { desktop, headless } = await computers();
+    expect(await desktop.read("?groups=archive")).toEqual({ status: "ok", revision: 0 });
+    const initial = [desktop.sign(1, settle), desktop.sign(1, archive)];
+    expect(await desktop.put(0, initial)).toEqual({ status: "ok", revision: 1, signed: initial });
+    const metadata = { status: "ok", revision: 1, signed: [] };
+    expect(await headless.read()).toEqual(metadata);
+    expect(await headless.read("?groups=limits,compaction")).toEqual(metadata);
+    expect(await headless.read("?groups=archive")).toEqual({ ...metadata, signed: [initial[1]] });
+    const edited = headless.sign(2, { ...archive, completedThreadArchiveAfterDays: null });
+    expect(await headless.put(1, [edited])).toEqual({
+      status: "ok",
+      revision: 2,
+      signed: [edited],
+    });
+    const both = { status: "ok", revision: 2, signed: [initial[0], edited] };
+    expect(await desktop.read("?groups=settle,archive")).toEqual(both);
+    expect(await desktop.read("?groups=settle%2Carchive")).toEqual(both);
+    expect(await desktop.read("?groups=settle")).toEqual({ ...both, signed: [initial[0]] });
+  });
+
+  test("rejects invalid selections, unknown fields and mixed signatures as a whole", async () => {
+    const { desktop, headless } = await computers();
+    for (const query of [
+      "?groups=",
+      "?groups=archive,archive",
+      "?groups=theme",
+      "?groups=archive&groups=limits",
+    ]) {
+      expect((await desktop.read(query)).kind).toBe("invalid");
+    }
+    const rules = desktop.sign(1, settle);
+    const timing = desktop.sign(1, archive);
+    for (const parts of [
+      [],
+      [rules, rules],
+      [desktop.sign(2, archive)],
+      [{ ...timing, settings: { ...archive, backgroundCompaction: true } }],
+    ]) {
+      expect((await desktop.put(0, parts)).kind).toBe("invalid");
+    }
+    for (const wrong of [
+      headless.sign(1, archive),
+      { ...timing, settings: { ...archive, completedThreadArchiveAfterDays: 90 } },
+    ]) {
+      expect((await desktop.put(0, [rules, wrong])).kind).toBe("bad-proof");
+    }
+    expect(await desktop.read()).toEqual({ status: "ok", revision: 0 });
+  });
+
+  test("applies one revision check across all groups and keeps it after deletion", async () => {
+    const { desktop, headless } = await computers();
+    expect((await desktop.put(0, [desktop.sign(1, settle)])).revision).toBe(1);
+    expect((await headless.put(0, [headless.sign(1, archive)])).kind).toBe(
+      "thread-settings-changed",
+    );
+    expect((await headless.put(1, [headless.sign(2, archive)])).revision).toBe(2);
+    expect((await desktop.remove(1)).kind).toBe("thread-settings-changed");
+    const deleted = { status: "ok", revision: 3 };
+    expect(await desktop.remove(2)).toEqual(deleted);
+    expect((await headless.put(2, [headless.sign(3, archive)])).kind).toBe(
+      "thread-settings-changed",
+    );
+    expect(await headless.read("?groups=settle,archive")).toEqual(deleted);
+    expect(await headless.remove(3)).toEqual(deleted);
+  });
+
+  test("retains the last deletion across recreation, edits and filtered reads", async () => {
+    const { desktop, headless } = await computers();
+    expect((await desktop.put(0, [desktop.sign(1, archive)])).revision).toBe(1);
+    expect(await desktop.remove(1)).toEqual({ status: "ok", revision: 2 });
+    const rules = desktop.sign(3, settle);
+    expect(await desktop.put(2, [rules])).toEqual({
+      status: "ok",
+      revision: 3,
+      deletedAtRevision: 2,
+      signed: [rules],
+    });
+    const timing = headless.sign(4, archive);
+    const copy = { status: "ok", revision: 4, deletedAtRevision: 2 };
+    expect(await headless.put(3, [timing])).toEqual({ ...copy, signed: [timing] });
+    expect(await desktop.read("?groups=settle")).toEqual({ ...copy, signed: [rules] });
+    expect(await desktop.read("?groups=limits")).toEqual({ ...copy, signed: [] });
+    expect(await desktop.read()).toEqual({ status: "ok", revision: 4, signed: [] });
+    expect(await desktop.remove(4)).toEqual({ status: "ok", revision: 5 });
+    expect(await desktop.read("?groups=settle")).toEqual({ status: "ok", revision: 5 });
+    expect((await desktop.put(5, [desktop.sign(6, settle)])).deletedAtRevision).toBe(5);
+  });
+
+  test("refuses groups signed by a removed computer and still permits an explicit deletion", async () => {
+    const { desktop, headless, removeHeadless } = await computers();
+    const rules = desktop.sign(1, settle);
+    expect((await desktop.put(0, [rules])).revision).toBe(1);
+    expect((await headless.put(1, [headless.sign(2, archive)])).revision).toBe(2);
+    await removeHeadless();
+    expect((await headless.read()).kind).toBe("not-allowed");
+    expect((await desktop.read("?groups=archive")).kind).toBe("invalid");
+    expect((await desktop.read("?groups=settle,archive")).kind).toBe("invalid");
+    expect(await desktop.read("?groups=settle")).toEqual({
+      status: "ok",
+      revision: 2,
+      signed: [rules],
+    });
+    expect(await desktop.read()).toEqual({ status: "ok", revision: 2, signed: [] });
+    expect(await desktop.remove(2)).toEqual({ status: "ok", revision: 3 });
+  });
+
+  test("leaves legacy or inconsistent copies intact until an explicit deletion", async () => {
+    const { desktop } = await computers();
+    const legacy = {
+      settings: connectThreadSettingsOf(defaultShellSettings()),
+      by: IDENTITY,
+      signature: signText(HOST_KEY, "old-format"),
+    };
+    const stored = { status: "ok", revision: 8, deletedAtRevision: 4 };
+    const current = desktop.sign(8, archive);
+    for (const invalid of [
+      legacy,
+      { ...stored, revision: 7, signed: [desktop.sign(7, settle)] },
+      { ...stored, signed: [desktop.sign(7, settle)] },
+      { ...stored, signed: [current, desktop.sign(4, settle)] },
+      { ...stored, signed: [current, desktop.sign(9, settle)] },
+    ]) {
+      const database = new Database(join(folder(), "connect.sqlite"));
+      try {
+        database
+          .query("INSERT OR REPLACE INTO thread_settings SELECT account_id, 8, ? FROM accounts")
+          .run(JSON.stringify(invalid));
+      } finally {
+        database.close();
+      }
+      expect(await desktop.read()).toEqual({ status: "ok", revision: 8, signed: [] });
+      expect((await desktop.read("?groups=settle")).kind).toBe("invalid");
+      expect((await desktop.put(8, [desktop.sign(9, settle)])).kind).toBe("invalid");
+      expect((await desktop.remove(7)).kind).toBe("thread-settings-changed");
+    }
+    expect(await desktop.remove(8)).toEqual({ status: "ok", revision: 9 });
+    expect((await desktop.put(9, [desktop.sign(10, settle)])).revision).toBe(10);
   });
 });
 

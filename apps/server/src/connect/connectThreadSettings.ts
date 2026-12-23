@@ -4,6 +4,9 @@
 import { decodeUtcTimestamp } from "@octant/contracts";
 import {
   CONNECT_ROUTES,
+  DEFAULT_CONNECT_THREAD_GROUPS,
+  type ConnectThreadGroup,
+  type ConnectThreadSettingsPart,
   decodeConnectThreadSettingsCopy,
   type ConnectHostCommand,
   type ConnectHostRefusalKind,
@@ -13,8 +16,10 @@ import {
 } from "@octant/contracts/octant-connect";
 import {
   connectThreadSettingsText,
+  connectThreadSettingsPart,
+  type ThreadSettingsVersion,
   decideConnectThreadSettingsStep,
-  sameConnectThreadSettings,
+  sameThreadSettingsPart,
   type ConnectCircle,
   type ConnectReply,
 } from "@octant/domain";
@@ -24,7 +29,7 @@ import type { ConnectHostState } from "./connectState";
 
 export interface ThreadSettingsPort {
   readonly read: () => ConnectThreadSettings;
-  readonly write: (settings: ConnectThreadSettings) => void;
+  readonly write: (settings: readonly ConnectThreadSettingsPart[]) => void;
 }
 
 type Refusal = ConnectHostRefusalKind | undefined;
@@ -61,7 +66,7 @@ export class ConnectThreadSettingsSync {
   status(): Status {
     const state = this.#options.state();
     if (state === undefined) return { kind: "off" };
-    return this.#pending ?? { kind: "in-step", at: state.synced?.at };
+    return this.#pending ?? { kind: "in-step", groups: state.groups, at: state.at };
   }
 
   reset(): void {
@@ -69,16 +74,22 @@ export class ConnectThreadSettingsSync {
     this.#dueAt = 0;
   }
 
-  async enable(enabled: boolean): Promise<Refusal> {
+  async enable(enabled: boolean, selected?: readonly ConnectThreadGroup[]): Promise<Refusal> {
     this.reset();
     if (!enabled) {
       this.#options.save(undefined);
       return undefined;
     }
-    if (this.#options.state() === undefined) {
-      if ((await this.#options.circle()) === undefined) return "not-allowed";
-      this.#options.save({});
-    }
+    const held = this.#options.state();
+    if (held === undefined && (await this.#options.circle()) === undefined) return "not-allowed";
+    const groups = selected ?? held?.groups ?? DEFAULT_CONNECT_THREAD_GROUPS;
+    // Persist opt-outs before contacting Connect, even when it is unreachable.
+    // Adding a group back compares fresh copies without a stale baseline.
+    this.#options.save({
+      ...held,
+      groups,
+      agreed: held?.agreed.filter(({ settings }) => groups.includes(settings.group)) ?? [],
+    });
     return this.sync();
   }
 
@@ -112,7 +123,10 @@ export class ConnectThreadSettingsSync {
     // A concurrent edit won. Read again without applying the person's now
     // stale choice. A second race waits for the next regular look.
     if (refusal === "thread-settings-changed") refusal = await this.#exchange();
-    if (refusal !== undefined) this.#pending = { kind: "paused", problem: refusal };
+    const state = this.#options.state();
+    if (refusal !== undefined && state !== undefined) {
+      this.#pending = { kind: "paused", groups: state.groups, at: state.at, problem: refusal };
+    }
     return refusal;
   }
 
@@ -127,74 +141,145 @@ export class ConnectThreadSettingsSync {
     ) {
       return "not-allowed";
     }
+    const { groups } = held;
     const read = await ask({
       method: "GET",
-      path: CONNECT_ROUTES.threadSettings,
+      path: `${CONNECT_ROUTES.threadSettings}?groups=${groups.join(",")}`,
       decode: decodeConnectThreadSettingsCopy,
     });
-    if (read.status === "refused")
-      return read.kind === "not-found" ? "thread-settings-unsupported" : read.kind;
-    const { revision, signed } = read.value;
-    if (signed !== undefined) {
-      // Even an unreadable first copy may be deleted while sync is paused.
-      // Remember that one existed so this host cannot publish over its deletion.
-      if (held.seen !== true && held.synced === undefined) save({ seen: true });
-      const member = circle.members.get(signed.by);
-      const payload = connectThreadSettingsText(circle.id, revision, signed.settings);
+    if (read.status === "refused") {
+      if (read.kind === "not-found") return "thread-settings-unsupported";
+      return read.kind === "invalid" ? "thread-settings-unverified" : read.kind;
+    }
+    const { revision, signed, deletedAtRevision = 0 } = read.value;
+    // An offline computer may miss the empty copy entirely if another
+    // computer starts sharing again. Never carry consent across a deletion.
+    if (
+      held.seenRevision !== undefined &&
+      (signed === undefined
+        ? revision !== held.seenRevision
+        : deletedAtRevision > held.seenRevision)
+    )
+      return this.enable(false);
+    // Record the read before sending even the very first write. If its
+    // receipt is lost, a retry can still distinguish a deletion from a
+    // write that never reached Connect.
+    if (held.seenRevision !== revision) save({ ...held, seenRevision: revision });
+    if (deletedAtRevision > revision) return "thread-settings-unverified";
+    for (const part of signed ?? []) {
+      const member = circle.members.get(part.by);
+      const payload = connectThreadSettingsText(circle.id, part.revision, part.settings);
       if (
+        part.revision > revision ||
+        part.revision <= deletedAtRevision ||
+        !groups.includes(part.settings.group) ||
         member?.role !== "computer" ||
-        !verifySignature({ payload, publicKey: member.publicKey, signature: signed.signature })
+        !verifySignature({ payload, publicKey: member.publicKey, signature: part.signature })
       ) {
         return "thread-settings-unverified";
       }
     }
-    // Read the local settings after the network wait. No other local work
-    // can interleave between deciding to take a copy and journaling it.
-    const mine = local.read();
-    const step = decideConnectThreadSettingsStep({
-      ...held,
-      mine,
-      theirs: { revision, settings: signed?.settings },
-    });
-    const shown = this.#pending;
-    this.#pending = undefined;
-    if (step.kind === "stop") return this.enable(false);
-    if (step.kind === "nothing") return undefined;
-    if (step.kind === "ask") {
-      if (
-        shown?.kind !== "choose" ||
-        choice?.revision !== revision ||
-        shown.revision !== revision ||
-        !sameConnectThreadSettings(choice.mine, mine) ||
-        !sameConnectThreadSettings(shown.theirs, step.settings)
-      ) {
-        this.#pending = { kind: "choose", mine, theirs: step.settings, revision };
-        return undefined;
+    // Decide and apply local changes together after the network wait. A
+    // disagreement in one group leaves the other groups free to sync.
+    const localSettings = local.read();
+    const send: ConnectThreadSettingsPart[] = [];
+    const take: ThreadSettingsVersion[] = [];
+    const mine: ConnectThreadSettingsPart[] = [];
+    const conflicts: ThreadSettingsVersion[] = [];
+    for (const group of groups) {
+      const here = connectThreadSettingsPart(localSettings, group);
+      const synced = held.agreed.find((item) => item.settings.group === group);
+      const theirs = signed?.find((item) => item.settings.group === group);
+      const step = decideConnectThreadSettingsStep({ mine: here, synced, theirs });
+      if (step === "stop") return this.enable(false);
+      if (step === "send") send.push(here);
+      if (step === "take" && theirs) take.push(theirs);
+      if (step === "ask" && theirs) {
+        mine.push(here);
+        conflicts.push(theirs);
       }
     }
-
-    const at = decodeUtcTimestamp(new Date(now()).toISOString());
-    if (step.kind === "take" || (step.kind === "ask" && choice?.keep === "connect")) {
-      if (!sameConnectThreadSettings(mine, step.settings)) local.write(step.settings);
-      save({ synced: { revision, settings: step.settings, at } });
-      return undefined;
+    const shown = this.#pending;
+    const theirs = conflicts.map((part) => part.settings);
+    const resolved =
+      shown?.kind === "choose" &&
+      choice?.revision === revision &&
+      shown.revision === revision &&
+      sameParts(choice.mine, mine) &&
+      sameParts(shown.mine, mine) &&
+      sameParts(shown.theirs, theirs);
+    if (resolved) {
+      if (choice.keep === "connect") take.push(...conflicts);
+      else send.push(...mine);
     }
-
-    const next = revision + 1;
-    const signature = identity.sign(connectThreadSettingsText(circle.id, next, mine));
-    const written = await ask({
-      method: "PUT",
-      path: CONNECT_ROUTES.threadSettings,
-      decode: decodeConnectThreadSettingsCopy,
-      body: {
-        baseRevision: revision,
-        signed: { settings: mine, by: identity.identityFingerprint, signature },
-      },
-    });
-    if (written.status === "refused") return written.kind;
-    if (written.value.revision !== next || written.value.signed?.signature !== signature)
-      return "invalid";
-    save({ synced: { revision: next, settings: mine, at } });
+    this.#pending = undefined;
+    let agreed = held.agreed;
+    let at = held.at;
+    const remember = (items: readonly ThreadSettingsVersion[], seenRevision: number) => {
+      const keep = agreed.filter(
+        (part) => !items.some((item) => item.settings.group === part.settings.group),
+      );
+      agreed = [...keep, ...items.map(({ revision, settings }) => ({ revision, settings }))];
+      at = decodeUtcTimestamp(new Date(now()).toISOString());
+      save({ groups, agreed, at, seenRevision });
+    };
+    if (take.length > 0) {
+      const changed = take
+        .map((part) => part.settings)
+        .filter(
+          (part) =>
+            !sameThreadSettingsPart(part, connectThreadSettingsPart(localSettings, part.group)),
+        );
+      if (changed.length > 0) local.write(changed);
+      remember(take, revision);
+    }
+    if (send.length > 0) {
+      const next = revision + 1;
+      const batch = send.map((settings) => ({
+        revision: next,
+        settings,
+        by: identity.identityFingerprint,
+        signature: identity.sign(connectThreadSettingsText(circle.id, next, settings)),
+      }));
+      const written = await ask({
+        method: "PUT",
+        path: CONNECT_ROUTES.threadSettings,
+        decode: decodeConnectThreadSettingsCopy,
+        body: { baseRevision: revision, signed: batch },
+      });
+      if (written.status === "refused") return written.kind;
+      const receipt = written.value.signed;
+      if (
+        written.value.revision !== next ||
+        receipt?.length !== batch.length ||
+        !batch.every((sent) => receipt.some((item) => item.signature === sent.signature))
+      )
+        return "invalid";
+      remember(batch, next);
+    }
+    if (mine.length > 0 && !resolved) {
+      this.#pending = {
+        kind: "choose",
+        groups,
+        at,
+        mine,
+        theirs,
+        revision: send.length > 0 ? revision + 1 : revision,
+      };
+    }
     return undefined;
   }
+}
+
+function sameParts(
+  left: readonly ConnectThreadSettingsPart[],
+  right: readonly ConnectThreadSettingsPart[],
+) {
+  return (
+    left.length === right.length &&
+    left.every((part, index) => {
+      const other = right[index];
+      return other !== undefined && sameThreadSettingsPart(part, other);
+    })
+  );
 }

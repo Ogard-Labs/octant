@@ -17,7 +17,7 @@ import {
 } from "@octant/contracts";
 import {
   defaultEnvironmentPresentationState,
-  connectThreadSettingsOf,
+  connectThreadSettingsPart,
   defaultShellSettings,
   defaultWindowWorkspace,
   resolveSurfaceDescriptors,
@@ -1921,16 +1921,18 @@ describe("ShellService", () => {
       settings: { settings: current, aggregateVersion: decodeAggregateVersion(12) },
     });
     const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
-    const saved = connectThreadSettingsOf(current);
-    service.setThreadSettings(saved);
+    service.setThreadSettings([connectThreadSettingsPart(current, "settle")]);
     expect(append).not.toHaveBeenCalled();
-    const changed = {
-      ...saved,
-      putAwayThreadsWhenDone: false,
-      completedThreadArchiveAfterDays: null,
+    const changed = { completedThreadArchiveAfterDays: null };
+    const fromConnect = {
+      group: "archive" as const,
+      ...changed,
+      putAwayThreadsWhenDone: !current.putAwayThreadsWhenDone,
+      backgroundCompaction: !current.backgroundCompaction,
+      providerTelemetry: false,
+      sidebarWidth: 200,
     };
-    const fromConnect = { ...changed, providerTelemetry: false, sidebarWidth: 200 };
-    service.setThreadSettings(fromConnect);
+    service.setThreadSettings([fromConnect]);
     expect(append).toHaveBeenCalledOnce();
     expect(append.mock.calls[0]?.[0]).toMatchObject({
       expectedVersion: 12,

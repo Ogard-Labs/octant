@@ -312,7 +312,7 @@ export function ConnectAccountSection(props: {
           {status.threadSettings === undefined ? null : (
             <SettingRow
               label="Thread settings copy"
-              description="Remove the shared rules and keep each computer’s current choices."
+              description="Delete all shared groups, including any this computer doesn’t sync."
               focused={props.focusedSetting === "connect-thread-settings-copy"}
               scope="host"
               settingId="connect-thread-settings-copy"
@@ -322,7 +322,7 @@ export function ConnectAccountSection(props: {
                 disabled={connect.busy}
                 onClick={ask({
                   title: "Delete the thread settings copy?",
-                  body: "Octant Connect removes the shared settings. Computers stop syncing them when they next check. Each keeps its own rules.",
+                  body: "This deletes every group of thread settings from Octant Connect, even those unchecked here. All computers stop syncing them when they next check. Each keeps its own settings.",
                   confirm: "Delete copy",
                   command: { kind: "delete-thread-settings-copy" },
                 })}

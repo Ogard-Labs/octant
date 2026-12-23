@@ -101,7 +101,6 @@ import {
   remoteListenerOrigin,
   rosterMemberWebOrigin,
   sameConnectProfile,
-  sameConnectThreadSettings,
   connectThreadSettingsOf,
   webhookNumbersKeepSenderText,
 } from "@octant/domain";
@@ -1848,11 +1847,7 @@ export function wireRemote(deps: RemoteDependencies) {
       ? undefined
       : () => connect.profileChanged(),
   );
-  shellService.onSettingsReplaced(({ previous, settings }) =>
-    sameConnectThreadSettings(previous, settings)
-      ? undefined
-      : () => connect.threadSettingsChanged(),
-  );
+  shellService.onSettingsReplaced((change) => () => connect.threadSettingsChanged(change));
   scheduleBackgroundTimeout(() => connect.start(), 0);
   scheduleBackgroundInterval(() => void connect.look().catch(() => undefined), WEBHOOK_LOOK_MS);
   backgroundStops.push(() => connect.stop());

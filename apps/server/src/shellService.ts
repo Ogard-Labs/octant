@@ -1,7 +1,7 @@
 import {
   ActorId,
   type CodeThread,
-  type ConnectThreadSettings,
+  type ConnectThreadSettingsPart,
   type OctantMode,
   AggregateVersion,
   CorrelationId,
@@ -37,7 +37,7 @@ import {
   classifyCanvasTabRestore,
   classifyThreadOwnedCanvasTab,
   defaultShellSettings,
-  connectThreadSettingsOf,
+  connectThreadSettingsPatch,
   sameConnectThreadSettings,
   defaultWindowWorkspace,
   enabledModes,
@@ -666,18 +666,19 @@ export class ShellService implements ShellServiceApi {
   }
 
   /** Apply only the shared thread preferences, preserving every other host choice. */
-  setThreadSettings(fromConnect: ConnectThreadSettings): void {
+  setThreadSettings(fromConnect: readonly ConnectThreadSettingsPart[]): void {
     this.#assertReady();
     try {
       const stored = this.#persistence.readShellSettings();
       const current = stored?.settings ?? defaultShellSettings();
-      if (sameConnectThreadSettings(current, fromConnect)) return;
+      const settings = { ...current, ...connectThreadSettingsPatch(fromConnect) };
+      if (sameConnectThreadSettings(current, settings)) return;
       this.#persistence.journal.append({
         aggregate: { aggregateType: "shell-settings", aggregateId: SHELL_SETTINGS_AGGREGATE_ID },
         expectedVersion: stored?.aggregateVersion ?? decodeAggregateVersion(0),
         events: [
           this.#pendingEvent("shell.settings-replaced", {
-            settings: { ...current, ...connectThreadSettingsOf(fromConnect) },
+            settings,
           }),
         ],
       });

@@ -108,6 +108,7 @@ function ThisComputer(props: ThisComputerProps) {
       ) : (
         <SignedIn
           {...props}
+          key={`${signedIn.address}/${signedIn.entryId}`}
           connect={connect}
           onSignedOut={setEnded}
           signedIn={signedIn}
