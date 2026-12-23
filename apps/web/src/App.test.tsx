@@ -25,7 +25,7 @@ import {
 } from "@octant/contracts";
 import type { NavigatorAssistantClient } from "@octant/client-runtime/navigator-assistant-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type { ChatClient } from "@octant/client-runtime/chat-client";
+import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CanvasCreateRequest, CanvasCreateResult } from "@octant/contracts/canvas-cards";
 import type { ShellClient } from "@octant/client-runtime/shell-client";
@@ -2898,7 +2898,7 @@ describe("App", () => {
     await waitFor(() => expect(snapshotRequests()).toHaveLength(1));
   });
 
-  it.each(["cancel", "changed destination", "send"])(
+  it.each(["cancel", "changed destination", "stale receipt", "changed model", "send"])(
     "protects the original conversation and reviewed text in Troubleshoot Octant on %s",
     async (action) => {
       const user = userEvent.setup();
@@ -2918,27 +2918,35 @@ describe("App", () => {
       const digest = Array.from(new Uint8Array(hash), (byte) =>
         byte.toString(16).padStart(2, "0"),
       ).join("");
-      vi.mocked(chatApi.execute).mockResolvedValueOnce(
-        decodeChatCommandResult({
-          kind: "thread-created",
-          thread: {
-            id: createdChatThreadId,
-            providerInstanceId: instance.id,
-            modelId: model.id,
-            title: "Troubleshoot Octant",
-            toolsOff: true,
-            toolsOffEndpointDigest: action === "send" ? digest : "b".repeat(64),
-            lifecycle: "active",
-            researchEnabled: false,
-            researchRouting: "automatic",
-            restartContinuationOff: true,
-            personalityInstructions: "Be calm.",
-            version: 1,
-            createdAt: at,
-            updatedAt: at,
-          },
-        }),
-      );
+      if (action === "changed destination" || action === "changed model") {
+        vi.mocked(chatApi.execute).mockRejectedValueOnce(
+          new ChatClientFailure({
+            category: action === "changed model" ? "unsupported" : "stale",
+            message: "Selection unavailable.",
+          }),
+        );
+      } else
+        vi.mocked(chatApi.execute).mockResolvedValueOnce(
+          decodeChatCommandResult({
+            kind: "thread-created",
+            thread: {
+              id: createdChatThreadId,
+              providerInstanceId: instance.id,
+              modelId: model.id,
+              title: "Troubleshoot Octant",
+              toolsOff: true,
+              toolsOffEndpointDigest: action === "send" ? digest : "b".repeat(64),
+              lifecycle: "active",
+              researchEnabled: false,
+              researchRouting: "automatic",
+              restartContinuationOff: true,
+              personalityInstructions: "Be calm.",
+              version: 1,
+              createdAt: at,
+              updatedAt: at,
+            },
+          }),
+        );
       const reads: string[] = [];
       vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
@@ -3001,6 +3009,7 @@ describe("App", () => {
         expect(creation?.[0]).toMatchObject({
           kind: "create-tools-off-chat-thread",
           toolsOff: true,
+          reviewedEndpointDigest: digest,
         });
         expect(JSON.stringify(creation)).not.toContain("Edited but unsent.");
         expect(turn?.[0]).toMatchObject({
@@ -3011,7 +3020,7 @@ describe("App", () => {
         expect(reads).toEqual(["GET /api/diagnostics/triage"]);
         return;
       }
-      if (action === "changed destination") {
+      if (action !== "cancel") {
         await user.click(dialog.getByRole("button", { name: "Send" }));
         await dialog.findByText(/destination changed/);
         expect(dialog.getByLabelText("Brief")).toHaveValue("Edited but unsent.");
@@ -3019,6 +3028,7 @@ describe("App", () => {
         expect(chatApi.execute).toHaveBeenCalledTimes(1);
         expect(vi.mocked(chatApi.execute).mock.calls[0]?.[0]).toMatchObject({
           kind: "create-tools-off-chat-thread",
+          reviewedEndpointDigest: digest,
         });
         expect(composerThreadDrafts.read("chat", String(createdChatThreadId))?.text).not.toBe(
           "Edited but unsent.",
