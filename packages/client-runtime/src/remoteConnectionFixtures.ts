@@ -588,6 +588,8 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path === "/api/threads/tool-call-records" ||
         path.startsWith("/api/person-memory") ||
         path === "/api/shell/settings" ||
+        path === "/api/native-harness/routing" ||
+        path === "/api/agent-run-settings" ||
         path.startsWith("/api/folders/") ||
         path === "/api/host/resources" ||
         path === "/api/active-work" ||
@@ -614,7 +616,10 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path.startsWith("/api/spend-ceilings") ||
         path.startsWith("/api/thread-secrets/") ||
         path.startsWith("/api/host-control/")) &&
-      (method === "POST" || method === "GET")
+      (method === "POST" ||
+        method === "GET" ||
+        (method === "PUT" &&
+          (path === "/api/agent-run-settings" || path === "/api/native-harness/routing")))
     ) {
       if (!verifyProductProof(init, url)) {
         return Response.json({ category: "unauthorized" }, { status: 401 });

@@ -137,7 +137,12 @@ export function BrowserDownloadsPanel(props: BrowserDownloadsPanelProps) {
         )}
       </div>
       {shellSettings.error === undefined ? null : (
-        <OctantAlert tone="warning">{shellSettings.error}</OctantAlert>
+        <OctantAlert tone="warning">
+          {shellSettings.error}{" "}
+          <OctantButton type="button" size="sm" variant="secondary" onClick={shellSettings.retry}>
+            Reload settings
+          </OctantButton>
+        </OctantAlert>
       )}
       {open ? (
         <div className="flex flex-col gap-1">

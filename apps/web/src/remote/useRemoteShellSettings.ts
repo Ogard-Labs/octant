@@ -4,7 +4,7 @@ import {
   ShellSettingsReading,
   type ShellSettings,
 } from "@octant/contracts";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface RemoteShellSettingsPort {
   readonly baseUrl: string;
@@ -16,26 +16,28 @@ export interface RemoteShellSettingsState {
   readonly busy: boolean;
   readonly error: string | undefined;
   readonly update: (patch: Partial<ShellSettings>) => Promise<boolean>;
+  readonly retry: () => void;
 }
 
-/**
- * Reads and updates the host's shell settings over a Full person-paired
- * session (`GET` / `POST /api/shell/settings`). The host refuses every other
- * device session on this route.
- */
+/** A replacement must name the revision the person actually edited. Getting
+ * a fresh version and applying an old form to it could undo a synced rule. */
 export function useRemoteShellSettings(
   port: RemoteShellSettingsPort | undefined,
 ): RemoteShellSettingsState {
-  const [settings, setSettings] = useState<ShellSettings>();
+  const [reading, setReading] = useState<{
+    readonly port: RemoteShellSettingsPort;
+    readonly value: ShellSettingsReading;
+  }>();
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
+  const pending = useRef(false);
+  const retry = useCallback(() => setAttempt((previous) => previous + 1), []);
 
   useEffect(() => {
-    if (port === undefined) {
-      setSettings(undefined);
-      setError(undefined);
-      return;
-    }
+    setReading(undefined);
+    setError(undefined);
+    if (port === undefined) return;
     const controller = new AbortController();
     void (async () => {
       try {
@@ -44,63 +46,61 @@ export function useRemoteShellSettings(
           headers: { accept: "application/json" },
           signal: controller.signal,
         });
-        if (!response.ok || controller.signal.aborted) return;
-        const reading = decodeHostAnswer(ShellSettingsReading)(await response.json());
-        if (!controller.signal.aborted) {
-          setSettings(reading.settings);
-          setError(undefined);
+        if (response.ok) {
+          const value = decodeHostAnswer(ShellSettingsReading)(await response.json());
+          if (!controller.signal.aborted) setReading({ port, value });
+          return;
         }
       } catch {
-        // Older or unavailable shell settings stay unset without crashing the surface.
+        // The same retry is available when a host is offline or incompatible.
       }
+      if (!controller.signal.aborted) setError("Could not read settings from that computer.");
     })();
     return () => controller.abort();
-  }, [port]);
+  }, [port, attempt]);
 
   const update = useCallback(
     async (patch: Partial<ShellSettings>): Promise<boolean> => {
-      if (port === undefined) return false;
+      if (port === undefined || reading?.port !== port || pending.current) return false;
+      pending.current = true;
       setBusy(true);
       setError(undefined);
       try {
-        const url = new URL(SHELL_SETTINGS_PATH, port.baseUrl);
-        const current = await port.fetch(url, {
-          method: "GET",
-          headers: { accept: "application/json" },
-        });
-        if (!current.ok) {
-          setError("Could not read settings from that computer.");
-          return false;
-        }
-        const reading = decodeHostAnswer(ShellSettingsReading)(await current.json());
-        const replaced = await port.fetch(url, {
+        const replaced = await port.fetch(new URL(SHELL_SETTINGS_PATH, port.baseUrl), {
           method: "POST",
           headers: { accept: "application/json", "content-type": "application/json" },
           body: JSON.stringify({
-            expectedVersion: reading.version,
-            settings: { ...reading.settings, ...patch },
+            expectedVersion: reading.value.version,
+            settings: { ...reading.value.settings, ...patch },
           }),
         });
         if (!replaced.ok) {
-          setError("That computer did not save the setting.");
+          setError(
+            replaced.status === 409
+              ? "Settings changed on that computer. Reload them before trying again."
+              : "That computer did not save the setting.",
+          );
           return false;
         }
-        const body: unknown = await replaced.json();
-        const saved = decodeHostAnswer(ShellSettingsReading)({
-          settings: (body as { readonly settings?: unknown }).settings,
-          version: (body as { readonly version?: unknown }).version,
-        });
-        setSettings(saved.settings);
+        const value = decodeHostAnswer(ShellSettingsReading)(await replaced.json());
+        setReading({ port, value });
         return true;
       } catch {
         setError("That computer could not be reached to save the setting.");
         return false;
       } finally {
+        pending.current = false;
         setBusy(false);
       }
     },
-    [port],
+    [port, reading],
   );
 
-  return { settings, busy, error, update };
+  return {
+    settings: reading?.port === port ? reading?.value.settings : undefined,
+    busy,
+    error,
+    update,
+    retry,
+  };
 }
