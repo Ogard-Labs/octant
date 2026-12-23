@@ -2839,8 +2839,10 @@ include it once in the first turn's outside-content frame.
 **Checkpoints.** To continue after an unplanned sleep, enable both grants on
 the two linked computers. The source checks an eligible Work or Code thread
 ten seconds after a turn ends. Every five minutes it rechecks threads whose
-turns ended during this run in the last seven days. Check one at a time,
-skipping unchanged files and conversations. Stop a batch if delivery fails
+turns ended during this run in the last seven days. Wait at least five minutes
+after a delivery before sending changes to files, plans or Canvas versions
+alone. A new turn still triggers its own check. Check one at a time, skipping
+unchanged threads and their content. Stop a batch if delivery fails
 and retry on the next tick. A busy thread or one waiting for the person
 keeps its last idle checkpoint. Chat never takes checkpoints.
 
@@ -2864,7 +2866,8 @@ paused thread under the normal move rules. There is no automatic failover.
 The destination reports the continuation immediately and retries on
 startup and every five minutes until the source records its decision.
 The source keeps working independently. If it is still idle with the same
-revision, content, checkout or Work binding and new-file inventory, show
+revision, content, plan, Canvas versions, checkout or Work binding and
+new-file inventory, show
 **Continued on** with the destination and make the source read-only.
 Otherwise keep both threads writable with **Also continues on** naming
 the other computer. Never merge the copies or overwrite either checkout.

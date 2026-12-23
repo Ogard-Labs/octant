@@ -108,11 +108,13 @@ export async function selectNewFiles(
   // an unselected file. Planned moves keep their existing retry inventory.
   const metadata = "paths" in choice && choice.checkpoint ? createHash("sha256") : undefined;
   for (const path of paths) {
-    if (!eligiblePath(root, path)) continue;
+    const selectable = eligiblePath(root, path);
+    if (!selectable && !metadata) continue;
     const name = join(root, path);
     const info = await lstat(name);
     metadata?.update([info.size, info.ctimeMs, info.mtimeMs, info.ino].join(":") + "\n");
     if (
+      selectable &&
       info.isFile() &&
       info.nlink === 1 &&
       !(info.mode & 0o111) &&

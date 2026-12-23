@@ -1,3 +1,4 @@
+import type { BigIntStats } from "node:fs";
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -77,8 +78,12 @@ export function scratchDocuments(root: string) {
   return scanDocuments(root);
 }
 
+const identityAndChanges = (info: BigIntStats) =>
+  [info.dev, info.ino, info.mode, info.nlink, info.size, info.ctimeNs, info.mtimeNs].join(":");
+
 async function scanDocuments(root: string, preparedFolders?: ReadonlySet<string>) {
   const files: MovedFile[] = [];
+  const inspected = new Map<string, string>();
   let bytes = 0;
   async function scan(folder: string): Promise<boolean> {
     const directory = join(root, folder);
@@ -90,6 +95,7 @@ async function scanDocuments(root: string, preparedFolders?: ReadonlySet<string>
       if (!allowed(root, path)) return false;
       const canonicalPath = join(root, path);
       const info = await lstat(canonicalPath, { bigint: true });
+      inspected.set(canonicalPath, identityAndChanges(info));
       if (info.isDirectory()) {
         if (!(await scan(path))) return false;
         continue;
@@ -110,7 +116,17 @@ async function scanDocuments(root: string, preparedFolders?: ReadonlySet<string>
     return true;
   }
   try {
-    if ((await scan("")) && validScratchDocuments(root, files)) return { files, bytes };
+    const initial = await lstat(root, { bigint: true });
+    if (!initial.isDirectory()) return;
+    inspected.set(root, identityAndChanges(initial));
+    if (!(await scan("")) || !validScratchDocuments(root, files)) return;
+    // A confined read protects a single open file. While reading later files,
+    // an earlier document can change or a new entry can appear in any folder.
+    if ((await realpath(root)) !== root) return;
+    for (const [path, before] of inspected) {
+      if (identityAndChanges(await lstat(path, { bigint: true })) !== before) return;
+    }
+    return { files, bytes };
   } catch {
     // An unreadable file is required content. Never silently omit it.
   }

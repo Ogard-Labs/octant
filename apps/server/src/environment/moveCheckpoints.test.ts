@@ -3,6 +3,33 @@ import { MoveCheckpoints } from "./moveCheckpoints";
 
 afterEach(() => vi.useRealTimers());
 
+it("waits five minutes for file changes even when a turn ends just before a scheduled check", async () => {
+  vi.useFakeTimers();
+  let files = "initial";
+  const send = vi.fn(async () => ({ digest: files }));
+  const scheduler = new MoveCheckpoints({
+    target: () => "desktop",
+    fingerprint: async () => files,
+    send,
+  });
+  await vi.advanceTimersByTimeAsync(289_000);
+  scheduler.ended({ mode: "code", threadId: "code" });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(send).toHaveBeenCalledOnce();
+  files = "edited";
+  await vi.advanceTimersByTimeAsync(299_999);
+  expect(send).toHaveBeenCalledOnce();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(send).toHaveBeenCalledTimes(2);
+  files = "another edit";
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(send).toHaveBeenCalledTimes(2);
+  scheduler.ended({ mode: "code", threadId: "code" });
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(send).toHaveBeenCalledTimes(3);
+  scheduler.close();
+});
+
 it("debounces turn ends, skips Chat, and rechecks changed files only every five minutes", async () => {
   vi.useFakeTimers();
   const fingerprint = vi.fn(async () => "one");

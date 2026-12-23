@@ -14,11 +14,15 @@ runnable thread. All move transitions use an outer transaction with SQLite
 `synchronous=FULL` or stronger, verified before the write and restored
 afterward. The private listener sends receipts after durable commit.
 
-1. Preparing blocks source mutations including late journal and queue writes.
+1. Preparing blocks source mutations including plan edits and late journal
+   and queue writes. The same fence protects a read-only source after a
+   checkpoint continuation. A fork leaves both plans writable.
    Keep only a digest of the related source schedule revisions and armed
    completion waits. Check it again before release, including after restart.
    Also retain the reviewed presence of a running Project terminal.
-   The schedule and terminal checks stay local.
+   The schedule and terminal checks stay local. Before releasing a Work
+   thread, recheck any reviewed scratch documents after the conversation
+   export. A changed document leaves the preparation cancellable.
    With untracked files the source records a digest of the ordered local
    inventory and the selected positions. On retry, resolve positions only
    after checking that digest. Neither file names nor file bodies enter
@@ -49,13 +53,21 @@ An opted-in [checkpoint](hub-and-spokes.md#moving-a-personal-conversation)
 uses the same incoming event with phase `kept`, a `keptUntil` deadline and
 a `move.checkpoint` timestamp and optional count of new files left behind.
 The source writes no outgoing preparation. Bind the move id to the source
-journal head, review, note and local new-file inventory digest. Include file
-metadata in that digest to detect edits under unchanged names without
-reading the bodies of unselected files. Derive the destination thread id
+journal head, plan version, review, note and local new-file inventory digest.
+Include metadata even for excluded new files to detect edits under unchanged
+names without reading their bodies. Derive the destination thread id
 from the move id so both computers identify the
 same copy after a restart. Replacing or expiring a checkpoint records
 `cancelled` and removes staged text and note together. Sweep on startup,
 hourly, on link changes and when listing.
+Compare checkpoints of one source thread by revision first and then by
+capture time so a clock correction cannot undo a later turn. For checkpoints,
+the revision adds the number of journaled turn events for that thread to
+its thread version. Turns and rewinds have their own streams. Check those
+streams across the export, including while attachments are read. Planned
+moves keep the thread version alone, as did earlier checkpoints. Activating a
+planned move or recording a read-only source retires the original's remaining
+checkpoints on that destination. Reject late deliveries of those copies.
 
 Only the destination's local window may promote a kept checkpoint to
 `prepared` and activate it. The sender cannot cancel or activate it.

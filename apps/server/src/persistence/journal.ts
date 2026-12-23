@@ -630,6 +630,7 @@ export class Journal {
             "chat-thread",
             "code-thread",
             "work-thread",
+            "thread-plan",
             "thread-work-list",
             "thread-follow-up",
           ].includes(request.aggregate.aggregateType) &&

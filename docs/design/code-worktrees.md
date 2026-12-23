@@ -11,7 +11,8 @@ destination must have an eligible, active single-root Code Project
 with the same origin digest and an eligible base, an allowed provider and a current
 binding. When several qualify, the person chooses one before reviewing
 the move. No checkout path, repository address, file content, provider
-session or standing approval travels in the checkout description.
+session or standing approval travels in the checkout description. Check the
+branch name for sensitive text before even the first readiness request.
 
 When the destination has no eligible matching repository, a fresh preview
 can offer **Add Project** from the desktop window's direct owner pairing.
@@ -100,6 +101,9 @@ parents, tree ids, final commit id and any additional file layers. Activation
 may install the verified objects only after source release or a local
 [checkpoint continuation](hub-and-spokes.md#moving-a-personal-conversation)
 while the source is unreachable. A checkpoint carries no untracked files.
+Check the source origin, branch, HEAD and file state before and after the
+final conversation export. If these change, keep a planned move cancellable
+or, on wake, keep both threads writable.
 The same base revision check applies before creating the worktree. Recheck
 the complete chain before an opted-in first turn. No branch is pushed,
 merged or reset. A different branch name or lack of a tracking branch
