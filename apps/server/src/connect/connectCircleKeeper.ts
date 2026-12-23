@@ -29,7 +29,6 @@ import {
 } from "@octant/contracts/octant-connect-circle";
 import {
   compareConnectCircles,
-  connectCircleComputers,
   connectCircleEntryText,
   connectCircleIsFull,
   connectCircleIsLive,
@@ -38,7 +37,9 @@ import {
   connectJoinAnswerText,
   connectJoinCode,
   connectJoinCommitmentText,
+  connectJoinIsOpen,
   nextConnectCircleEntry,
+  nextConnectCodesShown,
   readConnectCircle,
   readConnectJoin,
   type ConnectCircle,
@@ -46,7 +47,7 @@ import {
   type ConnectReply,
 } from "@octant/domain";
 import { publicKeyFingerprint, verifySignature } from "../hub/hubCrypto";
-import type { ConnectHostJoining } from "./connectState";
+import type { ConnectHostState } from "./connectState";
 
 /** The key this computer is known by, to paired devices and in the circle. */
 export interface ConnectComputerIdentity {
@@ -56,6 +57,11 @@ export interface ConnectComputerIdentity {
   readonly publicKey: string;
   readonly sign: (payload: string) => string;
 }
+
+/** What it keeps between runs; a change names only what it changes. */
+export type ConnectCircleKept = Partial<
+  Pick<ConnectHostState, "circle" | "joining" | "shown" | "other">
+>;
 
 export interface ConnectCircleKeeperOptions {
   readonly identity: () => ConnectComputerIdentity;
@@ -69,14 +75,8 @@ export interface ConnectCircleKeeperOptions {
     readonly body?: unknown;
     readonly decode: (value: unknown) => ConnectCircleState;
   }) => Promise<ConnectReply<ConnectCircleState>>;
-  readonly kept: () => {
-    readonly circle?: ReadonlyArray<ConnectCircleEntry> | undefined;
-    readonly joining?: ConnectHostJoining | undefined;
-  };
-  readonly keep: (change: {
-    readonly circle?: ReadonlyArray<ConnectCircleEntry> | undefined;
-    readonly joining?: ConnectHostJoining | undefined;
-  }) => void;
+  readonly kept: () => ConnectCircleKept;
+  readonly keep: (change: ConnectCircleKept) => void;
   /** Who is in changed, by a list that goes on from the one this computer held. */
   readonly changed: (circle: ConnectCircle) => void;
   /**
@@ -96,11 +96,26 @@ type Request =
       readonly path: string;
       readonly body: ConnectCircleWrite | ConnectJoinStep | ConnectComputerClaim;
     };
-type Asking = ConnectHostAsking & { readonly member: ConnectCircleMember };
+/** The code is for this computer alone to compare: whoever shows it here would tell it to a stranger. */
+interface Asking {
+  readonly shown: ConnectHostAsking;
+  readonly code: string;
+  readonly member: ConnectCircleMember;
+  /** When one of the person's computers signed its half, which the code is good from. */
+  readonly answeredAt: string;
+}
+export type ConnectAccepted =
+  | { readonly refusal: ConnectHostRefusalKind }
+  | { readonly accepted: Pick<ConnectHostAsking, "name" | "computer"> };
 
 /** Each answer is one try at a code for a service that lies, so there are few of them. */
 const ANSWERS = 10;
+/** And fewer still to one key, which would otherwise use up what the person's own devices need. */
+const ANSWERS_TO_ONE_KEY = 3;
 const ANSWERS_PER_MS = 10 * 60_000;
+/** Somebody who types what they were told, or a program that guesses, soon gets no further. */
+const WRONG_CODES = 5;
+const WRONG_CODES_PER_MS = 10 * 60_000;
 /** More than any honest exchange takes. A service that keeps changing its answer gets no further. */
 const ASKS_A_TURN = 12;
 
@@ -128,7 +143,10 @@ export class ConnectCircleKeeper {
   #asking: ReadonlyArray<Asking> = [];
   #service: "unknown" | "keeps-circles" | "older" = "unknown";
   #standing: ConnectHostStanding = { kind: "unknown" };
-  readonly #answered = new Map<string, number>();
+  /** By request: when it was answered, and for which key. */
+  readonly #answered = new Map<string, { readonly at: number; readonly key: string }>();
+  /** When a code that fits nobody was typed. A right one, or signing in again, takes none away. */
+  #wrong: ReadonlyArray<number> = [];
   #asks = 0;
 
   constructor(options: ConnectCircleKeeperOptions) {
@@ -140,7 +158,7 @@ export class ConnectCircleKeeper {
   }
 
   get asking(): ReadonlyArray<ConnectHostAsking> {
-    return this.#asking.map(({ member: _member, ...shown }) => shown);
+    return this.#asking.map(({ shown }) => shown);
   }
 
   /** Whether the service keeps circles at all; an older one has never heard of them. */
@@ -156,6 +174,7 @@ export class ConnectCircleKeeper {
   /** Forgets what was heard, not what is kept: another sign-in begins, or this one ended. */
   reset(options: { readonly justSignedIn?: true } = {}): void {
     this.#justSignedIn = options.justSignedIn === true;
+    if (this.#justSignedIn) this.#options.keep({ shown: undefined });
     this.#read = undefined;
     this.#theirs = undefined;
     this.#members = [];
@@ -183,29 +202,57 @@ export class ConnectCircleKeeper {
     return await this.#look();
   }
 
-  async accept(joinId: string, code: string): Promise<Refusal> {
+  /**
+   * Lets in the one request whose screen shows this code. The code alone says
+   * which: the person reads it off the new device, and no list here shows it.
+   */
+  async accept(code: string): Promise<ConnectAccepted> {
     this.#asks = 0;
-    const asked = () =>
-      this.#asking.find((each) => String(each.joinId) === joinId && each.code === code);
-    let refusal: Refusal = "not-found";
-    // Another computer may have signed something in between; then once more, on top of it.
-    for (let turn = 0; turn < 2; turn += 1) {
-      const asking = asked();
-      if (asking === undefined) return "not-found";
+    const now = this.#options.now();
+    this.#wrong = this.#wrong.filter((at) => now - at < WRONG_CODES_PER_MS);
+    if (this.#wrong.length >= WRONG_CODES) return { refusal: "too-many" };
+    let asks = this.#asksWith(code);
+    let unread: Refusal;
+    if (asks.length === 0) {
+      // It may have shown its half a moment ago.
+      unread = await this.#look();
+      if (unread === undefined && this.#standing.kind !== "in") return { refusal: "not-allowed" };
+      asks = this.#asksWith(code);
+    }
+    const [asked] = asks;
+    if (asked === undefined || asks.length > 1) {
+      // Counted though the service did not answer, so holding that back gives no more tries.
+      this.#wrong = [...this.#wrong, now];
+      return { refusal: unread ?? "wrong-code" };
+    }
+    const { computer, joinId, name } = asked.shown;
+    const key = publicKeyFingerprint(asked.member.publicKey);
+    for (let turn = 0; ; turn += 1) {
+      const asking = this.#asksWith(code).find(({ shown }) => shown.joinId === joinId);
+      if (asking === undefined) return { refusal: "not-found" };
       const held = await this.held();
-      if (held !== undefined && connectCircleIsFull(held)) return "list-full";
-      refusal = await this.#sign([{ kind: "accept", member: asking.member }]);
-      if (refusal !== "circle-changed") return refusal;
+      if (held !== undefined && connectCircleIsFull(held)) return { refusal: "list-full" };
+      const refusal = await this.#sign([{ kind: "accept", member: asking.member }]);
+      // What is done after it was written may fail by itself; being on the list is what counts.
+      if ((await this.held())?.members.has(key) === true) return { accepted: { name, computer } };
+      // Another computer may have signed something in between; then once more, on top of it.
+      if (refusal !== "circle-changed" || turn > 0) return { refusal: refusal ?? "circle-changed" };
       await this.#look();
     }
-    return refusal;
+  }
+
+  #asksWith(code: string): ReadonlyArray<Asking> {
+    const now = this.#options.now();
+    return this.#asking.filter(
+      (each) => each.code === code && connectJoinIsOpen(each.answeredAt, now),
+    );
   }
 
   async decline(joinId: string): Promise<Refusal> {
     this.#asks = 0;
-    const asking = this.#asking.find((each) => String(each.joinId) === joinId);
+    const asking = this.#asking.find(({ shown }) => String(shown.joinId) === joinId);
     if (asking === undefined) return "not-found";
-    return await this.#step({ kind: "decline", joinId: asking.joinId });
+    return await this.#step({ kind: "decline", joinId: asking.shown.joinId });
   }
 
   /** Takes one out by its key's fingerprint; nothing to do when it is not in. */
@@ -266,7 +313,7 @@ export class ConnectCircleKeeper {
     this.#options.changed(last);
   }
 
-  /** The person saw the same code on the computer that accepted this one. */
+  /** The person typed this code on the computer that accepted this one. */
   async confirm(code: string): Promise<Refusal> {
     const circle = this.#theirs;
     if (this.#standing.kind !== "confirm" || this.#standing.code !== code) return "not-found";
@@ -278,7 +325,39 @@ export class ConnectCircleKeeper {
   /** Begins another circle with this computer alone; every other member asks again. */
   async startOver(): Promise<Refusal> {
     this.#asks = 0;
-    return await this.#start(true);
+    const refusal = await this.#start(true);
+    return refusal === "not-allowed" ? "needs-proof" : refusal;
+  }
+
+  /** Shows codes again after it stopped. */
+  async askAgain(): Promise<Refusal> {
+    if (this.#standing.kind === "stopped") this.#options.keep({ shown: undefined });
+    return await this.sync();
+  }
+
+  /** Whether the person started the other list themselves. Their word is for that one list. */
+  async answerReplaced(mine: boolean): Promise<Refusal> {
+    const { other } = this.#options.kept();
+    if (this.#standing.kind !== "replaced" || other === undefined) return "not-found";
+    this.#options.keep({ other: { id: other.id, answer: mine ? "move" : "keep" } });
+    return await this.sync();
+  }
+
+  /** Puts the list this computer holds in place of the other one. */
+  async putListBack(): Promise<Refusal> {
+    this.#asks = 0;
+    const held = await this.held();
+    if (held === undefined || this.#options.kept().other === undefined) return "not-found";
+    const written = await this.#ask({
+      method: "POST",
+      path: CONNECT_CIRCLE_ROUTES.circle,
+      body: { after: 0, entries: held.entries, startOver: true },
+    });
+    if (written.status === "refused") {
+      return written.kind === "not-allowed" ? "needs-proof" : written.kind;
+    }
+    this.#hold(held);
+    return await this.#follow(written);
   }
 
   /** Leaves as this computer signs out, so signing in again asks again; says when it is still in. */
@@ -288,14 +367,16 @@ export class ConnectCircleKeeper {
     const member = this.#options.identity().identityFingerprint;
     // Another computer may have left a moment before; then once more, on top of it.
     for (let turn = 0; turn < 2; turn += 1) {
-      const circle = (await this.held()) ?? this.#theirs;
+      // The one it holds is not there to write to while another stands in its place.
+      const replaced = this.#options.kept().other !== undefined;
+      const circle = (replaced ? undefined : await this.held()) ?? this.#theirs;
       refusal = undefined;
       if (circle?.members.has(member) !== true) break;
       refusal = await this.#push({ circle, changes: [{ kind: "remove", member }] });
       if (refusal !== "circle-changed") break;
       await this.#look();
     }
-    this.#options.keep({ circle: undefined, joining: undefined });
+    this.#letGo();
     this.reset();
     return refusal;
   }
@@ -357,42 +438,76 @@ export class ConnectCircleKeeper {
     this.#justSignedIn = false;
     if (held !== undefined) {
       const stands = theirs === undefined ? "older" : compareConnectCircles(held, theirs);
-      if (stands === "older") return await this.#putBack(held, theirs?.entries.length ?? 0);
-      const own = this.#options.identity().identityFingerprint;
-      if (theirs !== undefined && stands !== "differs" && theirs.members.has(own)) {
-        if (stands === "newer") this.#hold(theirs);
-        this.#standing = { kind: "in" };
-        return await this.#hear(joins);
+      if (theirs === undefined || stands === "older") {
+        return await this.#putBack(held, theirs?.entries.length ?? 0);
       }
-      if (theirs !== undefined && stands === "newer") {
+      if (stands === "differs") {
+        // Nothing here is given up for it, and nobody asks, before the person
+        // has said that it is theirs.
+        const answer = this.#answerTo(theirs);
+        if (answer !== "move") {
+          const [first] = theirs.entries;
+          this.#asking = [];
+          if (first !== undefined) {
+            this.#standing = { kind: "replaced", at: first.at, kept: answer === "keep" };
+          }
+          return undefined;
+        }
+      } else if (theirs.members.has(this.#options.identity().identityFingerprint)) {
+        if (stands === "newer") this.#hold(theirs);
+        else this.#agree();
+        return await this.#hear(joins);
+      } else {
         await this.#leaveAfter(theirs, !justSignedIn);
         if (!justSignedIn) return "not-signed-in";
-      } else {
-        // Another circle stands there now. Nothing in it is trusted before the
-        // person compared a code, so this computer asks like any other.
-        this.#options.keep({ circle: undefined, joining: undefined });
-        this.#read = undefined;
       }
     }
     this.#asking = [];
-    if (!connectCircleIsLive(theirs)) return await this.#start(theirs !== undefined);
-    return await this.#join(theirs, joins);
+    if (connectCircleIsLive(theirs)) return await this.#join(theirs, joins);
+    return await this.#startUnasked(theirs !== undefined);
+  }
+
+  /** What the person said about this other list, if they were asked about this very one. */
+  #answerTo({ id }: ConnectCircle): "keep" | "move" | undefined {
+    const { other } = this.#options.kept();
+    if (other?.id === id) return other.answer;
+    this.#options.keep({ other: { id }, joining: undefined });
+    return undefined;
+  }
+
+  /** The service has the list held here, so there is no other and nothing to be let in to. */
+  #agree(): void {
+    const { joining, other } = this.#options.kept();
+    if (joining !== undefined || other !== undefined) {
+      this.#options.keep({ joining: undefined, other: undefined });
+    }
+    this.#standing = { kind: "in" };
+  }
+
+  #letGo(): void {
+    this.#options.keep({ circle: undefined, joining: undefined, other: undefined });
+    this.#read = undefined;
   }
 
   /** Its own removal is signed by one of the person's computers: who left before it goes, then the rest. */
   async #leaveAfter(circle: ConnectCircle, endsSignIn: boolean): Promise<void> {
     this.#options.changed(circle);
-    this.#options.keep({ circle: undefined, joining: undefined });
-    this.#read = undefined;
+    this.#letGo();
     if (endsSignIn) this.reset();
     await this.#options.takenOut({ endsSignIn });
   }
 
   /** A service restored from a backup is behind; what it lacks is signed and still here. */
   async #putBack(held: ConnectCircle, after: number): Promise<Refusal> {
-    const refusal = await this.#write({ after, entries: held.entries.slice(after) });
-    this.#standing = { kind: "in" };
-    return refusal === "circle-changed" ? undefined : refusal;
+    const written = await this.#ask({
+      method: "POST",
+      path: CONNECT_CIRCLE_ROUTES.circle,
+      body: { after, entries: held.entries.slice(after) },
+    });
+    // Another of the person's computers may have been first.
+    if (written.status === "refused" && written.kind !== "circle-changed") return written.kind;
+    this.#agree();
+    return undefined;
   }
 
   async #start(startOver: boolean): Promise<Refusal> {
@@ -405,9 +520,18 @@ export class ConnectCircleKeeper {
     return refusal === "circle-changed" ? await this.#look() : refusal;
   }
 
+  /** Nobody is on the list to ask. Refused, it waits like any other until its person starts over. */
+  async #startUnasked(startOver: boolean): Promise<Refusal> {
+    const refusal = await this.#start(startOver);
+    if (refusal !== "not-allowed") return refusal;
+    this.#standing = { kind: "waiting" };
+    return undefined;
+  }
+
   async #sign(changes: ReadonlyArray<Change>): Promise<Refusal> {
     const circle = await this.held();
-    if (circle === undefined) return "not-allowed";
+    // Nothing can be added to a list while another stands in its place.
+    if (circle === undefined || this.#options.kept().other !== undefined) return "not-allowed";
     return await this.#push({ circle, changes });
   }
 
@@ -456,15 +580,6 @@ export class ConnectCircleKeeper {
     return await this.#follow(written);
   }
 
-  async #write(write: ConnectCircleWrite): Promise<Refusal> {
-    const reply = await this.#ask({
-      method: "POST",
-      path: CONNECT_CIRCLE_ROUTES.circle,
-      body: write,
-    });
-    return reply.status === "ok" ? undefined : reply.kind;
-  }
-
   async #step(step: ConnectJoinStep): Promise<Refusal> {
     return await this.#follow(
       await this.#ask({ method: "POST", path: CONNECT_CIRCLE_ROUTES.join, body: step }),
@@ -472,7 +587,7 @@ export class ConnectCircleKeeper {
   }
 
   #hold(circle: ConnectCircle): void {
-    this.#options.keep({ circle: circle.entries, joining: undefined });
+    this.#options.keep({ circle: circle.entries, joining: undefined, other: undefined });
     this.#read = { entries: circle.entries, circle };
     this.#standing = { kind: "in" };
     this.#options.changed(circle);
@@ -496,13 +611,17 @@ export class ConnectCircleKeeper {
       }
       // It was in before it lost its own copy. Being on a list Connect shows
       // proves nothing, so it steps out and asks again.
+      const others = [...theirs.members].some(
+        ([key, { role }]) => role === "computer" && key !== identityFingerprint,
+      );
+      // Alone there it has nobody to ask, and stepping out first would leave a
+      // list that was written after this sign-in, which it may not replace.
+      if (!others) return await this.#startUnasked(true);
       const refusal = await this.#push({
         circle: theirs,
         changes: [{ kind: "remove", member: identityFingerprint }],
       });
-      if (refusal !== undefined) return refusal;
-      const others = connectCircleComputers(theirs).length > 1;
-      return others ? await this.#askToJoin(member) : await this.#start(true);
+      return refusal ?? (await this.#askToJoin(member));
     }
     this.#standing = { kind: "waiting", ...(code === undefined ? {} : { code }) };
     const open = joins.find(({ entryId }) => entryId === this.#options.entryId());
@@ -515,16 +634,27 @@ export class ConnectCircleKeeper {
     }
     if (open.answer === undefined || open.nonce !== undefined) return undefined;
     if (answered === undefined) {
+      const shown = this.#nextShown();
+      if (shown === undefined) return undefined;
       // Kept before this half is shown: a service that could change the other
       // half afterwards could choose the code.
       this.#options.keep({
+        shown,
         joining: { ...joining, answered: { circleId: theirs.id, random: open.answer.random } },
       });
     }
     return await this.#step({ kind: "reveal", joinId: open.joinId, nonce: joining.nonce });
   }
 
+  /** One more code to show, or it stops: each is a chance for a service that swaps the new key. */
+  #nextShown(): ReadonlyArray<number> | undefined {
+    const shown = nextConnectCodesShown(this.#options.kept().shown ?? [], this.#options.now());
+    if (shown === undefined) this.#standing = { kind: "stopped" };
+    return shown;
+  }
+
   async #askToJoin(member: ConnectCircleMember): Promise<Refusal> {
+    if (this.#nextShown() === undefined) return undefined;
     const nonce = random();
     const commitment = await connectCircleCrypto.digest({
       text: connectJoinCommitmentText({ member, nonce }),
@@ -555,14 +685,19 @@ export class ConnectCircleKeeper {
       const read = await readConnectJoin({ circle, join, now }, connectCircleCrypto);
       if (read.status === "unanswered")
         unanswered ??= this.#mayAnswer(join, now) ? join : undefined;
-      if (read.status !== "asks") continue;
-      const { entryId, joinId, member, name, platform } = join;
+      if (read.status !== "asks" || join.answer === undefined) continue;
+      const { answer, askedAt, entryId, joinId, member, name, platform } = join;
       const computer = member.role === "computer";
-      asking.push({ joinId, entryId, name, platform, computer, code: read.code, member });
+      asking.push({
+        shown: { joinId, entryId, name, platform, computer, askedAt },
+        code: read.code,
+        member,
+        answeredAt: answer.at,
+      });
     }
     this.#asking = asking;
     if (unanswered === undefined) return undefined;
-    this.#answered.set(unanswered.joinId, now);
+    this.#answered.set(unanswered.joinId, { at: now, key: unanswered.member.publicKey });
     const { identityFingerprint, sign } = this.#options.identity();
     const answer = {
       by: identityFingerprint,
@@ -575,14 +710,19 @@ export class ConnectCircleKeeper {
       joinId: unanswered.joinId,
       answer: { ...answer, signature: sign(text) },
     });
-    // Another of the person's computers was first, and both show the same code.
+    // Another of the person's computers was first, and the one code fits on both.
     return refusal === "circle-changed" || refusal === "not-found" ? undefined : refusal;
   }
 
-  #mayAnswer({ joinId }: ConnectJoin, now: number): boolean {
-    for (const [each, at] of this.#answered) {
+  #mayAnswer({ joinId, member }: ConnectJoin, now: number): boolean {
+    for (const [each, { at }] of this.#answered) {
       if (now - at > ANSWERS_PER_MS) this.#answered.delete(each);
     }
-    return !this.#answered.has(joinId) && this.#answered.size < ANSWERS;
+    const toThisKey = [...this.#answered.values()].filter(({ key }) => key === member.publicKey);
+    return (
+      !this.#answered.has(joinId) &&
+      this.#answered.size < ANSWERS &&
+      toThisKey.length < ANSWERS_TO_ONE_KEY
+    );
   }
 }

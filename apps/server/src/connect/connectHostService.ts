@@ -10,7 +10,7 @@ import {
   decodeUtcTimestamp,
   type ConnectAbout,
   type ConnectAccount,
-  type ConnectEntryId,
+  type ConnectAfterSignIn,
   type ConnectHostAccountAnswer,
   type ConnectHostAnswer,
   type ConnectHostCommand,
@@ -29,6 +29,7 @@ import {
   type ConnectRegistration,
   type ConnectRole,
   type ConnectSignedIn,
+  type ConnectWayBack,
   type UserProfile,
 } from "@octant/contracts";
 import {
@@ -38,6 +39,8 @@ import {
   decodeConnectAccount,
   decodeConnectDone,
   decodeConnectEmailSignInStarted,
+  decodeConnectPasskeys,
+  decodeConnectPasskeysOffered,
   decodeConnectProfileCopy,
   decodeConnectProviderStarted,
   decodeConnectSharePass,
@@ -61,7 +64,11 @@ import {
 import { sniffBinaryImageMediaType } from "../fileImagePreview";
 import type { ProviderCredentialStore } from "../providers/credentialBrokerClient";
 import type { RequestTransportFacts } from "../server";
-import { ConnectCircleKeeper, type ConnectComputerIdentity } from "./connectCircleKeeper";
+import {
+  ConnectCircleKeeper,
+  type ConnectAccepted,
+  type ConnectComputerIdentity,
+} from "./connectCircleKeeper";
 import { ConnectClient, type ConnectFetch } from "./connectClient";
 import { ConnectContact, type ConnectWebSocketConstructor } from "./connectContact";
 import {
@@ -71,6 +78,7 @@ import {
   type ConnectListenerFacts,
 } from "./connectIntroductions";
 import { ConnectKey } from "./connectKey";
+import { openConnectReturn, type ConnectReturn } from "./connectReturn";
 import { SIGNED_OUT, type ConnectHostState, type ConnectStatePort } from "./connectState";
 
 export interface ConnectHostServiceOptions {
@@ -122,9 +130,15 @@ interface MadeKey {
 
 interface Pending {
   readonly shown: ConnectHostSignIn;
-  /** Absent while linking a provider: the signed-in key asks. */
+  /** Absent while adding a way to sign in: the signed-in key asks. */
   readonly made?: MadeKey;
+  /** Where the browser hands its answer back; absent when the person types a code. */
+  readonly back?: ConnectReturn;
+  /** What the person signs in again for. */
+  readonly after?: ConnectAfterSignIn | undefined;
 }
+
+type BrowserWay = "passkey" | "provider";
 
 /**
  * Whether a profile's picture is the kind of image it says it is. A copy from
@@ -138,6 +152,21 @@ export function avatarIsItsDeclaredImage({ avatar }: UserProfile): boolean {
   return kind !== undefined && head === `data:${kind};base64`;
 }
 
+/** A sign-in that is not in may read none of it, and an older or numeric service has none. */
+const WITHOUT_PASSKEYS: ReadonlySet<ConnectHostRefusalKind> = new Set([
+  "not-found",
+  "not-offered",
+  "not-allowed",
+]);
+/** Where this computer has no say over the person's list until it is settled which one that is. */
+const NOT_ON_LIST: ReadonlySet<ConnectHostStatus["standing"]["kind"]> = new Set([
+  "waiting",
+  "stopped",
+  "confirm",
+  "replaced",
+]);
+
+type Refusal = ConnectHostRefusalKind | undefined;
 type Refused = { readonly status: "refused"; readonly kind: ConnectHostRefusalKind };
 const refused = (kind: ConnectHostRefusalKind): Refused => ({ status: "refused", kind });
 
@@ -247,6 +276,7 @@ export class ConnectHostService {
 
   stop(): void {
     this.#stopped = true;
+    this.#pending?.back?.close();
     this.#contact?.stop();
     this.#contact = undefined;
   }
@@ -269,7 +299,16 @@ export class ConnectHostService {
 
   async lookAt(address: string): Promise<ConnectHostLookAnswer> {
     const reply = await this.#client.about(address);
-    return reply.status === "ok" ? { status: "ok", about: reply.value } : reply;
+    if (reply.status === "refused") return reply;
+    // An older service has never heard of the question, and offers none.
+    const offered = await this.#client.ask({
+      address,
+      method: "GET",
+      path: CONNECT_ROUTES.passkeysOffered,
+      decode: decodeConnectPasskeysOffered,
+    });
+    const passkeys = offered.status === "ok" && offered.value.signIn;
+    return { status: "ok", about: reply.value, ...(passkeys ? { passkeys } : {}) };
   }
 
   async account(): Promise<ConnectHostAccountAnswer> {
@@ -280,6 +319,12 @@ export class ConnectHostService {
         decode: decodeConnectAccount,
       });
       if (reply.status === "refused") return reply;
+      const passkeys = await this.#signed({
+        method: "GET",
+        path: CONNECT_ROUTES.passkeys,
+        decode: decodeConnectPasskeys,
+      });
+      if (passkeys.status === "refused" && !WITHOUT_PASSKEYS.has(passkeys.kind)) return passkeys;
       const read = await this.#circle.sync();
       if (read === "not-signed-in") return refused(read);
       const circle = await this.#circle.held();
@@ -296,6 +341,7 @@ export class ConnectHostService {
           circle === undefined || read !== undefined || standing.kind !== "in"
             ? []
             : this.#introductions.leftBehind(circle, new Set(members.values())),
+        ...(passkeys.status === "ok" ? { passkeys: passkeys.value.passkeys } : {}),
       };
     });
   }
@@ -334,6 +380,7 @@ export class ConnectHostService {
   }): Promise<string | undefined> {
     const { signedIn } = this.#state;
     if (signedIn?.shareAddress === undefined || signedIn.ended === true) return undefined;
+    if (!this.#isIn()) return undefined;
     if (new URL(input.serviceUrl).origin !== new URL(signedIn.shareAddress).origin) {
       return undefined;
     }
@@ -348,11 +395,11 @@ export class ConnectHostService {
 
   command(command: ConnectHostCommand): Promise<ConnectHostAnswer> {
     return this.#next(async () => {
-      const refusal = await this.#run(command);
+      const done = await this.#run(command);
       const connect = this.status();
-      return refusal === undefined
-        ? { status: "ok", connect }
-        : { status: "refused", kind: refusal, connect };
+      return typeof done === "string"
+        ? { status: "refused", kind: done, connect }
+        : { status: "ok", connect, ...done };
     });
   }
 
@@ -372,13 +419,19 @@ export class ConnectHostService {
     this.#options.state.save(this.#state);
   }
 
-  async #run(command: ConnectHostCommand): Promise<ConnectHostRefusalKind | undefined> {
+  /** Why it did not run, or what came of it besides the state it left. */
+  async #run(
+    command: ConnectHostCommand,
+  ): Promise<Refusal | Extract<ConnectAccepted, { readonly accepted: unknown }>> {
     switch (command.kind) {
       case "ask-email-code":
       case "ask-provider":
+      case "ask-passkey":
         return await this.#ask(command);
       case "link-provider":
-        return await this.#askToLink();
+        return await this.#askToAdd("provider");
+      case "add-passkey":
+        return await this.#askToAdd("passkey");
       case "enter-code":
         return await this.#enterCode(command.code);
       case "stop-sign-in":
@@ -400,8 +453,10 @@ export class ConnectHostService {
         this.#contact?.reachChanged();
         await this.#reconcile();
         return undefined;
-      case "accept":
-        return await this.#circle.accept(String(command.joinId), command.code);
+      case "accept": {
+        const answer = await this.#circle.accept(command.code);
+        return "refusal" in answer ? answer.refusal : answer;
+      }
       case "decline":
         return await this.#circle.decline(String(command.joinId));
       case "confirm":
@@ -410,7 +465,14 @@ export class ConnectHostService {
         return await this.#circle.confirm(command.code);
       case "start-over":
         return await this.#circle.startOver();
+      case "ask-again":
+        return await this.#circle.askAgain();
+      case "answer-replaced":
+        return await this.#circle.answerReplaced(command.mine);
+      case "put-list-back":
+        return await this.#circle.putListBack();
       case "take-off":
+        if (NOT_ON_LIST.has(this.#circle.standing.kind)) return "not-allowed";
         // This computer signs itself out by signing out, never by this.
         if (command.member === this.#options.computer().identityFingerprint) return "not-allowed";
         return await this.#circle.remove(command.member);
@@ -440,15 +502,27 @@ export class ConnectHostService {
       }
       case "sign-out-entry": {
         if (command.entryId === signedIn.entryId) return await this.#signOut();
-        const kept = await this.#removeFromCircle(command.entryId);
-        // Signed out but still accepted, it would go on reaching every computer directly.
-        if (kept !== undefined) return kept;
-        return await this.#asked(CONNECT_ROUTES.signOut, {
+        const read = await this.#circle.sync();
+        const signsForAll =
+          this.#circle.standing.kind === "in" && (await this.#circle.held()) !== undefined;
+        if (signsForAll) {
+          // Out of the circle first: signed out but still accepted, it would go
+          // on reaching every computer directly.
+          const member = this.#circle.members.get(command.entryId);
+          const kept = member === undefined ? read : await this.#circle.remove(member);
+          if (kept !== undefined) return kept;
+        }
+        const refusal = await this.#asked(CONNECT_ROUTES.signOut, {
           kind: "one",
           entryId: command.entryId,
         });
+        if (refusal !== undefined || signsForAll || this.#circle.service === "older") {
+          return refusal;
+        }
+        return "still-accepted";
       }
       case "sign-out-everywhere": {
+        if (NOT_ON_LIST.has(this.#circle.standing.kind)) return "not-allowed";
         const kept = await this.#circle.removeEveryone();
         if (kept !== undefined) return kept;
         const refusal = await this.#asked(CONNECT_ROUTES.signOut, { kind: "all" });
@@ -464,15 +538,15 @@ export class ConnectHostService {
         await this.#tellEntry();
         return refusal;
       }
+      case "remove-passkey":
+        return await this.#asked(CONNECT_ROUTES.passkeyRemove, { passkeyId: command.passkeyId });
     }
   }
 
-  /** Out of the circle first, so each computer takes the device off as well. */
-  async #removeFromCircle(entryId: ConnectEntryId): Promise<ConnectHostRefusalKind | undefined> {
-    if ((await this.#circle.held()) === undefined) return undefined;
-    const read = await this.#circle.sync();
-    const member = this.#circle.members.get(entryId);
-    return member === undefined ? read : await this.#circle.remove(member);
+  /** On the person's list, or at a service that keeps none: what is only for those in is for it. */
+  #isIn(): boolean {
+    const { kind } = this.#circle.standing;
+    return kind === "in" || kind === "service-older";
   }
 
   /** Whoever took this computer out meant to sign it out, so it does that itself at once. */
@@ -487,8 +561,11 @@ export class ConnectHostService {
   // Signing in.
 
   async #ask(
-    command: Extract<ConnectHostCommand, { readonly kind: "ask-email-code" | "ask-provider" }>,
-  ): Promise<ConnectHostRefusalKind | undefined> {
+    command: Extract<
+      ConnectHostCommand,
+      { readonly kind: "ask-email-code" | "ask-provider" | "ask-passkey" }
+    >,
+  ): Promise<Refusal> {
     const { address } = command;
     const looked = await this.#client.about(address);
     if (looked.status === "refused") return looked.kind;
@@ -505,7 +582,8 @@ export class ConnectHostService {
     } catch {
       return "no-key-storage";
     }
-    const role: ConnectRole = command.windowless === true ? "computer" : "desktop";
+    const windowless = command.kind !== "ask-passkey" && command.windowless === true;
+    const role: ConnectRole = windowless ? "computer" : "desktop";
     const registration: ConnectRegistration = {
       publicKey: key.publicKey,
       name: this.#name(),
@@ -525,6 +603,7 @@ export class ConnectHostService {
       const { requestId, expiresAt, delivery } = started.value;
       this.#pending = {
         made,
+        after: command.then,
         shown: {
           address,
           requestId,
@@ -535,92 +614,162 @@ export class ConnectHostService {
       };
       return undefined;
     }
-    const started = await this.#client.ask({
-      address,
-      method: "POST",
-      path: CONNECT_ROUTES.signInProvider,
-      body: { registration },
-      decode: decodeConnectProviderStarted,
-    });
-    if (started.status === "refused") return started.kind;
-    return this.#awaitProvider(address, about.provider?.name, started.value, made);
+    if (windowless) {
+      // The browser may be on another computer, so the person types what it shows.
+      const started = await this.#client.ask({
+        address,
+        method: "POST",
+        path: CONNECT_ROUTES.signInProvider,
+        body: { registration },
+        decode: decodeConnectProviderStarted,
+      });
+      if (started.status === "refused") return started.kind;
+      return this.#awaitPage(about, "provider", started.value, { made });
+    }
+    const way = command.kind === "ask-passkey" ? "passkey" : "provider";
+    const after = command.kind === "ask-passkey" ? command.then : undefined;
+    return await this.#throughBrowser(about, way, { made, after }, (back) =>
+      this.#client.ask({
+        address,
+        method: "POST",
+        path: CONNECT_ROUTES.signInBrowser,
+        body: { registration, with: way, back },
+        decode: decodeConnectProviderStarted,
+      }),
+    );
+  }
+
+  /** Adds a way to sign in to the account this computer is signed in to. */
+  async #askToAdd(add: BrowserWay): Promise<Refusal> {
+    const { signedIn } = this.#state;
+    if (signedIn === undefined || signedIn.ended === true) return "no-sign-in";
+    await this.#dropPending();
+    const { address, providerName } = signedIn;
+    const provider = providerName === undefined ? {} : { provider: { name: providerName } };
+    return await this.#throughBrowser({ address, ...provider }, add, {}, (back) =>
+      this.#signed({
+        method: "POST",
+        path: CONNECT_ROUTES.addBrowser,
+        body: { add, back },
+        decode: decodeConnectProviderStarted,
+      }),
+    );
+  }
+
+  /** Opens the port the browser comes back to, then asks Connect for the page to open. */
+  async #throughBrowser(
+    at: Pick<ConnectAbout, "address" | "provider">,
+    way: BrowserWay,
+    rest: Pick<Pending, "made" | "after">,
+    start: (back: ConnectWayBack) => Promise<ConnectReply<ConnectProviderStarted>>,
+  ): Promise<Refusal> {
+    let back: ConnectReturn;
+    try {
+      back = await openConnectReturn({
+        requestId: () => this.#livePending()?.shown.requestId,
+        take: (code) => {
+          const requestId = this.#livePending()?.shown.requestId;
+          return this.#next(() => this.#cameBack(requestId, code));
+        },
+      });
+    } catch {
+      return "unavailable";
+    }
+    const started = await start({ kind: "loopback", port: back.port });
+    let refusal: Refusal;
+    // An older service has never heard of the browser handing its answer back.
+    if (started.status === "refused") {
+      refusal = started.kind === "not-found" ? "service-older" : started.kind;
+    } else {
+      refusal = this.#awaitPage(at, way, started.value, { ...rest, back });
+    }
+    if (refusal !== undefined) back.close();
+    return refusal;
   }
 
   /** The page to open must be the service's own: it is opened in the person's browser. */
-  #awaitProvider(
-    address: ConnectAbout["address"],
-    name: ConnectName | undefined,
-    started: ConnectProviderStarted,
-    made?: MadeKey,
-  ): ConnectHostRefusalKind | undefined {
-    if (name === undefined || !connectPageIsOwn(address, started.openUrl)) return "not-connect";
+  #awaitPage(
+    { address, provider }: Pick<ConnectAbout, "address" | "provider">,
+    way: BrowserWay,
+    { expiresAt, openUrl, requestId }: ConnectProviderStarted,
+    rest: Omit<Pending, "shown">,
+  ): Refusal {
+    if (!connectPageIsOwn(address, openUrl)) return "not-connect";
+    if (way === "provider" && provider === undefined) return "not-offered";
     this.#pending = {
-      ...(made === undefined ? {} : { made }),
+      ...rest,
       shown: {
         address,
-        requestId: started.requestId,
-        expiresAt: started.expiresAt,
+        requestId,
+        expiresAt,
         triesLeft: CONNECT_CODE_TRIES,
-        via: { kind: "provider", name, openUrl: started.openUrl },
-        ...(made === undefined ? { linking: true as const } : {}),
+        via:
+          way === "provider" && provider !== undefined
+            ? { kind: way, name: provider.name, openUrl }
+            : { kind: "passkey", openUrl },
+        ...(rest.back === undefined ? {} : { returns: true as const }),
+        ...(rest.made === undefined ? { linking: true as const } : {}),
       },
     };
     return undefined;
   }
 
-  async #askToLink(): Promise<ConnectHostRefusalKind | undefined> {
-    const { signedIn } = this.#state;
-    if (signedIn === undefined || signedIn.ended === true) return "no-sign-in";
-    await this.#dropPending();
-    const started = await this.#signed({
-      method: "POST",
-      path: CONNECT_ROUTES.providerLink,
-      decode: decodeConnectProviderStarted,
-    });
-    if (started.status === "refused") return started.kind;
-    return this.#awaitProvider(signedIn.address, signedIn.providerName, started.value);
-  }
-
-  async #enterCode(code: string): Promise<ConnectHostRefusalKind | undefined> {
+  /**
+   * The browser came back. Its answer is good for one try, so whatever comes of
+   * it ends the wait, and the page there says whether it worked.
+   */
+  async #cameBack(requestId: string | undefined, code: string): Promise<boolean> {
     const pending = this.#livePending();
-    if (pending === undefined) return "no-sign-in";
-    const body = { requestId: pending.shown.requestId, code };
-    const { made } = pending;
-    const reply: ConnectReply<ConnectSignedIn | undefined> =
-      made === undefined
-        ? await this.#signed({
-            method: "POST",
-            path: CONNECT_ROUTES.providerLinkComplete,
-            body,
-            decode: (value) => {
-              decodeConnectDone(value);
-              return undefined;
-            },
-          })
-        : await this.#client.ask({
-            address: pending.shown.address,
-            method: "POST",
-            path: CONNECT_ROUTES.signInComplete,
-            body,
-            key: made.key,
-            decode: decodeConnectSignedIn,
-          });
-    if (reply.status === "refused") {
-      if (reply.kind === "code-refused" && readConnectTypedCode(code).kind !== "server") {
-        const { shown } = pending;
-        this.#pending = {
-          ...pending,
-          shown: { ...shown, triesLeft: Math.max(0, shown.triesLeft - 1) },
-        };
-      }
-      return reply.kind;
-    }
-    this.#pending = undefined;
-    if (made !== undefined && reply.value !== undefined) await this.#adopt(made, reply.value);
-    return undefined;
+    if (pending === undefined || pending.shown.requestId !== requestId) return false;
+    const refusal = await this.#complete(pending, code);
+    if (refusal !== undefined) await this.#dropPending();
+    return refusal === undefined;
   }
 
-  async #adopt(made: MadeKey, answer: ConnectSignedIn): Promise<void> {
+  async #enterCode(code: string): Promise<Refusal> {
+    const pending = this.#livePending();
+    // What a browser hands back is not for typing, so nobody can be talked into it.
+    if (pending === undefined || pending.shown.returns === true) return "no-sign-in";
+    const refusal = await this.#complete(pending, code);
+    if (
+      refusal === "code-refused" &&
+      this.#pending === pending &&
+      readConnectTypedCode(code).kind !== "server"
+    ) {
+      const { shown } = pending;
+      this.#pending = {
+        ...pending,
+        shown: { ...shown, triesLeft: Math.max(0, shown.triesLeft - 1) },
+      };
+    }
+    return refusal;
+  }
+
+  async #complete({ after, made, shown }: Pending, code: string): Promise<Refusal> {
+    const body = { requestId: shown.requestId, code };
+    if (made === undefined) {
+      const refusal = await this.#asked(CONNECT_ROUTES.addBrowserComplete, body);
+      if (refusal === undefined) this.#endPending();
+      return refusal;
+    }
+    const reply = await this.#client.ask({
+      address: shown.address,
+      method: "POST",
+      path: CONNECT_ROUTES.signInComplete,
+      body,
+      key: made.key,
+      decode: decodeConnectSignedIn,
+    });
+    if (reply.status === "refused") return reply.kind;
+    return await this.#adopt(made, reply.value, after);
+  }
+
+  /** Signed in from here on; answers why what the person signed in again for was not done. */
+  async #adopt(
+    made: MadeKey,
+    answer: ConnectSignedIn,
+    after: ConnectAfterSignIn | undefined,
+  ): Promise<Refusal> {
     const { about, keyRef, key, role } = made;
     const before = this.#state.signedIn;
     const oldKey = before === undefined ? undefined : await this.#signingKey();
@@ -653,6 +802,9 @@ export class ConnectHostService {
         ...(before === undefined ? [] : [before.keyRef]),
       ],
     });
+    // Not before the new sign-in is there: a window takes one that is gone and
+    // left nothing for one that failed.
+    this.#endPending();
     if (before !== undefined && before.ended !== true && oldKey !== undefined) {
       await this.#client.ask({
         address: before.address,
@@ -665,27 +817,39 @@ export class ConnectHostService {
     }
     await this.#options.listener.ensureOn();
     // Told and read at once, so the person sees where this computer stands.
-    if ((await this.#tellEntry()) === undefined) await this.#circle.sync();
+    let refusal = await this.#tellEntry();
+    if (refusal === undefined) await this.#circle.sync();
+    // It was for the list of the account the person had open, and no other.
+    if (!same || after === undefined) refusal = undefined;
+    else refusal ??= await this.#goOnWith(after);
     await this.#reconcile();
+    return refusal;
+  }
+
+  async #goOnWith(after: ConnectAfterSignIn): Promise<Refusal> {
+    // Nothing is left to do when the service has this computer's list already.
+    if (this.#circle.standing.kind === "in") return undefined;
+    return after === "start-over"
+      ? await this.#circle.startOver()
+      : await this.#circle.putListBack();
   }
 
   /** What accepting gave here goes with the sign-in; what the person paired with a code stays. */
-  async #leaveCircle(
-    signedIn: NonNullable<ConnectHostState["signedIn"]>,
-  ): Promise<ConnectHostRefusalKind | undefined> {
+  async #leaveCircle(signedIn: NonNullable<ConnectHostState["signedIn"]>): Promise<Refusal> {
     const refusal = signedIn.ended === true ? undefined : await this.#circle.leave();
-    this.#save({ circle: undefined, joining: undefined });
+    this.#save({ circle: undefined, joining: undefined, other: undefined });
     this.#introductions.settle(undefined);
     return refusal;
   }
 
-  async #signOut(): Promise<ConnectHostRefusalKind | undefined> {
+  async #signOut(): Promise<Refusal> {
     const { signedIn } = this.#state;
     if (signedIn === undefined) return "no-sign-in";
     // Every open connection ends now, whether or not Connect hears of it.
     this.#endContact();
     const own = this.#options.computer().identityFingerprint;
     const wasIn = (await this.#circle.held())?.members.has(own) === true;
+    const replaced = this.#state.other !== undefined;
     const left = await this.#leaveCircle(signedIn);
     const refusal =
       signedIn.ended === true
@@ -694,10 +858,11 @@ export class ConnectHostService {
     await this.#forgetSignIn();
     const ended = refusal === "not-signed-in" || refusal === "no-sign-in";
     if (refusal !== undefined && !ended) return refusal;
-    // A sign-in that had ended could not write this computer off the list, and
-    // the others still accept it unless one of them took it out.
-    if (wasIn && (ended || signedIn.ended === true)) return "not-signed-in";
-    return left === "not-signed-in" ? undefined : left;
+    // It could not write itself off the list it was on: its sign-in had ended,
+    // another list stood in that one's place, or the writing failed. The others
+    // still accept it unless one of them took it out.
+    const notWritten = replaced || left !== undefined || ended || signedIn.ended === true;
+    return notWritten && (wasIn || left !== undefined) ? "still-accepted" : undefined;
   }
 
   async #forgetSignIn(): Promise<void> {
@@ -723,8 +888,13 @@ export class ConnectHostService {
     return Date.parse(pending.shown.expiresAt) > this.#now() ? pending : undefined;
   }
 
-  async #dropPending(): Promise<void> {
+  #endPending(): void {
+    this.#pending?.back?.close();
     this.#pending = undefined;
+  }
+
+  async #dropPending(): Promise<void> {
+    this.#endPending();
     await this.#deleteUnusedKeys();
   }
 
@@ -780,7 +950,7 @@ export class ConnectHostService {
     return reply;
   }
 
-  async #asked(path: string, body: unknown): Promise<ConnectHostRefusalKind | undefined> {
+  async #asked(path: string, body: unknown): Promise<Refusal> {
     const reply = await this.#signed({ method: "POST", path, body, decode: decodeConnectDone });
     return reply.status === "ok" ? undefined : reply.kind;
   }
@@ -825,7 +995,7 @@ export class ConnectHostService {
     return { name: signedIn.name, computer: { hostId, identityFingerprint } };
   }
 
-  async #tellEntry(): Promise<ConnectHostRefusalKind | undefined> {
+  async #tellEntry(): Promise<Refusal> {
     const entry = this.#entry();
     if (entry === undefined) return "no-sign-in";
     const text = JSON.stringify(entry);
@@ -863,7 +1033,7 @@ export class ConnectHostService {
 
   async #reconcile(): Promise<void> {
     if (this.#stopped) return;
-    if (this.#pending !== undefined && this.#livePending() === undefined) this.#pending = undefined;
+    if (this.#livePending() === undefined) this.#endPending();
     await this.#deleteUnusedKeys();
     const { signedIn } = this.#state;
     if (signedIn === undefined) return this.#introductions.settle(undefined);
@@ -876,9 +1046,12 @@ export class ConnectHostService {
     } else {
       await this.#tellEntry();
       this.#contact.reachChanged();
-      // Connect says when something changed, but not when a request ran out.
+      // Connect says when something changed, but not when a request ran out or
+      // this computer may show a code again.
       const { asking, standing } = this.#circle;
-      if (asking.length > 0 || standing.kind === "waiting") await this.#circle.sync();
+      if (asking.length > 0 || ["waiting", "stopped", "replaced"].includes(standing.kind)) {
+        await this.#circle.sync();
+      }
     }
     if (this.#now() >= this.#profileDueAt) await this.#syncProfile();
   }
@@ -920,8 +1093,13 @@ export class ConnectHostService {
 
   // The profile.
 
-  async #syncProfile(retried = false): Promise<ConnectHostRefusalKind | undefined> {
+  async #syncProfile(retried = false): Promise<Refusal> {
     if (this.#state.profile === undefined) return undefined;
+    if (!this.#isIn()) {
+      // Due at once when it is let in.
+      this.#profileDueAt = 0;
+      return undefined;
+    }
     const every = this.#options.timing?.profileLookMs ?? CONNECT_PROFILE_LOOK_MS;
     this.#profileDueAt = this.#now() + every;
     const read = await this.#signed({
@@ -966,10 +1144,7 @@ export class ConnectHostService {
     return undefined;
   }
 
-  async #sendProfile(
-    profile: UserProfile,
-    baseRevision: number,
-  ): Promise<ConnectHostRefusalKind | undefined> {
+  async #sendProfile(profile: UserProfile, baseRevision: number): Promise<Refusal> {
     const reply: ConnectReply<ConnectProfileCopy> = await this.#signed({
       method: "PUT",
       path: CONNECT_ROUTES.profile,
@@ -987,9 +1162,7 @@ export class ConnectHostService {
     this.#save({ profile: { synced: { revision, profile, at } } });
   }
 
-  async #chooseProfile(
-    keep: "this-computer" | "connect",
-  ): Promise<ConnectHostRefusalKind | undefined> {
+  async #chooseProfile(keep: "this-computer" | "connect"): Promise<Refusal> {
     const choice = this.#choice;
     if (choice === undefined) return "not-found";
     if (keep === "connect") return this.#takeProfile(choice.theirs, choice.revision);

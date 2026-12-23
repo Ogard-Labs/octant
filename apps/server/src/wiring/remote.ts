@@ -1803,6 +1803,18 @@ export function wireRemote(deps: RemoteDependencies) {
         });
         return String(deviceId);
       },
+      announce: (deviceId) => {
+        const device = currentRemoteGateway
+          ?.localDeviceAdministration()
+          ?.listDevices()
+          .find((listed) => String(listed.deviceId) === deviceId);
+        if (device === undefined) return;
+        alertNewDevice({
+          deviceId,
+          name: device.deviceLabel,
+          deviceKeyFingerprint: device.deviceKeyFingerprint,
+        });
+      },
       revoke: (deviceId) => {
         currentRemoteGateway?.localDeviceAdministration()?.revokeDevice({ deviceId });
       },
