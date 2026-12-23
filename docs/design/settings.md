@@ -700,12 +700,10 @@ kinds. New agent grant's name field's example reads "For example, Home bot",
 and a new cloud machine's "For example, Build box", since a bare name read as
 one already filled in.
 
-**When away** is a choice on each paired computer, in the desktop app only:
-**Private network only** (the start), **Its public entrance** or **Octant
-Connect**. It is one select at the row's end, and the row's line says which way is
-set and what it still needs: a first direct connection to learn where the public
-entrance is, or a sign-in under Octant Connect. While a connection is carried the
-row adds **Through its public entrance** or **Through Connect**.
+A paired computer has no route to choose. The app takes a direct address while one
+answers, and otherwise [Octant Connect](octant-connect.md#reaching-a-computer-when-away)
+or the computer's public entrance. While a connection is carried the row adds
+**Through a relay**.
 
 **Hub settings** remain available to existing members in Settings › Remote
 access. Pair each new computer directly. Keep pending approvals, removal and
@@ -830,19 +828,26 @@ computer itself, and a paired browser shows one line saying so.
 - **Sign in** leads with the email address, the service and whether the computer
   is in contact, with **Sign out…** at the row's end, then **Name of this
   computer**, which is its name on Connect only.
-- **This computer** holds **Show this computer on your list**, **Reach this
-  computer through Connect** with one switch for each paired device under it, and
-  **Sync my profile**. All start off. When both sides have a profile, **Choose a
-  profile** shows the two as buttons, each with its avatar and name. A name the
-  provider gave is offered while the profile has none. **Public links** offers
-  the share service beside Connect with **Use this address**, says when it is in
-  use, and leaves the Public links switch as it is.
-- **Computers and devices** lists the account's entries with their state and
-  **Sign out…**. A computer this app has paired with takes the name from that
-  pairing; another says that it is not paired.
+- **Accept** shows only while there is something to answer: **Accept iPhone?** with
+  the code, **Accept** and **Not mine**; **Waiting to be accepted** with this
+  computer's own code and **Start over…**; or **Same code on the other computer?**.
+  The same questions stand as a notice in any other page of a desktop window, and
+  not as both at once.
+- **Computers and devices** lists them with their state. A computer has a switch
+  for whether this app shows it, on from the start, and each entry but this one
+  **Sign out…**. One that was taken off here offers **Let back in**. **Sign out
+  everywhere…** is at the section's head. A computer signed in from the command
+  line says that it sees none of the others.
+- **This computer** holds **Reach this computer through Connect**, which signing in
+  turned on, and **Sync my profile**, which starts off. The first says when remote
+  access is off or paused. When both sides have a profile, **Choose a profile**
+  shows the two as buttons, each with its avatar and name. A name the provider
+  gave is offered while the profile has none. **Public links** offers the share
+  service beside Connect with **Use this address**, says when it is in use, and
+  leaves the Public links switch as it is.
 - **Account** holds the linked provider with **Unlink…** or **Link…**, the
-  profile copy with **Delete copy…** and **Sign out everywhere…**. Each of these
-  and each sign-out asks first and says what stays paired.
+  profile copy with **Delete copy…**. Each of these and each sign-out asks first,
+  and a sign-out says what stays paired.
 
 ## Experimental
 

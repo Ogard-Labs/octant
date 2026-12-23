@@ -10,7 +10,7 @@ import {
   createInMemoryMobileHostRegistryStorage,
   createMobileHostRegistry,
 } from "../hosts/HostRegistry";
-import { createRelayChoiceStore } from "../hosts/relayChoiceStore";
+import { createEntranceStore } from "../hosts/entranceStore";
 import {
   disconnectLiveMobileSession,
   createMobileHostRemover,
@@ -168,14 +168,14 @@ describe("live mobile session lifecycle", () => {
           hostKeyFingerprint: "fingerprint",
         });
       }
-      const relayChoices = createRelayChoiceStore(createInMemoryMobileHostRegistryStorage());
-      return { storage, deviceKeyStore, registry, hub, relayChoices };
+      const entrances = createEntranceStore(createInMemoryMobileHostRegistryStorage());
+      return { storage, deviceKeyStore, registry, hub, entrances };
     }
 
     it("ignores a queued guest removal after a direct pairing replaces the guest key", async () => {
-      const { registry, hub, relayChoices, deviceKeyStore } = await pairTwoHosts();
+      const { registry, hub, entrances, deviceKeyStore } = await pairTwoHosts();
       const direct = await registry.get(firstHostId);
-      const remove = createMobileHostRemover({ registry, hub, deviceKeyStore, relayChoices });
+      const remove = createMobileHostRemover({ registry, hub, deviceKeyStore, entrances });
       await remove(firstHostId, "former-guest-key");
       expect(await registry.get(firstHostId)).toEqual(direct);
       expect(hub.syncRegistrations).not.toHaveBeenCalled();
@@ -183,7 +183,7 @@ describe("live mobile session lifecycle", () => {
     });
 
     it("leaves no device key for the removed host and keeps the other host's key", async () => {
-      const { storage, deviceKeyStore, registry, hub, relayChoices } = await pairTwoHosts();
+      const { storage, deviceKeyStore, registry, hub, entrances } = await pairTwoHosts();
       const listed = await registry.list();
       const [first, second] = listed.kind === "ok" ? listed.hosts : [];
 
@@ -192,7 +192,7 @@ describe("live mobile session lifecycle", () => {
         registry,
         hub,
         deviceKeyStore,
-        relayChoices,
+        entrances,
       });
 
       expect(result).toEqual({ localCredentialRemoved: true });
@@ -205,7 +205,7 @@ describe("live mobile session lifecycle", () => {
     });
 
     it("removes a host that cannot be reached without sending anything to it", async () => {
-      const { storage, deviceKeyStore, registry, hub, relayChoices } = await pairTwoHosts();
+      const { storage, deviceKeyStore, registry, hub, entrances } = await pairTwoHosts();
       const unreachable = vi.fn(async () => {
         throw new TypeError("Network request failed");
       });
@@ -218,7 +218,7 @@ describe("live mobile session lifecycle", () => {
           registry,
           hub,
           deviceKeyStore,
-          relayChoices,
+          entrances,
         });
 
         expect(result).toEqual({ localCredentialRemoved: true });
@@ -234,8 +234,8 @@ describe("live mobile session lifecycle", () => {
       }
     });
 
-    it("forgets the removed host's relay choice and address, so pairing again starts off", async () => {
-      const { deviceKeyStore, registry, hub, relayChoices } = await pairTwoHosts();
+    it("forgets where the removed host's public entrance is", async () => {
+      const { deviceKeyStore, registry, hub, entrances } = await pairTwoHosts();
       const first = await registry.get(firstHostId);
       const second = await registry.get(secondHostId);
       const address = decodeRelayAddress({
@@ -243,19 +243,18 @@ describe("live mobile session lifecycle", () => {
         relayUrl: "wss://hub.example.com/relay/v1",
       });
       for (const host of [first!, second!]) {
-        await relayChoices.setAwayRoute(host.origin, "entrance");
-        await relayChoices.rememberAddress(host.origin, address);
+        await entrances.rememberAddress(host.origin, address);
       }
 
-      await removeMobileHost({ hostId: firstHostId, registry, hub, deviceKeyStore, relayChoices });
+      await removeMobileHost({ hostId: firstHostId, registry, hub, deviceKeyStore, entrances });
 
-      expect(await relayChoices.read(first!.origin)).toBeUndefined();
-      expect(await relayChoices.read(second!.origin)).toEqual({ enabled: true, address });
+      expect(await entrances.read(first!.origin)).toBeUndefined();
+      expect(await entrances.read(second!.origin)).toEqual({ address });
     });
 
     it("keeps both hosts removed when two removals are started back to back", async () => {
-      const { storage, deviceKeyStore, registry, hub, relayChoices } = await pairTwoHosts();
-      const remove = createMobileHostRemover({ registry, hub, deviceKeyStore, relayChoices });
+      const { storage, deviceKeyStore, registry, hub, entrances } = await pairTwoHosts();
+      const remove = createMobileHostRemover({ registry, hub, deviceKeyStore, entrances });
 
       await Promise.all([remove(firstHostId), remove(secondHostId)]);
 
@@ -264,14 +263,14 @@ describe("live mobile session lifecycle", () => {
     });
 
     it("stops the removed host's session before its key is deleted", async () => {
-      const { deviceKeyStore, registry, hub, relayChoices } = await pairTwoHosts();
+      const { deviceKeyStore, registry, hub, entrances } = await pairTwoHosts();
       const keyStillStoredAtSync: boolean[] = [];
       const first = await registry.get(firstHostId);
       hub.syncRegistrations.mockImplementation(async () => {
         keyStillStoredAtSync.push((await deviceKeyStore.get(first!.keyId)) !== undefined);
       });
 
-      await removeMobileHost({ hostId: firstHostId, registry, hub, deviceKeyStore, relayChoices });
+      await removeMobileHost({ hostId: firstHostId, registry, hub, deviceKeyStore, entrances });
 
       expect(hub.syncRegistrations).toHaveBeenCalledOnce();
       expect(
@@ -281,13 +280,13 @@ describe("live mobile session lifecycle", () => {
     });
 
     it("reports a key that could not be deleted after the host has left the list", async () => {
-      const { registry, hub, relayChoices } = await pairTwoHosts();
+      const { registry, hub, entrances } = await pairTwoHosts();
 
       const result = await removeMobileHost({
         hostId: firstHostId,
         registry,
         hub,
-        relayChoices,
+        entrances,
         deviceKeyStore: {
           remove: async () => {
             throw new Error("secure storage unavailable");

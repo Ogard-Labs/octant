@@ -118,12 +118,14 @@ export interface PrivateListenerGatewayLifecycle {
     readonly state: PrivateListenerHostState;
     readonly origin: string;
     readonly routeOrigins?: ReadonlyArray<string>;
+    readonly waiting?: true;
     readonly errorCode?: PrivateListenerFailureCode;
   };
   readonly start: () => Promise<void>;
   readonly stop: () => Promise<void>;
   readonly restart: (config: RemoteGatewayConfig) => Promise<void>;
   readonly setRoutes?: RemoteGateway["setRoutes"];
+  readonly stopWaiting?: RemoteGateway["stopWaiting"];
 }
 
 export interface CreatePrivateListenerLifecycleControllerOptions {
@@ -162,6 +164,13 @@ export interface PrivateListenerLifecycleController {
   /** Rereads the host's addresses now and serves exactly those found. */
   readonly refreshRoutes: () => Promise<void>;
   readonly enable: (config: RequestedPrivateListenerConfig) => Promise<PrivateListenerHostStatus>;
+  /**
+   * Serves again what was served before a restart. When this computer does not
+   * have the address now, such as a laptop away from home, the listener is
+   * ready without it: devices on another address or a relay still get in, and
+   * the reread binds the address once it is back.
+   */
+  readonly resume: (config: RequestedPrivateListenerConfig) => Promise<PrivateListenerHostStatus>;
   readonly disable: () => Promise<PrivateListenerHostStatus>;
   readonly restart: (config: RequestedPrivateListenerConfig) => Promise<PrivateListenerHostStatus>;
   readonly transitionKey: (input: {
@@ -292,6 +301,7 @@ export function createPrivateListenerLifecycleController(
     const primary = hostname.replace(/^\[|\]$/g, "").toLowerCase();
     return found.filter((each) => each.address !== primary);
   };
+  const hasNow = (hostname: string): boolean => othersThan(hostname).length < found.length;
 
   // While the listener is off, the addresses it would serve, so the
   // confirmation to enable it can list them.
@@ -340,7 +350,7 @@ export function createPrivateListenerLifecycleController(
         origin: facts.origin,
         addressClass: exposureClass,
         primary: true,
-        serving: "served",
+        serving: facts.waiting === true ? "not-served" : "served",
       });
     }
     for (const other of othersThan(config.hostname)) {
@@ -610,6 +620,12 @@ export function createPrivateListenerLifecycleController(
     serialize(async () => {
       if (state !== "ready") return;
       found = readFound();
+      const isWaiting = gateway?.facts().waiting === true;
+      if (isWaiting && activeRequested !== undefined && hasNow(activeRequested.hostname)) {
+        await gateway?.stopWaiting?.();
+        const { waits: _waits, ...bound } = activeRequested;
+        activeRequested = bound as RequestedPrivateListenerConfig;
+      }
       await serveRoutes();
     });
 
@@ -654,6 +670,16 @@ export function createPrivateListenerLifecycleController(
     status,
     refreshRoutes,
     enable: (config) => serialize(() => apply(config)),
+    resume: (config) =>
+      serialize(() => {
+        found = readFound();
+        // A name, or a host that cannot list its addresses, is tried as it is.
+        const away =
+          options.readAddresses !== undefined &&
+          isIP(config.hostname) !== 0 &&
+          !hasNow(config.hostname);
+        return apply(away ? { ...config, waits: true } : config);
+      }),
     restart: (config) => serialize(() => apply(config)),
     transitionKey: (input) =>
       serialize(async () => {

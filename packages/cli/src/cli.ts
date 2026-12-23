@@ -1632,7 +1632,8 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "setup offer <computer-id> agent-profile|model-endpoint|routine <fields.json>" },
   { octant: "setup apply <offer-id> [--project <project-id>] | dismiss|withdraw <offer-id>" },
   { octant: "connect sign-in <address> [--email <email> | --provider]" },
-  { octant: "connect status [--json] | reach on|off | allow|forget <device-id> | sign-out" },
+  { octant: "connect accept [<code>] | decline <code> | start-over" },
+  { octant: "connect status [--json] | reach on|off | sign-out" },
   { octant: "public on [--funnel [--port 443|10000]] | off | status | address <https-url>|clear" },
   { octant: "public fronts <tailscale-address>... | fronts --clear" },
   {

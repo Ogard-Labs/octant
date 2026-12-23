@@ -2,7 +2,21 @@
 // behalf, would not do what they asked. The window, the phone and `octant
 // connect` say it in the same words.
 
-import type { ConnectHostRefusalKind, ConnectHostSignIn } from "@octant/contracts/octant-connect";
+import type {
+  ConnectHostRefusalKind,
+  ConnectHostSignIn,
+  ConnectPlatform,
+} from "@octant/contracts/octant-connect";
+import type { ConnectAddRefusal } from "@octant/contracts/octant-connect-circle";
+
+export const PLATFORM_NAMES: Readonly<Record<ConnectPlatform, string>> = {
+  macos: "macOS",
+  windows: "Windows",
+  linux: "Linux",
+  ios: "iPhone or iPad",
+  android: "Android",
+  browser: "Browser",
+};
 
 const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "not-signed-in": "This sign-in has ended. Sign in to Octant Connect again.",
@@ -17,6 +31,7 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
     "That address already has an account here. Sign in with an email code, then link the account on a computer, in Settings › Octant Connect.",
   "too-many": "Too many tries. Wait a while and try again.",
   "profile-changed": "The profile changed on another computer. Look at it again and choose.",
+  "circle-changed": "Another of your computers changed this just now. Look again.",
   "not-found": "That is no longer there.",
   "not-offered": "This Octant Connect does not offer that way to sign in.",
   invalid: "Octant Connect could not read that.",
@@ -27,15 +42,46 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
     "That Octant Connect was set up with another address. Use the one it was set up with.",
   "no-key-storage": "There is no protected place here to keep the sign-in key.",
   "no-sign-in": "Nothing is waiting for a code, or it ran out. Start again.",
+  "list-full":
+    "The list of your computers and devices is full. Sign out everywhere, then sign in again.",
 };
 
 export function connectRefusalWords(kind: ConnectHostRefusalKind): string {
   return REFUSALS[kind];
 }
 
+const ADD_REFUSALS: Readonly<Partial<Record<ConnectAddRefusal, string>>> = {
+  offline: "It is offline, or its Octant is closed.",
+  "not-accepted": "It does not know yet that this device was accepted. Try again in a moment.",
+  "removed-there":
+    "This device was removed there. Let it back in there, in Settings › Octant Connect.",
+  "clock-differs": "The time there differs from the time here. Set both automatically.",
+  "not-reachable": "Remote access or reaching it through Connect is off there.",
+  "own-certificate":
+    "It uses a certificate of its own, so pair with it once, in its Remote access.",
+};
+
+/** Why one of the person's computers did not add this device. */
+export function connectAddRefusalWords(kind: ConnectAddRefusal): string {
+  return ADD_REFUSALS[kind] ?? REFUSALS[kind as ConnectHostRefusalKind];
+}
+
 /** `https://octant.example.com` as a person says it. */
 export function connectAddressName(address: string): string {
   return address.replace(/^https:\/\//, "");
+}
+
+/**
+ * Why a code did not sign the person in. The address is named, since a code
+ * made for another one is refused in the same way.
+ */
+export function connectCodeRefusalWords(
+  kind: ConnectHostRefusalKind,
+  { via }: Pick<ConnectHostSignIn, "via">,
+): string {
+  return kind === "code-refused" && via.kind === "email"
+    ? `That code did not work. It must be the newest one for ${via.email}.`
+    : REFUSALS[kind];
 }
 
 /** Where the person finds the code a sign-in waits for. */

@@ -138,6 +138,7 @@ import { plainComputerName } from "../siblingThreads/threadLifecycleService";
 import { LinkedWorkers } from "../coordinator/linkedWorkers";
 import { MemberLoad } from "../hub/memberLoad";
 import type { CodeRouteService } from "../codeRoutes";
+import { connectListener } from "../connect/connectListener";
 import { createConnectHostRouteHandler } from "../connect/connectHostRoutes";
 import { avatarIsItsDeclaredImage, ConnectHostService } from "../connect/connectHostService";
 import { createConnectStateStore } from "../connect/connectState";
@@ -1766,6 +1767,7 @@ export function wireRemote(deps: RemoteDependencies) {
       currentRemoteGateway?.listener()?.serveRelayed(socket, facts) ?? false,
     record: recordHubMembership,
   });
+  const privateListenerSetting = createPrivateListenerSetting(providerDataDirectory);
   const connect = new ConnectHostService({
     state: createConnectStateStore(providerDataDirectory),
     keys:
@@ -1777,18 +1779,48 @@ export function wireRemote(deps: RemoteDependencies) {
           }),
     computer: () => {
       const { hostId, signing } = resolveHubIdentity();
-      return { hostId, identityFingerprint: signing.hostKeyFingerprint };
+      return {
+        hostId,
+        identityFingerprint: signing.hostKeyFingerprint,
+        publicKey: signing.hostPublicKey,
+        sign: (payload) => signing.signHostPayload(payload),
+      };
     },
     displayName: hostname,
     platform:
       process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux",
-    devices: () =>
-      (currentRemoteGateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({
-        deviceId: String(device.deviceId),
-        label: device.deviceLabel,
-        fingerprint: device.deviceKeyFingerprint,
-        active: device.state === "active",
-      })),
+    devices: {
+      list: () =>
+        (currentRemoteGateway?.localDeviceAdministration()?.listDevices() ?? []).map((device) => ({
+          deviceId: String(device.deviceId),
+          label: device.deviceLabel,
+          fingerprint: device.deviceKeyFingerprint,
+          origin: device.origin,
+          state: device.revokedReason === "self-revoked" ? "left" : device.state,
+        })),
+      admit: ({ label, publicKeyPem }) => {
+        const gateway = currentRemoteGateway;
+        if (gateway === undefined) throw new Error("Remote access is off.");
+        const { deviceId } = gateway.admitIntroducedDevice({
+          devicePublicKey: publicKeyPem,
+          deviceLabel: label,
+          origin: gateway.facts().origin,
+          sourceClass: "lan-private",
+          by: "connect-accepted",
+        });
+        return String(deviceId);
+      },
+      revoke: (deviceId) => {
+        currentRemoteGateway?.localDeviceAdministration()?.revokeDevice({ deviceId });
+      },
+    },
+    listener: connectListener({
+      controller: privateListenerController,
+      setting: privateListenerSetting,
+      name: () => resolveHubIdentity().displayName,
+      addresses: () =>
+        privateListenerAddresses((options.listenerNetworkInterfaces ?? networkInterfaces)()),
+    }),
     remoteAccess: () =>
       currentRemoteGateway?.listener() === undefined
         ? "off"
@@ -3188,7 +3220,6 @@ export function wireRemote(deps: RemoteDependencies) {
       ? {}
       : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),
   });
-  const privateListenerSetting = createPrivateListenerSetting(providerDataDirectory);
   const privateListenerAdministrationRoutes = createPrivateListenerAdministrationRouteHandler({
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,

@@ -177,7 +177,7 @@ export const DESKTOP_IPC_CHANNELS = {
   pairedComputerSettle: "octant:paired-computers:settle",
   pairedComputerRequest: "octant:paired-computers:request",
   pairedComputerIntroduceToHub: "octant:paired-computers:introduce-to-hub",
-  pairedComputerAwayRoute: "octant:paired-computers:away-route",
+  pairedComputerAddThroughConnect: "octant:paired-computers:add-through-connect",
   pairedComputerRouteOrder: "octant:paired-computers:route-order",
   pairedComputerDiscover: "octant:paired-computers:discover",
   localEnvironment: "octant:desktop:local-environment",

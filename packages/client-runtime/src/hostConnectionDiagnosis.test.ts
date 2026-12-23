@@ -95,9 +95,12 @@ describe("a connection diagnosis", () => {
       direct: async () => {
         throw new ListenerUnreachable("reach");
       },
-      relayed: () => async () => {
-        throw new ListenerTrustRefused("pin-mismatch");
-      },
+      lookHome: () => Promise.reject(new ListenerUnreachable("reach")),
+      relays: () => [
+        async () => {
+          throw new ListenerTrustRefused("pin-mismatch");
+        },
+      ],
     });
     const failure = await fetch(`${ORIGIN}/api/remote/hello`).catch((error: unknown) => error);
     const diagnosis = diagnoseConnectionFailure(failure);

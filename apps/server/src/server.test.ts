@@ -2816,8 +2816,19 @@ describe("startOctantServer", () => {
               hostname: "127.0.0.1",
               port: 0,
               desktopBridgeSecret: "desktop-secret",
-              // Only the address the test enables is served, whatever this machine's LAN addresses are.
-              listenerNetworkInterfaces: () => ({}),
+              // This computer has the one address the test enables, whatever the real one has.
+              listenerNetworkInterfaces: () => ({
+                tailscale0: [
+                  {
+                    address: "100.64.0.7",
+                    netmask: "255.255.255.255",
+                    family: "IPv4",
+                    mac: "00:00:00:00:00:00",
+                    internal: false,
+                    cidr: "100.64.0.7/32",
+                  },
+                ],
+              }),
               remoteServe: (serveOptions) => {
                 servedCertificates.push(String(serveOptions.tls?.cert));
                 return { url: new URL("https://100.64.0.7:8443"), stop: async () => undefined };

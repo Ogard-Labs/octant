@@ -1,6 +1,6 @@
 // Octant Connect from a window on this computer, or from `octant connect`
-// there. Signing in, listing this computer and letting devices through are a
-// person's acts at this host, so like the listener's own controls these routes
+// there. Signing in and accepting a computer or device are a person's acts at
+// this host, so like the listener's own controls these routes
 // answer only the loopback desktop bridge with an authenticated window
 // capability. The private listener refuses the whole prefix, and so does a
 // connection Connect carries.
@@ -12,6 +12,7 @@ import {
   decodeConnectHostLookRequest,
   decodeConnectHostOpenRequest,
 } from "@octant/contracts/octant-connect";
+import { decodeConnectHostAddRequest } from "@octant/contracts/octant-connect-circle";
 import { isLoopbackHostname } from "../shellRoutes";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { ConnectHostService } from "./connectHostService";
@@ -21,7 +22,10 @@ const MAX_BODY_BYTES = 64 * 1_024;
 export interface ConnectHostRouteOptions {
   readonly desktopBridgeSecret: string | undefined;
   readonly windowAuthorityStore: Pick<WindowAuthorityStore, "authenticate">;
-  readonly connect: Pick<ConnectHostService, "status" | "command" | "lookAt" | "account" | "open">;
+  readonly connect: Pick<
+    ConnectHostService,
+    "status" | "command" | "lookAt" | "account" | "open" | "addComputer"
+  >;
   readonly now?: () => number;
 }
 
@@ -81,6 +85,11 @@ export function createConnectHostRouteHandler(
         case CONNECT_HOST_ROUTES.open: {
           const wanted = decodeConnectHostOpenRequest(body);
           act = () => connect.open(wanted);
+          break;
+        }
+        case CONNECT_HOST_ROUTES.addComputer: {
+          const wanted = decodeConnectHostAddRequest(body);
+          act = () => connect.addComputer(wanted);
           break;
         }
         default:

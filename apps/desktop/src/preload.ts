@@ -94,7 +94,6 @@ import type {
   PairedComputerIdentity,
   PairedComputerRelaySignature,
   PairedComputerRelaySigningRequest,
-  PairedHostAwayRoute,
   HubWindowIntroductionOutcome,
   HubWindowIntroductionRequest,
   PrivateListenerControlFailureCode,
@@ -140,6 +139,7 @@ import type {
   NightlyInstallState,
 } from "@octant/contracts/app-updates";
 import type { UtcTimestamp } from "@octant/contracts";
+import type { ConnectHostAddRequest } from "@octant/contracts/octant-connect-circle";
 
 export { IPC_CHANNELS };
 
@@ -674,11 +674,13 @@ export interface OctantHostBridge {
   readonly introduceWindowToHub?: (
     request: HubWindowIntroductionRequest,
   ) => Promise<HubWindowIntroductionOutcome>;
-  /** Keeps how this app reaches one paired computer when the private network does not lead to it. */
-  readonly setPairedComputerAwayRoute?: (
-    origin: string,
-    route: PairedHostAwayRoute,
-  ) => Promise<boolean>;
+  /**
+   * Has one of the person's own computers add this app through Octant Connect,
+   * under a key this window made for it. Main keeps that computer's pin from
+   * its own signed answer; the window reads the rest with the contract's
+   * decoder.
+   */
+  readonly addComputerThroughConnect?: (request: ConnectHostAddRequest) => Promise<unknown>;
   readonly setPairedComputerRouteOrder?: (
     origin: string,
     order: ReadonlyArray<string> | "automatic",
@@ -840,10 +842,6 @@ function pairedComputerMethods(ipc: IpcRendererPort) {
         },
       });
     },
-    setPairedComputerAwayRoute: async (origin: string, route: PairedHostAwayRoute) =>
-      typeof origin === "string" &&
-      isPairedHostAwayRoute(route) &&
-      (await ipc.invoke(IPC_CHANNELS.pairedComputerAwayRoute, origin, route)) === true,
     setPairedComputerRouteOrder: async (
       origin: string,
       order: ReadonlyArray<string> | "automatic",
@@ -2169,6 +2167,11 @@ export function createHostBridge(
           ...(applicationIdentity?.flavor === "nightly"
             ? pairedComputerMethods(ipc)
             : pairedWindowMethods(ipc)),
+          addComputerThroughConnect: async (request: ConnectHostAddRequest): Promise<unknown> =>
+            await ipc.invoke(IPC_CHANNELS.pairedComputerAddThroughConnect, {
+              hostId: request.hostId,
+              devicePublicKey: request.devicePublicKey,
+            }),
           introduceWindowToHub: async (request: HubWindowIntroductionRequest) =>
             decodeHubWindowIntroductionOutcome(
               await ipc.invoke(IPC_CHANNELS.pairedComputerIntroduceToHub, {
@@ -2207,6 +2210,7 @@ export const OCTANT_ONLY_BRIDGE_MEMBERS: ReadonlySet<string> = new Set([
   "requestPairedComputer",
   "setPairedComputerRouteOrder",
   "introduceWindowToHub",
+  "addComputerThroughConnect",
   "updateRemoteServerPreview",
   "openSshHostSessionBrowser",
   "closeSshHostSessionBrowser",
@@ -2248,13 +2252,13 @@ function decodePairedComputer(value: unknown): PairedComputer {
   if (typeof value !== "object" || value === null) {
     throw new Error("Octant returned an invalid paired computer.");
   }
-  const { origin, displayName, away, routeOrder, manualRouteOrder, offlineRoutes } =
-    value as Record<string, unknown>;
+  const { origin, displayName, routeOrder, manualRouteOrder, offlineRoutes } = value as Record<
+    string,
+    unknown
+  >;
   if (typeof origin !== "string" || typeof displayName !== "string") {
     throw new Error("Octant returned an invalid paired computer.");
   }
-  const { route, entranceKnown } =
-    typeof away === "object" && away !== null ? (away as Record<string, unknown>) : {};
   return Object.freeze({
     origin,
     displayName,
@@ -2269,14 +2273,7 @@ function decodePairedComputer(value: unknown): PairedComputer {
           offlineRoutes: Object.freeze(offlineRoutes),
         }
       : {}),
-    ...(isPairedHostAwayRoute(route) && typeof entranceKnown === "boolean"
-      ? { away: Object.freeze({ route, entranceKnown }) }
-      : {}),
   });
-}
-
-function isPairedHostAwayRoute(value: unknown): value is PairedHostAwayRoute {
-  return value === "direct" || value === "entrance" || value === "connect";
 }
 
 function decodePairedComputers(value: unknown): ReadonlyArray<PairedComputer> {

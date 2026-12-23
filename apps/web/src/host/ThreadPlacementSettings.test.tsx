@@ -50,12 +50,13 @@ it("learns availability locally from visible connection checks without making st
   vi.useFakeTimers();
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
   const pass = () => act(() => vi.advanceTimersByTimeAsync(PLACEMENT_INTERVAL_MS));
-  const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+  const storage = createInMemoryClientHostRegistryStorage();
+  const registry = createClientHostRegistry(storage);
   const deviceKeyStore = createInMemoryDeviceKeyStore();
   const transports = createHostFederationTransports({ registry, deviceKeyStore });
   const cache = createHostReadModelCache();
   const lifecycle = createHostFederationLifecycle({ registry, deviceKeyStore, transports, cache });
-  const stack = { lifecycle, deviceKeyStore, registry, transports, cache };
+  const stack = { lifecycle, deviceKeyStore, registry, storage, transports, cache };
   const actions = { canReconnect: false, canRevoke: false, canRemove: false };
   const laptop = {
     hostId: LOCAL_HOST_ID,
@@ -119,12 +120,13 @@ it("learns availability locally from visible connection checks without making st
 
 it("reads load only after linking Projects and stops using a computer when its session changes", async () => {
   const user = userEvent.setup();
-  const registry = createClientHostRegistry(createInMemoryClientHostRegistryStorage());
+  const storage = createInMemoryClientHostRegistryStorage();
+  const registry = createClientHostRegistry(storage);
   const deviceKeyStore = createInMemoryDeviceKeyStore();
   const transports = createHostFederationTransports({ registry, deviceKeyStore });
   const cache = createHostReadModelCache();
   const lifecycle = createHostFederationLifecycle({ registry, deviceKeyStore, transports, cache });
-  const stack = { lifecycle, deviceKeyStore, registry, transports, cache };
+  const stack = { lifecycle, deviceKeyStore, registry, storage, transports, cache };
   const actions = { canReconnect: false, canRevoke: false, canRemove: false };
   vi.spyOn(lifecycle, "list").mockReturnValue([
     {

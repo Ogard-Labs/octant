@@ -292,7 +292,7 @@ describe("FirstRunOnboarding", () => {
     expect(memory.change).not.toHaveBeenCalled();
   });
 
-  it("offers Octant Connect after Computer use, only in a window that may sign the computer in", async () => {
+  it("offers Octant Connect in view, only in a window that may sign the computer in", async () => {
     const user = userEvent.setup();
     const { commands, hub, operations } = connectHub({
       status: connectStatus({ signedIn: signedInAs() }),
@@ -324,17 +324,18 @@ describe("FirstRunOnboarding", () => {
     };
     const paired = mount({ ...readyHandoff(), connect: { ...connect, bridge: hub as never } });
     await openHandoff(user);
-    expect(screen.queryByText("Octant Connect")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Your other devices" })).toBeNull();
     paired.unmount();
 
     mount({ ...readyHandoff(), connect: { ...connect, bridge: { ...hub, ...local } as never } });
     await openHandoff(user);
-    const optional = screen.getByRole("region", { name: "Optional setup" });
-    // Left closed, it asks nothing of anyone.
+    const devices = screen.getByRole("region", { name: "Your other devices" });
+    // Left alone, it asks nothing of anyone.
     expect(operations).toEqual([]);
-    await user.click(within(optional).getByText("Octant Connect"));
-    expect(await within(optional).findByText("ada@example.com")).toBeVisible();
-    await user.click(within(optional).getByRole("switch", { name: "Sync my profile" }));
+    await user.click(within(devices).getByRole("button", { name: "Set up Octant Connect" }));
+    expect(await within(devices).findByText("ada@example.com")).toBeVisible();
+    expect(devices).toContainElement(document.activeElement as HTMLElement);
+    await user.click(within(devices).getByRole("switch", { name: "Sync my profile" }));
     expect(commands).toEqual([{ kind: "sync-profile", enabled: true }]);
   });
 

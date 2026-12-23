@@ -4,8 +4,9 @@ import {
   mobilePinnedListenerTransport,
   mobileRelayedListenerTransport,
 } from "../runtime/mobilePinnedListenerTransport";
+import { createPhoneComputers, followConnectOnPhone } from "../connect/phoneComputers";
 import { phoneConnect } from "../connect/phoneConnect";
-import { createRelayChoiceStore, type RelayChoiceStore } from "../hosts/relayChoiceStore";
+import { createEntranceStore, type EntranceStore } from "../hosts/entranceStore";
 import {
   createContext,
   useCallback,
@@ -16,6 +17,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AppState } from "react-native";
 import {
   createExpoSecureDeviceKeyStore,
   createInMemoryExpoSecureStringStorage,
@@ -26,6 +28,7 @@ import {
   type RemoteSessionBridge,
   type RemoteSessionBridgeState,
 } from "@octant/client-runtime";
+import type { ConnectComputers } from "@octant/client-runtime/connect-computers";
 import type { ConnectDevice } from "@octant/client-runtime/connect-device";
 import { MOBILE_PRODUCT_NAME } from "../copy";
 import { mobileBuildVersion } from "./mobileBuildVersion";
@@ -57,6 +60,10 @@ import {
   refreshLiveMobileSession,
 } from "./mobileSessionLifecycle";
 import { createRelayAddressLookup } from "./relayAddressLookup";
+import { forgetPhoneNotificationsForHost } from "../notifications/enablePhoneNotifications";
+import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
+import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
+import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
 import { mobileShareStagingFs } from "../share/mobileShareStaging";
 import { clearAllStagedShares } from "../share/shareStagingStore";
 
@@ -78,10 +85,12 @@ export interface MobileSessionContextValue {
   readonly guestHubStore: GuestHubStore;
   /** The hosts whose one-time Full access warning this phone has had accepted. */
   readonly fullAccessWarnings: FullAccessWarningStore;
-  /** This phone's own choice, per paired computer, of how to reach it when away. */
-  readonly relayChoices: RelayChoiceStore;
+  /** Where each paired computer's public entrance is. */
+  readonly entrances: EntranceStore;
   /** This phone's sign-in to Octant Connect; absent in a sample workspace, which reaches nothing. */
   readonly connect?: ConnectDevice | undefined;
+  /** The person's own computers by Octant Connect, and which of them this phone shows. */
+  readonly computers?: ConnectComputers | undefined;
   readonly deviceKeyStore: ReturnType<typeof createExpoSecureDeviceKeyStore>;
   /** Primary bridge used by PairingPanel connect/resume flows. */
   readonly bridge: RemoteSessionBridge;
@@ -128,7 +137,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     () => createFullAccessWarningStore(registryStorage),
     [registryStorage],
   );
-  const relayChoices = useMemo(() => createRelayChoiceStore(registryStorage), [registryStorage]);
+  const entrances = useMemo(() => createEntranceStore(registryStorage), [registryStorage]);
   const connect = useMemo(() => phoneConnect(), []);
   const listenerFetch = useMemo(() => {
     const sign = createRelayAdmissionSigner(deviceKeyStore);
@@ -138,17 +147,23 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
       pinnedTransport: mobilePinnedListenerTransport,
       platformFetch: mobileRemoteFetch,
       relay: {
-        choiceFor: (origin) => relayChoices.read(origin),
+        entranceFor: (origin) => entrances.read(origin),
         transport: mobileRelayedListenerTransport,
         admit: (origin, payload) => sign({ origin, payload }),
-        connect: async (origin, hostId) => {
-          const pairing = await identify(origin);
-          return pairing === undefined ? undefined : await connect.open({ hostId, ...pairing });
+        connect: {
+          signedIn: async () => {
+            const { signedIn } = await connect.status();
+            return signedIn !== undefined && !signedIn.ended;
+          },
+          open: async (origin, hostId) => {
+            const pairing = await identify(origin);
+            return pairing === undefined ? undefined : await connect.open({ hostId, ...pairing });
+          },
         },
       },
       routesFor: (origin) => registry.routesFor(origin),
     });
-  }, [connect, deviceKeyStore, registry, relayChoices]);
+  }, [connect, deviceKeyStore, registry, entrances]);
   const hub = useMemo(
     () =>
       createMobileHostSessionHub({
@@ -173,10 +188,10 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     () =>
       createRelayAddressLookup({
         hub,
-        choices: relayChoices,
+        entrances,
         rememberRoutes: (origin, routes) => registry.rememberRoutes(origin, routes),
       }),
-    [hub, registry, relayChoices],
+    [hub, registry, entrances],
   );
   const lifetime = useRef(new AbortController());
   const [bridgeState, setBridgeState] = useState<RemoteSessionBridgeState>(bridge.getState);
@@ -242,10 +257,51 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
         registry,
         hub,
         deviceKeyStore,
-        relayChoices,
+        entrances,
         onLastHostRemoved: () => clearAllStagedShares(mobileShareStagingFs),
       }),
-    [deviceKeyStore, hub, registry, relayChoices],
+    [deviceKeyStore, hub, registry, entrances],
+  );
+  const transportNow = useRef<(hostId: string) => MobileRemoteTransport | undefined>(
+    () => undefined,
+  );
+  const computers = useMemo(
+    () =>
+      createPhoneComputers({
+        connect,
+        storage: registryStorage,
+        deviceKeyStore,
+        registry,
+        hub,
+        refreshHosts,
+        removeHost: async (hostId) => {
+          await forgetPhoneNotificationsForHost({
+            hostId,
+            permission: mobileNotificationPort,
+            book: mobilePushRegistrationBook(),
+            liveStatusPreferences: mobileLiveStatusPreferences(),
+            transport: transportNow.current(hostId),
+            retryOnReconnect: false,
+          }).catch(() => undefined);
+          await removeHost(hostId);
+        },
+      }),
+    [connect, deviceKeyStore, hub, refreshHosts, registry, registryStorage, removeHost],
+  );
+  useEffect(
+    () =>
+      followConnectOnPhone({
+        connect,
+        computers,
+        foreground: {
+          isActive: () => AppState.currentState === "active",
+          subscribe: (listener) => {
+            const subscription = AppState.addEventListener("change", listener);
+            return () => subscription.remove();
+          },
+        },
+      }),
+    [computers, connect],
   );
   const guestHubReopened = useRef(false);
   useEffect(() => {
@@ -305,6 +361,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     (hostId: string) => transports.find((entry) => entry.hostId === hostId),
     [transports],
   );
+  transportNow.current = transportForHost;
 
   const resumeHost = useCallback(
     (origin: string) => {
@@ -325,8 +382,9 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
       registry,
       guestHubStore,
       fullAccessWarnings,
-      relayChoices: relayLookup.choices,
+      entrances,
       connect,
+      computers,
       deviceKeyStore,
       bridge,
       bridgeState,
@@ -348,6 +406,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
     [
       bridge,
       bridgeState,
+      computers,
       connect,
       deviceKeyStore,
       environment,
@@ -362,7 +421,7 @@ function LiveMobileSessionProvider(props: { readonly children: ReactNode }) {
       placementHostId,
       refreshHosts,
       registry,
-      relayLookup.choices,
+      entrances,
       resumeHost,
       transport,
       transportForHost,
@@ -394,8 +453,8 @@ function MockMobileSessionProvider(props: {
     () => createFullAccessWarningStore(createInMemoryMobileHostRegistryStorage()),
     [],
   );
-  const relayChoices = useMemo(
-    () => createRelayChoiceStore(createInMemoryMobileHostRegistryStorage()),
+  const entrances = useMemo(
+    () => createEntranceStore(createInMemoryMobileHostRegistryStorage()),
     [],
   );
   const bridge = useMemo(
@@ -450,7 +509,7 @@ function MockMobileSessionProvider(props: {
       registry,
       guestHubStore,
       fullAccessWarnings,
-      relayChoices,
+      entrances,
       deviceKeyStore,
       bridge,
       bridgeState: mockBridgeState,
@@ -485,7 +544,7 @@ function MockMobileSessionProvider(props: {
       props.scenario.hosts,
       props.scenario.transports,
       registry,
-      relayChoices,
+      entrances,
       transport,
       transportForHost,
     ],

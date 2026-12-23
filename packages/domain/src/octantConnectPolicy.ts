@@ -282,6 +282,7 @@ export type ConnectAct =
   | "sign-others-out"
   | "change-provider"
   | "be-listed"
+  | "accept-others"
   | "sync-profile"
   | "ask-share-pass";
 
@@ -294,6 +295,7 @@ const DEVICE_ACTS: ReadonlySet<ConnectAct> = new Set([
 ]);
 const COMPUTER_ACTS: ReadonlySet<ConnectAct> = new Set([
   "be-listed",
+  "accept-others",
   "sync-profile",
   "ask-share-pass",
 ]);

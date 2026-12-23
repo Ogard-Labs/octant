@@ -189,10 +189,10 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
     [colors],
   );
 
+  // Shown for a new device, or for what just became of one. A computer that did
+  // not answer already says so in its own row under Computers.
   if (hostIds.length === 0) return null;
-  if (reading !== undefined && reading.rows.length === 0 && reading.unanswered.length === 0) {
-    return null;
-  }
+  if ((reading === undefined || reading.rows.length === 0) && notice === undefined) return null;
 
   const canRemoveAny = reading?.rows.some((row) => row.removesHere) === true;
 

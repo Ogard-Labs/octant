@@ -101,48 +101,48 @@ export function presentStaleHostSecurity(
     return {
       health,
       allowProductMutations: true,
-      message: "Host is ready. Product mutations follow ordinary host policy and biometric gates.",
+      message: "Connected. This computer decides what this phone may do.",
     };
   }
   if (health === "stale") {
     return {
       health,
       allowProductMutations: false,
-      message: "Host session is stale. Reads only — reconnect before mutating.",
+      message: "The session with this computer ran out. You can read until it reconnects.",
     };
   }
   if (health === "unavailable") {
     return {
       health,
       allowProductMutations: false,
-      message: "Host is unavailable. Messages wait on this phone; nothing else does.",
+      message: "This computer is out of reach. Messages wait on this phone; nothing else does.",
     };
   }
   if (health === "unauthorized") {
     return {
       health,
       allowProductMutations: false,
-      message: "Host rejected this phone’s session. Re-pair or revoke before mutating.",
+      message: "This computer no longer accepts this phone. Pair it again.",
     };
   }
   if (health === "incompatible") {
     return {
       health,
       allowProductMutations: false,
-      message: "Host protocol is incompatible with this app build.",
+      message: "This computer and this app are too far apart in version. Update the older one.",
     };
   }
   if (health === "connecting") {
     return {
       health,
       allowProductMutations: false,
-      message: "Still connecting. Wait until the host is ready before mutating.",
+      message: "Still connecting to this computer.",
     };
   }
   return {
     health: "idle",
     allowProductMutations: false,
-    message: "Host is idle. Pair or resume a session before mutating.",
+    message: "Not connected to this computer yet.",
   };
 }
 

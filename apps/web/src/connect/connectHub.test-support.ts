@@ -1,4 +1,14 @@
 import type { ConnectHostCommand, ConnectHostStatus } from "@octant/contracts/octant-connect";
+import { createHostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
+import {
+  createClientHostRegistry,
+  createInMemoryClientHostRegistryStorage,
+} from "@octant/client-runtime/host-federation-registry";
+import { createHostFederationTransports } from "@octant/client-runtime/host-federation-transports";
+import { createHostReadModelCache } from "@octant/client-runtime/host-federation-merged-reads";
+import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
+import type { ConnectHostAddRequest } from "@octant/contracts/octant-connect-circle";
+import type { HostFederationStack } from "../host/useHostFederationLifecycle";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
 
 export const CONNECT_ADDRESS = "https://octant.example.com";
@@ -13,17 +23,17 @@ export function signedInAs(change: Partial<SignedIn> = {}): SignedIn {
     entryId: THIS_ENTRY,
     name: "Laptop",
     role: "desktop",
-    contact: "idle",
+    contact: "connected",
     ...change,
   } as SignedIn;
 }
 
 export function connectStatus(change: Partial<ConnectHostStatus> = {}): ConnectHostStatus {
   return {
-    listed: false,
-    reachable: false,
+    standing: { kind: "in" },
+    asking: [],
+    reachable: true,
     remoteAccess: "on",
-    devices: [],
     profile: { kind: "off" },
     ...change,
   };
@@ -76,3 +86,33 @@ export function connectHub(options: {
   };
   return { hub, commands, operations };
 }
+
+/** A window's own list of computers, which reaches none of them. */
+export function connectStack(): HostFederationStack {
+  const storage = createInMemoryClientHostRegistryStorage();
+  const registry = createClientHostRegistry(storage);
+  const deviceKeyStore = createInMemoryDeviceKeyStore();
+  const transports = createHostFederationTransports({
+    registry,
+    deviceKeyStore,
+    fetch: async () => await new Promise<never>(() => {}),
+  });
+  const cache = createHostReadModelCache();
+  const lifecycle = createHostFederationLifecycle({ registry, transports, deviceKeyStore, cache });
+  return { lifecycle, transports, registry, storage, deviceKeyStore, cache };
+}
+
+/** Another of the person's computers, answering a window that asks it to add this app. */
+export const connectAdds =
+  (named: { readonly name: string; readonly identityFingerprint: string }) =>
+  async (request: ConnectHostAddRequest): Promise<unknown> => ({
+    status: "added",
+    computer: {
+      ...named,
+      hostId: request.hostId,
+      origin: "https://100.64.0.5:8443",
+      routes: [],
+      pin: `sha256-${"A".repeat(43)}`,
+      deviceId: "66666666-6666-4666-8666-666666666666",
+    },
+  });

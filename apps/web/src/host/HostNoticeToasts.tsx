@@ -3,13 +3,18 @@ import {
   type AccessActivityPort,
 } from "@octant/client-runtime/access-activity-client";
 import type { DesktopContinuation } from "@octant/contracts/continue-on-desktop";
-import { useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import { DesktopContinuationNotice } from "./DesktopContinuationNotice";
+import { hubAdministrationOf, type OctantHostBridge } from "../shell/hostBridge";
+import { LazyPartBoundary } from "../shell/windowNotice";
 import { OctantToast } from "../ui/base/OctantToast";
 import { describeNotice, useChangeNotices } from "./changeNoticeState";
 import type { RestartNoticeThread } from "./hostRestartNotice";
+import { useHostFederationStack } from "./useHostFederationLifecycle";
 import { useHostMemoryNotice, type HostMemoryStatusSource } from "./useHostMemoryNotice";
 import { useHostRestartNotice, type HostRestartStatusSource } from "./useHostRestartNotice";
+
+const ConnectInWindow = lazy(() => import("../connect/ConnectInWindow"));
 
 const TRANSIENT_NOTICE_MS = 10_000;
 
@@ -30,6 +35,7 @@ export function HostNoticeToasts(props: {
   readonly onOpenThread: (thread: RestartNoticeThread) => void;
   readonly onOpenHost: () => void;
   readonly onContinueFromPhone?: ((location: DesktopContinuation) => void) | undefined;
+  readonly bridge?: OctantHostBridge | undefined;
 }) {
   const client = useMemo(() => createAccessActivityClient(props.port), [props.port]);
   const { notices, act } = useChangeNotices(client, props.changeRevision);
@@ -52,6 +58,10 @@ export function HostNoticeToasts(props: {
   }, [props.host]);
   const [restart, dismissRestart] = useHostRestartNotice(sharedHost, props.restartThreads);
   const [memory, dismissMemory] = useHostMemoryNotice(sharedHost);
+  const stack = useHostFederationStack();
+  // Only this computer's own window signs it in or accepts others.
+  const connectHub =
+    props.bridge?.managedInOctant === true ? undefined : hubAdministrationOf(props.bridge);
   const newest = notices[0];
   const restartThread = restart?.open;
   return (
@@ -103,6 +113,17 @@ export function HostNoticeToasts(props: {
           onDismiss={dismissMemory}
           title={memory.title}
         />
+      )}
+      {connectHub === undefined ? null : (
+        <LazyPartBoundary what="Octant Connect">
+          <Suspense fallback={null}>
+            <ConnectInWindow
+              addComputerThroughConnect={props.bridge?.addComputerThroughConnect}
+              hub={connectHub}
+              stack={stack}
+            />
+          </Suspense>
+        </LazyPartBoundary>
       )}
     </>
   );

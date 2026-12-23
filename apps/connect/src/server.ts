@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { answer, PRIVATE_HEADERS, refusal } from "./answers.ts";
 import { handleApi, type ApiContext } from "./api.ts";
+import { Circles } from "./circles.ts";
 import type { ConnectConfig } from "./config.ts";
 import { clientAddress, NetworkLimits, type Clock } from "./limits.ts";
 import { sendSmtpMail, type SendMail } from "./mail.ts";
@@ -66,6 +67,11 @@ export function startConnectService(
     clock,
     ...(dependencies.beatMs === undefined ? {} : { beatMs: dependencies.beatMs }),
   });
+  const circles = new Circles({
+    store,
+    clock,
+    changed: (accountId) => relay.circleChanged(accountId),
+  });
   const signIn = new SignIn({
     store,
     clock,
@@ -85,6 +91,7 @@ export function startConnectService(
     signIn,
     proofs,
     relay,
+    circles,
     network,
     clock,
   });
@@ -137,6 +144,7 @@ export function startConnectService(
   const sweep = setInterval(() => {
     signIn.sweep();
     proofs.sweep();
+    circles.sweep();
     store.forgetIdle();
     relay.touch();
     relay.sweep();

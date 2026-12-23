@@ -66,7 +66,7 @@ export function ConnectSignIn(props: {
         description="Your own Octant Connect, or that of someone you trust."
         focused={props.focused === true}
         label="Address"
-        more="Nothing is contacted until you press Continue. Ogard Labs runs no Octant Connect."
+        more="Nothing is contacted until you press Continue. Signing in also turns on remote access on this computer, for the devices you accept. Ogard Labs runs no Octant Connect."
         onSubmit={next}
         placeholder="octant.example.com"
         problem={problem}

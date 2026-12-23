@@ -3,15 +3,15 @@ import type { ShellSettings } from "@octant/contracts/shell";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import { useState } from "react";
 import { UserAvatar } from "../profile/UserAvatar";
-import { SettingRow, SettingsEmptyRow, SettingsState } from "../settings/primitives";
+import { SettingRow, SettingsState } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type { ConnectHost } from "./useConnectHost";
 
 /**
  * What a signed-in computer lets Octant Connect do, as rows of one group:
- * whether it is on the person's list, whether their paired devices may reach
- * it when away, and whether the profile follows. All off until chosen here.
+ * whether the person's other computers and devices reach it when away, which
+ * signing in turned on, and whether the profile follows.
  */
 export function ConnectComputerChoices(props: {
   readonly connect: ConnectHost;
@@ -30,25 +30,10 @@ export function ConnectComputerChoices(props: {
   return (
     <>
       <SettingRow
-        description="Your signed-in apps see this computer's name and whether it is online."
-        focused={focused("connect-list")}
-        label="Show this computer on your list"
-        more="Octant Connect also keeps its platform and its public identity key, never its address, Projects or threads. Turning this off also stops devices from reaching it through Connect."
-        scope="host"
-        settingId="connect-list"
-      >
-        <OctantSwitch
-          checked={status.listed}
-          disabled={connect.busy}
-          label="Show this computer on your list"
-          onCheckedChange={(listed) => void change({ kind: "list-computer", listed })}
-        />
-      </SettingRow>
-      <SettingRow
         description={REACH[status.remoteAccess]}
         focused={focused("connect-reach")}
         label="Reach this computer through Connect"
-        more="This computer calls out to Octant Connect, so nothing on it is opened to the internet. Connect carries the connection encrypted and cannot read it. Each device chooses it for this computer too, and uses it only when it cannot connect directly. The desktop and phone apps can use it, a paired browser cannot."
+        more="This computer calls out to Octant Connect, so nothing on it is opened to the internet. Connect carries the connection encrypted and cannot read it. Your apps connect directly whenever they can. A paired browser cannot connect this way."
         scope="host"
         settingId="connect-reach"
       >
@@ -59,34 +44,6 @@ export function ConnectComputerChoices(props: {
           onCheckedChange={(reachable) => void change({ kind: "reach", reachable })}
         />
       </SettingRow>
-      {!status.reachable ? null : status.devices.length === 0 ? (
-        <SettingsEmptyRow>
-          No device is paired with this computer. Pair one in Settings › Remote access, then allow
-          it here.
-        </SettingsEmptyRow>
-      ) : (
-        status.devices.map((device) => (
-          <SettingRow
-            dependent={status.remoteAccess === "on" ? "active" : "inactive"}
-            description={
-              device.allowed ? "May connect through Connect." : "Connects directly only."
-            }
-            key={device.deviceId}
-            label={device.label}
-            scope="host"
-            settingId={`connect-device-${device.deviceId}`}
-          >
-            <OctantSwitch
-              checked={device.allowed}
-              disabled={connect.busy}
-              label={`Let ${device.label} connect through Connect`}
-              onCheckedChange={(allowed) =>
-                void change({ kind: "allow-device", deviceId: device.deviceId, allowed })
-              }
-            />
-          </SettingRow>
-        ))
-      )}
       <SettingRow
         description="Your name, email, color and picture, the same on each computer where this is on."
         focused={focused("connect-profile")}
@@ -151,9 +108,9 @@ export function ConnectComputerChoices(props: {
 }
 
 const REACH: Readonly<Record<ConnectHostStatus["remoteAccess"], string>> = {
-  on: "The paired devices you allow can connect when they are away.",
-  paused: "Remote access is paused, so no device can connect until you resume it.",
-  off: "Turn on the listener in Settings › Remote access first. Devices connect to that.",
+  on: "Your other computers and devices can connect to it when away.",
+  paused: "Remote access is paused, so nothing can connect until you resume it.",
+  off: "Remote access is off, so nothing can connect. Turn it on in Settings › Remote access.",
 };
 
 /** One of the two profiles as it would look, on the button that keeps it. */

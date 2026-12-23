@@ -14068,6 +14068,7 @@ function LaunchedShell(
         <LazyPartBoundary what="host notices">
           <Suspense fallback={null}>
             <LazyHostNoticeToasts
+              bridge={props.hostBridge}
               changeRevision={machineChanges.changeNotices}
               onContinueFromPhone={
                 props.hostBridge?.subscribeCodeDeepLinks === undefined

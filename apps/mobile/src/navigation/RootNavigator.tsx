@@ -36,6 +36,7 @@ import { fonts, ScreenCanvas, space, typography, useTheme } from "../../design-s
 import { useAppearance } from "../appearance/AppearanceContext";
 import { MOBILE_COPY } from "../copy";
 import { OutboxProvider } from "../outbox/OutboxContext";
+import { useWelcomeChoice } from "../demo/MobileEntryGate";
 import { CloneRepositoriesScreen } from "../hosts/CloneRepositoriesScreen";
 import { HostsScreen } from "../hosts/HostsScreen";
 import { inboxEmptyState } from "../inbox/inboxEmptyState";
@@ -335,6 +336,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
           stage.onSelectPlace("threads");
         }}
         onScanToPair={() => navigation.push("pair", { entryMode: "scan" })}
+        onOpenConnect={() => navigation.push("settingsTopic", { page: { kind: "connect" } })}
       />
     </View>
   );
@@ -395,6 +397,7 @@ function FirstRunRoute({ navigation }: ScreenProps<"threadsRoot">) {
         openPlace("threads");
       }}
       onScanToPair={() => navigation.push("pair", { entryMode: "scan" })}
+      onOpenConnect={() => navigation.push("settingsTopic", { page: { kind: "connect" } })}
     />
   );
 }
@@ -434,6 +437,26 @@ function useFocusRefreshKey(): number {
     }, []),
   );
   return focusKey;
+}
+
+/**
+ * Where Octant Connect leads out of Settings: to the threads once the computers
+ * are here, or to the camera for a person who pairs one with a code instead. The
+ * workbench has no bar above its stage, so going to the top is all of the first.
+ */
+function connectWaysOut(
+  navigation: Pick<
+    ScreenProps<"settingsRoot" | "settings" | "settingsTopic" | "pair">["navigation"],
+    "push" | "popToTop" | "getParent"
+  >,
+) {
+  return {
+    onConnected: () => {
+      navigation.popToTop();
+      navigation.getParent()?.navigate("threads");
+    },
+    onPairWithCode: () => navigation.push("pair", { entryMode: "scan" }),
+  };
 }
 
 /** Settings as a place of its own in the phone's bar. */
@@ -586,6 +609,7 @@ function SettingsRoute({
       onOpenCloneRepos={() => navigation.push("cloneRepos", {})}
       onOpenUsage={() => navigation.push("usage")}
       onPaired={() => navigation.popToTop()}
+      {...connectWaysOut(navigation)}
     />
   );
 }
@@ -1640,28 +1664,62 @@ function MobileNavigator(props: RootNavigatorProps) {
     wide,
   ]);
 
-  // The app locked while the person read the code in their mail, which closed
-  // every screen; it opens again where the code is typed.
-  const signInReturned = useRef(false);
+  // Opens where the person was headed before every screen closed: the way in
+  // they chose on the first screen, before the app was unlocked, or a sign-in
+  // the app locked over while they read the code in their mail or went to
+  // accept the phone on a computer.
+  const takeWelcomeChoice = useWelcomeChoice();
+  const wayInOpened = useRef(false);
   const linked =
     pendingDeepLinkRow !== undefined ||
     pendingComputersLink !== undefined ||
     pendingQuickAction !== undefined ||
     pendingPromptLink !== undefined;
   useEffect(() => {
-    if (!ready || signInReturned.current) return;
-    signInReturned.current = true;
-    if (connect === undefined || linked) return;
+    if (!ready || !hostsLoaded || wayInOpened.current) return;
+    wayInOpened.current = true;
+    const open = (name: "settingsTopic" | "pair", params: Record<string, unknown>) => {
+      if (!navigation.isReady()) return;
+      if (wide) openPadSubpage(name, params);
+      else navigation.dispatch(StackActions.push(name, params));
+    };
+    const chosen = takeWelcomeChoice();
+    if (linked) return;
+    if (chosen === "pair") {
+      open("pair", { entryMode: "scan" });
+      return;
+    }
+    if (connect === undefined) return;
+    if (chosen === "connect") {
+      open("settingsTopic", { page: { kind: "connect" } });
+      return;
+    }
     void connect
       .status()
-      .then(({ signIn }) => {
-        if (signIn === undefined || !navigation.isReady()) return;
-        const params = { page: { kind: "connect" } };
-        if (wide) openPadSubpage("settingsTopic", params);
-        else navigation.navigate("settingsTopic", params);
+      .then(({ signIn, signedIn }) => {
+        // Signed in and not in yet, whatever it waits for: a phone with no
+        // computer has nothing else to show, and that page says what is left.
+        const standing = signedIn?.standing.kind;
+        const unfinished =
+          hosts.length === 0 &&
+          signedIn !== undefined &&
+          (signedIn.ended || (standing !== "in" && standing !== "service-older"));
+        if (signIn !== undefined || unfinished) {
+          open("settingsTopic", { page: { kind: "connect" } });
+        }
       })
       .catch(() => undefined);
-  }, [connect, linked, navigation, openPadSubpage, ready, wide]);
+  }, [
+    connect,
+    hosts,
+    hostsLoaded,
+    linked,
+    navigation,
+    openPadSubpage,
+    ready,
+    takeWelcomeChoice,
+    wide,
+  ]);
 
   useEffect(() => {
     if (pendingQuickAction === undefined || !ready) return;
