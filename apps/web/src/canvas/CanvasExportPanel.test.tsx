@@ -923,6 +923,36 @@ describe("CanvasExportPanel", () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
+  it("prepares the original block ID even when it matches the picker's empty value", async () => {
+    const user = userEvent.setup();
+    const blockId = "octant-select:empty";
+    const offers = decodeCanvasExportOfferList({
+      ...editableOffers,
+      targets: [
+        {
+          ...editableOffers.targets[0],
+          editableDecks: [
+            { blockId: "first", title: "First" },
+            { blockId, title: "Second" },
+          ],
+        },
+      ],
+    });
+    const onPrepare = vi.fn().mockResolvedValue({ kind: "refused", message: "Unavailable" });
+    render(
+      <CanvasExportPanel folderOnly offers={offers} onPrepare={onPrepare} onDecide={vi.fn()} />,
+    );
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "PowerPoint (editable)" }));
+    await user.click(screen.getByRole("combobox", { name: "Deck" }));
+    await user.click(await screen.findByRole("option", { name: "2. Second" }));
+    expect(screen.getByRole("combobox", { name: "Deck" })).toHaveTextContent("2. Second");
+    await user.click(screen.getByRole("button", { name: "Review copy" }));
+    expect(onPrepare).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ format: "pptx", editableDeck: { blockId } }),
+    );
+  });
+
   it("requires a new choice if a refreshed folder drops the shown deck or editable format", async () => {
     const user = userEvent.setup();
     const props = { folderOnly: true, onPrepare: vi.fn(), onDecide: vi.fn() };

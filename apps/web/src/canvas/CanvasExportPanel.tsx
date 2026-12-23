@@ -78,6 +78,11 @@ const FORMAT_OPTIONS = {
 };
 type FormatOption = keyof typeof FORMAT_OPTIONS;
 
+// A valid block ID can also be the select control's reserved empty value.
+function deckOptionId(blockId: string): string {
+  return `deck:${blockId}`;
+}
+
 function reviewedFormat(card: CanvasExportApprovalCard): string {
   return FORMAT_OPTIONS[card.editableDeck === undefined ? card.format : "editable-pptx"];
 }
@@ -613,17 +618,19 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 <OctantSelectField
                   aria-label="Deck"
                   disabled={busy || loading}
-                  value={editableDeck?.blockId ?? ""}
+                  value={editableDeck === undefined ? "" : deckOptionId(editableDeck.blockId)}
                   options={[
                     ...(editableDeck === undefined
                       ? [{ id: "", label: "Choose a deck", disabled: true }]
                       : []),
                     ...decks.map((deck, index) => ({
-                      id: deck.blockId,
+                      id: deckOptionId(deck.blockId),
                       label: decks.length > 1 ? `${index + 1}. ${deck.title}` : deck.title,
                     })),
                   ]}
-                  onValueChange={setDeckId}
+                  onValueChange={(value) =>
+                    setDeckId(decks.find((deck) => deckOptionId(deck.blockId) === value)?.blockId)
+                  }
                 />
               </label>
               <p className="canvas-export__note">
