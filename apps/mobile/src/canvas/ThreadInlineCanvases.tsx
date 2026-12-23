@@ -86,7 +86,7 @@ function placeInlineCards(
   focusVisualId?: string,
 ): CardsByTurn {
   const placed: CardsByTurn = new Map();
-  for (const card of cards.toSorted((a, b) =>
+  for (const card of [...cards].sort((a, b) =>
     (a.canvasCreatedAt ?? "").localeCompare(b.canvasCreatedAt ?? ""),
   )) {
     if (card.presentation !== "inline") continue;

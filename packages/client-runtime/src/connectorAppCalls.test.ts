@@ -25,7 +25,7 @@ describe("a connector app page's tool calls", () => {
 
   it("keeps the paired app inside its own frame and delegates only requested features", () => {
     const page = connectorAppPairedShell(
-      "</script><script>window.app = true</script>",
+      "</SCRIPT><script>window.app = true</script>",
       ["camera"],
       "test-mount",
     );
@@ -34,8 +34,8 @@ describe("a connector app page's tool calls", () => {
     expect(page).toContain(
       "camera 'src'; microphone 'none'; geolocation 'none'; clipboard-write 'none'",
     );
-    expect(page.match(/<script>/g)).toHaveLength(1);
-    expect(page.match(/<\/script>/g)).toHaveLength(1);
+    expect(page.match(/<script\b/gi)).toHaveLength(1);
+    expect(page.match(/<\/script\b/gi)).toHaveLength(1);
   });
 
   it("a forged, oversized or non-app page's call message is ignored", () => {

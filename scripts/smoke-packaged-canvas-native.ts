@@ -56,6 +56,19 @@ export function publicLinkMenuLabel(
   return options.length === 1 ? options[0]?.text : undefined;
 }
 
+// The inline fixture also shows the signups heading. Vision sometimes reads
+// the tab's small version picker as "y1 v". Only accept that reading beside
+// the tab's Reading view control.
+export function showsFixtureCanvasTab(rows: ReadonlyArray<{ readonly text: string }>): boolean {
+  const hasVersion = rows.some(({ text }) => /\bv1\b/i.test(text));
+  const hasPicker = rows.some(({ text }) => /^y1 v$/i.test(text.trim()));
+  const hasReadingView = rows.some(({ text }) => text.trim() === "Reading view");
+  return (
+    (hasVersion || (hasPicker && hasReadingView)) &&
+    rows.some(({ text }) => /Signups this week/i.test(text))
+  );
+}
+
 // Vision can merge the two slashes in the selected Settings field. Match a
 // whole address even if it shares a row with Save address. The journal must
 // still confirm the exact URL before the smoke enables public links.
@@ -766,10 +779,7 @@ const timer = setInterval(() => {
     );
     await observeUntil("canvas-start", (snapshot) => hasText(snapshot, "Signups this week"));
     await nativeInput("canvas-open-tab-target", "click-described", "Open Canvas");
-    await observeUntil(
-      "canvas-tab",
-      (snapshot) => hasText(snapshot, "v1") && hasText(snapshot, "Signups this week"),
-    );
+    await observeUntil("canvas-tab", (snapshot) => showsFixtureCanvasTab(snapshot.texts));
     await nativeInput("canvas-actions-menu-target", "click-described", "More Canvas actions");
     await observeUntil("canvas-actions", (snapshot) => hasText(snapshot, "Export"));
     await nativeInput("canvas-export-target", "click-described", "Export…");
@@ -943,9 +953,8 @@ const timer = setInterval(() => {
     );
     const showPublicLinks = async (stage: string, closeLabel = "Export", active = true) => {
       await nativeInput(`${stage}-close-export`, "escape", closeLabel);
-      await observeUntil(
-        `${stage}-canvas-tab`,
-        (snapshot) => hasText(snapshot, "v1") && hasText(snapshot, "Signups this week"),
+      await observeUntil(`${stage}-canvas-tab`, (snapshot) =>
+        showsFixtureCanvasTab(snapshot.texts),
       );
       // Chat opens a tab with its own Share button. The dialog heading
       // repeats that label, so scroll over the description inside the dialog.

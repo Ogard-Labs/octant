@@ -9458,7 +9458,8 @@ describe("App", () => {
       }),
     ).toBeVisible();
     for (const destination of ["Board", "Pull requests", /^Inbox\b/]) {
-      await user.click(within(sidebar).getByRole("button", { name: destination }));
+      if (destination === "Board") await openMoreDestination(user, destination);
+      else await user.click(within(sidebar).getByRole("button", { name: destination }));
       expect(within(sidebar).queryByRole("region", { name: "Projects sidebar" })).toBeNull();
       expect(document.querySelector(".shell-frame")).not.toHaveClass(
         "shell--projects-sidebar-open",
