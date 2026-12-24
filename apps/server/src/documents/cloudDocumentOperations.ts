@@ -80,6 +80,13 @@ interface Retained {
   readonly receipt?: CloudDocumentReceipt;
 }
 
+interface InFlightWrite {
+  readonly change: Change;
+  readonly target: CloudDocumentAccess;
+  readonly original?: CloudDocumentAccess;
+  outcome?: "conflict" | "copy-only";
+}
+
 function scopeDigest(scope: CloudDocumentScope) {
   return createHash("sha256").update(scopeKey(scope)).digest("hex");
 }
@@ -141,15 +148,26 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
   const selections = new Map<string, Selection>();
   const drafts = new Map<string, Retained>();
   const writes = new Map<string, Promise<void>>();
-  const inFlight = new Map<string, Change>();
+  const inFlight = new Map<string, InFlightWrite>();
 
   // A check can arrive before the baseline read has produced a draft or a
   // journal claim. Let it join the same queue without disclosing the edit.
-  async function serializeWrite(change: Change, task: () => Promise<CloudDocumentResult>) {
+  async function serializeWrite(write: InFlightWrite, task: () => Promise<CloudDocumentResult>) {
+    const { change } = write;
     if (inFlight.has(change.operationId)) return refused;
-    inFlight.set(change.operationId, change);
+    inFlight.set(change.operationId, write);
     try {
-      return await serial(change, task);
+      return await serial(change, async () => {
+        const result = await task();
+        // A later save may supersede this draft before all queued checks run.
+        // Only checks already holding this write can still see its outcome.
+        if (
+          change.kind !== "create" &&
+          (result.outcome === "conflict" || result.outcome === "copy-only")
+        )
+          write.outcome = result.outcome;
+        return result;
+      });
     } finally {
       inFlight.delete(change.operationId);
     }
@@ -628,7 +646,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       stillAllowed(options, scope, opaqueRef, action, original) &&
       stillAllowed(options, scope, opaqueRef, "read", original) &&
       (!destination || stillAllowed(options, scope, targetRef, "create", target));
-    return serializeWrite(change, async () => {
+    return serializeWrite({ change, target, original }, async () => {
       if (
         !authorized() ||
         journal.pending(targetKey) !== undefined ||
@@ -708,7 +726,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       edit,
     };
     const authorized = () => stillAllowed(options, scope, destinationRef, "create", target);
-    return serializeWrite(change, async () => {
+    return serializeWrite({ change, target }, async () => {
       if (!authorized() || journal.pending(targetKey) !== undefined) return refused;
       return dispatch(scope, destinationRef, change, {
         kind: "create",
@@ -808,7 +826,8 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
   ): Promise<CloudDocumentReconciliation> {
     if (!isGuid(operationId)) return refused;
     const scope = { ...caller };
-    const change = drafts.get(operationId)?.change ?? inFlight.get(operationId);
+    const write = inFlight.get(operationId);
+    const change = drafts.get(operationId)?.change ?? write?.change;
     if (!change) return recordedResult(scope, opaqueRef, operationId);
     if (change.scope !== owner(scope)) return refused;
     const action = change.kind === "replace" ? "read" : "create";
@@ -821,9 +840,17 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       stillAllowed(options, scope, targetRef, action, access) &&
       (!pair || stillAllowed(options, scope, pair.originalRef, "read", pair.original));
     return serial<CloudDocumentReconciliation>(change, async () => {
-      if (!active()) return refused;
+      if (change.scope !== owner(scope) || !active()) return refused;
       // Save may have recorded a result or obtained a receipt while we waited.
       const current = drafts.get(operationId);
+      if (
+        !current &&
+        write?.change === change &&
+        write.outcome &&
+        bindingKey(write.target) === bindingKey(access) &&
+        (!pair || (write.original && bindingKey(write.original) === bindingKey(pair.original)))
+      )
+        return { outcome: write.outcome };
       if (!current) return recordedResult(scope, opaqueRef, operationId);
       if (current.change !== change) return refused;
       if (current.outcome !== "unconfirmed") return { outcome: current.outcome };

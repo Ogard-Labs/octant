@@ -318,6 +318,50 @@ describe("authority and interrupted saves", () => {
     expect(file.evidence).not.toHaveBeenCalled();
   });
 
+  it.each(["unchanged", "renewed", "revoked", "different"] as const)(
+    "rechecks the grant before returning a superseded conflict to a waiting check (%s)",
+    async (grant) => {
+      const file = documentCase();
+      const first = await file.prepare();
+      const second = {
+        ...first,
+        operationId: randomUUID(),
+        edit: { ...paragraph, text: "Second proposal" },
+      };
+      const baseline = Promise.withResolvers<CloudDocumentSnapshot>();
+      const changed = { ...file.current(), version: "changed" };
+      const alias = randomUUID();
+      const renewed = { ...file.access, generation: 2 };
+      let access: CloudDocumentAccess | undefined = grant === "different" ? renewed : file.access;
+      file.authorize.mockImplementation((_, ref) => (ref === alias ? access : file.access));
+      file.read.mockReturnValueOnce(baseline.promise).mockImplementationOnce(async () => {
+        if (grant === "renewed") access = renewed;
+        if (grant === "revoked") access = undefined;
+        return changed;
+      });
+      const saveFirst = file.service.save(file.scope, first);
+      const checkFirst = file.service.reconcile(file.scope, first);
+      const saveSecond = file.service.save(file.scope, second);
+      const queuedCheck = file.service.reconcile(file.scope, { ...first, opaqueRef: alias });
+      expect(
+        await file.service.reconcile({ ...file.scope, bindingId: randomUUID() }, first),
+      ).toEqual({ outcome: "refused" });
+      baseline.resolve(changed);
+      expect(await saveFirst).toEqual({ outcome: "conflict" });
+      expect(await checkFirst).toEqual({ outcome: "conflict" });
+      expect(await saveSecond).toEqual({ outcome: "conflict" });
+      expect(file.service.draft(file.scope, first)).toBeUndefined();
+      expect(file.service.draft(file.scope, second)).toMatchObject({ edit: second.edit });
+      expect(await queuedCheck).toEqual({
+        outcome: grant === "unchanged" ? "conflict" : "refused",
+      });
+      expect(await file.service.reconcile(file.scope, first)).toEqual({ outcome: "refused" });
+      expect(file.write).not.toHaveBeenCalled();
+      expect(file.journal.claim).not.toHaveBeenCalled();
+      expect(file.evidence).not.toHaveBeenCalled();
+    },
+  );
+
   it("uses the receipt that arrived while Check result waited for the save", async () => {
     const file = documentCase();
     const command = await file.prepare();
