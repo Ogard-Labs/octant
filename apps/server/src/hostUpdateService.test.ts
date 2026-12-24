@@ -1,5 +1,13 @@
 import { createHash, createPrivateKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { format } from "node:util";
@@ -60,6 +68,7 @@ import {
   launchOutOfServiceUpgrade,
   resolveHostUpdateEnvironment,
   type LaunchOutOfServiceUpgradeInput,
+  type LaunchOutOfServiceUpgradeResult,
 } from "./hostUpdateRunner";
 import { HostUpdateService } from "./hostUpdateService";
 import { Journal } from "./persistence/journal";
@@ -1412,10 +1421,12 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         return new Response(new Uint8Array(release.tarBytes));
       return new Response(null, { status: 404 });
     });
-    const launchUpgrade = vi.fn(async (input: LaunchOutOfServiceUpgradeInput) => {
-      renameSync(input.updateContextPath, `${input.updateContextPath}.claimed`);
-      return { status: "launched" as const };
-    });
+    const launchUpgrade = vi.fn(
+      async (input: LaunchOutOfServiceUpgradeInput): Promise<LaunchOutOfServiceUpgradeResult> => {
+        renameSync(input.updateContextPath, `${input.updateContextPath}.claimed`);
+        return { status: "launched" as const };
+      },
+    );
     const answerApproval = vi.fn(async () => undefined);
     const approval = decodeWorkRequestRecordInput({
       projectId: randomUUID(),
@@ -1435,7 +1446,10 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       actorId: Schema.decodeUnknownSync(ActorId)(randomUUID()),
     } as const;
 
-    function boot(version: "0.1.0" | "0.2.0") {
+    function boot(
+      version: "0.0.9" | "0.1.0" | "0.2.0",
+      options: { readonly root?: string; readonly readStore?: () => Promise<number> } = {},
+    ) {
       const { connection, journal } = createJournalFixture(dir, clock);
       const requests = new WorkRequestService({
         eventStore: new WorkRequestEventStore({ journal, uuid: randomUUID }),
@@ -1461,7 +1475,7 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         pendingApprovals: requests.listPending(approval.projectId).length,
       });
       const currentVersion = () => version;
-      const readInstalledStoreVersion = async () => (version === "0.1.0" ? 1 : 2);
+      const readInstalledStoreVersion = async () => (version === "0.2.0" ? 2 : 1);
       const service = new HostUpdateService({
         hostKind: "headless",
         currentVersion,
@@ -1470,7 +1484,7 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         arch: ARCH,
         uid: process.getuid?.() ?? 0,
         stateDirectory: dir,
-        installRoot,
+        installRoot: options.root ?? installRoot,
         resultPath,
         pendingPath,
         policyStore,
@@ -1481,7 +1495,7 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         journal,
         clock,
         uuid: randomUUID,
-        readInstalledStoreVersion,
+        readInstalledStoreVersion: options.readStore ?? readInstalledStoreVersion,
         launchUpgrade,
         builds: createHeadlessBuilds({
           folder: join(dir, "builds"),
@@ -1671,6 +1685,70 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
     expect(restarted.replay()).toEqual(replayed);
     expect(fixture.launchUpgrade).toHaveBeenCalledOnce();
   });
+
+  it.each(["upgrade", "rollback"])(
+    "retains a claimed %s when the launcher loses its reply",
+    async (mode) => {
+      const fixture = await setup();
+      const host = fixture.boot("0.1.0");
+      fixture.launchUpgrade.mockImplementationOnce(async ({ updateContextPath }) => {
+        if (!(await claimHostUpdateContextFile(updateContextPath, "claimed")))
+          throw new Error("Missing context");
+        if (mode === "upgrade") throw new Error("Lost reply");
+        return { status: "failed" };
+      });
+      if (mode === "upgrade") {
+        await host.connect(owner).post(schedule);
+        fixture.advance(60);
+        expect(await host.scheduler.tick()).toMatchObject({ kind: "install" });
+      } else {
+        fixture.retain("0.0.9", 1);
+        await host.service.rollback({
+          requestId: decodeAggregateId(randomUUID()),
+          expectedCurrentVersion: "0.1.0",
+          targetVersion: "0.0.9",
+          drain: { kind: "stop-now" },
+        });
+      }
+      await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce(), {
+        timeout: 5000,
+      });
+      const launch = fixture.launchUpgrade.mock.calls[0]?.[0];
+      if (!launch) throw new Error("Missing launch");
+      await vi.waitFor(async () =>
+        expect(
+          await readHostUpdateContextFile(`${launch.updateContextPath}.claimed`),
+        ).toBeDefined(),
+      );
+      const pending = await readHostUpdatePendingFile(fixture.pendingPath);
+      if (!pending) throw new Error("Lost pending install");
+      expect(host.service.isUpdateInFlight()).toBe(true);
+      expect(
+        host.replay().filter((row) => row.eventName === HOST_UPDATE_STEP_EVENT_NAME),
+      ).toHaveLength(0);
+      host.stop();
+
+      const { startedAt: _startedAt, ...intent } = pending;
+      await writeHostUpdateResultFile(fixture.resultPath, {
+        ...intent,
+        outcome: "updated",
+        step: "health-check",
+        completedAt: decodeUtcTimestamp(fixture.clock()),
+      });
+      const alias = join(fixture.dir, "install-alias");
+      symlinkSync(fixture.installRoot, alias, "dir");
+      const restarted = fixture.boot(mode === "upgrade" ? "0.2.0" : "0.0.9", { root: alias });
+      await restarted.service.reconcileStartupResult();
+      expect(
+        await restarted.service.handle({ action: "status", requestId: intent.requestId }),
+      ).toMatchObject({ state: "updated" });
+      expect(restarted.service.isUpdateInFlight()).toBe(false);
+      expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+      expect(
+        restarted.replay().filter((row) => row.eventName === HOST_UPDATE_STEP_EVENT_NAME),
+      ).toHaveLength(1);
+    },
+  );
 
   it("reports a failed handoff without assuming the previous version is still selected", async () => {
     const fixture = await setup();
@@ -2084,6 +2162,52 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
     expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
     expect(fixture.answerApproval).not.toHaveBeenCalled();
     expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+  });
+
+  it("ignores an unrelated result while a rollback is validating its target", async () => {
+    const fixture = await setup();
+    fixture.retain("0.0.9", 1);
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<number>();
+    const host = fixture.boot("0.1.0", {
+      readStore: () => {
+        entered.resolve();
+        return resume.promise;
+      },
+    });
+    const rollback = host.service.rollback({
+      requestId: decodeAggregateId(randomUUID()),
+      expectedCurrentVersion: "0.1.0",
+      targetVersion: "0.0.9",
+      drain: { kind: "stop-now" },
+    });
+    await entered.promise;
+    try {
+      const requestId = decodeAggregateId(randomUUID());
+      await writeHostUpdateResultFile(fixture.resultPath, {
+        schemaVersion: 1,
+        requestId,
+        actor: { kind: "local-user", actorId: Schema.decodeUnknownSync(ActorId)(randomUUID()) },
+        hostKind: "headless",
+        fromVersion: "0.1.0",
+        toVersion: "0.1.5",
+        ring: "stable",
+        drain: { kind: "stop-now" },
+        storeMigration: false,
+        outcome: "rolled-back",
+        step: "roll-back",
+        completedAt: decodeUtcTimestamp(fixture.clock()),
+      });
+      expect(await host.service.handle({ action: "status", requestId })).toMatchObject({
+        state: "idle",
+      });
+      expect((await host.stateStore.read()).quarantinedVersions).toEqual([]);
+      expect(host.replay()).toHaveLength(0);
+    } finally {
+      resume.resolve(1);
+    }
+    expect(await rollback).toMatchObject({ state: "running" });
+    await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce());
   });
 
   it("reserves rollback during validation and keeps it exclusive across restart", async () => {

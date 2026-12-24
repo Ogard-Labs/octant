@@ -2211,7 +2211,7 @@ export class HostUpdateService {
         );
         return;
       }
-      const launched = await (this.#options.launchUpgrade ?? launchOutOfServiceUpgrade)({
+      const launch = await this.#launchRunner({
         platform: this.#options.platform,
         uid: this.#options.uid,
         requestId: key,
@@ -2221,7 +2221,7 @@ export class HostUpdateService {
         updateContextPath: contextPath,
         environment: this.#options.environment ?? {},
       });
-      if (launched.status !== "launched") {
+      if (launch === "failed") {
         await failBeforeSwap(
           "swap",
           "runner-launch-failed",
@@ -2241,6 +2241,22 @@ export class HostUpdateService {
         "The update failed before swapping, so the current version stayed running.",
       );
     }
+  }
+
+  async #launchRunner(
+    input: LaunchOutOfServiceUpgradeInput,
+  ): Promise<"launched" | "failed" | "uncertain"> {
+    // The service manager can lose its reply after the runner has started.
+    // Only the winner of the rename can abandon a launch and remove its files.
+    const interrupt = () => claimHostUpdateContextFile(input.updateContextPath, "interrupted");
+    try {
+      const result = await (this.#options.launchUpgrade ?? launchOutOfServiceUpgrade)(input);
+      if (result.status === "launched") return "launched";
+    } catch (error) {
+      if (await interrupt()) throw error;
+      return "uncertain";
+    }
+    return (await interrupt()) ? "failed" : "uncertain";
   }
 
   async #runHeadlessRollback(input: {
@@ -2357,7 +2373,7 @@ export class HostUpdateService {
         drain: input.drain,
         step: "roll-back",
       });
-      const launched = await (this.#options.launchUpgrade ?? launchOutOfServiceUpgrade)({
+      const launch = await this.#launchRunner({
         platform: input.platform,
         uid: this.#options.uid,
         requestId: key,
@@ -2368,7 +2384,7 @@ export class HostUpdateService {
         updateContextPath: contextPath,
         environment: this.#options.environment ?? {},
       });
-      if (launched.status !== "launched") {
+      if (launch === "failed") {
         await fail(
           "roll-back",
           "runner-launch-failed",
@@ -2593,7 +2609,7 @@ export class HostUpdateService {
     const key = String(result.requestId);
     // An unrelated file cannot change the active installation, quarantine
     // or journal. Its owner can still atomically replace it with the reply.
-    const runner = this.#recoveredRequestId ?? this.#activeRequestId;
+    const runner = this.#recoveredRequestId ?? this.#activeRequestId ?? this.#startingHeadless?.key;
     if (runner !== undefined && runner !== key) return undefined;
     const recorded = this.#journaledUpdate(key);
     const terminal =
@@ -2641,6 +2657,8 @@ export class HostUpdateService {
         (await (this.#options.readInstalledStoreVersion ?? defaultReadInstalledStoreVersion)(
           this.#options.installRoot,
         )) ?? 0;
+      // A local alias can reject this advisory refresh. Never loosen ownership
+      // checks or strand the authoritative result because of that refusal.
       await recordHealthyInstallationVersion({
         installRoot: this.#options.installRoot,
         version: result.toVersion,
@@ -2648,7 +2666,7 @@ export class HostUpdateService {
         ring: result.ring,
         now: this.#options.clock,
         uid: this.#options.uid,
-      });
+      }).catch(() => undefined);
     }
     if (this.#options.stateStore === undefined) return;
     if (result.outcome === "updated") {
