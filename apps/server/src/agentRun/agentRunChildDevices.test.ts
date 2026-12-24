@@ -1,3 +1,4 @@
+import { DeviceOwnership, type DeviceUse } from "../deviceOwnership";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,6 +79,7 @@ function appleService(
   const executed: Array<{ kind: string; context: Record<string, unknown> }> = [];
   return {
     executed,
+    ownership: new DeviceOwnership(),
     discover: vi.fn(async () => undefined),
     cancel: vi.fn(async () => true),
     snapshot: vi.fn(() => ({
@@ -128,6 +130,98 @@ const apple = (child: ChildDeviceToolInput, service = appleService()) =>
   });
 
 describe("a Code child's Simulators", () => {
+  it("borrows its parent's claim without inheriting its observation, approval or cleanup", async () => {
+    const service = appleService("booted");
+    const ask = vi.fn(async () => "approved" as const);
+    const child = input({ ask });
+    const parent = child.threads.read(child.host)!.parent;
+    const use: DeviceUse = {
+      id: DEVICE,
+      owner: parent,
+      actor: parent.id,
+      operation: "describe-ui",
+      input: false,
+    };
+    const other = {
+      ...use,
+      owner: { ...parent, id: "20000000-0000-4000-8000-000000000002" as never },
+    };
+    service.ownership.personUsed(DEVICE);
+    const claimed = service.ownership.begin(use);
+    if (claimed.kind !== "claimed") throw new Error("Expected parent claim");
+    claimed.finish(true);
+    const tools = apple(child, service);
+    const tap = call("octant_apple", { operation: "tap", simulatorId: DEVICE, x: 1, y: 2 });
+    expect(await tools?.execute(tap)).toMatchObject({
+      result: { error: "device-observation-stale" },
+    });
+    expect(ask).not.toHaveBeenCalled();
+    const read = service.ownership.begin({ ...use, actor: CHILD_RUN as never });
+    if (read.kind !== "claimed") throw new Error("Expected shared claim");
+    read.finish(true);
+    expect(await tools?.execute(tap)).toMatchObject({ isError: false });
+    expect(ask).toHaveBeenCalledOnce();
+    await tools?.close?.();
+    expect(service.executed.map(({ kind }) => kind)).toEqual(["tap"]);
+    expect(service.ownership.refusal(other)).toMatchObject({
+      error: "device-in-use",
+      message: expect.stringContaining("Footer work"),
+    });
+    expect(service.ownership.refusal({ ...use, input: true })).toBeUndefined();
+  });
+
+  it("leaves no shutdown behind when the parent starts using a child's Simulator", async () => {
+    const child = input();
+    const service = appleService();
+    const tools = apple(child, service);
+    const parent = child.threads.read(child.host)!.parent;
+    await tools?.execute(call("octant_apple", { operation: "boot", simulatorId: DEVICE }));
+    const parentUse = service.ownership.begin({
+      id: DEVICE,
+      owner: parent,
+      actor: parent.id,
+      operation: "open",
+      input: false,
+    });
+    if (parentUse.kind !== "claimed") throw new Error("Expected parent to share");
+    parentUse.finish(true);
+    await tools?.close?.();
+    expect(service.executed.map(({ kind }) => kind)).toEqual(["boot"]);
+    expect(await new ChildBootedDeviceLedger(join(directory, "devices.json")).leftOver()).toEqual(
+      [],
+    );
+  });
+
+  it("never records a competing boot for cleanup and releases a child-only share with the run", async () => {
+    const child = input();
+    const service = appleService();
+    const parent = child.threads.read(child.host)!.parent;
+    const other = { ...parent, id: "20000000-0000-4000-8000-000000000002" as never };
+    const use: DeviceUse = {
+      id: DEVICE,
+      owner: other,
+      actor: other.id,
+      operation: "open",
+      input: false,
+    };
+    const claim = service.ownership.begin(use);
+    if (claim.kind !== "claimed") throw new Error("Expected competing claim");
+    claim.finish(true);
+    const tools = apple(child, service);
+    const boot = call("octant_apple", { operation: "boot", simulatorId: DEVICE });
+    expect(await tools?.execute(boot)).toMatchObject({ result: { error: "device-in-use" } });
+    expect(service.executed).toEqual([]);
+    expect(await child.ledger.leftOver()).toEqual([]);
+    service.ownership.releaseInvalid((owner) => owner.id !== other.id);
+    expect(await tools?.execute(boot)).toMatchObject({ isError: false });
+    expect(service.ownership.refusal(use)).toMatchObject({ error: "device-in-use" });
+    service.ownership.personUsed(DEVICE);
+    await tools?.close?.();
+    expect(service.ownership.refusal(use)).toBeUndefined();
+    expect(service.executed.map(({ kind }) => kind)).toEqual(["boot"]);
+    expect(await child.ledger.leftOver()).toEqual([]);
+  });
+
   it("are offered outside Plan where a person can answer, and nowhere else", () => {
     expect(apple(input())?.definitions.map((tool) => tool.name)).toEqual(["octant_apple"]);
     expect(apple(input({ policy: "plan" }))).toBeUndefined();
@@ -339,6 +433,7 @@ describe("a Code child's emulators", () => {
     let state = "shutdown";
     const kinds: string[] = [];
     const service = {
+      ownership: new DeviceOwnership(),
       discover: vi.fn(async () => undefined),
       cancel: vi.fn(async () => true),
       snapshot: vi.fn(() => ({
@@ -371,6 +466,7 @@ describe("a Code child's emulators", () => {
 
   it("stay on disk for a restart when the image refuses to power off", async () => {
     const service = {
+      ownership: new DeviceOwnership(),
       discover: vi.fn(async () => undefined),
       cancel: vi.fn(async () => true),
       snapshot: vi.fn(() => ({
@@ -398,6 +494,7 @@ describe("a Code child's emulators", () => {
 
   it("stay on disk for a restart when adb lists an emulator it cannot yet name", async () => {
     const service = {
+      ownership: new DeviceOwnership(),
       discover: vi.fn(async () => undefined),
       cancel: vi.fn(async () => true),
       snapshot: vi.fn(() => ({

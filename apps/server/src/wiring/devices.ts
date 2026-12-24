@@ -280,6 +280,31 @@ export function wireDevices(deps: DevicesDependencies) {
       now: () => new Date().toISOString(),
       newId: randomUUID,
     });
+    const unsubscribeOwnership = persistence.journal.subscribeCommitted(({ events }) => {
+      if (
+        !events.some((event) =>
+          ["code-thread", "code-checkout", "project", "thread-retention"].includes(
+            event.aggregateType,
+          ),
+        )
+      )
+        return;
+      for (const service of [appleToolchainService, androidToolchainService]) {
+        service.ownership.releaseInvalid((owner) => {
+          const thread = persistence.readCodeThread(owner.id);
+          return (
+            thread?.lifecycle === "active" &&
+            thread.completedAt === undefined &&
+            thread.projectId === owner.projectId &&
+            thread.checkoutId === owner.checkoutId &&
+            thread.bindingRevisionId === owner.bindingRevisionId &&
+            persistence.readCodeCheckout(owner.checkoutId)?.availability === "available" &&
+            persistence.readProject(owner.projectId)?.lifecycle === "active"
+          );
+        });
+      }
+    });
+    yield* Effect.addFinalizer(() => Effect.sync(unsubscribeOwnership));
     // A device action the person allowed carries a one-use approval only the
     // Code runtime can check, and the runtime runs device actions through these
     // same resolvers, so the runtime's area calls this with its own check.
