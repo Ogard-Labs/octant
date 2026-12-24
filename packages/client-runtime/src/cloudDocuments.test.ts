@@ -14,14 +14,17 @@ const attemptId = "e61933a5-595a-4c08-be42-2bceaabaecb1";
 function fixture(reply: () => Promise<Response>) {
   const fetch = vi.fn<typeof globalThis.fetch>(reply);
   const onChange = vi.fn();
+  const onAccessLost = vi.fn();
   const options = {
     baseUrl: "http://127.0.0.1:4762",
     windowCapability: "window-7",
     context,
     fetch,
+    onAccessLost,
   };
   return {
     fetch,
+    onAccessLost,
     client: createCloudDocumentClient(options),
     onChange,
     setup: createCloudDocumentSetupClient({ ...options, onChange }),
@@ -29,6 +32,25 @@ function fixture(reply: () => Promise<Response>) {
 }
 
 describe("the document host client", () => {
+  it.each([
+    [{ outcome: "refused" }, { outcome: "refused" }],
+    [
+      { outcome: "write-refused", operation: "copy" },
+      { outcome: "write-refused", operation: "copy" },
+    ],
+    [{ outcome: "write-refused" }, { outcome: "unconfirmed" }],
+  ] as const)(
+    "keeps the result of a status check distinct from a write refusal for %j",
+    async (answer, expected) => {
+      const { client, fetch, onAccessLost } = fixture(async () => Response.json(answer));
+      expect(await client.reconcile({ operationId: attemptId, opaqueRef: "current" })).toEqual(
+        expected,
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(onAccessLost).toHaveBeenCalledTimes(expected.outcome === "unconfirmed" ? 0 : 1);
+    },
+  );
+
   it("sends a scoped edit only once and preserves uncertainty on a lost response", async () => {
     const { client, fetch } = fixture(async () => {
       throw new Error("offline");

@@ -78,7 +78,9 @@ function transport(options: Options) {
         typeof decoded === "object" &&
         decoded !== null &&
         "outcome" in decoded &&
-        (decoded.outcome === "refused" || decoded.outcome === "unconfirmed")
+        (decoded.outcome === "refused" ||
+          decoded.outcome === "write-refused" ||
+          decoded.outcome === "unconfirmed")
       ) {
         notify();
       }
