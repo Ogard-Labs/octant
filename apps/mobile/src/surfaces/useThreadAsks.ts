@@ -98,7 +98,9 @@ export class SharedThreadAsks {
       this.#owed ||= owed;
       return;
     }
-    this.#owed = false;
+    // A reload can join a read that began before the notice, so what that notice
+    // asked for is still owed.
+    if (!force) this.#owed = false;
     let next: ThreadAsksState;
     try {
       const value = await this.#read();

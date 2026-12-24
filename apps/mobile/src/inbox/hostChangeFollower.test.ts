@@ -32,6 +32,7 @@ vi.mock("react-native", () => ({ AppState: appState }));
 import {
   createHostChangeCoalescer,
   followHostChanges,
+  SILENT_STREAM_MS,
   type HostChange,
 } from "./hostChangeFollower";
 
@@ -176,6 +177,49 @@ describe("following a computer's changes", () => {
       { cursor: 300, epoch: "e1" },
     ]);
     expect(opened).toEqual([false, true]);
+  });
+
+  it("opens a stream again at once when it has said nothing for ninety seconds", async () => {
+    const cursors: number[] = [];
+    let say: (() => void) | undefined;
+    const subscribe = vi.fn(async function* (
+      cursor: number,
+      signal: AbortSignal,
+      _epoch?: string,
+      onOpen?: () => void,
+    ) {
+      cursors.push(cursor);
+      onOpen?.();
+      const ended = new Promise<void>((resolve) =>
+        signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+      while (!signal.aborted) {
+        await Promise.race([ended, new Promise<void>((resolve) => (say = resolve))]);
+        if (signal.aborted) return;
+        yield { kind: "changed", sequence: 7, topics: ["todos"] } as never;
+      }
+    });
+    const heard: string[] = [];
+    const controller = new AbortController();
+    void followHostChanges({
+      client: { subscribe },
+      signal: controller.signal,
+      onOpen: (resumed) => heard.push(resumed ? "resumed" : "opened"),
+      onDrop: () => heard.push("dropped"),
+      onRefused: () => undefined,
+      onChange: () => undefined,
+    });
+    await vi.advanceTimersByTimeAsync(SILENT_STREAM_MS - 1_000);
+    say?.();
+    // Any frame, also one that changes nothing here, says the computer is there.
+    await vi.advanceTimersByTimeAsync(SILENT_STREAM_MS - 1_000);
+    expect(cursors).toEqual([0]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(cursors).toEqual([0, 7]);
+    expect(heard).toEqual(["opened", "dropped", "resumed"]);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(SILENT_STREAM_MS * 2);
+    expect(cursors).toEqual([0, 7]);
   });
 
   it("stops following a computer that refuses the feed", async () => {

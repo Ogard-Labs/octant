@@ -107,6 +107,11 @@ function sleep(signal: AbortSignal, ms: number): Promise<void> {
 
 const FIRST_RETRY_MS = 1_000;
 const LONGEST_RETRY_MS = 30_000;
+/**
+ * How long an open stream may say nothing before it is opened again. It only
+ * receives, so a computer that lost its power looks the same as a quiet one.
+ */
+export const SILENT_STREAM_MS = 90_000;
 
 /** Where a computer's stream was last read to, kept by the caller across restarts of the follower. */
 export interface FeedPosition {
@@ -118,7 +123,8 @@ export interface FeedPosition {
  * Holds one change stream to one computer while the app is in the foreground,
  * and reports what its notices say. It ends only when `signal` aborts or the
  * computer refuses the session; a dropped stream is reopened after a jittered,
- * doubling wait, and a busy computer is left for the time it names.
+ * doubling wait, a silent one at once, and a busy computer is left for the time
+ * it names.
  */
 export async function followHostChanges(input: {
   readonly client: MachineChangeClient;
@@ -158,14 +164,27 @@ export async function followHostChanges(input: {
       if (next !== "active") attempt.abort();
     });
     let received = false;
+    let silent = false;
     let wait = 0;
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const heard = () => {
+      clearTimeout(silence);
+      silence = setTimeout(() => {
+        silent = true;
+        attempt.abort();
+      }, SILENT_STREAM_MS);
+    };
     try {
       for await (const frame of input.client.subscribe(
         position.cursor,
         attempt.signal,
         position.epoch,
-        () => input.onOpen(position.cursor > 0),
+        () => {
+          heard();
+          input.onOpen(position.cursor > 0);
+        },
       )) {
+        heard();
         received = true;
         position.cursor = frame.sequence;
         position.epoch = frame.epoch;
@@ -181,12 +200,13 @@ export async function followHostChanges(input: {
       }
       if (error instanceof MachineChangeBusy) wait = error.retryAfterMs;
     } finally {
+      clearTimeout(silence);
       appState.remove();
       signal.removeEventListener("abort", forward);
     }
     input.onDrop();
     if (signal.aborted) return;
-    if (AppState.currentState !== "active") continue;
+    if (AppState.currentState !== "active" || silent) continue;
     if (wait === 0) {
       retryMs = received ? FIRST_RETRY_MS : Math.min(retryMs * 2, LONGEST_RETRY_MS);
       wait = Math.round(retryMs / 2 + random() * (retryMs / 2));

@@ -518,7 +518,9 @@ These rules hold for every phase and are not reopened by any slice:
   stream is not open (a dropped stream, a busy or older computer, or a session
   that may not follow), each card reads on its own timer every two or three
   seconds, or ten for an incoming move. A change between the two never blanks a
-  card.
+  card. A stream that has said nothing for ninety seconds is opened again from
+  where it stood, because a computer that lost its power looks the same as a
+  quiet one.
 - The host is authoritative for mode, Project, thread, provider, approval, and
   Done. The phone is a remote principal with a revocable device key, and once
   authenticated it is the person on a host whose own person paired it; it runs no

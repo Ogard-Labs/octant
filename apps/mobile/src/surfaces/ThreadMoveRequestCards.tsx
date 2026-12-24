@@ -141,7 +141,9 @@ export function IncomingMoveCards({
   }, [transport]);
   const cards = usePolledResource(load, {
     intervalMs: 10_000,
-    follow: useAskFollow(transport.hostId, { quietMs: UNANNOUNCED_ASKS_QUIET_MS }),
+    // Every tick reads: the timer already is the pace for an unannounced ask,
+    // and a quiet time as long as it would drop each tick that ran a little early.
+    follow: useAskFollow(transport.hostId, { quietMs: 0 }),
   });
   async function decide(requestId: string, approve: boolean) {
     if (busy) return;
