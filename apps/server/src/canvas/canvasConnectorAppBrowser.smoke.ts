@@ -3,7 +3,6 @@
 // The web frame, local paired WebView shell and top-level desktop page each
 // have their own transport. The native boundary and connector are fixtures.
 import { strict as assert } from "node:assert";
-import { createServer, type Server } from "node:http";
 import {
   answerConnectorAppCalls,
   connectorAppDisplayContext,
@@ -11,7 +10,7 @@ import {
   connectorAppResultPayload,
   readConnectorAppCall,
 } from "@octant/client-runtime/connector-app-calls";
-import { chromium, type Frame, type Browser } from "playwright-core";
+import { chromium, type Frame } from "playwright-core";
 import { chromiumFor, DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/hostChromium";
 import {
   canvasDesignPageHeaders,
@@ -73,15 +72,6 @@ document.querySelector("#refresh").onclick = async function () {
   window.__seen.done = true;
 })();
 </script></body></html>`;
-
-function listen(server: Server): Promise<number> {
-  return new Promise((resolve) => {
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      resolve(typeof address === "object" && address !== null ? address.port : 0);
-    });
-  });
-}
 
 // The surface decodes the real adapter requests and delivers the host's
 // answer on the same path a live connector uses. No real writes are made.
@@ -215,16 +205,13 @@ async function main(): Promise<void> {
     executableCandidates: DEFAULT_BROWSER_EXECUTABLE_CANDIDATES,
   }).resolve();
   assert.ok(executablePath, "Set OCTANT_BROWSER_EXECUTABLE to a Chromium executable.");
-  // Two hosts that answer every fetch: one the app declares, one it does not.
-  const hits: Array<string> = [];
-  const target = createServer((request, response) => {
-    hits.push(`${request.headers.host ?? ""}${request.url ?? ""}`);
-    response.writeHead(200, { "access-control-allow-origin": "*" });
-    response.end("ok");
-  });
-  const targetPort = await listen(target);
-  const declared = `http://127.0.0.1:${targetPort}`;
-  const other = `http://localhost:${targetPort}`;
+  // Intercept all requests so Chromium enforces the actual HTTPS policy
+  // without a network connection or local test certificates.
+  const origin = "https://connector.example.test";
+  const declared = "https://declared.example.test";
+  const other = "https://other.example.test";
+  const domains = { connect: [declared], resource: [], frame: [] };
+  const hits: string[] = [];
   const page = (platform: "web" | "desktop" | "mobile") =>
     renderConnectorAppPage({
       kind: "connector-app",
@@ -235,22 +222,13 @@ async function main(): Promise<void> {
       ),
       inputJson: '{"city":"Oslo"}',
       resultJson: JSON.stringify(result),
-      domains: { connect: [declared], resource: [], frame: [] },
+      domains,
       permissions: [],
       strict: platform === "mobile",
       platform,
     }).html;
-  // The policy admits https and wss only; the smoke's local target is plain
-  // http, so it adds that one source to the served policy by hand.
-  const policy = connectorAppPagePolicy({ connect: [], resource: [], frame: [] }).replace(
-    "connect-src 'none'",
-    `connect-src ${declared}`,
-  );
-  const server = createServer((request, response) => {
-    if (request.url === "/parent") {
-      response.writeHead(200, { "content-type": "text/html" });
-      response.end(
-        `<!doctype html><iframe id="app" sandbox="allow-scripts allow-forms" src="/app?platform=web"></iframe>
+  const policy = connectorAppPagePolicy(domains);
+  const parent = `<!doctype html><iframe id="app" sandbox="allow-scripts allow-forms" src="/app?platform=web"></iframe>
 <script>
 window.addEventListener("message", async function (event) {
   var frame = document.getElementById("app").contentWindow;
@@ -259,20 +237,26 @@ window.addEventListener("message", async function (event) {
   frame.postMessage({ channel: event.data.channel, type: "app-result", id: event.data.id, payload: payload }, "*");
   if (JSON.parse(event.data.payload).request?.kind === "display-mode") window.escapeReceived = true;
 });
-</script>`,
-      );
-      return;
-    }
-    const platform = request.url?.includes("desktop") === true ? "desktop" : "web";
-    response.writeHead(200, canvasDesignPageHeaders("text/html; charset=utf-8", undefined, policy));
-    response.end(page(platform));
-  });
-  let browser: Browser | undefined;
+</script>`;
   const host = fixtureHost();
+  const browser = await chromium.launch({ executablePath, headless: true });
   try {
-    const port = await listen(server);
-    browser = await chromium.launch({ executablePath, headless: true });
     const context = await browser.newContext();
+    await context.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin && url.pathname === "/parent") {
+        return route.fulfill({ contentType: "text/html", body: parent });
+      }
+      if (url.origin === origin && url.pathname === "/app") {
+        return route.fulfill({
+          headers: canvasDesignPageHeaders("text/html; charset=utf-8", undefined, policy),
+          body: page(url.searchParams.get("platform") === "desktop" ? "desktop" : "web"),
+        });
+      }
+      if (url.origin !== declared && url.origin !== other) return route.abort();
+      hits.push(url.href);
+      return route.fulfill({ headers: { "access-control-allow-origin": "*" }, body: "ok" });
+    });
     context.setDefaultTimeout(10_000);
     await context.exposeFunction("fixtureReply", host.reply);
     // A duplicate layout update should not re-deliver the result or the transition.
@@ -282,7 +266,7 @@ window.addEventListener("message", async function (event) {
       connectorAppDisplayContext(false),
     ];
     const framed = await context.newPage();
-    await framed.goto(`http://127.0.0.1:${port}/parent`);
+    await framed.goto(`${origin}/parent`);
     const child = framed.frames().find((frame) => frame !== framed.mainFrame());
     assert.ok(child, "The app frame did not load.");
     await checkApp(child, "web", () =>
@@ -344,18 +328,16 @@ window.addEventListener("message", async function (event) {
         window.postMessage({ ...event.data, type: "app-result", payload }, "*");
       });
     });
-    await top.goto(`http://127.0.0.1:${port}/app?platform=desktop`);
+    await top.goto(`${origin}/app?platform=desktop`);
     await checkApp(top.mainFrame(), "desktop", () =>
       top.evaluate((messages) => {
         for (const data of messages) window.postMessage(data, "*");
       }, updates),
     );
     assert.deepEqual(host.calls, expected);
-    assert.ok(!hits.some((hit) => hit.endsWith("/other") || hit.endsWith("/mobile")));
+    assert.deepEqual(hits, [`${declared}/web`, `${declared}/desktop`]);
   } finally {
-    server.close();
-    target.close();
-    await browser?.close();
+    await browser.close();
   }
   console.log(
     "Passed web, paired and desktop connector app calls, retained edits and disconnected reads.",
