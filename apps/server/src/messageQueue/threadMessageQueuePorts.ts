@@ -8,6 +8,7 @@ import {
   decodeWorkThreadId,
   type CodeCheckoutIdentity,
   type CodeThread,
+  type MessageSender,
   type OctantMode,
   type ProjectId,
   type ThreadMessageQueuePayload,
@@ -64,7 +65,7 @@ export interface ThreadMessageQueuePortDependencies {
     readonly startFirstTurn: (
       windowId: WindowId,
       command: unknown,
-      options?: { readonly admissionCurrent?: () => boolean },
+      options?: { readonly admissionCurrent?: () => boolean; readonly sender?: MessageSender },
     ) => Promise<WorkTurnLookupResult>;
   };
   readonly code: Pick<CodeRouteService, "stageEvidence" | "executeOperation">;
@@ -120,6 +121,8 @@ export interface ThreadMessageQueuePortDependencies {
       readonly body: string;
       /** The person typed it, as the queue entry kept it. */
       readonly typedByPerson: boolean;
+      /** Who wrote it when it was not the person here. */
+      readonly sender?: MessageSender;
     }) => void;
   };
 }
@@ -469,7 +472,7 @@ export function createThreadMessageQueuePort(
   const steer: ThreadMessageQueueModePort["steer"] =
     steering === undefined
       ? undefined
-      : async ({ scope, messageId, payload, windowId, asking }) => {
+      : async ({ scope, messageId, payload, sender, windowId, asking }) => {
           // Every mode steers under the same checks (maintainer decision, 2026-12-13).
           if (scope.mode !== payload.mode) return "unavailable";
           if (!steering.isPersonWindow(windowId)) return "unavailable";
@@ -506,6 +509,7 @@ export function createThreadMessageQueuePort(
               messageId,
               body: text,
               typedByPerson: payload.typedByPerson === true,
+              ...(sender === undefined ? {} : { sender }),
             });
           } catch {
             // The runtime already took the message; reporting it unsteered
@@ -607,6 +611,7 @@ export function createThreadMessageQueuePort(
         // Kept on the entry by the person's own route, which strips the claim
         // from every other caller, and by an edit that only a person made.
         const typed = input.payload.typedByPerson === true ? { typedByPerson: true as const } : {};
+        const sentBy = input.sender === undefined ? {} : { sender: input.sender };
         if (input.scope.mode === "chat") {
           const { thread } = deps.chat.read(decodeChatThreadId(input.scope.threadId));
           return await new Promise((resolve) => {
@@ -624,6 +629,7 @@ export function createThreadMessageQueuePort(
                   admissionCurrent,
                   onTurnAccepted: () => resolve({ status: "accepted" }),
                   ...typed,
+                  ...sentBy,
                 },
               )
               .then(
@@ -670,7 +676,7 @@ export function createThreadMessageQueuePort(
                 modelId: thread.modelId,
               },
             },
-            { admissionCurrent, ...typed },
+            { admissionCurrent, ...typed, ...sentBy },
           );
           return result.kind === "accepted"
             ? { status: "accepted" }
@@ -707,7 +713,7 @@ export function createThreadMessageQueuePort(
             checkoutId: thread.checkoutId,
             prompt,
           }),
-          { admissionCurrent, ...typed },
+          { admissionCurrent, ...typed, ...sentBy },
         );
         if (
           (result.kind === "provider-turn-state" || result.kind === "operation-failed") &&

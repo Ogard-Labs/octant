@@ -2,13 +2,15 @@ import { useContext, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
 import { NewTaskDraftScopeContext, NewTaskDraftsContext } from "../composer/useNewTaskPrompt";
-import { EnvironmentCard, EnvironmentRow } from "../environment/EnvironmentGroup";
+import { EnvironmentComputerRow } from "../environment/EnvironmentComputerRow";
+import { EnvironmentPart, EnvironmentRow } from "../environment/EnvironmentGroup";
 import { homeRelativePath } from "../lib/homeRelativePath";
-import { Folder, GitBranch, HostTower } from "../ui/icons";
+import { Folder, GitBranch } from "../ui/icons";
 import { EnvironmentToolButton } from "./DockToolButtons";
 import type { DockToolButton } from "./dockToolButtonsModel";
 import { DraftHeaderToolsContext } from "./draftHeaderTools";
 import { FloatingEnvironment } from "./FloatingEnvironment";
+import "../styles/environment.css";
 import "./draftEnvironment.css";
 
 export interface DraftEnvironmentProps {
@@ -111,35 +113,36 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
         </>
       )}
       {open ? (
-        <FloatingEnvironment onClose={() => setOpen(false)}>
-          <section
-            aria-label="Environment details"
-            className="thread-environment-dock draft-environment"
-          >
-            <EnvironmentCard caption="Workspace">
-              <EnvironmentRow
-                icon={HostTower}
-                label={props.computer.name}
-                {...(props.computer.thisComputer && props.computer.name !== "This computer"
-                  ? { detail: "This computer" }
-                  : {})}
-              />
-              <EnvironmentRow
-                icon={Folder}
-                label={props.project?.name ?? "No Project"}
-                {...(folder === undefined || folder === ""
-                  ? {}
-                  : { path: homeRelativePath(folder), title: folder })}
-              />
-              {start === undefined ? null : (
-                <EnvironmentRow
-                  detail={start.worktree ? "New worktree" : "Project folder"}
-                  icon={GitBranch}
-                  label={start.branch ?? "Current branch"}
+        <FloatingEnvironment note="Nothing starts until you send." onClose={() => setOpen(false)}>
+          <section aria-label="Environment details" className="thread-environment-dock">
+            <div className="environment-list">
+              <EnvironmentPart group="place" label="Computer">
+                <EnvironmentComputerRow
+                  hostName={props.computer.name}
+                  isThisComputer={props.computer.thisComputer}
                 />
-              )}
-            </EnvironmentCard>
-            <p className="draft-environment__note">Nothing starts until you send.</p>
+              </EnvironmentPart>
+              <EnvironmentPart
+                group="folder"
+                label={start === undefined ? "Folder" : "Folder and Git"}
+              >
+                <EnvironmentRow
+                  icon={Folder}
+                  label={props.project?.name ?? "No Project"}
+                  muted={start !== undefined}
+                  {...(folder === undefined || folder === ""
+                    ? {}
+                    : { path: homeRelativePath(folder), title: folder })}
+                />
+                {start === undefined ? null : (
+                  <EnvironmentRow
+                    detail={start.worktree ? "New worktree" : "Project folder"}
+                    icon={GitBranch}
+                    label={start.branch ?? "Current branch"}
+                  />
+                )}
+              </EnvironmentPart>
+            </div>
           </section>
         </FloatingEnvironment>
       ) : null}

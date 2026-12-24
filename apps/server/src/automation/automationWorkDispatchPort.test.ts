@@ -747,6 +747,7 @@ describe("createAutomationWorkDispatchPort", () => {
       {
         accessCeiling: "ask-first",
         routineRun: { automationId: run.automationId, runId: run.id },
+        sender: { kind: "automation", name: "Weekly summary" },
       },
     );
   });
@@ -815,6 +816,7 @@ describe("createAutomationWorkDispatchPort", () => {
     // takes from Settings › Threads, the level a Work Project's threads start at.
     expect(vi.mocked(turns.startFirstTurn).mock.calls[0]?.[2]).toEqual({
       routineRun: { automationId: optedIn.automationId, runId: optedIn.id },
+      sender: { kind: "automation", name: "Weekly summary" },
     });
   });
 
@@ -844,6 +846,7 @@ describe("createAutomationWorkDispatchPort", () => {
     expect(vi.mocked(turns.startFirstTurn).mock.calls[0]?.[2]).toEqual({
       runLevel: "auto",
       routineRun: { automationId: picked.automationId, runId: picked.id },
+      sender: { kind: "automation", name: "Weekly summary" },
     });
   });
 

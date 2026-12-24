@@ -1,5 +1,6 @@
 import {
   decodeUtcTimestamp,
+  type MessageSender,
   type NativeHarnessFollowUpCreation,
   type OctantMode,
   type SideTaskContext,
@@ -38,6 +39,8 @@ export interface SideTaskTurnInput {
   readonly mode: OctantMode;
   readonly threadId: string;
   readonly prompt: string;
+  /** The offering thread, whose agent wrote the prompt the person confirmed. */
+  readonly sender?: MessageSender;
 }
 
 export interface SideTaskStartDependencies {
@@ -258,6 +261,7 @@ export async function startSideTask(
           mode: created.mode,
           threadId: created.threadId,
           prompt: offer.prompt,
+          sender: offeredBy(input.threadId, offer),
         })
         .catch(() => false));
     return {
@@ -273,6 +277,16 @@ export async function startSideTask(
   } finally {
     settling.delete(key);
   }
+}
+
+/** An offer's prompt is the offering agent's text, sent because the person said so. */
+function offeredBy(threadId: string, offer: SideTaskOffer): MessageSender {
+  return {
+    kind: "thread",
+    threadId,
+    ...(offer.projectId === undefined ? {} : { projectId: String(offer.projectId) }),
+    confirmedByPerson: true,
+  };
 }
 
 /**
@@ -325,6 +339,7 @@ export async function continueSideTaskHere(
         mode: offer.mode,
         threadId: String(offer.threadId),
         prompt: offer.prompt,
+        sender: offeredBy(input.threadId, offer),
       })
       .catch((): SideTaskHereOutcome => ({ kind: "unconfirmed" }));
     if (delivered.kind === "unconfirmed") return unconfirmed();

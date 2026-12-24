@@ -84,7 +84,9 @@ export function useDroppedFolderMentions(options: {
   readonly hostBridge?: Pick<OctantHostBridge, "getDroppedFilePath"> | undefined;
   readonly onFiles: (files: ReadonlyArray<File>) => void;
 }) {
-  const [notice, setNotice] = useState<string>();
+  const [notice, setNotice] = useState<Omit<ComposerNoticeItem, "key">>();
+  const refuse = (text: string) =>
+    setNotice({ tone: "warning", title: "Couldn't add the folder", text });
   const latest = useRef(options);
   latest.current = options;
   const pending = useRef<AbortController | undefined>(undefined);
@@ -113,13 +115,13 @@ export function useDroppedFolderMentions(options: {
       options.serverUrl === undefined ||
       options.windowCapability === undefined
     ) {
-      setNotice(
+      refuse(
         "Folder drops need the desktop app and a local Project folder. Remote paths do not work.",
       );
       return true;
     }
     if (dropped.paths.length === 0 || dropped.paths.length > 8) {
-      setNotice("Could not read those folders. Drop up to eight from Finder or a file tree.");
+      refuse("Could not read those folders. Drop up to eight from Finder or a file tree.");
       return true;
     }
     const { serverUrl, windowCapability, scope } = options;
@@ -129,9 +131,13 @@ export function useDroppedFolderMentions(options: {
     const timeout = setTimeout(() => {
       if (controller.signal.aborted) return;
       controller.abort();
-      setNotice("Folder check timed out. Try the drop again.");
+      refuse("Folder check timed out. Try the drop again.");
     }, 10_000);
-    setNotice("Checking folder references on this computer…");
+    setNotice({
+      tone: "neutral",
+      transient: true,
+      text: "Checking folder references on this computer…",
+    });
     void (async () => {
       try {
         const result = await createFileMentionClient({
@@ -155,7 +161,7 @@ export function useDroppedFolderMentions(options: {
         )
           return;
         if (result.kind !== "folder-mentions-inspected") {
-          setNotice("Folders cannot be added here. Check the Project folder and try again.");
+          refuse("Folders cannot be added here. Check the Project folder and try again.");
           return;
         }
         const current = latest.current;
@@ -172,21 +178,24 @@ export function useDroppedFolderMentions(options: {
           textarea.focus();
           textarea.setSelectionRange(inserted.caret, inserted.caret);
         });
-        setNotice(
-          [
+        setNotice({
+          ...(result.unavailable.length === 0
+            ? { tone: "neutral", title: "Folder added" }
+            : { tone: "warning", title: "Couldn't add every folder" }),
+          text: [
             ...result.folders.map(
               (folder) =>
-                `This computer: ${folder.path} — editable folder reference; contents were not read.`,
+                `${folder.path} on this computer is an editable reference. Its contents were not read.`,
             ),
             ...result.unavailable.map(
               (folder) =>
                 `${folder.path}: folder unavailable or outside this Project’s permitted folders. Use an existing in-scope folder or change the Project’s folder settings explicitly.`,
             ),
           ].join(" "),
-        );
+        });
       } catch {
         if (!controller.signal.aborted)
-          setNotice(
+          refuse(
             "Could not check the folders. Your draft is kept. Check the Project folder and try again.",
           );
       } finally {
@@ -197,10 +206,14 @@ export function useDroppedFolderMentions(options: {
   }
   return {
     onDrop,
-    /** For the composer's notice card: what the drop could not do. */
+    /** For the composer's pill: what the drop added, and what it could not. */
     notice:
       notice === undefined
         ? undefined
-        : ({ key: "folder-drop", tone: "warning", text: notice } satisfies ComposerNoticeItem),
+        : ({
+            key: "folder-drop",
+            ...notice,
+            onDismiss: () => setNotice(undefined),
+          } satisfies ComposerNoticeItem),
   };
 }

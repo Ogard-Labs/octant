@@ -297,7 +297,7 @@
   padding: var(--oct-space-3) 0 8px;
 }
 
-@media (max-width: 720px) {
+@container settings-content (max-width: 720px) {
   .settings-view .settings-section-head,
   .settings-view .settings-section-head__actions,
   .settings-view .github-settings__controls,
@@ -586,7 +586,7 @@
    now opens in a dialog, so it is an ordinary row again, its buttons beside
    the sentence. The shared stacked-row list still names it, so this restores
    the kit row's two columns. */
-@media (min-width: 561px) {
+@container settings-content (min-width: 561px) {
   .settings-view .setrow[data-setting-id="synthesis"] {
     grid-template-columns: minmax(0, 1fr) auto;
   }

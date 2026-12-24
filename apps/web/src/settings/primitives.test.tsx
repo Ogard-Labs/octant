@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   ScopeIndicator,
   scopeLabel,
@@ -131,6 +131,61 @@ describe("SettingRow", () => {
     );
     const row = screen.getByText("Sidebar width").closest("[data-setting-id]");
     expect(row).toHaveAttribute("data-setting-id", "sidebar-width");
+  });
+
+  it("lands on the row itself while its control is hidden and takes no focus", () => {
+    const page = (linked: string | undefined) => (
+      <SettingsLinkedSetting.Provider value={linked}>
+        <SettingRow settingId="resource-limits" label="Automatic limits" scope="host">
+          <button type="button">Automatic limits</button>
+        </SettingRow>
+      </SettingsLinkedSetting.Provider>
+    );
+    const { rerender } = render(page(undefined));
+    // jsdom focuses what a stylesheet hides; a browser does not.
+    vi.spyOn(screen.getByRole("button"), "focus").mockImplementation(() => undefined);
+    rerender(page("resource-limits"));
+    expect(screen.getByRole("group", { name: "Automatic limits setting" })).toHaveFocus();
+  });
+
+  it("keeps a linked row in view while the page fills in above it, until the person moves", () => {
+    let grow = (): void => undefined;
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          grow = callback;
+        }
+        observe = vi.fn();
+        unobserve = vi.fn();
+        disconnect = disconnect;
+      },
+    );
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const page = (linked: string | undefined) => (
+      <div className="settings-view__content-inner">
+        <SettingsLinkedSetting.Provider value={linked}>
+          <SettingRow settingId="reset-layout" label="Pane layout" scope="app">
+            <button type="button">Reset</button>
+          </SettingRow>
+        </SettingsLinkedSetting.Provider>
+      </div>
+    );
+    const { rerender } = render(page(undefined));
+    const reset = screen.getByRole("button", { name: "Reset" });
+    const scrolled = vi.fn();
+    reset.scrollIntoView = scrolled;
+    rerender(page("reset-layout"));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    grow();
+    expect(scrolled).toHaveBeenCalledTimes(2);
+    expect(disconnect).not.toHaveBeenCalled();
+
+    fireEvent.wheel(window);
+    expect(disconnect).toHaveBeenCalled();
   });
 
   it("marks the focused row and focuses the first focusable control", () => {
@@ -540,6 +595,19 @@ describe("SettingGroup", () => {
 });
 
 describe("SettingsFold", () => {
+  it("opens and takes the keyboard when a link names it, without being told by its page", () => {
+    render(
+      <SettingsLinkedSetting.Provider value="agent-eligible-models">
+        <SettingsFold settingId="agent-eligible-models" title="Agent-eligible models">
+          <p>The models the composer offers.</p>
+        </SettingsFold>
+      </SettingsLinkedSetting.Provider>,
+    );
+    const summary = screen.getByText("Agent-eligible models").closest("summary");
+    expect(summary).toHaveFocus();
+    expect(summary?.closest("details")).toHaveAttribute("open");
+  });
+
   it("is one row that opens what it holds in place and keeps a draft through closing", async () => {
     const user = userEvent.setup();
     render(

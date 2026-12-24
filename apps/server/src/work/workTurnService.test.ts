@@ -533,6 +533,48 @@ describe("WorkTurnService", () => {
     },
   );
 
+  it("starts nothing when it cannot record who sent the message", async () => {
+    const fixture = serviceFixture();
+    await expect(
+      fixture.service.startFirstTurn(ids.window, startCommand(), {
+        sender: { kind: "thread", threadId: "no thread" },
+      }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    expect(fixture.acquireInputs).toHaveLength(0);
+  });
+
+  it("names the same sender when a message a usage limit stopped is sent again, and none for other words", async () => {
+    const fixture = serviceFixture({
+      turnRuntime: {
+        run: async () => ({
+          kind: "waiting",
+          failure: {
+            category: "interrupted",
+            message: "Usage limit reached.",
+            usageLimit: { kind: "temporary", resetsAt: now },
+          },
+        }),
+      },
+    });
+    const sender = { kind: "outside-agent", name: "Release bot" } as const;
+    await fixture.service.startFirstTurn(ids.window, startCommand(), { sender });
+    await fixture.waitForIdle();
+    const again = async (last: string, prompt: string) => {
+      const requestId = decodeWorkTurnRequestId(`aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa${last}`);
+      await fixture.service.startFirstTurn(ids.window, {
+        ...startCommand(),
+        requestId,
+        turnId: decodeWorkTurnId(`bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb${last}`),
+        prompt,
+      });
+      await fixture.waitForIdle(requestId);
+      return fixture.projection.lookup(requestId)?.sender;
+    };
+    expect(await again("1", startCommand().prompt)).toMatchObject(sender);
+    expect(await again("2", "Do something else.")).toBeUndefined();
+  });
+
   it("refuses required framed input that cannot fit before acceptance or provider execution", async () => {
     const run = vi.fn(async () => ({ kind: "completed" as const, response: "Done" }));
     const fixture = serviceFixture({ turnRuntime: { run }, safeInputBudgetTokens: 500 });

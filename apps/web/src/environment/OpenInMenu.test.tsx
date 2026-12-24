@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OpenInApplicationId } from "@octant/contracts/shell";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { WindowNoticeContext, type WindowNotice } from "../shell/windowNotice";
-import { OpenInMenu, useOpenIn } from "./OpenInMenu";
+import { OpenInButtons, useOpenIn } from "./OpenInMenu";
 
 const threadId = "20000000-0000-4000-8000-000000000001";
 
@@ -25,6 +25,7 @@ function bridge(open: OctantHostBridge["openCodeCheckoutInApplication"] = vi.fn(
 
 /** The thread's Environment: always mounted, with the button drawn only while the card is open. */
 function Environment(props: {
+  readonly active?: boolean;
   readonly applications: ReadonlyArray<OpenInApplicationId>;
   readonly hostBridge?: OctantHostBridge;
   readonly shown?: boolean;
@@ -38,16 +39,20 @@ function Environment(props: {
 }
 
 function EnvironmentContent(props: {
+  readonly active?: boolean;
   readonly applications: ReadonlyArray<OpenInApplicationId>;
   readonly hostBridge?: OctantHostBridge;
   readonly shown?: boolean;
 }) {
   const openIn = useOpenIn({
+    ...(props.active === undefined ? {} : { active: props.active }),
     applications: props.applications,
     ...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge }),
     threadId,
   });
-  return props.shown === false ? null : <OpenInMenu choices={openIn.choices} />;
+  return props.shown === false || openIn.choices === undefined ? null : (
+    <OpenInButtons choices={openIn.choices} />
+  );
 }
 
 describe("Open in", () => {
@@ -64,18 +69,64 @@ describe("Open in", () => {
     expect(screen.queryByRole("menuitem", { name: "Zed" })).not.toBeInTheDocument();
   });
 
-  it("draws Open in as a row of the list with one chevron that opens the application menu", async () => {
+  it("names both icon buttons and ends the pair with the chevron that opens the list", async () => {
     render(<Environment applications={["finder", "vscode"]} hostBridge={bridge()} />);
 
     const group = await screen.findByRole("group", { name: "Open checkout in an application" });
-    const row = screen.getByRole("button", { name: "Open in Finder" });
+    const primary = screen.getByRole("button", { name: "Open in Finder" });
     const chevron = screen.getByRole("button", { name: "Choose the application to open in" });
-    expect(row).toHaveClass("environment-row");
+    // Both stand at the end of the computer's row, not in a row of their own.
+    expect(group).toHaveClass("environment-item__actions");
+    expect(primary).not.toHaveClass("environment-row");
     expect(chevron.querySelector("svg")).toHaveAttribute("width", "12");
-    expect(group.lastElementChild).toBe(chevron);
-    // The row and its chevron are not the bordered split button they were.
-    expect(group.className).not.toContain("octant-split-button");
-    expect(row).not.toHaveClass("octant-button--outline");
+    expect(within(group).getAllByRole("button")).toEqual([primary, chevron]);
+  });
+
+  it("leaves the chevron out where one application is all there is to choose", async () => {
+    render(<Environment applications={["finder", "zed"]} hostBridge={bridge()} />);
+
+    expect(await screen.findByRole("button", { name: "Open in Finder" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Choose the application to open in" })).toBeNull();
+  });
+
+  it("draws the icon the desktop app read, and Octant's glyph where it read none", async () => {
+    const icon = "data:image/png;base64,iVBORw0KGgo=";
+    render(
+      <Environment
+        applications={["finder", "vscode"]}
+        hostBridge={
+          {
+            listOpenInApplications: async () => [
+              { id: "vscode", label: "VS Code", available: true },
+              { id: "finder", label: "Finder", available: true, icon },
+            ],
+            openCodeCheckoutInApplication: vi.fn(async () => {}),
+          } as never
+        }
+      />,
+    );
+
+    const finder = await screen.findByRole("button", { name: "Open in Finder" });
+    // Decoration only: the button's own name says which application it is.
+    expect(finder.querySelector("img")).toHaveAttribute("src", icon);
+    expect(finder.querySelector("img")).toHaveAttribute("alt", "");
+    fireEvent.click(screen.getByRole("button", { name: "Choose the application to open in" }));
+    const editor = await screen.findByRole("menuitem", { name: "VS Code" });
+    expect(editor.querySelector("img")).toBeNull();
+    expect(editor.querySelector("svg")).not.toBeNull();
+  });
+
+  it("does not ask the desktop app for its applications where no folder can be opened", () => {
+    const list = vi.fn(async () => []);
+    const { container } = render(
+      <Environment
+        active={false}
+        applications={["finder"]}
+        hostBridge={{ ...(bridge() as object), listOpenInApplications: list } as never}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("opens an application chosen from the list and offers it on the button from then on", async () => {

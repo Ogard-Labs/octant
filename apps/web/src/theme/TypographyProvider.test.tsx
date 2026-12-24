@@ -63,11 +63,11 @@ describe("ThemeTypographyProvider", () => {
             New thread
           </OctantButton>
         </aside>
-        <aside className="settings-view__sidebar" aria-label="Settings navigation">
+        <nav className="settings-navigation" aria-label="Settings sections">
           <OctantButton className="setnav-item" type="button">
             Appearance
           </OctantButton>
-        </aside>
+        </nav>
       </ThemeTypographyProvider>,
     );
 

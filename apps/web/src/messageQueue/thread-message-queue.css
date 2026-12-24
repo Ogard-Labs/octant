@@ -239,6 +239,11 @@
 .turn-user__steered {
   margin: 0;
 }
+/* Its time gives its height to the space between two turns. The next message
+   taken into the same turn has no such space, so it brings its own. */
+.turn-user:has(> .turn-user__steered) + :is(.turn-user, .turn-sender) {
+  padding-block-start: var(--oct-space-6);
+}
 
 /* With nothing asking above it, the queue stands one turn's space under the
    last reply: the transcript's 32px foot (20px between rows and 12px more

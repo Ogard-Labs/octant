@@ -1,5 +1,6 @@
-import { matchKeybinding } from "@octant/domain";
+import { eventRunsKeybinding, matchKeybinding, type OctantKeybindings } from "@octant/domain";
 import { useEffect, useRef, type RefObject } from "react";
+import { composerEnterIntent, readComposerSendKey } from "../composer/composerSendKey";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 
@@ -25,18 +26,25 @@ export interface DictationShortcutTarget {
   readonly recording: boolean;
   /** The microphone was asked for and has not answered yet (a permission prompt may be open). */
   readonly starting: boolean;
+  /** A dictation is under way, from the first press until its words have landed. */
+  readonly active: boolean;
   /** An element inside the composer; the shortcut acts only when its composer has focus. */
   readonly anchor: RefObject<HTMLElement | null>;
   readonly start: () => void;
   readonly stop: () => void;
-  readonly cancel?: () => void;
+  readonly cancel: () => void;
+  /** A key that would send the message was pressed while the words are not in it yet. */
+  readonly refuseSend: () => void;
 }
 
 /**
- * The Dictate chord for one composer's microphone. A tap starts dictation and
- * the next tap stops it; holding the chord records until it is let go. It acts
- * on the composer whose text field has focus, never sends the message, and
- * does nothing while transcription is not ready.
+ * The keys of one composer's microphone. The Dictate chord: a tap starts
+ * dictation and the next tap stops it; holding the chord records until it is
+ * let go. It acts on the composer whose text field has focus, never sends the
+ * message, and does nothing while transcription is not ready. While a
+ * dictation is under way Escape drops it, and a key that would send the
+ * message is refused. Both are taken before the page hears them: Escape also
+ * leaves a new thread, and Enter would send without the last words.
  */
 export function useDictationShortcut(target: DictationShortcutTarget): void {
   const { keybindings } = useKeybindings();
@@ -73,13 +81,20 @@ export function useDictationShortcut(target: DictationShortcutTarget): void {
 
     function onKeyDown(event: KeyboardEvent) {
       const current = latest.current;
-      if (current.recording && event.key === "Escape" && current.cancel !== undefined) {
-        event.preventDefault();
-        event.stopPropagation();
-        press = undefined;
-        stopWhenStarted.current = false;
-        current.cancel();
-        return;
+      if (current.active && !event.isComposing) {
+        const cancels = event.key === "Escape" && escapeIsFree(current.anchor.current);
+        if (cancels || sendsPrompt(event, current.anchor.current, keybindings)) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (cancels) {
+            press = undefined;
+            stopWhenStarted.current = false;
+            current.cancel();
+          } else if (!event.repeat) {
+            current.refuseSend();
+          }
+          return;
+        }
       }
       if (matchKeybinding(keybindings, event, isApplePlatform()) !== "dictate") return;
       if (current.recording) {
@@ -110,10 +125,10 @@ export function useDictationShortcut(target: DictationShortcutTarget): void {
       else if (latest.current.starting) stopWhenStarted.current = true;
     }
 
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("keyup", onKeyUp);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("keyup", onKeyUp);
     };
   }, [keybindings]);
@@ -137,4 +152,43 @@ function composerHasFocus(anchor: HTMLElement | null): boolean {
     node = node.parentElement;
   }
   return false;
+}
+
+/** The composer's prompt, when it has the keyboard. */
+function focusedPrompt(anchor: HTMLElement | null): Element | undefined {
+  const prompt = document.activeElement?.closest(".composer-input");
+  if (prompt === null || prompt === undefined) return undefined;
+  return anchor?.closest(".composer")?.contains(prompt) === true ? prompt : undefined;
+}
+
+/**
+ * Whether Escape is the dictation's: not while the prompt has a list open, nor
+ * while the keyboard is in another field, a menu or a dialog that takes it.
+ */
+function escapeIsFree(anchor: HTMLElement | null): boolean {
+  // Behind Settings or another page the key belongs to what covers the composer.
+  if (anchor !== null && anchor.closest("[hidden]") !== null) return false;
+  const prompt = focusedPrompt(anchor);
+  if (prompt !== undefined) return prompt.getAttribute("aria-expanded") !== "true";
+  const taker = document.activeElement?.closest(
+    `${TEXT_FIELD}, [role="menu"], [role="listbox"], [role="dialog"], [role="alertdialog"]`,
+  );
+  return taker === null || taker === undefined || taker.contains(anchor);
+}
+
+/** Whether the key sends the prompt. A row chosen in its open list takes Enter first. */
+function sendsPrompt(
+  event: KeyboardEvent,
+  anchor: HTMLElement | null,
+  keybindings: OctantKeybindings,
+): boolean {
+  const prompt = focusedPrompt(anchor);
+  if (prompt === undefined) return false;
+  if (prompt.hasAttribute("aria-activedescendant")) return false;
+  const apple = isApplePlatform();
+  const value = "value" in prompt && typeof prompt.value === "string" ? prompt.value : "";
+  return (
+    eventRunsKeybinding(keybindings, "composer-send-and-next", event, apple) ||
+    composerEnterIntent(event, readComposerSendKey(), value, apple, keybindings) !== undefined
+  );
 }

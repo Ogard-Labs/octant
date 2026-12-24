@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { GuidString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
+import { MessageSender } from "./messageSender";
 import { MentionableThreadId } from "./threadMentionIdentity";
 import { TrackerMentions } from "./trackerMention";
 
@@ -27,9 +28,12 @@ export const ThreadMessageSteeredIntoTurn = Schema.Struct({
   trackerMentions: Schema.optional(TrackerMentions),
   /**
    * The agent on another computer that delegated the thread's task wrote it,
-   * as a follow-up; absent when the person here wrote it.
+   * as a follow-up. Kept beside `sender`, which says more, for records and
+   * clients from before it.
    */
   sentBy: Schema.optional(Schema.Literal("peer-agent")),
+  /** Who wrote it when it was not the person here. */
+  sender: Schema.optional(MessageSender),
 });
 export type ThreadMessageSteeredIntoTurn = typeof ThreadMessageSteeredIntoTurn.Type;
 

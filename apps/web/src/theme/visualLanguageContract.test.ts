@@ -364,10 +364,13 @@ describe("the public-block visual language", () => {
     expect(shell.match(/--octant-stage-top:/g)).toHaveLength(1);
     expect(shell.match(/--octant-stage-left:/g)).toHaveLength(1);
     expect(shell.match(/--octant-stage-right:/g)).toHaveLength(2);
-    // One line colour is said for the window and for Settings, which stands over
-    // it with the same two grounds, so the two frames never part by a shade.
+    // One line colour is said for the window, and Settings' page list, which
+    // stands in the stage, takes that same line.
     expect(shell).toMatch(
-      /\.shell\.shell-frame, \.octant-page \{ --octant-stage-edge-ink: 9%; --octant-pane-line: color-mix\(/,
+      /[^,] \.shell\.shell-frame \{ --octant-stage-edge-ink: 9%; --octant-pane-line: color-mix\(/,
+    );
+    expect(readFileSync(join(webRoot, "styles/settings.css"), "utf8")).toMatch(
+      /\.settings-view__list \{[^}]*border-inline-end: 1px solid var\(--octant-pane-line, var\(--octant-border-soft\)\);/,
     );
     // The line between them runs the window's height and is the only thing the
     // frame draws: no side but its left, no corner, no shadow, no fill.
@@ -424,12 +427,12 @@ describe("the public-block visual language", () => {
     expect(shell).toMatch(
       /--octant-pane-line: color-mix\( in oklab, var\(--octant-text-strong\) calc\( var\(--octant-pane-line-ink, var\(--octant-stage-edge-ink\)\) \* var\(--oct-contrast-scale, 1\) \), var\(--octant-pane-line-under, var\(--octant-panel-opaque\)\) \);/,
     );
-    expect(
-      panel('html[data-octant-theme-mode="light"] :is(.shell.shell-frame, .octant-page)'),
-    ).toMatch(/--octant-stage-edge-ink:\s*14%/);
-    expect(
-      panel('html[data-octant-increased-contrast="true"] :is(.shell.shell-frame, .octant-page)'),
-    ).toMatch(/--octant-pane-line:\s*var\(--octant-border-strong\)/);
+    expect(panel('html[data-octant-theme-mode="light"] .shell.shell-frame')).toMatch(
+      /--octant-stage-edge-ink:\s*14%/,
+    );
+    expect(panel('html[data-octant-increased-contrast="true"] .shell.shell-frame')).toMatch(
+      /--octant-pane-line:\s*var\(--octant-border-strong\)/,
+    );
     // A header's rule inside a tile is the same line as the frame's: the tile
     // bar, its control row and the Browser's address row take the pane line, not
     // the softer border, so no two rules in the dock read at different strengths.
@@ -625,10 +628,17 @@ describe("the public-block visual language", () => {
       "height: var(--oct-pane-header-h);",
     );
     expect(studio).not.toContain("--oct-toolbar-h");
-    // A header that is not on the stage keeps the toolbar's 44px, and no
-    // stylesheet reads the one height that once meant all of these.
-    expect(read("styles/settings.css")).toContain("height: var(--oct-toolbar-h);");
-    expect(read("styles/settings.css")).not.toContain("--oct-pane-header-h");
+    // Settings stands in the stage too: the names of its list and its Saved mark
+    // take that row, and nothing in it is the toolbar's 44px. No stylesheet
+    // reads the one height that once meant all of these.
+    const settings = read("styles/settings.css");
+    expect(rule(settings, ".settings-view__list-head")).toContain(
+      "min-height: var(--oct-pane-header-h);",
+    );
+    expect(rule(settings, ".settings-view__page-bar")).toContain(
+      "height: var(--oct-pane-header-h);",
+    );
+    expect(settings).not.toContain("--oct-toolbar-h");
     for (const path of cssFiles(webRoot)) {
       expect(readFileSync(path, "utf8"), relative(webRoot, path)).not.toContain("title-rail-h");
     }
@@ -811,13 +821,10 @@ describe("the public-block visual language", () => {
     expect(zen).not.toContain("--zen-glass-rim");
     expect(system).not.toContain("--zen-glass-rim");
     expect(system).toMatch(/\.zen-surface\[data-layout="wall"\] \.zen-el \{[^}]*box-shadow: none;/);
-    // A composer notice is the in-page card (its outline is `.octant-card`'s)
-    // and lifts on its soft shadow alone.
-    const notice =
-      /\.callout\.composer-notice,\s*\.thread-column > \.callout\s*\{([^}]*)\}/.exec(system)?.[1] ??
-      "";
-    expect(notice).toContain("box-shadow: var(--oct-shadow-float);");
-    expect(notice).not.toMatch(/inset|\brim\b/);
+    // The pill at a thread's foot has one hairline and casts nothing.
+    const pill = /\n\.thread-pill\s*\{([^}]*)\}/.exec(system)?.[1] ?? "";
+    expect(pill).toContain("border: 1px solid var(--oct-hairline);");
+    expect(pill).not.toMatch(/box-shadow|outline|inset|\brim\b/);
     // Increased contrast takes the strong line on the same outline.
     expect(components).toMatch(
       /html:is\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\)\s*:is\(\.thread-activity-pip__card, \.thread-activity-pip__collapsed-controls\) \{\s*outline-color: var\(--octant-border-strong\);/,
@@ -853,7 +860,10 @@ describe("the public-block visual language", () => {
     expect(surface).toContain("box-shadow: var(--oct-shadow-rest);");
     expect(surface).toContain("outline: 1px solid var(--oct-hairline);");
     expect(surface).toContain("outline-offset: -1px;");
-    expect(system).not.toMatch(/\.thread-composer__surface\[data-shape="pill"\] \{[^}]*radius/);
+    // The field above the strip turns up with the box's own corner.
+    expect(system).toMatch(
+      /\.composer-field:has\(~ \.composer-row\) \{\s*border-bottom: 1px solid var\(--oct-hairline\);\s*border-radius: 0 0 var\(--oct-radius-xl\) var\(--oct-radius-xl\);/,
+    );
     // The resting shadow is the float's own ink in each scheme, drawn closer
     // and shorter, so the box sits on the page rather than hovering over it.
     expect(system).toMatch(/--oct-shadow-rest:\s*0 2px 12px -6px rgb\(0 0 0 \/ 30%\);/);
@@ -865,7 +875,7 @@ describe("the public-block visual language", () => {
     expect(system).toMatch(/\.composer\.composer--carded \{[^}]*outline:\s*0;/);
   });
 
-  it("writes the row under the composer at the regular weight in the meta ink", () => {
+  it("writes the composer's strip at the regular weight in the meta ink, with no fill until the pointer is on it", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // Every rule that names the selector on its own, read together: one may
     // set its ink and another only its corner.
@@ -878,15 +888,26 @@ describe("the public-block visual language", () => {
       expect(bodies.length, selector).toBeGreaterThan(0);
       return bodies.join("\n");
     };
-    for (const selector of [
-      ".composer-place__name,\n.composer-place__folder",
-      '.composer-row [role="combobox"]',
-      ".composer-row .composer-model-picker__trigger",
-    ]) {
+    const controls = '.composer-row :is(button:not([data-variant="default"]), [role="combobox"])';
+    for (const selector of [".composer-place", controls]) {
       const body = block(selector);
       expect(body, selector).toContain("color: var(--oct-meta);");
+      expect(body, selector).toContain("font-weight: var(--oct-weight-regular);");
       expect(body, selector).not.toContain("var(--oct-weight-medium)");
     }
+    expect(block(controls)).toContain("background: transparent;");
+    // The wash comes under the pointer and stays while what it opens is open.
+    expect(system).toMatch(
+      /\.composer-row\s*:is\(button:not\(\[data-variant="default"\]\), \[role="combobox"\]\):is\(\s*:hover:not\(:disabled\),\s*\[aria-expanded="true"\]\s*\) \{\s*background: color-mix\(in oklab, var\(--oct-fg\) 8%, transparent\);\s*color: var\(--oct-fg\);/,
+    );
+    // Full access is the danger ink on the same rules: no fill at rest.
+    const full = block('.composer-row .code-composer-choice__trigger[data-mode="full-access"]');
+    expect(full).toContain("color: var(--oct-danger-fg);");
+    expect(full).not.toContain("background");
+    // No control in the strip carries a chevron.
+    expect(system).toMatch(
+      /\.composer-row \.code-composer-choice__chevron,\s*\.composer-row \.composer-model-picker__chevron,[^{]*\{\s*display: none;/,
+    );
   });
 
   it("keeps each request on one opaque decision surface with a quiet edge, 24px above the composer", () => {
@@ -1053,9 +1074,10 @@ describe("the public-block visual language", () => {
     expect(input).toMatch(/border-radius:\s*0/);
     expect(input).toMatch(/box-shadow:\s*none/);
     expect(input).toMatch(/border:\s*0/);
-    // Prompt owns the top row of the unified two-row composer with compact vertical inset.
+    // One line as tall as Send, so the words and the controls beside them stand
+    // on one centre line.
     expect(input).toMatch(
-      /padding:\s*var\(--oct-space-1\) var\(--oct-space-2\) var\(--oct-space-2\);/,
+      /padding:\s*calc\(\(var\(--oct-composer-send\) - var\(--oct-composer-line\)\) \/ 2\) var\(--oct-space-1\);/,
     );
   });
 
@@ -1076,57 +1098,136 @@ describe("the public-block visual language", () => {
     expect(rule).not.toMatch(/overflow-x:\s*auto/);
   });
 
-  it("draws a composer's notices as floating glass cards as wide as the box, with the tone only in the icon's tile", () => {
-    const css = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
-    const group = /\.composer-notices\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-    const card = /\n\.callout\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-    const floating =
-      /\.callout\.composer-notice,\s*\.thread-column > \.callout\s*\{([^}]*)\}/.exec(css)?.[1] ??
-      "";
-
-    // One group of cards, 8px from the box as every card above it is, and no
-    // room when empty.
-    expect(group).toMatch(/display:\s*grid/);
-    expect(group).toMatch(/margin-bottom:\s*var\(--oct-space-2\)/);
-    expect(css).toMatch(/\.composer-notices:empty\s*\{\s*display:\s*none/);
-    // A notice is the in-page card (its paint is `.octant-card`, which the
-    // notice wears), with compact padding and no paint of its own. Above the
-    // composer it is frosted as the composer is.
-    expect(readFileSync(join(webRoot, "ui/base/OctantAlert.tsx"), "utf8")).toContain(
-      '"callout--row" : "octant-card"',
+  it("draws a card that asks narrower than the composer, from one expression that follows the pane", () => {
+    const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const system = strip(readFileSync(join(webRoot, "styles/octant.css"), "utf8"));
+    const cards = strip(readFileSync(join(webRoot, "styles/ask-cards.css"), "utf8"));
+    const stack = strip(readFileSync(join(webRoot, "transcript/pending-requests.css"), "utf8"));
+    const subagent = strip(readFileSync(join(webRoot, "agents/subagent-thread.css"), "utf8"));
+    const sender = strip(readFileSync(join(webRoot, "transcript/sender-line.css"), "utf8"));
+    // Maintainer decision, 2026-12-23: 640px over an 800px composer, 600 over
+    // 720, 560 over 640, and the composer's own width at 480 and under.
+    expect(system.match(/--oct-foot-width:[^;]*;/g)).toEqual([
+      "--oct-foot-width: min(100%, 50% + 240px);",
+    ]);
+    // One expression in one place: the card and the pill take it, and no sheet
+    // sets a second width or a width per window for a card at a thread's foot.
+    expect(cards).toMatch(
+      /\.ask-stack > :not\(\.thread-pill, \.visually-hidden\) \{\s*width: var\(--oct-foot-width\);\s*margin-inline: auto;\s*\}/,
     );
+    expect(system).toMatch(/\.thread-pill \{[^}]*max-width: var\(--oct-foot-width\);/);
+    // The stack's inset is what is left beside the composer, never the card's own width.
+    expect(stack).toMatch(
+      /padding-inline: min\(\s*var\(--oct-space-2\),\s*\(100% - min\(100% - var\(--oct-thread-gutter\), var\(--oct-composer-width\)\)\) \/ 2\s*\);/,
+    );
+    for (const sheet of [system, cards, stack, subagent]) {
+      // A Canvas form is on a page, at a reading measure of its own.
+      expect(sheet.replace(/\.canvas-choice \.ask-card \{[^}]*\}/g, "")).not.toMatch(
+        /\.ask-card(?![\w-])[^{]*\{[^}]*(?:^|[\s;{])(?:max-)?width:/m,
+      );
+    }
+    expect(sender).toMatch(/\.sender-line \{[^}]*max-width: var\(--oct-foot-width\);/);
+    for (const sheet of [cards, stack, subagent]) {
+      expect(sheet).not.toMatch(/@media[^{]*width/);
+    }
+    for (const sheet of [cards, stack, subagent, sender]) {
+      expect(sheet).not.toContain("50% + 240px");
+    }
+  });
+
+  it("folds a request to the one pill in the card's place, which keeps the card and gives no answer", () => {
+    const strip = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+    const cards = strip(readFileSync(join(webRoot, "styles/ask-cards.css"), "utf8"));
+    const card = readFileSync(join(webRoot, "ui/base/OctantApprovalCard.tsx"), "utf8");
+    // Hidden, never unmounted: what the person half wrote is still in it
+    // (maintainer decision, 2026-12-23).
+    expect(cards).toMatch(
+      /\.ask-stack\[data-folded\] > :not\(\.thread-pill, \.visually-hidden\) \{\s*display: none;\s*\}/,
+    );
+    const line = /function FoldedRequest\([\s\S]*?\n\}\n/.exec(card)?.[0] ?? "";
+    expect(line).toContain('className="thread-pill ask-fold"');
+    expect(line).toContain("Waiting for you");
+    // No answer, no cross and no status colour on the line.
+    expect(line).not.toMatch(/AskAnswer|Dismiss|<X\b/);
+    expect(cards).not.toMatch(/\.ask-fold[^{]*\{[^}]*(warn|warning|accent|danger)/);
+    // It keeps the pill's fill, edge and shape: its own rule sets none of them
+    // but the wash under a pointer.
+    expect(cards).toMatch(/\.ask-fold \{\s*font-weight: var\(--oct-weight-regular\);\s*\}/);
+  });
+
+  it("says what a composer has to say in one flat pill 8px from the box, with the tone only in its glyph", () => {
+    const css = readFileSync(join(webRoot, "styles/octant.css"), "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const rule = (selector: string) =>
+      new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(
+        css,
+      )?.[1] ?? "";
+    // The request card's fill and one hairline, 36px high with round ends, as
+    // wide as its words, and nothing under it.
+    const pill = rule(".thread-pill");
+    for (const declaration of [
+      "width: fit-content;",
+      "height: 36px;",
+      "margin-inline: auto;",
+      "background: var(--octant-decision-surface);",
+      "border: 1px solid var(--oct-hairline);",
+      "border-radius: var(--oct-radius-pill);",
+    ]) {
+      expect(pill, declaration).toContain(declaration);
+    }
+    expect(pill).not.toMatch(/box-shadow|backdrop-filter|background-image|--composer-notice-tone/);
+    // One line, cut at its end.
+    const words = rule(".thread-pill__words");
+    expect(words).toContain("white-space: nowrap;");
+    expect(words).toContain("text-overflow: ellipsis;");
+    // 4px and the frame's 4px gap: 8px from the box, above it in a thread and
+    // under it on a start screen, and no room when there is nothing to say.
+    expect(rule(".composer-notices")).toContain("margin-bottom: var(--oct-space-1);");
+    expect(rule(".thread-composer__surface + .composer-notices")).toContain(
+      "margin-block: var(--oct-space-1) 0;",
+    );
+    expect(css).toMatch(/\.composer-notices:empty\s*\{\s*display:\s*none/);
+    // The tone is the glyph's ink and nothing else.
+    expect(rule(".composer-notice > svg")).toContain("color: var(--composer-notice-tone);");
+    expect(css.match(/var\(--composer-notice-tone\)/g)).toHaveLength(1);
+    // The same short rise as the card's (200ms), none under reduced motion.
+    expect(pill).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
+    expect(css).toMatch(/@keyframes composer-notice-in\s*\{\s*from\s*\{[^}]*translateY\(4px\)/);
+    expect(css).toMatch(
+      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.thread-pill\s*\{\s*animation:\s*none/,
+    );
+    expect(css).toMatch(
+      /html\[data-octant-reduced-motion="true"\] \.thread-pill \{\s*animation:\s*none/,
+    );
+    // Its edge is the strong line under increased contrast and a system colour
+    // under forced colours, where its fill cannot carry it.
+    expect(css).toMatch(
+      /html\[data-octant-increased-contrast="true"\] \.thread-pill \{\s*border-color: var\(--octant-border-strong\);/,
+    );
+    expect(css).toMatch(
+      /@media \(forced-colors: active\) \{\s*\.thread-pill \{\s*border-color: CanvasText;/,
+    );
+    // A finger has 44px of each control round the 36px line.
+    expect(css).toMatch(
+      /@media \(pointer: coarse\) \{\s*\.composer-notice > button \{[^}]*min-width: 40px;[^}]*\}\s*\.composer-notice > button::after \{[^}]*inset: -9px -2px;/,
+    );
+    // No card for a notice survives, over the box or in it.
+    expect(css).not.toMatch(/\.callout\.composer-notice|\.thread-column > \.callout/);
+    expect(css).not.toMatch(/\.thread-composer__feedback/);
+    expect(css).not.toMatch(/\.composer-status\b/);
+    // An alert on a page keeps the in-page card's paint and has none of its own.
+    const card = rule(".callout");
     expect(card).not.toMatch(/background|outline|border-radius|box-shadow/);
     expect(card).toMatch(/padding:\s*var\(--oct-space-2\) var\(--oct-space-3\)/);
     expect(card).toMatch(/flex-wrap:\s*wrap/);
-    expect(floating).toMatch(/backdrop-filter:\s*var\(--octant-float-blur\)/);
-    // The card stays neutral; its tone is the icon in the tone's ink, with no
-    // filled dot behind it.
-    const icon = /\n\.callout > svg\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const icon = rule(".callout > svg");
     expect(icon).toMatch(/color:\s*var\(--callout-tone\)/);
     expect(icon).not.toMatch(/background|border-radius/);
-    // One soft float shadow and no lit edge, and a short rise on entry (200ms), none under reduced motion.
-    // As wide as the box, at the family's inset, the tone's icon on its tile.
-    expect(group).toMatch(/justify-items:\s*stretch/);
-    expect(floating).not.toMatch(/fit-content|480px/);
-    expect(floating).toMatch(/padding:\s*var\(--oct-space-3\) var\(--oct-space-4\)/);
-    const tile =
-      /\.callout\.composer-notice > svg,\s*\.thread-column > \.callout > svg\s*\{([^}]*)\}/.exec(
-        css,
-      )?.[1] ?? "";
-    expect(tile).toContain("color-mix(in oklab, var(--callout-tone) 16%, transparent)");
-    expect(tile).toContain("box-shadow: 0 0 0 2px var(--composer-card-tile)");
-    expect(floating).toMatch(/box-shadow:\s*var\(--oct-shadow-float\);/);
-    expect(floating).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
-    expect(css).toMatch(/@keyframes composer-notice-in\s*\{\s*from\s*\{[^}]*translateY\(4px\)/);
-    expect(css).toMatch(
-      /@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.callout\s*\{\s*animation:\s*none/,
-    );
-    // Nothing the box held for a notice survives: no feedback strip in it.
-    expect(css).not.toMatch(/\.thread-composer__feedback/);
-    expect(css).not.toMatch(/\.composer-status\b/);
   });
 
-  it("draws the composer's controls as concentric 28px rounded squares with send as the ink, and the grown box with its controls in a row below the prompt", () => {
+  it("draws the field's controls as 28px rounded squares beside the prompt with Send as the ink, in a round 32px disc", () => {
     const css = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const controls =
       /\.composer-field__attach :is\(button, \[role="button"\]\),\s*\.composer-field__actions :is\(button, \[role="button"\]\)\s*\{([^}]*)\}/.exec(
@@ -1145,34 +1246,22 @@ describe("the public-block visual language", () => {
     expect(css).toMatch(
       /\.composer-field__actions button\[data-variant="default"\]:disabled\s*\{[^}]*background:\s*color-mix\(in oklab, var\(--octant-text-strong\) 8%, transparent\);[^}]*color:\s*var\(--octant-text-secondary\);[^}]*opacity:\s*1/,
     );
-    const grown =
-      /\.thread-composer__surface\[data-shape="box"\] \.composer-field\s*\{([^}]*)\}/.exec(
-        css,
-      )?.[1] ?? "";
-    expect(grown).toMatch(/display:\s*flex/);
-    expect(css).toMatch(/\.thread-composer__surface > \.composer-row\s*\{/);
+    expect(css).toMatch(
+      /\.composer-field__actions button\[data-size="icon"\]\[data-variant="default"\]\s*\{\s*width:\s*var\(--oct-composer-send\)/,
+    );
+    // The prompt and its controls are one line; what grows is the prompt, and
+    // the controls stay on its last line.
+    const field = /\n\.composer-field\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(field).toMatch(/display:\s*flex/);
+    expect(field).toMatch(/align-items:\s*flex-end/);
   });
 
-  it("draws the outside-content mark as the neutral status chip in the row and a meta row in Environment, with the strong ink only on the row while it has effect and no amber", () => {
+  it("draws the outside-content mark as one of the strip's own marks and a meta row in Environment, with the strong ink only on the row while it has effect and no amber", () => {
     const css = readFileSync(join(webRoot, "composer/outside-content-notice.css"), "utf8");
-    const chip =
-      /\.composer-row \.outside-content-mark,\s*\.outside-content-mark\s*\{([^}]*)\}/.exec(
-        css,
-      )?.[1] ?? "";
-    expect(chip).toMatch(/height:\s*20px/);
-    expect(chip).toMatch(/background:\s*var\(--oct-fg-soft\)/);
-    expect(chip).toMatch(/color:\s*var\(--oct-fg-2\)/);
-    expect(chip).not.toMatch(/border:/);
+    // It has no paint of its own: the strip's one rule draws it.
     const tsx = readFileSync(join(webRoot, "composer/OutsideContentNotice.tsx"), "utf8");
-    expect(tsx).toMatch(/className="octant-status-chip outside-content-mark"/);
-    // In the composer's tray the mark takes the model trigger's face (28px cell,
-    // 4.5% fill, primary ink, regular weight) instead of the 20px chip's.
-    const tray = /\n\.composer-row \.outside-content-mark\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(tray).toMatch(/min-height:\s*var\(--oct-composer-cell\)/);
-    expect(tray).toMatch(/color-mix\(in oklab, var\(--oct-fg\) 4\.5%, transparent\)/);
-    expect(tray).toMatch(/color:\s*var\(--oct-fg\);/);
-    expect(tray).toMatch(/font-weight:\s*var\(--oct-weight-regular\)/);
-    expect(css).toMatch(/\.composer-row \.outside-content-mark__icon\s*\{[^}]*var\(--oct-meta\)/);
+    expect(tsx).toMatch(/className="composer-mark window-no-drag"/);
+    expect(css).not.toMatch(/outside-content-mark|\.composer-row|\.composer-mark/);
     expect(css).toMatch(/\.outside-content-row\s*\{[^}]*color:\s*var\(--oct-meta\)/);
     expect(css).not.toMatch(/--octant-warning|--oct-held/);
     expect(css).toMatch(
@@ -1383,7 +1472,7 @@ describe("the public-block visual language", () => {
     for (const source of composers) {
       expect(source).toContain("thread-composer");
       // What the surface says about its thread or about sending goes to the
-      // composer's notice cards, never into a strip inside the box.
+      // composer's pill, never into a strip inside the box.
       expect(source).toMatch(/\bnotices=\{/);
       expect(source).not.toMatch(/\bfooter=\{/);
     }
@@ -1524,7 +1613,7 @@ describe("the public-block visual language", () => {
     expect(github).not.toMatch(/:has\(input\[type="search"\]:focus-visible\)/);
   });
 
-  it("keeps empty composer pickers as quiet toolbar items instead of nested fields", () => {
+  it("keeps a composer's empty model picker free of a field's frame, so Set up a provider is the one filled control", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const emptyPicker =
       system.match(/\.composer-row \.composer-model-picker--empty\s*\{[^}]+\}/)?.[0] ?? "";
@@ -1534,45 +1623,36 @@ describe("the public-block visual language", () => {
     expect(emptyPicker).toMatch(/background:\s*transparent/);
   });
 
-  it("holds the shared context as plain chips in the row under the composer on every welcome", () => {
+  it("gives every composer one prompt, one line high at rest, on a start screen as under a thread", () => {
     const surface = readFileSync(join(webRoot, "styles/surface.css"), "utf8");
     const stack = surface.match(/\.composer-stack \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
-    const strip = surface.match(/\.composer-tray--start \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const prompt = system.match(/\.composer-input \{\n(?:.*\n)*?\}/m)?.[0] ?? "";
-    const welcomes = [
+    expect(stack).toMatch(/flex-direction:\s*column/);
+    // A start screen redefining it made the same message change shape between
+    // the first send and the next. The empty prompt is one line, as tall as
+    // Send, and no surface or presentation sizes it again.
+    expect(prompt).toMatch(/min-height:\s*var\(--oct-composer-send\);/);
+    expect(prompt).toMatch(/max-height:\s*180px;/);
+    expect(system).not.toMatch(/\.composer--follow-up \.composer-input \{/);
+    expect(surface).not.toMatch(/\.composer-stack > \.composer > \.composer-input \{/);
+  });
+
+  it("leads a start screen's strip with where the thread will run, and keeps no row of its own above or below the box", () => {
+    for (const path of [
       "chat/ChatWelcome.tsx",
       "work/composer/WorkComposerAdapter.tsx",
       "code/composer/CodeComposerAdapter.tsx",
-    ].map((path) => readFileSync(join(webRoot, path), "utf8"));
-
-    expect(stack).toMatch(/flex-direction:\s*column/);
-    // Where the thread runs leads the row under the card, as quiet chips with
-    // no band behind them, so the card holds only the prompt and a control
-    // opening a list can never push the prompt down the page.
-    expect(strip).toMatch(/display:\s*flex/);
-    expect(strip).not.toMatch(/box-shadow/);
-    expect(strip).not.toMatch(/position:\s*absolute/);
-    expect(strip).not.toMatch(/background/);
-    expect(strip).not.toMatch(/border-top/);
-    // Every composer, start screen or thread, has one prompt. A start screen
-    // redefining it made the same message change shape between the first send
-    // and the next. The empty prompt keeps room for two lines on a start screen
-    // and under a thread alike, and no surface or presentation sizes it again.
-    // One line is a whole-pixel line (`--oct-composer-line`) with compact vertical
-    // inset inside the unified two-row box.
-    expect(prompt).toMatch(
-      /min-height:\s*calc\(2 \* var\(--oct-composer-line\) \+ var\(--oct-space-3\)\)/,
-    );
-    expect(system).not.toMatch(/\.composer--follow-up \.composer-input \{/);
-    expect(surface).not.toMatch(/\.composer-stack > \.composer > \.composer-input \{/);
-    expect(readFileSync(join(webRoot, "composer/ComposerStartTray.tsx"), "utf8")).toMatch(
-      /className="composer-tray composer-tray--start"/,
-    );
-    for (const source of welcomes) {
-      expect(source).toContain("<ComposerStartTray");
-      expect(source).not.toMatch(/footer=\{\s*<div className="composer-tray"/);
-      expect(source).not.toContain("context-strip");
+      "shell/DraftThreadWorkspace.tsx",
+    ]) {
+      const source = readFileSync(join(webRoot, path), "utf8");
+      expect(source, path).toContain("startContext={");
+      expect(source, path).not.toContain("context-strip");
+    }
+    for (const path of cssFiles(webRoot)) {
+      expect(readFileSync(path, "utf8"), path).not.toMatch(
+        /\.composer-(?:tray|top-context|under|actions|row__leading)\b/,
+      );
     }
   });
 
@@ -1665,7 +1745,7 @@ describe("the public-block visual language", () => {
     const settings = readFileSync(join(webRoot, "styles/settings.css"), "utf8");
 
     expect(settings).toMatch(
-      /\.settings-view\s*\{[^}]*background:\s*var\(--octant-app-background\)/,
+      /\.settings-view\s*\{[^}]*background:\s*var\(--octant-panel-opaque, var\(--octant-app-background\)\)/,
     );
     expect(settings).toMatch(/--oct-settings-reading-width:\s*760px/);
     expect(settings).toMatch(/\.settings-view__content-inner\s*\{[^}]*margin:\s*0/);
@@ -1741,13 +1821,12 @@ describe("the public-block visual language", () => {
     );
     expect(navigation).not.toMatch(/font-size|font-weight|letter-spacing/);
     expect(navigation).toMatch(/text-transform:\s*none/);
-    // The desktop rail shows its group labels; a quiet label is what separates
+    // The page list shows its group labels; a quiet label is what separates
     // one group of pages from the next, not a hairline and not a hidden name.
     // Any way of hiding them counts: the sr-only recipe, display, visibility.
-    const sidebarLabelRules = settings.match(
-      /\.settings-view__sidebar[^{]*\.setnav-section[^{]*\{[^}]*\}/g,
-    );
-    for (const rule of sidebarLabelRules ?? []) {
+    const listLabelRules = settings.match(/[^{}]*\.setnav-section[^{]*\{[^}]*\}/g);
+    expect(listLabelRules).not.toBeNull();
+    for (const rule of listLabelRules ?? []) {
       expect(rule).not.toMatch(
         /clip-path|display:\s*none|visibility:\s*hidden|width:\s*1px|font-size:\s*0/,
       );
@@ -2092,7 +2171,7 @@ describe("the public-block visual language", () => {
 
     it("moves every overlay in and out the same way, on the motion tokens", () => {
       // A menu and a popover settled in over 150ms while a context menu, a
-      // select, a tooltip, a dialog and Settings' sheet appeared and vanished
+      // select, a tooltip, a dialog and a sheet appeared and vanished
       // in one frame. In is the base duration, out the fast one.
       const rest = bodyOf(/^:is\([^)]*\)$/);
       for (const property of ["opacity", "scale", "translate"]) {
@@ -2317,7 +2396,8 @@ describe("the public-block visual language", () => {
       const dock = readFileSync(join(webRoot, "styles", "dock.css"), "utf8");
       const settings = readFileSync(join(webRoot, "styles", "settings.css"), "utf8");
       const outline = readFileSync(join(webRoot, "shell", "SettingsLoading.tsx"), "utf8");
-      expect(dock).toMatch(/\.settings-loading \{[^}]*display: grid;/);
+      expect(dock).toMatch(/\.settings-loading \{[^}]*container: settings-frame \/ inline-size;/);
+      expect(dock).toMatch(/\.settings-loading__columns \{[^}]*display: grid;/);
       expect(settings).not.toContain(".settings-loading");
       expect(outline).not.toMatch(/className="[^"]*settings-view/);
     });
@@ -2584,7 +2664,7 @@ describe("shared recipes against the global stylesheets", () => {
     );
   });
 
-  it("gives every alert that announces as an alert a tone, except a plain offer", () => {
+  it("gives every alert that announces as an alert a tone", () => {
     // Without a tone the mark is neutral ink, so a failure would not read as one.
     const toneless: string[] = [];
     for (const path of sourceFiles(webRoot, ".tsx")) {
@@ -2593,8 +2673,7 @@ describe("shared recipes against the global stylesheets", () => {
       for (const match of source.matchAll(/<OctantAlert\b[^>]*?role="alert"[^>]*>/g))
         if (!match[0].includes("tone=")) toneless.push(relative(webRoot, path));
     }
-    // A cross-context offer states a fact beside the composer.
-    expect(toneless).toEqual(["shell/WorkspaceView.tsx"]);
+    expect(toneless).toEqual([]);
   });
 
   it("draws the one focus edge on every shared recipe, with no ring, halo or second outline", () => {
@@ -2693,7 +2772,6 @@ describe("shared recipes against the global stylesheets", () => {
     for (const [file, selector] of [
       ["styles/octant.css", ".callout"],
       ["code/project-pull-request-review.css", ".code-pr-review__merge-confirmation"],
-      ["styles/environment.css", ".thread-move-frozen__surface"],
     ] as const) {
       const css = strip(readFileSync(join(webRoot, file), "utf8"));
       const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

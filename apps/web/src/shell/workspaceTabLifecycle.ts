@@ -218,6 +218,25 @@ export function findWorkspacePane(
  * navigation ids that are not branded per mode.
  */
 export function openThreadIds(layout: WorkspaceLayoutNode): ReadonlyArray<string> {
+  return threadIdsIn(layout, () => true);
+}
+
+/**
+ * The threads whose conversation a pane shows, with its composer. A pane on a
+ * thread's file, review or browser holds the thread too, but has nowhere to
+ * say what happened to it.
+ */
+export function openConversationIds(layout: WorkspaceLayoutNode): ReadonlyArray<string> {
+  return threadIdsIn(
+    layout,
+    ({ kind }) => kind === "chat-thread" || kind === "work-thread" || kind === "code-overview",
+  );
+}
+
+function threadIdsIn(
+  layout: WorkspaceLayoutNode,
+  counts: (surface: WorkspaceTab) => boolean,
+): ReadonlyArray<string> {
   const open: string[] = [];
   collect(layout);
   return open;
@@ -229,7 +248,7 @@ export function openThreadIds(layout: WorkspaceLayoutNode): ReadonlyArray<string
       return;
     }
     const surface: WorkspaceTab = node.surface;
-    if (!("threadId" in surface) || surface.threadId === undefined) return;
+    if (!("threadId" in surface) || surface.threadId === undefined || !counts(surface)) return;
     const threadId = String(surface.threadId);
     if (open.includes(threadId)) return;
     open.push(threadId);

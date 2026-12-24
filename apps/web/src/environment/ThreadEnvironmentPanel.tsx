@@ -1,78 +1,90 @@
-import "../styles/environment-details.css";
-import { Check, Copy, Folder, GitBranch, TriangleAlert } from "../ui/icons";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { OctantIconButton } from "../ui/base/OctantButton";
-import { copyText } from "../transcript/TurnActionMenu";
-import { EnvironmentCard, EnvironmentGroup, EnvironmentRow } from "./EnvironmentGroup";
-import { EnvironmentContextSection } from "./EnvironmentContextSection";
+import "../styles/environment.css";
+import { Folder } from "../ui/icons";
+import { EnvironmentAddMenu, type EnvironmentAddItem } from "./EnvironmentAddMenu";
+import { EnvironmentComputerRow } from "./EnvironmentComputerRow";
+import { EnvironmentGroup, EnvironmentPart } from "./EnvironmentGroup";
+import { EnvironmentUsage, type EnvironmentUsageSource } from "./EnvironmentUsage";
+import { focusAfterMenu } from "./focusAfterMenu";
+import type { OpenInState } from "./OpenInMenu";
+import {
+  moveNeedsAttention,
+  offersThreadMove,
+  ThreadMoveControls,
+  type ThreadMoveEnvironment,
+} from "./threadMove/ThreadMoveControls";
 import { DockModuleBoundary } from "../shell/DockModuleBoundary";
+import {
+  ENVIRONMENT_DISMISS_EVENT,
+  escapeStaysInForm,
+  THREAD_MOVE_ASKED_EVENT,
+} from "../shell/environmentCardHost";
 import { OutsideContentRow } from "../composer/OutsideContentNotice";
 import { EnvironmentSuggestedTasks } from "../followUps/FollowUpSuggestionChips";
-import type { EnvironmentCompactIdentity } from "@octant/contracts";
-import type { ReactNode } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { EnvironmentCompactIdentity, MovedThreadReference } from "@octant/contracts";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import type { LocalServerGroupCounts } from "./localServerGroups";
 
 export interface ThreadEnvironmentSummaryFacts {
   readonly identity: EnvironmentCompactIdentity;
   readonly branch?: string;
-  /** The checkout's folder on disk, available from the Project row. */
+  /** The checkout's folder on disk, for Copy path. */
   readonly path?: string;
   /** The main checkout or a separate worktree, independent of the command directory. */
   readonly checkout?: string;
   readonly changes?: "clean" | "dirty";
+  /** Where commands run, when that is not the folder itself. */
   readonly workingLocation?: string;
-  readonly runningServerCount?: number;
   readonly runningServerCounts?: LocalServerGroupCounts;
-  /** Pull requests linked to this thread, where the thread reads them. */
-  readonly pullRequests?: number;
 }
 
 export interface ThreadEnvironmentPanelProps {
   readonly summary: ThreadEnvironmentSummaryFacts;
-  readonly mode?: "chat" | "work" | "code";
+  readonly mode: MovedThreadReference["mode"];
+  readonly threadId: string;
+  readonly threadTitle: string;
   readonly open: boolean;
   readonly active?: boolean;
   /**
    * The thread this panel describes, as the context meter names its subject
-   * (`code-thread:<id>`). With it the Session rows stay the same when a surface
+   * (`code-thread:<id>`). With it the usage rows stay the same when a surface
    * without a composer, such as Git, stands in the thread's place.
    */
   readonly contextSubjectKey?: string;
+  /** The computer the thread runs on and how it moves to another; absent, no computer row. */
+  readonly threadMove?: ThreadMoveEnvironment | undefined;
+  /** The checkout in an application on this computer; its buttons end the computer's row. */
+  readonly openIn?: OpenInState;
   /**
-   * The computer row: where the thread runs, and the one place it moves to
-   * another of the person's computers.
+   * The rare things about the folder, which its row opens to: Move to Project,
+   * the working folder, paths, extra folders. Moving to another computer and
+   * sharing always stand after them.
    */
-  readonly computer?: ReactNode;
-  /**
-   * Open in: the checkout in an application on this computer, under the
-   * computer it runs on. Absent outside the desktop app or with none detected.
-   */
-  readonly openIn?: ReactNode;
-  /**
-   * The Project row's own action — the move dialog, when another Project
-   * could take this thread. Absent, the row states the Project as a fact.
-   */
-  readonly projectAction?: (() => void) | undefined;
-  /** Working folder, checkout details and extra folders. */
-  readonly whereExtras?: ReactNode;
-  /**
-   * What the branch row becomes when it has actions of its own (the branch
-   * menu's trigger row). Absent, the branch is drawn as a fact row.
-   */
-  readonly branchRow?: ReactNode;
-  /** Group 2 (Code): Changes. */
-  readonly changes?: ReactNode;
-  /** Group 3 (Code): Pull requests. */
-  readonly pullRequests?: ReactNode;
-  /** Session activity, including agents and local servers. */
+  readonly folder?: ReactNode;
+  /** The branch, the changes, pull requests and issues, or a Chat's counts. */
+  readonly git?: ReactNode;
+  /** Servers, agents, the goal and automations: what runs. */
   readonly running?: ReactNode;
-  /** Session details after the context meter (Sources, Chat facts, Usage). */
-  readonly context?: ReactNode;
-  /** Extra body content (kept for direct tests). */
-  readonly children?: ReactNode;
+  readonly usage?: EnvironmentUsageSource;
+  /** What the thread can be given; the Add menu at the panel's foot. */
+  readonly add?: ReadonlyArray<EnvironmentAddItem>;
 }
+
+/** Commands usually run in the folder itself, and saying so adds nothing to its row. */
+const WHOLE_FOLDER: ReadonlySet<string> = new Set([
+  ".",
+  "Main folder",
+  "Project folder",
+  "Repository root",
+  "Worktree root",
+]);
 
 /**
  * How long the panel waits for the next dock host before it renders in place.
@@ -84,21 +96,44 @@ const NEXT_DOCK_HOST_WAIT_MS = 250;
 
 /**
  * Routes the active pane's authoritative Environment into the floating
- * Environment card, laid out in work order: workspace, changes, pull
- * requests and session. Without a dock host the content renders in
- * place, which is how component tests and non-shell hosts see it; when the
- * host it stood in goes away, it waits a moment for the next host first.
+ * Environment card, in four parts: the computer; the folder with its branch,
+ * changes and pull requests; what runs; and usage. Without a dock host the
+ * content renders in place, which is how component tests and non-shell hosts
+ * see it; when the host it stood in goes away, it waits a moment for the next
+ * host first.
  */
 export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   const [dockHost, setDockHost] = useState<Element | null>(null);
-  // Held here, not in the fold: a re-read of the checkout drops the branch for
+  // The Add menu ends the card, under what scrolls, in the place the card
+  // keeps for it.
+  const [footHost, setFootHost] = useState<Element | null>(null);
+  // Held here, not in the fold: a re-read of the checkout drops its facts for
   // a moment, and the fold must come back as the person left it.
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [folderOpen, setFolderOpen] = useState(false);
   const active = props.active !== false;
   const shown = active && props.open;
-  const facts = summaryFacts(props.summary);
-  const { branch, identity, path } = props.summary;
-  const sentence = [props.summary.identity.label, ...facts].join(" · ");
+  const { threadMove } = props;
+
+  // A move the person must see to is never left behind a closed fold.
+  const attention = moveNeedsAttention(threadMove?.transfer);
+  useEffect(() => {
+    if (attention) setFolderOpen(true);
+  }, [attention]);
+  // "Move to another computer…" in the header's menu and the palette lands on
+  // the controls themselves, which the folder's row otherwise folds away.
+  const moveControls = useRef<HTMLDivElement>(null);
+  const folderRow = useRef<HTMLButtonElement>(null);
+  const [moveAsked, setMoveAsked] = useState(false);
+  const movable = active && threadMove !== undefined;
+  useEffect(() => {
+    if (!movable) return;
+    const ask = () => {
+      setFolderOpen(true);
+      setMoveAsked(true);
+    };
+    window.addEventListener(THREAD_MOVE_ASKED_EVENT, ask);
+    return () => window.removeEventListener(THREAD_MOVE_ASKED_EVENT, ask);
+  }, [movable]);
 
   // The dock host can mount after the panel opens, and the dock replaces it
   // whenever it re-keys the tool body — the tool tab and the pane's
@@ -121,12 +156,18 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
     if (!shown) {
       knownHost.current = null;
       setDockHost(null);
+      setFootHost(null);
       setDocked(false);
       return;
     }
     let undock = 0;
     const sync = () => {
       const next = document.querySelector("[data-octant-environment-dock]");
+      // Pinning the card takes its foot away and leaves the host in place.
+      setFootHost(
+        next?.closest(".floating-environment")?.querySelector("[data-octant-environment-foot]") ??
+          null,
+      );
       if (knownHost.current === next) return;
       knownHost.current = next;
       setDockHost(next);
@@ -163,94 +204,101 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
     };
   }, [shown]);
 
+  useEffect(() => {
+    if (!moveAsked || !shown) return;
+    return focusAfterMenu(
+      () => {
+        const controls = moveControls.current;
+        return (
+          controls?.querySelector<HTMLElement>("button:not(:disabled)") ??
+          controls ??
+          folderRow.current
+        );
+      },
+      () => setMoveAsked(false),
+    );
+  }, [moveAsked, shown, dockHost]);
+
   if (!shown) return null;
-  const workspaceRows = (
-    <>
-      <div className="environment-project">
-        <EnvironmentRow
-          icon={Folder}
-          label={props.summary.identity.label}
-          {...(props.projectAction === undefined ? {} : { onClick: props.projectAction })}
-          {...(path === undefined && branch === undefined && identity.detail !== identity.label
-            ? // Only a Work thread's folder is a path. Every other detail is a
-              // word ("Reconnecting"), so it stands where the values do.
-              props.mode === "work" && identity.status === "available"
-              ? { path: identity.detail }
-              : { detail: identity.detail }
-            : {})}
-          title={sentence}
-        />
-        {path ? <EnvironmentPathButton key={path} label="Copy checkout path" path={path} /> : null}
-      </div>
-      {branch === undefined
-        ? null
-        : (props.branchRow ?? (
-            <EnvironmentRow
-              detail={props.summary.checkout}
-              icon={GitBranch}
-              label={branch}
-              title={branch}
-            />
-          ))}
-      {/* The rows people use most lead; moving or sharing the thread's
-          computer is rarer, so it closes the group. */}
-      {branch === undefined ? props.openIn : null}
-      {props.whereExtras}
-      {props.computer}
-    </>
-  );
+  const { branch, checkout, identity, path, workingLocation } = props.summary;
+  const sentence = [identity.label, ...summaryFacts(props.summary)].join(" · ");
+  const note =
+    workingLocation === undefined || WHOLE_FOLDER.has(workingLocation)
+      ? undefined
+      : workingLocation;
+  // A Chat Project has no folder to say anything about.
+  const value =
+    checkout ??
+    (props.mode === "chat" || identity.detail === identity.label ? undefined : identity.detail);
+  const movesFromHere = threadMove !== undefined && offersThreadMove(threadMove, props.mode);
+  const add = <EnvironmentAddMenu items={props.add ?? []} />;
   const content = (
     <section
       aria-label="Environment details"
       className="thread-environment-dock"
-      data-environment-status={props.summary.identity.status}
+      data-environment-status={identity.status}
+      onKeyDown={dismissOnEscape}
     >
       {/* The whole summary stays one sentence for assistive technology; the
-          four plain groups below read in work order. */}
+          parts below read in the order they are used. */}
       <span className="visually-hidden">{sentence}</span>
       <div className="environment-list">
-        <EnvironmentSummary summary={props.summary} />
-        <div
-          aria-label="Workspace"
-          className="environment-card"
-          data-environment-group="workspace"
-          role="group"
-        >
-          {branch === undefined ? null : (
-            // Under the lead, which already names the branch and its state, the
-            // checkout's own rows (Project, branch, folders, computer) fold under
-            // one row, closed by default: open, the panel was about twenty rows
-            // at one weight before Changes. Opened, they stay the card's own
-            // rows, so their insets and nested folds are unchanged.
-            <EnvironmentGroup
-              icon={Folder}
-              onOpenChange={setCheckoutOpen}
-              open={checkoutOpen}
-              summary={props.summary.checkout}
-              title="Checkout details"
-            >
-              {null}
-            </EnvironmentGroup>
+        <EnvironmentPart label="Computer" group="place">
+          {threadMove === undefined ? null : (
+            <EnvironmentComputerRow
+              hostName={threadMove.hostName}
+              isThisComputer={threadMove.isThisComputer}
+              openIn={props.openIn}
+              path={path}
+            />
           )}
-          {branch === undefined || checkoutOpen ? workspaceRows : null}
-          {/* Open in stays out of the fold: it is the action, not a fact about
-              the checkout, and the one row people reach for most. */}
-          {branch === undefined ? null : props.openIn}
-        </div>
-        {props.changes}
-        {props.pullRequests}
-        <EnvironmentCard caption="Session" groupId="session">
+        </EnvironmentPart>
+        <EnvironmentPart label={PLACE_NAME[props.mode]} group="folder">
+          <EnvironmentGroup
+            ariaLabel={[
+              `${props.mode === "chat" ? "Project" : "Folder"} ${identity.label}`,
+              ...(value === undefined ? [] : [value]),
+              ...(note === undefined ? [] : [note]),
+            ].join(", ")}
+            body="rows"
+            expandable={props.folder !== undefined || movesFromHere}
+            headerRef={folderRow}
+            hint={path ?? sentence}
+            icon={Folder}
+            muted={branch !== undefined}
+            note={note}
+            onOpenChange={setFolderOpen}
+            open={folderOpen}
+            summary={value}
+            title={identity.label}
+          >
+            {props.folder}
+            {!movesFromHere ? null : (
+              <ThreadMoveControls
+                {...threadMove}
+                controlsRef={moveControls}
+                thread={{ mode: props.mode, threadId: props.threadId }}
+                threadTitle={props.threadTitle}
+              />
+            )}
+          </EnvironmentGroup>
+          {props.git}
+        </EnvironmentPart>
+        <EnvironmentPart label="Running" group="running">
           {props.running}
           <EnvironmentSuggestedTasks />
-          {props.children}
-          <EnvironmentContextSection
-            {...(props.contextSubjectKey === undefined
-              ? {}
-              : { subjectKey: props.contextSubjectKey })}
-          />
-          {props.context}
+        </EnvironmentPart>
+        <EnvironmentPart label="Usage" group="usage">
+          {props.usage === undefined ? null : (
+            <EnvironmentUsage contextSubjectKey={props.contextSubjectKey} source={props.usage} />
+          )}
           <OutsideContentRow />
-        </EnvironmentCard>
+        </EnvironmentPart>
+        {(props.add ?? []).length === 0 ? null : docked && footHost !== null ? (
+          createPortal(add, footHost)
+        ) : (
+          <div className="environment-part">{add}</div>
+        )}
       </div>
     </section>
   );
@@ -259,69 +307,28 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
 }
 
 /**
- * What a person opens Environment to learn, ahead of the groups: the branch,
- * then whether the checkout has changes and what pull requests the thread
- * has, at the reading size. Twenty rows at one weight hid "No uncommitted
- * changes" among rows such as "This computer". The sentence above already
- * says it to assistive technology, so this is drawn for the eye alone.
+ * Escape on a row closes the card the row stands in, as it does on the card's
+ * own buttons. A menu opened from a row is outside the card and closes itself
+ * first, and Escape in a field, or on a button of the form the field stands in,
+ * never takes what the person has typed with it.
  */
-function EnvironmentSummary(props: { readonly summary: ThreadEnvironmentSummaryFacts }) {
-  const { branch, changes, pullRequests } = props.summary;
-  if (branch === undefined || changes === undefined) return null;
-  const state = [
-    changes === "dirty" ? "Uncommitted changes" : "No uncommitted changes",
-    ...(pullRequests === undefined
-      ? []
-      : [
-          pullRequests === 0
-            ? "No pull request"
-            : `${String(pullRequests)} ${pullRequests === 1 ? "pull request" : "pull requests"}`,
-        ]),
-  ].join(" · ");
-  return (
-    <div aria-hidden="true" className="environment-summary" data-changes={changes}>
-      <p className="environment-summary__branch" title={branch}>
-        {branch}
-      </p>
-      <p className="environment-summary__state">{state}</p>
-    </div>
-  );
+function dismissOnEscape(event: KeyboardEvent<HTMLElement>): void {
+  if (event.key !== "Escape" || event.defaultPrevented) return;
+  if (!(event.target instanceof HTMLElement)) return;
+  if (escapeStaysInForm(event.target)) return;
+  const card = event.target.closest(".floating-environment");
+  if (card === null) return;
+  event.preventDefault();
+  event.stopPropagation();
+  card.dispatchEvent(new Event(ENVIRONMENT_DISMISS_EVENT));
 }
 
-/** A sibling of the project trigger so copying never opens Move to Project. */
-export function EnvironmentPathButton({
-  label,
-  path,
-}: {
-  readonly label: string;
-  readonly path: string;
-}) {
-  const [copied, setCopied] = useState<boolean>();
-  const Icon = copied === undefined ? Copy : copied ? Check : TriangleAlert;
-  const message = copied === undefined ? "" : copied ? "Path copied" : "Could not copy path";
-  return (
-    <OctantTooltip
-      align="end"
-      label={
-        <span className="environment-path-tooltip">
-          {label} · {path}
-        </span>
-      }
-    >
-      <OctantIconButton
-        label={label}
-        onBlur={() => setCopied(undefined)}
-        onClick={() => void copyText(path).then(setCopied)}
-        title={message}
-      >
-        <Icon aria-hidden="true" size={16} />
-        <span className="sr-only" role="status">
-          {message}
-        </span>
-      </OctantIconButton>
-    </OctantTooltip>
-  );
-}
+/** What the second part is called for assistive technology, by what the mode keeps there. */
+const PLACE_NAME: Readonly<Record<MovedThreadReference["mode"], string>> = {
+  code: "Folder and Git",
+  work: "Folder",
+  chat: "Project",
+};
 
 function summaryFacts(summary: ThreadEnvironmentSummaryFacts): ReadonlyArray<string> {
   const facts: string[] = [];
@@ -336,17 +343,11 @@ function summaryFacts(summary: ThreadEnvironmentSummaryFacts): ReadonlyArray<str
   }
   if (summary.runningServerCounts !== undefined) {
     facts.push(runningServerSummaryLabel(summary.runningServerCounts));
-  } else if (summary.runningServerCount !== undefined) {
-    facts.push(runningServerLabel(summary.runningServerCount));
   }
   return facts;
 }
 
-export function runningServerLabel(count: number): string {
-  return count === 1 ? "1 server" : `${String(count)} servers`;
-}
-
-export function runningServerSummaryLabel(counts: LocalServerGroupCounts): string {
+function runningServerSummaryLabel(counts: LocalServerGroupCounts): string {
   const currentLabel = `${String(counts.currentCheckout)} ${
     counts.currentCheckout === 1 ? "server" : "servers"
   } in this checkout`;

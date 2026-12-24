@@ -153,33 +153,31 @@ export function useProjectTrustNotice(input: {
     // A quiet offer: it is read where it stands, not announced over the thread.
     role: "status",
     label: "Allow this Project's code",
+    title: "Project code is held",
     text: projectTrustSentence(projectCode.provider, projectCode.found),
-    action: (
-      <>
-        {setNativeProviders === undefined ? null : (
-          <OctantButton
-            disabled={pending}
-            onClick={() => void allow()}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Allow Project code
-          </OctantButton>
-        )}
-        <OctantButton
-          onClick={() => {
-            const next = [...readDismissed().filter((entry) => entry !== key), key];
-            writeDismissed(next);
-            setDismissed(next);
-          }}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Not now
-        </OctantButton>
-      </>
-    ),
+    // Allowing the code grants access, so it is answered in the popover, under
+    // the whole sentence.
+    ...(setNativeProviders === undefined
+      ? {}
+      : {
+          moreLabel: "Review",
+          more: (
+            <OctantButton
+              disabled={pending}
+              onClick={() => void allow()}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Allow Project code
+            </OctantButton>
+          ),
+        }),
+    dismissLabel: "Not now",
+    onDismiss: () => {
+      const next = [...readDismissed().filter((entry) => entry !== key), key];
+      writeDismissed(next);
+      setDismissed(next);
+    },
   };
 }

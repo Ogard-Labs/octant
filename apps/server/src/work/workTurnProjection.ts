@@ -29,6 +29,7 @@ import type {
   HelperQuestionSteered,
   ThreadMessageSteered,
 } from "@octant/contracts";
+import { readableMessageSender } from "@octant/domain/message-sender-policy";
 import {
   HELPER_QUESTION_STEERING_AGGREGATE_TYPE,
   helperQuestionSteeredFrom,
@@ -381,6 +382,9 @@ export class WorkTurnProjection {
           : { extensionSelections: accepted.extensionSelections }),
         capabilities: accepted.capabilities,
         ...(accepted.delivery === undefined ? {} : { delivery: accepted.delivery }),
+        ...(accepted.sender === undefined
+          ? {}
+          : { sender: readableMessageSender(accepted.sender, accepted.prompt) }),
         version: decodeAggregateVersion(acceptedVersion),
         acceptedAt: accepted.acceptedAt,
         updatedAt: accepted.acceptedAt,

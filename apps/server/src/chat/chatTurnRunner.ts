@@ -71,6 +71,7 @@ import {
   markThreadToolStepCanvasPreview,
   markThreadToolStepConnectorApp,
   markThreadToolStepOutsideContent,
+  markThreadToolStepSentMessages,
   observeTurnMetrics,
   observeTurnRuntimeEvent,
   recordThreadAppToolStep,
@@ -1910,6 +1911,16 @@ export class ChatTurnRunner {
                       markThreadToolStepConnectorApp(
                         before,
                         { toolCallId: event.requestId, toolName: event.toolName, connectorApp },
+                        stepLimit,
+                      ),
+                    );
+                  }
+                  const sentMessages = execution.sentMessages;
+                  if (sentMessages !== undefined) {
+                    yield* foldToolSteps((before) =>
+                      markThreadToolStepSentMessages(
+                        before,
+                        { toolCallId: event.requestId, toolName: event.toolName, sentMessages },
                         stepLimit,
                       ),
                     );

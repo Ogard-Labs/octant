@@ -6,6 +6,7 @@ import type {
   ShieldWatcherLabel,
   ThreadCanvasPreviewReceipt,
   ThreadRoutineReceipt,
+  ThreadSentMessageReceipts,
 } from "@octant/contracts";
 import type { ConnectorAppCapture } from "../persistence/threadConnectorAppStore";
 
@@ -76,6 +77,11 @@ export interface AppManagedToolSet {
     readonly outsideContent?: { readonly labels: ReadonlyArray<ShieldWatcherLabel> };
     /** Set when the call created a routine; the tool row carries what was created. */
     readonly routine?: ThreadRoutineReceipt;
+    /**
+     * Set when the call sent, or was refused to send, messages to other
+     * threads; the transcript shows each as sent. A refused call carries them too.
+     */
+    readonly sentMessages?: ThreadSentMessageReceipts;
     /** Set when the call previewed a Canvas; the tool row draws that version. */
     readonly canvasPreview?: ThreadCanvasPreviewReceipt;
     /**

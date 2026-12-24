@@ -536,8 +536,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
       {props.embedded === true ? (
         <div className="surface-toolbar turn-diagnostics__toolbar">
           {props.sourceControl}
-          <span className="surface-toolbar__spacer" />
-          {refresh}
+          <div className="usage-toolbar__end">{refresh}</div>
         </div>
       ) : (
         <SurfaceHeader

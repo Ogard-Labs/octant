@@ -101,18 +101,18 @@ function projectClient(observation: CodeEnvironmentObservation): ProjectClient {
 }
 
 /**
- * Opens Environment and, once the checkout is read, its "Checkout details"
- * fold, which starts closed and holds the rows most of these tests use.
+ * Opens Environment and, once the checkout is read, its folder row, which
+ * starts closed and holds the rare things about the folder.
  */
-async function openEnvironment(options: { readonly checkout?: "open" | "closed" } = {}) {
+async function openEnvironment(options: { readonly folder?: "open" | "closed" } = {}) {
   await act(async () => {
     await Promise.resolve();
   });
   await waitFor(() =>
     expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible(),
   );
-  if (options.checkout === "closed") return;
-  const fold = screen.queryByRole("button", { name: /^Checkout details/ });
+  if (options.folder === "closed") return;
+  const fold = screen.queryByRole("button", { name: /^Folder / });
   if (fold?.getAttribute("aria-expanded") === "false") {
     await act(async () => {
       fireEvent.click(fold);
@@ -193,17 +193,17 @@ describe("CodeThreadEnvironment", () => {
         <div>Transcript</div>
       </CodeThreadEnvironment>,
     );
-    expect(await screen.findByText("Commit or push")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Commit or push" })).toBeVisible();
     await act(async () => {
       await setProjectDeveloperControls(codeProjectId, false);
     });
-    expect(screen.queryByText("Commit or push")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Commit or push" })).toBeNull();
     expect(screen.queryByText("feature/issue-204")).toBeNull();
     expect(screen.getByText("Transcript")).toBeVisible();
     await act(async () => {
       await setProjectDeveloperControls(codeProjectId, true);
     });
-    expect(await screen.findByText("Commit or push")).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Commit or push" })).toBeVisible();
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -237,7 +237,7 @@ describe("CodeThreadEnvironment", () => {
     await waitFor(() => expect(client.environmentForThread).toHaveBeenCalledOnce());
   });
 
-  it("reads the checkout once the host has reconnected it, so the bar under the composer appears", async () => {
+  it("reads the checkout once the host has reconnected it, so the branch under the composer appears", async () => {
     const client = projectClient(readyObservation());
     const view = (checkoutAvailability: "waiting" | "available") => (
       <CodeThreadEnvironment
@@ -256,13 +256,11 @@ describe("CodeThreadEnvironment", () => {
     });
 
     // The host refuses a read while it is still reconnecting the checkout, and
-    // nothing asked again, so the bar stayed away for as long as the tab lived.
+    // nothing asked again, so the branch stayed away for as long as the tab lived.
     expect(client.environmentForThread).not.toHaveBeenCalled();
     rerender(view("available"));
 
-    await waitFor(() =>
-      expect(screen.getByLabelText("Checkout")).toHaveTextContent("feature/issue-204"),
-    );
+    expect(await screen.findByRole("img", { name: /feature\/issue-204$/ })).toBeVisible();
   });
 
   it("says the repository is connecting while the host reconnects the checkout, not that it is unavailable", async () => {
@@ -297,22 +295,23 @@ describe("CodeThreadEnvironment", () => {
     expect(screen.getByTestId("code-workspace-content")).toBeVisible();
   });
 
-  it("re-reads the checkout when a turn settles, so the bar under the composer counts what the turn changed", async () => {
+  it("re-reads the checkout when a turn settles, so the Changes row counts what the turn changed", async () => {
     const client = projectClient({ ...readyObservation(), insertions: 3, deletions: 1 });
     let settleReRead: (observation: CodeEnvironmentObservation) => void = () => undefined;
     const view = (latestSettledTurn: string) => (
       <CodeThreadEnvironment
+        environmentOpen
         latestSettledTurn={decodeCodeOperationId(latestSettledTurn)}
         observe
         project={codeProject()}
         projectClient={client}
         tab={codeTab()}
       >
-        <CodeCheckoutBar />
+        <div>Transcript</div>
       </CodeThreadEnvironment>
     );
     const { rerender } = render(view("00000000-0000-4000-8000-000000000a01"));
-    expect(await screen.findByLabelText("Checkout")).toHaveTextContent("+3−1");
+    expect(await screen.findByText("+3")).toBeVisible();
 
     vi.mocked(client.environmentForThread).mockImplementationOnce(
       () => new Promise((resolve) => (settleReRead = resolve)),
@@ -329,15 +328,17 @@ describe("CodeThreadEnvironment", () => {
         true,
       ),
     );
-    // Dropping the facts while they are re-read would pull the bar out from
-    // under the composer and put it back a moment later, after every turn.
-    expect(screen.getByLabelText("Checkout")).toHaveTextContent("+3−1");
+    // Dropping the facts while they are re-read would pull the row out from
+    // under the pointer and put it back a moment later, after every turn.
+    expect(screen.getByText("+3")).toBeVisible();
+    expect(screen.getByText("−1")).toBeVisible();
     await act(async () => {
       settleReRead({ ...readyObservation(), insertions: 12, deletions: 4 });
       await Promise.resolve();
     });
 
-    expect(screen.getByLabelText("Checkout")).toHaveTextContent("+12−4");
+    expect(screen.getByText("+12")).toBeVisible();
+    expect(screen.getByText("−4")).toBeVisible();
     expect(client.environmentForThread).toHaveBeenCalledTimes(2);
   });
 
@@ -457,7 +458,7 @@ describe("CodeThreadEnvironment", () => {
     expect(screen.queryByRole("button", { name: /^Agents/ })).not.toBeInTheDocument();
   });
 
-  it("leaves the Project's other open pull requests out of the panel and reaches them from Pull requests' More menu", async () => {
+  it("leaves the Project's other open pull requests out of the panel and reaches them from the branch's menu", async () => {
     const queryProjectPullRequests = vi.fn(async () =>
       decodeCodeProjectPullRequestView({
         version: 1,
@@ -520,14 +521,14 @@ describe("CodeThreadEnvironment", () => {
     await waitFor(() => expect(queryProjectPullRequests).toHaveBeenCalledWith({ version: 1 }));
     // Other open pull requests in the Project stay in the Pull requests place.
     expect(screen.queryByText(/Keep the environment useful/)).toBeNull();
-    await user.click(await screen.findByRole("button", { name: "More for pull requests" }));
+    await user.click(await screen.findByRole("button", { name: "More Git actions" }));
     await user.click(
       await screen.findByRole("menuitem", { name: "All pull requests in this Project" }),
     );
     expect(onOpenPullRequests).toHaveBeenCalledOnce();
   });
 
-  it("lists this thread's pull requests in the Pull requests group with its count", async () => {
+  it("lists this thread's pull requests under the changes", async () => {
     const onOpenThreadPullRequest = vi.fn();
     const threadPullRequests = decodeThreadBoardPullRequestSummaries({
       items: [
@@ -562,7 +563,7 @@ describe("CodeThreadEnvironment", () => {
       </CodeThreadEnvironment>,
     );
     await openEnvironment();
-    const pullRequestsGroup = screen.getByRole("group", { name: "Pull requests 1" });
+    const pullRequestsGroup = screen.getByRole("group", { name: "Pull requests" });
     fireEvent.click(within(pullRequestsGroup).getByRole("button", { name: /^Pull request 12/ }));
     expect(onOpenThreadPullRequest).toHaveBeenCalledTimes(1);
   });
@@ -647,7 +648,7 @@ describe("CodeThreadEnvironment", () => {
     expect(screen.getByText("Credentials refused")).toBeVisible();
   });
 
-  it("opens Review from View changes without leaving the thread surface", async () => {
+  it("opens Review from the Changes row without leaving the thread surface", async () => {
     const onOpenChanges = vi.fn();
     render(
       <CodeThreadEnvironment
@@ -661,7 +662,7 @@ describe("CodeThreadEnvironment", () => {
       </CodeThreadEnvironment>,
     );
     await openEnvironment();
-    fireEvent.click(screen.getByRole("button", { name: "View changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Changes, uncommitted. Open Review" }));
     expect(onOpenChanges).toHaveBeenCalledOnce();
     expect(screen.getByTestId("code-workspace-content")).toBeVisible();
   });
@@ -684,9 +685,10 @@ describe("CodeThreadEnvironment", () => {
       </CodeThreadEnvironment>,
     );
     await openEnvironment();
-    const header = screen.getByRole("group", { name: "Workspace" });
+    expect(screen.getByRole("group", { name: "Computer" })).toHaveTextContent("Build host");
+    const header = screen.getByRole("group", { name: "Folder and Git" });
     expect(header).toHaveTextContent(
-      /Octant.*feature\/issue-204.*Worktree.*Working folder.*packages\/app.*Build host/,
+      /Octant.*packages\/app.*Worktree.*Working folder.*packages\/app.*feature\/issue-204/,
     );
     expect(within(header).queryByRole("button", { name: /^Working folder/ })).toBeNull();
     expect(screen.queryByText(observation.worktreeRoot)).toBeNull();
@@ -724,7 +726,8 @@ describe("CodeThreadEnvironment", () => {
       </CodeThreadEnvironment>,
     );
     await openEnvironment();
-    expect(screen.getByText("Shared assets / icons")).toBeVisible();
+    // Under the folder's name, and on the row that explains it.
+    expect(screen.getAllByText("Shared assets / icons")).toHaveLength(2);
     expect(screen.getByText(/outside this thread's worktree/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Paths" }));
     expect(screen.queryByText(`${readyObservation().worktreeRoot}/icons`)).toBeNull();
@@ -753,7 +756,7 @@ describe("CodeThreadEnvironment", () => {
     expect(screen.queryByRole("button", { name: "Copy working directory" })).toBeNull();
   });
 
-  it("names the working folder and the branch's checkout apart when the thread works in the Project's own checkout", async () => {
+  it("names the working folder and the checkout's kind apart when the thread works in the Project's own checkout", async () => {
     render(
       <CodeThreadEnvironment
         environmentOpen
@@ -770,14 +773,13 @@ describe("CodeThreadEnvironment", () => {
       </CodeThreadEnvironment>,
     );
     await openEnvironment();
-    const folder = screen.getByRole("button", { name: /^Working folder/ });
-    const branch = screen
-      .getByText("feature/issue-204", { ignore: ".environment-summary > p" })
-      .closest(".environment-row");
-    expect(folder).toHaveTextContent("Main folder");
-    // The branch row names the checkout the branch is on, not a folder.
-    expect(branch).toHaveTextContent("Main checkout");
-    expect(branch).not.toHaveTextContent("Main folder");
+    expect(screen.getByRole("button", { name: /^Working folder/ })).toHaveTextContent(
+      "Main folder",
+    );
+    // The folder's own row names the checkout the branch is on. Commands run in
+    // that folder itself, so no subfolder stands under its name.
+    const folder = screen.getByRole("button", { name: "Folder Octant, Main checkout" });
+    expect(folder).not.toHaveTextContent("Main folder");
   });
 
   it("reports an unavailable identity when no project is bound to the tab", () => {
@@ -916,6 +918,7 @@ describe("CodeThreadEnvironment", () => {
       </CodeThreadEnvironment>,
     );
 
+    fireEvent.click(await screen.findByRole("button", { name: /^Folder Octant/ }));
     const folder = await screen.findByRole("button", { name: "Working folder Project folder" });
     const panel = screen.getByRole("region", { name: "Environment details" });
     expect(panel).toHaveAttribute("data-environment-status", "available");
@@ -962,8 +965,9 @@ describe("CodeThreadEnvironment", () => {
         <div />
       </CodeThreadEnvironment>,
     );
-    expect(await screen.findByText("Environment unavailable")).toBeVisible();
-    expect(screen.getByText("docs")).toBeVisible();
+    await openEnvironment();
+    // Under the folder's name, and on the row of its own that cannot be changed.
+    await waitFor(() => expect(screen.getAllByText("docs")).toHaveLength(2));
     expect(screen.queryByRole("button", { name: /^Working folder/ })).toBeNull();
   });
 
@@ -1001,6 +1005,7 @@ describe("CodeThreadEnvironment", () => {
         deliveryOutcome="opened-pr"
         environmentOpen
         onExecute={vi.fn(async () => ({ kind: "thread-updated" as const })) as never}
+        onOpenChanges={vi.fn()}
         project={codeProject()}
         projectClient={projectClient(readyObservation())}
         tab={codeTab()}
@@ -1015,8 +1020,8 @@ describe("CodeThreadEnvironment", () => {
     expect(mark).toHaveAttribute("width", "12");
     expect(delivers.lastElementChild).toBe(mark);
     // A row that opens another tool says so by its fill alone.
-    const changes = screen.queryByRole("button", { name: "View changes" });
-    expect(changes?.querySelector(".environment-row__menu-mark") ?? null).toBeNull();
+    const changes = screen.getByRole("button", { name: /^Changes,/ });
+    expect(changes.querySelector(".environment-row__menu-mark")).toBeNull();
   });
 
   it("keeps keyboard focus on the Working folder row when applying re-reads the checkout", async () => {
@@ -1206,7 +1211,7 @@ describe("CodeThreadEnvironment", () => {
     );
     await openEnvironment();
     await waitFor(() => expect(idle.execute).toHaveBeenCalled());
-    expect(screen.queryByText("Local servers")).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Local servers" })).toBeNull();
     first.unmount();
 
     const busy = serverClient([
@@ -1235,10 +1240,12 @@ describe("CodeThreadEnvironment", () => {
         <div />
       </CodeThreadEnvironment>,
     );
-    expect(await screen.findByRole("button", { name: /^Local servers/ })).toBeVisible();
+    expect(await screen.findByRole("group", { name: "Local servers" })).toHaveTextContent(
+      "127.0.0.1:5173",
+    );
   });
 
-  it("keeps the Local servers row with its error when the first read fails", async () => {
+  it("says why the servers could not be read when the first read fails", async () => {
     const failing = {
       execute: vi.fn(async () => {
         throw new Error("The server list could not be read.");
@@ -1255,8 +1262,9 @@ describe("CodeThreadEnvironment", () => {
         <div />
       </CodeThreadEnvironment>,
     );
-    expect(await screen.findByRole("button", { name: /^Local servers/ })).toBeVisible();
-    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The server list could not be read.",
+    );
   });
 
   it("draws the Computer use row only while a session exists", async () => {
@@ -1314,7 +1322,7 @@ describe("CodeThreadEnvironment", () => {
         </CodeThreadEnvironment>,
       );
       await openEnvironment();
-      await screen.findByRole("button", { name: "More for changes" });
+      await screen.findByRole("button", { name: "More Git actions" });
     }
 
     it("offers Commit or push and Create pull request on a checkout with changes on a branch", async () => {
@@ -1482,7 +1490,10 @@ describe("CodeThreadEnvironment", () => {
         </CodeThreadEnvironment>,
       );
       await openEnvironment();
-      await screen.findByText("No uncommitted changes", { ignore: ".environment-summary > p" });
+      // A clean checkout has nothing to open, so the row states it and is no button.
+      expect((await screen.findByText("Changes, none")).closest("p")).toHaveTextContent(
+        /Changes.*None/,
+      );
       expect(screen.queryByRole("button", { name: "Commit or push" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Create pull request" })).not.toBeInTheDocument();
       clean.unmount();
@@ -1503,21 +1514,20 @@ describe("CodeThreadEnvironment", () => {
       expect(screen.queryByRole("button", { name: "Create pull request" })).not.toBeInTheDocument();
     });
 
-    it("keeps New thread in this Project in Changes' More menu without a fold toggle", async () => {
+    it("keeps the Git actions of a checkout that cannot be read on the row that says so", async () => {
       const user = userEvent.setup();
-      await renderChanges(readyObservation());
-      expect(screen.queryByRole("button", { name: "New thread in this Project" })).toBeNull();
-      expect(screen.queryByRole("button", { name: /^Changes/ })).toBeNull();
-      await user.click(screen.getByRole("button", { name: "More for changes" }));
-      expect(
-        await screen.findByRole("menuitem", { name: "New thread in this Project" }),
-      ).toBeVisible();
-      // The branch entries moved to the Branch row itself; nothing else may
-      // be hidden behind this menu.
-      expect(screen.queryByRole("menuitem", { name: "Worktrees" })).toBeNull();
-      expect(screen.queryByRole("menuitem", { name: "Switch branch…" })).toBeNull();
-      expect(screen.queryByRole("menuitem", { name: "Move to Project…" })).toBeNull();
+      const onNewThreadInProject = vi.fn();
+      await renderChanges(unavailable(), { onNewThreadInProject });
+      expect(screen.queryByRole("button", { name: "Commit or push" })).toBeNull();
+      const row = screen.getByText("Repository unavailable").closest(".environment-item");
+      await user.click(
+        within(row as HTMLElement).getByRole("button", { name: "More Git actions" }),
+      );
+      expect(await screen.findByRole("menuitem", { name: "Worktrees" })).toBeVisible();
       await user.keyboard("{Escape}");
+      // The way out stands in plain sight, not in the menu.
+      await user.click(screen.getByRole("button", { name: "New thread in this Project" }));
+      expect(onNewThreadInProject).toHaveBeenCalledOnce();
     });
   });
 
@@ -1620,27 +1630,26 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     extra: Partial<Parameters<typeof CodeThreadEnvironment>[0]> = {},
   ) {
     const rendered = await openBranchMenu(extra);
-    await rendered.user.click(screen.getByRole("button", { name: "Branch feature/issue-204" }));
+    await rendered.user.click(screen.getByRole("button", { name: "More Git actions" }));
     return rendered;
   }
 
-  // The row's text is the same whether it is a fact or an action; the element
-  // is what differs — a <p> states, a <button> leads somewhere.
-  function projectRowElement(container: HTMLElement): Element | undefined {
-    return [...container.querySelectorAll(".environment-row")].find(
-      (row) => row.textContent === "Octant",
-    );
-  }
-
-  it("opens the branch menu from the Branch row itself", async () => {
+  it("holds the branch's actions in one menu at the end of the branch row", async () => {
     const { user } = await openBranchMenuClicked();
-    for (const name of ["Switch branch…", "New thread on another branch…", "Worktrees"]) {
+    for (const name of [
+      "Switch branch…",
+      "New thread on another branch…",
+      "Worktrees",
+      "New thread in this Project",
+    ]) {
       expect(await screen.findByRole("menuitem", { name })).toBeEnabled();
     }
+    // Moving to another Project is about the folder, so its row opens to it.
+    expect(screen.queryByRole("menuitem", { name: "Move to Project…" })).toBeNull();
     await user.keyboard("{Escape}");
   });
 
-  it("starts a new task on another branch from the Branch row", async () => {
+  it("starts a new task on another branch from the branch's menu", async () => {
     const onNewTaskOnBranch = vi.fn();
     const { user } = await openBranchMenuClicked({ onNewTaskOnBranch });
     await user.click(
@@ -1686,9 +1695,10 @@ describe("CodeThreadEnvironment branch and move actions", () => {
       goalClient: goalClientFor(codeGoal(goalCriteria)) as never,
     });
     expect(await screen.findByTestId("goal-objective")).toHaveTextContent("Ship the parser");
-    expect(screen.queryByRole("button", { name: "Branch feature/issue-204" })).toBeNull();
-    expect(screen.queryByText("Commit or push")).toBeNull();
-    expect(screen.queryByText("Pull requests")).toBeNull();
+    expect(screen.queryByText("feature/issue-204")).toBeNull();
+    expect(screen.queryByRole("button", { name: "More Git actions" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Commit or push" })).toBeNull();
+    expect(screen.queryByRole("group", { name: "Pull requests" })).toBeNull();
   });
 
   it("opens thread folders and repositories from Environment on a plain folder", async () => {
@@ -1841,12 +1851,11 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     }
   });
 
-  it("draws the branch as a fact row when none of its actions can run", async () => {
+  it("draws the branch with no button and no menu when none of its actions can run", async () => {
     const { container } = render(
       <CodeThreadEnvironment
         environmentOpen
         checkoutKind="remote-root"
-        onNewThreadInProject={vi.fn()}
         project={codeProject()}
         projectClient={projectClient(readyObservation())}
         tab={codeTab()}
@@ -1855,11 +1864,9 @@ describe("CodeThreadEnvironment branch and move actions", () => {
       </CodeThreadEnvironment>,
     );
     await openEnvironment();
-    expect(screen.queryByRole("button", { name: "Branch feature/issue-204" })).toBeNull();
-    const branchRow = [...container.querySelectorAll(".environment-row")].find(
-      (row) => row.textContent?.includes("feature/issue-204") === true,
-    );
-    expect(branchRow?.tagName).toBe("P");
+    const branch = container.querySelector("[data-environment-group='branch']");
+    expect(branch).toHaveTextContent("feature/issue-204");
+    expect(branch?.querySelector("button")).toBeNull();
   });
 
   it("switches to a real listed local branch against the preview's state token, dropping the current, held, and remote refs", async () => {
@@ -1995,7 +2002,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     expect(onSwitchBranch).not.toHaveBeenCalled();
   });
 
-  it("offers All pull requests in this Project from Pull requests' More menu when connected and hides it when unconnected", async () => {
+  it("offers All pull requests in this Project from the branch's menu when connected and hides it when unconnected", async () => {
     const onOpenPullRequests = vi.fn();
     const connected = {
       ...codeProject(),
@@ -2014,7 +2021,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     );
     await openEnvironment();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "More for pull requests" }));
+    await user.click(await screen.findByRole("button", { name: "More Git actions" }));
     await user.click(
       await screen.findByRole("menuitem", { name: "All pull requests in this Project" }),
     );
@@ -2032,95 +2039,62 @@ describe("CodeThreadEnvironment branch and move actions", () => {
         <div />
       </CodeThreadEnvironment>,
     );
-    expect(screen.queryByRole("button", { name: "More for pull requests" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "More Git actions" })).toBeNull();
   });
 
-  it("opens the shared move dialog from the Project row while another same-folder Code Project could take it", async () => {
-    const onMoveToProject = vi.fn();
-    const sibling = {
-      ...codeProject(decodeProjectId("00000000-0000-4000-8000-000000000902")),
-      name: "Octant again",
-    } as ProjectSummary;
-    const user = userEvent.setup();
-    const { container } = render(
-      <CodeThreadEnvironment
-        environmentOpen
-        onMoveToProject={onMoveToProject}
-        project={codeProject()}
-        projects={[codeProject(), sibling]}
-        projectClient={projectClient(readyObservation())}
-        tab={codeTab()}
-      >
-        <div />
-      </CodeThreadEnvironment>,
-    );
-    await openEnvironment();
+  it.each([
+    ["in the same folder", "/Users/example/Dev/Repos/octant"],
+    ["in another folder, whose refusal the dialog explains", "/Users/example/Dev/Repos/elsewhere"],
+  ])(
+    "opens the shared move dialog from the folder's row while another Code Project is %s",
+    async (_where, canonicalRoot) => {
+      const onMoveToProject = vi.fn();
+      const other = {
+        ...codeProject(decodeProjectId("00000000-0000-4000-8000-000000000902")),
+        name: "Octant again",
+        binding: { canonicalRoot },
+      } as ProjectSummary;
+      const user = userEvent.setup();
+      render(
+        <CodeThreadEnvironment
+          environmentOpen
+          onMoveToProject={onMoveToProject}
+          project={codeProject()}
+          projects={[codeProject(), other]}
+          projectClient={projectClient(readyObservation())}
+          tab={codeTab()}
+        >
+          <div />
+        </CodeThreadEnvironment>,
+      );
+      await openEnvironment();
+      await user.click(screen.getByRole("button", { name: "Move to Project…" }));
+      expect(onMoveToProject).toHaveBeenCalledOnce();
+    },
+  );
 
-    const row = projectRowElement(container);
-    expect(row?.tagName).toBe("BUTTON");
-    await user.click(row as HTMLElement);
-    expect(onMoveToProject).toHaveBeenCalledOnce();
-  });
+  it.each([[[]], [undefined]])(
+    "offers no move to another Project while there is no other active one",
+    async (projects) => {
+      render(
+        <CodeThreadEnvironment
+          environmentOpen
+          onMoveToProject={vi.fn()}
+          project={codeProject()}
+          projects={projects}
+          projectClient={projectClient(readyObservation())}
+          tab={codeTab()}
+        >
+          <div />
+        </CodeThreadEnvironment>,
+      );
+      await openEnvironment();
+      expect(screen.getByRole("button", { name: /^Working folder|^Paths/ })).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Move to Project…" })).toBeNull();
+    },
+  );
 
-  it("opens the shared move dialog even when every other Code Project sits in another folder, so its reasons show", async () => {
-    const onMoveToProject = vi.fn();
-    const elsewhere = {
-      ...codeProject(decodeProjectId("00000000-0000-4000-8000-000000000903")),
-      binding: { canonicalRoot: "/Users/example/Dev/Repos/elsewhere" },
-    } as ProjectSummary;
-    const user = userEvent.setup();
-    const { container } = render(
-      <CodeThreadEnvironment
-        environmentOpen
-        onMoveToProject={onMoveToProject}
-        project={codeProject()}
-        projects={[codeProject(), elsewhere]}
-        projectClient={projectClient(readyObservation())}
-        tab={codeTab()}
-      >
-        <div />
-      </CodeThreadEnvironment>,
-    );
-    await openEnvironment();
-    const row = projectRowElement(container);
-    expect(row?.tagName).toBe("BUTTON");
-    await user.click(row as HTMLElement);
-    expect(onMoveToProject).toHaveBeenCalledOnce();
-  });
-
-  it("states the Project row as a fact only while no other active Code Project exists", async () => {
-    const { container, unmount } = render(
-      <CodeThreadEnvironment
-        environmentOpen
-        onMoveToProject={vi.fn()}
-        project={codeProject()}
-        projects={[]}
-        projectClient={projectClient(readyObservation())}
-        tab={codeTab()}
-      >
-        <div />
-      </CodeThreadEnvironment>,
-    );
-    await openEnvironment();
-    expect(projectRowElement(container)?.tagName).toBe("P");
-    unmount();
-
-    const withoutList = render(
-      <CodeThreadEnvironment
-        environmentOpen
-        onMoveToProject={vi.fn()}
-        project={codeProject()}
-        projectClient={projectClient(readyObservation())}
-        tab={codeTab()}
-      >
-        <div />
-      </CodeThreadEnvironment>,
-    );
-    await openEnvironment();
-    expect(projectRowElement(withoutList.container)?.tagName).toBe("P");
-  });
-
-  it("groups the workspace, changes, pull requests and session in work order", async () => {
+  it("reads the computer, the folder with its Git, what runs, then usage", async () => {
     const connectedProject = {
       ...codeProject(),
       connectedRepository: {
@@ -2176,6 +2150,7 @@ describe("CodeThreadEnvironment branch and move actions", () => {
             })}
             pullRequestClient={pullRequestClient as never}
             tab={codeTab()}
+            threadMove={{ hostName: "Studio", isThisComputer: true }}
             threadPullRequests={decodeThreadBoardPullRequestSummaries({
               items: [
                 {
@@ -2204,16 +2179,108 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     );
     await openEnvironment();
 
-    expect(screen.getByText("Worktree root")).toBeVisible();
-    const groups = Array.from(container.querySelectorAll("[data-environment-group]")).map((el) =>
-      el.getAttribute("data-environment-group"),
+    const parts = [...container.querySelectorAll(".environment-part")];
+    expect(parts.map((part) => part.getAttribute("data-environment-group"))).toEqual([
+      "place",
+      "folder",
+      "running",
+      "usage",
+    ]);
+    const git = screen.getByRole("group", { name: "Folder and Git" });
+    expect(git).toHaveTextContent(
+      /Octant.*Worktree.*feature\/issue-204.*2 to push.*Changes.*3 files.*\+84.*−61.*3101/,
     );
-    expect(groups).toEqual(["workspace", "changes", "pull-requests", "session"]);
-    const session = screen.getByRole("group", { name: "Session" });
-    expect(within(session).getByText("Agents")).toBeVisible();
-    expect(within(session).getByRole("meter")).toBeVisible();
-    // Plain groups: no fold toggles on the four outer groups.
-    expect(container.querySelectorAll(".environment-card__toggle")).toHaveLength(0);
+    // Rows with nothing to say are absent: no agent runs, so no Agents row.
+    expect(screen.queryByText("Agents")).toBeNull();
+    expect(screen.queryByText("None")).toBeNull();
+    const usage = screen.getByRole("group", { name: "Usage" });
+    expect(within(usage).getByText("Context")).toBeVisible();
+  });
+
+  describe("Open in and Copy path", () => {
+    const openInHost = () => ({
+      listOpenInApplications: vi.fn(async () => [
+        { id: "finder" as const, label: "Finder", available: true },
+      ]),
+      openCodeCheckoutInApplication: vi.fn(async () => undefined),
+    });
+
+    it.each([
+      ["offers this computer's applications on its own thread", true, "existing-worktree", true],
+      ["gives another computer's thread Copy path", false, "existing-worktree", false],
+      ["gives a checkout on a server Copy path", true, "remote-root", false],
+    ] as const)("%s", async (_name, isThisComputer, checkoutKind, offered) => {
+      const hostBridge = openInHost();
+      render(
+        <CodeThreadEnvironment
+          checkoutKind={checkoutKind}
+          environmentOpen
+          hostBridge={hostBridge as never}
+          openInApplications={["finder"]}
+          project={codeProject()}
+          projectClient={projectClient(readyObservation())}
+          tab={codeTab()}
+          threadMove={{ hostName: "Studio", isThisComputer }}
+        >
+          <div />
+        </CodeThreadEnvironment>,
+      );
+      await openEnvironment({ folder: "closed" });
+      const computer = screen.getByRole("group", { name: "Computer" });
+      expect(
+        await within(computer).findByRole("button", {
+          name: offered ? "Open in Finder" : "Copy path",
+        }),
+      ).toBeVisible();
+      expect(within(computer).getAllByRole("button")).toHaveLength(1);
+      // Not listed at all, so nothing can open a folder here with the same path.
+      expect(hostBridge.listOpenInApplications).toHaveBeenCalledTimes(offered ? 1 : 0);
+    });
+
+    it("sends the desktop app the thread and the application, never a path", async () => {
+      const hostBridge = openInHost();
+      render(
+        <CodeThreadEnvironment
+          checkoutKind="existing-worktree"
+          environmentOpen
+          hostBridge={hostBridge as never}
+          openInApplications={["finder"]}
+          project={codeProject()}
+          projectClient={projectClient(readyObservation())}
+          tab={codeTab()}
+          threadMove={{ hostName: "Studio", isThisComputer: true }}
+        >
+          <div />
+        </CodeThreadEnvironment>,
+      );
+      await openEnvironment({ folder: "closed" });
+      await userEvent.click(await screen.findByRole("button", { name: "Open in Finder" }));
+      expect(hostBridge.openCodeCheckoutInApplication).toHaveBeenCalledExactlyOnceWith({
+        threadId: String(codeThreadId),
+        applicationId: "finder",
+      });
+    });
+  });
+
+  it("names a detached checkout by its commit and says the whole one to a screen reader", async () => {
+    const oid = "0123456789abcdef0123456789abcdef01234567";
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        project={codeProject()}
+        projectClient={projectClient({
+          ...readyObservation(),
+          branch: { kind: "detached", oid } as never,
+        })}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    await openEnvironment({ folder: "closed" });
+    const branch = (await screen.findByText("Detached 0123456")).closest("p");
+    expect(branch).toHaveAttribute("title", `Detached HEAD at ${oid}`);
+    expect(branch).toHaveTextContent(`Detached HEAD at ${oid}`);
   });
 
   it("summarizes sources until the reader opens them", async () => {
@@ -2379,39 +2446,57 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     // Where it runs: Project, Working folder, Extra folders, Branch menu.
     expect(screen.getByRole("button", { name: /^Working folder/ })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Extra folders/ })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Branch feature/issue-204" })).toBeVisible();
-
-    // Changes: files changed -> Review, the commits-to-push row -> Git, Delivers,
-    // Create pull request, and Changes' More menu holding Link an issue and New
-    // thread in this Project.
-    await user.click(screen.getByRole("button", { name: "View changes" }));
-    expect(onOpenChanges).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: "2 commits to push" }));
-    expect(onOpenGit).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Move to Project…" }));
+    expect(onMoveToProject).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Paths" }));
+    expect(screen.getByRole("button", { name: "Copy worktree path" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Delivers/ })).toBeVisible();
+
+    // Git: the changes open Review, one button opens Git to commit or push, and
+    // one menu holds the branch, the Project's pull requests and new threads.
+    await user.click(
+      screen.getByRole("button", {
+        name: "Changes, 2 files, 12 lines added, 4 lines removed. Open Review",
+      }),
+    );
+    expect(onOpenChanges).toHaveBeenCalledOnce();
+    expect(screen.getByText("2 to push")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Commit or push" }));
+    expect(onOpenGit).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Create pull request" }));
     expect(onCreatePullRequest).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: "More for changes" }));
-    expect(await screen.findByRole("menuitem", { name: "Link an issue…" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "New thread in this Project" })).toBeVisible();
-    await user.keyboard("{Escape}");
-
-    // Pull requests: Refresh and More menu holding All pull requests in this Project
-    // and Pull request review settings.
-    await user.click(screen.getByRole("button", { name: "Refresh pull requests" }));
-    expect(pullRequestClient.refreshProjectPullRequests).toHaveBeenCalledOnce();
-    await user.click(screen.getByRole("button", { name: "More for pull requests" }));
+    await user.click(screen.getByRole("button", { name: "More Git actions" }));
     expect(
-      await screen.findByRole("menuitem", { name: "All pull requests in this Project" }),
-    ).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Pull request review settings" })).toBeVisible();
+      (await screen.findAllByRole("menuitem")).map((item) => item.getAttribute("aria-label") ?? ""),
+    ).toHaveLength(8);
+    for (const name of [
+      "Switch branch…",
+      "Move to a new worktree…",
+      "New thread on another branch…",
+      "Worktrees",
+      "New thread in this Project",
+      "All pull requests in this Project",
+      "Pull request review settings",
+    ]) {
+      expect(screen.getByRole("menuitem", { name })).toBeVisible();
+    }
+    await user.click(screen.getByRole("menuitem", { name: /^Refresh pull requests/ }));
+    expect(pullRequestClient.refreshProjectPullRequests).toHaveBeenCalledOnce();
+
+    // What a thread can be given stands behind one row at the end.
+    await user.click(screen.getByRole("button", { name: "Add to this thread" }));
+    for (const name of [
+      "New automation",
+      "Follow up later",
+      "Follow up when a thread finishes",
+      "Link an issue…",
+    ]) {
+      expect(await screen.findByRole("menuitem", { name })).toBeVisible();
+    }
     await user.keyboard("{Escape}");
 
-    // Running: Agents & Routines.
-    expect(screen.getByText("Agents")).toBeVisible();
-    expect(screen.getByText("Automations")).toBeVisible();
-
-    // Context: meter present.
-    expect(screen.getByRole("meter")).toBeVisible();
+    // Context opens to its tokens.
+    await user.click(screen.getByRole("button", { name: /^Context, 21 percent used/ }));
+    expect(screen.getByText("54.2K of 258K tokens")).toBeVisible();
   });
 });

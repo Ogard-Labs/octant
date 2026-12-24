@@ -439,7 +439,7 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   margin: 0 0 var(--oct-space-2);
 }
 
-@media (max-width: 560px) {
+@container settings-content (max-width: 560px) {
   /* The view switch has five tabs; it scrolls inside the head instead of
      widening the page past the phone. */
   .extensions-settings,

@@ -1687,6 +1687,54 @@ describe("ChatService", () => {
     }
   });
 
+  it("keeps who sent a turn apart from the person's own, even where the person types the same words", async () => {
+    const window = decodeWindowId("84000000-0000-4000-8000-000000000011");
+    const { service } = openFixture();
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Two senders",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const words = "Use the rounded totals.";
+    const prompt = `Message from Chat thread "Budget":\n\n${words}`;
+    const threadId = "84000000-0000-4000-8000-0000000000aa";
+    const send = (context: Parameters<typeof service.execute>[1]) =>
+      service.execute(
+        {
+          kind: "send-chat-turn",
+          threadId: created.thread.id,
+          expectedVersion: service.read(created.thread.id).thread.version,
+          prompt,
+        },
+        context,
+      );
+    await send({
+      windowId: window,
+      sender: {
+        kind: "thread",
+        threadId,
+        textAt: { start: prompt.length - words.length, end: prompt.length },
+      },
+    });
+    await until(
+      () => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+    );
+    await send({ windowId: window });
+    await until(
+      () => service.read(created.thread.id).turns[1]?.attempts[0]?.outcome === "completed",
+    );
+    await expect(
+      send({ windowId: window, sender: { kind: "thread", threadId: "no thread" } }),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+
+    const { turns } = service.read(created.thread.id);
+    expect(turns.map((turn) => turn.sender)).toEqual([
+      { kind: "thread", threadId, text: words },
+      undefined,
+    ]);
+  });
+
   it("checks the thread's model for tools by itself before each sent turn, and sends the turn when the check fails", async () => {
     const order: Array<string> = [];
     const verifyModelToolsOnFirstUse = vi.fn(async () => {

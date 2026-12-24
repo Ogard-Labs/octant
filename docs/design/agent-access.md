@@ -553,9 +553,12 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
   pane header and on its sidebar row, read from `GET /api/agent-grants/threads`,
   which names each such thread with its grant's current name.
 - Every turn an agent sent, in a thread it started or in a Project thread the
-  person made, shows "Sent by <agent name>" under its prompt, and the prompt
-  is announced as a message from the agent rather than "Your message". The
-  host journals the turn by the id its turn record keeps, which the sender
+  person made, shows as a line from "<agent name> · outside agent" in place of
+  the person's bubble, marked as outside content
+  ([Messages from another thread or agent](thread-view.md#messages-from-another-thread-or-agent)).
+  The turn records the agent as its sender, with the grant's name at that time
+  ([Who sent a message](thread-messaging.md#who-sent-a-message)). The
+  host also journals the turn by the id its turn record keeps, which the sender
   chooses before the send: a Code turn's operation id, a Chat turn's submission
   id, a Work turn's id. A turn start without such an id is refused, and a send
   the host refused records nothing. The label follows the prompt when the
@@ -563,7 +566,9 @@ lists only rows on threads in scope. `list_threads` lists only threads in scope.
   turns are named under the thread that ran them, and a Chat branch's copied
   turns keep their submission ids. The names come with the "Started by" list
   (`GET /api/agent-grants/threads`, the newest 2,000 turns), so a renamed grant
-  renames its turns.
+  renames its turns. A turn past that list keeps the name it was recorded
+  with, as every turn does on the phone, which does not read the list. A turn
+  from before the record is named by the list alone.
 
 ### Revocation and expiry
 

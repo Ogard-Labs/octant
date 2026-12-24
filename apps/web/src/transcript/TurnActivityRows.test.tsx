@@ -49,6 +49,40 @@ function disclosure(name: string): HTMLDetailsElement {
   return details;
 }
 
+it("keeps what the turn's calls sent to other threads in sight when its steps are folded", async () => {
+  render(
+    <ReplyDetailContext value="low">
+      <TurnActivityRows
+        activity={{
+          reasoning: "",
+          rows: [
+            {
+              kind: "tool",
+              id: "send-1",
+              toolName: "octant_threads",
+              state: "completed",
+              summary: "Sent",
+              sentMessages: [
+                {
+                  threadId: "22222222-2222-4222-8222-222222222222",
+                  state: "refused",
+                  reason: "That thread is archived.",
+                },
+              ],
+            },
+          ],
+        }}
+        running={false}
+      />
+    </ReplyDetailContext>,
+  );
+  const line = await screen.findByRole("button", {
+    name: "Not sent to a thread you cannot open here. Refused. That thread is archived.",
+  });
+  expect(line).toBeVisible();
+  expect(line.closest("details")).toBeNull();
+});
+
 describe("Octant Shield decisions among the tool rows", () => {
   const review = (verdict: "allow" | "ask" | "deny") => ({
     kind: "review" as const,

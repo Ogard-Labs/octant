@@ -810,7 +810,7 @@ Project's connection, under the same levels, approvals, and journal.
   status, diff, stage, unstage, discard, commit, and push. This host's own Git service runs it, and every command that
   service runs goes to the server as `git` in the folder, through the same
   connection rules; nothing is read from or written to this host's disk. The
-  thread's checkout bar opens it with **Git**. The approvals, refusals, and
+  composer's strip opens it with **Git**. The approvals, refusals, and
   push rules are the ones a local Git tab has.
 - **Git's setup on the server is the server's.** Git there reads the server's
   own system and global config, so the person's identity, signing, and
@@ -918,7 +918,7 @@ Project's connection, under the same levels, approvals, and journal.
   `gh`, by repository and branch name alone: the branch is pushed from the
   server first (**Git** › push, or the agent's `create`, which pushes before
   it opens), and no server path is handed to a process of this host. The check that the checkout has a GitHub remote reads the remote
-  with Git on the server. The checkout bar offers **Create pull request**.
+  with Git on the server. The composer's strip offers **Create pull request**.
   The same approvals, levels, and merge rules as a local thread apply.
 - **Its repository.** When the thread's delivery target names the
   composer's `local/…` placeholder (a composer reads no remote of a server),
@@ -1169,7 +1169,7 @@ service stays out of scope
   Code or Work thread, a thread's Terminal/Git/Files/Tests tab, or Project
   tools) at a local window or a person-paired device sends
   `wake-cloud-machine-for-project` once per observed suspension, shows a live
-  waking notice inline (above the composer, inside the tab, or in Project
+  waking notice inline (in the composer's pill, inside the tab, or in Project
   tools, with Check status while the provider finishes resuming, or Try again
   on refusal), and refreshes the catalog and active surface once awake;
   concurrent opens of the same Project (and an in-flight Settings resume)

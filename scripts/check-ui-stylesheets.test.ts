@@ -202,7 +202,7 @@ describe("UI stylesheet check", () => {
     ]);
   });
 
-  it("lets only Settings' sheet, a dialog and the sidebar's slide move on the spring, and only while motion is wanted", () => {
+  it("lets only a sheet, a dialog and the sidebar's slide move on the spring, and only while motion is wanted", () => {
     const wanted = 'html:not([data-octant-reduced-motion="true"])';
     expect(
       findStylesheetFindings({
@@ -233,7 +233,7 @@ describe("UI stylesheet check", () => {
         .filter((finding) => finding.rule === "spring-scope")
         .map((finding) => `${String(finding.line)} ${finding.detail}`),
     ).toEqual([
-      "15 transition moves .menu on the spring, which only Settings' sheet, a dialog and the sidebar's slide may use",
+      "15 transition moves .menu on the spring, which only a sheet, a dialog and the sidebar's slide may use",
       '18 transition reads the spring without html:not([data-octant-reduced-motion="true"]), so Octant\'s Reduce motion setting would not stop it',
       "20 transition reads the spring outside @media (prefers-reduced-motion: no-preference), so the system's Reduce motion would not stop it",
       "21 --oct-ease-sheet passes the spring on under another name",

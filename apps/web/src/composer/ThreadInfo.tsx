@@ -10,9 +10,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
+import { ThreadInfoTriggerSlotContext } from "./threadInfoSlot";
 import { ThreadStatsBlock } from "../threadStats/ThreadStats";
 import { ThreadNotesRows } from "../threadNotes/ThreadNotes";
 import { ThreadInfoSubagents } from "../agents/ThreadInfoSubagents";
@@ -73,6 +75,7 @@ export function ThreadInfo(props: {
   const [flags, setFlags] = useState<ReadonlySet<string>>(() => new Set());
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const slot = useContext(ThreadInfoTriggerSlotContext);
   const panelId = useId();
   const flag = useCallback((key: string, needsPerson: boolean) => {
     setFlags((current) => {
@@ -83,9 +86,9 @@ export function ThreadInfo(props: {
       return next;
     });
   }, []);
-  // In a thread's composer the panel is an item of the + menu, so the row
-  // under the box holds no icon for it. Where nothing offers that menu (the
-  // panel on its own) it keeps its own button.
+  // In a thread's composer the panel is an item of the + menu, so the strip
+  // holds no icon for it. Where nothing offers that menu (the panel on its
+  // own) it keeps its own button.
   const inMenu = useRegisterComposerMenuAction("thread-info", {
     label: "Thread info",
     icon: <Info aria-hidden="true" size={16} />,
@@ -98,6 +101,7 @@ export function ThreadInfo(props: {
     const closeOnOutsidePress = (event: PointerEvent) => {
       const target = event.target;
       if (!(target instanceof Element) || root.current?.contains(target) === true) return;
+      if (trigger.current?.contains(target) === true) return;
       // A dialog or menu a row opened is drawn outside the panel but belongs
       // to it; pressing inside one must not close the panel under it.
       if (target.closest(ROW_POPUP)) return;
@@ -119,6 +123,28 @@ export function ThreadInfo(props: {
     };
   }, [open]);
 
+  const waiting = flags.size > 0;
+  // A row waiting on the person must be seen without opening the menu, so the
+  // button comes back, in words, while one does.
+  const triggerButton = (
+    <OctantTooltip align="start" label="Thread info" side="top">
+      <OctantButton
+        aria-controls={panelId}
+        aria-expanded={open}
+        aria-label={waiting ? "Thread info, review required" : "Thread info"}
+        className="thread-info__trigger"
+        onClick={() => setOpen((value) => !value)}
+        ref={trigger}
+        size={waiting ? "sm" : "icon"}
+        type="button"
+        variant="ghost"
+      >
+        <Info aria-hidden="true" size={16} />
+        {waiting ? <span className="composer-mark__name">Review required</span> : null}
+      </OctantButton>
+    </OctantTooltip>
+  );
+
   return (
     <ThreadInfoContext.Provider value={panel}>
       <div
@@ -134,28 +160,11 @@ export function ThreadInfo(props: {
         }}
         ref={root}
       >
-        {inMenu && flags.size === 0 ? null : (
-          // A row waiting on the person must be seen without opening the menu,
-          // so the button comes back, in words, while one does.
-          <OctantTooltip align="start" label="Thread info" side="top">
-            <OctantButton
-              aria-controls={panelId}
-              aria-expanded={open}
-              aria-label={flags.size === 0 ? "Thread info" : "Thread info, review required"}
-              className="thread-info__trigger"
-              onClick={() => setOpen((value) => !value)}
-              ref={trigger}
-              size={flags.size === 0 ? "icon" : "sm"}
-              type="button"
-              variant="ghost"
-            >
-              {flags.size === 0 ? <Info aria-hidden="true" size={16} /> : null}
-              {flags.size === 0 ? null : (
-                <span className="thread-info__attention">Review required</span>
-              )}
-            </OctantButton>
-          </OctantTooltip>
-        )}
+        {inMenu && flags.size === 0
+          ? null
+          : slot === null
+            ? triggerButton
+            : createPortal(triggerButton, slot)}
         <section
           aria-label="Thread info"
           className="thread-info__panel"

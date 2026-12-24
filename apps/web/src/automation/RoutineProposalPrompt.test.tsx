@@ -8,6 +8,9 @@ import type {
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { ThreadActivityRevisionsProvider } from "../polling/ThreadActivityRevisions";
+import { noticePill } from "../composer/composerNotices.test-support";
+import { ThreadPane } from "../shell/threadNotices.test-support";
 import { RoutineProposalPrompt } from "./RoutineProposalPrompt";
 
 const thisThread = "bb000000-0000-4000-8000-000000000001";
@@ -260,6 +263,46 @@ describe("RoutineProposalPrompt", () => {
     await waitFor(() =>
       expect(screen.queryByRole("group", { name: "Automation proposal" })).not.toBeInTheDocument(),
     );
+  });
+
+  it("says why in the thread's pill once the proposal it could not act on is gone", async () => {
+    const fake = client([proposal()]);
+    fake.decideProposal.mockResolvedValueOnce({
+      kind: "automation-command-failed",
+      reason: "blocked",
+      message: "The routine could not be created.",
+    });
+    const at = (toolApprovals: number) => (
+      <ThreadActivityRevisionsProvider
+        value={{ browserCaptures: 0, toolApprovals, threadFollowUps: 0, threadMessageQueue: 0 }}
+      >
+        <ThreadPane threadId={thisThread}>
+          <RoutineProposalPrompt client={fake} threadId={thisThread} turnActive={false} />
+        </ThreadPane>
+      </ThreadActivityRevisionsProvider>
+    );
+    const { rerender } = render(at(1));
+    await userEvent.click(await screen.findByRole("button", { name: "Create automation" }));
+    // While the card stands the reason is on it, and only there.
+    expect(await screen.findByText("The routine could not be created.")).toBeVisible();
+    expect(document.querySelector(".thread-pill")).toBeNull();
+
+    const next = proposal({ displayName: "Monday plan" });
+    fake.listProposals.mockResolvedValue([
+      { ...next, proposalId: "bb000000-0000-4000-8000-000000000011" } as RoutineProposal,
+    ]);
+    rerender(at(2));
+
+    // The next card never carries another one's failure.
+    const card = await screen.findByRole("button", { name: "Dismiss Monday plan" });
+    await waitFor(() =>
+      expect(noticePill()).toHaveTextContent(
+        "Couldn't act on your answer. The routine could not be created.",
+      ),
+    );
+    expect(card.closest("[role=group]")).not.toHaveTextContent("could not be created");
+    await userEvent.click(within(noticePill()).getByRole("button", { name: "Dismiss" }));
+    expect(document.querySelector(".thread-pill")).toBeNull();
   });
 
   it("shows nothing for another thread's proposal", async () => {

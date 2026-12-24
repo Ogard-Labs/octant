@@ -1,0 +1,46 @@
+/* Where a message the person did not write stands: the right edge, as the
+   person's own does. The line itself is sender-line.css, which loads with the
+   first one. In a turn's menu, More actions stands before the line, never over
+   it. */
+.turn-sender {
+  display: grid;
+  min-width: 0;
+  justify-items: end;
+  padding: 12px 0 0;
+}
+.turn-action-menu:is(.turn-sender > *, :has(> .turn-sender)) {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(auto, 1fr) fit-content(calc(50% + 240px));
+  gap: 0 var(--oct-space-1);
+}
+.turn-action-menu:is(.turn-sender > *, :has(> .turn-sender)) > * {
+  grid-column: 2;
+}
+.turn-action-menu:is(.turn-sender > *, :has(> .turn-sender)) > .turn-action-menu__more {
+  position: static;
+  grid-row: 1;
+  grid-column: 1;
+  justify-self: end;
+  align-self: start;
+  margin-block-start: 4px;
+}
+.turn-action-menu > .turn-sender {
+  padding: 0;
+}
+.turn-action-menu:has(> .turn-sender) {
+  padding: 12px 0 0;
+}
+.turn-sender__loading {
+  min-height: 36px;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-detail);
+  text-align: end;
+}
+.turn-sender__loading[data-sent="true"] {
+  text-align: start;
+}
+.turn-sender__loading p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

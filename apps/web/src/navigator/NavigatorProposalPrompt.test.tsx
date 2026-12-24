@@ -6,6 +6,7 @@ import {
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { ThreadPane } from "../shell/threadNotices.test-support";
 import { NavigatorProposalPrompt, type NavigatorProposalClient } from "./NavigatorProposalPrompt";
 
 const navigatorThread = "cc000000-0000-4000-8000-000000000001";
@@ -41,12 +42,14 @@ function client(
 
 function prompt(navigator: NavigatorProposalClient) {
   return render(
-    <NavigatorProposalPrompt
-      className="prompt"
-      client={navigator}
-      threadId={navigatorThread}
-      turnActive
-    />,
+    <ThreadPane threadId={navigatorThread}>
+      <NavigatorProposalPrompt
+        className="prompt"
+        client={navigator}
+        threadId={navigatorThread}
+        turnActive
+      />
+    </ThreadPane>,
   );
 }
 
@@ -101,7 +104,7 @@ describe("what Navigator asks to do", () => {
     );
   });
 
-  it("says why where the card was when the host could not do what was confirmed", async () => {
+  it("says why in the thread's pill when the host could not do what was confirmed", async () => {
     const navigator = client(
       [
         proposal({
@@ -120,7 +123,9 @@ describe("what Navigator asks to do", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Stop thread" }));
 
-    expect(await screen.findByText("The thread could not be stopped.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Navigator couldn't do that. The thread could not be stopped.",
+    );
   });
 
   it("shows the Project, the title and the first message of a thread Navigator asks to start", async () => {

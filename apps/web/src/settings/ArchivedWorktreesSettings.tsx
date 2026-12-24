@@ -6,7 +6,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
-import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { SettingAnchor, SettingRow, SettingsSection, SettingsState } from "./primitives";
 
 export interface ArchivedWorktreesSettingsProps {
   /** Absent where the host lists no worktrees, such as a paired device. */
@@ -132,7 +132,17 @@ export function ArchivedWorktreesSettings(props: ArchivedWorktreesSettingsProps)
 
   return (
     <SettingsSection description={ARCHIVED_WORKTREES_FACT} title="Worktrees kept after archiving">
-      {body}
+      {/* With no row to land on, a link lands on what the section says instead. */}
+      {worktrees === undefined || worktrees.length === 0 ? (
+        <SettingAnchor
+          focused={props.focusedSetting === "archived-worktrees"}
+          settingId="archived-worktrees"
+        >
+          {body}
+        </SettingAnchor>
+      ) : (
+        body
+      )}
       <OctantDialogPresence>
         {confirming === undefined ? null : (
           <OctantConfirmDialog

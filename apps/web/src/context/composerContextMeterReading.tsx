@@ -28,8 +28,10 @@ export function ComposerContextMeterShortcut() {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (matchKeybinding(keybindings, event, isApplePlatform()) !== "context-usage") return;
-      // The covered composer must never steal focus from the page.
-      if (document.querySelector(".octant-page, .octant-sheet__popup") !== null) return;
+      // The covered composer must never steal focus from what covers it.
+      if (document.querySelector(".settings-layer:not([hidden]), .octant-sheet__popup") !== null) {
+        return;
+      }
       event.preventDefault();
       requestOpen();
     }

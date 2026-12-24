@@ -98,7 +98,7 @@ export interface ShellSidebarProps {
   };
   readonly onAddFolder: () => void;
   readonly onOpenArchive?: () => void;
-  /** A page of the account menu (Archive) is open: the face marks it. */
+  /** A page of the account menu (the Archive or Settings) is open: the face marks it. */
   readonly accountCurrent?: boolean;
   readonly onOpenNavigator: () => void;
   /** False in a window that has no Navigator, so the profile menu does not offer one. */

@@ -2,6 +2,7 @@ import type { CanvasDeckBlock } from "@octant/contracts/canvas";
 import { canvasDeckSlideSteps } from "@octant/domain";
 import {
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -14,6 +15,7 @@ import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Play, Stop, X } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
+import { DialogPresenceContext } from "../../ui/base/OctantDialogPresence";
 import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
 import type { DesignAssetRuntime } from "./designDocument";
 import type { DesignRunRuntime, DesignStepAsk } from "./designRunningFrame";
@@ -150,10 +152,13 @@ export function DeckPlayer(props: {
     },
     [advance],
   );
+  // Put away with the page it presents, it leaves the window's keys alone.
+  const shown = useContext(DialogPresenceContext).open;
   useEffect(() => {
+    if (!shown) return;
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
-  }, [onKey]);
+  }, [onKey, shown]);
   // The audience display takes the same keys, for a clicker aimed at it.
   useEffect(() => {
     if (audience === undefined) return;

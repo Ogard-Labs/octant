@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import type { NativeHarnessSessionView } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { OctantAlert } from "../ui/base/OctantAlert";
+import { useComposerNoticeSink } from "../composer/ComposerNotice";
 import { OctantButton } from "../ui/base/OctantButton";
-import "./native-harness.css";
 
 /** The lead's own pending approval; a subagent's is the Agents tab's to answer. */
 export function leadApproval(view: NativeHarnessSessionView | null | undefined) {
@@ -34,7 +33,7 @@ export async function resumeAfterRestart(
 
 /**
  * A turn a host restart interrupted with nothing waiting on the person: a
- * notice in the thread's composer, not a card that asks, with the Resume that
+ * message in the thread's pill, not a card that asks, with the Resume that
  * continues it. When the turn had an approval waiting, that approval's card in
  * the stack above the composer offers the Resume instead.
  */
@@ -47,46 +46,55 @@ export function ThreadHarnessRecovery(props: {
 }) {
   const { client, threadId, view, reload } = props;
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<string>();
-  useEffect(() => setNotice(undefined), [threadId]);
+  const [refusal, setRefusal] = useState<string>();
+  useEffect(() => setRefusal(undefined), [threadId]);
 
-  const resume = useCallback(async () => {
-    if (view === null || view === undefined || busy) return;
+  const resume = async (session: NativeHarnessSessionView) => {
+    if (busy) return;
     setBusy(true);
     try {
-      setNotice(await resumeAfterRestart(client, threadId, view));
+      setRefusal(await resumeAfterRestart(client, threadId, session));
     } finally {
       setBusy(false);
       await reload();
     }
-  }, [view, busy, client, threadId, reload]);
+  };
 
-  if (view === null || view === undefined) return null;
-  if (view.session.status !== "recovery-required" || leadApproval(view) !== undefined) return null;
-  return (
-    <div className="thread-harness-recovery">
-      <OctantAlert
-        tone="warning"
-        role="status"
-        action={
-          <OctantButton
-            disabled={busy}
-            onClick={() => void resume()}
-            size="sm"
-            type="button"
-            variant="default"
-          >
-            {busy ? "Resuming…" : "Resume"}
-          </OctantButton>
-        }
-      >
-        <p>Octant restarted before this turn finished. Review any changes before continuing.</p>
-      </OctantAlert>
-      {notice === undefined ? null : (
-        <OctantAlert className="native-harness-panel__error" tone="warning">
-          {notice}
-        </OctantAlert>
-      )}
-    </div>
+  const interrupted =
+    view !== null &&
+    view !== undefined &&
+    view.session.status === "recovery-required" &&
+    leadApproval(view) === undefined
+      ? view
+      : undefined;
+  useComposerNoticeSink(
+    "harness-recovery",
+    interrupted === undefined
+      ? undefined
+      : {
+          key: "harness-recovery",
+          tone: "warning",
+          role: refusal === undefined ? "status" : "alert",
+          title:
+            refusal === undefined
+              ? "Octant restarted before this turn finished"
+              : "Couldn't resume this turn",
+          text: refusal ?? "Review any changes before continuing.",
+          action: (
+            <OctantButton
+              disabled={busy}
+              onClick={() => void resume(interrupted)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {busy ? "Resuming…" : "Resume"}
+            </OctantButton>
+          ),
+        },
+    interrupted === undefined
+      ? ""
+      : `${threadId}:${String(interrupted.session.id)}:${String(interrupted.session.version)}:${String(busy)}`,
   );
+  return null;
 }

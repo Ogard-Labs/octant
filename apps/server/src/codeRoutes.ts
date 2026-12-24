@@ -285,7 +285,11 @@ import {
   resolveLocalWindowPrincipal,
   WINDOW_CAPABILITY_HEADER,
 } from "./clientPrincipal";
-import { authenticateRoutePrincipal, retainRouteAdmissionCurrent } from "./principalRouteContext";
+import {
+  authenticateRoutePrincipal,
+  boundMessageSender,
+  retainRouteAdmissionCurrent,
+} from "./principalRouteContext";
 import { approvalAnswersRead, withoutApprovalAnswers } from "./approvalAnswersRead";
 import { eventActorForPrincipal } from "./principalEventActor";
 import { isLoopbackHostname } from "./shellRoutes";
@@ -1611,6 +1615,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                   ? "agent"
                   : operationInitiator,
               actor: callerActor,
+              ...(operation.kind === "start-provider-turn" ? boundMessageSender(request) : {}),
               // Believed only from the person's own window or paired device,
               // never from an outside agent's grant or a hub-introduced device.
               ...(operation.kind === "start-provider-turn" &&

@@ -6,7 +6,9 @@ import {
 } from "../composer/resultQuoteDraft";
 import { useArtifactCommandStep } from "../composer/artifactCommands";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
-import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { ComposerNoticePill } from "../composer/ComposerNoticePill";
+import { draftKeepNotices } from "../composer/draftKeepNotices";
+import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { useThreadNotices } from "../shell/threadNotices";
 import { threadDraftScope, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
@@ -62,7 +64,6 @@ import { attachmentMediaType, isImageAttachment } from "../composer/attachmentMe
 import { useSeesImages } from "../harness/useSeesImages";
 import { pastedImageName } from "./composerImagePaste";
 import { RewindDialog, composerAfterRewind } from "../transcript/RewindDialog";
-import { COMPOSER_STAGED_DROPPED_NOTE } from "../composer/composerThreadDraftStore";
 import { useThreadMentions } from "./useThreadMentions";
 import { useComposerThreadDropRegistration } from "./composerThreadDrop";
 import type { CanvasContextSelection } from "@octant/contracts/canvasContext";
@@ -108,6 +109,7 @@ import { ThreadReplyDetailMenu } from "../transcript/ThreadReplyDetail";
 import { ThreadTranscriptScope } from "../transcript/ThreadTranscriptScope";
 import type { CitedFile } from "../markdown/citedFile";
 import { ChatPendingQuestions, ChatTranscript, type ChatTranscriptProps } from "./ChatTranscript";
+import { useChatTurnSender, type ChatTurnSender } from "./chatTurnSender";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { canvasCardsForShownRun, madeInShownRun } from "./chatTranscriptWindow";
 import {
@@ -116,7 +118,6 @@ import {
   promptWithReadableResultSources,
   REPLY_QUOTE_SOURCE,
 } from "../composer/composerQuoteMark";
-import { parseAutomationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { promptsToRecall, sentPromptsNewestFirst, type SentPrompt } from "../composer/sentPrompts";
 import { useThreadCheckpoints } from "../checkpoints/useThreadCheckpoints";
 import { ThreadWorkShelf } from "./ThreadWorkShelf";
@@ -192,7 +193,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   ThreadConnectionLostContext,
   onAnotherComputer,
-  ThreadConnectionNotice,
+  useThreadConnectionNotice,
   useWindowSaysConnection,
 } from "../transcript/ThreadConnectionNotice";
 
@@ -720,6 +721,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
     threadIds.some((threadId) => String(threadId) === String(pageThread.threadId))
       ? threadIds
       : [...threadIds, pageThread.threadId];
+  const chatTurnSender = useChatTurnSender();
   const threadNotices = useThreadNotices(
     activeThreadId === undefined ? "" : String(activeThreadId),
   );
@@ -875,6 +877,13 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
   }, [queueSnapshot, replyRunning, refreshOpenThread]);
   const anotherComputer = onAnotherComputer(props.hostId);
   const windowSaysConnection = useWindowSaysConnection(anotherComputer);
+  const connectionNotice = useThreadConnectionNotice({
+    anotherComputer,
+    connected: props.controller.status !== "disconnected",
+    onRetry: props.controller.retry,
+  });
+  const failure = useDismissibleMessage(props.controller.errorMessage);
+  const [signInNotices, setSignInNotices] = useState<ReadonlyArray<ComposerNoticeItem>>([]);
   const thread = view.thread;
   // An archived thread is read here and takes no turn until it is restored.
   // Restore goes to this window's own host, so another computer's thread
@@ -1822,14 +1831,14 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
         });
 
   // While the connection is lost, the failure the controller recorded is that
-  // loss, which the notice at the top already says. When tools changed, the card
-  // above the composer carries the explanation and the way on instead of
-  // repeating it.
+  // loss, which its own notice already says. When tools changed, that notice
+  // carries the explanation and the way on instead of repeating it.
   const paneNotices: ReadonlyArray<ComposerNoticeItem> = [
+    ...(connectionNotice === undefined ? [] : [connectionNotice]),
     ...(props.moveNotice === undefined
       ? []
       : [{ key: "personal-move", tone: "neutral" as const, text: props.moveNotice }]),
-    ...(props.controller.errorMessage === undefined ||
+    ...(failure.message === undefined ||
     connectionLost ||
     (!readOnly && props.controller.toolCatalogHandoffRequired === true)
       ? []
@@ -1838,7 +1847,8 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
             key: "error",
             tone: "danger" as const,
             role: "alert" as const,
-            text: props.controller.errorMessage,
+            text: failure.message,
+            onDismiss: failure.dismiss,
           },
         ]),
     ...threadNotices,
@@ -1858,11 +1868,6 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
           className="chat-workspace"
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
-          <ThreadConnectionNotice
-            anotherComputer={anotherComputer}
-            connected={!connectionLost}
-            onRetry={props.controller.retry}
-          />
           <div className="chat-workspace__conversation">
             <header
               className="chat-workspace__header"
@@ -2334,17 +2339,18 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                 }}
                 onRewind={() => void runRewind()}
                 open
+                returnsMessage={rewind?.prompt !== undefined}
                 removedTurns={rewind?.removedTurns}
               />
             ) : null}
           </OctantDialogPresence>
-          {/* A server's sign-in is a notice beside the stack, not a card in it:
-              nothing waits on the answer, and dismissing it asks the host
-              nothing. */}
+          {/* A server's sign-in is a notice of the composer's, not a card in
+              the stack: nothing waits on the answer, and dismissing it asks
+              the host nothing. */}
           <McpSignInNotice
-            className="chat-workspace__tool-approval thread-column"
             client={readOnly ? undefined : props.extensionClient}
             mode="chat"
+            onNotices={setSignInNotices}
             receipts={pendingExtensionSelections}
             onResolveReference={extensionDraft.resolveReference}
             queued={messageQueue.snapshot?.items}
@@ -2469,7 +2475,9 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               turnActive={turnActive}
             />
           </PendingRequests>
-          {readOnly ? <ComposerNoticeCard idPrefix="chat-read-only" notices={paneNotices} /> : null}
+          {readOnly ? (
+            <ComposerNoticePill alone idPrefix="chat-read-only" notices={paneNotices} />
+          ) : null}
           <ChatComposer
             agentThreadId={
               props.onReturnSideChatReply === undefined ? String(view.thread.id) : null
@@ -2486,7 +2494,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                 canvas: pendingCanvasSelections.length,
                 receipts: pendingExtensionSelections.length,
               },
-              () => chatPromptsNewestFirst(view),
+              () => chatPromptsNewestFirst(view, chatTurnSender),
             )}
             stash={stash}
             readOnly={readOnly}
@@ -2516,6 +2524,27 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                   }),
               sideChatNotice,
               usageLimitNotice,
+              attachmentStatus.kind === "failed"
+                ? {
+                    key: "attachment",
+                    tone: "warning" as const,
+                    text: attachmentStatus.message,
+                    onDismiss: () => setAttachmentStatus({ kind: "idle" }),
+                  }
+                : undefined,
+              sendNotice === undefined
+                ? undefined
+                : {
+                    key: "send",
+                    tone: "warning" as const,
+                    text: sendNotice,
+                    onDismiss: () => setSendNotice(undefined),
+                  },
+              ...draftKeepNotices({
+                stagedDropped: props.controller.draftStagedDropped,
+                persistError: props.controller.draftPersistError,
+              }),
+              ...signInNotices,
             ].filter((notice) => notice !== undefined)}
             key={String(thread.id)}
             info={
@@ -2701,12 +2730,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                 modelId: model.id,
               });
             }}
-            onResearchEnabledChange={(enabled) =>
-              void changeResearch({ enabled, routing: view.thread.researchRouting })
-            }
-            onResearchRoutingChange={(routing) =>
-              void changeResearch({ enabled: view.thread.researchEnabled, routing })
-            }
+            onResearchChange={(research) => void changeResearch(research)}
             onSend={async (written, opposite) => {
               // `/deck` and its kin open the thread's artifact, or become a
               // plain request, before anything else reads the draft. A bare
@@ -2939,6 +2963,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
             view.thread.multiModelPool === undefined
               ? {}
               : {
+                  poolActive: view.thread.multiModelPool !== undefined,
                   poolControl: (
                     <ComposerPoolControl
                       model={composerPoolModel}
@@ -2988,20 +3013,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                 ? { sendDisabledReason: uploadingMessage }
                 : attachmentStatus.kind === "removing"
                   ? { sendDisabledReason: `Removing ${attachmentStatus.fileName}.` }
-                  : attachmentStatus.kind === "failed" || sendNotice !== undefined
-                    ? {
-                        statusMessage: composeComposerNotice(
-                          attachmentStatus.kind === "failed"
-                            ? attachmentStatus.message
-                            : sendNotice,
-                          props.controller.draftStagedDropped,
-                          props.controller.draftPersistError,
-                        ),
-                      }
-                    : composerNoticeProps(
-                        props.controller.draftStagedDropped,
-                        props.controller.draftPersistError,
-                      )
+                  : {}
               : { sendDisabledReason: "Choose an available provider and model before sending." })}
             {...(archived ? { sendDisabledReason: ARCHIVED_THREAD_SEND_REASON } : {})}
           />
@@ -3016,26 +3028,6 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
       </ThreadConnectionLostContext>
     </ThreadTranscriptScope>
   );
-}
-
-function composeComposerNotice(
-  message: string | undefined,
-  stagedDropped: boolean | undefined,
-  persistError: string | undefined,
-): string {
-  const parts: string[] = [];
-  if (stagedDropped === true) parts.push(COMPOSER_STAGED_DROPPED_NOTE);
-  if (persistError !== undefined) parts.push(persistError);
-  if (message !== undefined && message.trim() !== "") parts.push(message);
-  return parts.join(" ");
-}
-
-function composerNoticeProps(
-  stagedDropped: boolean | undefined,
-  persistError: string | undefined,
-): { readonly statusMessage?: string } {
-  const statusMessage = composeComposerNotice(undefined, stagedDropped, persistError);
-  return statusMessage.length === 0 ? {} : { statusMessage };
 }
 
 function recoverClaimedAttachments(
@@ -3228,8 +3220,11 @@ function researchBackend(
     : { kind: "unavailable", reason: "No compatible research backend is available." };
 }
 
-/** The person's own prompts in a Chat thread, newest first; delivered reports are the host's. */
-function chatPromptsNewestFirst(view: ChatThreadView): ReadonlyArray<SentPrompt> {
+/** The person's own prompts in a Chat thread, newest first: none that anyone else sent. */
+function chatPromptsNewestFirst(
+  view: ChatThreadView,
+  senderOf: ChatTurnSender,
+): ReadonlyArray<SentPrompt> {
   const bodies = new Map(
     view.contents.flatMap((content) =>
       content.role === "user" ? [[String(content.contentId), content.body] as const] : [],
@@ -3237,9 +3232,10 @@ function chatPromptsNewestFirst(view: ChatThreadView): ReadonlyArray<SentPrompt>
   );
   return sentPromptsNewestFirst(activeChatTurns(view.turns), (turn) => {
     const body =
-      turn.delivery === undefined ? bodies.get(String(turn.userMessageRef.contentId)) : undefined;
-    // A routine's scheduled follow-up is sent as an ordinary turn, but it is the host's.
-    return body === undefined || parseAutomationFollowUpTurnPrompt(body) !== undefined
+      turn.delivery === undefined && senderOf(view.thread, turn) === undefined
+        ? bodies.get(String(turn.userMessageRef.contentId))
+        : undefined;
+    return body === undefined
       ? undefined
       : { id: String(turn.submissionId ?? turn.id), text: body };
   });

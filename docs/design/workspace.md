@@ -32,8 +32,8 @@ remain owned by [Architecture: provider cloud jobs](provider-runtimes.md#provide
 
 ## Continuing after a restart
 
-A conversation whose turn was cut off by a host restart shows a notice above
-its composer: "Octant restarted before this turn finished. Review any changes
+A conversation whose turn was cut off by a host restart says so in its
+composer's pill: "Octant restarted before this turn finished. Review any changes
 before continuing." Its **Resume** button explicitly submits one continuation
 in the same thread. Completed turns, deliberate stops, and a lost renderer
 connection alone do not show it. A turn a restart cut off continues by
@@ -116,9 +116,9 @@ thread has started any, its **Subagents**: a heading with how many run ("1
 running"), each running one, then **Previous** with its count and the earlier
 ones, five shown before Show more. Each row opens that subagent as a thread
 of its own ([Thread view](thread-view.md#a-subagent-as-a-thread)). A choice made once for the thread lives
-here, not in the composer's row: the row holds what a person changes
-from one message to the next (the model, the approval mode) and had grown to
-eleven controls, several of them bare glyphs. Nothing else about
+here, not in the composer's strip: the strip holds where the thread runs and
+what a person changes from one message to the next (the model, its reasoning
+level, the access level). Nothing else about
 the thread is drawn on the thread page outside the transcript and the
 composer; these rows had each been added to the page on their own, at four
 places, two of them outside the reading column.
@@ -129,8 +129,10 @@ of them does not restart when it opens. Environment uses the
 and remembers its pin locally. Opening it keeps the sidebar and all tools. A row that waits for the person (a
 credential command awaiting review) writes "Review required" on the button in
 the warning ink, the one thing the button says in words. A control elsewhere that leads to a row (the access shortcut)
-opens the inspector. Escape inside it restores the previous focus. A menu
-or dialog opened from a row handles its own Escape first. While a move holds the thread and its composer
+opens the inspector. Escape inside it closes it and restores the previous
+focus. A menu or dialog opened from a row handles its own Escape first, and
+Escape anywhere in a form that stands in a row leaves the form and its words
+alone. While a move holds the thread and its composer
 gives way to the held bar, the button stays above the bar: a held thread takes
 no message, but its level and a pending review are still the person's to read
 and answer.
@@ -166,7 +168,7 @@ browser-verifiable listener offers the existing paired app's task selection
 instead; opening the flow never pairs a device or enables a listener. Changing
 screens never moves execution. Moving a thread to another of the person's
 computers is its own owner-signed act, started from the thread's Environment
-tool (its Computer card), under
+tool (its folder row), under
 [Hub and spokes: moving a thread](hub-and-spokes.md#moving-a-thread-to-another-member).
 
 ## Navigation and Projects
@@ -498,7 +500,7 @@ For a Code Project, **Developer tools** is a display preference on this
 device, on by default. When the person hides developer tools, the
 overview shows **Folders** and keeps the same Git repository. It omits
 Project actions and review settings. Drafts omit routine branch controls.
-Environment hides checkout details, changes and pull requests.
+Environment hides the branch, the checkout's paths, changes and pull requests.
 The side and bottom panels stop suggesting Review, Pull requests, Tests, Debug
 and simulator tools. Neither panel suggests Review for a plain folder without
 linked repositories. An explicit branch or managed worktree choice remains
@@ -606,8 +608,8 @@ thread back (maintainer request, 2026-12-19): each row of the Archive page
 offers it as a 28px secondary button at the row's end, inside the row's one
 hover wash (a page row's rail, edge to edge, its words 12px in), and an
 archived thread opens with "This thread is archived." and
-**Restore** above its composer, which takes no turn until then. That line is a
-composer notice (`OctantAlert`), not a card in the stack that asks. Restore
+**Restore** in its composer's pill, and the composer takes no turn until then.
+The pill is not a card in the stack that asks. Restore
 sends the same command with `active`, and the host admits it exactly where it
 admits that mode's Archive
 ([host commands](host-reads-and-commands.md#thread-pin-and-archive-commands)).
@@ -1560,7 +1562,7 @@ command.
 Every settle records why, on the thread, as `settledBy` (`person`, `agent`,
 `marked-done`, `finished-report`, `pull-request-merged`, `pull-request-closed`,
 `inactivity`),
-cleared with `completedAt` by Un-settle. The settled notice above the composer
+cleared with `completedAt` by Un-settle. The settled line in the composer's pill
 and the phone row say it ("Settled 2h ago · its pull request merged"); a person's
 own Settle and a settle from before the cause was recorded add nothing. A settle
 by any rule starts the archive timer above and, in Code, the worktree
@@ -2026,7 +2028,7 @@ chip's word to its glyph, only once no Project action is
 inline; in a window showing several Projects the name folds the same way, and
 its 10ch cap applies only at 680px and under. The title then truncates and keeps
 its full text in the tooltip. The branch is not repeated here: it
-is in the line under the composer, beside the thread it runs. While the host projects the thread as executing, a **Working** chip (a neutral wash, not the theme's tint) with
+leads the composer's strip. While the host projects the thread as executing, a **Working** chip (a neutral wash, not the theme's tint) with
 a spinner follows them; it carries no elapsed time because the host does not
 report when the turn began. A thread whose turn is parked on the agent's own
 approval, or on a question the turn asked, is not working: the chip reads
@@ -2035,12 +2037,12 @@ row does, until someone decides or answers. A surface that is not a thread shows
 With content tabs open the bar holds the drag handle and the tabs alone: the
 Project and the state chip leave it. A Project name ahead of
 the tabs read as one more tab, so it moves into the handle's tooltip ("Project
-· Drag to move or split"), and the line under the composer still names it; each tab
+· Drag to move or split"); each tab
 carries its own thread's state in place of its provider mark: a spinner while
 it runs, and the ask's own glyph in the warning ink while it waits on the person.
 At phone width (680px and below) the title row drops both chips so the title
-stays readable; the line under the composer names the
-Project and branch there.
+stays readable; the branch is a glyph in the composer's strip there, with its
+name for assistive technology and in its tooltip.
 The model stays in the composer, not the title row. The tile holds its glyph
 so a later per-environment icon can replace it in place. Tab
 geometry and close-control presentation are shared with dock tools under
@@ -3005,7 +3007,7 @@ life of the page (maintainer request, 2026-12-20).
 
 The cards float as one stack at the thread's trailing top corner, with the
 Computer Use card when there is one. A stack of two cards or more ends above
-the composer, and above the cards that ask over it, and scrolls, so nothing
+the composer, and above the cards that ask over it, folded or open, and scrolls, so nothing
 lies over what the person is typing or answering: ending above the composer
 alone, the cards lay on a permission's answers wherever the thread's column
 reached under the stack, as in a narrower window. A single card stands as it
@@ -3463,8 +3465,9 @@ empty result under the notice.
 
 Create-from-issue is implemented. The composer `Create from…` popup is one
 fixed 420 by 400 frame with provider tabs (GitHub, Linear, Terminal), a search
-field and a scrolling list; the lists are read when the start composer mounts
-or the Project changes (and on hovering or focusing the trigger), kept per host
+field and a scrolling list, opened from the composer's plus menu; the lists are
+read when the start composer mounts
+or the Project changes, kept per host
 connection and shown at once on open while they refresh behind the rows. The
 GitHub tab attaches only `{ owner, name, number }` to the draft. At creation the server
 reauthorizes `issues-read`, frames redacted issue text as external content,
@@ -3705,7 +3708,7 @@ tool's files.
 
 ## Context and usage
 
-The circular composer meter opens the host's attributed context breakdown without
+The circular meter at the end of the composer's strip opens the host's attributed context breakdown without
 another provider call. Inspect context opens the composition inspector; before a
 plan exists it is a successful empty view. Saved observations retain their original
 time after restart. Unknown limits and measurements remain unavailable, and
@@ -3717,11 +3720,10 @@ owns budget enforcement, provenance, native-session identity, and journal rules.
 At the top of the Thread info panel of every thread, in Chat, Work, and Code and for every
 provider, a compact block of figures states what the thread used: its turns, input and output
 tokens, thinking tokens when reported, the cache hit, output speed, time to first token, and
-cost. They are not under the composer. The provider's account limit windows stand in the row
-under the box, right of the thread's context, one bar per window showing the share left
-(`composerLimitWindows` in `apps/web/src/context`, read from the context snapshot and
-falling back to the Code thread's own report). A provider that reported neither windows
-nor usage shows no figures. In a split workspace the block shows in the active pane only: the
+cost. They are not in the composer, and neither are the provider's account limit windows:
+Environment's Usage and a start screen's pills show those
+([Thread view](thread-view.md#turn-figures-and-plan-usage)). A provider that reported no
+usage shows no figures. In a split workspace the block shows in the active pane only: the
 figures and limits come from one shell-wide scope, so an inactive pane shows no figures rather
 than another thread's numbers. It reads the host's recorded
 turns and is worded by one shared module in `packages/domain`
@@ -3845,7 +3847,7 @@ narrow) and the rest under More (see [Shell grid and thread header](workspace-pr
 group. More is the one menu for this group: it also holds where the
 actions run ("Run in") and the task's Worktrees setup, which used to be text
 controls of their own beside it. Where to run is offered only when there
-is an action to run; with none, no control stands there (Worktrees setup is also an entry of Environment's Branch row, the one place it is always found); the Project overview's Actions section edits them and offers suggestions
+is an action to run; with none, no control stands there (Worktrees setup is also an entry of **More Git actions** on Environment's branch row, the one place it is always found); the Project overview's Actions section edits them and offers suggestions
 the person confirms. Choosing one previews its actual folder and branch,
 then starts a dedicated run beside the task. A Code thread defaults to its
 active checkout; the Project folder and approved extra folders remain explicit
@@ -4084,7 +4086,8 @@ time until the person chooses **All at once** in the card's segmented control,
 which the phone remembers (maintainer request, 2026-11-29; detail in
 [Thread view](thread-view.md)).
 
-A Code task's **Worktrees** control (an entry of Environment's Branch row, and
+A Code task's **Worktrees** control (an entry of **More Git actions** on
+Environment's branch row, and
 an entry of the header's More menu when the Project has saved actions) opens its Setup tab beside
 that task, including a selector for its child checkouts. It shows the reviewed
 command and relative folder, bounded output, exit result, Retry, Cancel and

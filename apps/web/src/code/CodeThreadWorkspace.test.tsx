@@ -26,12 +26,22 @@ import { resolve } from "node:path";
 import { StrictMode, useState, type ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeComposerSendKey } from "../composer/composerSendKey";
+import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
 import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
 import { ThreadPlanProvider } from "../plan/ThreadPlanContext";
 import { CompactingThread } from "../context/compactionTestSupport";
 import { CodeThreadWorkspace } from "./CodeThreadWorkspace";
 import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
+import { noticePill, openNotices } from "../composer/composerNotices.test-support";
+import { SpeechCapabilityProvider } from "../voice/SpeechCapabilityContext";
+import {
+  fakeSpeechClient,
+  installFakeMicrophone,
+  speechTestInstances,
+  speechTestSettings,
+  uninstallFakeMicrophone,
+} from "../voice/speechTestSupport";
 import type { CodeAttachmentClient } from "./CodeThreadWorkspace";
 import type { CodeController } from "./useCodeController";
 import type { PickerGroup } from "@octant/domain";
@@ -45,12 +55,6 @@ const modelId = "model-one" as never;
 const mentionedThreadId = "90000000-0000-4000-8000-000000000001" as never;
 const alternateProviderId = "80000000-0000-4000-8000-0000000000a2" as never;
 const alternateModelId = "model-two" as never;
-
-/** Opens the + menu and chooses one of the thread's own actions from it. */
-async function chooseFromAddMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
-  await user.click(await screen.findByRole("button", { name: /^Add attachment/ }));
-  await user.click(await screen.findByRole("menuitem", { name }));
-}
 
 afterEach(() => writeComposerSendKey("enter"));
 
@@ -245,7 +249,9 @@ describe("Signing in to a server from a Code thread", () => {
       { name: "Linear needs sign-in" },
       { timeout: 10_000 },
     );
-    expect(await within(notice).findByRole("button", { name: "Sign in" })).toBeEnabled();
+    expect(noticePill()).toContainElement(notice);
+    const messages = await openNotices(userEvent.setup());
+    expect(await within(messages).findByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(awaiting).toHaveBeenCalledWith(
       { mode: "code", threadId, selections: [], references: [] },
       expect.any(AbortSignal),
@@ -317,7 +323,7 @@ describe("Code plan proposals", () => {
         </ThreadPlanProvider>,
       );
 
-      await chooseFromAddMenu(user, "Propose plan");
+      await chooseFromPlus(user, "Propose plan");
       const dialog = await screen.findByRole("dialog", { name: "New plan" });
       expect(within(dialog).queryByRole("textbox", { name: "Plan title" })).not.toBeInTheDocument();
       await user.click(within(dialog).getByRole("button", { name: "Retry" }));
@@ -351,11 +357,11 @@ describe("Code plan proposals", () => {
         </ThreadPlanProvider>,
       );
 
-      await chooseFromAddMenu(user, "Propose plan");
+      await chooseFromPlus(user, "Propose plan");
       await screen.findByRole("dialog", { name: "New plan" });
       await user.keyboard("{Escape}");
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-      await chooseFromAddMenu(user, "Propose plan");
+      await chooseFromPlus(user, "Propose plan");
       const dialog = await screen.findByRole("dialog", { name: "New plan" });
       await user.type(
         within(dialog).getByRole("textbox", { name: "Plan title" }),
@@ -381,7 +387,7 @@ describe("Code plan proposals", () => {
 });
 
 describe("updated native session tools", () => {
-  it("offers an explicit fresh-session send as a card above the composer while retaining the refused Code draft", async () => {
+  it("offers an explicit fresh-session send in the composer's pill while retaining the refused Code draft", async () => {
     const code = controller({
       turnStatus: "waiting",
       turnErrorCategory: "tools-changed",
@@ -390,11 +396,8 @@ describe("updated native session tools", () => {
     });
     const { container } = render(<CodeThreadWorkspace controller={code} threadId={threadId} />);
     const action = await screen.findByRole("button", { name: "Continue with updated tools" });
-    const card = action.closest(".callout.composer-notice");
-    expect(card).not.toBeNull();
-    expect(card?.closest(".composer-notices")).not.toBeNull();
-    expect(card?.closest(".thread-composer__surface")).toBeNull();
-    expect(action.closest(".callout__actions")).not.toBeNull();
+    expect(noticePill()).toContainElement(action);
+    expect(action.closest(".thread-composer__surface")).toBeNull();
     expect(container.querySelector(".code-thread-workspace__waiting")).toBeNull();
     expect(screen.getByLabelText("Follow-up message")).toHaveValue("Use updated tools");
     expect(code.sendFollowUp).not.toHaveBeenCalled();
@@ -802,7 +805,7 @@ describe("Code host queue", () => {
 });
 
 describe("CodeThreadWorkspace", () => {
-  it("keeps the thread's guardrail level and its other facts in one info panel opened from the line under the composer", async () => {
+  it("keeps the thread's guardrail level and its other facts in one info panel opened from the plus menu", async () => {
     const user = userEvent.setup();
     const { container } = render(
       <CodeThreadWorkspace controller={controller()} threadId={threadId} />,
@@ -816,19 +819,19 @@ describe("CodeThreadWorkspace", () => {
     // details and continuing elsewhere are rows of the one panel.
     expect(panel).toContainElement(level);
     expect(level).not.toBeVisible();
-    expect(container.querySelector(".composer-under")).toContainElement(panel);
-    // The panel is beside the composer's row, not in it: the row restyles
-    // every control inside it, and the panel's fields keep their own.
-    expect(container.querySelector(".composer-row")).not.toContainElement(panel);
+    // The panel is above the composer's box, not in its strip: the strip
+    // restyles every control inside it, and the panel's fields keep their own.
+    expect(container.querySelector(".thread-composer")).toContainElement(panel);
+    expect(container.querySelector(".thread-composer__surface")).not.toContainElement(panel);
     expect(
       screen.getByRole("button", { name: /Continue elsewhere/, hidden: true }),
     ).not.toBeVisible();
 
-    // The row under the box holds no button for it: the + menu offers it.
+    // The strip holds no button for it: the + menu offers it.
     expect(
       screen.queryByRole("button", { name: "Thread info", hidden: true }),
     ).not.toBeInTheDocument();
-    await chooseFromAddMenu(user, "Thread info");
+    await chooseFromPlus(user, "Thread info");
 
     expect(level).toBeVisible();
     expect(screen.getByRole("region", { name: "Thread info" })).toBe(panel);
@@ -1091,7 +1094,7 @@ describe("CodeThreadWorkspace", () => {
       });
     };
 
-    it("says so above the composer, holds sending, and restores the worktree from the notice", async () => {
+    it("says so in the composer's pill, holds sending, and restores the worktree from it", async () => {
       const user = userEvent.setup();
       const sendFollowUp = vi.fn(async () => true);
       const reloadThreadView = vi.fn(async () => undefined);
@@ -1153,9 +1156,9 @@ describe("CodeThreadWorkspace", () => {
           />
         </ArchivedThreadRestoreContext.Provider>,
       );
-      const card = screen.getByText("This thread is archived.").closest(".callout.composer-notice");
-      expect(card?.closest(".composer-notices")).not.toBeNull();
-      // One Restore at a time: the worktree's card and the Settled line follow it.
+      const pill = noticePill();
+      expect(pill).toHaveTextContent("This thread is archived.");
+      // One Restore at a time: the worktree's message and the Settled line follow it.
       expect(screen.queryByText(cleanedUpWorktreeSentence("cleaned-up"))).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Restore worktree" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Un-settle" })).not.toBeInTheDocument();
@@ -1165,7 +1168,7 @@ describe("CodeThreadWorkspace", () => {
       await user.keyboard("{Enter}");
       expect(sendFollowUp).not.toHaveBeenCalled();
 
-      await user.click(within(card as HTMLElement).getByRole("button", { name: "Restore" }));
+      await user.click(within(pill).getByRole("button", { name: "Restore" }));
       expect(restore).toHaveBeenCalledWith({
         mode: "code",
         threadId: String(threadId),
@@ -1451,6 +1454,35 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Stop turn" })).not.toBeInTheDocument();
   });
 
+  it("dictates the next message while a turn runs", async () => {
+    installFakeMicrophone();
+    try {
+      const user = userEvent.setup();
+      const { client } = fakeSpeechClient({ transcript: "then run the tests" });
+      render(
+        <SpeechCapabilityProvider
+          client={client}
+          instances={speechTestInstances()}
+          settings={speechTestSettings()}
+        >
+          <CodeThreadWorkspace
+            controller={controller({ turnStatus: "running" })}
+            providerGroups={[providerGroup()]}
+            threadId={threadId}
+          />
+        </SpeechCapabilityProvider>,
+      );
+      await user.click(await screen.findByRole("button", { name: "Dictate message" }));
+      await user.click(await screen.findByRole("button", { name: "Stop dictating" }));
+      await waitFor(() =>
+        expect(screen.getByLabelText("Follow-up message")).toHaveValue("then run the tests"),
+      );
+      expect(screen.getByRole("button", { name: "Stop turn" })).toBeEnabled();
+    } finally {
+      uninstallFakeMicrophone();
+    }
+  });
+
   it("keeps the line under the row empty while nothing is running", () => {
     const { container } = render(
       <CodeThreadWorkspace
@@ -1459,7 +1491,7 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    // Idle, the notice cards say nothing and take no room.
+    // Idle, the composer says nothing and the pill's slot takes no room.
     expect(container.querySelector(".composer-notices")).toBeEmptyDOMElement();
   });
 
@@ -1604,6 +1636,70 @@ describe("CodeThreadWorkspace", () => {
     await waitFor(() => expect(onTurnRevealed).toHaveBeenCalledOnce());
     expect(screen.getByText("The prompt that matched")).toBeInTheDocument();
     expect(loadEarlierConversation).toHaveBeenCalledOnce();
+  });
+
+  it("names who sent a turn that was not the person's, and keeps the person's bubble round the same words", async () => {
+    const framed = "Message from another thread:\n\nUse the rounded totals.";
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          conversation: [
+            {
+              id: "turn-1:user",
+              role: "user",
+              text: framed,
+              sender: {
+                kind: "outside-agent",
+                name: "Release bot",
+                text: "Use the rounded totals.",
+              },
+            },
+            { id: "turn-2:user", role: "user", text: framed },
+          ],
+          conversationHistory: "loaded",
+          earlierConversation: "none-left",
+        })}
+        providerGroups={[providerGroup()]}
+        threadId={threadId}
+      />,
+    );
+    const message = await screen.findByRole("article", {
+      name: "Message from Release bot · outside agent",
+    });
+    expect(
+      await within(message).findByRole("button", {
+        name: "Message from Release bot · outside agent, written by an agent. Outside content. Use the rounded totals.",
+      }),
+    ).toBeVisible();
+    expect(screen.getByRole("article", { name: "Your message" })).toHaveTextContent(
+      "Message from another thread:",
+    );
+  });
+
+  it("recalls the person's own prompts with ArrowUp, never another sender's", async () => {
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          conversation: [
+            { id: "turn-1:user", role: "user", text: "Fix the header" },
+            {
+              id: "turn-2:user",
+              role: "user",
+              text: "Use the rounded totals.",
+              sender: { kind: "outside-agent", name: "Release bot" },
+            },
+          ],
+          conversationHistory: "loaded",
+          earlierConversation: "none-left",
+        })}
+        providerGroups={[providerGroup()]}
+        threadId={threadId}
+      />,
+    );
+    const input = screen.getByRole("textbox", { name: "Follow-up message" });
+    input.focus();
+    await userEvent.keyboard("{ArrowUp}");
+    await waitFor(() => expect(input).toHaveValue("Fix the header"));
   });
 
   it("spends a search hit the thread no longer holds without loading anything", async () => {
@@ -1765,7 +1861,7 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
   });
 
-  it("keeps a failed turn's reason out of the callout once the transcript carries it", () => {
+  it("keeps a failed turn's reason out of the composer once the transcript carries it", () => {
     render(
       <CodeThreadWorkspace
         controller={controller({
@@ -1780,7 +1876,7 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("keeps an interrupted turn's reason out of the callout once the transcript carries it", () => {
+  it("keeps an interrupted turn's reason out of the composer once the transcript carries it", () => {
     render(
       <CodeThreadWorkspace
         controller={controller({
@@ -1797,7 +1893,7 @@ describe("CodeThreadWorkspace", () => {
 
   it("keeps a refused send's reason visible when no failed turn reached the transcript", () => {
     // A send the host refuses before any turn exists adds no transcript row,
-    // so this callout is the only place its reason is ever read.
+    // so the composer's pill is the only place its reason is ever read.
     render(
       <CodeThreadWorkspace
         controller={controller({
@@ -1830,8 +1926,8 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.getAllByText(refusal)).toHaveLength(1);
   });
 
-  it("carries a refused start's warning in a status mark and tint, not a coloured edge stripe", () => {
-    const { container } = render(
+  it("says a refused start in the composer's pill, with the warning only in its mark", () => {
+    render(
       <CodeThreadWorkspace
         controller={controller({
           turnStatus: "failed",
@@ -1845,14 +1941,11 @@ describe("CodeThreadWorkspace", () => {
 
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent("This provider cannot carry Octant's Browser tool.");
-    // The mark says warning without reading the colour: an icon sits with the
-    // sentence, and the sentence keeps the secondary body role the recipe owns.
-    expect(alert.querySelector("svg.octant-icon-circle-alert")).not.toBeNull();
-    // A tinted ground plus hairline is the system's warning language; the
-    // saturated stripe on the left edge made this read as a generic AI chat
-    // warning box instead of one of the thread's own notices.
-    expect(alert.className).not.toMatch(/callout-warn/);
-    expect(container.querySelector(".code-thread-workspace__callout")).not.toBeNull();
+    // The mark says warning without reading the colour: an icon stands before
+    // the sentence, which keeps the ordinary ink.
+    expect(noticePill()).toContainElement(alert);
+    expect(noticePill().firstElementChild).toHaveClass("octant-icon-triangle-alert");
+    expect(alert.closest(".callout")).toBeNull();
   });
 
   it("records a failed limited stop without offering recovery that can only refuse", () => {
@@ -1875,7 +1968,7 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Snooze until reset" })).not.toBeInTheDocument();
   });
 
-  it("shows a waiting limited stop once in the transcript and once as the strip above the composer", async () => {
+  it("shows a waiting limited stop once in the transcript and once in the composer's pill", async () => {
     render(
       <CodeThreadWorkspace
         controller={controller({
@@ -1890,11 +1983,11 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    await waitFor(() => expect(document.querySelector(".usage-limit-strip")).not.toBeNull());
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Usage limit"));
     expect(screen.getAllByTestId("usage-limit-record")).toHaveLength(1);
-    expect(document.querySelectorAll(".usage-limit-strip")).toHaveLength(1);
-    expect(await screen.findByRole("button", { name: "Resume at reset" })).toBeVisible();
-    expect(await screen.findByRole("button", { name: "Snooze until reset" })).toBeVisible();
+    const messages = await openNotices(userEvent.setup());
+    expect(await within(messages).findByRole("button", { name: "Resume at reset" })).toBeVisible();
+    expect(within(messages).getByRole("button", { name: "Snooze until reset" })).toBeVisible();
   });
 
   it("sends the stopped turn's prompt again from the strip's Resume now", async () => {
@@ -1945,7 +2038,9 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    expect(await screen.findByRole("button", { name: "Resume at reset" })).toBeVisible();
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Rate limit"));
+    const messages = await openNotices(userEvent.setup());
+    expect(await within(messages).findByRole("button", { name: "Resume at reset" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Resume now" })).toBeNull();
   });
 
@@ -2259,7 +2354,7 @@ describe("CodeThreadWorkspace", () => {
     const { rerender } = render(
       <CodeThreadWorkspace controller={parked as never} threadId={threadId} />,
     );
-    expect(await screen.findByRole("button", { name: "Snooze until reset" })).toBeVisible();
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Usage limit"));
     await user.type(screen.getByLabelText("Follow-up message"), "Carry on");
     expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeInTheDocument();
 
@@ -2293,7 +2388,7 @@ describe("CodeThreadWorkspace", () => {
       screen.queryByRole("button", { name: "Send into the running turn" }),
     ).not.toBeInTheDocument();
     // Recovery would resend the stopped prompt on the account it moved to.
-    expect(screen.queryByRole("button", { name: "Snooze until reset" })).not.toBeInTheDocument();
+    expect(document.querySelector(".composer-notices")).not.toHaveTextContent("Usage limit");
   });
 
   it("leaves the model picker enabled on a turn parked by a refused resume", () => {
@@ -2877,11 +2972,9 @@ describe("CodeThreadWorkspace", () => {
       ),
     );
     expect(screen.getByText("The restore was undone.")).toBeVisible();
-    // The message and its action are one card above the box: the words, then
-    // the button at the trailing edge.
-    const card = screen.getByText("The restore was undone.").closest(".callout");
-    expect(card?.closest(".composer-notices")).not.toBeNull();
-    expect(within(card as HTMLElement).getByRole("button", { name: "Undo restore" })).toBeVisible();
+    // The message and its action are one pill at the box.
+    expect(noticePill()).toHaveTextContent("The restore was undone.");
+    expect(within(noticePill()).getByRole("button", { name: "Undo restore" })).toBeVisible();
   });
 
   it("keeps the Undo restore button when the host refuses an undo because another thread is writing", async () => {
@@ -4923,7 +5016,7 @@ describe("CodeThreadWorkspace", () => {
       /Your next message starts a new session/,
     );
     expect(note).toHaveTextContent("hidden reasoning and the previous session do not carry over");
-    // It is the transcript's own boundary above the box, not a notice card and
+    // It is the transcript's own boundary above the box, not the pill and
     // not the one-line passing message, which cut it in a narrow pane.
     const boundary = note.closest(".transcript-handoff");
     expect(boundary).toHaveAttribute("data-handoff-pending", "true");
@@ -5082,7 +5175,7 @@ describe("CodeThreadWorkspace", () => {
       />
     );
     const dialogSentence = async () => {
-      await chooseFromAddMenu(user, "Thread info");
+      await chooseFromPlus(user, "Thread info");
       await user.click(await screen.findByRole("button", { name: "This thread's account" }));
       await user.click(await screen.findByRole("menuitem", { name: "Move to account…" }));
       return screen.findByText(/handed over as text/);
@@ -5684,9 +5777,7 @@ describe("CodeThreadWorkspace", () => {
     );
 
     expect(report).not.toHaveBeenCalled();
-    expect(screen.getByTestId("thread-connection-notice")).toHaveTextContent(
-      "Can't reach this computer",
-    );
+    expect(noticePill()).toHaveTextContent("Can't reach this computer");
     expect(screen.getByRole("region", { name: "Thread conversation" })).not.toHaveAttribute(
       "data-connection-lost",
     );
@@ -6012,7 +6103,7 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Create image" }));
+    await chooseFromPlus(user, "Create image…");
     await user.type(screen.getByLabelText("Image prompt"), "A quiet forest");
     await user.click(screen.getByRole("button", { name: "Generate" }));
 
@@ -6028,6 +6119,7 @@ describe("CodeThreadWorkspace", () => {
   });
 
   it("offers no Create image in the Code composer until an image profile is ready", async () => {
+    const user = userEvent.setup();
     const onOpenImageSettings = vi.fn();
     render(
       <CodeThreadWorkspace
@@ -6039,12 +6131,12 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    await screen.findByRole("button", { name: /^Add attachment/ });
-    expect(screen.queryByRole("button", { name: /Create image/ })).not.toBeInTheDocument();
+    expect(await plusMenuRows(user)).not.toContain("Create image…");
     expect(onOpenImageSettings).not.toHaveBeenCalled();
   });
 
   it("offers no Create image when the host serves no image generation", async () => {
+    const user = userEvent.setup();
     render(
       <CodeThreadWorkspace
         controller={controller()}
@@ -6053,8 +6145,7 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    await screen.findByRole("button", { name: /^Add attachment/ });
-    expect(screen.queryByRole("button", { name: /Create image/ })).not.toBeInTheDocument();
+    expect(await plusMenuRows(user)).not.toContain("Create image…");
   });
 
   it("marks a stale changed-file observation rather than treating it as current", async () => {
@@ -6548,10 +6639,9 @@ it("sends the selected disposable desktop lease as computerUseDestination from t
     />,
   );
 
-  const picker = await screen.findByRole("combobox", { name: "Computer destination" });
-  expect(picker).toHaveTextContent("This Mac");
-  await user.click(picker);
-  await user.click(await screen.findByRole("option", { name: "Desktop 2 · This host" }));
+  await waitFor(() => expect(desktopPaneClient.request).toHaveBeenCalled());
+  await chooseFromPlus(user, "Computer destination", "Desktop 2 · This host");
+  expect(await screen.findByText("Desktop 2 · This host")).toBeVisible();
 
   const composer = screen.getByLabelText("Follow-up message");
   await user.type(composer, "click the second desktop");

@@ -1,47 +1,6 @@
+/* The span the drafts button is drawn into takes no part of the field's row. */
 .composer-draft-tools {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-.composer-draft-tools:empty {
-  display: none;
-}
-.composer-draft-tools button {
-  min-width: var(--oct-composer-cell);
-  color: var(--octant-text-secondary);
-}
-.composer-draft-tools button:not(:has(span)) {
-  padding-inline: 0;
-}
-.composer-draft-tools button[data-variant="secondary"] {
-  color: var(--oct-fg);
-  background: var(--oct-fg-soft);
-}
-.composer-draft-tools button[data-variant="secondary"]:hover {
-  background: var(--oct-fill-1);
-}
-@container composer-under (max-width: 570px) {
-  .composer-draft-tools button {
-    padding-inline: 0;
-  }
-  .composer-draft-tools button span {
-    display: none;
-  }
-}
-/* At phone width the actions have their own row. Keep Send in place
-   through the first keystroke and use the extra room to name the action. */
-@container composer-under (max-width: 336px) {
-  .composer-row:has(.composer-draft-tools) .composer-row__leading {
-    flex-basis: 100%;
-  }
-}
-@container composer-under (min-width: 20rem) and (max-width: 336px) {
-  .composer-draft-tools button:has(span) {
-    padding-inline: var(--oct-space-2);
-  }
-  .composer-draft-tools button span {
-    display: inline;
-  }
+  display: contents;
 }
 /* The shared wide dialog's 560px, the width a dialog with a list to search
    takes (Find in repository, Describe an automation): 508px was a width of

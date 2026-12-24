@@ -74,8 +74,10 @@ function threadClient(result: "ready" | "failed" = "ready"): WorkThreadClient {
   };
 }
 
+/** Opens Environment and the folder's row, which holds the rare things about the folder. */
 async function openEnvironment(): Promise<void> {
   await screen.findByRole("region", { name: "Environment details" });
+  fireEvent.click(await screen.findByRole("button", { name: /^Folder / }));
 }
 
 describe("WorkThreadEnvironment", () => {
@@ -97,6 +99,12 @@ describe("WorkThreadEnvironment", () => {
       "available",
     );
     expect(screen.getByText(/Knowledge Base · work-root/)).toBeVisible();
+    // A Work folder is no checkout: no branch, no changes, and no application buttons.
+    expect(screen.getByRole("group", { name: "Folder" })).toHaveTextContent(
+      /Knowledge Base\s*work-root/,
+    );
+    expect(screen.queryByText("Changes")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Open in/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open Environment" })).not.toBeInTheDocument();
   });
 
@@ -119,7 +127,7 @@ describe("WorkThreadEnvironment", () => {
     expect(screen.getByText("Work · No folder Project")).toBeVisible();
   });
 
-  it("shows no goal group until the task has a goal, and offers Set a goal in the plus menu", async () => {
+  it("shows no goal group until the task has a goal, and offers Set a goal in the Add menu", async () => {
     const goalClient = {
       read: vi.fn(async () => ({ goal: null, history: [] })),
       execute: vi.fn(),
@@ -147,12 +155,21 @@ describe("WorkThreadEnvironment", () => {
     expect(screen.queryByRole("region", { name: "Goal" })).not.toBeInTheDocument();
     expect(screen.queryByText("Keep working on this unattended")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Add an automation" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Set a goal…" }));
+    // An empty Automations row stood here only to hold a plus.
+    expect(screen.queryByText("Automations")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add to this thread" }));
+    expect(await screen.findByRole("menuitem", { name: "Follow up later" })).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "Set a goal…" }));
 
     expect(await screen.findByRole("region", { name: "Goal" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Goal/ })).toBeVisible();
-    expect(screen.getByLabelText("Goal objective")).toBeVisible();
+    const objective = screen.getByLabelText("Goal objective");
+    expect(objective).toBeVisible();
+    await waitFor(() => expect(objective).toHaveFocus());
+    // One goal at a time: it is no longer offered.
+    await user.click(screen.getByRole("button", { name: "Add to this thread" }));
+    expect(await screen.findByRole("menuitem", { name: "New automation" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Set a goal…" })).toBeNull();
   });
 
   it("shows the goal group, with one heading, when the task already has a goal", async () => {

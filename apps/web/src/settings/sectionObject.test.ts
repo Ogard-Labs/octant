@@ -73,7 +73,8 @@ describe("a settings section", () => {
   it("rounds the first and last row to the card instead of clipping them", () => {
     const flat = styles.replace(/\s+/g, " ");
     expect(flat).toMatch(/> :first-child \{ border-start-start-radius: inherit;/);
-    expect(flat).toMatch(/> :last-child \{ border-end-start-radius: inherit;/);
+    // A card that ends a section keeps the corner of its own.
+    expect(flat).toMatch(/> :last-child:not\(\.octant-card\) \{ border-end-start-radius: inherit;/);
   });
 
   it("divides rows with a hairline on their text edge, 16px in only inside a box", () => {

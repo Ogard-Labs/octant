@@ -1,8 +1,8 @@
-import "../styles/environment-details.css";
+import "../styles/environment.css";
 import { useContext, useMemo, useState } from "react";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
-import { Bot, ChevronRight, Ellipsis } from "../ui/icons";
+import { Bot, Ellipsis, History } from "../ui/icons";
 import { useChildRunStatus, type ChildRunStatusController } from "../agents/useChildRunStatus";
 import { subagentNeedsReview } from "../agents/buildAgentHierarchyModel";
 import { SubagentStatusIcon, subagentStatusWord } from "../agents/subagentStatus";
@@ -34,11 +34,11 @@ export interface EnvironmentSubagentsProps {
 }
 
 /**
- * The thread's agents inside Environment's Session group: active agents first
+ * The thread's agents in Environment's running part: active agents first
  * with their state or run time, then Previous agents with how long each ran
  * behind "Show N more". Clicking a row opens that agent; Stop lives in each
- * active row's menu. Requests waiting on the person belong above the composer
- * and never appear in this list.
+ * active row's menu. A thread with no agents has no row. Requests waiting on
+ * the person belong above the composer and never appear in this list.
  */
 export function EnvironmentSubagents(props: EnvironmentSubagentsProps) {
   const shared = useContext(ThreadSubagentsContext);
@@ -90,8 +90,6 @@ function EnvironmentSubagentsBody(
   const now = useNow(controller.status === "ready" && running.length > 0);
   const [stoppingObservedId, setStoppingObservedId] = useState<string | undefined>();
 
-  const summary = controller.status !== "ready" ? "Reading" : subagentRowsSummary(rows);
-
   const stopRow = async (row: SubagentRow) => {
     if (row.kind === "octant-started") {
       await controller.cancelRun(row.id);
@@ -110,29 +108,14 @@ function EnvironmentSubagentsBody(
     }
   };
 
-  if (controller.status !== "ready") {
-    return (
-      <div className="environment-subagents">
-        <EnvironmentRow detail={summary} icon={Bot} label="Agents" muted />
-        <p className="environment-subagents__empty" role="status">
-          Reading agents…
-        </p>
-      </div>
-    );
-  }
-
-  if (rows.length === 0) {
-    return (
-      <div className="environment-subagents">
-        <EnvironmentRow detail="None" icon={Bot} label="Agents" />
-      </div>
-    );
-  }
+  // A list still being read says nothing yet: a row that came and went with
+  // every thread opened moved the ones under it.
+  if (controller.status !== "ready" || rows.length === 0) return null;
 
   return (
     <div className="environment-subagents">
       <EnvironmentRow
-        detail={summary}
+        detail={subagentRowsSummary(rows)}
         icon={Bot}
         label="Agents"
         tool="agents"
@@ -159,7 +142,8 @@ function EnvironmentSubagentsBody(
       )}
       {previous.length === 0 ? null : (
         <EnvironmentGroup
-          icon={ChevronRight}
+          body="rows"
+          icon={History}
           title="Previous agents"
           summary={String(previous.length)}
         >
@@ -275,27 +259,7 @@ function AgentRow(props: {
 }
 
 /** "1 working · 2 to review", in the order a reader acts on them. */
-export function subagentSummary(
-  entries: ReadonlyArray<{
-    readonly lifecycleStatus: string;
-    readonly resultAcknowledgement: {
-      readonly required: boolean;
-      readonly acknowledged: boolean;
-    };
-  }>,
-): string {
-  if (entries.length === 0) return "None";
-  return summarizeStatuses(
-    entries.map((entry) => ({
-      waiting: entry.lifecycleStatus === "waiting",
-      active: isActiveSubagentRow({ lifecycleStatus: entry.lifecycleStatus } as SubagentRow),
-      needsReview: subagentNeedsReview(entry as Parameters<typeof subagentNeedsReview>[0]),
-    })),
-  );
-}
-
 function subagentRowsSummary(rows: ReadonlyArray<SubagentRow>): string {
-  if (rows.length === 0) return "None";
   return summarizeStatuses(
     rows.map((row) => ({
       waiting: row.lifecycleStatus === "waiting",

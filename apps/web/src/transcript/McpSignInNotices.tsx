@@ -4,21 +4,19 @@ import {
 } from "@octant/client-runtime/extension-client";
 import type { McpServerConnection } from "@octant/contracts/extension-rpc";
 import type { ExtensionSelection } from "@octant/contracts/extensions";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { McpServerSignInControl } from "../extensions/McpServerSignInControl";
 import { samePollingData } from "../polling/samePollingData";
 import { THREAD_ACTIVITY_RECOVERY_MS } from "../polling/ThreadActivityRevisions";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
-import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import type { McpSignInNoticeProps } from "./McpSignInNotice";
 import "../styles/provider-settings.css";
-import "./mcp-sign-in-notice.css";
 
 /** How long "Signed in" stays, so a sign-in is seen to finish rather than inferred. */
 const SIGNED_IN_NOTICE_MS = 6_000;
 
-// A dismissal outlives a thread switch, which remounts the notice, and ends
+// A dismissal outlives a thread switch, which remounts this, and ends
 // with the window or when the thread no longer waits on that sign-in.
 const dismissed = new Set<string>();
 
@@ -113,36 +111,20 @@ export function McpSignInNotices(
     return () => window.clearTimeout(timer);
   }, [signedIn]);
 
-  const shown = servers.filter((server) => !dismissed.has(`${threadId}/${serverKey(server)}`));
-  if (shown.length === 0 && signedIn === undefined) return null;
-  return (
-    <div className={`mcp-sign-in-notices ${props.className ?? ""}`}>
-      {shown.map((server) => {
+  const notices = useMemo(() => {
+    const waiting = servers
+      .filter((server) => !dismissed.has(`${threadId}/${serverKey(server)}`))
+      .map((server): ComposerNoticeItem => {
         const label = serverLabel(server);
-        return (
-          <OctantAlert
-            action={
-              <OctantButton
-                aria-label={`Dismiss the ${label} sign-in notice`}
-                onClick={() => {
-                  dismissed.add(`${threadId}/${serverKey(server)}`);
-                  // Only to draw without it; a dismissal asks the host nothing.
-                  setServers((current) => [...current]);
-                }}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                Dismiss
-              </OctantButton>
-            }
-            key={serverKey(server)}
-            label={`${label} needs sign-in`}
-            role="status"
-            title={`${label} needs sign-in`}
-            tone="warning"
-          >
-            <p>Once it is signed in, you can use it from the next message.</p>
+        return {
+          key: `mcp-sign-in:${serverKey(server)}`,
+          tone: "warning",
+          role: "status",
+          label: `${label} needs sign-in`,
+          title: `${label} needs sign-in`,
+          text: "Once it is signed in, you can use it from the next message.",
+          moreLabel: "Sign in",
+          more: (
             <McpServerSignInControl
               client={client}
               componentId={String(server.componentId)}
@@ -159,14 +141,28 @@ export function McpSignInNotices(
                 setChanges((count) => count + 1);
               }}
             />
-          </OctantAlert>
-        );
-      })}
-      {signedIn === undefined ? null : (
-        <OctantAlert tone="success">
-          <p>Signed in to {signedIn}. You can use it from the next message.</p>
-        </OctantAlert>
-      )}
-    </div>
-  );
+          ),
+          onDismiss: () => {
+            dismissed.add(`${threadId}/${serverKey(server)}`);
+            // Only to say the rest without it; a dismissal asks the host nothing.
+            setServers((current) => [...current]);
+          },
+        };
+      });
+    if (signedIn === undefined) return waiting;
+    const done: ComposerNoticeItem = {
+      key: "mcp-signed-in",
+      tone: "neutral",
+      transient: true,
+      text: `Signed in to ${signedIn}. You can use it from the next message.`,
+    };
+    return [...waiting, done];
+  }, [client, servers, signedIn, threadId]);
+
+  const { onNotices } = props;
+  useEffect(() => {
+    onNotices(notices);
+    return () => onNotices([]);
+  }, [notices, onNotices]);
+  return null;
 }

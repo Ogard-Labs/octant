@@ -148,7 +148,7 @@ export interface CommandFrontThread {
   /** An absent action offers no command, as it renders no row menu item. */
   readonly actions: ThreadRestRowActions;
   readonly onCustomSnooze?: ((target: SnoozeRequest) => void) | undefined;
-  /** Opens the same destination review as the Computer card. */
+  /** Opens the same destination review as Environment's folder row. */
   readonly onReviewMove?: () => void;
 }
 

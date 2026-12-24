@@ -31,6 +31,7 @@ import {
   type WindowId,
   type WorkThread,
   type WorkTurnState,
+  type MessageSender,
 } from "@octant/contracts";
 import { activeChatTurns } from "@octant/domain/chat-policy";
 import {
@@ -55,6 +56,7 @@ import {
   type ImageJob,
 } from "@octant/contracts";
 import { browserCaptureExportAttachments, generatedImageExportAttachments } from "@octant/domain";
+import { readableMessageSender } from "@octant/domain/message-sender-policy";
 import { redactHostSecretsInValue } from "./process/secretRedaction";
 
 import { buildThreadSnapshot, MAX_CHANGE_BYTES } from "./threadShareSnapshot";
@@ -62,6 +64,18 @@ import { buildThreadSnapshot, MAX_CHANGE_BYTES } from "./threadShareSnapshot";
 const IN_PROGRESS = new Set(["queued", "streaming", "waiting", "running", "accepted"]);
 const MAX_CODE_EXPORT_CONVERSATION_PAGES = 100;
 const decodeCut = Schema.decodeUnknownSync(UtcTimestamp);
+
+/**
+ * A message's text and what sent it: another sender's own words, without the
+ * frame the host put them in, and never as the person's.
+ */
+function sentWords(
+  sender: MessageSender | undefined,
+  prompt: string,
+): Pick<ThreadExportTranscriptEntry, "text" | "sender"> {
+  if (sender === undefined) return { text: prompt };
+  return { text: readableMessageSender(sender, prompt).text ?? prompt, sender: sender.kind };
+}
 
 /**
  * The person's messages a running turn took in, as that turn's user lines at
@@ -73,7 +87,7 @@ function steeredEntries(
 ): ReadonlyArray<ThreadExportTranscriptEntry> {
   return (steered ?? []).map((message) => ({
     role: "user",
-    text: message.body,
+    ...sentWords(message.sender, message.body),
     occurredAt: message.steeredAt,
     status: "completed",
   }));
@@ -420,7 +434,7 @@ export class ThreadExportService {
       } else {
         entries.push({
           role: "user",
-          text: user.body,
+          ...sentWords(turn.sender, user.body),
           occurredAt: turn.createdAt,
           status: "completed",
         });
@@ -521,7 +535,7 @@ export class ThreadExportService {
       if (turn.transcript.length === 0) {
         entries.push({
           role: "user",
-          text: turn.prompt,
+          ...sentWords(turn.sender, turn.prompt),
           occurredAt: turn.acceptedAt,
           status: "completed",
         });
@@ -541,7 +555,7 @@ export class ThreadExportService {
       for (const line of turn.transcript) {
         entries.push({
           role: line.role,
-          text: line.text,
+          ...(line.role === "user" ? sentWords(turn.sender, line.text) : { text: line.text }),
           occurredAt: line.role === "user" ? turn.acceptedAt : turn.updatedAt,
           status: transcriptStatus(line.status ?? turn.status, false),
         });
@@ -703,7 +717,7 @@ export class ThreadExportService {
       else {
         entries.push({
           role: "user",
-          text: prompt,
+          ...sentWords(turn.sender, prompt),
           occurredAt: turn.startedAt,
           status: "completed",
         });

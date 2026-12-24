@@ -1,9 +1,10 @@
 import type { CodeEnvironmentObservation } from "@octant/contracts";
-import { ReviewDiff, GitBranch, Plus, TriangleAlert } from "../ui/icons";
-import type { Ref } from "react";
+import { ReviewDiff, Plus, TriangleAlert } from "../ui/icons";
+import type { ReactNode, Ref } from "react";
 import type { CodeEnvironmentControllerStatus } from "./useCodeEnvironmentController";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { EnvironmentRow } from "./EnvironmentGroup";
+import { DiffStat } from "../ui/DiffStat";
+import { EnvironmentItem, EnvironmentRow } from "./EnvironmentGroup";
 
 export interface EnvironmentGitGroupProps {
   /**
@@ -21,12 +22,19 @@ export interface EnvironmentGitGroupProps {
    * words for a folder that is gone, while the workbench beside it said it was
    * connecting.
    */
-  readonly connecting?: boolean;
+  readonly connecting?: boolean | undefined;
+  /**
+   * The Git actions that need no reading of the checkout, at the end of the
+   * row that says why there is none. A checkout that was read has them on its
+   * branch's row.
+   */
+  readonly menu?: ReactNode;
   /** The failure block, so a parent can hand it the keyboard when a re-read fails. */
   readonly failureRef?: Ref<HTMLDivElement>;
-  readonly onOpenChanges?: () => void;
+  readonly onOpenChanges?: (() => void) | undefined;
 }
 
+/** The checkout's changes, or why there is no reading of them. */
 export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
   const reason =
     props.status === "error"
@@ -35,14 +43,17 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
         ? props.observation.reason
         : undefined;
 
-  if (props.status === "loading" || props.connecting === true) {
+  if (props.connecting === true || props.status === "loading") {
     return (
       <div className="environment-git-group__state" role="status">
-        <EnvironmentRow
-          icon={ReviewDiff}
-          label={props.connecting === true ? "Connecting repository…" : "Loading repository…"}
-          muted
-        />
+        <EnvironmentItem>
+          {props.connecting === true ? (
+            <EnvironmentRow icon={ReviewDiff} label="Connecting repository…" muted />
+          ) : (
+            <EnvironmentRow detail="Reading" icon={ReviewDiff} label="Changes" />
+          )}
+          <RowMenu menu={props.menu} />
+        </EnvironmentItem>
       </div>
     );
   }
@@ -50,70 +61,51 @@ export function EnvironmentGitGroup(props: EnvironmentGitGroupProps) {
     const full = reason ?? "Repository environment is unavailable.";
     return (
       <div className="environment-git-group__state" ref={props.failureRef} tabIndex={-1}>
-        <UnavailableRow reason={full} />
-        <WayOut {...(props.action === undefined ? {} : { action: props.action })} />
+        <UnavailableRow menu={props.menu} reason={full} />
+        <WayOut action={props.action} />
       </div>
     );
   }
   if (props.observation.status !== "ready") {
     return (
       <div className="environment-git-group__state">
-        <UnavailableRow reason={props.observation.reason} />
-        <WayOut {...(props.action === undefined ? {} : { action: props.action })} />
+        <UnavailableRow menu={props.menu} reason={props.observation.reason} />
+        <WayOut action={props.action} />
       </div>
     );
   }
-  const observation = props.observation;
-  const changesLabel =
-    observation.changes === "clean"
-      ? "No uncommitted changes"
-      : observation.changedFileCount !== undefined && observation.changedFileCount > 0
-        ? `${String(observation.changedFileCount)} ${observation.changedFileCount === 1 ? "file" : "files"}`
-        : "Uncommitted changes";
-  const changesRow = (
+  const reading = changesReading(props.observation);
+  const opens = props.onOpenChanges !== undefined && props.observation.changes !== "clean";
+  return (
     <EnvironmentRow
-      {...(props.onOpenChanges === undefined || observation.changes === "clean"
-        ? {}
-        : { ariaLabel: "View changes", onClick: props.onOpenChanges })}
-      detail={<ChangeCount observation={observation} />}
+      ariaLabel={`Changes, ${reading.spoken}${opens ? ". Open Review" : ""}`}
+      {...(opens ? { onClick: props.onOpenChanges } : {})}
+      detail={reading.value}
       icon={ReviewDiff}
-      label={changesLabel}
+      label="Changes"
       tool="review"
     />
   );
+}
 
-  return (
-    <div className="environment-git-group">
-      {changesRow}
-      {observation.branch.kind === "named" ? null : (
-        <EnvironmentRow
-          detail={
-            <span
-              aria-label={`Full commit ${observation.branch.oid}`}
-              className="environment-git-group__mono"
-              title={observation.branch.oid}
-            >
-              {observation.branch.oid.slice(0, 12)}
-            </span>
-          }
-          icon={GitBranch}
-          label="Detached HEAD"
-        />
-      )}
-    </div>
-  );
+function RowMenu(props: { readonly menu: ReactNode }) {
+  if (props.menu === undefined || props.menu === null) return null;
+  return <div className="environment-item__actions">{props.menu}</div>;
 }
 
 /** One muted line with the warning glyph; the full reason is its tooltip and description. */
-function UnavailableRow(props: { readonly reason: string }) {
+function UnavailableRow(props: { readonly reason: string; readonly menu: ReactNode }) {
   return (
     <>
-      <EnvironmentRow
-        icon={TriangleAlert}
-        label="Repository unavailable"
-        muted
-        title={props.reason}
-      />
+      <EnvironmentItem>
+        <EnvironmentRow
+          icon={TriangleAlert}
+          label="Repository unavailable"
+          muted
+          title={props.reason}
+        />
+        <RowMenu menu={props.menu} />
+      </EnvironmentItem>
       <OctantAlert className="visually-hidden" tone="danger">
         {props.reason}
       </OctantAlert>
@@ -121,40 +113,51 @@ function UnavailableRow(props: { readonly reason: string }) {
   );
 }
 
+const counted = (count: number, one: string, many: string) =>
+  `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
+
 /**
- * What the working tree has changed, in the units a reader acts on.
- *
- * "Dirty working tree" says only that something is uncommitted; the totals say
- * whether that is a typo or a day's work. They are shown only when the host
- * measured them, so an unmeasured tree still reads honestly.
+ * What the working tree has changed, in the units a reader acts on: the files,
+ * then the lines. The lines stand only where the host measured some: new files
+ * and binary ones have no counted lines, and "+0 −0" beside "3 files" read as
+ * nothing changed.
  */
-function ChangeCount(props: {
-  readonly observation: Extract<CodeEnvironmentObservation, { readonly status: "ready" }>;
-}) {
-  const { insertions, deletions } = props.observation;
-  // The label beside the count already says clean or uncommitted.
-  if (props.observation.changes === "clean") return null;
-  if (insertions === undefined || deletions === undefined) return null;
-  // New files and binaries have no counted lines: "+0 −0" beside "3 files" read
-  // as nothing changed.
-  if (insertions === 0 && deletions === 0) return null;
-  // A side with nothing on it keeps the row's muted ink: a red "−0" read as
-  // lines removed.
-  return (
-    <span className="environment-git-group__diffstat">
-      <span {...(insertions === 0 ? {} : { className: "environment-git-group__insertions" })}>
-        {`+${insertions.toLocaleString("en")}`}
-      </span>
-      <span {...(deletions === 0 ? {} : { className: "environment-git-group__deletions" })}>
-        {`\u2212${deletions.toLocaleString("en")}`}
-      </span>
-    </span>
-  );
+function changesReading(
+  observation: Extract<CodeEnvironmentObservation, { readonly status: "ready" }>,
+): { readonly value: ReactNode; readonly spoken: string } {
+  if (observation.changes === "clean") return { value: "None", spoken: "none" };
+  const { changedFileCount, insertions, deletions } = observation;
+  const files =
+    changedFileCount === undefined || changedFileCount === 0
+      ? undefined
+      : counted(changedFileCount, "file", "files");
+  const lines =
+    insertions === undefined || deletions === undefined || (insertions === 0 && deletions === 0)
+      ? undefined
+      : { insertions, deletions };
+  if (lines === undefined) {
+    return files === undefined
+      ? { value: "Uncommitted", spoken: "uncommitted" }
+      : { value: files, spoken: files };
+  }
+  return {
+    value: (
+      <>
+        {files === undefined ? null : `${files} `}
+        <span className="environment-diffstat">
+          <DiffStat additions={lines.insertions} deletions={lines.deletions} />
+        </span>
+      </>
+    ),
+    spoken: [
+      ...(files === undefined ? [] : [files]),
+      `${counted(lines.insertions, "line", "lines")} added`,
+      `${counted(lines.deletions, "line", "lines")} removed`,
+    ].join(", "),
+  };
 }
 
-function WayOut(props: {
-  readonly action?: { readonly label: string; readonly onClick: () => void };
-}) {
+function WayOut(props: Pick<EnvironmentGitGroupProps, "action">) {
   if (props.action === undefined) return null;
   return <EnvironmentRow icon={Plus} label={props.action.label} onClick={props.action.onClick} />;
 }

@@ -1,4 +1,5 @@
 import type { HubActScopeSlot } from "../hub/hubActScope";
+import { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { connectorAppNotesContext } from "../persistence/threadConnectorAppNoteStore";
 import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import { randomUUID } from "node:crypto";
@@ -530,6 +531,7 @@ export function wireChat(deps: ChatDependencies) {
       runtimeScratch: deps.threadRuntimeScratch,
       connectorHistory: deps.connectorHistory,
       newThreadOfferIds: deps.newThreadOfferIds,
+      olderFollowUpSenders: olderFollowUpSenders(persistence.automationProjection),
       connectorAppNotes: (threadId) =>
         connectorAppNotesContext(
           persistence.connection,

@@ -47,7 +47,10 @@ export function reusableText(text: string) {
   return text.trim().length > 0 && redactSecretsInValue(text) === text;
 }
 
-/** Only the transcript already on screen. No history index or reads of other conversations. */
+/**
+ * Only the transcript already on screen, and only what the person wrote in it.
+ * No history index or reads of other conversations.
+ */
 export function recentPrompts(page: KeptThreadPage | undefined): ReadonlyArray<string> {
   if (!page) return [];
   const prompts =
@@ -56,8 +59,12 @@ export function recentPrompts(page: KeptThreadPage | undefined): ReadonlyArray<s
           content.role === "user" && targets?.rewindPrompt !== undefined ? [content.body] : [],
         )
       : page.mode === "work"
-        ? page.turns.flatMap((turn) => (turn.delivery || turn.externalInput ? [] : [turn.prompt]))
-        : page.conversation.turns.map((turn) => turn.prompt);
+        ? page.turns.flatMap((turn) =>
+            turn.delivery || turn.externalInput || turn.sender ? [] : [turn.prompt],
+          )
+        : page.conversation.turns.flatMap((turn) =>
+            turn.delivery || turn.sender ? [] : [turn.prompt],
+          );
   const recent = new Set<string>();
   for (const prompt of prompts.reverse()) {
     if (reusableText(prompt)) recent.add(prompt.trim());

@@ -236,6 +236,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
       text: /\bservers?\b/i,
     },
     { where: /^code\/composer\/serverCodeComposer\.ts:/, text: /\bservers?\b/i },
+    { where: /^composer\/ComposerPlace\.tsx:/, text: /^On a server: / },
     { where: /^App\.tsx:/, text: /^Active server checkout$/ },
     { where: /^app\/SidebarContainer\.tsx:/, text: /^Projects on your servers$/ },
     {

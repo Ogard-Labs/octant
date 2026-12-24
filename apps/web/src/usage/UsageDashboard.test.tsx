@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -535,10 +537,14 @@ describe("UsageDashboard", () => {
     await waitFor(() => expect(client.query).toHaveBeenLastCalledWith({ filter: {} }));
   });
 
-  it("applies the narrow activity table class when isNarrow is set", async () => {
+  it("lets the page's width, not the window's, decide when the activity table stacks", async () => {
     const client = createMockClient(seededResponse());
-    render(<UsageDashboard client={client} isNarrow />);
-    const table = await screen.findByRole("table", { name: "daily activity" });
-    expect(table.className).toContain("usage-dashboard__table--narrow");
+    render(<UsageDashboard client={client} />);
+    expect(await screen.findByRole("table", { name: "daily activity" })).toBeVisible();
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/usage.css"), "utf8");
+    expect(styles).toMatch(
+      /@container settings-content \(max-width: 680px\) \{(?:[^{}]|\{[^{}]*\})*\.usage-dashboard__table/,
+    );
+    expect(styles).not.toContain("usage-dashboard__table--narrow");
   });
 });

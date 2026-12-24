@@ -9,18 +9,22 @@ import {
   type ReactNode,
 } from "react";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
-import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { ComposerNoticePill } from "../composer/ComposerNoticePill";
+import { draftKeepNotices } from "../composer/draftKeepNotices";
+import { isQuietLine } from "../composer/noticeOrder";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import { applyComposerCaret } from "../composer/composerThreadDraftStore";
+import { useThreadNotices } from "../shell/threadNotices";
 import { LoadEarlierMessages } from "../transcript/LoadEarlierMessages";
-import { ThreadConnectionNotice } from "../transcript/ThreadConnectionNotice";
+import { MessageArticle, SenderMessage } from "../transcript/SenderMessage";
+import { useThreadConnectionNotice } from "../transcript/ThreadConnectionNotice";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
-import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { ArrowUp, Lock, MessageCircle } from "../ui/icons";
 import { resolvedContent } from "./chatReply";
 import { chatTurnKey } from "./chatTranscriptWindow";
+import { useChatTurnSender } from "./chatTurnSender";
 import type { ChatController } from "./useChatController";
 
 interface ToolsOffConversationProps {
@@ -36,37 +40,49 @@ export function ToolsOffConversation(props: ToolsOffConversationProps) {
   const { controller, view } = props;
   const { thread } = view;
   const disconnected = controller.status === "disconnected";
+  const connection = useThreadConnectionNotice({
+    connected: !disconnected,
+    onRetry: controller.retry,
+  });
+  const said = useThreadNotices(String(thread.id));
+  const news = connection === undefined ? said : [connection, ...said];
   const readOnly =
     props.readOnly ||
     controller.sendToolsOffTurn === undefined ||
     thread.lifecycle !== "active" ||
     thread.completedAt !== undefined ||
     thread.snooze !== undefined;
+  // Neither can be changed in this conversation, so both are words, not controls.
   const facts = (
     <>
-      <OctantBadge>Tools off</OctantBadge>
-      <Lock aria-hidden="true" className="text-muted-foreground" size={12} />
-      <span className="oct-meta truncate" title={thread.modelId}>
-        <span className="sr-only">Fixed model </span>
-        {thread.modelId}
-      </span>
+      <div className="composer-row__where">
+        <span className="composer-place">
+          <Lock aria-hidden="true" size={16} />
+          <span>Tools off</span>
+        </span>
+      </div>
+      <div className="composer-row__how">
+        <span className="composer-place" title={thread.modelId}>
+          <span className="sr-only">Fixed model </span>
+          <span className="composer-mark__name">{thread.modelId}</span>
+        </span>
+      </div>
     </>
   );
 
   return (
     <section aria-label="Chat workspace" className="chat-workspace">
       <h1 className="sr-only">{thread.title}</h1>
-      <ThreadConnectionNotice connected={!disconnected} onRetry={controller.retry} />
       <div className="chat-workspace__conversation">
         <ToolsOffTranscript {...props} readOnly={readOnly} />
       </div>
       {readOnly ? (
-        <div className="thread-column composer-row">
-          <div className="composer-row__leading">{facts}</div>
-          <span className="oct-meta">Read only</span>
-        </div>
+        <>
+          <ComposerNoticePill alone idPrefix="tools-off-read-only" notices={news} />
+          <p className="thread-column oct-meta py-2">{`Tools off · ${thread.modelId} · Read only`}</p>
+        </>
       ) : (
-        <ToolsOffComposer controller={controller} view={view}>
+        <ToolsOffComposer controller={controller} news={news} view={view}>
           {facts}
         </ToolsOffComposer>
       )}
@@ -80,6 +96,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
   const detached = transcriptWindow?.detached;
   const shown = detached?.view ?? props.view;
   const page = detached ?? transcriptWindow;
+  const senderOf = useChatTurnSender();
   const contents = useMemo(
     () => new Map(shown.contents.map((content) => [String(content.contentId), content])),
     [shown.contents],
@@ -151,17 +168,26 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
         )
       }
       renderItem={(turn) => {
+        const sender = senderOf(shown.thread, turn);
         const prompt = resolvedContent(contents, turn.userMessageRef, "user")?.body;
         const attempt = turn.attempts.at(-1);
         const reply = attempt?.responseRefs[0];
         const pending = attempt?.outcome === "queued" || attempt?.outcome === "streaming";
         return (
           <div className="chat-transcript__turn">
-            <article aria-label="Your message" className="turn-user">
-              <div className="bubble">
-                <p>{prompt ?? "Message content is unavailable."}</p>
-              </div>
-            </article>
+            <MessageArticle
+              className={sender === undefined ? "turn-user" : "turn-sender"}
+              label="Your message"
+              sender={sender}
+            >
+              {sender === undefined ? (
+                <div className="bubble">
+                  <p>{prompt ?? "Message content is unavailable."}</p>
+                </div>
+              ) : (
+                <SenderMessage at={turn.createdAt} prompt={prompt} sender={sender} />
+              )}
+            </MessageArticle>
             <article aria-label="Assistant reply" className="turn-agent">
               {attempt?.outcome === "completed" && reply !== undefined ? (
                 <p className="whitespace-pre-wrap wrap-anywhere">
@@ -177,6 +203,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
                     ? "The reply was cancelled."
                     : "No reply was received."}
                   {props.readOnly ||
+                  sender !== undefined ||
                   prompt === undefined ||
                   controller.pendingDraft !== "" ? null : (
                     <OctantButton
@@ -202,6 +229,8 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
 // attachment handlers. Use its visual primitives with a plain textarea here.
 function ToolsOffComposer(props: {
   readonly controller: ChatController;
+  /** The connection and what happened in the thread, for the pill or the quiet line. */
+  readonly news: ReadonlyArray<ComposerNoticeItem>;
   readonly view: ChatThreadView;
   readonly children: ReactNode;
 }) {
@@ -235,12 +264,14 @@ function ToolsOffComposer(props: {
     }
   }
 
-  const notices: ComposerNoticeItem[] = [];
+  const passing = sending && !waiting ? "Sending…" : props.news.find(isQuietLine)?.text;
+  const notices = props.news.filter((notice) => !isQuietLine(notice));
   const failure = error ?? controller.errorMessage;
   if (failure && controller.status !== "disconnected") {
     notices.push({
       key: "delivery",
       tone: "danger",
+      title: "Message not confirmed",
       text: failure,
       action: (
         <OctantButton
@@ -250,29 +281,32 @@ function ToolsOffComposer(props: {
           }}
           size="sm"
           type="button"
-          variant="outline"
+          variant="secondary"
         >
           Reload conversation
         </OctantButton>
       ),
     });
   }
-  if (controller.draftPersistError) {
-    notices.push({ key: "draft", tone: "warning", text: controller.draftPersistError });
-  }
+  notices.push(
+    ...draftKeepNotices({
+      stagedDropped: false,
+      persistError: controller.draftPersistError,
+    }),
+  );
   return (
     <section
       aria-label="Chat composer"
       className="composer thread-composer chat-composer thread-column composer--carded composer--follow-up"
     >
       <div className="composer-frame">
-        {sending && !waiting ? (
+        {passing === undefined ? null : (
           <div className="composer-progress" role="status">
-            <span className="composer-progress__line">Sending…</span>
+            <span className="composer-progress__line">{passing}</span>
           </div>
-        ) : null}
-        <ComposerNoticeCard idPrefix={noticeId} notices={notices} />
-        <div className="thread-composer__surface" data-shape="box">
+        )}
+        <ComposerNoticePill idPrefix={noticeId} notices={notices} />
+        <div className="thread-composer__surface">
           <div className="composer-field">
             <div className="composer-field__prompt">
               <OctantTextarea
@@ -306,24 +340,25 @@ function ToolsOffComposer(props: {
                 value={pendingDraft}
               />
             </div>
+            <div className="composer-field__actions">
+              <OctantButton
+                aria-label="Send message"
+                disabled={disabled}
+                onClick={() => void send()}
+                size="icon"
+                type="button"
+              >
+                <ArrowUp aria-hidden="true" size={16} />
+              </OctantButton>
+            </div>
           </div>
-          <div className="composer-row chat-composer__bar">
-            <div className="composer-row__leading" id={factsId}>
-              {props.children}
-            </div>
-            <div className="composer-actions chat-composer__actions">
-              <div className="composer-field__actions">
-                <OctantButton
-                  aria-label="Send message"
-                  disabled={disabled}
-                  onClick={() => void send()}
-                  size="icon"
-                  type="button"
-                >
-                  <ArrowUp aria-hidden="true" size={16} />
-                </OctantButton>
-              </div>
-            </div>
+          <div
+            aria-label="Where and how the thread runs"
+            className="composer-row"
+            id={factsId}
+            role="group"
+          >
+            {props.children}
           </div>
         </div>
       </div>

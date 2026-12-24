@@ -134,6 +134,11 @@ export function LinearConnectionSettings({
   >();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [personalKey, setPersonalKey] = useState("");
+  /** A key typed and folded away is dropped, so none is held where nothing shows it. */
+  const toggleAdvanced = () => {
+    if (advancedOpen) setPersonalKey("");
+    setAdvancedOpen(!advancedOpen);
+  };
   const [personalBusy, setPersonalBusy] = useState(false);
   const [filtersByAccount, setFiltersByAccount] = useState<
     ReadonlyMap<string, LinearIssueFilterOptions>
@@ -366,6 +371,7 @@ export function LinearConnectionSettings({
         focusedId={focusedId}
         mappingError={mappingError}
         onProjectLinearTargetChange={onProjectLinearTargetChange}
+        onToggleAdvanced={toggleAdvanced}
         personalBusy={personalBusy}
         personalKey={personalKey}
         projects={projects}
@@ -375,7 +381,6 @@ export function LinearConnectionSettings({
         runCommand={(kind) => void runCommand(kind)}
         saveMapping={saveMapping}
         savingProjectId={savingProjectId}
-        setAdvancedOpen={setAdvancedOpen}
         setCommandError={setCommandError}
         setDisconnectArmed={(armed) => setDisconnectTarget(armed ? { kind: "single" } : undefined)}
         setPersonalBusy={setPersonalBusy}
@@ -871,7 +876,7 @@ export function LinearConnectionSettings({
         <div className="linear-settings__controls">
           <OctantButton
             aria-expanded={advancedOpen}
-            onClick={() => setAdvancedOpen((open) => !open)}
+            onClick={toggleAdvanced}
             type="button"
             variant="ghost"
           >
@@ -959,7 +964,7 @@ interface SingleAccountProps {
   readonly runCommand: (kind: "setup" | "refresh" | "logout") => void;
   readonly saveMapping: (projectId: ProjectId, next: ProjectLinearTarget | null) => Promise<void>;
   readonly setDisconnectArmed: (armed: boolean) => void;
-  readonly setAdvancedOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  readonly onToggleAdvanced: () => void;
   readonly setPersonalKey: (value: string) => void;
   readonly setPersonalBusy: (busy: boolean) => void;
   readonly setCommandError: (message: string | undefined) => void;
@@ -1245,7 +1250,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
         <div className="linear-settings__controls">
           <OctantButton
             aria-expanded={props.advancedOpen}
-            onClick={() => props.setAdvancedOpen((open) => !open)}
+            onClick={props.onToggleAdvanced}
             type="button"
             variant="ghost"
           >

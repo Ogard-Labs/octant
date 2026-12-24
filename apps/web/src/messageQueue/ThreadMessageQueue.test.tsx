@@ -222,6 +222,44 @@ describe("message queue controls", () => {
     );
   });
 
+  it("names who a waiting message is from and shows their words, not the frame round them", async () => {
+    const host = queueTestHost();
+    const item = {
+      status: "queued",
+      revision: 0,
+      createdAt: "2026-10-03T10:00:00.000Z",
+      payload: { mode: "work", prompt: "Message from another agent:\n\nCheck the notes." },
+    };
+    host.publish(
+      decodeThreadMessageQueueSnapshot({
+        scope: { mode: "work", threadId },
+        version: 2,
+        paused: false,
+        items: [
+          {
+            ...item,
+            messageId: crypto.randomUUID(),
+            sender: { kind: "outside-agent", name: "Release bot", text: "Check the notes." },
+          },
+          { ...item, messageId: crypto.randomUUID() },
+        ],
+      }),
+    );
+    function Harness() {
+      return (
+        <ThreadMessageQueue
+          queue={useThreadMessageQueue({ mode: "work", threadId, client: host })}
+        />
+      );
+    }
+    render(<Harness />);
+    expect(await screen.findByText("From Release bot · outside agent")).toBeVisible();
+    expect(screen.getByText("Check the notes.")).toBeVisible();
+    // The person can type the same frame; what they typed is shown as they typed it.
+    expect(screen.getAllByText(/^Message from another agent:/)).toHaveLength(1);
+    expect(screen.getAllByText(/^From /)).toHaveLength(1);
+  });
+
   it("offers no edit, move or removal for a message the running turn is still taking", async () => {
     const host = queueTestHost();
     const user = userEvent.setup();

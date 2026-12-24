@@ -87,6 +87,7 @@ import {
   SHELL_WORKSPACE,
   STOREFRONT,
 } from "./shellFixtures";
+import { OPEN_IN_MENU } from "./sceneList";
 import { desktopBehindGlass } from "./groundScenes";
 import {
   BROWSER_CARD_PAGES,
@@ -135,6 +136,8 @@ interface ShellWindow {
   readonly reader?: boolean;
   /** That Inbox holds more than the window does, so it can be scrolled (`scrollTo` in the scene list). */
   readonly longInbox?: boolean;
+  /** Settings is open in the thread's place, beside the sidebar. */
+  readonly settings?: boolean;
   /** Navigator is open in its own panel beside the stage. */
   readonly navigator?: boolean;
   /** The Mac window has its Glass on, at the level it has by default. */
@@ -230,6 +233,17 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     dock: "both",
     projectAction: true,
     reader: true,
+  },
+  {
+    // Settings beside the threads: its page list on the page's ground, the page
+    // after it, no thread's row selected and the account face marked.
+    id: "shell-settings",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "both",
+    projectAction: true,
+    settings: true,
   },
   {
     // Navigator opened as a primary workspace thread, with Home leading the rail
@@ -640,14 +654,19 @@ function useEnvironmentPin(pinned: boolean) {
   });
 }
 
+/** The account the scene's thread runs on, whose plan Environment shows. */
+const PLAN_ACCOUNT = RAIL_ACCOUNTS[0]?.id;
+
 function ShellWindowScene(props: {
   readonly window: ShellWindow;
   readonly theme: ThemeSettings;
   readonly thread: ReactNode;
+  readonly settingsPage: ReactNode;
 }) {
   const { desktop, iconRail, sidebarHidden } = props.window;
   useEnvironmentPin(props.window.environmentPinned === true);
   const reader = props.window.reader === true;
+  const settingsOpen = props.window.settings === true;
   const projectPage = props.window.projectPage === true;
   const inboxItems = props.window.longInbox === true ? SHELL_LONG_INBOX_ITEMS : SHELL_INBOX_ITEMS;
   const navigator = props.window.navigator === true;
@@ -665,7 +684,8 @@ function ShellWindowScene(props: {
   const tabs = describeUtilityTabs(dock.tabs);
   // A reader page or Navigator's workspace view replaces the active thread, so
   // it hides that thread's dock tools.
-  const dockOnScreen = !reader && !navigator && !projectPage && props.window.panelHidden !== true;
+  const dockOnScreen =
+    !reader && !settingsOpen && !navigator && !projectPage && props.window.panelHidden !== true;
   // The panel takes its column when a tool is open or its toggle asked for it
   // beside the card alone, as `dockColumnOpen` decides in the app. On tools
   // alone, the asked panel was drawn as a strip that held only its +.
@@ -714,14 +734,12 @@ function ShellWindowScene(props: {
       openInApplications={knownOpenInApplications(settings.openInApplications)}
       project={CODE_PROJECT}
       projectClient={CLIENTS.project}
+      onOpenChanges={noop}
+      onOpenGit={noop}
       tab={SHELL_THREAD}
-      {...(props.window.dock === "browser"
-        ? {
-            onOpenChanges: noop,
-            threadMove: { hostName: "This computer", isThisComputer: true },
-          }
-        : {})}
+      threadMove={{ hostName: "Studio", isThisComputer: true }}
       usageDashboardClient={CLIENTS.usage}
+      {...(PLAN_ACCOUNT === undefined ? {} : { workerProviderInstanceId: PLAN_ACCOUNT })}
     >
       {props.thread}
     </CodeThreadEnvironment>
@@ -767,6 +785,7 @@ function ShellWindowScene(props: {
           onSidebarCollapsedChange={noop}
           sidebar={
             <ShellSidebar
+              accountCurrent={settingsOpen}
               onNewCoordinator={noop}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
               {...(projectPage ? { activeDestination: "projects" as const } : {})}
@@ -785,7 +804,7 @@ function ShellWindowScene(props: {
               onOpenSettings={noop}
               projectSection={
                 props.window.sidebarRows === undefined ? (
-                  <ThreadList reader={reader || projectPage} />
+                  <ThreadList reader={reader || settingsOpen || projectPage} />
                 ) : (
                   <ServerCodeProjectsContext.Provider value={SHELL_SERVER_PROJECTS}>
                     <ThreadList
@@ -846,7 +865,8 @@ function ShellWindowScene(props: {
               {props.window.notices === "stack" ? (
                 <HostConnectionNotice lost onRetry={noop} onViewUpdate={noop} recoveries={0} />
               ) : null}
-              <div className="primary-workspace-layer">
+              {settingsOpen ? <div className="settings-layer">{props.settingsPage}</div> : null}
+              <div className="primary-workspace-layer" hidden={settingsOpen}>
                 {navigator ? (
                   <NavigatorSidePanel
                     controller={SHELL_NAVIGATOR}
@@ -991,11 +1011,21 @@ function glassTheme(plain: ThemeSettings): ThemeSettings {
 }
 
 /** The whole-window scenes, each with the thread it is given in its pane. */
-export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRenderer> {
+export function shellRenderers(
+  thread: () => ReactNode,
+  settingsPage: () => ReactNode,
+): ReadonlyArray<ShellRenderer> {
   return WINDOWS.map((window) => ({
     id: window.id,
     render: (theme) => {
-      const shell = <ShellWindowScene theme={theme} thread={thread()} window={window} />;
+      const shell = (
+        <ShellWindowScene
+          settingsPage={window.settings === true ? settingsPage() : null}
+          theme={theme}
+          thread={thread()}
+          window={window}
+        />
+      );
       if (window.dock !== "browser") return shell;
       return (
         <ComposerContextMeterProvider
@@ -1045,12 +1075,17 @@ export function shellRenderers(thread: () => ReactNode): ReadonlyArray<ShellRend
         await drawn(
           `${window.environmentPinned === true ? ".floating-environment__pictures" : ".thread-activity-pip-stack"} .thread-activity-pip--browser:nth-child(3) img`,
         )();
-      if (window.reader === true || window.navigator === true || window.panelHidden === true)
+      if (
+        window.reader === true ||
+        window.settings === true ||
+        window.navigator === true ||
+        window.panelHidden === true
+      )
         return;
       const { tabs } = SHELL_DOCKS[window.dock];
       if (tabs.some((tab) => tab.surface === "environment")) {
         await drawn(".floating-environment .thread-environment-dock")();
-        if (window.desktop) await drawn(".floating-environment .environment-open-in__menu")();
+        if (window.desktop) await drawn(`.floating-environment ${OPEN_IN_MENU}`)();
       }
       if (tabs.some((tab) => tab.surface === "terminal"))
         await drawn(".dock-tile .xterm-rows > div, .dock-tile .xterm-screen canvas")();

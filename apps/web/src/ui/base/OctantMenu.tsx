@@ -33,9 +33,11 @@ import {
   DropdownMenuTrigger as OctantMenuTrigger,
 } from "../shadcn/dropdown-menu";
 import { menuIconColumn } from "../shadcn/menu-row";
+import { closeOpenMenus } from "../shadcn/open-menus";
 import { cn } from "../shadcn/utils";
 
 export {
+  closeOpenMenus,
   OctantMenuRoot,
   OctantMenuCheckboxItem,
   OctantMenuChoiceList,
@@ -187,6 +189,61 @@ export interface OctantMenuAction {
   readonly icon?: ReactNode;
   readonly label: string;
   readonly onSelect: () => void;
+  /** An action that is one choice of several: its row opens the list beside it. */
+  readonly choices?: OctantMenuActionChoices;
+}
+
+export interface OctantMenuActionChoices {
+  readonly value: string;
+  readonly options: ReadonlyArray<{ readonly id: string; readonly label: string }>;
+  readonly onChange: (value: string) => void;
+}
+
+/** One row of an action menu: a plain action, or a list beside it. */
+function ActionRow(props: { readonly action: OctantMenuAction; readonly hasIcons: boolean }) {
+  const { action } = props;
+  const { choices } = action;
+  const disabled = action.disabled === true ? { disabled: true } : {};
+  const words = (
+    <>
+      {props.hasIcons ? (
+        <span aria-hidden="true" className={menuIconColumn}>
+          {action.icon}
+        </span>
+      ) : null}
+      <span className="truncate">{action.label}</span>
+    </>
+  );
+  if (choices !== undefined) {
+    return (
+      <OctantMenuSub>
+        <OctantMenuSubTrigger {...disabled}>{words}</OctantMenuSubTrigger>
+        <OctantMenuSubPopup>
+          <DropdownMenuRadioGroup
+            onValueChange={(value) => {
+              if (typeof value === "string") choices.onChange(value);
+            }}
+            value={choices.value}
+          >
+            {choices.options.map((option) => (
+              <DropdownMenuRadioItem closeOnClick key={option.id} value={option.id}>
+                <span className="truncate">{option.label}</span>
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </OctantMenuSubPopup>
+      </OctantMenuSub>
+    );
+  }
+  return (
+    <DropdownMenuItem
+      {...(action.destructive === true ? { destructive: true } : {})}
+      {...disabled}
+      onClick={action.onSelect}
+    >
+      {words}
+    </DropdownMenuItem>
+  );
 }
 
 export interface OctantMenuProps {
@@ -369,19 +426,7 @@ export function OctantMenu(props: OctantMenuProps) {
                 ) : null}
                 <CaptionedGroup caption={caption}>
                   {actions.map((action) => (
-                    <DropdownMenuItem
-                      key={action.label}
-                      {...(action.destructive === true ? { destructive: true } : {})}
-                      {...(action.disabled === true ? { disabled: true } : {})}
-                      onClick={action.onSelect}
-                    >
-                      {hasIcons ? (
-                        <span aria-hidden="true" className={menuIconColumn}>
-                          {action.icon}
-                        </span>
-                      ) : null}
-                      <span className="truncate">{action.label}</span>
-                    </DropdownMenuItem>
+                    <ActionRow action={action} hasIcons={hasIcons} key={action.label} />
                   ))}
                 </CaptionedGroup>
               </Fragment>

@@ -42,9 +42,8 @@ import {
   type ProjectOverviewDraftRef,
 } from "../composer/useNewTaskPrompt";
 import { NewThreadDraftContext, type NewThreadDraftBinding } from "../composer/newThreadDrafts";
-import { ComposerNoticeProvider } from "../composer/ComposerNotice";
+import { ComposerNoticeProvider, type ComposerNoticeItem } from "../composer/ComposerNotice";
 import { createPortal } from "react-dom";
-import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantToast } from "../ui/base/OctantToast";
 import { WindowNoticeStackContext } from "./windowNotice";
 import { ComposerSubagentsContext } from "../composer/ComposerSubagents";
@@ -120,7 +119,7 @@ import { providerGroupsForProject } from "../projects/providerGroupsForProject";
 import { pickerHasReadyInstance } from "../providers/pickerReadiness";
 import { hubAdministrationOf, type OctantHostBridge } from "./hostBridge";
 import { usePersonalMove } from "../environment/threadMove/usePersonalMove";
-import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveComputerCard";
+import type { ThreadMoveEnvironment } from "../environment/threadMove/ThreadMoveControls";
 import type { ProviderController } from "../providers/useProviderController";
 import {
   modelRolePickerGroups,
@@ -209,7 +208,7 @@ const CoordinatorWorkerAskRows = lazy(() =>
 );
 import { ThreadSubagentsProvider } from "../agents/threadSubagents";
 import { ThreadHarnessNotes, ThreadHarnessSession } from "../harness/ThreadHarnessCards";
-import { ThreadAsksContext } from "../transcript/threadAsks";
+import { ThreadAsksContext, ThreadOpeningContext } from "../transcript/threadAsks";
 import {
   CoordinatorWorkerCards,
   CoordinatorWorkersPanelSlot,
@@ -498,6 +497,8 @@ export interface WorkspaceViewProps {
    */
   readonly renderPairedComputerCodeStart?: () => ReactNode | undefined;
   readonly hidden?: boolean;
+  /** A page, Settings or Zen covers the panes: nobody is looking at their threads. */
+  readonly threadsCovered?: boolean;
   readonly layout: WorkspaceLayoutNode;
   readonly memoryRevision?: number;
   readonly onMemoryChanged?: () => void;
@@ -883,7 +884,6 @@ export interface WorkspaceViewProps {
    * named by this Project opens its Where > Start from branch picker once.
    */
   readonly draftStartFrom?: { readonly projectId: string } | undefined;
-  readonly draftApprovalLabel?: string;
   readonly draftSelectedProviderInstanceId?: import("@octant/contracts/providers").ProviderInstanceId;
   readonly draftSelectedModelId?: import("@octant/contracts/providers").ProviderModelId;
   readonly draftDefaultPermissionMode?: import("@octant/contracts/providers").PermissionMode;
@@ -1119,17 +1119,26 @@ export function WorkspaceView(props: WorkspaceViewProps) {
   const activePaneId = props.workspace.activePaneIds[props.mode];
   const activeSurface = findPaneInLayout(props.layout, activePaneId)?.surface;
   const homeSlot = useHomeComposerSlot();
-  // The offer stands beside a composer when the active pane has one; a Browser
-  // or Canvas tab, or no pane at all, has none, and it is a notice in the
-  // window's stack instead.
+  // The offer is said in the pill of the active pane's composer when it has
+  // one; a Browser or Canvas tab, a composer still loading, or no pane at all
+  // has none, and it is a notice in the window's stack instead.
   const inlineNotice =
     activeSurface !== undefined &&
     (activeSurface.kind === "draft-thread" || offersThreadComposer(activeSurface));
   const noticeStack = useContext(WindowNoticeStackContext);
-  const contextNotice =
+  const contextOffer =
+    props.crossContextOffer === undefined
+      ? undefined
+      : crossContextNotice({
+          message: props.crossContextOffer.message,
+          onDismiss: props.onDismissCrossContextOffer,
+          onOpenInNewWindow: props.crossContextOffer.canOpenInNewWindow
+            ? props.onOpenCrossContextInNewWindow
+            : undefined,
+        });
+  const contextToast = () =>
     props.crossContextOffer === undefined ? null : (
-      <CrossContextNotice
-        inline={inlineNotice}
+      <CrossContextToast
         message={props.crossContextOffer.message}
         stack={noticeStack}
         {...(props.onDismissCrossContextOffer === undefined
@@ -1207,7 +1216,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                 ? { "data-octant-start-only": "true" }
                 : {})}
             >
-              {inlineNotice ? null : contextNotice}
+              {inlineNotice ? null : contextToast()}
               <SplitWorkspace
                 key={JSON.stringify(props.workspace.contextByMode[props.mode])}
                 {...(props.contentTabs === undefined ? {} : { contentTabs: props.contentTabs })}
@@ -1269,7 +1278,10 @@ export function WorkspaceView(props: WorkspaceViewProps) {
                           active={paneId === activePaneId}
                         >
                           <ComposerNoticeProvider
-                            value={paneId === activePaneId && inlineNotice ? contextNotice : null}
+                            fallback={contextToast}
+                            value={
+                              paneId === activePaneId && inlineNotice ? contextOffer : undefined
+                            }
                           >
                             <ComposerContextMeterGate
                               enabled={
@@ -1656,12 +1668,19 @@ function PaneThreadCards(props: {
   readonly children: ReactNode;
 }) {
   const { surface } = props;
+  const opening = [
+    String(surface.id),
+    "threadId" in surface ? String(surface.threadId) : "",
+    props.props.threadsCovered === true ? "covered" : "shown",
+  ].join(":");
   const cards = (
-    <ThreadAsksContext value={threadAsksFor(surface, props.props, props.active)}>
-      <ComposerSubagentsContext value={subagentsTrayFor(surface, props.props)}>
-        {props.children}
-      </ComposerSubagentsContext>
-    </ThreadAsksContext>
+    <ThreadOpeningContext value={opening}>
+      <ThreadAsksContext value={threadAsksFor(surface, props.props, props.active)}>
+        <ComposerSubagentsContext value={subagentsTrayFor(surface, props.props)}>
+          {props.children}
+        </ComposerSubagentsContext>
+      </ThreadAsksContext>
+    </ThreadOpeningContext>
   );
   if (!onOwnHost(surface))
     return <PhoneContinuationContext value={undefined}>{cards}</PhoneContinuationContext>;
@@ -1878,46 +1897,43 @@ function offersThreadComposer(surface: WorkspaceTab): boolean {
   );
 }
 
-function CrossContextNotice(props: {
-  readonly inline?: boolean;
+/** The offer to open a thread of another Project, as the active composer's message. */
+function crossContextNotice(offer: {
+  readonly message: string;
+  readonly onDismiss: (() => void) | undefined;
+  readonly onOpenInNewWindow: (() => void) | undefined;
+}): ComposerNoticeItem {
+  return {
+    key: "cross-context",
+    tone: "warning",
+    title: CROSS_CONTEXT_TITLE,
+    text: offer.message,
+    ...(offer.onOpenInNewWindow === undefined
+      ? {}
+      : {
+          action: (
+            <OctantButton
+              onClick={offer.onOpenInNewWindow}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Open in new window
+            </OctantButton>
+          ),
+        }),
+    ...(offer.onDismiss === undefined ? {} : { onDismiss: offer.onDismiss }),
+  };
+}
+
+const CROSS_CONTEXT_TITLE = "That Project is not open here";
+
+function CrossContextToast(props: {
   readonly message: string;
   readonly onDismiss?: () => void;
   readonly onOpenInNewWindow?: () => void;
   readonly stack: HTMLElement | null;
 }) {
-  // Beside a composer the offer is one of its notice cards, above the box;
-  // with no composer to stand beside it is a notice in the window's one stack.
-  if (props.inline) {
-    const actions = (
-      <>
-        {props.onOpenInNewWindow === undefined ? null : (
-          <OctantButton
-            className="workspace-cross-context-banner__new-window"
-            onClick={props.onOpenInNewWindow}
-            type="button"
-            variant="secondary"
-          >
-            Open in new window
-          </OctantButton>
-        )}
-        {props.onDismiss === undefined ? null : (
-          <OctantButton
-            className="workspace-cross-context-banner__dismiss"
-            onClick={props.onDismiss}
-            type="button"
-            variant="ghost"
-          >
-            Dismiss
-          </OctantButton>
-        )}
-      </>
-    );
-    return (
-      <OctantAlert action={actions} className="composer-notice" role="alert">
-        {props.message}
-      </OctantAlert>
-    );
-  }
   const onOpenInNewWindow = props.onOpenInNewWindow;
   const notice = (
     <OctantToast
@@ -1927,7 +1943,7 @@ function CrossContextNotice(props: {
       detail={props.message}
       lasting
       onDismiss={props.onDismiss ?? (() => undefined)}
-      title="That Project is not open here"
+      title={CROSS_CONTEXT_TITLE}
       tone="warning"
     />
   );
@@ -2669,10 +2685,10 @@ function renderCodeTab(
                     ...(props.providerController.snapshot === undefined
                       ? {}
                       : { providerSnapshot: props.providerController.snapshot }),
-                    ...(activeThread?.providerInstanceId === undefined
-                      ? {}
-                      : { workerProviderInstanceId: activeThread.providerInstanceId }),
                   })}
+              {...(activeThread?.providerInstanceId === undefined
+                ? {}
+                : { workerProviderInstanceId: activeThread.providerInstanceId })}
               {...(props.spendCeilingShown === true ? { spendCeilingShown: true } : {})}
               {...(props.onOpenUsageDashboard === undefined
                 ? {}
@@ -2855,9 +2871,6 @@ function renderNonCodeTab(
           {...(props.draftCoordinator === undefined || tab.mode !== "code"
             ? {}
             : { coordinator: props.draftCoordinator })}
-          {...(props.draftApprovalLabel === undefined
-            ? {}
-            : { approvalLabel: props.draftApprovalLabel })}
           providerGroups={props.draftProviderGroups ?? []}
           {...(props.draftSelectedProviderInstanceId === undefined
             ? {}
@@ -4187,9 +4200,9 @@ function resolveCodeTabCheckoutId(
 }
 
 /**
- * The Computer card's facts for a thread in this mode: the host it runs on,
- * and, only when that is this computer and the window is a local desktop
- * window, the loopback hub administration for Share with visitor.
+ * What Environment knows about the computer of a thread in this mode: the host
+ * it runs on, and, only when that is this computer and the window is a local
+ * desktop window, the loopback hub administration for Share with visitor.
  */
 function threadMoveEnvironmentFor(
   props: WorkspaceViewProps,

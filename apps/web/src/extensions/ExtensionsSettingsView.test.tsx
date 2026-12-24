@@ -2821,7 +2821,7 @@ describe("Installed cards at phone width", () => {
       "utf8",
     ).replace(/\s+/g, " ");
     expect(styles).toMatch(
-      /@media \(max-width: 640px\) \{ \.extensions-settings__cards \.extcard > \.extcard-right \{[^}]*grid-column: 2 \/ -1;[^}]*grid-row: 3;/,
+      /@container settings-content \(max-width: 640px\) \{ \.extensions-settings__cards \.extcard > \.extcard-right \{[^}]*grid-column: 2 \/ -1;[^}]*grid-row: 3;/,
     );
   });
 });
@@ -2856,7 +2856,7 @@ describe("Install review at phone width", () => {
     // Observed at 390px: the kind line kept its column beside the name and the
     // two were drawn over each other.
     expect(styles()).toMatch(
-      /@media \(max-width: 640px\) \{ \.extensions-settings__preview \.extensions-settings__component \{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
+      /@container settings-content \(max-width: 640px\) \{ \.extensions-settings__preview \.extensions-settings__component \{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
     );
   });
 });

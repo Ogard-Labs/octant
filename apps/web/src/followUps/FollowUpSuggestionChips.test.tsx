@@ -8,6 +8,7 @@ import {
   FollowUpSuggestionContext,
   useComposerSuggestion,
 } from "./FollowUpSuggestionChips";
+import { ComposerNotices } from "../composer/composerNotices.test-support";
 import { ThreadActivityRevisionsContext } from "../polling/ThreadActivityRevisions";
 
 function ComposerProbe() {
@@ -201,12 +202,14 @@ describe("FollowUpSuggestionChips", () => {
       dismiss: vi.fn(),
     };
     render(
-      <FollowUpSuggestionChips
-        client={client as never}
-        mode="code"
-        onCreated={vi.fn()}
-        threadId={otherThread}
-      />,
+      <ComposerNotices>
+        <FollowUpSuggestionChips
+          client={client as never}
+          mode="code"
+          onCreated={vi.fn()}
+          threadId={otherThread}
+        />
+      </ComposerNotices>,
     );
 
     await userEvent.click(await screen.findByRole("button", { name: "Do it here" }));
@@ -227,12 +230,14 @@ describe("FollowUpSuggestionChips", () => {
       dismiss: vi.fn(),
     };
     render(
-      <FollowUpSuggestionChips
-        client={client as never}
-        mode="code"
-        onCreated={vi.fn()}
-        threadId={otherThread}
-      />,
+      <ComposerNotices>
+        <FollowUpSuggestionChips
+          client={client as never}
+          mode="code"
+          onCreated={vi.fn()}
+          threadId={otherThread}
+        />
+      </ComposerNotices>,
     );
     await userEvent.click(await screen.findByRole("button", { name: "New worktree" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("target-unavailable");
@@ -335,12 +340,14 @@ describe("FollowUpSuggestionChips", () => {
       }),
     };
     render(
-      <FollowUpSuggestionChips
-        client={client as never}
-        mode="code"
-        onCreated={vi.fn()}
-        threadId={otherThread}
-      />,
+      <ComposerNotices>
+        <FollowUpSuggestionChips
+          client={client as never}
+          mode="code"
+          onCreated={vi.fn()}
+          threadId={otherThread}
+        />
+      </ComposerNotices>,
     );
     await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
     expect(await screen.findByText("This suggestion could not be skipped.")).toBeVisible();
@@ -668,12 +675,14 @@ describe("FollowUpSuggestionChips", () => {
       dismiss: vi.fn(),
     };
     const view = render(
-      <FollowUpSuggestionChips
-        client={client as never}
-        mode="code"
-        onCreated={onCreated}
-        threadId={parentThread}
-      />,
+      <ComposerNotices>
+        <FollowUpSuggestionChips
+          client={client as never}
+          mode="code"
+          onCreated={onCreated}
+          threadId={parentThread}
+        />
+      </ComposerNotices>,
     );
     await userEvent.click(await screen.findByRole("button", { name: "New worktree" }));
     await waitFor(() =>
@@ -686,12 +695,14 @@ describe("FollowUpSuggestionChips", () => {
 
     // Navigating into the new thread surfaces the warning and lets the person recover the prompt.
     view.rerender(
-      <FollowUpSuggestionChips
-        client={client as never}
-        mode="code"
-        onCreated={onCreated}
-        threadId={childThread}
-      />,
+      <ComposerNotices>
+        <FollowUpSuggestionChips
+          client={client as never}
+          mode="code"
+          onCreated={onCreated}
+          threadId={childThread}
+        />
+      </ComposerNotices>,
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /Not sure this follow-up prompt was sent/,

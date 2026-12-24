@@ -1,7 +1,6 @@
-import "../styles/environment-details.css";
 import "../context/context.css";
 import type { ContextCompactionExecutor } from "@octant/contracts/context";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { CompactSessionButton, CompactSessionConfirm } from "../context/CompactSession";
 import { composerContextReading } from "../context/composerContextMeterReading";
 import { useComposerContextMeterScope } from "../context/composerContextMeterScope";
@@ -9,111 +8,120 @@ import { compactTokenCount, type ContextWindowSegment } from "../context/context
 import { compactionOffer } from "../context/sessionCompactionPresentation";
 import { OctantButton } from "../ui/base/OctantButton";
 import { Gauge } from "../ui/icons";
-import { EnvironmentRow } from "./EnvironmentGroup";
+import { EnvironmentItem, EnvironmentTile } from "./EnvironmentGroup";
 
 /**
- * Keep the same reading as the composer's ring. With no window named there is
- * no current context to claim: a bare "18.4K used" here stood beside the
- * popover's "doesn't report a context window" for the same thread.
+ * The thread's context, in one row: how much of the window is used, as the
+ * composer's meter reads it, with Compact session at its end. The row opens to
+ * the tokens, what fills the window, and what the caller folds under it. With
+ * no window named there is no share to claim: a bare "18.4K used" here stood
+ * beside the popover's "doesn't report a context window" for the same thread.
  */
 export function EnvironmentContextSection(props: {
   /**
    * The panel's own thread. The meter's scope opens only beside a composer; a
-   * scope about this same thread counts as open here, so the Session rows are
-   * the same whether the thread or Git stands beside the panel.
+   * scope about this same thread counts as open here, so the rows are the same
+   * whether the thread or Git stands beside the panel.
    */
   readonly subjectKey?: string;
+  /** What this thread has used and its ceiling, folded under the row. */
+  readonly children?: ReactNode;
 }) {
   const scope = useComposerContextMeterScope();
   const [expanded, setExpanded] = useState(false);
   const [confirming, setConfirming] = useState<ContextCompactionExecutor | undefined>(undefined);
   const ownThread = props.subjectKey !== undefined && scope.subjectKey === props.subjectKey;
-  if (!scope.visible && !ownThread) return null;
+  // With no context of this thread's to report there is no row to fold under,
+  // so what would be folded stands by itself.
+  if (!scope.visible && !ownThread) return props.children ?? null;
 
   const reading = composerContextReading({
     snapshot: scope.snapshot,
     fallback: scope.fallback,
   });
-  if (reading.kind === "none") {
-    const none = noReading(scope.status, scope.usageReporting);
-    return (
-      <EnvironmentRow detail={none.value} icon={Gauge} label="Current context" title={none.why} />
-    );
-  }
+  const share = reading.kind === "window" ? Math.max(0, Math.min(100, reading.percent)) : undefined;
+  const none =
+    share !== undefined
+      ? undefined
+      : reading.kind === "used"
+        ? { value: "Not reported", why: "This provider does not report a context window." }
+        : noReading(scope.status, scope.usageReporting);
   const compaction = scope.compaction;
   const offer = compactionOffer(compaction?.controller.state);
   const compactable =
     compaction !== undefined && (offer.kind === "available" || offer.kind === "disabled");
-  const percent =
-    reading.kind === "window" ? Math.max(0, Math.min(100, reading.percent)) : undefined;
-  const used = compactTokenCount(reading.usedTokens);
+  const folds = share !== undefined || props.children !== undefined;
+  const row = (
+    <>
+      <EnvironmentTile icon={Gauge} />
+      <span className="environment-row__title">Context</span>
+      {share === undefined ? null : (
+        <span aria-hidden="true" className="environment-context__bar">
+          <span style={{ width: `${String(share)}%` }} />
+        </span>
+      )}
+      <span className="environment-row__detail">
+        {share === undefined ? (
+          none?.value
+        ) : (
+          <span className="environment-row__figure">{formatShare(share)}</span>
+        )}
+      </span>
+    </>
+  );
+  // The bar and its figure alone do not say which way they count.
+  const why = share === undefined ? none?.why : `${formatShare(share)} of the context window used`;
+  const spoken =
+    share === undefined
+      ? `Context, ${(none?.value ?? "").toLowerCase()}`
+      : `Context, ${formatShare(share).replace("%", "")} percent used`;
 
   return (
     <div className="environment-context">
-      {percent === undefined ? null : (
-        <EnvironmentRow
-          icon={Gauge}
-          label="Current context"
-          detail={
-            <span className="environment-context__percent">{`${formatShare(percent)} used`}</span>
-          }
-        />
-      )}
-      {reading.kind === "window" && percent !== undefined ? (
-        <>
-          <span
-            aria-label={`Context window used, ${reading.label}`}
-            aria-valuemax={100}
-            aria-valuemin={0}
-            aria-valuenow={Math.round(percent)}
-            className="environment-context__meter"
-            role="meter"
+      <EnvironmentItem>
+        {folds ? (
+          <OctantButton
+            aria-expanded={expanded}
+            aria-label={spoken}
+            className="environment-row environment-link window-no-drag"
+            onClick={() => setExpanded((open) => !open)}
+            title={why}
+            type="button"
+            variant="bare"
           >
-            {expanded && reading.segments.length > 0 ? (
-              reading.segments.map((segment) => (
-                <span
-                  data-tone={segment.tone}
-                  key={segment.key}
-                  style={{ flexBasis: `${String(segment.percent ?? 0)}%` }}
-                />
-              ))
-            ) : (
-              <span style={{ flexBasis: `${String(percent)}%` }} />
-            )}
-          </span>
-          <div className="environment-context__figure">
-            {reading.segments.length > 0 ? (
-              <OctantButton
-                aria-expanded={expanded}
-                aria-label="Context details"
-                className="environment-context__details"
-                onClick={() => setExpanded((open) => !open)}
-                type="button"
-                variant="bare"
-              >
-                {expanded ? "Hide details" : "Details"}
-              </OctantButton>
-            ) : null}
-            <span>{`${used} of ${compactTokenCount(reading.totalTokens)} tokens`}</span>
+            {row}
+          </OctantButton>
+        ) : (
+          <p className="environment-row" title={why}>
+            {row}
+          </p>
+        )}
+        {!compactable ? null : (
+          <div className="environment-item__actions">
+            <CompactSessionButton
+              icon
+              offer={offer}
+              onRequest={() => {
+                if (offer.kind === "available") setConfirming(offer.executor);
+              }}
+              starting={compaction.controller.starting}
+            />
           </div>
-          {expanded && reading.segments.length > 0 ? (
-            <ul aria-label="What fills the context window" className="environment-context__parts">
-              {reading.segments.map((segment) => (
-                <CategoryReading key={segment.key} segment={segment} />
-              ))}
-            </ul>
+        )}
+      </EnvironmentItem>
+      {!expanded || !folds ? null : (
+        <div className="environment-group__body" data-body="rows">
+          {reading.kind === "window" && share !== undefined ? (
+            <ContextWindowDetails
+              label={reading.label}
+              segments={reading.segments}
+              share={share}
+              total={reading.totalTokens}
+              used={reading.usedTokens}
+            />
           ) : null}
-        </>
-      ) : null}
-      {!compactable ? null : (
-        <CompactSessionButton
-          offer={offer}
-          onRequest={() => {
-            if (offer.kind === "available") setConfirming(offer.executor);
-          }}
-          row
-          starting={compaction.controller.starting}
-        />
+          {props.children}
+        </div>
       )}
       {confirming === undefined || compaction === undefined ? null : (
         <CompactSessionConfirm
@@ -125,6 +133,49 @@ export function EnvironmentContextSection(props: {
           }}
           pending={compaction.controller.starting}
         />
+      )}
+    </div>
+  );
+}
+
+/** The tokens behind the share, and what fills the window where the runtime said. */
+function ContextWindowDetails(props: {
+  readonly label: string;
+  readonly segments: ReadonlyArray<ContextWindowSegment>;
+  readonly share: number;
+  readonly total: number;
+  readonly used: number;
+}) {
+  const { segments, share } = props;
+  return (
+    <div className="environment-context__details">
+      <p className="environment-context__tokens">
+        {`${compactTokenCount(props.used)} of ${compactTokenCount(props.total)} tokens`}
+      </p>
+      {segments.length === 0 ? null : (
+        <>
+          <span
+            aria-label={`Context window used, ${props.label}`}
+            aria-valuemax={100}
+            aria-valuemin={0}
+            aria-valuenow={Math.round(share)}
+            className="environment-context__meter"
+            role="meter"
+          >
+            {segments.map((segment) => (
+              <span
+                data-tone={segment.tone}
+                key={segment.key}
+                style={{ flexBasis: `${String(segment.percent ?? 0)}%` }}
+              />
+            ))}
+          </span>
+          <ul aria-label="What fills the context window" className="environment-context__parts">
+            {segments.map((segment) => (
+              <CategoryReading key={segment.key} segment={segment} />
+            ))}
+          </ul>
+        </>
       )}
     </div>
   );

@@ -38,6 +38,7 @@ import {
   type CodeOperationResult,
   type CodeThread,
   type CodeThreadId,
+  type MessageSender,
   type ProviderExecutionPolicy,
   type UsageResumeRecord,
   type UsageResumeSettled,
@@ -49,6 +50,7 @@ import {
 } from "@octant/contracts";
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { effectiveAgentRunExecutionTarget } from "@octant/domain";
+import { copiedMessageSender } from "@octant/domain/message-sender-policy";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { ChatServiceExecutionContext } from "../chat/chatService";
 import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
@@ -115,7 +117,11 @@ export interface UsageResumePortDependencies {
     readonly startFirstTurn: (
       windowId: WindowId,
       input: unknown,
-      options?: { readonly limitRecovery?: boolean; readonly accessCeiling?: WorkAccess },
+      options?: {
+        readonly limitRecovery?: boolean;
+        readonly accessCeiling?: WorkAccess;
+        readonly sender?: MessageSender;
+      },
     ) => Promise<WorkTurnLookupResult>;
     /**
      * The live Work projection is kept in memory rather than rebuilt from a
@@ -393,7 +399,14 @@ export async function resendWorkStoppedTurn(
       },
       // A held turn's continuation is held under its level, which the
       // turn path clamps to the thread's level as it stands now.
-      held === undefined ? { limitRecovery: true } : { limitRecovery: true, accessCeiling: held },
+      {
+        limitRecovery: true,
+        ...(held === undefined ? {} : { accessCeiling: held }),
+        // The same words again, so the same sender.
+        ...(turn.sender === undefined
+          ? {}
+          : { sender: copiedMessageSender(turn.sender, turn.prompt) }),
+      },
     );
     return result.kind === "accepted"
       ? { kind: "dispatched" }
@@ -618,13 +631,13 @@ export async function resendCodeStoppedTurn(
         prompt,
         ...(held === undefined ? {} : { executionPolicy: held.executionPolicy }),
       },
-      held === undefined
-        ? { limitRecovery: true, admissionCurrent }
-        : {
-            limitRecovery: true,
-            admissionCurrent,
-            continuesHeldTurn: { autoApprove: held.autoApprove },
-          },
+      {
+        limitRecovery: true,
+        admissionCurrent,
+        ...(held === undefined ? {} : { continuesHeldTurn: { autoApprove: held.autoApprove } }),
+        // The same words again, so the same sender.
+        ...(stopped?.sender === undefined ? {} : { sender: stopped.sender }),
+      },
     );
     return result.kind === "provider-turn-state" &&
       (result.state === "running" || result.state === "waiting" || result.state === "completed")

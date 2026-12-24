@@ -17,9 +17,11 @@ import {
   EventId,
   MAX_THREAD_MESSAGES_STEERED_PER_TURN,
   type EventActor,
+  type MessageSender,
   type ThreadMessageSteered,
   type ThreadMessageSteeredIntoTurn,
 } from "@octant/contracts";
+import { copiedMessageSender, readableMessageSender } from "@octant/domain/message-sender-policy";
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";
@@ -59,6 +61,10 @@ export function journalThreadMessageSteered(
     readonly messageId: string;
     readonly body: string;
     readonly steeredAt: string;
+    /** Who wrote it when it was not the person here. */
+    readonly sender?: MessageSender | undefined;
+    /** Set when a copy of a turn copies the records steered into it. */
+    readonly sentBy?: ThreadMessageSteered["sentBy"];
     readonly uuid: () => string;
     readonly actor: EventActor;
   },
@@ -72,7 +78,12 @@ export function journalThreadMessageSteered(
     body: input.body,
     steeredAt: input.steeredAt,
     ...recordedTrackerMentions(input.body),
-    ...(input.actor.kind === "peer-agent" ? { sentBy: "peer-agent" } : {}),
+    ...(input.actor.kind === "peer-agent" || input.sentBy === "peer-agent"
+      ? { sentBy: "peer-agent" }
+      : {}),
+    ...(input.sender === undefined
+      ? {}
+      : { sender: copiedMessageSender(input.sender, input.body) }),
   });
   journal.append({
     aggregate: {
@@ -153,7 +164,7 @@ export function withThreadMessageSteered(
   const current = existing ?? [];
   if (current.some((entry) => entry.messageId === record.messageId)) return current;
   if (current.length >= MAX_THREAD_MESSAGES_STEERED_PER_TURN) return current;
-  const { messageId, body, steeredAt, trackerMentions, sentBy } = record;
+  const { messageId, body, steeredAt, trackerMentions, sentBy, sender } = record;
   return [
     ...current,
     {
@@ -162,6 +173,7 @@ export function withThreadMessageSteered(
       steeredAt,
       ...(trackerMentions === undefined ? {} : { trackerMentions }),
       ...(sentBy === undefined ? {} : { sentBy }),
+      ...(sender === undefined ? {} : { sender: readableMessageSender(sender, body) }),
     },
   ];
 }

@@ -34,6 +34,31 @@ export interface OctantAlertProps {
   readonly testId?: string;
 }
 
+/**
+ * The glyph a tone is told by. Its shape says the tone as much as its ink
+ * does, so the colour is never the only signal.
+ */
+export function OctantToneIcon(props: {
+  readonly tone: NonNullable<OctantAlertProps["tone"]>;
+  readonly className?: string;
+}) {
+  const Icon =
+    props.tone === "success"
+      ? CircleCheck
+      : props.tone === "danger"
+        ? TriangleAlert
+        : props.tone === "warning"
+          ? CircleAlert
+          : Info;
+  return (
+    <Icon
+      aria-hidden="true"
+      size={16}
+      {...(props.className === undefined ? {} : { className: props.className })}
+    />
+  );
+}
+
 export function OctantAlert({
   children,
   title,
@@ -48,14 +73,6 @@ export function OctantAlert({
   label,
   testId,
 }: OctantAlertProps) {
-  const Icon =
-    tone === "success"
-      ? CircleCheck
-      : tone === "danger"
-        ? TriangleAlert
-        : tone === "warning"
-          ? CircleAlert
-          : Info;
   return (
     <div
       className={cn("callout", layout === "row" ? "callout--row" : "octant-card", className)}
@@ -65,7 +82,7 @@ export function OctantAlert({
       {...(testId === undefined ? {} : { "data-testid": testId })}
       role={role}
     >
-      <Icon aria-hidden="true" size={16} />
+      <OctantToneIcon tone={tone} />
       <div className="callout__body">
         {title === undefined ? null : <p className="callout-title">{title}</p>}
         {children}

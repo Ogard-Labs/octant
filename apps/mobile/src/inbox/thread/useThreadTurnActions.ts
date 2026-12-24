@@ -221,6 +221,8 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       return;
     }
     setOpen({ ...current, busy: true });
+    const done =
+      current.prompt === undefined ? MOBILE_COPY.rewindDone : MOBILE_COPY.rewindDoneReturned;
     const result = await guard.guarded(identity, async () => {
       if (mode === "chat" && input.chatThread !== undefined) {
         await rewindMobileChatThread({
@@ -228,7 +230,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
           thread: input.chatThread,
           fromTurnId: current.fromId,
         });
-        return { notice: MOBILE_COPY.rewindDone };
+        return { notice: done };
       }
       if (mode === "work" && input.workThread !== undefined) {
         const rewound = await rewindMobileWorkThread({
@@ -236,7 +238,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
           threadId: String(input.workThread.id),
           fromRequestId: current.fromId,
         });
-        return { notice: MOBILE_COPY.rewindDone, prompt: rewound.prompt };
+        return { notice: done, prompt: rewound.prompt };
       }
       if (mode === "code" && input.codeThread !== undefined) {
         const command = buildMobileCodeRewindCommand({
@@ -264,7 +266,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
               ? MOBILE_COPY.rewindDoneFilesOnly
               : rewound.files === "restored"
                 ? MOBILE_COPY.rewindDoneFiles
-                : MOBILE_COPY.rewindDone,
+                : done,
         };
       }
       throw new Error("not a thread this phone can rewind");
@@ -289,12 +291,11 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     }
     setOpen(undefined);
     setNotice(result.value.notice);
-    if (scope !== "files") {
+    // A message somebody else wrote is not the person's to edit, so none returns.
+    if (scope !== "files" && current.prompt !== undefined) {
       const returned =
         ("prompt" in result.value ? result.value.prompt : undefined) ?? current.prompt;
-      if (returned !== undefined) {
-        input.setPrompt(composerAfterRewind(returned, promptRef.current));
-      }
+      input.setPrompt(composerAfterRewind(returned, promptRef.current));
     }
     void input.refresh();
   };
@@ -335,6 +336,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     visible: open !== undefined,
     onClose: () => setOpen(undefined),
     removedTurns: open?.removedTurns,
+    returnsMessage: open?.prompt !== undefined,
     files: open?.files ?? { kind: "loading" },
     ...(open?.rollback === undefined ? {} : { rollback: open.rollback }),
     busy: open?.busy === true || forking,

@@ -570,6 +570,7 @@ export function useComposerStash(
 
   return {
     notice,
+    dismissNotice: () => setNotice(undefined),
     entries,
     busy,
     move,

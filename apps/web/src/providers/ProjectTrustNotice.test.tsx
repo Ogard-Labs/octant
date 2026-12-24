@@ -5,10 +5,11 @@ import {
   type KeyProviderDriverKinds,
   type ThreadProjectCode,
 } from "@octant/contracts";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { ComposerNoticePill } from "../composer/ComposerNoticePill";
+import { openNotices } from "../composer/composerNotices.test-support";
 import { useProjectTrustNotice } from "./ProjectTrustNotice";
 import {
   ThreadNativeSetupProvider,
@@ -62,7 +63,7 @@ function Thread({ strict = true }: { readonly strict?: boolean }) {
     providerInstanceId: claudeId,
     strict,
   });
-  return <ComposerNoticeCard idPrefix="composer" notices={notice === undefined ? [] : [notice]} />;
+  return <ComposerNoticePill idPrefix="composer" notices={notice === undefined ? [] : [notice]} />;
 }
 
 describe("the Strict Project code prompt in a thread", () => {
@@ -79,7 +80,10 @@ describe("the Strict Project code prompt in a thread", () => {
       ),
     ).toBeTruthy();
     expect(host.readProjectCode).toHaveBeenCalledWith(threadId, "code");
-    await userEvent.click(screen.getByRole("button", { name: "Allow Project code" }));
+    // It grants access, so it stands only in the popover, under the whole text.
+    expect(screen.queryByRole("button", { name: "Allow Project code" })).toBeNull();
+    const messages = await openNotices(userEvent.setup());
+    await userEvent.click(within(messages).getByRole("button", { name: "Allow Project code" }));
     await waitFor(() =>
       expect(setProjectNativeProviders).toHaveBeenCalledWith(projectId, KEY_PROVIDER_DRIVER_KINDS),
     );
@@ -140,7 +144,8 @@ describe("the Strict Project code prompt in a thread", () => {
         "Strict holds this Project's own OpenCode settings until you allow this Project's code. Its instruction files, such as AGENTS.md, already load.",
       ),
     ).toBeTruthy();
-    await userEvent.click(screen.getByRole("button", { name: "Allow Project code" }));
+    const messages = await openNotices(userEvent.setup());
+    await userEvent.click(within(messages).getByRole("button", { name: "Allow Project code" }));
     await waitFor(() =>
       expect(setProjectNativeProviders).toHaveBeenCalledWith(projectId, KEY_PROVIDER_DRIVER_KINDS),
     );
@@ -170,7 +175,7 @@ describe("the Strict Project code prompt in a thread", () => {
         <Thread strict />
       </ThreadNativeSetupProvider>,
     );
-    expect(await screen.findByRole("button", { name: "Allow Project code" })).toBeTruthy();
+    expect(await screen.findByText(/Strict holds this Project/)).toBeTruthy();
 
     strictNow = false;
     view.rerender(

@@ -158,11 +158,6 @@
   align-self: end;
 }
 
-@media (max-width: 900px) {
-  .provider-settings__create {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 .provider-settings__create-heading {
   display: grid;
   gap: 4px;
@@ -1035,7 +1030,7 @@
 
 /* At phone width the state moves under the name, every target is at least
    44px tall, and the detail header's controls take their own line. */
-@media (max-width: 640px) {
+@container settings-content (max-width: 640px) {
   .endpoint-row__link {
     grid-template-columns: 32px minmax(0, 1fr) 16px;
   }
@@ -1353,7 +1348,7 @@
   padding: var(--oct-space-2) 0 0 36px;
 }
 
-@media (max-width: 560px) {
+@container settings-content (max-width: 560px) {
   .prov-details,
   .prov-signin {
     padding-inline-start: 0;
@@ -1562,7 +1557,7 @@
   }
 }
 
-@media (max-width: 680px) {
+@container settings-content (max-width: 680px) {
   .provider-settings__intro {
     align-items: stretch;
     flex-direction: column;

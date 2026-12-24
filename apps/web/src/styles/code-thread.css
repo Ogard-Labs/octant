@@ -62,18 +62,6 @@
   font-size: var(--oct-text-sm);
 }
 
-/* Placement only: the recipe is the system's `.callout`, the measure the
-   shared `.thread-column`. A notice about this thread spans the thread's
-   own column, at its left edge, as wide as its content and no wider than
-   480px: running it edge to edge made it read as window chrome. */
-.code-thread-workspace__callout {
-  flex: 0 0 auto;
-  align-items: center;
-  width: fit-content;
-  max-width: min(480px, var(--oct-thread-column));
-  margin: 12px 0 0 max(0px, calc((100% - var(--oct-thread-column)) / 2));
-}
-
 /* A provider's question takes the approval row with its answer field. */
 .code-thread-workspace__provider-request > input {
   flex: 1 1 200px;
@@ -113,110 +101,7 @@
   min-width: 0;
   color: var(--oct-fg);
 }
-.code-checkout-bar {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-3);
-  width: 100%;
-  margin: 0;
-  padding: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-.code-checkout-bar:has(.code-checkout-bar__working-folder) {
-  flex-wrap: wrap;
-}
-.code-checkout-bar__working-folder {
-  flex: 1 0 100%;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.code-checkout-bar__identity {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-.code-checkout-bar__project {
-  flex: 0 1 auto;
-  overflow: hidden;
-  min-width: 0;
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.code-checkout-bar__branch {
-  overflow: hidden;
-  min-width: 0;
-  font-family: var(--oct-font-mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.code-checkout-bar__diffstat {
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: var(--oct-space-1);
-  font-variant-numeric: tabular-nums;
-}
-
-.code-checkout-bar__insertions {
-  color: var(--oct-success-fg);
-}
-
-.code-checkout-bar__deletions {
-  color: var(--oct-danger-fg);
-}
-
-/* The action is the last thing on the line, so the facts read first. */
-.code-checkout-bar__action {
-  margin-inline-start: auto;
-  height: 24px;
-  min-height: 24px;
-  padding-inline: 8px;
-}
-
-/* Under the composer the action is its icon alone, in a 28px cell like the
-   row's other icons: its name and tooltip say what it does, and the row holds
-   the Project, the branch and the diff before it. */
-.thread-composer__context .code-checkout-bar {
-  flex-wrap: nowrap;
-  gap: var(--oct-space-2);
-}
-.thread-composer__context .code-checkout-bar__identity {
-  gap: var(--oct-space-2);
-}
-/* The Project leads, so its icon stands under attach; the working folder
-   follows the facts instead of heading the row. */
-.thread-composer__context .code-checkout-bar__working-folder {
-  order: 1;
-  flex: 0 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.thread-composer__context .code-checkout-bar__project {
-  color: var(--oct-meta);
-}
-.thread-composer__context .code-checkout-bar__action {
-  order: 2;
-  flex: 0 0 auto;
-  width: var(--oct-composer-cell);
-  height: var(--oct-composer-cell);
-  min-height: var(--oct-composer-cell);
-  margin-inline-start: 0;
-  padding-inline: 0;
-}
-.thread-composer__context .code-checkout-bar__action span {
-  display: none;
-}
-
-/* The composer's frame, placement, input, chips, bottom row,
+/* The composer's frame, placement, input, chips, strip,
    controls, and status line are the system's (`.composer`,
    `.thread-composer`, `.composer-row`, `.composer-notices`, as in Chat and
    Work); this block only pads the pieces the system does not know about. */

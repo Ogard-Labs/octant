@@ -541,6 +541,80 @@ describe("CodeOperationEventStore", () => {
     fixture.connection.close();
   });
 
+  it("names who sent a turn and what a step sent across a restart, and reads a turn from before either as it was", () => {
+    const path = databasePath();
+    const first = openJournal(path);
+    const store = createStore(first.journal);
+    const prompt = {
+      contentId: "89000000-0000-4000-8000-000000000032",
+      digest: "f".repeat(64),
+      byteLength: 40,
+    };
+    const started = {
+      kind: "conversation-turn-started",
+      providerInstanceId: "89000000-0000-4000-8000-000000000040",
+      modelId: "model-one",
+      sessionId: "89000000-0000-4000-8000-000000000050",
+      prompt,
+    };
+    const sender = {
+      kind: "thread",
+      threadId: "89000000-0000-4000-8000-000000000060",
+      textAt: { start: 10, end: 40 },
+    } as const;
+    const toolCallId = "89000000-0000-4000-8000-000000000062";
+    const sentMessages = [
+      {
+        threadId: "89000000-0000-4000-8000-000000000061",
+        state: "refused",
+        reason: "That thread is archived.",
+        firstWords: "Check the totals.",
+      },
+    ];
+    store.append({
+      threadId,
+      operationId,
+      expectedCursor: 0,
+      event: decodeCodeOperationEvent(started),
+    });
+    store.append({ threadId, operationId, expectedCursor: 1, event: stateEvent("completed") });
+    store.append({
+      threadId,
+      operationId: otherOperationId,
+      expectedCursor: 0,
+      event: decodeCodeOperationEvent({ ...started, sender }),
+    });
+    for (const [index, event] of [
+      { kind: "tool-activity", toolCallId, toolName: "octant_threads", state: "started" },
+      {
+        kind: "tool-activity",
+        toolCallId,
+        toolName: "octant_threads",
+        state: "failed",
+        sentMessages,
+      },
+    ].entries()) {
+      store.append({
+        threadId,
+        operationId: otherOperationId,
+        expectedCursor: index + 1,
+        event: decodeCodeOperationEvent(event),
+      });
+    }
+    first.connection.close();
+
+    const reopened = openJournal(path);
+    const [older, newer] = createStore(reopened.journal).conversation({
+      threadId,
+      afterCursor: 0,
+      limit: 10,
+    }).turns;
+    expect(older).not.toHaveProperty("sender");
+    expect(newer?.sender).toEqual(sender);
+    expect(newer?.steps?.find((step) => step.kind === "tool")).toMatchObject({ sentMessages });
+    reopened.connection.close();
+  });
+
   it("hands the next turn what the prior turn's last usage report said fills the window", () => {
     const fixture = openJournal();
     const store = createStore(fixture.journal);

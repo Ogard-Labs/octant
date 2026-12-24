@@ -18,6 +18,8 @@ export interface AgentRunConversationController {
   readonly loading: boolean;
   /** True after a live stream ends before the child reports a terminal state. */
   readonly reconnecting: boolean;
+  /** True once it no longer tries again by itself; `errorMessage` says what is left to do. */
+  readonly stalled: boolean;
   readonly errorMessage: string | undefined;
 }
 
@@ -41,6 +43,7 @@ export function useAgentRunConversation(
     readonly conversation: AgentRunConversationResponse | undefined;
     readonly loading: boolean;
     readonly reconnecting: boolean;
+    readonly stalled?: true;
     readonly errorMessage: string | undefined;
   }>({
     runId: undefined,
@@ -94,6 +97,7 @@ export function useAgentRunConversation(
             ...previous,
             loading: false,
             reconnecting: true,
+            stalled: true,
             errorMessage:
               error instanceof AgentRunClientFailure
                 ? error.message
@@ -152,6 +156,7 @@ export function useAgentRunConversation(
                 ...previous,
                 loading: false,
                 reconnecting: true,
+                stalled: true,
                 errorMessage:
                   "Live child transcript could not reconnect. Retry by selecting it again.",
               },
@@ -201,7 +206,13 @@ export function useAgentRunConversation(
           setState((previous) =>
             previous.runId !== runId
               ? previous
-              : { ...previous, loading: false, reconnecting: false, errorMessage: error.message },
+              : {
+                  ...previous,
+                  loading: false,
+                  reconnecting: false,
+                  stalled: true,
+                  errorMessage: error.message,
+                },
           );
           return;
         }
@@ -227,6 +238,7 @@ export function useAgentRunConversation(
     conversation: state.runId === runId ? state.conversation : undefined,
     loading: state.runId === runId ? state.loading : runId !== undefined,
     reconnecting: state.runId === runId && state.reconnecting,
+    stalled: state.runId === runId && state.stalled === true,
     errorMessage: state.runId === runId ? state.errorMessage : undefined,
   };
 }

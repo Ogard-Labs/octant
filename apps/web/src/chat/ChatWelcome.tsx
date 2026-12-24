@@ -43,12 +43,10 @@ import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { AttachmentStrip } from "../composer/AttachmentStrip";
 import { useStagedFileAttachments } from "../composer/useStagedFileAttachments";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
-import { ComposerStartTray } from "../composer/ComposerStartTray";
 import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
-import { appendTranscript } from "../voice/appendTranscript";
 import { NewThreadFoot, type NewThreadFootProps } from "../shell/NewThreadFoot";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
@@ -60,6 +58,7 @@ import {
   fitAttachmentImage,
 } from "../composer/attachmentImageFit";
 import { useComposerSendKeys } from "../composer/composerSendKey";
+import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import type { DraftStartStay } from "../composer/draftStartStay";
 import { useDraftStayStarts } from "../composer/useDraftStayStarts";
 
@@ -222,8 +221,9 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   const sendKeys = useComposerSendKeys();
   const canSubmit =
     !stayStarts.reserving && trimmed.length > 0 && ready && !props.creating && !atMenu.resolving;
+  const failure = useDismissibleMessage(props.errorMessage);
   const statusMessage =
-    props.errorMessage ??
+    failure.message ??
     (props.status === "loading"
       ? "Connecting…"
       : props.status === "conflict-reload"
@@ -231,8 +231,11 @@ export function ChatWelcome(props: ChatWelcomeProps) {
         : props.status === "disconnected"
           ? "Connection lost."
           : undefined);
-  const visibleStatusMessage = statusMessage ?? attachmentNotice;
+  const settling =
+    props.errorMessage === undefined &&
+    (props.status === "loading" || props.status === "conflict-reload");
 
+  const renewFailure = failure.renew;
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -263,6 +266,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
       const submitted = sentFiles.length > 0 ? sentFiles : undefined;
       const stays = startsInBackground && how === "stay";
       if (!stays) {
+        renewFailure();
         const onCreateChat = withTypedSend(props.onCreateChat, typedScope, sent);
         const created =
           submitted !== undefined
@@ -347,6 +351,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
       modelOptionValues,
       primaryModel,
       props,
+      renewFailure,
       setPrompt,
       startsInBackground,
       stayStarts,
@@ -380,36 +385,37 @@ export function ChatWelcome(props: ChatWelcomeProps) {
             stash={stash}
             // Connecting and reloading settle by themselves: progress. A
             // disconnect, a refusal and an attachment refusal stay until
-            // resolved: cards.
-            progress={
-              props.errorMessage === undefined &&
-              (props.status === "loading" || props.status === "conflict-reload")
-                ? { text: statusMessage ?? "" }
-                : undefined
-            }
+            // resolved: the pill.
+            progress={settling ? { text: statusMessage ?? "" } : undefined}
             notices={[
               ...(stayStarts.notice === undefined ? [] : [stayStarts.notice]),
-              ...(visibleStatusMessage === undefined ||
-              (props.errorMessage === undefined &&
-                (props.status === "loading" || props.status === "conflict-reload"))
+              ...(attachmentNotice === undefined
+                ? []
+                : [
+                    {
+                      key: "attachment",
+                      tone: "warning" as const,
+                      text: attachmentNotice,
+                      onDismiss: () => setAttachmentNotice(undefined),
+                    },
+                  ]),
+              ...(statusMessage === undefined || settling
                 ? []
                 : [
                     {
                       key: "status",
                       tone:
-                        props.errorMessage === undefined
-                          ? ("warning" as const)
-                          : ("danger" as const),
-                      text: visibleStatusMessage,
+                        failure.message === undefined ? ("warning" as const) : ("danger" as const),
+                      text: statusMessage,
+                      ...(failure.message === undefined ? {} : { onDismiss: failure.dismiss }),
                       ...(!ready && props.status === "disconnected" && props.onRetry !== undefined
                         ? {
                             action: (
                               <OctantButton
-                                className="chat-welcome__retry"
                                 onClick={props.onRetry}
                                 size="sm"
                                 type="button"
-                                variant="ghost"
+                                variant="secondary"
                               >
                                 Reconnect
                               </OctantButton>
@@ -420,25 +426,19 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                   ]),
             ]}
             startContext={
-              <ComposerStartTray
-                environment={
-                  <HostSelector
-                    presentation="environment"
-                    {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
-                    {...(props.selectedHostId === undefined
-                      ? {}
-                      : { selectedHostId: props.selectedHostId })}
-                    {...(props.fixedHostId === undefined ? {} : { fixedHostId: props.fixedHostId })}
-                    {...(props.lastSelectedHealthyHostId === undefined
-                      ? {}
-                      : { lastSelectedHealthyHostId: props.lastSelectedHealthyHostId })}
-                    {...(props.viewScope === undefined ? {} : { viewScope: props.viewScope })}
-                    {...(props.onSelectHost === undefined
-                      ? {}
-                      : { onSelectHost: props.onSelectHost })}
-                    requiredCapability="chat"
-                  />
-                }
+              <HostSelector
+                presentation="environment"
+                {...(props.hosts === undefined ? {} : { hosts: props.hosts })}
+                {...(props.selectedHostId === undefined
+                  ? {}
+                  : { selectedHostId: props.selectedHostId })}
+                {...(props.fixedHostId === undefined ? {} : { fixedHostId: props.fixedHostId })}
+                {...(props.lastSelectedHealthyHostId === undefined
+                  ? {}
+                  : { lastSelectedHealthyHostId: props.lastSelectedHealthyHostId })}
+                {...(props.viewScope === undefined ? {} : { viewScope: props.viewScope })}
+                {...(props.onSelectHost === undefined ? {} : { onSelectHost: props.onSelectHost })}
+                requiredCapability="chat"
               />
             }
             input={
@@ -527,43 +527,39 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                   onFileSelected={stageFile}
                 />
               ),
-              leading: <></>,
-              trailing: (
-                <>
-                  <ComposerModelPicker
-                    ariaLabel="Provider and model"
-                    disabled={!ready || props.creating === true}
-                    groups={props.providerGroups ?? []}
-                    menuSide="bottom"
-                    modelOptionValues={modelOptionValues}
-                    onModelOptionChange={(id, value) => {
-                      const rest = Object.fromEntries(
-                        Object.entries(modelOptionValues).filter(([key]) => key !== id),
-                      );
-                      setModelChoice({
-                        key: modelKey,
-                        values: value === undefined ? rest : { ...rest, [id]: value },
-                      });
-                    }}
-                    onSelect={props.onSelectProvider ?? (() => undefined)}
-                    {...(props.onOpenSettings === undefined
-                      ? {}
-                      : { onOpenSettings: props.onOpenSettings })}
-                    {...(props.selectedModelId === undefined
-                      ? {}
-                      : { selectedModelId: props.selectedModelId })}
-                    {...(props.selectedProviderInstanceId === undefined
-                      ? {}
-                      : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
-                  />
-                </>
+              model: (
+                <ComposerModelPicker
+                  ariaLabel="Provider and model"
+                  disabled={!ready || props.creating === true}
+                  groups={props.providerGroups ?? []}
+                  menuSide="bottom"
+                  modelOptionValues={modelOptionValues}
+                  onModelOptionChange={(id, value) => {
+                    const rest = Object.fromEntries(
+                      Object.entries(modelOptionValues).filter(([key]) => key !== id),
+                    );
+                    setModelChoice({
+                      key: modelKey,
+                      values: value === undefined ? rest : { ...rest, [id]: value },
+                    });
+                  }}
+                  onSelect={props.onSelectProvider ?? (() => undefined)}
+                  {...(props.onOpenSettings === undefined
+                    ? {}
+                    : { onOpenSettings: props.onOpenSettings })}
+                  {...(props.selectedModelId === undefined
+                    ? {}
+                    : { selectedModelId: props.selectedModelId })}
+                  {...(props.selectedProviderInstanceId === undefined
+                    ? {}
+                    : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
+                />
               ),
               dictate: (
                 <ComposerVoiceButton
                   disabled={!ready || props.creating === true}
-                  onTranscript={(transcript) =>
-                    setPrompt((current) => appendTranscript(typedScope, current, transcript))
-                  }
+                  onTranscript={setPrompt}
+                  scope={typedScope}
                 />
               ),
               actions: {

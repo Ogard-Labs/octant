@@ -574,28 +574,14 @@ const timer = setInterval(() => {
       );
       throw Error(`The real packaged ${stage} state was not observed.`);
     };
-    // Settings is a sheet over the app in a wide window, left by an icon-only
-    // "Close Settings" button; in a narrow window it is the page with a visible
-    // "Back to app". The controller's OCR cannot read an icon, so the sheet's
+    // Settings is a step in the window's history, so the window's Back returns
+    // to the thread under it. The controller's OCR cannot read an icon, so the
     // button is found by its accessibility description (click-described, which
     // keeps the unique-target, window and hit-owner checks). Escape is not
     // used: while the Settings search holds a query it clears the query first.
     const leaveSettings = async (stage: string) => {
-      const settings = await observeUntil(`${stage}-observe`, (snapshot) =>
-        hasText(snapshot, "Settings"),
-      );
-      const page = hasText(settings, "Back to app");
-      await runBoundedCommand(
-        nativeControllerPath,
-        [
-          page ? "click" : "click-described",
-          String(ownPid),
-          join(artifacts, `${stage}.png`),
-          page ? "Back to app" : "Close Settings",
-        ],
-        process.env,
-        8000,
-      );
+      await observeUntil(`${stage}-observe`, (snapshot) => hasText(snapshot, "Settings"));
+      await nativeInput(stage, "click-described", "Back");
     };
     const SettingsRow = Schema.Struct({ payload_json: Schema.String });
     const Settings = Schema.Struct({ enabled: Schema.Boolean, serviceUrl: Schema.String });
@@ -672,7 +658,7 @@ const timer = setInterval(() => {
       "settings",
       (snapshot) => hasText(snapshot, "Settings") && hasText(snapshot, "Search settings"),
     );
-    await leaveSettings("back-to-app-target");
+    await leaveSettings("leave-settings-target");
     // By status lists the thread directly, without its Project heading.
     const threadTitle = "Weekly signups brief";
     await observeUntil(
@@ -753,7 +739,7 @@ const timer = setInterval(() => {
     await observeUntil("public-links-configured", (snapshot) =>
       showsServiceAddress(snapshot.texts, ownService.publicUrl),
     );
-    await leaveSettings("configured-back-to-app");
+    await leaveSettings("configured-leave-settings");
     await waitForSettings(true);
     if ((await readdir(join(root, "share", "shares"))).length !== 0)
       throw Error("Configuring the service unexpectedly published content.");

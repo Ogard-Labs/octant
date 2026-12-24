@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readMicrophonePreference } from "./microphonePreference";
+import { readVoiceLevel } from "./voiceLevel";
 
 /**
  * A clip longer than this is stopped for the person, not by them. Two minutes
@@ -28,6 +29,13 @@ export interface VoiceRecorder {
   /** Resolves to the clip, or `undefined` when nothing was recording. */
   readonly stop: () => Promise<VoiceRecording | undefined>;
   readonly cancel: () => void;
+  /**
+   * Hands `heard` how loud the running recording is, 0 to 1, several times a
+   * second from the stream it already has. It ends with the recording, however
+   * that ends, or when the returned function is called. `undefined` where
+   * nothing records or this browser cannot read a level.
+   */
+  readonly listen: (heard: (level: number) => void) => (() => void) | undefined;
 }
 
 interface ActiveRecording {
@@ -40,6 +48,22 @@ interface ActiveRecording {
   /** One promise per recording, so a second `stop()` awaits the same clip
    * instead of releasing whatever recording has replaced this one. */
   completion: Promise<VoiceRecording | undefined> | undefined;
+  /** Ends the reading of its level, when one runs. */
+  stopLevel: (() => void) | undefined;
+}
+
+/** Lets go of the microphone: the level's reader first, then the stream. */
+function letGo(recording: ActiveRecording): void {
+  recording.stopLevel?.();
+  recording.stopLevel = undefined;
+  for (const track of recording.stream.getTracks()) track.stop();
+}
+
+/** What was recorded so far, or `undefined` when that is nothing. */
+function clipOf(recording: ActiveRecording): VoiceRecording | undefined {
+  const audio = new Blob(recording.chunks, { type: recording.mimeType });
+  if (audio.size === 0) return undefined;
+  return { audio, durationMs: Math.max(0, Date.now() - recording.startedAt) };
 }
 
 const PREFERRED_MIME_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
@@ -72,7 +96,7 @@ export function useVoiceRecorder(): VoiceRecorder {
   const release = useCallback((recording: ActiveRecording) => {
     if (active.current !== recording) return;
     active.current = undefined;
-    for (const track of recording.stream.getTracks()) track.stop();
+    letGo(recording);
     setElapsedMs(0);
     setState({ kind: "idle" });
   }, []);
@@ -81,8 +105,10 @@ export function useVoiceRecorder(): VoiceRecorder {
     const current = active.current;
     if (current === undefined) return undefined;
     current.completion ??= new Promise<VoiceRecording | undefined>((resolve) => {
+      // The encoder ended by itself when its microphone was unplugged. What
+      // was said before that is still the person's.
       if (current.recorder.state === "inactive") {
-        resolve(undefined);
+        resolve(clipOf(current));
         return;
       }
       current.settle = resolve;
@@ -103,7 +129,7 @@ export function useVoiceRecorder(): VoiceRecorder {
       current.settle = undefined;
       if (current.recorder.state !== "inactive") current.recorder.stop();
       active.current = undefined;
-      for (const track of current.stream.getTracks()) track.stop();
+      letGo(current);
       settle?.(undefined);
     }
     setElapsedMs(0);
@@ -168,6 +194,7 @@ export function useVoiceRecorder(): VoiceRecorder {
       mimeType: recorder.mimeType || mimeType || "audio/webm",
       settle: undefined,
       completion: undefined,
+      stopLevel: undefined,
     };
     recorder.ondataavailable = (event) => {
       if (event.data.size > 0) recording.chunks.push(event.data);
@@ -175,16 +202,21 @@ export function useVoiceRecorder(): VoiceRecorder {
     recorder.onstop = () => {
       const settle = recording.settle;
       recording.settle = undefined;
-      if (settle === undefined) return;
-      const durationMs = Math.max(0, Date.now() - recording.startedAt);
-      const audio = new Blob(recording.chunks, { type: recording.mimeType });
-      settle(audio.size === 0 ? undefined : { audio, durationMs });
+      settle?.(clipOf(recording));
     };
     active.current = recording;
     recorder.start();
     setElapsedMs(0);
     setState({ kind: "recording", startedAt });
   }, [supported]);
+
+  const listen = useCallback((heard: (level: number) => void) => {
+    const current = active.current;
+    if (current === undefined) return undefined;
+    current.stopLevel?.();
+    current.stopLevel = readVoiceLevel(current.stream, heard);
+    return current.stopLevel;
+  }, []);
 
   useEffect(() => {
     if (state.kind !== "recording") return undefined;
@@ -198,7 +230,7 @@ export function useVoiceRecorder(): VoiceRecorder {
   // for a surface that is no longer there to receive it.
   useEffect(() => cancel, [cancel]);
 
-  return { state, elapsedMs, supported, start, stop, cancel };
+  return { state, elapsedMs, supported, start, stop, cancel, listen };
 }
 
 export function formatRecordingDuration(elapsedMs: number): string {

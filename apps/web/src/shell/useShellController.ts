@@ -29,6 +29,7 @@ import {
   decodeMentionableThreadId,
   type PaneId,
   type SettingsDeepLink,
+  type SettingsSectionId,
   type SideChatSidecar,
   type ShellBootstrap,
   type ShellSettings,
@@ -390,6 +391,9 @@ export function useShellController(options: ShellControllerOptions) {
   });
   const [settingsSearch, setSettingsSearch] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Settings opens on the page last shown in this window. A ref: only Settings
+  // reads it, as it mounts, so turning a page there redraws nothing else.
+  const lastSettingsPage = useRef<SettingsSectionId>(undefined);
   const [pendingSettingsDeepLink, setPendingSettingsDeepLink] = useState<
     SettingsDeepLink | undefined
   >();
@@ -1541,6 +1545,7 @@ export function useShellController(options: ShellControllerOptions) {
     openSurfaceInSplit,
     revealBrowserActivity,
     openThreadBrowser,
+    lastSettingsPage,
     pendingSettingsDeepLink,
     presentedLayout,
     previewSplitResize,

@@ -4,11 +4,10 @@ import { createPortal } from "react-dom";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { SavedDraftsDialog } from "./SavedDraftsDialog";
-import { OctantMenu } from "../ui/base/OctantMenu";
-import { Archive, FileStack, PencilLine, Plus, Trash2 } from "../ui/icons";
+import { Archive, FileStack, Trash2 } from "../ui/icons";
 import {
   composerStashRecoveryKey,
   emptyComposerStashDraft,
@@ -119,9 +118,9 @@ function BoundComposerStashActions(
     disabled: stash.busy,
     onSelect: () => void stash.open(false),
   };
-  const usesAttachMenu = useRegisterComposerMenuAction("composer-stash", save);
+  useRegisterComposerMenuAction("composer-stash", save);
   useRegisterComposerMenuAction("composer-saved-drafts", browse);
-  const promptLink = usePromptLinkActions(binding);
+  usePromptLinkActions(binding);
   const noticeInComposer = useComposerNoticeSink(
     "composer-stash",
     stash.notice === undefined || stash.entries !== undefined
@@ -130,7 +129,9 @@ function BoundComposerStashActions(
           key: "composer-stash",
           text: stash.notice.text,
           tone: stash.notice.tone === "success" ? "neutral" : "warning",
-          ...(stash.notice.tone === "success" ? { transient: true } : {}),
+          ...(stash.notice.tone === "success"
+            ? { transient: true }
+            : { title: "Couldn't move the draft", onDismiss: stash.dismissNotice }),
         },
   );
 
@@ -141,60 +142,41 @@ function BoundComposerStashActions(
           {stash.notice.text}
         </OctantAlert>
       )}
+      {/* One button before the microphone. While there is nothing to keep it
+          opens what was kept before; once something is written it keeps that.
+          Both are in the plus menu whichever of them stands here. */}
       {props.draftTools &&
         createPortal(
-          <>
+          hasContent ? (
             <OctantButton
-              aria-label="Saved drafts"
+              aria-label="Save draft"
+              disabled={save.disabled}
+              key="save"
+              onClick={save.onSelect}
+              size="icon"
+              title={binding.unavailable ?? "Save draft and clear the composer"}
+              type="button"
+              variant="ghost"
+            >
+              <Archive aria-hidden="true" size={16} />
+            </OctantButton>
+          ) : (
+            <OctantButton
               aria-haspopup="dialog"
+              aria-label="Saved drafts"
               disabled={browse.disabled}
+              key="browse"
               onClick={browse.onSelect}
+              size="icon"
               title="Saved drafts"
               type="button"
-              size="sm"
               variant="ghost"
             >
               <FileStack aria-hidden="true" size={16} />
-              {!hasContent && <span>Saved drafts</span>}
             </OctantButton>
-            {hasContent && (
-              <OctantButton
-                aria-label="Save draft"
-                disabled={save.disabled}
-                onClick={save.onSelect}
-                size="sm"
-                title={binding.unavailable ?? "Save draft and clear the composer"}
-                type="button"
-                variant="secondary"
-              >
-                <PencilLine aria-hidden="true" size={16} />
-                <span>Save draft</span>
-              </OctantButton>
-            )}
-          </>,
+          ),
           props.draftTools,
         )}
-      {usesAttachMenu ? null : (
-        <div className="composer-field__attach">
-          <OctantMenu
-            actions={[
-              save,
-              browse,
-              promptLink.alone,
-              promptLink.withProject,
-              ...(discard === undefined ? [] : [discard]),
-            ]}
-            items={[]}
-            onValueChange={() => {}}
-            selectionMode="action"
-            trigger={<Plus size={16} />}
-            triggerClassName={octantButtonClassName({ variant: "secondary", size: "icon" })}
-            triggerLabel="Draft actions"
-            triggerTitle="Draft actions"
-            value=""
-          />
-        </div>
-      )}
       {confirmingDiscard ? (
         <OctantConfirmDialog
           confirmLabel="Discard draft"

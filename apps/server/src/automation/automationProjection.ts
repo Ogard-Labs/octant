@@ -516,6 +516,16 @@ export class AutomationProjection implements Projection {
     return found;
   }
 
+  /** Every run the capped history holds that started a turn in this thread. */
+  runsForThread(threadId: string): ReadonlyArray<AutomationThreadRun> {
+    return [...this.#runs.values()].filter(
+      (run): run is AutomationThreadRun =>
+        isAutomationThreadRun(run) &&
+        run.threadId !== undefined &&
+        String(run.threadId) === threadId,
+    );
+  }
+
   /** True when a claim or skip receipt already consumed the occurrence. */
   isOccurrenceConsumed(
     automationId: AutomationId,

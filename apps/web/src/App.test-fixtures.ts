@@ -1154,3 +1154,9 @@ export async function openSettingsFromSidebar(user: ReturnType<typeof userEvent.
   await user.click(await screen.findByRole("button", { name: "Account menu, Set your name" }));
   await user.click(await screen.findByRole("menuitem", { name: "Settings" }));
 }
+
+/** Leaves Settings the way a person does with the keyboard, for what it covers. */
+export async function leaveSettings(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("searchbox", { name: "Search settings" }));
+  await user.keyboard("{Escape}");
+}

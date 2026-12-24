@@ -9,3 +9,10 @@ import { createContext, type ReactNode } from "react";
  * stylesheet, so the pane can supply it without loading that sheet at start.
  */
 export const ThreadAsksContext = createContext<ReactNode>(null);
+
+/**
+ * Which thread a pane shows and whether a page or a mode covers it, as one
+ * word that changes whenever the thread is opened. A request the person folded
+ * to one line opens again when it does.
+ */
+export const ThreadOpeningContext = createContext<string | undefined>(undefined);

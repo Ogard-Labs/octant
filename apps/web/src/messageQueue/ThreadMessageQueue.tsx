@@ -4,6 +4,7 @@ import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { useMessageSenderTitle } from "../transcript/messageSenders";
 import type { ThreadMessageQueue as QueueState } from "./useThreadMessageQueue";
 import "./thread-message-queue.css";
 import { InCardFoot } from "../composer/cardFoot";
@@ -104,6 +105,7 @@ export function ThreadMessageQueue({
     readonly itemRevision: number;
   }>();
   const [unfolded, setUnfolded] = useState(false);
+  const senderTitle = useMessageSenderTitle();
   useEffect(() => {
     if (!foldUnderCard) setUnfolded(false);
   }, [foldUnderCard]);
@@ -401,7 +403,14 @@ export function ThreadMessageQueue({
                   </div>
                 ) : (
                   <div className="thread-message-queue__bubble">
-                    <p>{item.payload?.prompt ?? "Message content is unavailable."}</p>
+                    {item.sender === undefined ? null : (
+                      <p className="oct-meta">From {senderTitle(item.sender)}</p>
+                    )}
+                    <p>
+                      {item.sender?.text ??
+                        item.payload?.prompt ??
+                        "Message content is unavailable."}
+                    </p>
                     {/* A row under the text only when it has words to say: what
                         the message waits on, and Send now. */}
                     {!hasFacts(item, attachments) && (held || item.steering === true) ? null : (

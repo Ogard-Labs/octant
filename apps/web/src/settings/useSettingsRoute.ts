@@ -24,6 +24,8 @@ export interface UseSettingsRouteOptions {
   readonly capabilities: SettingsNativeCapabilities;
   readonly registry: SettingsRegistry;
   readonly initialDeepLink?: SettingsDeepLink | undefined;
+  /** The page to open on when no link names one. */
+  readonly initialSection?: SettingsSectionId | undefined;
 }
 
 /**
@@ -35,7 +37,7 @@ export interface UseSettingsRouteOptions {
  * or as an `initialDeepLink` on mount.
  */
 export function useSettingsRoute(options: UseSettingsRouteOptions): SettingsRouteController {
-  const { availableSections, capabilities, registry, initialDeepLink } = options;
+  const { availableSections, capabilities, registry, initialDeepLink, initialSection } = options;
   const firstSection = availableSections[0]?.id;
 
   const computeInitial = (): SettingsSectionId => {
@@ -43,7 +45,7 @@ export function useSettingsRoute(options: UseSettingsRouteOptions): SettingsRout
       const resolved = resolveDeepLink(registry, capabilities, initialDeepLink);
       if (resolved !== undefined) return resolved.section.id;
     }
-    return firstSection ?? "general";
+    return initialSection ?? firstSection ?? "general";
   };
 
   const [sandboxScope, setSandboxScope] = useState(initialDeepLink?.sandboxScope);

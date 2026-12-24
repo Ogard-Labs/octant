@@ -522,6 +522,8 @@ export interface MobileCodeConversationTurn {
   readonly strictKept?: NonNullable<CodeConversationTurn["strictKept"]>;
   /** The host started this turn to deliver owed reports; its message is not the person's. */
   readonly delivery?: NonNullable<CodeConversationTurn["delivery"]>;
+  /** Who sent the turn's message when it was not the person here. */
+  readonly sender?: NonNullable<CodeConversationTurn["sender"]>;
   /** What the turn did besides writing its message, oldest first; reasoning text is not read. */
   readonly steps: ReadonlyArray<MobileCodeTurnStep>;
   readonly stepsTruncated: boolean;
@@ -723,6 +725,7 @@ export async function loadMobileCodeConversation(
         : {}),
       ...(turn.strictKept === undefined ? {} : { strictKept: turn.strictKept }),
       ...(turn.delivery === undefined ? {} : { delivery: turn.delivery }),
+      ...(turn.sender === undefined ? {} : { sender: turn.sender }),
       steps: (turn.steps ?? []).filter(
         (step): step is MobileCodeTurnStep => step.kind !== "reasoning",
       ),

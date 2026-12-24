@@ -1,0 +1,200 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import { BehindSettings, SettingsStage } from "./SettingsStage";
+
+/** A form with its own Save, a secret beside it, and the count of the visit that drew it. */
+function Form(props: { readonly visit: number; readonly host: string }) {
+  const [secret, setSecret] = useState("");
+  return (
+    <form aria-label="Settings form" data-visit={props.visit}>
+      <p>{props.host}</p>
+      <input aria-label="Name" />
+      <input
+        aria-label="Key"
+        onChange={(event) => setSecret(event.target.value)}
+        type="password"
+        value={secret}
+      />
+      <textarea aria-label="Private key" data-secret="" />
+      <input aria-label="Search" type="search" />
+      <output>{secret.length}</output>
+    </form>
+  );
+}
+
+/** A page with a dialog open over it, whose words the page holds, as Settings' forms do. */
+function PageWithDialog() {
+  const [name, setName] = useState("");
+  const [passphrase, setPassphrase] = useState("");
+  return (
+    <OctantDialog label="New key" onClose={vi.fn()} open>
+      <input aria-label="Key name" onChange={(event) => setName(event.target.value)} value={name} />
+      <input
+        aria-label="Passphrase"
+        onChange={(event) => setPassphrase(event.target.value)}
+        type="password"
+        value={passphrase}
+      />
+    </OctantDialog>
+  );
+}
+
+function stage(open: boolean, host = "This Mac") {
+  return <SettingsStage open={open}>{(visit) => <Form host={host} visit={visit} />}</SettingsStage>;
+}
+
+describe("SettingsStage", () => {
+  it("takes Settings down when the person leaves, and draws it fresh on the next visit", () => {
+    const { container, rerender } = render(stage(true));
+    expect(screen.getByRole("form")).toHaveAttribute("data-visit", "1");
+    rerender(stage(false));
+    expect(container).toBeEmptyDOMElement();
+    rerender(stage(true, "Studio"));
+    expect(screen.getByRole("form")).toHaveAttribute("data-visit", "2");
+    expect(screen.getByText("Studio")).toBeVisible();
+  });
+
+  it("draws nothing before Settings is first opened", () => {
+    const draw = vi.fn(() => <p>Settings</p>);
+    const { container } = render(<SettingsStage open={false}>{draw}</SettingsStage>);
+    expect(container).toBeEmptyDOMElement();
+    expect(draw).not.toHaveBeenCalled();
+  });
+
+  it("keeps text the person typed out of sight until they come back, and empties a secret", async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(stage(true));
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.type(name, "Half a name");
+    await user.type(screen.getByLabelText("Key"), "k-123");
+    await user.type(screen.getByLabelText("Private key"), "-----BEGIN");
+    expect(screen.getByRole("status")).toHaveTextContent("5");
+
+    rerender(stage(false, "Studio"));
+    expect(container.querySelector(".settings-layer")).toHaveAttribute("hidden");
+    expect(name).not.toBeVisible();
+    // Nothing is left of the secret, in the field or in what the form holds.
+    expect(screen.getByLabelText("Key")).toHaveValue("");
+    expect(screen.getByLabelText("Private key")).toHaveValue("");
+    expect(container.querySelector("output")).toHaveTextContent("0");
+    // Kept as it was, not redrawn for a window the person has left it for.
+    expect(screen.getByText("This Mac")).toBeInTheDocument();
+
+    rerender(stage(true, "Studio"));
+    expect(screen.getByRole("textbox", { name: "Name" })).toBe(name);
+    expect(name).toBeVisible();
+    expect(name).toHaveValue("Half a name");
+    expect(screen.getByText("Studio")).toBeVisible();
+  });
+
+  it("keeps nothing for a search, a secret alone or text that was cleared", async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(stage(true));
+    await user.type(screen.getByRole("searchbox", { name: "Search" }), "theme");
+    await user.type(screen.getByLabelText("Key"), "k-123");
+    await user.type(screen.getByLabelText("Private key"), "-----BEGIN");
+    const name = screen.getByRole("textbox", { name: "Name" });
+    await user.type(name, "Half");
+    fireEvent.input(name, { target: { value: "" } });
+    rerender(stage(false));
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("takes an open dialog away with Settings, and brings it back with its text but no secret", async () => {
+    const user = userEvent.setup();
+    const page = (open: boolean) => (
+      <SettingsStage open={open}>{() => <PageWithDialog />}</SettingsStage>
+    );
+    const { rerender } = render(page(true));
+    await user.type(screen.getByRole("textbox", { name: "Key name" }), "Work laptop");
+    await user.type(screen.getByLabelText("Passphrase"), "k-123");
+
+    rerender(page(false));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    rerender(page(true));
+    expect(await screen.findByRole("dialog", { name: "New key" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Key name" })).toHaveValue("Work laptop");
+    expect(screen.getByLabelText("Passphrase")).toHaveValue("");
+  });
+
+  it("keeps a dialog whose fields hold their own words, for as many visits as it takes", async () => {
+    const user = userEvent.setup();
+    const close = vi.fn();
+    const page = (open: boolean, dialog = true) => (
+      <SettingsStage open={open}>
+        {() => (
+          <OctantDialog label="Add account" onClose={close} open={dialog}>
+            <input aria-label="Command" />
+            <input aria-label="Token" type="password" />
+          </OctantDialog>
+        )}
+      </SettingsStage>
+    );
+    const { rerender } = render(page(true));
+    await user.type(screen.getByRole("textbox", { name: "Command" }), "gh auth token");
+    await user.type(screen.getByLabelText("Token"), "k-123");
+
+    // The second time nothing more is typed before Settings is left again.
+    for (const _visit of [1, 2]) {
+      rerender(page(false));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(screen.getByLabelText("Command")).not.toBeVisible();
+      expect(screen.getByLabelText("Token")).toHaveValue("");
+      rerender(page(true));
+      expect(await screen.findByRole("dialog", { name: "Add account" })).toBeVisible();
+      expect(screen.getByRole("textbox", { name: "Command" })).toHaveValue("gh auth token");
+    }
+    expect(close).not.toHaveBeenCalled();
+
+    // Closed by the person, it goes with what was in it.
+    rerender(page(true, false));
+    await waitFor(() => expect(screen.queryByLabelText("Command")).toBeNull());
+  });
+
+  it("lets go of the text once it has been saved or thrown away on a later visit", async () => {
+    const user = userEvent.setup();
+    const { container, rerender } = render(stage(true));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Half");
+    rerender(stage(false));
+    rerender(stage(true));
+    await user.clear(screen.getByRole("textbox", { name: "Name" }));
+    rerender(stage(false));
+    expect(container).toBeEmptyDOMElement();
+  });
+});
+
+describe("BehindSettings", () => {
+  it("puts a dialog away with the page it was opened from, and leaves others where they are", async () => {
+    const user = userEvent.setup();
+    const close = vi.fn();
+    const window = (covered: boolean, elsewhere: boolean) => (
+      <>
+        <BehindSettings covered={covered}>
+          <OctantDialog label="New image" onClose={close} open>
+            <textarea aria-label="Prompt" />
+          </OctantDialog>
+        </BehindSettings>
+        <OctantDialog label="Add Project" onClose={vi.fn()} open={elsewhere}>
+          <p>Folder</p>
+        </OctantDialog>
+      </>
+    );
+    const { rerender } = render(window(false, false));
+    await user.type(screen.getByRole("textbox", { name: "Prompt" }), "A harbour at dusk");
+
+    rerender(window(true, false));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    // The sidebar is still there beside Settings, and so is what it opens.
+    rerender(window(true, true));
+    expect(await screen.findByRole("dialog", { name: "Add Project" })).toBeVisible();
+
+    rerender(window(false, false));
+    expect(await screen.findByRole("dialog", { name: "New image" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Prompt" })).toHaveValue("A harbour at dusk");
+    expect(close).not.toHaveBeenCalled();
+  });
+});

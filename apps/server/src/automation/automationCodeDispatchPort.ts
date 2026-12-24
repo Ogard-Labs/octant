@@ -25,7 +25,12 @@ import type {
   AutomationThreadCreationOutcome,
 } from "./automationModeDispatchPorts";
 import { automationThreadTitle } from "./automationDispatchService";
-import { automationDispatchPromptText, automationFileContext } from "./automationFileContext";
+import {
+  automationDispatchPromptText,
+  automationFileContext,
+  automationTurnTask,
+} from "./automationFileContext";
+import { automationMessageSender } from "./automationMessageSender";
 import type { CodeOperationExecuteOptions } from "../code/codeOperationService";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import { automationCodeOperationId } from "./automationRunIdentity";
@@ -352,13 +357,13 @@ async function startOrRecover(
       : inThisThread
         ? automationFollowUpTurnPrompt(automationDispatchPromptText(input.run))
         : automationDispatchPromptText(input.run);
-  const prompt = options.evidence.put(
+  const turnText =
     playbook === undefined
       ? promptText
       : // The run's id and size only: a playbook's name is the person's or an
         // agent's text, and the turn is the host's own words.
-        `${promptText}\n\nThis automation started playbook run ${playbook.playbookRunId} (${String(playbook.steps)} steps). Read it and drive it with octant_playbooks.`,
-  );
+        `${promptText}\n\nThis automation started playbook run ${playbook.playbookRunId} (${String(playbook.steps)} steps). Read it and drive it with octant_playbooks.`;
+  const prompt = options.evidence.put(turnText);
   const operationId = automationCodeOperationId(input.run);
   const sessionId = input.firstTurnRequestId;
   const command: CodeOperationCommand = {
@@ -383,6 +388,13 @@ async function startOrRecover(
         runId: input.run.id,
         ...(turnAutoApprove(input.run) ? { autoApprove: true as const } : {}),
       },
+      sender: automationMessageSender(
+        input.run,
+        turnText,
+        input.run.occurrence.kind === "thread-finished"
+          ? snapshot.taskPrompt
+          : automationTurnTask(input.run),
+      ),
       ...(automationFileContext(input.run) !== undefined
         ? {
             prepareTurnInput: (preparation) =>

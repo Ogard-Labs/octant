@@ -3,10 +3,24 @@ import { Check, ChevronRight } from "../icons";
 import type { ComponentProps } from "react";
 import { menuGroupLabel, menuRow, menuSeparator } from "./menu-row";
 import { useFloat } from "./float";
+import { useOpenMenu } from "./open-menus";
 import { cn } from "./utils";
 
-export function ContextMenu(props: ComponentProps<typeof ContextMenuPrimitive.Root>) {
-  return <ContextMenuPrimitive.Root {...props} />;
+export function ContextMenu({
+  onOpenChange,
+  ...props
+}: ComponentProps<typeof ContextMenuPrimitive.Root>) {
+  const { actionsRef, noteOpen } = useOpenMenu();
+  return (
+    <ContextMenuPrimitive.Root
+      actionsRef={actionsRef}
+      onOpenChange={(open, details) => {
+        noteOpen(open);
+        onOpenChange?.(open, details);
+      }}
+      {...props}
+    />
+  );
 }
 
 export function ContextMenuTrigger({

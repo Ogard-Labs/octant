@@ -18,6 +18,7 @@ import { UsageInfoMark } from "./UsageInfoMark";
 import { UsageTokenBar } from "./UsageTokenBar";
 import { SettingsEmptyRow, SettingsSection } from "../settings/primitives";
 import "./providerUsageHistory.css";
+import "./usageWorkspace.css";
 
 type Range = "24h" | "7d" | "30d" | "90d";
 import {
@@ -232,51 +233,52 @@ export function ProviderUsageHistoryWorkspace(props: {
           )}
           {props.embedded === true ? null : <h2>Usage</h2>}
           {props.sourceControl}
-          {props.embedded === true ? <span className="surface-toolbar__spacer" /> : null}
           {/* The period and the measure are selects at the toolbar's end, as
               the filters of Turn health are: as a second row of segmented
               controls they read as more tabs under the tabs. */}
-          {activeView === "limits" ? null : (
+          <div className="usage-toolbar__end">
+            {activeView === "limits" ? null : (
+              <OctantSelectField
+                aria-label="Usage period"
+                className="provider-history__select"
+                onValueChange={(value) => {
+                  const next = ranges.find((item) => item.value === value);
+                  if (next !== undefined) setRange(next.value);
+                }}
+                options={ranges.map((item) => ({ id: item.value, label: item.label }))}
+                value={range}
+              />
+            )}
             <OctantSelectField
-              aria-label="Usage period"
+              aria-label="Usage measure"
               className="provider-history__select"
               onValueChange={(value) => {
-                const next = ranges.find((item) => item.value === value);
-                if (next !== undefined) setRange(next.value);
+                if (value === "cost" || value === "tokens" || value === "limits") setView(value);
               }}
-              options={ranges.map((item) => ({ id: item.value, label: item.label }))}
-              value={range}
+              options={[
+                { id: "cost", label: "Cost" },
+                { id: "tokens", label: "Tokens" },
+                ...(props.limits === undefined ? [] : [{ id: "limits", label: "Limits" }]),
+              ]}
+              value={activeView}
             />
-          )}
-          <OctantSelectField
-            aria-label="Usage measure"
-            className="provider-history__select"
-            onValueChange={(value) => {
-              if (value === "cost" || value === "tokens" || value === "limits") setView(value);
-            }}
-            options={[
-              { id: "cost", label: "Cost" },
-              { id: "tokens", label: "Tokens" },
-              ...(props.limits === undefined ? [] : [{ id: "limits", label: "Limits" }]),
-            ]}
-            value={activeView}
-          />
-          {activeView === "limits" ? null : (
-            <>
-              <UsageInfoMark label="About this history">
-                {`Local provider history · this computer. Activity recorded by provider tools on this computer can include Octant sessions. It is not added to Octant’s own ledger.`}
-              </UsageInfoMark>
-              <OctantButton
-                aria-label="Refresh provider history"
-                disabled={busy}
-                variant="ghost"
-                size="icon"
-                onClick={() => setRevision((value) => value + 1)}
-              >
-                <RefreshCw aria-hidden="true" size={16} />
-              </OctantButton>
-            </>
-          )}
+            {activeView === "limits" ? null : (
+              <>
+                <UsageInfoMark label="About this history">
+                  {`Local provider history · this computer. Activity recorded by provider tools on this computer can include Octant sessions. It is not added to Octant’s own ledger.`}
+                </UsageInfoMark>
+                <OctantButton
+                  aria-label="Refresh provider history"
+                  disabled={busy}
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setRevision((value) => value + 1)}
+                >
+                  <RefreshCw aria-hidden="true" size={16} />
+                </OctantButton>
+              </>
+            )}
+          </div>
         </div>
       </header>
       {activeView === "limits" ? (

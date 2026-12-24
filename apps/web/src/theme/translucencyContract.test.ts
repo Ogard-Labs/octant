@@ -472,7 +472,7 @@ describe("window glass", () => {
     // gives the sidebar a fill.
     expect(shell).not.toMatch(/shell--material-opaque[^{]*\{[^}]*--octant-ground-opaque/);
     expect(shell).toMatch(
-      /html\[data-octant-increased-contrast="true"\] :is\(\.shell\.shell-frame, \.octant-page\) \{\s*--octant-pane-line: var\(--octant-border-strong\);/,
+      /html\[data-octant-increased-contrast="true"\] \.shell\.shell-frame \{\s*--octant-pane-line: var\(--octant-border-strong\);/,
     );
   });
 
@@ -513,26 +513,18 @@ describe("window glass", () => {
     expect(rule).toContain("--octant-float-blur: none;");
   });
 
-  it("lights no surface's top edge under Glass: a composer notice and the activity overlay draw no lit line, as a menu draws none", () => {
+  it("lights no surface's top edge under Glass: the activity overlay draws no lit line, as a menu draws none", () => {
     const css = read("styles.css");
     const glass =
       /html\[data-octant-host-vibrancy="active"\]:not\(([^)]*)\)\s*\{([^}]*)\}/.exec(css) ?? [];
     expect(glass[1]).toContain('[data-octant-reduced-transparency="true"]');
     expect(glass[1]).toContain('[data-octant-increased-contrast="true"]');
-    // After the menus lost their lit edge (2026-12-09), a composer notice
-    // still lit its top line under Glass and read as the glass the product
-    // had dropped. No slot for that line is left to light.
+    // The menus lost their lit edge on 2026-12-09, and no slot for that line is
+    // left to light.
     expect(css).not.toContain("--octant-float-rim");
     for (const pop of css.matchAll(/--octant-shadow-pop:\s*([^;]*);/g)) {
       expect(pop[1]).not.toContain("inset");
     }
-    // A composer notice floats on its own soft shadow alone.
-    const notice =
-      /\.callout\.composer-notice,\s*\.thread-column > \.callout\s*\{([^}]*)\}/.exec(
-        read("styles/octant.css"),
-      )?.[1] ?? "";
-    expect(notice).toContain("box-shadow: var(--oct-shadow-float);");
-    expect(notice).not.toMatch(/inset|\brim\b/);
     // The picture-in-picture draws no highlight in any mode, and no Glass rule
     // gives it one.
     const components = read("styles/components.css");
@@ -657,16 +649,14 @@ describe("window glass", () => {
     );
   });
 
-  it("lets the glass through the composer's notices only under Glass with no ground, and keeps a decision opaque everywhere", () => {
+  it("keeps what stands over the composer opaque everywhere: a decision, and the one-line pill in its fill", () => {
     const css = read("styles/components.css").replace(/\s+/g, " ");
-    const rule =
-      /html:not\(\[data-octant-reduced-transparency="true"\], \[data-octant-increased-contrast="true"\]\) \.shell--material-translucent:not\(\.shell--app-backdrop\) :is\(\.callout\.composer-notice, \.thread-column > \.callout\) \{([^}]*)\}/.exec(
-        css,
-      )?.[1] ?? "";
-    // Half of an opaque step, so the glass shows through a notice at about half
-    // the pane's share, and no blur.
-    expect(rule).toMatch(/\) 50%, transparent \)/);
-    expect(rule).not.toContain("backdrop-filter");
+    const pill = /\n\.thread-pill \{([^}]*)\}/.exec(read("styles/octant.css"))?.[1] ?? "";
+    expect(pill).toContain("background: var(--octant-decision-surface);");
+    expect(pill).not.toMatch(/backdrop-filter|float-glass|transparent/);
+    for (const sheet of [css, read("styles/shell.css"), read("styles.css")]) {
+      expect(sheet).not.toMatch(/\.thread-pill|\.composer-notice\b|\.thread-column > \.callout/);
+    }
     // The permission card keeps its own opaque surface over every ground.
     const card = /\*\/ \.ask-card:not\(\.canvas-choice \*\) \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(card).toContain("background: var(--octant-decision-surface);");

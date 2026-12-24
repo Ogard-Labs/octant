@@ -1,6 +1,6 @@
 import { issueForgeState } from "../ui/forgeState";
-import "../styles/environment-details.css";
-import { useId, useState } from "react";
+import "../styles/environment.css";
+import { useState } from "react";
 import type { ThreadTouchedIssue, ThreadTouchedIssues } from "@octant/contracts";
 import { CircleCheck, CircleDot } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -30,17 +30,13 @@ export interface EnvironmentThreadIssuesProps {
  * cannot address (a Linear issue whose result gave no address) is a plain row.
  */
 export function EnvironmentThreadIssues(props: EnvironmentThreadIssuesProps) {
-  const captionId = useId();
   const [showingAll, setShowingAll] = useState(false);
   const issues = props.issues;
   if (issues === undefined || issues.items.length === 0) return null;
   const folds = issues.items.length > FOLDED_ISSUES;
   const shown = folds && !showingAll ? issues.items.slice(0, FOLDED_ISSUES) : issues.items;
   return (
-    <div aria-labelledby={captionId} className="environment-thread-prs" role="group">
-      <p className="environment-card__caption" id={captionId}>
-        Issues
-      </p>
+    <div aria-label="Issues" className="environment-thread-prs" role="group">
       <ul className="environment-thread-prs__list">
         {shown.map((issue) => (
           <IssueRow issue={issue} key={touchedIssueKey(issue)} onOpen={props.onOpen} />

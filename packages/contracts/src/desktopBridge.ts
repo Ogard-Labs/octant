@@ -208,6 +208,12 @@ export interface OpenInApplicationDescriptor {
   readonly id: OpenInApplicationId;
   readonly label: string;
   readonly available: boolean;
+  /**
+   * The installed application's own icon as a PNG data address, read by the
+   * desktop app from the application it found. Absent when it has none to read;
+   * the window then draws Octant's glyph for that kind of application.
+   */
+  readonly icon?: string;
 }
 
 export interface CodeCheckoutOpenRequest {

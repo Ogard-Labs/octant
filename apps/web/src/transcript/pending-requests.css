@@ -1,5 +1,8 @@
-/* One decision flush with the composer's sides, 24px above it (LOCKED).
-   The inset leaves room for the outside of the rounded edge. */
+/* One decision, 24px above the composer (LOCKED). The stack is as wide as the
+   composer and a card in it narrower (`--oct-foot-width`, ask-cards.css). The
+   inset leaves room for the outside of the rounded edge, from what is left
+   beside the composer: where the composer fills the pane there is none, and
+   the inset took 16px from a card meant to be as wide as it is. */
 .ask-stack.thread-pending-requests {
   display: grid;
   align-content: start;
@@ -11,6 +14,10 @@
   min-height: 0;
   margin: 0 auto;
   padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-3);
+  padding-inline: min(
+    var(--oct-space-2),
+    (100% - min(100% - var(--oct-thread-gutter), var(--oct-composer-width))) / 2
+  );
   overflow-y: auto;
   overscroll-behavior: contain;
 }

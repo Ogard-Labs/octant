@@ -211,7 +211,12 @@ describe("message queue routes", () => {
         }),
       ),
     );
-    expect(execute).toHaveBeenCalledWith(deviceId, expect.objectContaining({ kind: "enqueue" }));
+    // The person sent it from their own device, so no other sender is named.
+    expect(execute).toHaveBeenCalledWith(
+      deviceId,
+      expect.objectContaining({ kind: "enqueue" }),
+      undefined,
+    );
   });
 
   it("keeps a queued message's typed claim only from the person's own window or a device they paired", async () => {

@@ -11,7 +11,7 @@ import { copyToClipboard, field, useHubEntranceAction, type HubRequest } from ".
 import { readVisitors, VISITOR_REFUSALS, VisitorLinkList, type VisitorsView } from "./VisitorLinks";
 
 /**
- * Share with visitor, from the Computer card of a thread's Environment on the
+ * Share with visitor, from the folder row of a thread's Environment on the
  * computer that owns the thread: make a read-only link with an expiry, see the
  * link once, and stop sharing it. The spoke signs and checks every link; this
  * dialog only asks it through the loopback hub administration. Loaded as its

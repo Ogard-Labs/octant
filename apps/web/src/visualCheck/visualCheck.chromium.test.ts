@@ -309,7 +309,7 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
               viewport: shot.size,
               deviceScaleFactor: 1,
               colorScheme: shot.scheme,
-              reducedMotion: "reduce",
+              reducedMotion: shot.motion ? "no-preference" : "reduce",
               locale: "en-US",
               timezoneId: "UTC",
             });

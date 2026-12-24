@@ -31,7 +31,7 @@ import {
   Worktree,
   type IconComponent,
 } from "../ui/icons";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -112,7 +112,7 @@ const SETTINGS_PAGE_ICONS: ReadonlyMap<string, IconComponent> = new Map(
   Object.entries(SETTINGS_PAGE_PLACES).map(([id, place]) => [id, place.icon]),
 );
 
-/** The icon a Settings page carries on the rail, so the command palette shows the same one. */
+/** The icon a Settings page carries in the list, so the command palette shows the same one. */
 export function settingsPageIcon(id: string): IconComponent | undefined {
   return SETTINGS_PAGE_ICONS.get(id);
 }
@@ -128,9 +128,13 @@ const SETTINGS_PAGE_ORDER = new Map(
  * active section through `onSelect` (route state, not anchor scrolling) and
  * the active section is marked with `aria-current` so screen readers and
  * styling can identify it.
+ *
+ * The list is one Tab stop: Up, Down, Home and End move between its rows, so
+ * the page after it is one press of Tab away and not thirty.
  */
 export function SettingsNavigation({ sections, activeSection, onSelect }: SettingsNavigationProps) {
   const navigation = useRef<HTMLElement>(null);
+  const [reached, setReached] = useState<SettingsSectionId>();
   // A section at the end of the list (Usage, opened from the account menu)
   // otherwise opens with its highlighted row below the fold, leaving the
   // nearest visible row to read as the current page.
@@ -140,17 +144,45 @@ export function SettingsNavigation({ sections, activeSection, onSelect }: Settin
       ?.scrollIntoView?.({ block: "nearest" });
   }, [activeSection]);
   if (sections.length === 0) return null;
-  // A search filters the rail but never reorders it: the rail stays the map
+  // A search filters the list but never reorders it: the list stays the map
   // a person knows, and the results lead with the page the query names.
+  const groups = SETTINGS_GROUPS.map((group) => ({
+    group,
+    groupedSections: sections
+      .filter((section) => placeOf[section.id]?.group === group)
+      .toSorted(
+        (left, right) =>
+          (SETTINGS_PAGE_ORDER.get(left.id) ?? 0) - (SETTINGS_PAGE_ORDER.get(right.id) ?? 0),
+      ),
+  }));
+  const listed = groups.flatMap(({ groupedSections }) => groupedSections.map(({ id }) => id));
+  const tabStop = [reached, activeSection].find((id) => id !== undefined && listed.includes(id));
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(".setnav-item")];
+    const at = rows.findIndex((row) => row === document.activeElement);
+    const next = {
+      ArrowDown: Math.min(at + 1, rows.length - 1),
+      ArrowUp: Math.max(at - 1, 0),
+      Home: 0,
+      End: rows.length - 1,
+    }[event.key];
+    if (at < 0 || next === undefined) return;
+    event.preventDefault();
+    rows[next]?.focus();
+  };
   return (
-    <nav aria-label="Settings sections" className="settings-navigation" ref={navigation}>
-      {SETTINGS_GROUPS.map((group) => {
-        const groupedSections = sections
-          .filter((section) => placeOf[section.id]?.group === group)
-          .toSorted(
-            (left, right) =>
-              (SETTINGS_PAGE_ORDER.get(left.id) ?? 0) - (SETTINGS_PAGE_ORDER.get(right.id) ?? 0),
-          );
+    <nav
+      aria-label="Settings sections"
+      className="settings-navigation"
+      onBlur={(event) => {
+        // Tab comes back to the page that is open, not to the last row passed.
+        if (!event.currentTarget.contains(event.relatedTarget)) setReached(undefined);
+      }}
+      onKeyDown={onKeyDown}
+      ref={navigation}
+    >
+      {groups.map(({ group, groupedSections }) => {
         if (groupedSections.length === 0) return null;
         return (
           <div className="settings-navigation__group" key={group}>
@@ -164,8 +196,10 @@ export function SettingsNavigation({ sections, activeSection, onSelect }: Settin
                   <li key={section.id}>
                     <OctantButton
                       aria-current={isActive ? "page" : undefined}
-                      className="oct-nav-name setnav-item window-no-drag justify-start rounded-lg"
+                      className="oct-nav-name setnav-item justify-start rounded-lg"
                       onClick={() => onSelect(section.id)}
+                      onFocus={() => setReached(section.id)}
+                      tabIndex={section.id === (tabStop ?? listed[0]) ? 0 : -1}
                       type="button"
                       variant="bare"
                     >

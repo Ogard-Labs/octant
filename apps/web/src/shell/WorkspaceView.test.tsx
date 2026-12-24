@@ -33,6 +33,7 @@ import type { ThreadBrowserPages } from "./threadBrowserPages";
 import "../threadActivity/ThreadBrowserCards";
 import { stubSurfaceDragHandle } from "../App.test-fixtures";
 import { createChatReadCursorStore } from "../chat/useChatController";
+import { noticePill } from "../composer/composerNotices.test-support";
 import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { setHomeComposerSlot } from "../home/homeComposerSlot";
 import { createCodeThreadControllers } from "../code/codeThreadControllers";
@@ -1091,11 +1092,11 @@ async function closePaneShowing(title: string): Promise<void> {
   await userEvent.click(await screen.findByRole("menuitem", { name: "Close pane" }));
 }
 
-/** Makes the Local servers list visible however the section happens to start. */
-async function expandLocalServers(): Promise<void> {
-  await screen.findByRole("region", { name: "Environment details" }, { timeout: 5_000 });
-  const header = await screen.findByRole("button", { name: /^Local servers/ });
-  if (header.getAttribute("aria-expanded") !== "true") fireEvent.click(header);
+/** Opens the row that holds the servers running outside this checkout, where there is one. */
+async function showLocalServers(): Promise<void> {
+  const servers = await screen.findByRole("group", { name: "Local servers" }, { timeout: 5_000 });
+  const other = within(servers).queryByRole("button", { name: /^Other servers/ });
+  if (other?.getAttribute("aria-expanded") === "false") fireEvent.click(other);
 }
 
 describe("WorkspaceView Local servers wiring", () => {
@@ -1109,9 +1110,7 @@ describe("WorkspaceView Local servers wiring", () => {
         onOpenSurface={onOpenSurface}
       />,
     );
-    // The compact summary may take one observation for the running-server
-    // count; the disclosure is what shows Open.
-    await expandLocalServers();
+    await showLocalServers();
 
     fireEvent.click(
       await screen.findByRole(
@@ -1156,7 +1155,7 @@ describe("WorkspaceView Local servers wiring", () => {
         onOpenSurface={onOpenSurface}
       />,
     );
-    await expandLocalServers();
+    await showLocalServers();
 
     fireEvent.click(
       await screen.findByRole(
@@ -1196,7 +1195,7 @@ describe("WorkspaceView Local servers wiring", () => {
         onOpenSurface={onOpenSurface}
       />,
     );
-    await expandLocalServers();
+    await showLocalServers();
 
     fireEvent.click(
       await screen.findByRole(
@@ -1232,7 +1231,7 @@ describe("WorkspaceView Local servers wiring", () => {
         onOpenSurface={onOpenSurface}
       />,
     );
-    await expandLocalServers();
+    await showLocalServers();
 
     fireEvent.click(
       await screen.findByRole(
@@ -1260,7 +1259,7 @@ describe("WorkspaceView Local servers wiring", () => {
         onOpenSurface={onOpenSurface}
       />,
     );
-    await expandLocalServers();
+    await showLocalServers();
 
     fireEvent.click(
       await screen.findByRole(
@@ -1303,7 +1302,7 @@ describe("WorkspaceView Local servers wiring", () => {
         onOpenSurface={vi.fn(async () => true)}
       />,
     );
-    await expandLocalServers();
+    await showLocalServers();
 
     fireEvent.click(
       await screen.findByRole(
@@ -1334,7 +1333,7 @@ describe("WorkspaceView Local servers wiring", () => {
     try {
       const wired = localServersWiring();
       render(<WorkspaceView {...wired.props} />);
-      await expandLocalServers();
+      await showLocalServers();
       fireEvent.click(
         await screen.findByRole("button", { name: /More actions for/ }, { timeout: 5_000 }),
       );
@@ -1351,9 +1350,9 @@ describe("WorkspaceView Local servers wiring", () => {
     const wired = localServersWiring();
     // No browserAutomationClient and no onOpenSurface: nowhere to put the tab.
     render(<WorkspaceView {...wired.props} />);
-    await expandLocalServers();
+    await showLocalServers();
 
-    expect(await screen.findByText("node · vite", undefined, { timeout: 5_000 })).toBeVisible();
+    expect(await screen.findByText("127.0.0.1:5173", undefined, { timeout: 5_000 })).toBeVisible();
     expect(screen.queryByRole("button", { name: /Open http/ })).toBeNull();
   });
 });
@@ -2138,7 +2137,7 @@ describe("WorkspaceView subagent tray", () => {
         agentRunClient={agentRunClient()}
       />,
     );
-    const group = await screen.findByRole("group", { name: "Session" }, { timeout: 5_000 });
+    const group = await screen.findByRole("group", { name: "Running" }, { timeout: 5_000 });
     expect(group.closest(".composer")).toBeNull();
     expect(await within(group).findByText("collect evidence")).toBeVisible();
   });
@@ -2433,8 +2432,8 @@ describe("WorkspaceView agent question card", () => {
   });
 });
 
-describe("WorkspaceView cross-context banner", () => {
-  it("renders the cross-context notice inside an existing thread composer with a dismiss control", async () => {
+describe("WorkspaceView's offer about a Project that is not open here", () => {
+  it("is said in an existing thread's pill, which can be dismissed", async () => {
     const base = propsFor(codeTab("code-overview", "Overview"));
     const onDismiss = vi.fn();
     render(
@@ -2448,9 +2447,9 @@ describe("WorkspaceView cross-context banner", () => {
       />,
     );
     await waitFor(() => expect(document.querySelector(".composer")).not.toBeNull());
-    expect(
-      screen.getByText("That Project belongs to a different window.").closest(".composer"),
-    ).not.toBeNull();
+    expect(noticePill()).toHaveTextContent(
+      "That Project is not open here. That Project belongs to a different window.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(onDismiss).toHaveBeenCalledOnce();
   });

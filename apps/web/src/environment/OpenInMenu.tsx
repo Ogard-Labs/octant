@@ -2,18 +2,20 @@ import type { OpenInApplicationId } from "@octant/contracts/shell";
 import { ChevronDown, Code, Folder, Wrench, Terminal, type IconComponent } from "../ui/icons";
 import { useContext, useEffect, useMemo, useState } from "react";
 import type { OctantHostBridge, OpenInApplicationDescriptor } from "../shell/hostBridge";
+import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { WindowNoticeContext } from "../shell/windowNotice";
-import { EnvironmentRow } from "./EnvironmentGroup";
 
 export interface OpenInOptions {
+  /** False where no folder on this computer can be opened: the list is not even read. */
   readonly active?: boolean;
   readonly applications: ReadonlyArray<OpenInApplicationId>;
   readonly hostBridge?: OctantHostBridge;
   readonly threadId: string;
 }
 
-/** What the Open in button draws: the detected applications and the one its label opens. */
+/** What the Open in buttons draw: the detected applications and the one the first button opens. */
 export interface OpenInChoices {
   readonly visible: ReadonlyArray<OpenInApplicationDescriptor>;
   readonly primary: OpenInApplicationDescriptor;
@@ -21,6 +23,13 @@ export interface OpenInChoices {
   readonly choose: (entry: OpenInApplicationDescriptor) => void;
 }
 
+export interface OpenInState {
+  readonly choices: OpenInChoices | undefined;
+  /** The desktop app has not answered yet, so the row offers nothing in its place. */
+  readonly reading: boolean;
+}
+
+/** Octant's own glyphs, for an application whose icon the desktop app could not read. */
 const APPLICATION_ICONS: Readonly<Record<OpenInApplicationId, IconComponent>> = {
   vscode: Code,
   cursor: Code,
@@ -36,8 +45,7 @@ const PREFERRED_STORAGE_KEY = "octant.openIn.preferred.v1";
 /**
  * The last catalogue each host answered. Environment draws Open in only while
  * it is open, and a thread switch mounts a new Environment: starting from the
- * last answer keeps the button in place on the first frame instead of pushing
- * the Project row down when the host replies.
+ * last answer keeps the buttons in place on the first frame.
  */
 const knownCatalogues = new WeakMap<object, ReadonlyArray<OpenInApplicationDescriptor>>();
 
@@ -60,16 +68,14 @@ function rememberPreferredApplication(id: OpenInApplicationId): void {
 
 /**
  * Open in's state, held by a component that stays mounted while the thread is
- * in view. The button lives in Environment and goes when Environment closes,
- * so a failed open is said in the window's notice stack, which outlives it.
+ * in view. The buttons live in Environment and go when Environment closes,
+ * so a failed open is said in the window's notice stack, which outlives them.
  */
-export function useOpenIn(options: OpenInOptions): {
-  readonly choices: OpenInChoices | undefined;
-} {
+export function useOpenIn(options: OpenInOptions): OpenInState {
   const listApplications = options.hostBridge?.listOpenInApplications;
-  const [catalogue, setCatalogue] = useState<ReadonlyArray<OpenInApplicationDescriptor>>(() =>
-    listApplications === undefined ? [] : (knownCatalogues.get(listApplications) ?? []),
-  );
+  const [catalogue, setCatalogue] = useState<
+    ReadonlyArray<OpenInApplicationDescriptor> | undefined
+  >(() => (listApplications === undefined ? undefined : knownCatalogues.get(listApplications)));
   const say = useContext(WindowNoticeContext);
   const [preferred, setPreferred] = useState(readPreferredApplication);
   const active = options.active !== false;
@@ -84,7 +90,9 @@ export function useOpenIn(options: OpenInOptions): {
         knownCatalogues.set(listApplications, next);
         if (!cancelled) setCatalogue(next);
       },
-      () => undefined,
+      () => {
+        if (!cancelled) setCatalogue((current) => current ?? []);
+      },
     );
     return () => {
       cancelled = true;
@@ -92,7 +100,7 @@ export function useOpenIn(options: OpenInOptions): {
   }, [active, listApplications]);
 
   const visible = useMemo(() => {
-    const byId = new Map(catalogue.map((entry) => [entry.id, entry]));
+    const byId = new Map((catalogue ?? []).map((entry) => [entry.id, entry]));
     return options.applications.flatMap((id) => {
       const entry = byId.get(id);
       return entry?.available === true ? [entry] : [];
@@ -112,8 +120,9 @@ export function useOpenIn(options: OpenInOptions): {
       });
     });
   };
+  const offered = active && open !== undefined && listApplications !== undefined;
   const choices =
-    !active || open === undefined || primary === undefined
+    !offered || primary === undefined
       ? undefined
       : {
           visible,
@@ -125,50 +134,74 @@ export function useOpenIn(options: OpenInOptions): {
             launch(entry);
           },
         };
-  return { choices };
+  return { choices, reading: offered && catalogue === undefined };
 }
 
 /**
- * Native-only Open in for the active Code checkout, drawn in Environment's
- * Workspace group as a row of the list: its label opens the checkout in the
- * application last chosen (else the first in Settings' order), and the chevron
- * at its end, the one control that opens a menu, lists every detected one.
- * Choosing from the list opens it and makes it the row's.
+ * The application's own icon, as the desktop app read it from the installed
+ * application, else Octant's glyph for that kind of application.
  */
-export function OpenInMenu(props: { readonly choices: OpenInChoices | undefined }) {
-  const choices = props.choices;
-  if (choices === undefined) return null;
+function ApplicationIcon(props: { readonly entry: OpenInApplicationDescriptor }) {
+  const { entry } = props;
+  if (entry.icon !== undefined) {
+    return (
+      <img
+        alt=""
+        className="environment-application-icon"
+        draggable={false}
+        height={18}
+        src={entry.icon}
+        width={18}
+      />
+    );
+  }
+  const Icon = APPLICATION_ICONS[entry.id];
+  return <Icon aria-hidden="true" size={16} />;
+}
+
+/**
+ * Open in, at the end of the computer's row: the first button opens the
+ * checkout in the application last chosen (else the first in Settings' order)
+ * and the chevron lists every detected one. Choosing from the list opens it and
+ * makes it the button's. With one application there is nothing to choose, so
+ * the chevron is left out. Only an application's id leaves the window; the
+ * desktop app and the host decide which program and which folder that means.
+ */
+export function OpenInButtons(props: { readonly choices: OpenInChoices }) {
+  const { choices } = props;
   const { primary, visible } = choices;
+  const name = `Open in ${primary.label}`;
   return (
     <div
       aria-label="Open checkout in an application"
-      className="environment-open-in window-no-drag"
+      className="environment-item__actions"
       role="group"
     >
-      <EnvironmentRow
-        icon={APPLICATION_ICONS[primary.id]}
-        label={`Open in ${primary.label}`}
-        onClick={() => choices.launch(primary)}
-      />
-      <OctantMenu
-        items={visible.map((entry) => {
-          const Icon = APPLICATION_ICONS[entry.id];
-          return {
-            icon: <Icon aria-hidden="true" size={16} />,
+      <OctantTooltip align="end" label={name}>
+        <OctantIconButton label={name} onClick={() => choices.launch(primary)} title="">
+          <ApplicationIcon entry={primary} />
+        </OctantIconButton>
+      </OctantTooltip>
+      {visible.length < 2 ? null : (
+        <OctantMenu
+          align="end"
+          items={visible.map((entry) => ({
+            icon: <ApplicationIcon entry={entry} />,
             label: entry.label,
             value: entry.id,
-          };
-        })}
-        onValueChange={(value) => {
-          const selected = visible.find((entry) => entry.id === value);
-          if (selected !== undefined) choices.choose(selected);
-        }}
-        selectionMode="action"
-        trigger={<ChevronDown aria-hidden="true" size={12} />}
-        triggerClassName="environment-menu-trigger environment-open-in__menu"
-        triggerLabel="Choose the application to open in"
-        value={primary.id}
-      />
+          }))}
+          onValueChange={(value) => {
+            const selected = visible.find((entry) => entry.id === value);
+            if (selected !== undefined) choices.choose(selected);
+          }}
+          selectionMode="action"
+          trigger={<ChevronDown aria-hidden="true" size={12} />}
+          triggerClassName="environment-menu-trigger"
+          triggerLabel="Choose the application to open in"
+          triggerTooltip="Choose the application to open in"
+          value={primary.id}
+        />
+      )}
     </div>
   );
 }

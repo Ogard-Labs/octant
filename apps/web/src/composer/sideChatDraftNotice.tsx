@@ -3,7 +3,7 @@ import type { ComposerNoticeItem } from "./ComposerNotice";
 
 /**
  * The same saved-draft provenance and recovery affordance in all three modes,
- * for the composer's notice card.
+ * for the composer's pill.
  */
 export function sideChatDraftNotice(props: {
   readonly count: number;
@@ -14,7 +14,9 @@ export function sideChatDraftNotice(props: {
     return {
       key: "side-chat-draft",
       tone: "warning",
-      text: "This draft’s Side Chat link is broken. Clear it and return the reply again before sending or queuing.",
+      holdsSend: true,
+      title: "This draft's Side Chat link is broken",
+      text: "Clear it and return the reply again before sending or queuing.",
       action: (
         <OctantButton type="button" size="sm" variant="secondary" onClick={props.onClear}>
           Clear draft

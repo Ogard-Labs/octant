@@ -1521,6 +1521,27 @@ describe("TranscriptWindow", () => {
       expect(screen.queryByText("Prompt of Row 20")).not.toBeInTheDocument();
     });
 
+    it("names who sent the message where it was not the person", async () => {
+      render(
+        <TranscriptWindow
+          itemKey={(item) => item.id}
+          items={rows(1000)}
+          listLabel="Transcript"
+          outlineMarks={opensTurn}
+          outlinePreview={(items, index) => ({
+            ...preview(items, index),
+            sender: { kind: "outside-agent", name: "Release bot" },
+          })}
+          renderItem={(item) => <button type="button">{item.label}</button>}
+          restoreKey="rail"
+        />,
+      );
+      const mark = screen.getByRole("button", { name: "Turn 3 of 100" });
+      fireEvent.pointerEnter(mark);
+      expect(await screen.findByText("Message from Release bot · outside agent")).toBeVisible();
+      expect(mark).toHaveAccessibleDescription(/Message from Release bot · outside agent/);
+    });
+
     it("closes the card on Escape before a surrounding panel hears it", async () => {
       // A Zen panel closes on Escape from a document listener in the capture phase.
       const panelCloses = vi.fn();

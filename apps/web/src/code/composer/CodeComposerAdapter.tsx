@@ -1,6 +1,7 @@
 import { useProjectDeveloperControls } from "../../projects/projectDeveloperControls";
 import { useArtifactCommandRequest } from "../../composer/artifactCommands";
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
+import { useDismissibleMessage } from "../../composer/useDismissibleMessage";
 import { useDroppedFolderMentions } from "../../composer/useDroppedFolderMentions";
 import { attachAllowingFiles } from "../../composer/attachmentMediaType";
 import { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_TURN_ATTACHMENTS } from "@octant/contracts";
@@ -85,7 +86,7 @@ import {
 } from "@octant/domain/code-worktree-source-policy";
 import { suggestCodeDeliveryOutcome } from "@octant/domain/delivery-target-policy";
 import type { CodeDeliveryOutcomeKind } from "@octant/contracts/code";
-import { HostTower, X, type IconComponent } from "../../ui/icons";
+import { X, type IconComponent } from "../../ui/icons";
 import {
   readSeenPlacementNotices,
   rememberPlacementNotice,
@@ -111,12 +112,11 @@ import {
 } from "react";
 import { ComposerModelPicker } from "../../providers/ComposerModelPicker";
 import { providerFamilyForThread } from "../../providers/providerFamily";
-import { ComposerStartTray } from "../../composer/ComposerStartTray";
+import { ComposerServerPlace } from "../../composer/ComposerPlace";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
 import { ComposerOnHomeContext } from "../../home/homeComposerSlot";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
-import { appendTranscript } from "../../voice/appendTranscript";
 import { CodeDraftComputerContext } from "../../projects/addRepositoryToComputerContext";
 import { HostSelector } from "../../shell/HostSelector";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -261,8 +261,6 @@ export interface CodeComposerAdapterProps {
    * the prompt; the same revision is never applied twice.
    */
   readonly promptRequest?: { readonly text: string; readonly revision: number };
-  /** Optional multi-model pool control slot rendered in the composer bar. */
-  readonly poolControl?: ReactNode;
   /**
    * The create path honours `stay` and `providerSelection`: it can start a
    * thread without opening it, on the model a start names. Only then does
@@ -1184,6 +1182,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const modelLabel = (selection: ModelPickerSelection | undefined): string =>
     draftStartModelLabel(providerGroups, selection);
 
+  const failure = useDismissibleMessage(props.errorMessage);
+  const renewFailure = failure.renew;
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -1298,6 +1298,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         setSubmitting(true);
         void Promise.all([threadMentions.resolveForSend(), resolveSemanticBranch()])
           .then(async ([threadMentionIds, branchIntent]) => {
+            renewFailure();
             const created = await props.onCreateThread(input(threadMentionIds, branchIntent));
             // A refused creation may mean the branch name was taken meanwhile.
             if (created === false) loadBranchNames();
@@ -1440,6 +1441,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       takenNames,
       typedScope,
       providerGroups,
+      renewFailure,
       selectedFamily,
       props,
     ],
@@ -1518,7 +1520,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const projectControl =
     props.folderControl ??
     (props.projectName === undefined ? null : (
-      <span className="composer-tray__item" title={props.projectRoot}>
+      <span className="composer-place" title={props.projectRoot}>
         <ProjectMark
           name={props.projectName}
           {...(props.projectId === undefined ? {} : { projectId: String(props.projectId) })}
@@ -1532,12 +1534,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   // A server Project names where it runs; its branches, listed by Git on the
   // server, choose a new worktree's source and the pull request's base.
   const serverLocation =
-    hasProject && server !== undefined ? (
-      <span className="composer-tray__item" title={`On a server: ${server.location}`}>
-        <HostTower aria-hidden="true" size={16} />
-        <span>{server.location}</span>
-      </span>
-    ) : null;
+    hasProject && server !== undefined ? <ComposerServerPlace location={server.location} /> : null;
   const branchPicker = hasProject ? (
     <CodeBranchSelector
       key={String(props.projectId)}
@@ -1674,7 +1671,14 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
               ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
               ...(images.message === undefined
                 ? []
-                : [{ key: "image", tone: "warning" as const, text: images.message }]),
+                : [
+                    {
+                      key: "image",
+                      tone: "warning" as const,
+                      text: images.message,
+                      onDismiss: () => images.refuse(undefined),
+                    },
+                  ]),
               ...(props.projectAvailable === false &&
               props.projectId !== undefined &&
               props.errorMessage === undefined
@@ -1697,7 +1701,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                           onClick={() => setWorkspaceOverride("current-checkout")}
                           size="sm"
                           type="button"
-                          variant="ghost"
+                          variant="secondary"
                         >
                           Use Project folder
                         </OctantButton>
@@ -1726,7 +1730,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                           onClick={() => setFanOutModels([])}
                           size="sm"
                           type="button"
-                          variant="ghost"
+                          variant="secondary"
                         >
                           Use one model
                         </OctantButton>
@@ -1735,15 +1739,29 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                   ]
                 : []),
               ...(stayStarts.notice === undefined ? [] : [stayStarts.notice]),
-              // A refusal answers the Send just pressed, so it is the card
-              // directly above the composer, not a line below the start screen.
-              ...(props.errorMessage !== undefined || sendNotice !== undefined
+              // A refusal answers the Send just pressed, so it stands at the
+              // composer, not on a line below the start screen.
+              ...(failure.message !== undefined
                 ? [
                     {
                       key: "error",
                       tone: "danger" as const,
                       role: "alert" as const,
-                      text: props.errorMessage ?? sendNotice ?? "",
+                      text: failure.message,
+                      onDismiss: failure.dismiss,
+                    },
+                  ]
+                : []),
+              // Why this Send did nothing. It goes with the Project's choice,
+              // so it is never put away and stands before any older failure.
+              ...(sendNotice !== undefined && props.projectId === undefined && !isScratch
+                ? [
+                    {
+                      key: "project-required",
+                      holdsSend: true as const,
+                      tone: "danger" as const,
+                      role: "alert" as const,
+                      text: sendNotice,
                     },
                   ]
                 : []),
@@ -1752,6 +1770,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                 : [
                     {
                       key: "create-disabled",
+                      holdsSend: true as const,
                       tone: "warning" as const,
                       text: props.createDisabledReason,
                     },
@@ -1780,7 +1799,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                             }}
                             size="sm"
                             type="button"
-                            variant="ghost"
+                            variant="secondary"
                           >
                             Got it
                           </OctantButton>
@@ -1838,31 +1857,27 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
             ]}
             {...(threadDropKey === undefined ? {} : { threadDropKey })}
             startContext={
-              <ComposerStartTray
-                project={projectControl}
-                trailing={props.toolsOffControl}
-                branch={branchControl}
-                environment={
-                  computers && props.draftProject !== undefined ? (
-                    <Suspense fallback={environmentControl}>
-                      <CodeDraftComputer
-                        computers={computers}
-                        project={props.draftProject}
-                        hosts={props.hosts ?? []}
-                        selectedHostId={props.selectedHostId}
-                        onSelectHost={props.onSelectHost}
-                        busy={props.creating === true || submitting || atMenu.resolving}
-                        hasLocalContext={
-                          stash.draft.files.length > 0 || stash.draft.context.length > 0
-                        }
-                      />
-                    </Suspense>
-                  ) : (
-                    environmentControl
-                  )
-                }
-                createFrom={props.createFromControl}
-              />
+              <>
+                {projectControl}
+                {branchControl}
+                {computers && props.draftProject !== undefined ? (
+                  <Suspense fallback={environmentControl}>
+                    <CodeDraftComputer
+                      computers={computers}
+                      project={props.draftProject}
+                      hosts={props.hosts ?? []}
+                      selectedHostId={props.selectedHostId}
+                      onSelectHost={props.onSelectHost}
+                      busy={props.creating === true || submitting || atMenu.resolving}
+                      hasLocalContext={
+                        stash.draft.files.length > 0 || stash.draft.context.length > 0
+                      }
+                    />
+                  </Suspense>
+                ) : (
+                  environmentControl
+                )}
+              </>
             }
             chips={
               <>
@@ -1971,7 +1986,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
               ) : null
             }
             row={{
-              className: "code-composer-adapter__composer-bar",
               attach: (
                 <ComposerAttachButton
                   busy={props.creating === true}
@@ -1987,81 +2001,75 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                   }
                 />
               ),
-              trailing: (
+              extras: (
                 <>
-                  <span className="code-composer-adapter__context-picker">
-                    <ComposerModelPicker
-                      ariaLabel="Provider and model"
-                      groups={providerGroups}
-                      draftScope={{
-                        mode: "code",
-                        projectId: isServer ? undefined : props.projectId,
-                        executionPolicy,
-                      }}
-                      disabled={props.creating === true || submitting}
-                      modelOptionValues={modelOptionValues}
-                      onModelOptionChange={(id, value) => {
-                        const remaining = Object.fromEntries(
-                          Object.entries(modelOptionValues).filter(([key]) => key !== id),
-                        );
-                        setModelChoice({
-                          key: modelKey,
-                          values: value === undefined ? remaining : { ...remaining, [id]: value },
-                        });
-                      }}
-                      menuSide="bottom"
-                      onSelect={props.onSelectProvider}
-                      {...(fanOutOffered
-                        ? {
-                            alsoSelected: extraModels,
-                            onShiftSelect: (selection: ModelPickerSelection) =>
-                              setFanOutModels(
-                                toggleFanOutModel(primaryModel, extraModels, selection),
-                              ),
-                          }
-                        : {})}
-                      {...(props.onOpenSettings === undefined
-                        ? {}
-                        : { onOpenSettings: props.onOpenSettings })}
-                      {...(props.selectedModelId === undefined
-                        ? {}
-                        : { selectedModelId: props.selectedModelId })}
-                      {...(props.selectedProviderInstanceId === undefined
-                        ? {}
-                        : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
-                    />
-                  </span>
-                  {withoutGit ? null : props.poolControl}
+                  {props.createFromControl}
+                  {props.toolsOffControl}
                 </>
               ),
-              approval: (
-                <>
-                  <PermissionModePicker
-                    autoSupported={props.autoSupported === true}
-                    autoReview={props.autoReview}
-                    onChange={(next) => {
-                      setPermissionMode(next);
-                      props.onPermissionModeChange?.(next);
-                    }}
-                    value={permissionMode}
-                    {...(props.permissionModes === undefined
-                      ? {}
-                      : { modes: props.permissionModes })}
-                    warningScope={
-                      props.projectId === undefined
-                        ? "machine"
-                        : { projectId: String(props.projectId) }
-                    }
-                    {...(props.creating === true ? { disabled: true } : {})}
-                  />
-                </>
+              model: (
+                <ComposerModelPicker
+                  ariaLabel="Provider and model"
+                  groups={providerGroups}
+                  draftScope={{
+                    mode: "code",
+                    projectId: isServer ? undefined : props.projectId,
+                    executionPolicy,
+                  }}
+                  disabled={props.creating === true || submitting}
+                  modelOptionValues={modelOptionValues}
+                  onModelOptionChange={(id, value) => {
+                    const remaining = Object.fromEntries(
+                      Object.entries(modelOptionValues).filter(([key]) => key !== id),
+                    );
+                    setModelChoice({
+                      key: modelKey,
+                      values: value === undefined ? remaining : { ...remaining, [id]: value },
+                    });
+                  }}
+                  menuSide="bottom"
+                  onSelect={props.onSelectProvider}
+                  {...(fanOutOffered
+                    ? {
+                        alsoSelected: extraModels,
+                        onShiftSelect: (selection: ModelPickerSelection) =>
+                          setFanOutModels(toggleFanOutModel(primaryModel, extraModels, selection)),
+                      }
+                    : {})}
+                  {...(props.onOpenSettings === undefined
+                    ? {}
+                    : { onOpenSettings: props.onOpenSettings })}
+                  {...(props.selectedModelId === undefined
+                    ? {}
+                    : { selectedModelId: props.selectedModelId })}
+                  {...(props.selectedProviderInstanceId === undefined
+                    ? {}
+                    : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
+                />
+              ),
+              access: (
+                <PermissionModePicker
+                  autoSupported={props.autoSupported === true}
+                  autoReview={props.autoReview}
+                  onChange={(next) => {
+                    setPermissionMode(next);
+                    props.onPermissionModeChange?.(next);
+                  }}
+                  value={permissionMode}
+                  {...(props.permissionModes === undefined ? {} : { modes: props.permissionModes })}
+                  warningScope={
+                    props.projectId === undefined
+                      ? "machine"
+                      : { projectId: String(props.projectId) }
+                  }
+                  {...(props.creating === true ? { disabled: true } : {})}
+                />
               ),
               dictate: (
                 <ComposerVoiceButton
                   disabled={props.creating === true || props.fixedPrompt !== undefined}
-                  onTranscript={(transcript) =>
-                    setPrompt((current) => appendTranscript(typedScope, current, transcript))
-                  }
+                  onTranscript={setPrompt}
+                  scope={typedScope}
                 />
               ),
               actions: {

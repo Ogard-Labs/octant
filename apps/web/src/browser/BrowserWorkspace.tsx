@@ -821,7 +821,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   useEffect(() => {
     if (!elementPicking.pointing) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      // Behind Settings or another page the key belongs to what covers it.
+      if (event.key !== "Escape" || chrome.current?.closest("[hidden]") != null) return;
       event.preventDefault();
       event.stopPropagation();
       pickingCancel();

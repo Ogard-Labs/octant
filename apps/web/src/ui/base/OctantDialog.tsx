@@ -42,11 +42,10 @@ export interface OctantDialogProps {
 
 /**
  * Whether a dialog stands inside another dialog. The library draws no
- * backdrop for a dialog nested in any other, and Settings and every sheet are
- * dialogs too, so "New account profile" opened from Settings dimmed nothing
- * while "Prepare to shut down" over a thread dimmed the page. A dialog over a
- * sheet or a page draws its own scrim; one over another dialog does not, so
- * the page behind is not dimmed twice.
+ * backdrop for a dialog nested in any other, and a sheet is a dialog too, so
+ * one opened from a sheet dimmed nothing while "Prepare to shut down" over a
+ * thread dimmed the page. A dialog over a sheet or a page draws its own scrim;
+ * one over another dialog does not, so the page behind is not dimmed twice.
  */
 const InsideOctantDialog = createContext(false);
 
@@ -106,7 +105,7 @@ export function OctantDialog(props: OctantDialogProps) {
       open={open}
     >
       <DialogPortal
-        keepMounted={props.keepMounted === true}
+        keepMounted={props.keepMounted === true || (props.open && presence.keep === true)}
         {...(props.portalContainer == null ? {} : { container: props.portalContainer })}
       >
         {/* A dialog that is leaving is only there to be seen. Its scrim and its

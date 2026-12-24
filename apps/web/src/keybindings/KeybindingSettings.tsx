@@ -275,7 +275,9 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
   useEffect(() => {
     if (recording === undefined) return;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      recordKeyEvent(recording, event);
+      // Left running when the person went to a thread, it would take every key.
+      if (document.querySelector(".settings-layer[hidden]") !== null) setRecording(undefined);
+      else recordKeyEvent(recording, event);
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);

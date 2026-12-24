@@ -7,6 +7,9 @@ import {
   useComposerAtMenu,
 } from "../composer/useComposerAtMenu";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
+import { ComposerMark } from "../composer/ComposerMark";
+import { useRegisterComposerMenuAction } from "../composer/ComposerMenuActions";
+import { ComposerPanelMark } from "../composer/ComposerPanelMark";
 import { AttachmentStrip } from "../composer/AttachmentStrip";
 import { useStagedFileAttachments } from "../composer/useStagedFileAttachments";
 import type { ComposerStashBinding } from "../composer/useComposerStash";
@@ -49,12 +52,11 @@ import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { applyComposerCaret } from "../composer/composerThreadDraftStore";
 import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ThreadComposer, type ComposerPendingHandoff } from "../composer/ThreadComposer";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import type { ComposerNoticeItem, ComposerProgress } from "../composer/ComposerNotice";
-import { appendTranscript } from "../voice/appendTranscript";
+import { useDismissibleMessage } from "../composer/useDismissibleMessage";
 import { ComposerModelPicker, isComposerReasoningOption } from "../providers/ComposerModelPicker";
 import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInput";
 import {
@@ -147,8 +149,10 @@ export interface ChatComposerProps {
   ) => ChatFileSelectionResult | Promise<ChatFileSelectionResult>;
   readonly onModelChange: (modelId: string) => void;
   readonly onProviderChange: (providerId: string) => void;
-  readonly onResearchEnabledChange: (enabled: boolean) => void;
-  readonly onResearchRoutingChange: (routing: ChatComposerResearchRouting) => void;
+  readonly onResearchChange: (research: {
+    readonly enabled: boolean;
+    readonly routing: ChatComposerResearchRouting;
+  }) => void;
   /** Returns true only when the caller's authoritative send operation succeeded. */
   /**
    * `opposite` is true when the other send key sent it: while a reply runs,
@@ -236,14 +240,15 @@ export interface ChatComposerProps {
   readonly threadDropKey?: string;
   /** Compact opt-in multi-model pool control, rendered by the caller. */
   readonly poolControl?: ReactNode;
+  /** A model pool is on, which the strip marks as a changed model option. */
+  readonly poolActive?: boolean;
   /** Model options declared by the selected model, rendered beside the picker. */
   readonly modelOptions?: ReadonlyArray<ChatComposerModelOption>;
   /** `undefined` clears the option back to the provider default. */
   readonly onModelOptionChange?: (optionId: string, value: string | undefined) => void;
   readonly onResolveExtensionReference?: (draft: string) => Promise<boolean>;
   readonly sendDisabledReason?: string;
-  readonly statusMessage?: string;
-  /** More for the notice card above the box: the draft's own provenance. */
+  /** What the thread has to say in the composer's pill, before sending's own. */
   readonly notices?: ReadonlyArray<ComposerNoticeItem>;
   readonly stopDisabledReason?: string;
   /**
@@ -290,7 +295,6 @@ export function ChatComposer(props: ChatComposerProps) {
   const statusId = useId();
   const providerId = useId();
   const modelId = useId();
-  const researchRoutingId = useId();
   const mentionListId = useId();
   const attachment = props.attachment ?? { kind: "supported" as const };
   const imageAttachment = props.imageAttachment ?? attachment;
@@ -350,8 +354,6 @@ export function ChatComposer(props: ChatComposerProps) {
   // belong to the next message and stay editable so it can be sent right away.
   const settingsLocked = props.isSending;
   const [modelOptionsOpen, setModelOptionsOpen] = useState(false);
-  const modelOptionsRef = useRef<HTMLDivElement>(null);
-  const [modelOptionsOffset, setModelOptionsOffset] = useState(4);
   const declaredModelOptions = props.modelOptions ?? [];
   // The compact picker owns all model settings. The fallback composer keeps
   // its separate option controls, and this surface still owns pool controls.
@@ -367,6 +369,7 @@ export function ChatComposer(props: ChatComposerProps) {
   const anyModelOptionSet = optionsSurfaceModelOptions.some(
     (option) => option.value !== undefined && option.values.includes(option.value),
   );
+  const mentionNotice = useDismissibleMessage(props.threadMentions?.statusMessage);
   const status = composeStatus({
     attachment,
     imageAttachment,
@@ -374,21 +377,19 @@ export function ChatComposer(props: ChatComposerProps) {
     sendDisabledReason,
     sendError,
     sendPending,
-    statusMessage:
-      props.statusMessage ??
-      (attachment.kind === "unavailable" && attachment.reason === attachmentNotice
-        ? attachmentNotice
-        : undefined),
+    ...(attachment.kind === "unavailable" && attachment.reason === attachmentNotice
+      ? { attachmentRefusal: attachmentNotice }
+      : {}),
+    onDismissAttachmentRefusal: () => setAttachmentNotice(undefined),
+    onDismissSendError: () => setSendError(undefined),
     stopDisabledReason,
     isSending: props.isSending,
     ...(props.whileTurnRuns === undefined ? {} : { whileTurnRuns: props.whileTurnRuns }),
-    ...(props.threadMentions?.statusMessage === undefined
-      ? {}
-      : { mentionMessage: props.threadMentions.statusMessage }),
+    mentionNotice,
   });
   // The full status text stays the prompt's description for assistive
-  // technology and is never drawn; only actionable state (errors, streaming)
-  // is a card above the box, and announces itself there.
+  // technology and is never drawn; only actionable state (errors, refusals) is
+  // the pill at the box, and announces itself there.
 
   // `.composer-input` sizes itself through `field-sizing: content` with the
   // system's 60–240px bounds; an inline height would override the stylesheet
@@ -714,177 +715,130 @@ export function ChatComposer(props: ChatComposerProps) {
       }}
     />
   );
-  const rowLeading = (
+  const rowExtras = (
     <>
-      <div className="chat-composer__leading">
-        {props.imageGeneration === undefined ? null : (
-          <ImageGenerationAction
-            client={props.imageGeneration.client}
-            {...(props.imageGeneration.onOpenSettings === undefined
-              ? {}
-              : { onOpenSettings: props.imageGeneration.onOpenSettings })}
-            presentation="icon"
-            profiles={props.imageGeneration.profiles}
-            scopeId={props.imageGeneration.scopeId}
-            threadKind="chat-thread"
-          />
-        )}
-      </div>
-      <div className="chat-composer__research">
-        <OctantButton
-          aria-label="Web research"
-          aria-pressed={props.research.enabled}
-          disabled={settingsLocked}
-          onClick={() => props.onResearchEnabledChange(!props.research.enabled)}
-          size="icon"
-          title="Web research"
-          type="button"
-          variant="secondary"
-        >
-          <Globe aria-hidden="true" size={16} />
-        </OctantButton>
-        {props.research.enabled ? (
-          <label htmlFor={researchRoutingId}>
-            <span className="visually-hidden">Research routing</span>
-            <OctantSelectField
-              disabled={settingsLocked}
-              id={researchRoutingId}
-              onValueChange={(value) =>
-                props.onResearchRoutingChange(value as ChatComposerResearchRouting)
-              }
-              options={[
-                { id: "automatic", label: "Automatic" },
-                { id: "searxng", label: "Octant web search" },
-                { id: "provider-native", label: "Provider-native" },
-              ]}
-              value={props.research.routing}
-            />
-          </label>
-        ) : null}
-      </div>
+      {props.imageGeneration === undefined ? null : (
+        <ImageGenerationAction
+          client={props.imageGeneration.client}
+          {...(props.imageGeneration.onOpenSettings === undefined
+            ? {}
+            : { onOpenSettings: props.imageGeneration.onOpenSettings })}
+          presentation="menu"
+          profiles={props.imageGeneration.profiles}
+          scopeId={props.imageGeneration.scopeId}
+          threadKind="chat-thread"
+        />
+      )}
+      <ChatResearchControl
+        disabled={settingsLocked}
+        enabled={props.research.enabled}
+        onChange={props.onResearchChange}
+        routing={props.research.routing}
+      />
     </>
   );
 
-  // The trailing run under the box reads context ring, then model, the same
-  // on every surface. The microphone is in the box, beside send.
-  const rowTrailing = (
+  const rowModel = (
     <>
-      <div className="chat-composer__selectors">
-        {props.providerGroups !== undefined && props.onSelectModel !== undefined ? (
-          <ComposerModelPicker
-            ariaLabel="Provider and model"
-            benchmarkScope={
-              props.benchmarkProjectId === undefined
-                ? undefined
-                : { kind: "chat", projectId: props.benchmarkProjectId }
-            }
-            disabled={settingsLocked}
-            groups={props.providerGroups}
-            onSelect={props.onSelectModel}
-            {...(props.modelOptions === undefined ? {} : { modelOptions: props.modelOptions })}
-            {...(props.onModelOptionChange === undefined
-              ? {}
-              : { onModelOptionChange: props.onModelOptionChange })}
-            {...(props.onOpenSettings === undefined
-              ? {}
-              : { onOpenSettings: props.onOpenSettings })}
-            {...(props.selectedModelId === undefined
-              ? {}
-              : { selectedModelId: props.selectedModelId })}
-            {...(props.selectedProviderInstanceId === undefined
-              ? {}
-              : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
-          />
-        ) : (
-          <>
-            {props.provider.options.length > 1 ? (
-              <label htmlFor={providerId}>
-                <span className="visually-hidden">Provider</span>
-                <OctantSelectField
-                  disabled={settingsLocked}
-                  id={providerId}
-                  onValueChange={props.onProviderChange}
-                  options={props.provider.options}
-                  value={props.provider.value}
-                />
-              </label>
-            ) : null}
-            <label htmlFor={modelId}>
-              <span className="visually-hidden">Model</span>
+      {props.providerGroups !== undefined && props.onSelectModel !== undefined ? (
+        <ComposerModelPicker
+          ariaLabel="Provider and model"
+          benchmarkScope={
+            props.benchmarkProjectId === undefined
+              ? undefined
+              : { kind: "chat", projectId: props.benchmarkProjectId }
+          }
+          disabled={settingsLocked}
+          groups={props.providerGroups}
+          onSelect={props.onSelectModel}
+          {...(props.modelOptions === undefined ? {} : { modelOptions: props.modelOptions })}
+          {...(props.onModelOptionChange === undefined
+            ? {}
+            : { onModelOptionChange: props.onModelOptionChange })}
+          {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
+          {...(props.selectedModelId === undefined
+            ? {}
+            : { selectedModelId: props.selectedModelId })}
+          {...(props.selectedProviderInstanceId === undefined
+            ? {}
+            : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
+        />
+      ) : (
+        <>
+          {props.provider.options.length > 1 ? (
+            <label htmlFor={providerId}>
+              <span className="visually-hidden">Provider</span>
               <OctantSelectField
                 disabled={settingsLocked}
-                id={modelId}
-                onValueChange={props.onModelChange}
-                options={props.model.options}
-                value={props.model.value}
+                id={providerId}
+                onValueChange={props.onProviderChange}
+                options={props.provider.options}
+                value={props.provider.value}
               />
             </label>
-          </>
-        )}
-        {hasModelOptionControls ? (
-          <div className="chat-composer__model-options" ref={modelOptionsRef}>
-            <OctantPopover
-              align="start"
-              className="chat-composer__model-options-panel"
-              onOpenChange={(next) => {
-                if (next) setModelOptionsOffset(composerClearance(modelOptionsRef.current));
-                setModelOptionsOpen(next);
-              }}
-              open={modelOptionsOpen}
-              side="top"
-              sideOffset={modelOptionsOffset}
-              title="Model options"
-              trigger={
-                <>
-                  <SlidersHorizontal aria-hidden="true" size={16} />
-                  {anyModelOptionSet ? (
-                    <span aria-hidden="true" className="chat-composer__model-options-dot" />
-                  ) : null}
-                </>
-              }
-              {...(anyModelOptionSet ? { triggerDataAttributes: { "data-customized": true } } : {})}
-              triggerDisabled={settingsLocked}
-              triggerLabel="Model options"
-              triggerVariant="ghost-icon"
-            >
-              {optionsSurfaceModelOptions.map((option) => (
-                <label className="chat-composer__model-option" key={option.id}>
-                  <span>{option.displayName}</span>
-                  <OctantSelectField
-                    disabled={settingsLocked}
-                    onValueChange={(value) =>
-                      props.onModelOptionChange?.(
-                        option.id,
-                        value === MODEL_OPTION_DEFAULT_ID ? undefined : value,
-                      )
-                    }
-                    options={[
-                      { id: MODEL_OPTION_DEFAULT_ID, label: "Default" },
-                      ...option.values.map((value) => ({ id: value, label: value })),
-                    ]}
-                    value={
-                      option.value !== undefined && option.values.includes(option.value)
-                        ? option.value
-                        : MODEL_OPTION_DEFAULT_ID
-                    }
-                  />
-                </label>
-              ))}
-              {props.poolControl}
-            </OctantPopover>
-          </div>
-        ) : null}
-      </div>
+          ) : null}
+          <label htmlFor={modelId}>
+            <span className="visually-hidden">Model</span>
+            <OctantSelectField
+              disabled={settingsLocked}
+              id={modelId}
+              onValueChange={props.onModelChange}
+              options={props.model.options}
+              value={props.model.value}
+            />
+          </label>
+        </>
+      )}
+      {hasModelOptionControls ? (
+        <ComposerPanelMark
+          action="Model options"
+          align="end"
+          disabled={settingsLocked}
+          icon={<SlidersHorizontal aria-hidden="true" size={16} />}
+          menuKey="chat-model-options"
+          onOpenChange={setModelOptionsOpen}
+          open={modelOptionsOpen}
+          panelClassName="chat-composer__model-options-panel"
+          set={
+            anyModelOptionSet || props.poolActive === true
+              ? { name: "Model options", label: "Model options, changed" }
+              : undefined
+          }
+          side="top"
+          title="Model options"
+        >
+          {optionsSurfaceModelOptions.map((option) => (
+            <label className="chat-composer__model-option" key={option.id}>
+              <span>{option.displayName}</span>
+              <OctantSelectField
+                disabled={settingsLocked}
+                onValueChange={(value) =>
+                  props.onModelOptionChange?.(
+                    option.id,
+                    value === MODEL_OPTION_DEFAULT_ID ? undefined : value,
+                  )
+                }
+                options={[
+                  { id: MODEL_OPTION_DEFAULT_ID, label: "Default" },
+                  ...option.values.map((value) => ({ id: value, label: value })),
+                ]}
+                value={
+                  option.value !== undefined && option.values.includes(option.value)
+                    ? option.value
+                    : MODEL_OPTION_DEFAULT_ID
+                }
+              />
+            </label>
+          ))}
+          {props.poolControl}
+        </ComposerPanelMark>
+      ) : null}
     </>
   );
   const rowDictate = (
     <ComposerVoiceButton
-      disabled={props.isSending}
-      onTranscript={(transcript) =>
-        props.onDraftChange(
-          appendTranscript(props.typedScope ?? "chat-composer", props.draft, transcript),
-        )
-      }
+      onTranscript={(append) => props.onDraftChange(append(props.draft))}
+      scope={props.typedScope ?? "chat-composer"}
     />
   );
 
@@ -912,16 +866,12 @@ export function ChatComposer(props: ChatComposerProps) {
         textClassName: "visually-hidden",
       }}
       row={{
-        ariaLabel: "Composer controls",
-        className: "chat-composer__bar",
-        toolbar: true,
         attach: rowAttach,
-        leading: rowLeading,
-        trailing: rowTrailing,
+        extras: rowExtras,
+        model: rowModel,
         dictate: rowDictate,
         actions: {
           kind: "send-or-stop",
-          cellClassName: "chat-composer__actions",
           sending: props.isSending,
           send: {
             ariaLabel:
@@ -989,12 +939,14 @@ function composeStatus(input: {
   readonly attachment: ChatComposerAttachmentCapability;
   readonly imageAttachment?: ChatComposerAttachmentCapability;
   readonly isSending: boolean;
-  readonly mentionMessage?: string | undefined;
+  readonly mentionNotice: ReturnType<typeof useDismissibleMessage>;
   readonly research: ChatComposerResearchBackend;
   readonly sendDisabledReason?: string | undefined;
   readonly sendError?: string | undefined;
   readonly sendPending: boolean;
-  readonly statusMessage?: string | undefined;
+  readonly attachmentRefusal?: string | undefined;
+  readonly onDismissAttachmentRefusal: () => void;
+  readonly onDismissSendError: () => void;
   readonly stopDisabledReason?: string | undefined;
   readonly whileTurnRuns?: "steer" | "queue";
 }): {
@@ -1004,8 +956,8 @@ function composeStatus(input: {
 } {
   // Quiet messages are the prompt's description for assistive technology and
   // are never drawn. A refusal, a failure or a fact that stays until it is
-  // resolved is a card above the box. What comes and goes by itself (sending,
-  // a response streaming) is progress: one quiet line, never a card.
+  // resolved is the pill at the box. What comes and goes by itself (sending, a
+  // response streaming) is progress: one quiet line, never a pill.
   const quiet: string[] = [];
   const notices: ComposerNoticeItem[] = [];
   if (input.attachment.kind === "unavailable") quiet.push(input.attachment.reason);
@@ -1014,25 +966,41 @@ function composeStatus(input: {
   if (input.attachment.kind === "supported" && input.imageAttachment?.kind === "unavailable") {
     quiet.push(input.imageAttachment.reason);
   }
-  if (input.mentionMessage !== undefined) {
-    notices.push({ key: "mention", tone: "warning", text: input.mentionMessage });
+  if (input.mentionNotice.message !== undefined) {
+    notices.push({
+      key: "mention",
+      tone: "warning",
+      text: input.mentionNotice.message,
+      onDismiss: input.mentionNotice.dismiss,
+    });
   }
   if (input.research.kind === "unavailable") {
     notices.push({
       key: "research",
       tone: "warning",
-      text: `Research unavailable: ${input.research.reason}`,
+      title: "Research unavailable",
+      text: input.research.reason,
     });
   } else if (input.research.kind === "selected") {
     quiet.push(
       `Research uses ${input.research.backend === "searxng" ? "Octant web search" : "provider-native research"}.`,
     );
   }
-  if (input.statusMessage !== undefined) {
-    notices.push({ key: "status", tone: "warning", text: input.statusMessage });
+  if (input.attachmentRefusal !== undefined) {
+    notices.push({
+      key: "attachment-refusal",
+      tone: "warning",
+      text: input.attachmentRefusal,
+      onDismiss: input.onDismissAttachmentRefusal,
+    });
   }
   if (input.sendError !== undefined) {
-    notices.push({ key: "send-error", tone: "danger", text: input.sendError });
+    notices.push({
+      key: "send-error",
+      tone: "danger",
+      text: input.sendError,
+      onDismiss: input.onDismissSendError,
+    });
   }
   let progress: ComposerProgress | undefined;
   if (input.sendPending) {
@@ -1066,14 +1034,52 @@ function composeStatus(input: {
   };
 }
 
+/** The menu's word for research that is not running. */
+const RESEARCH_OFF = "off";
+
+const RESEARCH_ROUTINGS: ReadonlyArray<{
+  readonly id: ChatComposerResearchRouting;
+  readonly label: string;
+}> = [
+  { id: "automatic", label: "Automatic" },
+  { id: "searxng", label: "Octant web search" },
+  { id: "provider-native", label: "Provider-native" },
+];
+
 /**
- * How far above its trigger, in the composer's foot row, a popover opens to
- * stand 8px above the composer's top edge. Hung 4px above the trigger, Model
- * options lay over the composer's text line.
+ * Web research, in the plus menu: off, or how it searches. While it is on the
+ * strip says so, and pressing that mark turns it off.
  */
-export function composerClearance(trigger: HTMLElement | null): number {
-  const composer = trigger?.closest(".thread-composer__surface");
-  if (trigger === null || composer === null || composer === undefined) return 4;
-  const rise = trigger.getBoundingClientRect().top - composer.getBoundingClientRect().top;
-  return Math.max(4, Math.round(rise) + 8);
+function ChatResearchControl(props: {
+  readonly disabled: boolean;
+  readonly enabled: boolean;
+  readonly routing: ChatComposerResearchRouting;
+  readonly onChange: ChatComposerProps["onResearchChange"];
+}) {
+  useRegisterComposerMenuAction("chat-web-research", {
+    disabled: props.disabled,
+    icon: <Globe size={16} />,
+    label: "Web research",
+    onSelect: () => undefined,
+    choices: {
+      value: props.enabled ? props.routing : RESEARCH_OFF,
+      options: [{ id: RESEARCH_OFF, label: "Off" }, ...RESEARCH_ROUTINGS],
+      onChange: (value) => {
+        const routing = RESEARCH_ROUTINGS.find((option) => option.id === value)?.id;
+        props.onChange({ enabled: routing !== undefined, routing: routing ?? props.routing });
+      },
+    },
+  });
+  if (!props.enabled) return null;
+  const how = RESEARCH_ROUTINGS.find((option) => option.id === props.routing)?.label;
+  return (
+    <ComposerMark
+      disabled={props.disabled}
+      icon={<Globe aria-hidden="true" size={16} />}
+      label="Web research on, turn off"
+      name="Web research"
+      onPress={() => props.onChange({ enabled: false, routing: props.routing })}
+      title={`Web research is on (${how ?? "Automatic"}). Press to turn it off.`}
+    />
+  );
 }

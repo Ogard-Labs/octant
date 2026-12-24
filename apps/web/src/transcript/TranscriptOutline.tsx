@@ -1,3 +1,5 @@
+import { messageSenderFrom } from "@octant/client-runtime/message-sender-words";
+import type { MessageSender } from "@octant/contracts/message-sender";
 import {
   useEffect,
   useId,
@@ -9,10 +11,13 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { useMessageSenderTitle } from "./messageSenders";
 
-/** What a turn's mark previews: the person's prompt and the start of the reply. */
+/** What a turn's mark previews: the message that opened it and the start of the reply. */
 export interface TranscriptOutlinePreview {
   readonly prompt: string;
+  /** Who sent the message, when it was not the person. */
+  readonly sender?: MessageSender | undefined;
   /** Absent while the turn has not answered yet. */
   readonly reply?: string | undefined;
 }
@@ -44,6 +49,7 @@ const REPLY_CHARS = 320;
  */
 export function TranscriptOutline(props: TranscriptOutlineProps) {
   const cardId = useId();
+  const senderTitle = useMessageSenderTitle();
   const railRef = useRef<HTMLOListElement>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [shown, setShown] = useState<{ readonly mark: number; readonly top: number } | undefined>(
@@ -164,6 +170,10 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
 
   const preview = shown === undefined ? undefined : props.preview(shown.mark);
   const prompt = preview === undefined ? "" : outlineExcerpt(preview.prompt, PROMPT_CHARS);
+  const from =
+    preview?.sender === undefined
+      ? undefined
+      : messageSenderFrom(preview.sender, senderTitle(preview.sender));
   const reply = preview?.reply === undefined ? "" : outlineExcerpt(preview.reply, REPLY_CHARS);
 
   return (
@@ -213,7 +223,12 @@ export function TranscriptOutline(props: TranscriptOutlineProps) {
             Turn {String(shown.mark + 1)} of {String(props.count)}
           </p>
           <div id={cardId}>
-            <p className="transcript-outline__prompt">{prompt === "" ? "Your message" : prompt}</p>
+            {from === undefined ? null : <p className="oct-activity-line">{from}</p>}
+            {from !== undefined && prompt === "" ? null : (
+              <p className="transcript-outline__prompt">
+                {prompt === "" ? "Your message" : prompt}
+              </p>
+            )}
             {reply === "" ? null : <p className="transcript-outline__reply">{reply}</p>}
           </div>
         </div>

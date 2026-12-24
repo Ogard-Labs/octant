@@ -92,6 +92,7 @@ import { readAggregateVersion } from "../persistence/chatProjection";
 import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { SqliteConnection } from "../persistence/sqlitePort";
+import { sentMessagesOfThreadsCall } from "../messageSender/sentMessages";
 import { withToolFamilyHelp, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { createAgentMessageOperations } from "../agentMessage/agentMessageTools";
@@ -2845,7 +2846,27 @@ export function createThreadsTools(input: {
       }
     },
   };
-  return withToolFamilyHelp(tools, {
+  // What a call sent to other threads stays on the call's own row, refused
+  // sends too, so the person sees in this thread what its agent said elsewhere.
+  const withSentMessages: AppManagedToolSet = {
+    ...tools,
+    execute: async (call) => {
+      const outcome = await tools.execute(call);
+      const fields = callFields(call.inputJson);
+      if (fields === undefined) return outcome;
+      const sentMessages = sentMessagesOfThreadsCall({
+        fields,
+        result: outcome.result,
+        isError: outcome.isError === true,
+        computerName: (memberId) =>
+          input.source.remoteActions
+            ?.members()
+            .find((member) => String(member.memberId) === memberId)?.name,
+      });
+      return sentMessages === undefined ? outcome : { ...outcome, sentMessages };
+    },
+  };
+  return withToolFamilyHelp(withSentMessages, {
     [SIBLING_THREADS_TOOL_NAME]: operations
       .map((operation) =>
         helpLineFor(
@@ -2856,6 +2877,18 @@ export function createThreadsTools(input: {
       )
       .join(" "),
   });
+}
+
+/** A call's fields, or `undefined` for input that is no object. */
+function callFields(inputJson: string): Readonly<Record<string, unknown>> | undefined {
+  try {
+    const raw: unknown = JSON.parse(inputJson);
+    return typeof raw === "object" && raw !== null && !Array.isArray(raw)
+      ? Object.fromEntries(Object.entries(raw))
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

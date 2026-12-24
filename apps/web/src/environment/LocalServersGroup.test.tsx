@@ -57,7 +57,7 @@ function controller(overrides: Record<string, unknown> = {}) {
 }
 
 describe("LocalServersGroup", () => {
-  it("keeps other servers behind a disclosure while this checkout stays visible", async () => {
+  it("keeps servers elsewhere behind one row while this checkout's stand in the list", async () => {
     const user = userEvent.setup();
     const leftover = listener({
       listenerId: "lsn_ffffffffffffffffffffffffffffffff" as LocalServerListenerId,
@@ -73,7 +73,10 @@ describe("LocalServersGroup", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: /This checkout/ })).toBeVisible();
+    // Each server is a row by its address, with no caption over the rows.
+    expect(screen.getByText("127.0.0.1:5173")).toBeVisible();
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByText("127.0.0.1:3000")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "More actions for node on port 3000" }),
     ).not.toBeInTheDocument();
@@ -93,12 +96,12 @@ describe("LocalServersGroup", () => {
     render(
       <LocalServersGroup controller={controller({ snapshot: snapshot([listener(), ipv6]) })} />,
     );
-    expect(screen.getAllByText("node · vite")).toHaveLength(1);
-    expect(screen.getByText(/2 addresses/)).toBeVisible();
+    expect(screen.getAllByText("127.0.0.1:5173")).toHaveLength(1);
+    expect(screen.getByText("node · vite, listening, 2 addresses")).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /More actions for/ })).toHaveLength(1);
   });
 
-  it("states health in words as well as an icon", () => {
+  it("states a server's health in words, on the row and in its description", () => {
     render(
       <LocalServersGroup
         controller={controller({
@@ -106,7 +109,10 @@ describe("LocalServersGroup", () => {
         })}
       />,
     );
-    expect(screen.getByText("Alive, but not responding")).toBeVisible();
+    expect(screen.getByText("Not responding")).toBeVisible();
+    expect(screen.getByText("127.0.0.1:5173").closest("p")).toHaveAccessibleDescription(
+      "node · vite, alive, but not responding",
+    );
     expect(screen.queryByRole("button", { name: /Open/ })).toBeNull();
   });
 
@@ -118,10 +124,13 @@ describe("LocalServersGroup", () => {
         })}
       />,
     );
-    expect(screen.getByText("Octant could not check this server")).toBeVisible();
+    expect(screen.getByText("Not checked")).toBeVisible();
+    expect(screen.getByText("127.0.0.1:5173").closest("p")).toHaveAccessibleDescription(
+      "node · vite, Octant could not check this server",
+    );
     // Never the wedged label: the host never established that this listener
     // holds its port without answering.
-    expect(screen.queryByText("Alive, but not responding")).toBeNull();
+    expect(screen.queryByText("Not responding")).toBeNull();
     expect(screen.queryByRole("button", { name: /Open/ })).toBeNull();
   });
 
@@ -207,16 +216,18 @@ describe("LocalServersGroup", () => {
   it("hides Open and Copy entirely when the host supplies no way to perform them", async () => {
     const user = userEvent.setup();
     render(<LocalServersGroup controller={controller()} />);
-    expect(screen.getByText("node · vite")).toBeVisible();
+    expect(screen.getByText("127.0.0.1:5173")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Open http/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: /More actions for/ }));
     expect(screen.queryByRole("menuitem", { name: /Copy http/ })).toBeNull();
   });
 
   it("stops an Octant-owned server without a confirmation step", async () => {
+    const user = userEvent.setup();
     const stop = vi.fn(async () => true);
     render(<LocalServersGroup controller={controller({ stop })} />);
-    screen.getByRole("button", { name: /^Stop .+ on port \d+$/ }).click();
+    await user.click(screen.getByRole("button", { name: /More actions for/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Stop node on port 5173" }));
     await waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -231,7 +242,8 @@ describe("LocalServersGroup", () => {
     });
     render(<LocalServersGroup controller={controller({ snapshot: snapshot([row]), stop })} />);
 
-    await user.click(screen.getByRole("button", { name: /^Stop .+ on port \d+$/ }));
+    await user.click(screen.getByRole("button", { name: /More actions for/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Stop node on port 5173" }));
     const dialog = await screen.findByRole("dialog", { name: "Stop node on port 5173?" });
     expect(dialog).toHaveTextContent("node");
     expect(dialog).toHaveTextContent("5173");
@@ -248,7 +260,8 @@ describe("LocalServersGroup", () => {
     );
   });
 
-  it("never offers a fake Stop for an unmanaged process", () => {
+  it("never offers a fake Stop for an unmanaged process", async () => {
+    const user = userEvent.setup();
     render(
       <LocalServersGroup
         controller={controller({
@@ -264,13 +277,16 @@ describe("LocalServersGroup", () => {
         })}
       />,
     );
-    expect(screen.queryByRole("button", { name: /^Stop .+ on port \d+$/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /More actions for/ }));
+    expect(await screen.findByText("Start source unknown")).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: /^Stop/ })).toBeNull();
     expect(
       screen.getByText("Octant does not own this process and will not stop it."),
     ).toBeVisible();
   });
 
-  it("shows the host's reason instead of a Stop control when Stop is withheld", () => {
+  it("shows the host's reason instead of a Stop control when Stop is withheld", async () => {
+    const user = userEvent.setup();
     render(
       <LocalServersGroup
         controller={controller({
@@ -285,30 +301,19 @@ describe("LocalServersGroup", () => {
         })}
       />,
     );
-    expect(screen.queryByRole("button", { name: /^Stop .+ on port \d+$/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /More actions for/ }));
+    expect(await screen.findByText("Started by Octant")).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: /^Stop/ })).toBeNull();
     expect(
       screen.getByText("Plan threads can list and open local servers but never stop them."),
     ).toBeVisible();
   });
 
-  it("says so when nothing is running and when the section is unavailable", () => {
-    const { unmount } = render(
+  it("draws nothing while no server runs", () => {
+    const { container } = render(
       <LocalServersGroup controller={controller({ snapshot: snapshot([]) })} />,
     );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "No local user or development servers are running.",
-    );
-    unmount();
-
-    render(
-      <LocalServersGroup
-        controller={controller()}
-        unavailableReason="Open a repository Project to view local servers."
-      />,
-    );
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Open a repository Project to view local servers.",
-    );
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("says discovery failed rather than that nothing is running", () => {
@@ -324,9 +329,6 @@ describe("LocalServersGroup", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Octant could not check this computer for local servers.",
     );
-    expect(
-      screen.queryByText("No local user or development servers are running."),
-    ).not.toBeInTheDocument();
   });
 
   it("surfaces a typed host refusal in words", () => {

@@ -143,13 +143,14 @@ describe("outside content notice", () => {
     expect(row).toHaveTextContent("Outside content · read 4 times");
   });
 
-  it("shows a neutral Outside content chip with a short name only below Full access, and opens the review from it", async () => {
+  it("shows Outside content as a quiet mark in the strip only below Full access, and opens the review from it", async () => {
     const { setFullAccess } = renderNotice(fakeClient().client);
     const mark = await screen.findByRole("button", { name: MARK_NAME });
     expect(within(screen.getByTestId("composer-row")).getByRole("button")).toBe(mark);
     expect(mark).toHaveTextContent("Outside content");
-    expect(mark).toHaveClass("octant-status-chip");
-    expect(mark).toHaveAttribute("data-tone", "neutral");
+    // One of the strip's own marks: no chip, fill or tone of its own.
+    expect(mark).toHaveClass("composer-mark");
+    expect(mark).not.toHaveAttribute("data-tone");
     // Its own glyph: the globe means the web, and the mark also covers command output.
     expect(mark.querySelector("svg")).toHaveClass("octant-icon-outside-content");
     await userEvent.setup().hover(mark);

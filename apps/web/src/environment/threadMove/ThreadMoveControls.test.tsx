@@ -6,10 +6,10 @@ import {
 import { PersonalMoveHistory } from "./PersonalMoveHistory";
 import { usePersonalMove } from "./usePersonalMove";
 import type { MovedThreadReference } from "@octant/contracts";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { ThreadMoveComputerCard } from "./ThreadMoveComputerCard";
+import { offersThreadMove, ThreadMoveControls } from "./ThreadMoveControls";
 
 const remote = vi.hoisted(() => ({
   hosts: [{ hostId: "88888888-8888-4888-8888-888888888888", kind: "remote", state: "ready" }],
@@ -33,7 +33,7 @@ const THREAD: MovedThreadReference = {
   threadId: "77777777-7777-4777-8777-777777777777",
 };
 
-describe("Computer card in Environment", () => {
+describe("Move and share in Environment", () => {
   it.each([true, false])(
     "shows a checkpoint notice and holds only the unchanged copy (unchanged %s)",
     async (unchanged) => {
@@ -74,13 +74,13 @@ describe("Computer card in Environment", () => {
       }
     },
   );
-  it("shows this computer's name with the badge and offers read-only Share with visitor", async () => {
+  it("offers read-only Share with visitor for a thread on this computer", async () => {
     const hubRequest = vi.fn(async () => ({
       status: 200,
       body: { visitors: { spoke: { links: [], published: true } } },
     }));
     render(
-      <ThreadMoveComputerCard
+      <ThreadMoveControls
         hostName="Mac Studio"
         hubRequest={hubRequest}
         isThisComputer
@@ -89,42 +89,41 @@ describe("Computer card in Environment", () => {
       />,
     );
 
-    expect(screen.getByText("Mac Studio")).toBeTruthy();
-    expect(screen.getByText("This computer")).toBeTruthy();
+    // The computer's own row names it; the controls do not say it again.
+    expect(screen.queryByText("Mac Studio")).toBeNull();
     const shareButton = screen.getByRole("button", { name: "Share with visitor…" });
     await userEvent.click(shareButton);
     expect(await screen.findByRole("heading", { name: "Share with visitor" })).toBeTruthy();
   });
 
-  it("shows only the computer name without Share with visitor for a thread on another computer", () => {
+  it("offers neither moving nor sharing for a thread on another computer", () => {
     const hubRequest = vi.fn(async () => ({ status: 200, body: {} }));
-    render(
-      <ThreadMoveComputerCard
-        hostName="Office iMac"
-        hubRequest={hubRequest}
-        isThisComputer={false}
-        thread={THREAD}
-        threadTitle="Fix the login page"
-      />,
-    );
+    const place = { hostName: "Office iMac", hubRequest, isThisComputer: false };
+    render(<ThreadMoveControls {...place} thread={THREAD} threadTitle="Fix the login page" />);
 
-    expect(screen.getAllByText("Office iMac")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: "Share with visitor…" })).toBeNull();
+    expect(offersThreadMove(place, "code")).toBe(false);
+    expect(
+      within(screen.getByRole("group", { name: "Move and share" })).queryByRole("button"),
+    ).toBeNull();
   });
 
-  it("does not duplicate the This computer label when the host name is already This computer", () => {
-    render(
-      <ThreadMoveComputerCard
-        hostName="This computer"
-        isThisComputer
-        thread={THREAD}
-        threadTitle="Fix the login page"
-      />,
+  it("has nothing to offer until a paired computer can take the thread", () => {
+    const place = (computers: ReadonlyArray<{ memberId: string; name: string }>) => ({
+      hostName: "Laptop",
+      isThisComputer: true,
+      transfer: {
+        busy: false,
+        uncertain: false,
+        notice: undefined,
+        readAttachment: vi.fn(),
+        run: vi.fn(),
+        result: { status: "available" as const, computers },
+      },
+    });
+    expect(offersThreadMove(place([]), "code")).toBe(false);
+    expect(offersThreadMove(place([{ memberId: THREAD.threadId, name: "Devbox" }]), "code")).toBe(
+      true,
     );
-
-    expect(screen.getAllByText("This computer")).toHaveLength(1);
-    expect(screen.getByRole("group", { name: "Computer" })).toBeVisible();
-    expect(screen.queryByText("Computer")).toBeNull();
   });
 });
 
@@ -173,7 +172,7 @@ it("publishes a Git handover only after reviewing its note and branch", async ()
     const transfer = usePersonalMove(THREAD.threadId, "http://127.0.0.1:1234", "local-capability");
     return (
       <>
-        <ThreadMoveComputerCard
+        <ThreadMoveControls
           hostName="Laptop"
           isThisComputer
           thread={THREAD}
@@ -257,7 +256,7 @@ it("offers only a fresh preview when the person picks one of two same-name Proje
   function Computer() {
     const transfer = usePersonalMove(THREAD.threadId, "http://127.0.0.1:1234", "local-capability");
     return (
-      <ThreadMoveComputerCard
+      <ThreadMoveControls
         hostName="Laptop"
         isThisComputer
         thread={{ ...THREAD, mode: "work" }}
@@ -345,7 +344,7 @@ it("creates a No Project folder only on request and reviews the returned binding
   const run = vi.fn();
   try {
     render(
-      <ThreadMoveComputerCard
+      <ThreadMoveControls
         hostName="Laptop"
         isThisComputer
         thread={{ ...THREAD, mode: "work" }}
@@ -543,7 +542,7 @@ it.each(["chat", "code", "work"] as const)(
     function Computer() {
       const transfer = usePersonalMove(threadId, "http://127.0.0.1:1234", "local-capability");
       return (
-        <ThreadMoveComputerCard
+        <ThreadMoveControls
           hostName="Laptop"
           isThisComputer
           thread={{ ...THREAD, mode }}
@@ -614,7 +613,7 @@ it("reviews every commit and its files before moving even when the working tree 
   const destination = "88888888-8888-4888-8888-888888888888";
   const run = vi.fn();
   render(
-    <ThreadMoveComputerCard
+    <ThreadMoveControls
       hostName="Laptop"
       isThisComputer
       thread={THREAD}
@@ -671,7 +670,7 @@ it("offers setup only on a direct pairing and asks for a fresh preview after add
   const run = vi.fn();
   const card = () => (
     <AddRepositoryToComputerContext.Provider value={open}>
-      <ThreadMoveComputerCard
+      <ThreadMoveControls
         hostName="Laptop"
         isThisComputer
         thread={THREAD}
@@ -763,7 +762,7 @@ it.each(["reviewed", "terminal", "offline", "changed"] as const)(
         "local-capability",
       );
       return (
-        <ThreadMoveComputerCard
+        <ThreadMoveControls
           hostName="Laptop"
           isThisComputer
           thread={THREAD}
@@ -832,7 +831,7 @@ it("rechecks the computer before opening its authenticated Chat link and passes 
   remote.ready = true;
   try {
     render(
-      <ThreadMoveComputerCard
+      <ThreadMoveControls
         hostName="Laptop"
         isThisComputer
         thread={{ ...THREAD, mode: "chat" }}
@@ -959,7 +958,7 @@ it.each([
         "local-capability",
       );
       return (
-        <ThreadMoveComputerCard
+        <ThreadMoveControls
           hostName="Laptop"
           isThisComputer
           thread={{ ...THREAD, mode }}
@@ -1130,7 +1129,7 @@ it.each(["sent", "missing", "mixed", "pending", "changed", "refused", "lost", "o
         "local-capability",
       );
       return (
-        <ThreadMoveComputerCard
+        <ThreadMoveControls
           hostName="Laptop"
           isThisComputer
           thread={THREAD}

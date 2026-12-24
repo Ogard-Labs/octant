@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ProviderUsageLimit, UsageResumeThreadState, UtcTimestamp } from "@octant/contracts";
 import { usageLimitStripNotice, type UsageLimitStripInput } from "./usageLimitStrip";
 import {
-  UsageLimitStripActions,
+  UsageLimitStripFirstAction,
   UsageLimitStripLine,
+  UsageLimitStripMoreActions,
   usageLimitStripText,
 } from "./usageLimitStripParts";
 
@@ -35,7 +36,7 @@ const handlers = () => ({
   onSnoozeAtReset: vi.fn(),
 });
 
-/** The strip's two parts drawn directly; the notice loads them lazily. */
+/** The strip's three parts drawn directly; the notice loads them lazily. */
 function renderStrip(input: UsageLimitStripInput) {
   return render(
     <div>
@@ -46,12 +47,32 @@ function renderStrip(input: UsageLimitStripInput) {
         workflow={input.workflow}
         now={input.now}
       />
-      <UsageLimitStripActions input={input} />
+      <UsageLimitStripFirstAction input={input} />
+      <UsageLimitStripMoreActions input={input} />
     </div>,
   );
 }
 
 describe("the usage-limit strip", () => {
+  it("keeps Resume now on the line and puts the resumes that wait in the popover", () => {
+    const notice = usageLimitStripNotice({
+      limit: { kind: "exhausted", resetsAt: IN_42_MIN },
+      provider: "Codex",
+      now: NOW,
+      ...handlers(),
+    });
+    expect(notice.action).toBeDefined();
+    expect(notice.more).toBeDefined();
+    const billing = usageLimitStripNotice({
+      limit: { kind: "billing" },
+      provider: "Codex",
+      now: NOW,
+      ...handlers(),
+    });
+    expect(billing.action).toBeUndefined();
+    expect(billing.more).toBeUndefined();
+  });
+
   it("names the provider, the kind of limit and when it resets", () => {
     const text = usageLimitStripText({
       limit: { kind: "exhausted", resetsAt: IN_42_MIN },

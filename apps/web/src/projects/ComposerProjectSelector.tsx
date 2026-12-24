@@ -3,16 +3,7 @@ import { homeRelativePath } from "../lib/homeRelativePath";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
 import type { ProjectId } from "@octant/contracts/projects";
-import {
-  ArrowLeft,
-  Check,
-  ChevronDown,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  HostTower,
-  Search,
-} from "../ui/icons";
+import { ArrowLeft, Check, Folder, FolderOpen, FolderPlus, HostTower, Search } from "../ui/icons";
 import {
   lazy,
   Suspense,
@@ -145,9 +136,8 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
         side="bottom"
         title="Choose a Project"
         trigger={
-          // The same chip as "where this thread works" beside it: icon, name,
-          // chevron. Without a chevron the Project read as a label, not a
-          // control, and stood out bolder than its neighbour.
+          // The same quiet control as "where this thread works" beside it: a
+          // mark and a name.
           <>
             <ProjectMark
               name={selectionLabel}
@@ -156,16 +146,13 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
                 : { projectId: String(props.selection.projectId) })}
             />
             <span className="composer-folder-selector__label">{selectionLabel}</span>
-            <ChevronDown
-              aria-hidden="true"
-              className="composer-folder-selector__chevron"
-              size={12}
-            />
           </>
         }
-        triggerClassName="composer-folder-selector__trigger composer-tray__item"
+        triggerClassName="composer-folder-selector__trigger"
         triggerLabel={`Project: ${selectionLabel}`}
-        triggerVariant={props.emphasize ? "outline" : "ghost"}
+        // The one thing left to choose before sending takes the primary ink.
+        {...(props.emphasize === true ? { triggerDataAttributes: { "data-needed": true } } : {})}
+        triggerVariant="ghost"
         {...(props.disabled === undefined ? {} : { triggerDisabled: props.disabled })}
       >
         <ProjectMenu {...props} close={() => setOpen(false)} />

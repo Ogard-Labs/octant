@@ -51,8 +51,8 @@ export function useArchivedThreadRestore(): {
 export const ARCHIVED_THREAD_SEND_REASON = "Restore this thread to send a message.";
 
 /**
- * "This thread is archived." with Restore, above an archived thread's composer
- * in every mode. The thread opens to be read; it takes no turn until it is
+ * "This thread is archived." with Restore, at an archived thread's composer in
+ * every mode. The thread opens to be read; it takes no turn until it is
  * restored, and Restore is the one way back from here. It asks nothing, so it
  * is a composer notice, not a card in the stack that asks.
  */
@@ -65,6 +65,7 @@ export function archivedThreadNotice(input: {
   return {
     key: "archived",
     tone: "neutral",
+    holdsSend: true,
     text: "This thread is archived.",
     ...(input.onRestore === undefined
       ? {}
@@ -75,6 +76,7 @@ export function archivedThreadNotice(input: {
               onClick={input.onRestore}
               size="sm"
               type="button"
+              variant="secondary"
             >
               Restore
             </OctantButton>

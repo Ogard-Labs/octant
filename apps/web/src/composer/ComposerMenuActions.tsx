@@ -11,10 +11,11 @@ import {
 import type { ComposerThreadAction } from "./ComposerAttachButton";
 
 /**
- * What a thread offers in the box's + menu besides attachments: its info and,
- * where the thread can take one, a plan to propose. The control that owns the
- * panel or dialog registers the action, so the action and the thing it opens
- * stay in one component while the menu lists them.
+ * What a composer offers in its + menu besides attachments: everything that is
+ * not where the thread runs, its model or its access (the thread's info, an
+ * image, web research, the computer a tool works on). The control that owns
+ * the panel, dialog or setting registers the action, so the action and what it
+ * opens stay in one component while the menu lists them.
  */
 type Register = (key: string, action: ComposerThreadAction | undefined) => void;
 
@@ -23,7 +24,7 @@ const RegisterContext = createContext<Register | undefined>(undefined);
 const ActionsContext = createContext<ReadonlyArray<ComposerThreadAction>>([]);
 
 export function ComposerMenuActionProvider(props: {
-  /** False while the + menu is not drawn (a held thread, no attach control): controls keep their own button. */
+  /** False while the + menu is not drawn (a held thread): controls keep their own button. */
   readonly offered: boolean;
   readonly children: ReactNode;
 }) {
@@ -37,6 +38,7 @@ export function ComposerMenuActionProvider(props: {
         existing !== undefined &&
         existing.label === action.label &&
         existing.disabled === action.disabled &&
+        existing.choices === action.choices &&
         existing.onSelect === action.onSelect
       ) {
         return current;
@@ -80,6 +82,19 @@ export function useRegisterComposerMenuAction(
   icon.current = action?.icon;
   const offered = label !== undefined;
   const stable = useCallback(() => onSelect.current?.(), []);
+  // The list is taken by what it says, since a caller builds it on every render.
+  const choose = useRef(action?.choices?.onChange);
+  choose.current = action?.choices?.onChange;
+  const listed = action?.choices;
+  const listedKey =
+    listed === undefined ? undefined : JSON.stringify([listed.value, listed.options]);
+  const choices = useMemo(
+    () =>
+      listed === undefined
+        ? undefined
+        : { ...listed, onChange: (value: string) => choose.current?.(value) },
+    [listedKey],
+  );
   useEffect(() => {
     if (register === undefined) return undefined;
     register(
@@ -90,11 +105,12 @@ export function useRegisterComposerMenuAction(
             label,
             about,
             ...(disabled === undefined ? {} : { disabled }),
+            ...(choices === undefined ? {} : { choices }),
             ...(icon.current === undefined ? {} : { icon: icon.current }),
             onSelect: stable,
           },
     );
     return () => register(key, undefined);
-  }, [register, key, label, about, disabled, stable]);
+  }, [register, key, label, about, disabled, choices, stable]);
   return register !== undefined && offered;
 }

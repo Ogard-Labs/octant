@@ -5,6 +5,7 @@ import {
   automationTurnTask,
 } from "./automationFileContext";
 import { automationPromptDigest } from "./automationAuthorityRevalidation";
+import { automationMessageSender } from "./automationMessageSender";
 import { createHash } from "node:crypto";
 import {
   automationFollowUpTurnPrompt,
@@ -56,7 +57,7 @@ export interface AutomationWorkTurnService {
     command: unknown,
     options?: Pick<
       WorkTurnStartOptions,
-      "accessCeiling" | "runLevel" | "externalData" | "admissionCurrent" | "routineRun"
+      "accessCeiling" | "runLevel" | "externalData" | "admissionCurrent" | "routineRun" | "sender"
     >,
   ) => Promise<{
     readonly kind: string;
@@ -313,6 +314,13 @@ async function startOrRecover(
       // The run this turn is for, handed over here and nowhere else, so only
       // this turn can report the run's result.
       routineRun: { automationId: input.run.automationId, runId: input.run.id },
+      sender: automationMessageSender(
+        input.run,
+        command.prompt,
+        input.run.occurrence.kind === "thread-finished"
+          ? snapshot.taskPrompt
+          : automationTurnTask(input.run),
+      ),
       ...(fileContext === undefined
         ? {}
         : {

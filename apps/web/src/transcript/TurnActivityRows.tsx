@@ -45,6 +45,7 @@ import {
 import { thinkingPreviewLine, useReplyDisclosures } from "./replyDetail";
 import { useTranscriptDisplayMask } from "./displayMask";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
+import { SentMessageLines } from "./SenderMessage";
 import "./turn-activity-quiet.css";
 import {
   callTimingLabel,
@@ -519,6 +520,11 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   const routineRows = activity.rows.filter(
     (row): row is RoutineToolRow => row.kind === "tool" && row.routine !== undefined,
   );
+  const sentMessages = activity.rows.flatMap((row) =>
+    row.kind !== "tool" || row.sentMessages === undefined
+      ? []
+      : row.sentMessages.map((receipt, index) => ({ key: `${rowKey(row)}:${index}`, receipt })),
+  );
   const publishedPages = activity.rows.filter(
     (row): row is PublishedToolRow => row.kind === "tool" && row.published !== undefined,
   );
@@ -654,10 +660,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
     </div>
   ) : null;
 
-  // A published page or a created automation is what the turn delivered, so
-  // it stays in view at every level.
+  // A published page or a created automation is what the turn delivered, and a
+  // message to another thread is what it said elsewhere, so each stays in view
+  // at every level.
   const deliverables = (
     <>
+      {sentMessages.length === 0 ? null : <SentMessageLines receipts={sentMessages} />}
       {routineRows.length === 0 ? null : (
         <ul aria-label="Created automations" className="turn-activity__routines">
           {routineRows.map((row) => (
@@ -701,6 +709,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       thinking === null &&
       !showSubagents &&
       routineRows.length === 0 &&
+      sentMessages.length === 0 &&
       publishedPages.length === 0
     ) {
       return null;

@@ -440,7 +440,7 @@
   display: grid;
   gap: var(--oct-space-2);
 }
-@media (max-width: 1024px) {
+@container settings-content (max-width: 1024px) {
   .provider-history__totals {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -450,7 +450,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@media (max-width: 780px) {
+@container settings-content (max-width: 780px) {
   .provider-history__content {
     padding: calc(var(--oct-space-12) + var(--oct-space-3)) var(--oct-space-4) var(--oct-space-4);
     gap: var(--oct-space-5);
@@ -519,11 +519,11 @@
   padding-inline-end: var(--oct-settings-row-inset);
 }
 
-/* On a narrow page the period, the measure and the two icons share the line
-   under the tabs; at their own widths Refresh wrapped alone onto a third. */
+/* On a narrow page they take the whole line under the tabs, the two selects
+   sharing what the icons leave. */
 @container settings-content (max-width: 560px) {
-  .provider-history__header[data-embedded="true"] .surface-toolbar__spacer {
-    display: none;
+  .provider-history__header[data-embedded="true"] .usage-toolbar__end {
+    flex: 1 1 100%;
   }
 
   .provider-history__header[data-embedded="true"] .provider-history__select {

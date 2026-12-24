@@ -166,6 +166,8 @@ export const MOBILE_COPY = {
   queueWaiting: "Queued",
   queueSending: "Sending",
   queueSteering: "Sending into the running turn",
+  /** Over a waiting message somebody else wrote, which the person may still edit or remove. */
+  queueFrom: (title: string): string => `From ${title}`,
   queueWaitsForNextTurn: "Waits for the next turn",
   queueRemove: "Remove from queue",
   queueKeepsThreadModel:
@@ -462,6 +464,8 @@ export const MOBILE_COPY = {
   rewindReading: "Reading what this would change…",
   rewindComposerNote:
     "They stop reaching the model, and your message comes back to the composer to edit.",
+  /** Where the message it starts at was not the person's, so none comes back to edit. */
+  rewindModelNote: "They stop reaching the model.",
   rewindScopeBoth: "Conversation and files",
   rewindScopeConversation: "Conversation only",
   rewindScopeFiles: "Files only",
@@ -477,7 +481,8 @@ export const MOBILE_COPY = {
   rewindConfirm: "Rewind",
   rewindConfirmFiles: "Rewind and restore files",
   rewindBusy: "Rewinding…",
-  rewindDone: "Rewound the conversation. Your message is back in the composer.",
+  rewindDone: "Rewound the conversation.",
+  rewindDoneReturned: "Rewound the conversation. Your message is back in the composer.",
   rewindDoneFiles: "Rewound the conversation and put the files back.",
   rewindDoneFilesOnly: "Files were put back to before that message.",
   attachSheetHelp:
@@ -532,7 +537,11 @@ export const MOBILE_COPY = {
   usageLimitResetsAt: (time: string): string => `It resets at ${time}.`,
   usageLimitResetUnknown: "The provider did not say when this clears.",
   steeredMessage: "Sent while the turn ran",
-  steeredByAgent: "Sent by the agent that started this thread, while the turn ran",
+  /** A message another thread, an agent or Octant wrote, and what this thread's agent sent. */
+  senderOpenThread: "Open thread",
+  senderRun: (count: number, title: string): string => `${count} messages from ${title}`,
+  sentByAgent: "Written by this thread's agent",
+  sentTextNotKept: "Octant does not keep the text of this message.",
   routineReceiptLabel: "Created automation",
   routineReceiptPaused: "created paused",
   routineReceiptInThread: "Each run is a new turn in this thread",

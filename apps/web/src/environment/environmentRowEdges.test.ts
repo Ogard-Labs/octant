@@ -27,42 +27,44 @@ describe("the Environment list's edges", () => {
     // A 28px control draws its 16px glyph centred, so its end inset is the
     // row inset less 6px; reckoned from the 20px glyph it drew until
     // 2026-12-09 it would stand 2px short of the edge.
-    for (const selector of [
-      ".environment-card__title-action",
-      ".environment-group__head-action:has(.environment-menu-trigger)",
-    ]) {
-      expect(rule(selector), selector).toMatch(
-        /var\(--environment-row-inset\) - \(var\(--oct-rail-button-h\) - var\(--oct-icon-md\)\) \/ 2/,
+    expect(styles).toMatch(
+      /--environment-action-inset: calc\(\s*var\(--environment-row-inset\) - \(var\(--oct-rail-button-h\) - var\(--oct-icon-md\)\) \/ 2\s*\)/,
+    );
+    for (const selector of [".environment-item__actions", ".environment-subagent-item"]) {
+      expect(rule(selector), selector).toContain(
+        "padding-inline-end: var(--environment-action-inset)",
       );
     }
     expect(styles).not.toMatch(/var\(--oct-rail-button-h\) - var\(--oct-icon-lg\)/);
   });
 
-  it("aligns rows on the 16px inset with the adjustable navigation height and the shared secondary type", () => {
+  it("stands glyphs, values and hairlines 16px from the card's edge, a fill 8px, in the adjustable row height", () => {
+    // The two shares of the 16px: the gutter outside a row's fill, and the
+    // inset inside it.
+    expect(styles).toContain("--environment-gutter: var(--oct-space-2)");
+    expect(styles).toContain("--environment-row-inset: var(--oct-space-2)");
+    expect(rule(".environment-list")).toContain("var(--environment-gutter)");
+    expect(styles).toMatch(
+      /\.environment-part:not\(:empty\)::before \{[^}]*margin: var\(--environment-part-gap\) var\(--environment-row-inset\)/,
+    );
     expect(styles).toContain("--environment-row-h: var(--oct-nav-row-h)");
-    expect(styles).toContain("--environment-row-inset: var(--oct-space-4)");
     expect(styles).not.toContain("--oct-type-meta: var(--oct-type-section-head)");
-    expect(rule(".environment-card__title")).toContain("font-size: var(--oct-type-row-label)");
   });
 
   it("ends a menu row's chevron on the content edge, 12px in the meta ink", () => {
     const mark = rule(".environment-row__menu-mark");
     expect(mark).toMatch(/flex:\s*none/);
     expect(mark).toMatch(/color:\s*var\(--oct-meta\)/);
-    // Open in's own chevron trigger is the 28px control, ended on the same edge.
-    expect(rule(".environment-open-in__menu")).toMatch(
-      /var\(--environment-row-inset\) - \(var\(--oct-rail-button-h\) - 12px\) \/ 2/,
-    );
   });
 
-  it("stands an action that drops under its head on the rows' own height", () => {
-    const action = rule(".environment-group__head-action");
-    expect(action).toMatch(/min-height:\s*var\(--environment-row-h\)/);
-    expect(action).toMatch(/align-items:\s*center/);
+  it("cuts the name before the value, and stretches no row past the card", () => {
+    expect(rule(".environment-row__title")).toContain("text-overflow: ellipsis");
+    expect(rule(".environment-row__detail")).toContain("flex: 0 0 auto");
+    expect(rule(".environment-list")).toContain("grid-template-columns: minmax(0, 1fr)");
   });
 
   it("draws the outside-content line as a row of the list", () => {
-    expect(rule(".thread-environment-dock__body > .outside-content-row")).toMatch(
+    expect(rule(".environment-part > .outside-content-row")).toMatch(
       /min-height:\s*var\(--environment-row-h\)/,
     );
   });

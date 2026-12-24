@@ -12,6 +12,7 @@ import {
 // busy CI runner that first import outlasted the one-second wait for the
 // chip's button, so load it up front.
 import "../composer/ComposerQuoteChip";
+import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
 import { automationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import { decodeChatAttachment, MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/chat";
 import {
@@ -37,6 +38,8 @@ import type { ExtensionSelection } from "@octant/contracts/extensions";
 import type { ChatController } from "./useChatController";
 import { ChatWorkspace } from "./ChatWorkspace";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
+import { noticePill, openNotices } from "../composer/composerNotices.test-support";
+import { ThreadNoticesWithoutWindow, useSayInThread } from "../shell/threadNotices";
 
 const now = "2026-07-20T08:00:00.000Z";
 const threadId = "00000000-0000-4000-8000-000000000921";
@@ -585,13 +588,13 @@ describe("Chat usage-limit strip", () => {
         })}
       />,
     );
-    await waitFor(() => expect(document.querySelector(".usage-limit-strip")).not.toBeNull());
-    expect(document.querySelectorAll(".usage-limit-strip")).toHaveLength(1);
-    // The strip draws before its actions: under CI load "Resume now" was not
-    // there yet when the strip first appeared, so each action is awaited.
+    // The line draws before its actions: under CI load "Resume now" was not
+    // there yet when the line first appeared, so each action is awaited.
     await user.click(await screen.findByRole("button", { name: "Resume now" }));
-    await user.click(await screen.findByRole("button", { name: "Resume at reset" }));
-    await user.click(await screen.findByRole("button", { name: "Snooze until reset" }));
+    expect(noticePill()).toHaveTextContent("Usage limit");
+    const messages = await openNotices(user);
+    await user.click(await within(messages).findByRole("button", { name: "Resume at reset" }));
+    await user.click(await within(messages).findByRole("button", { name: "Snooze until reset" }));
     await waitFor(() =>
       expect(execute.mock.calls.map(([command]) => command.kind)).toEqual([
         "retry-chat-turn",
@@ -628,7 +631,9 @@ describe("Chat usage-limit strip", () => {
         })}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Cancel resume" }));
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Usage limit"));
+    const messages = await openNotices(user);
+    await user.click(await within(messages).findByRole("button", { name: "Cancel resume" }));
     expect(screen.queryByRole("button", { name: "Resume at reset" })).toBeNull();
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
@@ -637,7 +642,7 @@ describe("Chat usage-limit strip", () => {
     );
   });
 
-  it("draws no strip once the attempt is released from the limit", () => {
+  it("says nothing of the limit once the attempt is released from it", () => {
     render(
       <ChatWorkspace
         messageQueueClient={queueTestHost()}
@@ -645,10 +650,10 @@ describe("Chat usage-limit strip", () => {
         controller={controllerFixture({ activeView: viewWithAttempt("completed") })}
       />,
     );
-    expect(document.querySelector(".usage-limit-strip")).toBeNull();
+    expect(document.querySelector(".composer-notices")).toBeEmptyDOMElement();
   });
 
-  it("draws no strip once a move to another account released the waiting attempt", async () => {
+  it("says nothing of the limit once a move to another account released the waiting attempt", async () => {
     const resetsAt = new Date(Date.now() + 30 * 60_000).toISOString();
     const workspace = (thread: Record<string, unknown>) => (
       <ChatWorkspace
@@ -664,7 +669,7 @@ describe("Chat usage-limit strip", () => {
     render(workspace({ releasedStopId: attemptId }));
     // Resume now would resend the stopped attempt on the account it moved to.
     expect(await screen.findByLabelText("Message")).toBeVisible();
-    expect(document.querySelector(".usage-limit-strip")).toBeNull();
+    expect(document.querySelector(".composer-notices")).toBeEmptyDOMElement();
     expect(screen.queryByRole("button", { name: "Resume now" })).toBeNull();
   });
 });
@@ -1440,6 +1445,35 @@ describe("Tools off conversations", () => {
     expect(controller.execute).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["in the composer's pill", vi.fn(async () => true)],
+    ["in the pill where the thread is only read", undefined],
+  ])("says %s what the window refused to do to the thread", (_where, sendToolsOffTurn) => {
+    function Settle() {
+      const say = useSayInThread();
+      const refused = {
+        tone: "warning",
+        title: "Couldn't settle the thread",
+        text: "The computer did not answer.",
+      } as const;
+      return (
+        <button onClick={() => say?.(String(threadId), refused)} type="button">
+          Settle
+        </button>
+      );
+    }
+    render(
+      <ThreadNoticesWithoutWindow>
+        <Settle />
+        <ChatWorkspace controller={restrictedController({ sendToolsOffTurn })} />
+      </ThreadNoticesWithoutWindow>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Settle" }));
+    expect(noticePill()).toHaveTextContent("Couldn't settle the thread.");
+    fireEvent.click(within(noticePill()).getByRole("button", { name: "Dismiss" }));
+    expect(document.querySelector(".thread-pill")).toBeNull();
+  });
+
   it("keeps the history and Tools off visible to readers without offering a send", () => {
     const failed = viewWithFailedAttempt();
     const activeView = decodeChatThreadView({
@@ -1449,8 +1483,9 @@ describe("Tools off conversations", () => {
     const controller = restrictedController({ activeView, sendToolsOffTurn: undefined });
     const { rerender } = render(<ChatWorkspace controller={controller} />);
     expect(screen.getByText("No reply was received.")).toBeVisible();
-    expect(screen.getByText("Tools off")).toBeVisible();
+    expect(screen.getByText("Tools off · model-a · Read only")).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Where and how the thread runs" })).toBeNull();
     rerender(
       <ChatWorkspace
         readOnly
@@ -1460,6 +1495,28 @@ describe("Tools off conversations", () => {
     expect(screen.getByText("Ship the transcript first.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Send message" })).toBeNull();
     expect(controller.execute).not.toHaveBeenCalled();
+  });
+
+  it("names who else sent a message and does not offer it back for editing", () => {
+    const failed = viewWithFailedAttempt();
+    const controller = restrictedController({
+      activeView: decodeChatThreadView({
+        ...failed,
+        thread: { ...failed.thread, ...restricted },
+        turns: failed.turns.map((turn) => ({
+          ...turn,
+          sender: { kind: "outside-agent", name: "Release bot" },
+        })),
+      }),
+      pendingDraft: "",
+      sendToolsOffTurn: vi.fn(async () => true),
+    });
+    render(<ChatWorkspace controller={controller} />);
+    expect(
+      screen.getByRole("article", { name: "Message from Release bot · outside agent" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("article", { name: "Your message" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy to draft" })).toBeNull();
   });
 
   it("copies a failed message back for editing without starting another attempt", () => {
@@ -1589,7 +1646,7 @@ describe("ChatWorkspace", () => {
         name: /^Context handoff from .* to Local OpenCode — Model A$/,
       }),
     ).toBeInTheDocument();
-    // The boundary says it, so no notice card repeats it.
+    // The boundary says it, so the pill does not repeat it.
     expect(note.closest(".composer-notice")).toBeNull();
     // The composer's status region says both ends and the sentence, and it
     // describes the prompt, so the person hears it when the boundary appears
@@ -2467,7 +2524,9 @@ describe("ChatWorkspace", () => {
       { name: "Linear needs sign-in" },
       { timeout: 10_000 },
     );
-    expect(await within(notice).findByRole("button", { name: "Sign in" })).toBeEnabled();
+    expect(noticePill()).toContainElement(notice);
+    const messages = await openNotices(userEvent.setup());
+    expect(await within(messages).findByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(awaiting).toHaveBeenCalledWith(
       { mode: "chat", threadId, selections: [selection], references: [] },
       expect.any(AbortSignal),
@@ -2959,10 +3018,7 @@ describe("ChatWorkspace", () => {
 
     expect(screen.getByRole("heading", { name: "Calm planning" })).toBeVisible();
     expect(screen.getByText("Work list · 1 remaining · 1 blocked")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Web research" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
+    expect(screen.queryByRole("button", { name: /^Web research/ })).toBeNull();
     expect(document.body).not.toHaveTextContent(/repository|worktree|git status/i);
     expect(screen.getByRole("list", { name: "Selected extensions" })).toHaveTextContent(
       "Build guidance",
@@ -2980,7 +3036,7 @@ describe("ChatWorkspace", () => {
     expect(screen.getByRole("list", { name: "Selected extensions" })).toHaveTextContent(
       "Build guidance",
     );
-    await user.click(screen.getByRole("button", { name: "Web research" }));
+    await chooseFromPlus(user, "Web research", "Automatic");
     expect(controller.execute).toHaveBeenCalledWith({
       kind: "change-chat-research",
       threadId: controller.activeView!.thread.id,
@@ -3022,7 +3078,7 @@ describe("ChatWorkspace", () => {
     );
 
     expect(report).toHaveBeenCalledOnce();
-    expect(screen.queryByTestId("thread-connection-notice")).toBeNull();
+    expect(screen.queryByText(/Can't reach this computer/)).toBeNull();
     expect(screen.getByRole("region", { name: "Chat workspace" })).toHaveAttribute(
       "data-connection-lost",
       "true",
@@ -3037,9 +3093,7 @@ describe("ChatWorkspace", () => {
         />
       </WindowConnectionContext>,
     );
-    expect(screen.getByTestId("thread-connection-notice")).toHaveTextContent(
-      "Can't reach this computer",
-    );
+    expect(noticePill()).toHaveTextContent("Can't reach this computer");
     expect(screen.getByRole("region", { name: "Chat workspace" })).not.toHaveAttribute(
       "data-connection-lost",
     );
@@ -3103,10 +3157,7 @@ describe("ChatWorkspace", () => {
     );
 
     // A non-default value must be visible while the panel is closed.
-    expect(screen.getByRole("button", { name: "Model options" })).toHaveAttribute(
-      "data-customized",
-    );
-    await user.click(screen.getByRole("button", { name: "Model options" }));
+    await user.click(screen.getByRole("button", { name: "Model options, changed" }));
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
     await user.click(await screen.findByRole("option", { name: "high" }));
     expect(controller.execute).toHaveBeenCalledWith({
@@ -3162,7 +3213,7 @@ describe("ChatWorkspace", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Model options" }));
+    await chooseFromPlus(user, "Model options");
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
     await user.click(await screen.findByRole("option", { name: "high" }));
     await user.click(screen.getByRole("combobox", { name: "Speed" }));
@@ -3209,10 +3260,10 @@ describe("ChatWorkspace", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Model options" }));
+    await chooseFromPlus(user, "Model options");
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
     await user.click(await screen.findByRole("option", { name: "high" }));
-    await user.click(screen.getByRole("button", { name: "Web research" }));
+    await chooseFromPlus(user, "Web research", "Automatic");
 
     // Both settings were requested, so both have to survive. Sending the
     // research toggle on the rendered version would race the option change and
@@ -3259,12 +3310,12 @@ describe("ChatWorkspace", () => {
     await user.click(await screen.findByRole("option", { name: "Model B" }));
     // The option controls still belong to model A: the switch has not settled,
     // so nothing has re-rendered them for model B yet.
-    await user.click(screen.getByRole("button", { name: "Model options" }));
+    await chooseFromPlus(user, "Model options");
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
     await user.click(await screen.findByRole("option", { name: "high" }));
     // A third command, queued behind both, marks where the queue has got to:
     // the dropped change cannot slip in after it.
-    await user.click(screen.getByRole("button", { name: "Web research" }));
+    await chooseFromPlus(user, "Web research", "Automatic");
 
     releaseSwitch();
     await waitFor(() =>
@@ -3318,7 +3369,7 @@ describe("ChatWorkspace", () => {
     }
     render(<Harness />);
 
-    await user.click(screen.getByRole("button", { name: "Model options" }));
+    await chooseFromPlus(user, "Model options");
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
     await user.click(await screen.findByRole("option", { name: "high" }));
     await user.type(screen.getByRole("textbox", { name: "Message" }), "Think hard{Enter}");
@@ -4066,11 +4117,16 @@ describe("ChatWorkspace", () => {
     expect(await screen.findByText("pasted-text-1.txt")).toBeVisible();
   });
 
-  it("skips a routine's scheduled follow-up when ArrowUp recalls the person's last prompt", async () => {
+  it("skips a message the person did not write when ArrowUp recalls their last prompt", async () => {
     const user = userEvent.setup();
     const view = viewWithQuotableReplies();
     const activeView = decodeChatThreadView({
       ...view,
+      turns: view.turns.map((turn) =>
+        turn.sequence === 2
+          ? { ...turn, sender: { kind: "automation", name: "Deploy check" } }
+          : turn,
+      ),
       contents: view.contents.map((content) =>
         content.body === "Second question."
           ? { ...content, body: automationFollowUpTurnPrompt("Check the deploy.") }
@@ -4677,7 +4733,7 @@ describe("ChatWorkspace", () => {
     const controller = controllerFixture({ execute });
     render(<ChatWorkspace controller={controller} providerSnapshot={pooledProviderSnapshot()} />);
 
-    await user.click(screen.getByRole("button", { name: "Model options" }));
+    await chooseFromPlus(user, "Model options");
     await user.click(screen.getByRole("button", { name: "Use multiple models" }));
     await user.click(screen.getByRole("checkbox", { name: "OpenCode — Model B" }));
     await user.click(screen.getByRole("button", { name: "Apply pool" }));
@@ -4724,7 +4780,7 @@ describe("ChatWorkspace", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Model options" }));
+    await user.click(screen.getByRole("button", { name: "Model options, changed" }));
     const trigger = screen.getByRole("button", { name: "Use multiple models" });
     expect(trigger).toHaveAttribute("aria-pressed", "true");
     await user.click(trigger);
@@ -4738,12 +4794,15 @@ describe("ChatWorkspace", () => {
     });
   });
 
-  it("offers no multi-model pool when Settings define none", () => {
+  it("offers no multi-model pool when Settings define none", async () => {
+    const user = userEvent.setup();
     render(
       <ChatWorkspace controller={controllerFixture()} providerSnapshot={providerSnapshot()} />,
     );
     // Nothing to choose: no Model options that open onto one disabled button.
-    expect(screen.queryByRole("button", { name: "Model options" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    expect(await screen.findByRole("menuitem", { name: "Web research" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Model options" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Use multiple models" })).toBeNull();
   });
 
@@ -4928,7 +4987,7 @@ describe("ChatWorkspace", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Model options" }));
+    await chooseFromPlus(user, "Model options");
     await user.click(screen.getByRole("combobox", { name: "Verbosity" }));
     await user.click(await screen.findByRole("option", { name: "high" }));
     await scenario.act(user);
@@ -5190,12 +5249,14 @@ describe("ChatWorkspace", () => {
     vi.unstubAllGlobals();
   });
 
-  it("does not show Create image until the provider snapshot is ready", () => {
+  it("does not show Create image until the provider snapshot is ready", async () => {
+    const user = userEvent.setup();
     render(<ChatWorkspace controller={controllerFixture()} onOpenSettings={vi.fn()} />);
-    expect(screen.queryByRole("button", { name: /Create image/ })).not.toBeInTheDocument();
+    expect(await plusMenuRows(user)).not.toContain("Create image…");
   });
 
-  it("does not show Create image when the host serves no image generation", () => {
+  it("does not show Create image when the host serves no image generation", async () => {
+    const user = userEvent.setup();
     // A ready profile must be present, or this would pass for the wrong
     // reason: with no profile the action points at Settings instead.
     render(
@@ -5206,7 +5267,7 @@ describe("ChatWorkspace", () => {
         providerSnapshot={providerSnapshot()}
       />,
     );
-    expect(screen.queryByRole("button", { name: /Create image/ })).not.toBeInTheDocument();
+    expect(await plusMenuRows(user)).not.toContain("Create image…");
   });
 
   it("offers Create image in the composer and starts the job in this thread", async () => {
@@ -5221,7 +5282,7 @@ describe("ChatWorkspace", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Create image" }));
+    await chooseFromPlus(user, "Create image…");
     await user.type(screen.getByLabelText("Image prompt"), "A quiet forest");
     await user.click(screen.getByRole("button", { name: "Generate" }));
 
@@ -5236,7 +5297,8 @@ describe("ChatWorkspace", () => {
     );
   });
 
-  it("offers no Create image in the composer until an image profile is ready", () => {
+  it("offers no Create image in the composer until an image profile is ready", async () => {
+    const user = userEvent.setup();
     const onOpenImageSettings = vi.fn();
     render(
       <ChatWorkspace
@@ -5248,7 +5310,7 @@ describe("ChatWorkspace", () => {
       />,
     );
 
-    expect(screen.queryByRole("button", { name: /Create image/ })).not.toBeInTheDocument();
+    expect(await plusMenuRows(user)).not.toContain("Create image…");
   });
 
   it("does not attach a generated image after the thread has changed", async () => {
@@ -5332,7 +5394,7 @@ describe("ChatWorkspace", () => {
     expect(discard).toHaveBeenCalled();
   });
 
-  it("opens an archived thread to read, with Restore in a notice above the composer and sending held", async () => {
+  it("opens an archived thread to read, with Restore in the composer's pill and sending held", async () => {
     const user = userEvent.setup();
     const sendTurn = vi.fn(async (..._args: ReadonlyArray<unknown>) => true);
     const restore = vi.fn(async () => true);
@@ -5348,19 +5410,17 @@ describe("ChatWorkspace", () => {
       </ArchivedThreadRestoreContext.Provider>,
     );
 
-    const card = (await screen.findByText("This thread is archived.")).closest(
-      ".callout.composer-notice",
-    );
-    expect(card?.closest(".composer-notices")).not.toBeNull();
-    expect(card?.closest(".thread-composer__surface")).toBeNull();
-    // The notice stands alone while the thread is archived.
+    expect(await screen.findByText("This thread is archived.")).toBeVisible();
+    const pill = noticePill();
+    expect(pill).toHaveTextContent("This thread is archived.");
+    // The message stands alone while the thread is archived.
     expect(screen.queryByText(/^Settled/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Un-settle" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Send message" }));
     expect(sendTurn).not.toHaveBeenCalled();
 
-    await user.click(within(card as HTMLElement).getByRole("button", { name: "Restore" }));
+    await user.click(within(pill).getByRole("button", { name: "Restore" }));
     expect(restore).toHaveBeenCalledWith({ mode: "chat", threadId, title: "Calm planning" });
   });
 
@@ -5392,7 +5452,7 @@ describe("ChatWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
   });
 
-  it("says a failed command in the notice card above the composer, not at the top of the thread", async () => {
+  it("says a failed command in the composer's pill, not at the top of the thread", async () => {
     const { container } = render(
       <ChatWorkspace
         controller={controllerFixture({
@@ -5403,15 +5463,12 @@ describe("ChatWorkspace", () => {
       />,
     );
 
-    const card = (await screen.findByText("The thread could not be renamed.")).closest(
-      ".callout.composer-notice",
-    );
-    expect(card).not.toBeNull();
-    expect(card?.closest(".composer-notices")).not.toBeNull();
+    expect(await screen.findByText("The thread could not be renamed.")).toBeVisible();
+    expect(noticePill()).toHaveTextContent("The thread could not be renamed.");
     expect(container.querySelector(".chat-workspace__error")).toBeNull();
   });
 
-  it("offers Continue with updated tools as a single notice card above the composer without a top error banner", async () => {
+  it("offers Continue with updated tools once, in the composer's pill, without a top error banner", async () => {
     const user = userEvent.setup();
     const sendTurn = vi.fn(async (..._args: ReadonlyArray<unknown>) => true);
     const { container } = render(
@@ -5428,11 +5485,8 @@ describe("ChatWorkspace", () => {
     );
 
     const action = await screen.findByRole("button", { name: "Continue with updated tools" });
-    const card = action.closest(".callout.composer-notice");
-    expect(card).not.toBeNull();
-    expect(card?.closest(".composer-notices")).not.toBeNull();
-    expect(card?.closest(".thread-composer__surface")).toBeNull();
-    expect(action.closest(".callout__actions")).not.toBeNull();
+    expect(noticePill()).toContainElement(action);
+    expect(action.closest(".thread-composer__surface")).toBeNull();
     expect(container.querySelector(".chat-workspace__error")).toBeNull();
 
     await user.click(action);

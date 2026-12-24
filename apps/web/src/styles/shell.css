@@ -808,12 +808,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   padding: 0 var(--oct-space-3);
 }
 
-/* Settings' rail the same way: its content's 8px and its title's 8px, so the
-   name stands over "Settings" and the page icons under it. */
-.settings-view__sidebar > .sidebar__application-identity {
-  padding-inline: calc(var(--oct-space-2) + var(--oct-space-2));
-}
-
 /* An outline button rests clear on the list's ground, as on a float: the
    page's ground drew it as a black slab on the dark sidebar. */
 .sidebar__primary {
@@ -2514,12 +2508,8 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
      under Window glass it is lost on the tint. With the window opaque it is
      mixed into the page's opaque colour instead of left translucent: over the
      page and a picture a translucent line read two different strengths. Under
-     Glass it is 12% over the ground (see the one-coat rule above).
-
-     Settings stands over the shell with a frame of its own, so it draws the
-     same line. */
-  .shell.shell-frame,
-  .octant-page {
+     Glass it is 12% over the ground (see the one-coat rule above). */
+  .shell.shell-frame {
     --octant-stage-edge-ink: 9%;
     --octant-pane-line: color-mix(
       in oklab,
@@ -2545,11 +2535,11 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     isolation: isolate;
   }
 
-  html[data-octant-theme-mode="light"] :is(.shell.shell-frame, .octant-page) {
+  html[data-octant-theme-mode="light"] .shell.shell-frame {
     --octant-stage-edge-ink: 14%;
   }
 
-  html[data-octant-increased-contrast="true"] :is(.shell.shell-frame, .octant-page) {
+  html[data-octant-increased-contrast="true"] .shell.shell-frame {
     --octant-pane-line: var(--octant-border-strong);
   }
 
@@ -3078,6 +3068,12 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     grid-column: 1;
     grid-row: 2;
   }
+
+  /* The toolbar row stands over the page here, so Settings keeps none of its
+     own for the window's controls. */
+  .settings-layer {
+    --settings-window-row: 0px;
+  }
 }
 
 @keyframes shell-drawer-scrim-in {
@@ -3166,21 +3162,18 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
 
 .composer-folder-selector {
   position: relative;
+  display: flex;
   min-width: 0;
 }
 
 .composer-folder-selector__trigger {
-  max-width: min(15rem, 42vw);
+  min-width: 0;
+  max-width: 15rem;
 }
 
 .composer-folder-selector__label {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.composer-folder-selector__chevron {
-  flex: none;
-  opacity: 0.7;
 }
 
 /* The Project menu is the shared popover float: its face, shadow, motion and
@@ -3343,35 +3336,12 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   background: var(--octant-control-hover);
 }
 
-.draft-thread__context-item {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-  white-space: nowrap;
-}
-
-.draft-thread__context-item svg {
-  flex-shrink: 0;
-  opacity: 0.7;
-}
-
 /* Outside a composer frame (the Work overview quick-start form) the chips row
    aligns with the field instead of taking a frame gutter it does not have. */
 form > .attachment-strip.work-composer-adapter__attachments {
   padding: 0 0 var(--oct-space-2);
 }
 
-.create-from-issue-control {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.create-from-issue-control__bar,
 .create-from-issue-control__selection {
   display: flex;
   flex-wrap: wrap;
@@ -3614,13 +3584,6 @@ form > .attachment-strip.work-composer-adapter__attachments {
   overflow-wrap: anywhere;
 }
 
-/* Names the model control for assistive technology without repeating the
-   selection as text: the picker's own trigger already shows it. */
-.work-thread-workspace__bound-model {
-  display: inline-flex;
-  min-width: 0;
-}
-
 /* What a provider switch handed to the new session, under the turn header. */
 .work-thread-workspace__handoff {
   margin: 0 0 var(--oct-space-2);
@@ -3653,20 +3616,6 @@ form > .attachment-strip.work-composer-adapter__attachments {
   .draft-thread__context-strip {
     align-items: stretch;
   }
-
-  .composer-folder-selector {
-    flex: 1 1 100%;
-  }
-
-  .composer-folder-selector__trigger {
-    justify-content: flex-start;
-    width: 100%;
-    max-width: none;
-  }
-}
-
-.code-composer-adapter__context-picker {
-  margin-inline-start: auto;
 }
 
 /* ── Branch / worktree source selector ─────────────────────────────── */
@@ -3750,18 +3699,6 @@ form > .attachment-strip.work-composer-adapter__attachments {
 
 .code-composer-choice__trigger {
   max-width: min(16rem, 46vw);
-}
-
-/* Measured on the running row, this was the only border left on any control in
-   it: every neighbour is borderless, so the one rule drawing a line made the
-   access control read as an outlined box sitting inside the prompt. */
-.code-composer-adapter__composer-bar .code-composer-choice__trigger {
-  padding-inline-start: 8px;
-  border-inline-start: 0;
-}
-
-.code-composer-adapter__composer-bar .code-composer-adapter__context-picker {
-  margin-inline-start: 0;
 }
 
 /* The worktree's source, drawn as three fixed rows inside the Where panel:

@@ -28,6 +28,7 @@ import {
   agentRequest,
   claimKey,
   promptFor,
+  scriptedWorkflowSender,
   scriptedWorkflowIngestionRefusal,
   stoppedClaim,
   truncateReply,
@@ -745,6 +746,7 @@ export function createScriptedWorkflowCodeLaunchPort(
             prompt,
           },
           {
+            sender: scriptedWorkflowSender(input.run),
             admissionCurrent: current,
             acceptanceCurrent: current,
             recordSpendRefusal: () => {

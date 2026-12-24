@@ -106,6 +106,9 @@ function controller(): ChatController {
   } as unknown as ChatController;
 }
 
+/** The row that leads with this name. */
+const rowOf = (name: string) => screen.getByText(name).closest(".environment-row");
+
 describe("the Chat thread environment summary", () => {
   it("shows only the active tab view's Environment for two views of the same thread", async () => {
     const authoritative = controller();
@@ -136,7 +139,7 @@ describe("the Chat thread environment summary", () => {
     await waitFor(() =>
       expect(screen.getAllByRole("region", { name: "Environment details" })).toHaveLength(1),
     );
-    expect(screen.getByText("1 attachment")).toBeVisible();
+    expect(rowOf("Attachments")).toHaveTextContent(/^Attachments\s*1$/);
     // Project-scoped memory is the constant case and is left unsaid; only an
     // unfiled Chat, where memory is unavailable, gets a row.
     expect(screen.queryByText("Memory")).not.toBeInTheDocument();
@@ -156,7 +159,7 @@ describe("the Chat thread environment summary", () => {
     expect(screen.getByText("Chat · Project unavailable")).toBeVisible();
     expect(screen.getByText("This thread's Project could not be found.")).toBeVisible();
     expect(screen.queryByText("Unavailable for unfiled Chat")).not.toBeInTheDocument();
-    expect(screen.queryByText("1 attachment")).not.toBeInTheDocument();
+    expect(screen.queryByText("Attachments")).not.toBeInTheDocument();
     expect(screen.queryByText("Git")).not.toBeInTheDocument();
     expect(screen.queryByText("Approvals")).not.toBeInTheDocument();
   });
@@ -196,8 +199,7 @@ describe("the Chat thread environment summary", () => {
       </ChatThreadEnvironment>,
     );
 
-    expect(await screen.findByText("2 attachments")).toBeVisible();
-    expect(screen.queryByText("1 attachment")).not.toBeInTheDocument();
+    await waitFor(() => expect(rowOf("Attachments")).toHaveTextContent(/^Attachments\s*2$/));
     expect(readWholeThread).toHaveBeenCalledWith(loaded.thread.id);
   });
 
@@ -241,10 +243,10 @@ describe("the Chat thread environment summary", () => {
       </ChatThreadEnvironment>
     );
     const { rerender } = render(environment(newestOnly));
-    expect(await screen.findByText("2 turns")).toBeVisible();
+    await waitFor(() => expect(rowOf("Turns")).toHaveTextContent(/^Turns\s*2$/));
 
     rerender(environment(withEarlier));
-    await waitFor(() => expect(screen.getByText("2 turns")).toBeVisible());
+    await waitFor(() => expect(rowOf("Turns")).toHaveTextContent(/^Turns\s*2$/));
 
     expect(readWholeThread).toHaveBeenCalledOnce();
   });
@@ -270,7 +272,7 @@ describe("the Chat thread environment summary", () => {
     expect(screen.getAllByText("Unavailable").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByText("1 attachment")).toBeVisible();
+    await waitFor(() => expect(rowOf("Attachments")).toHaveTextContent(/^Attachments\s*1$/));
     expect(readWholeThread).toHaveBeenCalledTimes(2);
   });
 
@@ -282,10 +284,10 @@ describe("the Chat thread environment summary", () => {
         <div />
       </ChatThreadEnvironment>,
     );
-    await screen.findByText("1 attachment");
+    await screen.findByText("Attachments");
     expect(screen.getByText("0 Ventures")).toBeVisible();
     expect(screen.queryByText("Sources")).not.toBeInTheDocument();
-    expect(screen.queryByText("Recap")).not.toBeInTheDocument();
+    expect(screen.queryByText("Turns")).not.toBeInTheDocument();
     first.unmount();
 
     const pending = render(

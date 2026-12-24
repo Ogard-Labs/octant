@@ -120,9 +120,7 @@ export function CodeBranchSelector(props: CodeBranchSelectorProps) {
         )
       }
       triggerClassName={
-        asRow
-          ? "code-where__row code-where__row--action"
-          : "code-branch-selector__trigger composer-tray__item"
+        asRow ? "code-where__row code-where__row--action" : "code-branch-selector__trigger"
       }
       triggerLabel={asRow ? `${props.rowLabel ?? "Start from"}: ${triggerLabel}` : "Base branch"}
       {...(props.disabled === undefined ? {} : { triggerDisabled: props.disabled })}

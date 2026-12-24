@@ -1,6 +1,7 @@
 import { Schema } from "effect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { UtcTimestamp } from "./events";
+import { ThreadSentMessageReceipts } from "./messageSender";
 import { ShieldDecision } from "./shield";
 import { ToolOutsideContentMark } from "./shieldWatcherMark";
 import { ThreadRoutineReceipt } from "./threadRoutineReceipt";
@@ -61,6 +62,8 @@ export const ThreadToolStep = Schema.Struct({
   outsideContent: Schema.optional(ToolOutsideContentMark),
   /** The routine the call set up, when it was the call that created one. */
   routine: Schema.optional(ThreadRoutineReceipt),
+  /** The messages the call sent to other threads, and what became of each. */
+  sentMessages: Schema.optional(ThreadSentMessageReceipts),
   /** The Canvas version the call previewed, when it was a Canvas preview. */
   canvasPreview: Schema.optional(ThreadCanvasPreviewReceipt),
   /** The connector app the call's tool named, kept in the host's app store. */

@@ -700,6 +700,7 @@ describe("thread follow-up suggestions", () => {
       mode: "code",
       threadId: "00000000-0000-4000-8000-000000000091",
       prompt: "Write parser tests.",
+      sender: { kind: "thread", threadId },
     });
 
     // A retried confirmation after a server restart gets the exact same sent
@@ -964,6 +965,7 @@ describe("thread follow-up suggestions", () => {
       mode: "code",
       threadId,
       prompt: "Write parser tests.",
+      sender: { kind: "thread", threadId },
     });
 
     // Tab fill marks the suggestion used without sending it.

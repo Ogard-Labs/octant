@@ -1,9 +1,10 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import { SteeredMessages } from "./SteeredMessages";
 
-describe("a message the person sent while the turn ran", () => {
+describe("a message sent while the turn ran", () => {
   it("shows as the person's message inside that turn, labelled as sent while it ran", () => {
     render(
       <SteeredMessages
@@ -21,7 +22,7 @@ describe("a message the person sent while the turn ran", () => {
     expect(message).toHaveTextContent("Use the staging database instead.");
   });
 
-  it("names the agent that started the thread as the writer of a follow-up it steered in", () => {
+  it("names an agent on another computer for a message from before senders were kept", async () => {
     render(
       <SteeredMessages
         steered={[
@@ -35,12 +36,36 @@ describe("a message the person sent while the turn ran", () => {
       />,
     );
     const message = screen.getByRole("article", {
-      name: "A follow-up from the agent that started this thread, sent while the turn ran",
+      name: "Message from An agent on another computer",
     });
-    expect(message).toHaveTextContent(
-      "Sent by the agent that started this thread, while the turn ran",
-    );
+    expect(
+      await within(message).findByRole("button", {
+        name: "Message from An agent on another computer, written by an agent. Outside content. Skip the drafts. Sent while the turn ran.",
+      }),
+    ).toBeVisible();
     expect(screen.queryByRole("article", { name: /^Your message/ })).toBeNull();
+  });
+
+  it("folds more than three in a row from one sender under how many there are, and none across the person's", async () => {
+    const entry = (n: number, own = false) => ({
+      messageId: `92000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`,
+      body: `Note ${String(n)}`,
+      steeredAt: decodeUtcTimestamp("2026-11-21T12:00:00.000Z"),
+      ...(own ? {} : { sender: { kind: "outside-agent" as const, name: "Release bot" } }),
+    });
+    render(
+      <SteeredMessages
+        steered={[entry(1), entry(2), entry(3), entry(4), entry(5, true), entry(6)]}
+      />,
+    );
+    const run = await screen.findByRole("button", {
+      name: "4 messages from Release bot · outside agent, written by an agent. Outside content.",
+    });
+    expect(screen.getAllByRole("article")).toHaveLength(3);
+    expect(screen.getByRole("article", { name: /^Your message/ })).toHaveTextContent("Note 5");
+    expect(screen.queryByText("Note 2")).toBeNull();
+    await userEvent.click(run);
+    expect(screen.getAllByRole("button", { name: /Note [1-4]/ })).toHaveLength(4);
   });
 
   it("shows nothing for a turn that took no message", () => {

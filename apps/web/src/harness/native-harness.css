@@ -313,7 +313,7 @@
   color: var(--muted-foreground);
 }
 
-@media (max-width: 640px) {
+@container model-roles (max-width: 640px) {
   .model-role__rank {
     flex-basis: 100%;
   }
@@ -379,9 +379,8 @@
   min-width: 0;
 }
 
-/* Inside the composer, above the box: the notice after a restart and the
-   questionnaires already answered. Neither asks, so neither is a card. */
-.thread-harness-recovery,
+/* Inside the composer, above the box: the questionnaires already answered.
+   They no longer ask, so they are not cards. */
 .thread-harness-answers {
   display: flex;
   flex-direction: column;

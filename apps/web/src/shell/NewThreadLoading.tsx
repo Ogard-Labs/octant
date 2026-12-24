@@ -13,13 +13,13 @@ const PILLS = ["first", "second", "third", "fourth"] as const;
 
 /**
  * New thread's own shape while its composer loads: a bar where the question
- * stands, the box's outline at its size with the scope row under it, the
- * suggestions' row where the mode has one, and the foot line itself. A page's
- * loading shape (a title bar and rows) stood here before, and the column
- * jumped when the composer replaced it. The scope row is drawn in the real
- * row's two parts, so where a narrow composer wraps the row onto two lines the
- * outline wraps with it; with two bare bars it stayed 12px tall against the
- * row's 56px, and the suggestions dropped 44px when the composer came. Only
+ * stands, the box's outline at its size with its strip, the suggestions' row
+ * where the mode has one, and the foot line itself. A page's loading shape (a
+ * title bar and rows) stood here before, and the column jumped when the
+ * composer replaced it. The strip is drawn in the real one's two parts, so
+ * where a narrow composer wraps it onto two lines the outline wraps with it;
+ * with two bare bars it stayed one line tall, and the suggestions dropped when
+ * the composer came. Only
  * start-up styles draw it, since the question's own type loads with the
  * composer; the words stay for assistive technology, which cannot see the
  * shape. The bars hold still: a placeholder does not shimmer. On Home only the
@@ -67,24 +67,22 @@ export function ComposerOutline() {
     <div aria-hidden="true" className="composer-stack">
       <div className="composer composer--carded">
         <div className="composer-frame">
-          <div className="thread-composer__surface" data-shape="box">
+          <div className="thread-composer__surface">
             <div className="composer-field">
+              <div className="composer-field__attach" data-held="true" />
               <div className="composer-field__prompt">
                 <div className="composer-input" />
               </div>
             </div>
             <div className="composer-row" data-start="true">
-              <div className="composer-row__leading">
-                <span className="composer-tray composer-tray--start">
-                  <span className="skeleton skeleton--still new-thread-loading__chip" />
-                </span>
+              <div className="composer-row__where">
+                <span className="skeleton skeleton--still new-thread-loading__chip" />
               </div>
-              <div className="composer-actions">
+              <div className="composer-row__how">
                 <span className="skeleton skeleton--still new-thread-loading__chip" />
               </div>
             </div>
           </div>
-          <div className="composer-under" />
         </div>
       </div>
     </div>

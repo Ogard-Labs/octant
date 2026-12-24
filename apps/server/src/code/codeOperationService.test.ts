@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { decodeForgeHost, decodeForgeRepositoryPath } from "@octant/contracts/forge-identity";
 import { cleanedUpWorktreeSentence } from "@octant/domain/code-worktree-cleanup-policy";
 import {
+  decodeUtcTimestamp,
   AutomationRunReference,
   decodeAgentRun,
   decodeEventActor,
@@ -2489,6 +2490,65 @@ describe("CodeOperationService", () => {
     expect(fixture.turns.start.mock.calls[1]?.[0]).toMatchObject({
       sessionId: fixture.turns.start.mock.calls[0]?.[0].sessionId,
     });
+  });
+
+  it("journals who sent a turn with its start, and starts nothing when it cannot", async () => {
+    const sender = {
+      kind: "worker",
+      threadId: "40000000-0000-4000-8000-0000000000aa",
+      textAt: { start: 2, end: 6 },
+    } as const;
+    const started = (fixture: ReturnType<typeof providerTurnFixture>) =>
+      fixture.events.append.mock.calls
+        .map(([entry]) => entry.event)
+        .find((event) => event.kind === "conversation-turn-started");
+    const kept = providerTurnFixture();
+    await kept.service.execute(ids.window, startProviderTurn, { sender });
+    expect(started(kept)).toMatchObject({ sender });
+
+    const own = providerTurnFixture();
+    await own.service.execute(ids.window, startProviderTurn);
+    expect(started(own)).not.toHaveProperty("sender");
+
+    const refused = providerTurnFixture();
+    await expect(
+      refused.service.execute(ids.window, startProviderTurn, {
+        sender: { kind: "thread", threadId: "no thread" },
+      }),
+    ).resolves.toMatchObject({ kind: "operation-failed", admission: "refused" });
+    expect(refused.events.append).not.toHaveBeenCalled();
+    expect(refused.turns.start).not.toHaveBeenCalled();
+  });
+
+  it("names the same sender when a turn a usage limit stopped is sent again, and none for other words", async () => {
+    const sender = { kind: "outside-agent", name: "Release bot" } as const;
+    const stoppedAt = (digest: string) =>
+      providerTurnFixture({
+        stoppedTurn: () => ({
+          state: "waiting",
+          failure: {
+            category: "interrupted",
+            message: "Usage limit reached.",
+            usageLimit: {
+              kind: "temporary",
+              resetsAt: decodeUtcTimestamp("2026-07-21T10:00:00.000Z"),
+            },
+          },
+          evidence: { ...startProviderTurn.prompt, digest },
+          sender,
+        }),
+      });
+    for (const [digest, expected] of [
+      [startProviderTurn.prompt.digest, sender],
+      ["0".repeat(64), undefined],
+    ] as const) {
+      const fixture = stoppedAt(digest);
+      await fixture.service.execute(ids.window, startProviderTurn);
+      const event = fixture.events.append.mock.calls
+        .map(([entry]) => entry.event)
+        .find((entry) => entry.kind === "conversation-turn-started");
+      expect(event?.kind === "conversation-turn-started" ? event.sender : null).toEqual(expected);
+    }
   });
 
   it("refuses a host turn revoked while its checkout checkpoint is being prepared", async () => {
@@ -5537,6 +5597,7 @@ function providerTurnFixture(
       | "gitlabMergeRequests"
       | "threadReadOutsideContent"
       | "standingMergeAllowance"
+      | "stoppedTurn"
     >
   > & {
     readonly thread?: CodeThread;

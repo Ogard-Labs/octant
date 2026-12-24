@@ -160,6 +160,7 @@ import { createSelectedThreadGuard } from "./thread/selectedThreadGuard";
 import { ThreadLevelPanel } from "./thread/ThreadLevelPanel";
 import { MobileProjectHookResults } from "./thread/ProjectHookResults";
 import { useThreadTranscriptRows } from "./thread/ThreadTranscript";
+import { ThreadTranscriptList, type SenderThreads } from "./thread/senderThreads";
 import { useKeptThreadPage } from "./thread/useKeptThreadPage";
 import { relativeTimeLabel } from "../hosts/accessActivityPresentation";
 import { hostHealthIsStale } from "../pulls/pullRequestPresentation";
@@ -169,7 +170,6 @@ import { WaitingAsks } from "../surfaces/WaitingAsks";
 import { readingKey } from "./thread/readingPositions";
 import { useThreadReading } from "./thread/useThreadReading";
 import { CATCH_UP_HEIGHT, ThreadCatchUp } from "./thread/ThreadCatchUp";
-import { TranscriptList } from "./thread/TranscriptList";
 import type { TranscriptListRef } from "./thread/transcriptListShape";
 import { ResumeBar, type ThreadNotice } from "./thread/ResumeBar";
 import { threadConnectionNotice, useFirstConnection } from "./thread/threadConnectionNotice";
@@ -2253,6 +2253,35 @@ export function ThreadScreen(props: ThreadScreenProps) {
     changes !== undefined &&
     (changes.length > 0 || question || failingPull !== undefined);
   const onOpenThread = props.onOpenThread;
+  const senderThreads = useMemo<SenderThreads>(() => {
+    const find = (id: string | undefined) =>
+      id === undefined
+        ? undefined
+        : allThreadRows.find((row) => row.hostId === hostId && String(row.threadId) === id);
+    const readerProjectId = find(threadId)?.projectId;
+    return {
+      reading: threadId,
+      place: (id) => {
+        const row = find(id);
+        return {
+          projectId: readerProjectId,
+          ...(row === undefined
+            ? {}
+            : {
+                thread: {
+                  title: row.title,
+                  projectId: row.projectId,
+                  projectName: projectName(row),
+                },
+              }),
+        };
+      },
+      open: (id) => {
+        const row = find(id);
+        if (row !== undefined) onOpenThread(row);
+      },
+    };
+  }, [allThreadRows, hostId, onOpenThread, projectName, threadId]);
   const [answerFocus, setAnswerFocus] = useState<AnswerFocus>();
   const answering = answerFocus === "keyboard";
   const [inserting, setInserting] = useState(false);
@@ -2944,6 +2973,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     onScroll: noteScroll,
     // The scroll indicator starts under the floating bar. iOS adds the safe area itself.
     scrollIndicatorInsets: { top: transcriptTop - stageBarTopInset },
+    senderThreads,
     style: styles.scroll,
   };
   // On the stage the floating bar brings its own. A picture shows through the
@@ -3106,7 +3136,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           {header}
           {props.stageBar === undefined ? next : null}
           <ReadAloudStage key="conversation" readAloud={readAloud.context} style={styles.stage}>
-            <TranscriptList
+            <ThreadTranscriptList
               ref={listRef}
               {...transcriptProps}
               ListFooterComponent={<ActivityIndicator color={colors.accent} />}
@@ -3133,7 +3163,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         {header}
         {props.stageBar === undefined ? next : null}
         <View style={styles.stage}>
-          <TranscriptList
+          <ThreadTranscriptList
             ref={listRef}
             {...transcriptProps}
             ListFooterComponent={
@@ -3221,7 +3251,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
         {props.stageBar === undefined ? catchUp : null}
         <ReadAloudStage key="conversation" readAloud={readAloud.context} style={styles.stage}>
-          <TranscriptList
+          <ThreadTranscriptList
             ref={listRef}
             {...transcriptProps}
             ListFooterComponent={
@@ -3795,6 +3825,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 )}
                 changing={turnControl.pending}
                 queue={turnControl.queue}
+                senderPlace={senderThreads.place}
               />
             )}
             {!offlineDemo &&

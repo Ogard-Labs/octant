@@ -1,13 +1,13 @@
-import { SandboxRestrictionsNotice } from "../code/SandboxRestrictionsNotice";
+import { useSandboxRestrictionsNotice } from "../code/SandboxRestrictionsNotice";
 import { ComposerFollowUpSuggestions } from "../followUps/FollowUpSuggestionChips";
 import {
   ComposerNoticeSinkProvider,
-  noticeRole,
   useComposerNotice,
   type ComposerNoticeItem,
   type ComposerProgress,
 } from "./ComposerNotice";
-import { ComposerNoticeCard, noticeCardId } from "./ComposerNoticeCard";
+import { ComposerNoticePill } from "./ComposerNoticePill";
+import { isQuietLine, noticeItemId, noticeRole } from "./noticeOrder";
 import { useFrozenBar } from "./frozenBarScope";
 import { ComposerSubagents } from "./ComposerSubagents";
 import { CardFootProvider, useCardFoot } from "./cardFoot";
@@ -19,6 +19,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
   lazy,
   Suspense,
@@ -38,6 +39,7 @@ import {
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
 import "./composer-plan-usage.css";
+import { ComposerAttachButton } from "./ComposerAttachButton";
 import { ComposerMenuActionProvider } from "./ComposerMenuActions";
 import {
   ComposerControlProvider,
@@ -47,7 +49,14 @@ import {
 import { sideWithRoom } from "../ui/base/popupSide";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ComposerStashControls } from "./ComposerStashControls";
+import { ThreadInfoTriggerSlot } from "./threadInfoSlot";
 import type { ComposerStashBinding } from "./useComposerStash";
+import {
+  ComposerDictationContext,
+  DictationPill,
+  dictationHoldsSend,
+  type ComposerDictation,
+} from "../voice/composerDictation";
 import {
   focusComposerThreadDrop,
   useActiveComposerThreadDropKey,
@@ -93,11 +102,10 @@ export interface ThreadComposerStop {
 }
 
 /**
- * What the row's trailing edge does. Most surfaces start or follow up with a
- * single send control pushed right by the flexible gap; Chat swaps the same
- * spot between send and stop while a response streams, in its own actions
- * cell (its bar lays cells out itself, so it carries no gap). Send stays
- * available throughout a running response so the surface can queue a follow-up.
+ * What the field's trailing edge does. A start screen has a single Send; a
+ * thread swaps the same spot between Send and Stop while a response streams.
+ * Send stays available throughout a running response so the surface can queue
+ * a follow-up.
  */
 export type ThreadComposerActions =
   | {
@@ -106,7 +114,6 @@ export type ThreadComposerActions =
     }
   | {
       readonly kind: "send-or-stop";
-      readonly cellClassName: string;
       readonly sending: boolean;
       readonly send: ThreadComposerSend;
       readonly stop: ThreadComposerStop;
@@ -125,33 +132,25 @@ export interface ThreadComposerLabel {
 }
 
 export interface ThreadComposerRow {
-  readonly ariaLabel?: string | undefined;
-  /** Appended after `composer-row`; positions the row, never restyles it. */
-  readonly className?: string | undefined;
-  /** Chat announces its bar as a toolbar; other rows stay plain groups. */
-  readonly toolbar?: boolean | undefined;
   /**
-   * The attach control, at the leading edge of the card beside the prompt. It
-   * is the one control besides send that acts on the message being written.
+   * The plus, before the prompt. A surface that takes no files leaves it out;
+   * the composer then draws one for whatever its controls put in the menu.
    */
   readonly attach?: ReactNode;
-  /** Surface-specific controls: pickers, access policy, profile. */
-  readonly leading?: ReactNode;
   /**
-   * The model's name, at the row's trailing edge before the approval control
-   * and the context ring.
+   * Controls that live in the plus menu (image generation, the computer a tool
+   * works on, web research): each registers its action there and draws a mark
+   * in the strip only while it is on.
    */
-  readonly trailing?: ReactNode;
+  readonly extras?: ReactNode;
+  /** The model and its reasoning level, in the strip. */
+  readonly model?: ReactNode;
+  /** The access level with its word, after the model. */
+  readonly access?: ReactNode;
   /**
-   * The approval mode as one icon-only control, between the model and the
-   * context ring: the last two cells of the row are the same size as the
-   * box's send control, so the ring stands under send.
-   */
-  readonly approval?: ReactNode;
-  /**
-   * The microphone, in the box just before send: it writes into the prompt,
-   * so it stands with the two other controls that act on the message. In the
-   * row under the box it read as a fact about the thread.
+   * The microphone, just before Send: it writes into the prompt, so it stands
+   * with the other controls that act on the message. While it runs the pill's
+   * place is its own and Send waits for the words.
    */
   readonly dictate?: ReactNode;
   readonly actions: ThreadComposerActions;
@@ -164,19 +163,19 @@ export interface ComposerPendingHandoff {
 }
 
 /**
- * The one composer frame Chat, Work, and Code share. It owns the anatomy —
- * the `.composer` frame, and inside it the notice cards, the box (chips, then
- * attach, the block message label and send/stop on one line) and the
- * `.composer-row` of the surface's controls on the page under it — while every
- * capability (chips, typeaheads, pickers, notices) is passed in by the surface
- * and rendered only when given. State, wiring, and the message control itself stay with the
- * surface: the component takes over markup, not behavior.
+ * The one composer frame Chat, Work and Code share. It owns the anatomy: the
+ * `.composer` frame, and inside it the notice pill and the box, which is one
+ * line to write in (the plus, the message field, drafts, microphone, Send or
+ * Stop) over a strip that says where the thread runs and how. Every capability
+ * (chips, typeaheads, pickers, notices) is passed in by the surface and
+ * rendered only when given. State, wiring and the message control itself stay
+ * with the surface: the component takes over markup, not behaviour.
  */
 export interface ThreadComposerProps {
   readonly presentation?: "follow-up";
   /** A watching device has no controls that change the thread. */
   readonly readOnly?: boolean;
-  /** Existing-thread checkout context, in the strip above the message surface. */
+  /** Where a thread runs (its branch, its folder, its server), leading the strip. */
   readonly context?: ReactNode;
   /** The thread's info panel; its item in the + menu opens it. */
   readonly info?: ReactNode;
@@ -185,10 +184,9 @@ export interface ThreadComposerProps {
   /** Appended after `composer`; positions the frame within the surface. */
   readonly className?: string | undefined;
   /**
-   * Where a new thread will run (Project, branch, Environment, "Create
-   * from…"), leading the row under a start screen's box, before the model and
-   * the mode. A thread's own composer never takes it: its context is already
-   * fixed.
+   * Where a new thread will run (Project, Where, computer, branch), leading a
+   * start screen's strip. A thread's own composer never takes it: its place is
+   * already fixed.
    */
   readonly startContext?: ReactNode;
   /**
@@ -204,7 +202,7 @@ export interface ThreadComposerProps {
    * The boundary the next message will cross (a new session on another
    * provider, or a branch's first): the transcript's own hairline, drawn at
    * the head of the frame so it stands at the foot of the conversation, where
-   * the recorded boundary will be once the message is sent. As a notice card
+   * the recorded boundary will be once the message is sent. As a notice
    * it read as a warning about a choice the person had just made on purpose
    * (maintainer request, 2026-12-07). The status region says it, so the drawn
    * boundary is hidden from assistive technology and nothing is read twice.
@@ -226,14 +224,14 @@ export interface ThreadComposerProps {
   readonly row: ThreadComposerRow;
   /**
    * What the surface has to say about its thread or about sending: a refusal,
-   * a failure, a status, a hint. They are drawn as cards directly above the
-   * box, most severe first, never inside it.
+   * a failure, a status, a hint. One pill at the box shows the most serious
+   * and counts the rest, which stand in full in its popover.
    */
   readonly notices?: ReadonlyArray<ComposerNoticeItem>;
   /**
    * The one passing message (sending, a response streaming, a provider
-   * check): a quiet line above the notice group that takes no layout room,
-   * never a card. The newest wins; the surface picks it.
+   * check): a quiet line above the pill that takes no layout room, never a
+   * pill itself. The newest wins; the surface picks it.
    */
   readonly progress?: ComposerProgress | undefined;
   /**
@@ -262,7 +260,7 @@ export function ThreadComposer(props: ThreadComposerProps) {
   const held = props.presentation === "follow-up" && frozenBar !== undefined;
   // A held thread takes no message, but its access level and a credential
   // command waiting for review are still the person's to read and answer. The
-  // surface stays where it is and draws only the strip's info while held, so
+  // surface stays where it is and draws only the thread's info while held, so
   // a row of the info panel keeps what the person typed into it (a provider
   // cloud task under review) when a move starts and is then cancelled.
   return (
@@ -274,9 +272,10 @@ export function ThreadComposer(props: ThreadComposerProps) {
 }
 
 function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }) {
-  const notice = useComposerNotice();
-  // A control inside the box (the microphone) says its failure in the card
-  // too, where it wraps, instead of beside itself where it was cut to fit.
+  const paneNotice = useComposerNotice();
+  const sandboxNotice = useSandboxRestrictionsNotice();
+  // A control inside the box (the microphone) says its failure in the pill
+  // too, instead of beside itself.
   const [published, setPublished] = useState<ReadonlyMap<string, ComposerNoticeItem>>(new Map());
   const publish = useCallback((item: ComposerNoticeItem | undefined, key: string) => {
     setPublished((current) => {
@@ -287,6 +286,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       return next;
     });
   }, []);
+  const [dictation, setDictation] = useState<ComposerDictation>();
   // The host refuses a turn while the session compacts. A compaction the
   // person asked for holds Send and says why under the row; one a rule
   // started lets the message go to the queue.
@@ -322,47 +322,41 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
         </div>
       </div>
     );
-  // One group of cards directly above the box, under the start row: what the
-  // thread did or what sending refused, then the Project offer and the
-  // outside-content mark.
   // The offer to compact before the next message, once the thread's prompt
   // cache has probably expired. Only a thread's own composer makes it.
   const returnNotice = followUp ? returnCompactionNotice(returnCompaction) : undefined;
   const all = [
     ...(props.notices ?? []),
-    ...(returnNotice === undefined ? [] : [returnNotice]),
+    ...[returnNotice, sandboxNotice, paneNotice].filter((notice) => notice !== undefined),
     ...published.values(),
   ];
-  // A card is for something the person must read or act on, or a fact that
-  // stays until they do. Only a state a surface marks as passing by itself
-  // (and with text it can draw on one line) is the quiet line.
-  const isLine = (card: ComposerNoticeItem) =>
-    card.transient === true && card.action === undefined && typeof card.text === "string";
-  const cards = all.filter((card) => !isLine(card));
-  const noted = all.filter(isLine);
+  // The pill is for something the person must read or act on, or a fact that
+  // stays until they do. A state that passes by itself is the quiet line.
+  const said = all.filter((notice) => !isQuietLine(notice));
+  const noted = all.filter(isQuietLine);
   // A session that compacts holds Send; that is progress, and it outranks the
   // surface's own passing message.
   const lastNote = noted.at(-1);
   const progress: ComposerProgress | undefined = compacting
     ? { text: "Compacting session" }
     : (props.progress ??
-      (lastNote === undefined || typeof lastNote.text !== "string"
+      (lastNote === undefined
         ? undefined
         : {
             text: lastNote.text,
             ...(lastNote.label === undefined ? {} : { label: lastNote.label }),
           }));
   // The region says every passing note even when only the newest is drawn.
-  // A card that stays is read where it stands and is not repeated here.
+  // A message that stays is read where it stands and is not repeated here.
   const spoken = noted.filter(
-    (card) => card !== lastNote || props.progress !== undefined || compacting,
+    (note) => note !== lastNote || props.progress !== undefined || compacting,
   );
-  const alertIds = cards
-    .filter((card) => noticeRole(card) === "alert")
-    .map((card) => noticeCardId(noticeIdPrefix, card));
+  const alertIds = said
+    .filter((notice) => noticeRole(notice) === "alert")
+    .map((notice) => noticeItemId(noticeIdPrefix, notice));
   const alertIdsKey = alertIds.join(" ");
-  // The prompt is described by the status region and by every refusal card
-  // that is showing, so a pending refusal is heard again when it takes focus.
+  // The prompt is described by the status region and by every refusal that
+  // stands, so a pending refusal is heard again when it takes focus.
   // The prompt belongs to the surface, so the ids are merged into its own.
   useLayoutEffect(() => {
     const prompt = surfaceRef.current?.querySelector<HTMLElement>(".composer-input");
@@ -403,24 +397,27 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       surface.dataset["typeaheadSide"] = sideWithRoom("top", surface);
     }
   }, [hasTypeahead, props.typeahead]);
-  const noticeCard = (
-    <ComposerNoticeCard idPrefix={noticeIdPrefix} notices={cards}>
-      <SandboxRestrictionsNotice />
-      {notice}
-    </ComposerNoticeCard>
-  );
   const { held } = props;
   const isStart = props.startContext !== undefined;
+  // One place in the frame, whatever it holds: straight above a thread's box,
+  // and straight under a start screen's, where nothing is above the box.
+  const noticePill = held ? null : (
+    <ComposerNoticePill
+      idPrefix={noticeIdPrefix}
+      inPlace={dictation === undefined ? undefined : <DictationPill dictation={dictation} />}
+      notices={said}
+      start={isStart}
+    />
+  );
   const [draftTools, setDraftTools] = useState<HTMLSpanElement | null>(null);
-  const trailingClassName =
-    props.row.actions.kind === "send-or-stop"
-      ? `composer-actions ${props.row.actions.cellClassName}`
-      : "composer-actions";
+  const [stripNotes, setStripNotes] = useState<HTMLSpanElement | null>(null);
+  const { row } = props;
   const sendCell = (
     <ComposerSendCell
-      actions={props.row.actions}
+      actions={row.actions}
       compactingNoteId={sendHeld ? compactingNoteId : undefined}
-      dictate={props.row.dictate}
+      dictate={row.dictate}
+      dictation={dictation}
       draftTools={
         props.stash !== undefined && (isStart || props.stash.newThreadDraft !== undefined) ? (
           <span className="composer-draft-tools" ref={setDraftTools} />
@@ -428,15 +425,26 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       }
     />
   );
-  // Two-zone composer box: on start screens a hairline-divided top context
-  // strip holds host/project/branch/worktree controls; below it the prompt
-  // owns the full-width body and a balanced bottom toolbar anchors attach,
-  // model, effort, and approvals on the left and status/send on the right.
+  // A composer whose surface has nothing to say about where or how the thread
+  // runs (a subagent's) is the field alone.
+  const hasStrip =
+    isStart ||
+    (followUp && props.context !== undefined) ||
+    row.extras !== undefined ||
+    row.model !== undefined ||
+    row.access !== undefined;
   const message = (
     <>
-      {isStart ? <div className="composer-top-context">{props.startContext}</div> : null}
       {props.chips}
       <div className="composer-field">
+        {/* The drafts load after the box: their plus keeps its cell meanwhile,
+            so the prompt does not step aside when it comes. */}
+        <div
+          className="composer-field__attach"
+          {...(isStart || props.stash !== undefined ? { "data-held": "true" } : {})}
+        >
+          {row.attach ?? <ComposerAttachButton />}
+        </div>
         <div className="composer-field__prompt">
           {props.label === undefined ? (
             props.input
@@ -450,61 +458,37 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
             </label>
           )}
         </div>
+        {sendCell}
       </div>
-      <div
-        {...(props.row.ariaLabel === undefined ? {} : { "aria-label": props.row.ariaLabel })}
-        className={
-          props.row.className === undefined ? "composer-row" : `composer-row ${props.row.className}`
-        }
-        {...(isStart ? { "data-start": "true" } : {})}
-        {...(props.row.toolbar === true ? { role: "toolbar" } : {})}
-      >
-        <div className="composer-row__leading">
-          {props.stash === undefined ? null : (
-            <ComposerStashControls
-              binding={props.stash}
-              surface={surfaceRef}
-              draftTools={draftTools}
-            />
-          )}
-          {props.row.attach !== undefined ? (
-            <div className="composer-field__attach">{props.row.attach}</div>
-          ) : props.startContext === undefined || props.stash !== undefined ? null : (
-            // A start surface that cannot attach (Chat) keeps the button's cell,
-            // so choosing a folder does not shift the controls sideways.
-            <div
-              aria-hidden="true"
-              className="composer-field__attach composer-field__attach--held"
-            />
-          )}
-          {props.row.leading}
-          {props.row.trailing}
-          {props.row.approval}
-        </div>
-        <div className={trailingClassName}>
-          {isStart ? null : (
-            <>
-              <ComposerOutsideContentMark />
+      {props.stash === undefined ? null : (
+        <ComposerStashControls binding={props.stash} surface={surfaceRef} draftTools={draftTools} />
+      )}
+      {hasStrip ? (
+        <div
+          aria-label="Where and how the thread runs"
+          className="composer-row"
+          role="group"
+          {...(isStart ? { "data-start": "true" } : {})}
+        >
+          <div className="composer-row__where">
+            {isStart ? props.startContext : followUp ? props.context : null}
+            {row.extras}
+            {isStart ? null : <ComposerOutsideContentMark />}
+            <span className="composer-row__notes" ref={setStripNotes} />
+          </div>
+          <div className="composer-row__how">
+            {row.model}
+            {row.access}
+            {isStart ? null : (
               <Suspense fallback={null}>
                 <ComposerContextMeter />
               </Suspense>
-            </>
-          )}
-          {sendCell}
+            )}
+          </div>
         </div>
-      </div>
+      ) : null}
       {props.typeahead}
     </>
-  );
-  // Every child keeps its place whether or not the thread is held: only what
-  // is drawn in each place changes, so the info panel is never remounted.
-  const under = (
-    <div className="composer-under">
-      {held || !followUp || props.context === undefined ? null : (
-        <div className="thread-composer__context">{props.context}</div>
-      )}
-      {followUp ? props.info : null}
-    </div>
   );
   const body = (
     <>
@@ -529,8 +513,8 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
             )}
             <span className="sr-only">
               {props.description}
-              {spoken.map((card) => (
-                <Fragment key={card.key}> {card.text}</Fragment>
+              {spoken.map((note) => (
+                <Fragment key={note.key}> {note.text}</Fragment>
               ))}
             </span>
           </div>
@@ -557,14 +541,22 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
           </div>
         )}
         {held ? null : props.queue}
-        {held ? null : noticeCard}
+        {isStart ? null : noticePill}
         {held ? null : (
-          <div className="thread-composer__surface" data-shape="box" ref={surfaceRef}>
+          <div className="thread-composer__surface" ref={surfaceRef}>
             {dropActive ? <ComposerThreadDropCue /> : null}
             {message}
           </div>
         )}
-        {under}
+        {isStart ? noticePill : null}
+        {/* Keeps its place whether or not the thread is held, so the info
+            panel is never remounted. Its "Review required" stands in the strip
+            while there is one. */}
+        {followUp ? (
+          <ThreadInfoTriggerSlot value={held ? null : stripNotes}>
+            <div className="composer-info">{props.info}</div>
+          </ThreadInfoTriggerSlot>
+        ) : null}
         {held ? null : startRow}
       </div>
     </>
@@ -602,9 +594,11 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
     );
   return (
     <ComposerNoticeSinkProvider set={publish}>
-      <ComposerMenuActionProvider offered={!props.held && props.row.attach !== undefined}>
+      <ComposerMenuActionProvider offered={!props.held}>
         <ComposerControlProvider value={controlRegistry}>
-          <CardFootProvider value={cardFoot}>{frame}</CardFootProvider>
+          <ComposerDictationContext.Provider value={setDictation}>
+            <CardFootProvider value={cardFoot}>{frame}</CardFootProvider>
+          </ComposerDictationContext.Provider>
         </ComposerControlProvider>
       </ComposerMenuActionProvider>
     </ComposerNoticeSinkProvider>
@@ -631,17 +625,34 @@ function sendRefused(send: ThreadComposerSend, compactingNoteId: string | undefi
 }
 
 /**
- * The box's trailing edge: the microphone, then Send, and Stop while a
- * response streams (in Send's place while there is nothing to send).
+ * The field's trailing edge: a start screen's drafts, the microphone, then
+ * Send, and Stop while a response streams (in Send's place while there is
+ * nothing to send).
  */
 function ComposerSendCell(props: {
   readonly actions: ThreadComposerActions;
   /** Set while the session compacts: send is held, and this note says why. */
   readonly compactingNoteId: string | undefined;
   readonly dictate: ReactNode;
+  /** Set while one runs: Send waits until its words are in the prompt. */
+  readonly dictation: ComposerDictation | undefined;
   readonly draftTools?: ReactNode;
 }) {
   const refused = sendRefused(props.actions.send, props.compactingNoteId);
+  const { dictation } = props;
+  // Held rather than disabled: it can still be pointed at and reached with the
+  // keyboard, and says why it waits.
+  const held =
+    refused || dictation === undefined
+      ? {}
+      : {
+          "aria-disabled": true,
+          onClick: (event: MouseEvent) => {
+            event.preventDefault();
+            dictation.refuseSend();
+          },
+          title: dictationHoldsSend(dictation),
+        };
   // The window's Stop chord reaches the turn this composer is stopping, through
   // the same handler as the button: the host's refusal applies unchanged.
   const stopping = props.actions.kind === "send-or-stop" && props.actions.sending;
@@ -674,8 +685,8 @@ function ComposerSendCell(props: {
     const { send } = props.actions;
     return (
       <div className="composer-field__actions">
-        {props.dictate}
         {props.draftTools}
+        {props.dictate}
         <OctantButton
           aria-describedby={props.compactingNoteId}
           aria-label={send.ariaLabel}
@@ -684,6 +695,7 @@ function ComposerSendCell(props: {
           size="icon"
           type={send.onSend === undefined ? "submit" : "button"}
           variant="default"
+          {...held}
         >
           <ArrowUp aria-hidden="true" size={16} />
         </OctantButton>
@@ -698,6 +710,7 @@ function ComposerSendCell(props: {
   const stopInPlace = sending && send.empty === true;
   return (
     <div className="composer-field__actions" ref={cellRef}>
+      {props.draftTools}
       {props.dictate}
       {sending && stop.forceStop !== undefined ? (
         <OctantButton
@@ -737,6 +750,7 @@ function ComposerSendCell(props: {
           size="icon"
           type="button"
           variant="default"
+          {...held}
         >
           <ArrowUp aria-hidden="true" size={16} />
         </OctantButton>

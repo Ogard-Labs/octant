@@ -76,6 +76,7 @@ import {
   LOCAL_HOST_ID,
   personalSignInRefusals,
   type AutomationRunReference,
+  type MessageSender,
   PLAN_APPROVED_TURN_PROMPT,
   RUNTIME_STARTED_TURN_PROMPT,
   type OctantMode,
@@ -117,7 +118,7 @@ import {
 } from "../composer/composerPromptAdmission";
 import { createThreadWakeupRouteHandler } from "../wakeups/threadWakeupRoutes";
 import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
-import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
+import { type ThreadWakeupModePort, threadWakeupSender } from "../wakeups/threadWakeupService";
 import { startEventLoopLagDetector } from "../eventLoopLag";
 import { admittedParentWorkContext } from "../agentRun/agentRunParentContext";
 import { readImportedConversationHistoryWithForkAncestors } from "../agentRun/importedConversationHistory";
@@ -200,6 +201,7 @@ import {
   hostSiblingThreadSource,
   type HostSiblingThreadsSlot,
 } from "../siblingThreads/hostSiblingThreadSource";
+import { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { createRoutineProposalTools } from "../automation/routineProposalTools";
 import {
   createRoutineTools,
@@ -1023,29 +1025,33 @@ export function wireWork(deps: WorkDependencies) {
           if (thread === undefined || thread.bindingRevisionId === undefined) return "refused";
           if (workTurnService.isTurnActive(thread.id) || workTurnService.isTurnStarting(thread.id))
             return "busy";
-          const result = await workTurnService.startFirstTurn(windowId, {
-            kind: "start-work-thread-turn",
-            requestId: decodeWorkTurnRequestId(randomUUID()),
-            threadId: thread.id,
-            turnId: decodeWorkTurnId(randomUUID()),
-            prompt: turn.prompt,
-            ...(turn.attachmentIds === undefined || turn.attachmentIds.length === 0
-              ? {}
-              : { attachmentIds: turn.attachmentIds.map((id) => decodeWorkAttachmentId(id)) }),
-            // The thread's own folder, as the composer and the queue send it.
-            authority: {
-              hostId: LOCAL_HOST_ID,
-              projectId: thread.projectId,
-              bindingRevisionId: thread.bindingRevisionId,
-              workingDirectory: thread.workingDirectory ?? ".",
-              ...(thread.workingFolderId === undefined
+          const result = await workTurnService.startFirstTurn(
+            windowId,
+            {
+              kind: "start-work-thread-turn",
+              requestId: decodeWorkTurnRequestId(randomUUID()),
+              threadId: thread.id,
+              turnId: decodeWorkTurnId(randomUUID()),
+              prompt: turn.prompt,
+              ...(turn.attachmentIds === undefined || turn.attachmentIds.length === 0
                 ? {}
-                : { workingFolderId: thread.workingFolderId }),
-              confinementPosture: "project-root-confined",
-              providerInstanceId: thread.providerInstanceId,
-              modelId: thread.modelId,
+                : { attachmentIds: turn.attachmentIds.map((id) => decodeWorkAttachmentId(id)) }),
+              // The thread's own folder, as the composer and the queue send it.
+              authority: {
+                hostId: LOCAL_HOST_ID,
+                projectId: thread.projectId,
+                bindingRevisionId: thread.bindingRevisionId,
+                workingDirectory: thread.workingDirectory ?? ".",
+                ...(thread.workingFolderId === undefined
+                  ? {}
+                  : { workingFolderId: thread.workingFolderId }),
+                confinementPosture: "project-root-confined",
+                providerInstanceId: thread.providerInstanceId,
+                modelId: thread.modelId,
+              },
             },
-          });
+            turn.sender === undefined ? undefined : { sender: turn.sender },
+          );
           return result.kind === "accepted" ? "started" : "refused";
         },
         cancelRunningTurn: async (windowId, threadId) => {
@@ -1081,7 +1087,8 @@ export function wireWork(deps: WorkDependencies) {
             if (read.status !== "ready") throw new Error(`Queue read refused: ${read.reason}`);
             return read.snapshot;
           },
-          execute: async (command) => await threadMessageQueue.execute(input.windowId, command),
+          execute: async (command, sender) =>
+            await threadMessageQueue.execute(input.windowId, command, sender),
         },
         questions: {
           list: (threadId) => {
@@ -1357,6 +1364,7 @@ export function wireWork(deps: WorkDependencies) {
       runtimeScratch: deps.threadRuntimeScratch,
       restartCutOffNotes: restartCutOffWorkTasks,
       connectorHistory: deps.connectorHistory,
+      olderFollowUpSenders: olderFollowUpSenders(persistence.automationProjection),
       // A Work session hands its runtime's wake-ups to the host's schedule.
       wakeupsForThread: (threadId) => threadWakeups.service?.forSession("work", threadId),
       toolCallRecorders: threadToolCallRecorders({
@@ -1552,7 +1560,7 @@ export function wireWork(deps: WorkDependencies) {
                   modelId: thread.modelId,
                 },
               },
-              { projectHookRound: round, admissionCurrent: current },
+              { projectHookRound: round, admissionCurrent: current, sender: { kind: "wake" } },
             );
             return result.kind === "accepted";
           },
@@ -3282,13 +3290,17 @@ export function wireWork(deps: WorkDependencies) {
       mode,
       threadId,
       prompt,
+      sender,
     }: {
       readonly windowId: string;
       readonly mode: OctantMode;
       readonly threadId: string;
       readonly prompt: string;
+      /** Who wrote the message; absent only when the person's own words are sent. */
+      readonly sender?: MessageSender | undefined;
     }): Promise<boolean> => {
       const window = decodeWindowId(windowId);
+      const sentBy = sender === undefined ? {} : { sender };
       if (mode === "chat") {
         const thread = readChatThreadHead(threadId);
         if (thread === undefined) return false;
@@ -3303,7 +3315,7 @@ export function wireWork(deps: WorkDependencies) {
                 expectedVersion: thread.version,
                 prompt,
               },
-              { windowId: window, onTurnAccepted: () => resolve(true) },
+              { windowId: window, onTurnAccepted: () => resolve(true), ...sentBy },
             )
             .then(
               () => resolve(true),
@@ -3314,27 +3326,31 @@ export function wireWork(deps: WorkDependencies) {
       if (mode === "work") {
         const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
         if (thread === undefined || thread.bindingRevisionId === undefined) return false;
-        const result = await workTurnService.startFirstTurn(window, {
-          kind: "start-work-thread-turn",
-          requestId: decodeWorkTurnRequestId(randomUUID()),
-          threadId: thread.id,
-          turnId: decodeWorkTurnId(randomUUID()),
-          prompt,
-          // The thread's own folder, as the composer and the message queue send
-          // it: a fork and a thread with turns may work below the root.
-          authority: {
-            hostId: LOCAL_HOST_ID,
-            projectId: thread.projectId,
-            bindingRevisionId: thread.bindingRevisionId,
-            workingDirectory: thread.workingDirectory ?? ".",
-            ...(thread.workingFolderId === undefined
-              ? {}
-              : { workingFolderId: thread.workingFolderId }),
-            confinementPosture: "project-root-confined",
-            providerInstanceId: thread.providerInstanceId,
-            modelId: thread.modelId,
+        const result = await workTurnService.startFirstTurn(
+          window,
+          {
+            kind: "start-work-thread-turn",
+            requestId: decodeWorkTurnRequestId(randomUUID()),
+            threadId: thread.id,
+            turnId: decodeWorkTurnId(randomUUID()),
+            prompt,
+            // The thread's own folder, as the composer and the message queue send
+            // it: a fork and a thread with turns may work below the root.
+            authority: {
+              hostId: LOCAL_HOST_ID,
+              projectId: thread.projectId,
+              bindingRevisionId: thread.bindingRevisionId,
+              workingDirectory: thread.workingDirectory ?? ".",
+              ...(thread.workingFolderId === undefined
+                ? {}
+                : { workingFolderId: thread.workingFolderId }),
+              confinementPosture: "project-root-confined",
+              providerInstanceId: thread.providerInstanceId,
+              modelId: thread.modelId,
+            },
           },
-        });
+          sentBy,
+        );
         return result.kind === "accepted";
       }
       const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
@@ -3347,14 +3363,18 @@ export function wireWork(deps: WorkDependencies) {
       // The prompt is staged as evidence first, as the composer does, so the
       // turn records the bytes it was started with.
       const evidence = await routeCodeService.stageEvidence(window, thread.id, prompt);
-      const result = await routeCodeService.executeOperation(window, {
-        kind: "start-provider-turn",
-        operationId: decodeCodeOperationId(randomUUID()),
-        threadId: thread.id,
-        checkoutId: thread.checkoutId,
-        sessionId: decodeProviderSessionId(randomUUID()),
-        prompt: evidence,
-      });
+      const result = await routeCodeService.executeOperation(
+        window,
+        {
+          kind: "start-provider-turn",
+          operationId: decodeCodeOperationId(randomUUID()),
+          threadId: thread.id,
+          checkoutId: thread.checkoutId,
+          sessionId: decodeProviderSessionId(randomUUID()),
+          prompt: evidence,
+        },
+        sentBy,
+      );
       return (
         result.kind === "provider-turn-state" &&
         (result.state === "running" || result.state === "waiting")
@@ -3375,6 +3395,8 @@ export function wireWork(deps: WorkDependencies) {
       readonly projectId: string;
       readonly title: string;
       readonly prompt?: string;
+      /** Who wrote the first message, when it was not the person. */
+      readonly sender?: MessageSender;
       readonly level?: WorkAccess;
       readonly providerInstanceId?: string;
       readonly modelId?: string;
@@ -3408,6 +3430,7 @@ export function wireWork(deps: WorkDependencies) {
             mode,
             threadId,
             prompt: input.prompt,
+            sender: input.sender,
           });
         } catch {
           return false;
@@ -3733,6 +3756,8 @@ export function wireWork(deps: WorkDependencies) {
       readonly body: string;
       readonly turnKey?: string;
       readonly actor?: EventActor;
+      /** Who wrote it when it was not the person here. */
+      readonly sender?: MessageSender | undefined;
     }): boolean => {
       if (
         input.mode === "chat" &&
@@ -3762,6 +3787,7 @@ export function wireWork(deps: WorkDependencies) {
         messageId: input.messageId,
         body: input.body,
         steeredAt: new Date().toISOString(),
+        sender: input.sender,
         uuid: randomUUID,
         actor: input.actor ?? { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
       });
@@ -3839,13 +3865,14 @@ export function wireWork(deps: WorkDependencies) {
         isPersonWindow: (windowId) =>
           !isPairedDeviceScope(windowId) && !isRoutineHostScope(windowId),
         // The turn that took the message was running when the runtime accepted it.
-        recordSteered: ({ scope, messageId, body, typedByPerson }) => {
+        recordSteered: ({ scope, messageId, body, typedByPerson, sender }) => {
           const threadId = String(scope.threadId);
           const recorded = recordMessageInTurn({
             mode: scope.mode,
             threadId,
             messageId: String(messageId),
             body,
+            sender,
           });
           // The message is its own mark: it entered a turn the person did not
           // start with it, so only its own mark makes it their typed words.
@@ -4092,7 +4119,10 @@ export function wireWork(deps: WorkDependencies) {
                 modelId: thread.modelId,
               },
             },
-            current === undefined ? undefined : { admissionCurrent: current },
+            {
+              sender: threadWakeupSender(threadId, prompt),
+              ...(current === undefined ? {} : { admissionCurrent: current }),
+            },
           ),
           requestId,
         );
@@ -4143,7 +4173,7 @@ export function wireWork(deps: WorkDependencies) {
               modelId: thread.modelId,
             },
           },
-          { runtimeTurn: true },
+          { runtimeTurn: true, sender: { kind: "wake" } },
         );
         return result.kind === "accepted"
           ? { status: "started" }
@@ -4202,6 +4232,7 @@ export function wireWork(deps: WorkDependencies) {
     const startWorkHostTurn = async (
       threadId: string,
       prompt: string,
+      sender: MessageSender,
     ): Promise<
       | { readonly status: "started"; readonly turnId: string }
       | { readonly status: "refused"; readonly message: string }
@@ -4214,25 +4245,29 @@ export function wireWork(deps: WorkDependencies) {
       // The host starts the turn as itself, as a routine's run is started;
       // admission rechecks the thread, its Project and its authority, and
       // the turn runs at the thread's own level.
-      const result = await workTurnService.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
-        kind: "start-work-thread-turn",
-        requestId: decodeWorkTurnRequestId(requestId),
-        threadId: thread.id,
-        turnId: decodeWorkTurnId(randomUUID()),
-        prompt,
-        authority: {
-          hostId: LOCAL_HOST_ID,
-          projectId: thread.projectId,
-          bindingRevisionId: thread.bindingRevisionId,
-          workingDirectory: thread.workingDirectory ?? ".",
-          ...(thread.workingFolderId === undefined
-            ? {}
-            : { workingFolderId: thread.workingFolderId }),
-          confinementPosture: "project-root-confined",
-          providerInstanceId: thread.providerInstanceId,
-          modelId: thread.modelId,
+      const result = await workTurnService.startFirstTurn(
+        ROUTINE_HOST_SCOPE_ID,
+        {
+          kind: "start-work-thread-turn",
+          requestId: decodeWorkTurnRequestId(requestId),
+          threadId: thread.id,
+          turnId: decodeWorkTurnId(randomUUID()),
+          prompt,
+          authority: {
+            hostId: LOCAL_HOST_ID,
+            projectId: thread.projectId,
+            bindingRevisionId: thread.bindingRevisionId,
+            workingDirectory: thread.workingDirectory ?? ".",
+            ...(thread.workingFolderId === undefined
+              ? {}
+              : { workingFolderId: thread.workingFolderId }),
+            confinementPosture: "project-root-confined",
+            providerInstanceId: thread.providerInstanceId,
+            modelId: thread.modelId,
+          },
         },
-      });
+        { sender },
+      );
       return result.kind === "accepted"
         ? { status: "started", turnId: requestId }
         : { status: "refused", message: "The turn was not admitted." };
@@ -4334,7 +4369,8 @@ export function wireWork(deps: WorkDependencies) {
           throw error;
         }
       },
-      startHostTurn: (threadId, prompt) => startWorkHostTurn(String(threadId), prompt),
+      startHostTurn: (threadId, prompt, sender) =>
+        startWorkHostTurn(String(threadId), prompt, sender),
       enableMessageWake: (threadId, actor) =>
         workThreadService.enableMessageWakeForCoordinator(threadId, actor),
       counts: workCoordinatorCounts,

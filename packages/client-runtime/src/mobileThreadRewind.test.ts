@@ -465,4 +465,30 @@ describe("mobile fork and rewind", () => {
     expect(mobileCodeTurnTargets(turns, 2, "user").forkThroughId).toBe(uuid(2));
     expect(mobileCodeTurnTargets(turns, 0, "assistant").rewindPrompt).toBeUndefined();
   });
+
+  it("returns no message to the composer where somebody else wrote it", () => {
+    const sender = { kind: "thread", threadId: uuid(9) };
+    const work = [
+      { requestId: uuid(1), prompt: "first" },
+      { requestId: uuid(2), prompt: "second", sender },
+    ] as never;
+    const code = [
+      { operationId: uuid(1), status: "completed", prompt: "first" },
+      { operationId: uuid(2), status: "completed", prompt: "second", sender },
+    ];
+    const chat = {
+      ...chatView,
+      turns: chatView.turns.map((turn) => ({ ...turn, sender })),
+    } as never;
+    for (const targets of [
+      mobileWorkTurnTargets(work, 1, "user"),
+      mobileWorkTurnTargets(work, 0, "assistant"),
+      mobileCodeTurnTargets(code, 1, "user"),
+      mobileCodeTurnTargets(code, 0, "assistant"),
+      mobileChatMessages(chat)[0]?.targets,
+    ]) {
+      expect(targets?.rewindFromId).toBeDefined();
+      expect(targets).not.toHaveProperty("rewindPrompt");
+    }
+  });
 });

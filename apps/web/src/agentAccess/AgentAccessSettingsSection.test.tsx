@@ -10,16 +10,13 @@ import {
   AgentOAuthSignIn,
   type AgentAccessCommand,
   type AgentGrantView,
+  type MessageSender,
 } from "@octant/contracts";
 import { SidebarThreadRowContent } from "../projects/SidebarThreadRowContent";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import type { AgentAccessAdministrationBridge } from "../shell/hostBridge";
 import { AgentAccessSettingsSection } from "./AgentAccessSettingsSection";
-import {
-  AgentThreadAttributionProvider,
-  AgentTurnSender,
-  useAgentTurnSenders,
-} from "./agentThreadAttribution";
+import { AgentThreadAttributionProvider, useTurnSenders } from "./agentThreadAttribution";
 
 const grantId = "63000000-0000-4000-8000-000000000001";
 const projectId = "63000000-0000-4000-8000-000000000002";
@@ -589,17 +586,18 @@ describe("Started by", () => {
   });
 });
 
-describe("Sent by", () => {
+describe("the sender of a turn an outside agent sent", () => {
   function Prompt(props: {
     readonly threadId: string;
     readonly turnKey: string;
     readonly copied?: boolean;
+    readonly recorded?: MessageSender;
   }) {
-    const sender = useAgentTurnSenders();
-    return <AgentTurnSender agentName={sender(props.threadId, props.turnKey, props.copied)} />;
+    const sender = useTurnSenders()(props.recorded, props.threadId, props.turnKey, props.copied);
+    return sender === undefined ? null : <p>{`${sender.kind}: ${String(sender.name)}`}</p>;
   }
 
-  it("names the outside agent under each turn it sent, by the id the turn keeps, also once copied into a branch, and nothing under others", async () => {
+  it("is the outside agent for each turn it sent, by the id the turn keeps, also once copied into a branch, and nothing under others", async () => {
     const agentTurn = "64000000-0000-4000-8000-000000000001";
     const personTurn = "64000000-0000-4000-8000-000000000002";
     const client: AgentGrantClient = {
@@ -620,7 +618,31 @@ describe("Sent by", () => {
         <Prompt threadId="t-branch" turnKey={personTurn} copied />
       </AgentThreadAttributionProvider>,
     );
-    expect(await screen.findAllByText("Sent by Home bot")).toHaveLength(2);
-    expect(screen.getAllByText(/Sent by/)).toHaveLength(2);
+    expect(await screen.findAllByText("outside-agent: Home bot")).toHaveLength(2);
+    expect(screen.getAllByText(/outside-agent/)).toHaveLength(2);
+  });
+
+  it("names the agent as its grant is now, keeps the recorded name past the list, and leaves another sender alone", async () => {
+    const turn = (n: number) => `64000000-0000-4000-8000-00000000000${String(n)}`;
+    const client: AgentGrantClient = {
+      grants: async () => ({ kind: "grants", grants: [] }),
+      revoke: async () => ({ kind: "done" }),
+      command: async () => ({ kind: "done" }),
+      threads: async () => ({
+        threads: [],
+        turns: [1, 3].map((n) => ({ threadId: "t", turnKey: turn(n), agentName: "New name" })),
+      }),
+    };
+    const agent: MessageSender = { kind: "outside-agent", name: "Old name" };
+    render(
+      <AgentThreadAttributionProvider client={client}>
+        <Prompt recorded={agent} threadId="t" turnKey={turn(1)} />
+        <Prompt recorded={agent} threadId="t" turnKey={turn(2)} />
+        <Prompt recorded={{ kind: "thread", threadId: turn(9) }} threadId="t" turnKey={turn(3)} />
+      </AgentThreadAttributionProvider>,
+    );
+    expect(await screen.findByText("outside-agent: New name")).toBeVisible();
+    expect(screen.getByText("outside-agent: Old name")).toBeVisible();
+    expect(screen.getByText("thread: undefined")).toBeVisible();
   });
 });

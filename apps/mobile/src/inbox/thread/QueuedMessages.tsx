@@ -1,4 +1,5 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
+import { messageSenderTitle } from "@octant/client-runtime/message-sender-words";
 import type { MobileProviderDirectoryEntry } from "@octant/client-runtime";
 import { useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
@@ -12,6 +13,7 @@ import { transcriptTarget } from "../../ui/transcriptLayout";
 import { agentMentionDraft } from "../../ui/agentMentionDraft";
 import type { DraftSelection } from "../../ui/composerInserts";
 import { queuedMessageRows } from "./queuedMessageRows";
+import type { SenderThreads } from "./senderThreads";
 import { waitingBubble } from "./waitingBubble";
 
 function editScope(messageId: string): string {
@@ -28,6 +30,8 @@ export function QueuedMessages(props: {
   readonly queue: ThreadMessageQueueSnapshot;
   readonly providerDirectory?: ReadonlyArray<MobileProviderDirectoryEntry>;
   readonly agentLabels?: ReadonlyMap<string, string> | undefined;
+  /** Names the thread a waiting message came from. */
+  readonly senderPlace: SenderThreads["place"];
   /** A change is on its way, so no second one starts. */
   readonly changing: boolean;
   /** The composer shows a shortcut to the queue while it holds the keyboard. */
@@ -182,10 +186,17 @@ export function QueuedMessages(props: {
           return (
             <View key={messageId}>
               <View style={styles.bubble}>
+                {item.sender === undefined ? null : (
+                  <Text style={styles.state}>
+                    {MOBILE_COPY.queueFrom(
+                      messageSenderTitle(item.sender, props.senderPlace(item.sender.threadId)),
+                    )}
+                  </Text>
+                )}
                 <Text numberOfLines={3} style={styles.text}>
                   {
                     agentMentionDraft(
-                      item.payload?.prompt ?? MOBILE_COPY.queueUnreadable,
+                      item.sender?.text ?? item.payload?.prompt ?? MOBILE_COPY.queueUnreadable,
                       props.agentLabels,
                       props.providerDirectory,
                     ).shown

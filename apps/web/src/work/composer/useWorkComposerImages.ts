@@ -63,7 +63,7 @@ export interface WorkComposerImages {
   readonly attach: (files: ReadonlyArray<File>) => string | undefined;
   /** Restore image files detached for a send the host refused. */
   readonly restore: (files: ReadonlyArray<File>) => void;
-  readonly refuse: (message: string) => void;
+  readonly refuse: (message: string | undefined) => void;
   readonly remove: (id: string) => void;
   readonly takeForSend: () => ReadonlyArray<File>;
   /**

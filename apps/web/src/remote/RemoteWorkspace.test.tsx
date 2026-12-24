@@ -35,6 +35,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { filesCloseScope, registerFilesCloseEntry } from "../code/filesCloseGuard";
+import { noticePill } from "../composer/composerNotices.test-support";
 import type { MachineChangeRevisions } from "../polling/useMachineChangeFeed";
 import { RemoteCodePullRequest } from "./RemoteThreadTools";
 import { RemoteCodeSurface, RemoteWorkspace } from "./RemoteWorkspace";
@@ -2334,6 +2335,49 @@ describe("RemoteWorkspace", () => {
     );
   });
 
+  it("says in the thread's pill that a confirmed memory change was refused, with no window around it", async () => {
+    const user = userEvent.setup();
+    const { clients, coordinator } = coordinatorFixture();
+    let decided = false;
+    const memoryProposal = decodeProjectMemoryProposal({
+      proposalId: "70000000-0000-4000-8000-000000000601",
+      projectId: coordinator.projectId,
+      mode: "code",
+      threadId: coordinator.id,
+      change: { kind: "create", memoryKind: "decision", content: "Prefer Bun workspaces." },
+      expectedVersion: 1,
+      requestedAt: now,
+    });
+    const project: ProjectClient = {
+      ...unused<ProjectClient>("project"),
+      bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
+      listMemoryProposals: async () => (decided ? [] : [memoryProposal]),
+      decideMemoryProposal: async () => {
+        decided = true;
+        return {
+          kind: "project-memory-proposal-not-applied" as const,
+          message: "The Project's memory changed since the agent read it.",
+        };
+      },
+    };
+    render(
+      <RemoteWorkspace
+        actsAsHostPerson
+        clients={{ ...clients, project }}
+        connected
+        initialThread={{ mode: "code", threadId: String(coordinator.id) }}
+        mode="code"
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Save to memory" }));
+    await waitFor(() =>
+      expect(noticePill()).toHaveTextContent(
+        "Couldn't change the Project's memory. The Project's memory changed since the agent read it.",
+      ),
+    );
+    expect(screen.queryByRole("button", { name: "Save to memory" })).toBeNull();
+  });
+
   describe("paired thread access and outside content", () => {
     function markedOutsideContent(threadId: string, version = 4): ThreadExternalContentState {
       return decodeThreadExternalContentState({
@@ -2563,8 +2607,7 @@ describe("RemoteWorkspace", () => {
       await user.click(screen.getByRole("button", { name: "Private chat" }));
       expect(screen.queryByRole("button", { name: "Share as link" })).toBeNull();
       await act(async () => pending.resolve(restrictedView));
-      expect(await screen.findByText("Tools off")).toBeVisible();
-      expect(screen.getByText("Read only")).toBeVisible();
+      expect(await screen.findByText(/^Tools off · .+ · Read only$/)).toBeVisible();
       expect(screen.queryByRole("button", { name: "Share as link" })).toBeNull();
 
       await user.click(screen.getByRole("button", { name: "Paired chat" }));
@@ -2580,7 +2623,7 @@ describe("RemoteWorkspace", () => {
         <RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" />,
       );
       await user.click(await screen.findByRole("button", { name: "Private chat" }));
-      expect(await screen.findByText("Tools off")).toBeVisible();
+      expect(await screen.findByText(/^Tools off · .+ · Read only$/)).toBeVisible();
 
       rerender(
         <RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" readOnly />,
@@ -3294,7 +3337,7 @@ describe("RemoteWorkspace", () => {
         mode="work"
       />,
     );
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
     expect(
       await screen.findByRole("menuitem", { name: "Use Claude artifacts instead of Canvas" }),
@@ -3310,7 +3353,7 @@ describe("RemoteWorkspace", () => {
         mode="work"
       />,
     );
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
     expect(await screen.findByRole("menuitem", { name: "Mark done" })).toBeVisible();
     expect(

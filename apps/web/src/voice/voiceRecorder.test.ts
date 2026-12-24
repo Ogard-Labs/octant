@@ -1,6 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { FakeMediaRecorder, uninstallFakeMicrophone } from "./speechTestSupport";
+import {
+  FakeMediaRecorder,
+  installFakeVoiceLevel,
+  uninstallFakeMicrophone,
+} from "./speechTestSupport";
 import { useVoiceRecorder } from "./voiceRecorder";
 
 afterEach(() => {
@@ -90,6 +94,66 @@ describe("useVoiceRecorder", () => {
     expect(clips[1]).toBe(clips[0]);
     expect(result.current.state.kind).toBe("idle");
   });
+});
+
+describe("the level of a recording", () => {
+  async function recordAndListen() {
+    installMicrophone();
+    const level = installFakeVoiceLevel();
+    const hook = renderHook(() => useVoiceRecorder());
+    await act(async () => {
+      await hook.result.current.start();
+    });
+    hook.result.current.listen(vi.fn());
+    expect(level.readers.map((reader) => reader.closed)).toEqual([false]);
+    return { ...hook, level };
+  }
+
+  it("is read from the stream that is recorded, with no second microphone opened", async () => {
+    const { getUserMedia } = installMicrophone();
+    const level = installFakeVoiceLevel();
+    const { result } = renderHook(() => useVoiceRecorder());
+    expect(result.current.listen(vi.fn())).toBeUndefined();
+    await act(async () => {
+      await result.current.start();
+    });
+    result.current.listen(vi.fn());
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(level.readers[0]?.stream).toBe(FakeMediaRecorder.instances[0]?.stream);
+  });
+
+  it("stops being read when the recording stops, is cancelled or its composer goes away", async () => {
+    const stopped = await recordAndListen();
+    await act(async () => {
+      await stopped.result.current.stop();
+    });
+    expect(stopped.level.readers.every((reader) => reader.closed)).toBe(true);
+
+    const cancelled = await recordAndListen();
+    act(() => cancelled.result.current.cancel());
+    expect(cancelled.level.readers.every((reader) => reader.closed)).toBe(true);
+
+    const left = await recordAndListen();
+    left.unmount();
+    expect(left.level.readers.every((reader) => reader.closed)).toBe(true);
+  });
+});
+
+it("keeps what was said before the microphone was unplugged", async () => {
+  installMicrophone();
+  const { result } = renderHook(() => useVoiceRecorder());
+  await act(async () => {
+    await result.current.start();
+  });
+  // The encoder ends by itself, with nobody waiting for its clip.
+  act(() => FakeMediaRecorder.instances[0]?.stop());
+
+  let clip: Awaited<ReturnType<typeof result.current.stop>>;
+  await act(async () => {
+    clip = await result.current.stop();
+  });
+  expect(clip?.audio.size).toBe(5);
+  expect(result.current.state.kind).toBe("idle");
 });
 
 describe("useVoiceRecorder with a chosen microphone", () => {

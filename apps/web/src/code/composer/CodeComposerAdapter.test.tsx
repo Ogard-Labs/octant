@@ -9,6 +9,7 @@ import type { NewTaskCreateFromSelection } from "../../composer/useNewTaskPrompt
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { writeComposerSendKey } from "../../composer/composerSendKey";
+import { noticePill, openNotices } from "../../composer/composerNotices.test-support";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./CodeComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
@@ -211,7 +212,7 @@ describe("CodeComposerAdapter", () => {
     expect(first).toMatchObject({ prompt: "Fix the login bug", stay: expect.anything() });
     expect(first).not.toHaveProperty("presentation");
     expect(prompt).toHaveValue("");
-    expect(await screen.findByText(/started\./)).toBeInTheDocument();
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Thread started"));
 
     // The fresh draft keeps its Project, workspace and base branch, and a
     // second start right away gets a branch of its own.
@@ -227,9 +228,10 @@ describe("CodeComposerAdapter", () => {
     });
     expect(first?.deliveryTarget.proposedBaseBranch).toBe("development");
     expect(second?.deliveryTarget.branchIntent).not.toBe(first?.deliveryTarget.branchIntent);
-    // Both starts are listed, not just the last. The second notice can
-    // render a beat after the first is found, so wait for both.
-    await waitFor(() => expect(screen.getAllByText(/started\./)).toHaveLength(2));
+    // Both starts are listed, not just the last.
+    await waitFor(() => expect(noticePill()).toHaveTextContent("2 threads started"));
+    const messages = await openNotices(user);
+    await waitFor(() => expect(within(messages).getAllByText(/started\./)).toHaveLength(2));
   });
 
   it("with ⌘↩ always, ⌘⇧↩ starts the thread and stays", async () => {
@@ -462,7 +464,7 @@ describe("CodeComposerAdapter", () => {
     await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(2));
     await user.type(prompt, "Next task");
     await act(async () => refuse());
-    await screen.findAllByText(/The provider is not signed in\./);
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Couldn't start 2 threads"));
     expect(createFrom).toHaveTextContent("none");
     expect(prompt).toHaveValue("Next task");
   });
@@ -673,13 +675,11 @@ describe("CodeComposerAdapter", () => {
       providerGroups: [group],
       selectedProviderInstanceId: group.instance.id,
       selectedModelId: decodeProviderModelId("model-one"),
-      poolControl: <span>Model pool</span>,
       startsInBackground: true,
       onCreateThread,
     };
     const view = render(<CodeComposerAdapter {...props} worktreeRemoteFacts={{ remotes: [] }} />);
     expect(whereChip()).toHaveTextContent("New worktree");
-    expect(screen.getByText("Model pool")).toBeVisible();
 
     const execute = vi.fn();
     view.rerender(
@@ -690,7 +690,6 @@ describe("CodeComposerAdapter", () => {
       />,
     );
     expect(screen.queryByRole("button", { name: /^Where this thread works/ })).toBeNull();
-    expect(screen.queryByText("Model pool")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     expect(screen.getByRole("listbox", { name: "Models" })).not.toHaveAttribute(
       "aria-multiselectable",
@@ -1045,47 +1044,25 @@ describe("CodeComposerAdapter", () => {
     );
   });
 
-  it("keeps Project and Environment together before the branch in the composer context strip", () => {
-    const { container } = render(<CodeComposerAdapter {...defaultProps} hosts={twoHosts} />);
-    const frame = container.querySelector(".composer");
-    const surface = container.querySelector(".thread-composer__surface");
-    const topContext = container.querySelector(".composer-top-context");
-    const dock = container.querySelector(".composer-tray");
-    const row = container.querySelector(".composer-row");
-    const actions = row?.querySelector(".composer-actions") ?? null;
+  it("leads the strip with the Project, where it works and the computer, and ends it with the model and access", () => {
+    render(<CodeComposerAdapter {...defaultProps} hosts={twoHosts} />);
     expect(screen.getByRole("heading", { name: "What should we build in My Repo?" })).toBeVisible();
-    expect(frame).not.toBeNull();
-    expect(dock).not.toBeNull();
-    if (
-      frame === null ||
-      surface === null ||
-      topContext === null ||
-      dock === null ||
-      row === null ||
-      actions === null
-    ) {
-      throw new Error("Composer stack is incomplete.");
-    }
-    // The card holds the start context strip above the prompt and the control
-    // bar below it, separating destination controls from model and approvals.
-    expect(surface.contains(dock)).toBe(true);
-    expect(topContext.contains(dock)).toBe(true);
+    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    // The message comes first, and the strip under it holds no part of it.
     expect(
-      dock.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      strip.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
+        Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy();
-    expect(dock.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(actions.querySelector(".host-selector")).toBeNull();
-    expect(dock?.textContent).toContain("My Repo");
-    expect(dock?.querySelector(".host-selector")).not.toBeNull();
-    expect(dock?.querySelector(".host-selector--environment")).not.toBeNull();
-    expect(dock?.textContent).toContain("development");
-    const text = dock?.textContent ?? "";
-    expect(text.indexOf("My Repo")).toBeLessThan(text.indexOf("This computer"));
-    expect(text.indexOf("This computer")).toBeLessThan(text.indexOf("development"));
+    const [where, how] = [...strip.children] as [HTMLElement, HTMLElement];
+    const text = where.textContent ?? "";
+    expect(text).toContain("My Repo");
+    expect(text.indexOf("My Repo")).toBeLessThan(text.indexOf("development"));
+    expect(text.indexOf("development")).toBeLessThan(text.indexOf("This computer"));
+    expect(within(how).getByRole("button", { name: "Access: Ask first" })).toBeVisible();
+    expect(how.textContent).not.toContain("This computer");
   });
 
-  it("derives the delivery target from the tray instead of asking for it again", async () => {
+  it("derives the delivery target from the strip instead of asking for it again", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
     render(
@@ -1171,29 +1148,23 @@ describe("CodeComposerAdapter", () => {
     expect(screen.getByRole("button", { name: "Set up a provider" })).toBeDisabled();
   });
 
-  it("puts the Project picker first on the upper tray when none is selected", () => {
+  it("leads the strip with the Project picker when none is selected", () => {
     const { projectId: _projectId, projectName: _projectName, ...rest } = defaultProps;
-    const { container } = render(
-      <CodeComposerAdapter {...rest} folderControl={<span>Choose a Project</span>} />,
-    );
-    const leading = container.querySelector(".composer-tray__leading");
-    const trailing = container.querySelector(".composer-tray__trailing");
-    expect(leading?.textContent).toContain("Choose a Project");
-    expect(trailing?.textContent).not.toContain("Choose a Project");
+    render(<CodeComposerAdapter {...rest} folderControl={<span>Choose a Project</span>} />);
+    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    expect(strip.firstElementChild?.firstElementChild).toHaveTextContent("Choose a Project");
   });
 
   it("hides the branch item on the Code start composer until a Project is chosen", () => {
     const { projectId: _projectId, projectName: _projectName, ...rest } = defaultProps;
-    const { container } = render(
-      <CodeComposerAdapter {...rest} folderControl={<span>Choose a Project</span>} />,
-    );
-    const leading = container.querySelector(".composer-tray__leading");
-    expect(leading?.textContent).toContain("Choose a Project");
-    expect(leading?.textContent).not.toContain("Default branch");
+    render(<CodeComposerAdapter {...rest} folderControl={<span>Choose a Project</span>} />);
+    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    expect(strip).toHaveTextContent("Choose a Project");
+    expect(strip).not.toHaveTextContent("Default branch");
     expect(screen.queryByRole("button", { name: "Base branch" })).toBeNull();
   });
 
-  it("names the branch on one quiet chip once a Project is chosen", () => {
+  it("names the branch in one quiet control once a Project is chosen", () => {
     render(<CodeComposerAdapter {...defaultProps} />);
     expect(whereChip()).toHaveTextContent("development");
     expect(whereChip()).not.toHaveTextContent("This checkout");
@@ -1798,19 +1769,6 @@ describe("CodeComposerAdapter", () => {
     });
   });
 
-  it("keeps repository context in the composer card's bottom control row", () => {
-    const { container } = render(<CodeComposerAdapter {...defaultProps} />);
-    const frame = container.querySelector(".composer");
-    const dock = container.querySelector(".composer-tray");
-    expect(frame).not.toBeNull();
-    expect(dock).not.toBeNull();
-    expect(frame?.contains(dock)).toBe(true);
-    expect(container.querySelector(".thread-composer__surface")?.contains(dock)).toBe(true);
-    expect(dock?.closest(".composer-stack")).toBe(frame?.closest(".composer-stack"));
-    expect(dock?.textContent).toContain("development");
-    expect(container.querySelector('[class*="context-strip"]')).toBeNull();
-  });
-
   it("renders the mode picker at the default mode", () => {
     const html = renderToStaticMarkup(<CodeComposerAdapter {...defaultProps} />);
     expect(html).toContain("Ask first");
@@ -1843,6 +1801,21 @@ describe("CodeComposerAdapter", () => {
     expect(html).not.toContain("Choose a Project to build in");
   });
 
+  it("says why Send did nothing before a failure that still stands, for as long as it is so", async () => {
+    const user = userEvent.setup();
+    const { projectId: _projectId, projectName: _projectName, ...withoutProject } = defaultProps;
+    const failed = { errorMessage: "The thread could not be created." };
+    const { rerender } = render(<CodeComposerAdapter {...withoutProject} {...failed} />);
+    await user.click(within(noticePill()).getByRole("button", { name: "Dismiss" }));
+    await user.type(screen.getByLabelText("First message"), "Ship the fix{Enter}");
+    expect(noticePill()).toHaveTextContent("Choose a Project before sending.");
+    // It cannot be put away: a second Send would then have done nothing unsaid.
+    expect(within(noticePill()).queryByRole("button", { name: "Dismiss" })).toBeNull();
+
+    rerender(<CodeComposerAdapter {...defaultProps} {...failed} />);
+    expect(document.querySelector(".thread-pill")).toBeNull();
+  });
+
   it("renders error message when provided", () => {
     const html = renderToStaticMarkup(
       <CodeComposerAdapter {...defaultProps} errorMessage="Checkout failed" />,
@@ -1854,18 +1827,6 @@ describe("CodeComposerAdapter", () => {
   it("renders creating state", () => {
     const html = renderToStaticMarkup(<CodeComposerAdapter {...defaultProps} creating />);
     expect(html).toContain("disabled");
-  });
-
-  it("renders the multi-model pool control slot in the composer bar", () => {
-    const html = renderToStaticMarkup(
-      <CodeComposerAdapter {...defaultProps} poolControl={<span>Pool control slot</span>} />,
-    );
-    expect(html).toContain("Pool control slot");
-  });
-
-  it("renders no pool control when the slot is not provided", () => {
-    const html = renderToStaticMarkup(<CodeComposerAdapter {...defaultProps} />);
-    expect(html).not.toContain("Pool control slot");
   });
 
   it("renders a default-enabled Start from origin control only when server-authoritative remote facts are provided", async () => {

@@ -464,8 +464,8 @@ export function wireZen(deps: ZenDependencies) {
             ...(projectTitle === undefined ? {} : { projectTitle }),
           };
         },
-        sendTurn: ({ windowId: confirming, mode, threadId, prompt }) =>
-          sendThreadTurn({ windowId: String(confirming), mode, threadId, prompt }),
+        sendTurn: ({ windowId: confirming, mode, threadId, prompt, sender }) =>
+          sendThreadTurn({ windowId: String(confirming), mode, threadId, prompt, sender }),
         stopThread: () => navigatorStopSlot.current,
         readSettings: () => shellService.readSettings(),
         replaceSettings: ({ windowId: confirming, settings, expectedVersion }) => {
@@ -491,8 +491,8 @@ export function wireZen(deps: ZenDependencies) {
                 : [],
             );
         },
-        startThread: ({ windowId: confirming, projectId, title, prompt }) =>
-          startProjectThread({ windowId: String(confirming), projectId, title, prompt }),
+        startThread: ({ windowId: confirming, projectId, title, prompt, sender }) =>
+          startProjectThread({ windowId: String(confirming), projectId, title, prompt, sender }),
         follow: ({ windowId: confirming, ...thread }) =>
           navigatorFollowed.follow(confirming, thread),
       });

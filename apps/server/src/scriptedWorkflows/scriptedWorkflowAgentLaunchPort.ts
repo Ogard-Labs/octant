@@ -5,7 +5,7 @@ import {
   decodeScriptedWorkflowAgentRequest,
   type ScriptedWorkflowAgentRequest,
 } from "@octant/contracts/scripted-workflows";
-import type { WorkThread } from "@octant/contracts";
+import type { MessageSender, WorkThread } from "@octant/contracts";
 import type { ProviderUsageLimit, UtcTimestamp, WorkTurnState } from "@octant/contracts";
 import type {
   ScriptedWorkflowFoldedClaim,
@@ -15,6 +15,7 @@ import type {
   ScriptedWorkflowThreadWaitFacts,
 } from "@octant/domain/scripted-workflow-policy";
 import { RESTART_CONTINUATION_PROMPT } from "../harness/restartContinuation";
+import { senderName } from "../messageSender/messageSender";
 import type {
   OwnedOutputAdmission,
   StructuredOutputOwner,
@@ -243,6 +244,11 @@ export function promptFor(
     .find((attempt) => attempt.attempt === claim.attempt)
     ?.claims.find((candidate) => candidate.slot === claim.slot && candidate.claim === claim.claim);
   return briefSentBy(own?.claimedVersion);
+}
+
+/** Who a step's turn says sent it: the workflow, by the name its run started with. */
+export function scriptedWorkflowSender(run: ScriptedWorkflowFoldedRun): MessageSender {
+  return { kind: "automation", ...senderName(run.started.workflow) };
 }
 
 /**
@@ -623,6 +629,7 @@ export function createScriptedWorkflowWorkLaunchPort(
           },
           {
             runLevel: input.run.started.runLevel,
+            sender: scriptedWorkflowSender(input.run),
             admissionCurrent: (phase) => {
               const answer = input.fence(phase ?? "admission");
               if (answer.status !== "current") fenced ??= answer;

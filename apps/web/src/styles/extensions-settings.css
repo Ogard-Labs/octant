@@ -137,7 +137,7 @@
 /* On a phone the actions take their own row under the name. Beside it, at
    390px the three installed-card buttons left the name column 0px wide, so
    the name disappeared and its source wrapped one word a line. */
-@media (max-width: 640px) {
+@container settings-content (max-width: 640px) {
   .extensions-settings__cards .extcard > .extcard-right {
     grid-column: 2 / -1;
     grid-row: 3;
@@ -268,7 +268,7 @@
 /* On a phone the name and value share the first line in equal halves and
    Secret and Remove take the second. An auto value column began inside the
    name field at 390px and the two inputs overlapped. */
-@media (max-width: 640px) {
+@container settings-content (max-width: 640px) {
   .mcp-server-values__row {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
@@ -351,7 +351,7 @@
 
 /* On a phone a reviewed component's kind line goes under its name. Beside it,
    at 390px the two shared too little width and were drawn over each other. */
-@media (max-width: 640px) {
+@container settings-content (max-width: 640px) {
   .extensions-settings__preview .extensions-settings__component {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1193,7 +1193,7 @@
   font-size: var(--oct-text-sm);
 }
 
-@media (max-width: 520px) {
+@container settings-content (max-width: 520px) {
   /* Keep the short SSH findings side by side so the choices stay in view. */
   .member-install__facts:not(.ssh-session__review) {
     grid-template-columns: minmax(0, 1fr);

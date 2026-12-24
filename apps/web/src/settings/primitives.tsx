@@ -132,17 +132,50 @@ function firstControl(row: HTMLElement): HTMLElement | null {
 }
 
 /** Opens what holds `row`, then focuses `target` and scrolls to it. Returns the clean-up. */
-function landOn(row: HTMLElement, target: HTMLElement): (() => void) | undefined {
+function landOn(row: HTMLElement, target: HTMLElement): () => void {
+  let letGo: (() => void) | undefined;
   const land = () => {
     target.focus();
+    // A control hidden while its value is read takes no focus; its row does.
+    if (document.activeElement !== target) row.focus();
     target.scrollIntoView?.({ block: "center" });
+    letGo = holdInView(target);
   };
   if (!revealSettingsAncestors(row)) {
     land();
-    return undefined;
+    return () => letGo?.();
   }
   const frame = requestAnimationFrame(land);
-  return () => cancelAnimationFrame(frame);
+  return () => {
+    cancelAnimationFrame(frame);
+    letGo?.();
+  };
+}
+
+/** How long a page's sections may take to fill in after a link has landed on it. */
+const PAGE_FILLS_IN_MS = 4_000;
+const OWN_MOVES = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+
+/**
+ * Keeps a landed row in view while the sections above it are still being read:
+ * each one that fills in pushed the row further down, and it ended off the
+ * screen. The person's first own move ends it. Returns the clean-up.
+ */
+function holdInView(target: HTMLElement): (() => void) | undefined {
+  const page = target.closest(".settings-view__content-inner");
+  if (page === null || typeof ResizeObserver === "undefined") return undefined;
+  const observer = new ResizeObserver(() => target.scrollIntoView?.({ block: "center" }));
+  const letGo = () => {
+    observer.disconnect();
+    window.clearTimeout(timer);
+    for (const move of OWN_MOVES) window.removeEventListener(move, letGo, true);
+  };
+  const timer = window.setTimeout(letGo, PAGE_FILLS_IN_MS);
+  for (const move of OWN_MOVES) {
+    window.addEventListener(move, letGo, { capture: true, passive: true });
+  }
+  observer.observe(page);
+  return letGo;
 }
 
 /**
@@ -733,7 +766,7 @@ export function SettingsAddRow(props: { readonly children: ReactNode }) {
  */
 export function SettingsEmptyPage(props: {
   /**
-   * The page's mark in the navigation rail, at 20px, or the brand marks of what
+   * The page's mark in the list of pages, at 20px, or the brand marks of what
    * the page can connect, in one row.
    */
   readonly icon: ReactNode;
@@ -931,6 +964,9 @@ export function SettingsFold(props: {
   readonly focused?: boolean;
   readonly className?: string;
 }) {
+  const linkedSetting = useContext(SettingsLinkedSetting);
+  const focused =
+    props.focused ?? (props.settingId !== undefined && linkedSetting === props.settingId);
   const details = useRef<HTMLDetailsElement>(null);
   const summary = useRef<HTMLElement>(null);
   const initialized = useRef(false);
@@ -944,9 +980,9 @@ export function SettingsFold(props: {
       initialized.current = true;
       if (props.defaultOpen === true && !controlled) element.open = true;
     }
-    if (props.focused === true) element.open = true;
-  }, [controlled, props.defaultOpen, props.focused]);
-  useRevealedFocus(summary, props.focused === true);
+    if (focused) element.open = true;
+  }, [controlled, focused, props.defaultOpen]);
+  useRevealedFocus(summary, focused);
   const onOpenChange = props.onOpenChange;
   const Title = props.titleAs ?? "span";
   return (

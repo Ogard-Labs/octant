@@ -914,6 +914,7 @@ export function RemoteAccess({
                 <OctantTextarea
                   autoComplete="off"
                   className="settings-view__text-input"
+                  data-secret=""
                   id={keyId}
                   onChange={(event) => setDraft({ ...draft, privateKeyPem: event.target.value })}
                   placeholder="-----BEGIN PRIVATE KEY-----"

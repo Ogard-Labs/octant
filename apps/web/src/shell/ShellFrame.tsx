@@ -58,8 +58,6 @@ export interface ShellFrameProps {
   readonly workspaceMaterial?: "opaque" | "system";
   readonly sidebarWidth: number;
   readonly standaloneSurface?: ReactNode;
-  /** A focus-contained page or sheet that keeps the underlying workspace mounted. */
-  readonly sheet?: ReactNode;
   /**
    * The application ground drawn under the whole shell when its scope is
    * everywhere. The workspace and its panes go transparent over it; the
@@ -452,7 +450,6 @@ export function ShellFrame(props: ShellFrameProps) {
           </>
         )}
         {props.children}
-        {props.sheet}
       </div>
     </ShellThemeRoot>
   );

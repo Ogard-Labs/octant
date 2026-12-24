@@ -1,4 +1,4 @@
-import "../styles/environment-details.css";
+import "../styles/environment.css";
 import "../styles/automation.css";
 import type { AutomationClient } from "@octant/client-runtime";
 import type {
@@ -7,8 +7,17 @@ import type {
   AutomationSummary,
   AutomationThreadRoutineRequest,
 } from "@octant/contracts/automation";
-import { CalendarClock, Ellipsis, Plus } from "../ui/icons";
-import { lazy, Suspense, useCallback, useState } from "react";
+import { CalendarClock, Ellipsis } from "../ui/icons";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { automationLifecycleLabel } from "../automation/automationCenterModel";
 import {
   followUpWhenLabel,
@@ -25,6 +34,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { EnvironmentGroup } from "./EnvironmentGroup";
+import { focusAfterMenu } from "./focusAfterMenu";
 import { FollowUpPicker, scheduledAtOf, type Editing } from "./EnvironmentFollowUpPicker";
 import { EnvironmentRoutineForm } from "./EnvironmentRoutineForm";
 
@@ -53,10 +63,14 @@ type Place =
   | "follow-up-elsewhere"
   | "runs-elsewhere"
   | "project";
-type Opened =
+type Opened = (
   | { readonly kind: "follow-up"; readonly editing: Editing }
   | { readonly kind: "finish-wait" }
-  | { readonly kind: "new" };
+  | { readonly kind: "new" }
+) & {
+  /** Which press of the Add menu opened it; absent from a row's own menu. */
+  readonly asked?: number;
+};
 
 /**
  * Where a routine stands to this thread: what runs in it first (its
@@ -91,8 +105,11 @@ const PLACE_LABEL: Record<Place, string | undefined> = {
   project: undefined,
 };
 
-/** The row's value while it lists nothing. */
-const EMPTY_SUMMARY = { reading: "Reading", read: "None", failed: "Not available" } as const;
+/** Something the Add menu asks this group to start, once for each time it is asked. */
+export interface RoutineRequest {
+  readonly kind: "follow-up" | "finish-wait" | "new";
+  readonly asked: number;
+}
 
 /** The routines this row lists, in the order it lists them. */
 export function arrangeThreadRoutines(
@@ -134,11 +151,11 @@ function dueOrder(summary: AutomationSummary): number {
  * from the thread what already runs in its folder: this thread's own
  * follow-ups first, then the routines it created, then the rest. Each one can
  * be paused, resumed, or opened in Automations from its "…" menu, and a follow-up here
- * moved or cancelled. The row is always offered, because both ways to
- * create one start here: Follow up later, and New automation, which the host
- * builds from this thread's Project and mode. A Chat thread's new automation
- * runs in that thread; a Chat routine that starts a new thread per run is
- * made in Automations.
+ * moved or cancelled. With none there is no row: Environment's Add menu starts
+ * one, and the form it asks for opens here. Follow up later and New automation
+ * are built by the host from this thread's Project and mode. A Chat thread's
+ * new automation runs in that thread; a Chat routine that starts a new thread
+ * per run is made in Automations.
  *
  * The read lives outside the collapsible group because the group mounts its
  * body only while open, and a closed row could otherwise never show its count.
@@ -149,18 +166,15 @@ export function EnvironmentRoutines(props: {
   readonly projectId: string;
   readonly mode: "chat" | "work" | "code";
   readonly onOpenRoutine?: (automationId: string) => void;
-  /**
-   * Offers "Set a goal…" in the "+" menu. The Work panel passes it while its
-   * thread has no goal, so the goal group appears only once there is one.
-   */
-  readonly onSetGoal?: () => void;
+  /** The form the Add menu asked for; each new request opens it here. */
+  readonly request?: RoutineRequest | undefined;
+  /** Called once the asked form is open, so the request is not answered again. */
+  readonly onRequestTaken?: (() => void) | undefined;
   /** True on a coordinator thread, whose automations may start a playbook. */
   readonly coordinator?: boolean;
 }) {
   const { client, threadId, projectId, mode } = props;
   const [routines, setRoutines] = useState<ReadonlyArray<AutomationSummary>>([]);
-  // What an empty list means: none, not read yet, or not readable.
-  const [answer, setAnswer] = useState<"reading" | "read" | "failed">("reading");
   const [open, setOpen] = useState(false);
   const [opened, setOpened] = useState<Opened>();
   const [showAll, setShowAll] = useState(false);
@@ -189,7 +203,6 @@ export function EnvironmentRoutines(props: {
       }
       const next = arrangeThreadRoutines(items, threadId);
       setRoutines((current) => (samePollingData(current, next) ? current : next));
-      setAnswer("read");
     },
     [client, mode, projectId, threadId],
   );
@@ -199,7 +212,6 @@ export function EnvironmentRoutines(props: {
         await read(signal);
       } catch {
         // A failed read keeps the last answer; nothing changes until one succeeds.
-        if (!signal.aborted) setAnswer((current) => (current === "read" ? current : "failed"));
       }
     },
     [read],
@@ -283,85 +295,77 @@ export function EnvironmentRoutines(props: {
     setOpened(next);
   }
 
+  function close() {
+    setOpened(undefined);
+    setMessage(undefined);
+  }
+
+  const { onRequestTaken, request } = props;
+  useEffect(() => {
+    if (request === undefined) return;
+    setOpen(true);
+    setMessage(undefined);
+    setOpened(
+      request.kind === "follow-up"
+        ? { kind: "follow-up", editing: { kind: "new" }, asked: request.asked }
+        : { kind: request.kind, asked: request.asked },
+    );
+    onRequestTaken?.();
+  }, [onRequestTaken, request]);
+
   const nowIso = new Date().toISOString();
   const shown =
     showAll || routines.length <= COLLAPSED_ROUTINE_COUNT
       ? routines
       : routines.slice(0, COLLAPSED_ROUTINE_COUNT);
+  if (routines.length === 0 && opened === undefined && message === undefined) return null;
   return (
     <EnvironmentGroup
-      // The two ways to add one share a "+" at the row's end: two ghost
-      // buttons stood in every thread's strip whether or not it had any.
-      action={
-        <OctantMenu
-          items={[
-            { value: "follow-up", label: "Follow up later", disabled: busy },
-            { value: "finish-wait", label: "Follow up when a thread finishes", disabled: busy },
-            { value: "routine", label: "New automation", disabled: busy },
-            ...(props.onSetGoal === undefined ? [] : [{ value: "goal", label: "Set a goal…" }]),
-          ]}
-          onValueChange={(value) =>
-            value === "goal"
-              ? props.onSetGoal?.()
-              : value === "follow-up"
-                ? start({ kind: "follow-up", editing: { kind: "new" } })
-                : value === "finish-wait"
-                  ? start({ kind: "finish-wait" })
-                  : start({ kind: "new" })
-          }
-          selectionMode="action"
-          trigger={<Plus aria-hidden="true" size={16} />}
-          triggerClassName="environment-menu-trigger"
-          triggerLabel="Add an automation"
-          value=""
-        />
-      }
       icon={CalendarClock}
       onOpenChange={setOpen}
       open={open}
-      summary={
-        routines.length === 0
-          ? EMPTY_SUMMARY[answer]
-          : `${String(routines.length)} ${routines.length === 1 ? "automation" : "automations"}`
-      }
+      {...(routines.length === 0 ? {} : { summary: String(routines.length) })}
       title="Automations"
     >
-      {opened?.kind === "follow-up" ? (
-        <FollowUpPicker
-          busy={busy}
-          editing={opened.editing}
-          onClose={() => setOpened(undefined)}
-          onSubmit={(scheduledAt, taskPrompt) =>
-            void submitFollowUp(opened.editing, scheduledAt, taskPrompt)
-          }
-        />
-      ) : null}
-      {opened?.kind === "finish-wait" ? (
-        <Suspense fallback={null}>
-          <LazyEnvironmentFinishWaitPicker
-            busy={busy}
-            client={client}
-            existingRoutines={routines}
-            mode={mode}
-            onClose={() => setOpened(undefined)}
-            onRunRoutineNow={(routine) => void runRoutineNow(routine)}
-            onSubmit={(request) => void submitFinishWait(request)}
-            projectId={projectId}
-            threadId={threadId}
-          />
+      {opened === undefined ? null : (
+        // Keyed, so a form that is still loading takes the keyboard when it arrives.
+        <Suspense fallback={null} key={opened.kind}>
+          <AskedForm asked={opened.asked}>
+            {opened.kind === "follow-up" ? (
+              <FollowUpPicker
+                busy={busy}
+                editing={opened.editing}
+                onClose={close}
+                onSubmit={(scheduledAt, taskPrompt) =>
+                  void submitFollowUp(opened.editing, scheduledAt, taskPrompt)
+                }
+              />
+            ) : opened.kind === "finish-wait" ? (
+              <LazyEnvironmentFinishWaitPicker
+                busy={busy}
+                client={client}
+                existingRoutines={routines}
+                mode={mode}
+                onClose={close}
+                onRunRoutineNow={(routine) => void runRoutineNow(routine)}
+                onSubmit={(request) => void submitFinishWait(request)}
+                projectId={projectId}
+                threadId={threadId}
+              />
+            ) : (
+              <EnvironmentRoutineForm
+                busy={busy}
+                {...(props.coordinator === true ? { coordinator: true } : {})}
+                mode={mode}
+                onClose={close}
+                onSubmit={(request) => void submitRoutine(request)}
+                projectId={projectId}
+                threadId={threadId}
+              />
+            )}
+          </AskedForm>
         </Suspense>
-      ) : null}
-      {opened?.kind === "new" ? (
-        <EnvironmentRoutineForm
-          busy={busy}
-          {...(props.coordinator === true ? { coordinator: true } : {})}
-          mode={mode}
-          onClose={() => setOpened(undefined)}
-          onSubmit={(request) => void submitRoutine(request)}
-          projectId={projectId}
-          threadId={threadId}
-        />
-      ) : null}
+      )}
       {message === undefined ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
       {shown.length === 0 ? null : (
         <ul aria-label="Automations in this Project" className="environment-routines__list">
@@ -546,7 +550,7 @@ export function EnvironmentRoutines(props: {
       )}
       {routines.length > shown.length ? (
         <OctantButton
-          className="window-no-drag"
+          className="environment-group__action window-no-drag"
           onClick={() => setShowAll(true)}
           size="sm"
           type="button"
@@ -556,5 +560,45 @@ export function EnvironmentRoutines(props: {
         </OctantButton>
       ) : null}
     </EnvironmentGroup>
+  );
+}
+
+/**
+ * A form the row opened. The Add menu stands at the panel's foot, so the form
+ * it asks for may be out of view: it comes into view and takes the keyboard.
+ * Done or given up, it hands the keyboard back to what it took it from.
+ */
+function AskedForm(props: { readonly asked: number | undefined; readonly children: ReactNode }) {
+  const { asked } = props;
+  const form = useRef<HTMLDivElement>(null);
+  const cameFrom = useRef<HTMLElement>(undefined);
+  useEffect(() => {
+    if (asked === undefined) return;
+    return focusAfterMenu(() =>
+      // A field that waits for its choices takes no keyboard yet; the next one does.
+      form.current?.querySelector<HTMLElement>(
+        ":is(input, textarea, select, button):not(:disabled)",
+      ),
+    );
+  }, [asked]);
+  useLayoutEffect(() => {
+    const own = form.current;
+    return () => {
+      const active = document.activeElement;
+      if (active === document.body || own?.contains(active) === true) cameFrom.current?.focus();
+    };
+  }, []);
+  return (
+    <div
+      onFocus={(event) => {
+        const from = event.relatedTarget;
+        if (from instanceof HTMLElement && !event.currentTarget.contains(from)) {
+          cameFrom.current ??= from;
+        }
+      }}
+      ref={form}
+    >
+      {props.children}
+    </div>
   );
 }

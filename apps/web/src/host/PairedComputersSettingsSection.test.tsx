@@ -184,6 +184,8 @@ describe("pairing this desktop app with another computer", () => {
     const bridge = bridgeWith({ listPairedComputers });
     renderSection(bridge, stack, approvingClient(stack.deviceKeyStore));
 
+    // The code lets a device in, so Settings never keeps it as unsaved text.
+    expect(screen.getByLabelText("Pairing code")).toHaveAttribute("data-secret");
     await userEvent.type(screen.getByLabelText("Pairing code"), "octant-pair-1.abc");
     await userEvent.click(screen.getByRole("button", { name: "Pair" }));
     expect(bridge.pairWithPairingCode).toHaveBeenCalledWith("octant-pair-1.abc");

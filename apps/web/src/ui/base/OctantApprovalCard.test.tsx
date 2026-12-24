@@ -138,6 +138,122 @@ describe("the card every ask is drawn on", () => {
     expect(field).toHaveValue("Notes");
   });
 
+  describe("folded to one line", () => {
+    const fold = () => screen.getByRole("button", { name: "Fold this request" });
+
+    function Asks(props: {
+      readonly answer?: () => void;
+      readonly count?: number;
+      readonly opening?: string;
+    }) {
+      return (
+        <AskStack opening={props.opening}>
+          {Array.from({ length: props.count ?? 1 }, (_, index) => (
+            <OctantApprovalCard
+              actions={
+                <AskAnswer onClick={props.answer} tone="proceed">
+                  Send
+                </AskAnswer>
+              }
+              context={<input aria-label={`Answer ${String(index + 1)}`} />}
+              key={index}
+              kind="question"
+              label={`Request ${String(index + 1)}`}
+              summary={`Which port ${String(index + 1)}?`}
+            />
+          ))}
+        </AskStack>
+      );
+    }
+
+    it("says the kind, the question and that it still waits, and opens on the same half-written answer", async () => {
+      const user = userEvent.setup();
+      render(<Asks />);
+      await user.type(screen.getByRole("textbox", { name: "Answer 1" }), "8080, or");
+      await user.click(fold());
+
+      const line = screen.getByRole("button", {
+        name: "Question. Which port 1? Waiting for you",
+      });
+      expect(line).toHaveTextContent("Waiting for you");
+      expect(line).toHaveFocus();
+      expect(screen.queryByRole("group", { name: "Request 1" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+
+      await user.click(line);
+      const card = screen.getByRole("group", { name: "Request 1" });
+      expect(card).toContainElement(document.activeElement as HTMLElement);
+      expect(screen.getByRole("textbox", { name: "Answer 1" })).toHaveValue("8080, or");
+      expect(screen.queryByRole("button", { name: /Waiting for you/ })).toBeNull();
+    });
+
+    it("is never an answer: folding, Escape and opening again send nothing", async () => {
+      const user = userEvent.setup();
+      const answer = vi.fn();
+      render(<Asks answer={answer} />);
+      screen.getByRole("textbox", { name: "Answer 1" }).focus();
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("group", { name: "Request 1" })).toBeVisible();
+      fold().focus();
+      await user.keyboard("{Enter}");
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("button", { name: /Waiting for you/ })).toBeVisible();
+      await user.keyboard("{Enter}");
+      // The press that opened it lands on the card's head, not on an answer.
+      await user.keyboard("{Enter}");
+      expect(answer).not.toHaveBeenCalled();
+    });
+
+    it("keeps the count while more arrive or settle, says it aloud, and stays folded", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<Asks count={2} />);
+      await user.click(screen.getByRole("button", { name: "Next request" }));
+      await user.click(fold());
+      expect(screen.getByRole("button", { name: /Waiting for you, 2 of 2$/ })).toHaveTextContent(
+        "Which port 2?",
+      );
+      const said = screen.getByRole("status");
+      expect(said).toHaveTextContent("2 requests waiting for you");
+
+      rerender(<Asks count={3} />);
+      expect(screen.getByRole("button", { name: /Waiting for you, 2 of 3$/ })).toBeVisible();
+      expect(screen.getByRole("status")).toBe(said);
+      expect(said).toHaveTextContent("3 requests waiting for you");
+
+      rerender(<Asks count={1} />);
+      expect(screen.getByRole("button", { name: /Which port 1\? Waiting for you$/ })).toBeVisible();
+      expect(said).toHaveTextContent("1 request waiting for you");
+    });
+
+    it("opens again when the thread is opened again, without taking the keyboard", async () => {
+      const user = userEvent.setup();
+      const { rerender } = render(<Asks opening="thread:shown" />);
+      await user.click(fold());
+      rerender(<Asks opening="thread:shown" />);
+      expect(screen.getByRole("button", { name: /Waiting for you/ })).toBeVisible();
+      rerender(<Asks opening="thread:covered" />);
+      rerender(<Asks opening="thread:shown" />);
+      const card = screen.getByRole("group", { name: "Request 1" });
+      expect(card).toBeVisible();
+      expect(card).not.toContainElement(document.activeElement as HTMLElement);
+    });
+
+    it("draws the next request as a card once the folded one was the last", async () => {
+      const user = userEvent.setup();
+      const { container, rerender } = render(<Asks />);
+      await user.click(fold());
+      rerender(<Asks count={0} />);
+      expect(container.querySelector(".ask-stack")).toBeEmptyDOMElement();
+      rerender(<Asks />);
+      expect(screen.getByRole("group", { name: "Request 1" })).toBeVisible();
+    });
+
+    it("offers no way to fold a card that stands in no stack", () => {
+      render(<Card label="On a page" />);
+      expect(screen.queryByRole("button", { name: "Fold this request" })).toBeNull();
+    });
+  });
+
   it("never takes the keyboard from the composer when it appears", () => {
     function Thread() {
       const [asked, setAsked] = useState(false);

@@ -646,6 +646,15 @@ describe("mobile Code follow-through", () => {
     expect(conversation.turns[0]?.steeredMessages).toEqual(steeredMessages);
   });
 
+  it("carries who sent a turn when it was not the person", async () => {
+    const sender = { kind: "outside-agent", name: "Release bot", text: "Check the notes." };
+    const conversation = await loadMobileCodeConversation(
+      transport([], { status: "completed", sender }),
+      threadId,
+    );
+    expect(conversation.turns[0]?.sender).toEqual(sender);
+  });
+
   it("carries what the person sent with a turn's message, so the phone can show the pictures", async () => {
     const attachments = [
       {

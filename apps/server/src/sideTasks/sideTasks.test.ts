@@ -142,6 +142,9 @@ const offer = {
   prompt: "Update README.md so the install steps match scripts/setup.ts.",
 };
 
+/** Who the task's message says sent it: the agent that wrote it, started by the person. */
+const offeredBy = { kind: "thread", threadId, projectId, confirmedByPerson: true };
+
 describe("side tasks", () => {
   it("records a model's offer as a card that survives a restart, defaulting Code to a worktree", async () => {
     const connection = openConnection();
@@ -286,6 +289,8 @@ describe("side tasks", () => {
       mode: "code",
       threadId: "00000000-0000-4000-8000-000000000099",
       prompt: offer.prompt,
+      // The agent wrote the offer and the person started it.
+      sender: offeredBy,
     });
     expect(store.read(threadId).tasks[0]).toMatchObject({
       status: "started",
@@ -605,6 +610,7 @@ describe("side tasks", () => {
           mode,
           threadId: forkId,
           prompt: offer.prompt,
+          sender: offeredBy,
         });
         expect(store.read(threadId).tasks.at(-1)).toMatchObject({
           status: "started",
@@ -844,6 +850,7 @@ describe("side tasks", () => {
         mode: "chat",
         threadId,
         prompt: offer.prompt,
+        sender: offeredBy,
       });
       expect(queue.execute).not.toHaveBeenCalled();
       // Asked as a sender, so a thread that takes no new message reads unavailable.
@@ -877,6 +884,7 @@ describe("side tasks", () => {
           expectedVersion: 3,
           payload: { mode: "chat", prompt: offer.prompt },
         }),
+        offeredBy,
       );
       expect(store.read(threadId).tasks[0]?.continuedDelivery).toBe("queued");
     });

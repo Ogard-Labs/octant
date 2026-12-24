@@ -33,6 +33,8 @@ import {
 } from "../automation/workflows/workflowRunsAccess";
 import { WorkThreadWorkspace } from "./WorkThreadWorkspace";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
+import { noticePill, openNotices } from "../composer/composerNotices.test-support";
+import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
 import { CompactingThread } from "../context/compactionTestSupport";
 import {
   ComposerContextMeterGate,
@@ -390,7 +392,7 @@ describe("WorkThreadWorkspace", () => {
     expect(threadClient.bootstrap).not.toHaveBeenCalled();
   });
 
-  it("holds an archived task's sending under a notice whose Restore names the task and its Done mark", async () => {
+  it("holds an archived task's sending under a pill whose Restore names the task and its Done mark", async () => {
     const user = userEvent.setup();
     const { threadClient, turnClient } = queuedWorkClients("completed");
     vi.mocked(threadClient.bootstrap).mockResolvedValue({ threads: [], runtime: [] });
@@ -410,13 +412,12 @@ describe("WorkThreadWorkspace", () => {
       </ArchivedThreadRestoreContext.Provider>,
     );
 
-    const card = (await screen.findByText("This thread is archived.")).closest(
-      ".callout.composer-notice",
-    );
-    expect(card?.closest(".composer-notices")).not.toBeNull();
+    expect(await screen.findByText("This thread is archived.")).toBeVisible();
+    const pill = noticePill();
+    expect(pill).toHaveTextContent("This thread is archived.");
     // Its Done line waits for Restore, which clears the mark.
     expect(screen.queryByText("This thread is marked Done.")).not.toBeInTheDocument();
-    await user.click(within(card as HTMLElement).getByRole("button", { name: "Restore" }));
+    await user.click(within(pill).getByRole("button", { name: "Restore" }));
     expect(restore).toHaveBeenCalledWith({
       mode: "work",
       threadId: String(threadId),
@@ -527,7 +528,7 @@ describe("WorkThreadWorkspace", () => {
     expect(level).toBeVisible();
   });
 
-  it("leaves a local thread's Project and folder to the Environment panel", async () => {
+  it("names a local thread's folder in the strip and leaves its Project to the header and Environment", async () => {
     const thread = workThread();
     const project = decodeProjectSummary({
       id: thread.projectId,
@@ -542,7 +543,7 @@ describe("WorkThreadWorkspace", () => {
       binding: { canonicalRoot: "/Users/example/Research" },
       bindingRevisionId: thread.bindingRevisionId,
     });
-    const { container } = render(
+    render(
       <WorkThreadWorkspace
         initialThread={thread}
         projects={[project]}
@@ -558,11 +559,12 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
     await screen.findByRole("button", { name: "Provider and model" });
-    const under = container.querySelector<HTMLElement>(".composer-under");
-    expect(under).not.toBeNull();
-    expect(within(under as HTMLElement).queryByText("Research")).toBeNull();
-    expect(within(under as HTMLElement).queryByText("research/brief")).toBeNull();
-    expect(screen.queryByRole("group", { name: "Project and folder" })).toBeNull();
+    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    expect(within(strip).getByRole("img", { name: "Folder research/brief" })).toHaveAttribute(
+      "title",
+      "/Users/example/Research/research/brief",
+    );
+    expect(within(strip).queryByText("Research")).toBeNull();
   });
 
   it("names the server and folder a thread on a server works in", async () => {
@@ -597,11 +599,13 @@ describe("WorkThreadWorkspace", () => {
         />
       </ServerCodeProjectsContext.Provider>,
     );
-    // A thread on a server has no Environment row for its place, so the row
-    // under the box keeps naming it.
-    const place = await screen.findByRole("group", { name: "Project and folder" });
-    expect(within(place).getByText("Notes")).toBeVisible();
-    expect(within(place).getByTitle("devbox:/home/build/notes")).toBeInTheDocument();
+    // A thread on a server has no Environment row for its place, so the strip
+    // says it as plain text.
+    const strip = await screen.findByRole("group", { name: "Where and how the thread runs" });
+    expect(
+      within(strip).getByRole("img", { name: "On a server: devbox:/home/build/notes" }),
+    ).toHaveTextContent("devbox:/home/build/notes");
+    expect(within(strip).queryByRole("button", { name: /Folder|devbox/ })).toBeNull();
   });
 
   it("keeps a Browser approval visible and explains a failed decision", async () => {
@@ -676,7 +680,7 @@ describe("WorkThreadWorkspace", () => {
       within(row)
         .getAllByRole("button")
         .map((button) => button.getAttribute("data-ask-answer")),
-    ).toEqual(["way-out", "proceed"]);
+    ).toEqual([null, "way-out", "proceed"]);
     await user.click(within(row).getByRole("button", { name: "Continue" }));
     expect(browserAutomationClient.decideApproval).toHaveBeenCalledWith(
       expect.objectContaining({ approvalId: approval.approvalId, decision: "approved" }),
@@ -912,10 +916,11 @@ describe("WorkThreadWorkspace", () => {
       { name: "Linear needs sign-in" },
       { timeout: 10_000 },
     );
-    expect(await within(notice).findByRole("button", { name: "Sign in" })).toBeEnabled();
-    // Nothing waits on the sign-in, so it is a notice beside the cards that
-    // ask, not one of them.
-    expect(notice.closest(".ask-stack")).toBeNull();
+    // Nothing waits on the sign-in, so it is a message of the composer's, not
+    // one of the cards that ask.
+    expect(noticePill()).toContainElement(notice);
+    const messages = await openNotices(userEvent.setup());
+    expect(await within(messages).findByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(awaiting).toHaveBeenCalledWith(
       { mode: "work", threadId: String(threadId), selections: [], references: [] },
       expect.any(AbortSignal),
@@ -1011,7 +1016,7 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     const effort = await screen.findByRole("group", { name: "Effort" });
     const high = within(effort).getByRole("button", { name: "High" });
@@ -1057,7 +1062,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     await user.click(screen.getByRole("option", { name: "Remote Provider" }));
     await user.click(screen.getByRole("option", { name: "Model Two" }));
@@ -1098,7 +1103,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     await user.click(screen.getByRole("option", { name: "Remote Provider" }));
     await user.click(screen.getByRole("option", { name: "Model Two" }));
@@ -1118,7 +1123,7 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     expect(screen.queryByRole("toolbar", { name: "Work tools" })).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Mark this task complete" }),
@@ -1126,7 +1131,7 @@ describe("WorkThreadWorkspace", () => {
     expect(
       screen
         .getByRole("button", { name: "Add attachment or thread action" })
-        .closest(".composer-row"),
+        .closest(".composer-field"),
     ).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Task actions" })).not.toBeInTheDocument();
   });
@@ -1609,7 +1614,7 @@ describe("WorkThreadWorkspace", () => {
         name: /^Context handoff from .* to Remote Provider — Model Two$/,
       }),
     ).toBeInTheDocument();
-    // The boundary says it, so no notice card repeats it.
+    // The boundary says it, so the pill does not repeat it.
     expect(note.closest(".composer-notice")).toBeNull();
   });
 
@@ -2048,7 +2053,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
     await user.click(await screen.findByRole("menuitem", { name: "Mark done" }));
 
@@ -2099,7 +2104,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    expect(await screen.findByLabelText("Bound provider and model")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Provider and model" })).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Work prompt" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Provider and model" })).toBeDisabled();
     expect(screen.getByText("This thread is marked Done.")).toBeInTheDocument();
@@ -2121,7 +2126,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     expect(screen.queryByRole("button", { name: "Canvas" })).not.toBeInTheDocument();
   });
 
@@ -2664,7 +2669,12 @@ describe("WorkThreadWorkspace", () => {
     );
     const waiting = summary.closest<HTMLElement>('[role="status"]');
     expect(waiting).not.toBeNull();
-    expect(within(waiting ?? document.body).queryByRole("button")).toBeNull();
+    // It can be folded out of the way as any request, and has no answer.
+    expect(
+      within(waiting ?? document.body)
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Fold this request"]);
   });
 
   it("renders the durable transcript and pending request projection", async () => {
@@ -3266,7 +3276,7 @@ describe("WorkThreadWorkspace", () => {
     expect(screen.queryByRole("article", { name: "Your message" })).not.toBeInTheDocument();
   });
 
-  it("marks a turn a follow-up sent as scheduled and shows only its prompt", async () => {
+  it("names who sent a turn that was not the person's, and keeps the person's bubble round the same words", async () => {
     const sent = automationFollowUpTurnPrompt("Check whether the reply arrived.");
     const threadClient = {
       bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
@@ -3275,7 +3285,22 @@ describe("WorkThreadWorkspace", () => {
     const turnClient = {
       transcript: vi.fn(async () => ({
         threadId,
-        turns: [workTurn({ prompt: sent, transcript: [{ role: "user", text: sent }] })],
+        turns: [
+          workTurn({
+            prompt: sent,
+            transcript: [{ role: "user", text: sent }],
+            sender: {
+              kind: "automation",
+              name: "Reply check",
+              text: "Check whether the reply arrived.",
+            },
+          }),
+          workTurn({
+            requestId: "typed-by-hand",
+            prompt: sent,
+            transcript: [{ role: "user", text: sent }],
+          }),
+        ],
       })),
     };
     const requestClient = { list: vi.fn(async () => ({ requests: [] })) };
@@ -3290,11 +3315,19 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    const entry = await screen.findByRole("article", { name: "Scheduled follow-up" });
-    expect(entry).toHaveTextContent("Scheduled follow-up");
-    expect(entry).toHaveTextContent("Check whether the reply arrived.");
+    const entry = await screen.findByRole("article", {
+      name: "Message from Automation · Reply check",
+    });
+    expect(
+      await within(entry).findByRole("button", {
+        name: "Message from Automation · Reply check, not written by you. Check whether the reply arrived.",
+      }),
+    ).toBeVisible();
     expect(entry).not.toHaveTextContent("set up earlier");
-    expect(screen.queryByRole("article", { name: "Your message" })).not.toBeInTheDocument();
+    // Anyone can type the heading; without the host's record it is the person's message.
+    expect(screen.getByRole("article", { name: "Your message" })).toHaveTextContent(
+      "set up earlier",
+    );
   });
 
   it("windows long Work transcripts instead of mounting every message", async () => {
@@ -4261,12 +4294,13 @@ describe("WorkThreadWorkspace", () => {
 
     // The bound provider is read once the thread has loaded; typing sooner
     // would race the bootstrap and offer the tool permissively.
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     await user.type(screen.getByLabelText("Work prompt"), "@b");
     expect(screen.queryByRole("option", { name: /Browser/ })).not.toBeInTheDocument();
   });
 
-  it("shows one line above the composer while a turn is parked on a limit, and none after it is released", async () => {
+  it("says in the composer's pill that a turn is parked on a limit, and nothing after it is released", async () => {
+    const user = userEvent.setup();
     const failure = {
       category: "rate-limited",
       message: "Rate limit reached.",
@@ -4308,15 +4342,17 @@ describe("WorkThreadWorkspace", () => {
 
     const failed = render(renderTurn("failed"));
     await screen.findByTestId("usage-limit-record");
-    expect(document.querySelector(".usage-limit-strip")).toBeNull();
+    expect(document.querySelector(".composer-notices")).toBeEmptyDOMElement();
     expect(screen.queryByRole("button", { name: "Resume at reset" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Snooze until reset" })).not.toBeInTheDocument();
     failed.unmount();
 
     render(renderTurn("waiting"));
-    await screen.findByRole("button", { name: "Resume at reset" });
-    expect(screen.getByRole("button", { name: "Snooze until reset" })).toBeVisible();
-    expect(document.querySelectorAll(".usage-limit-strip")).toHaveLength(1);
+    await screen.findByRole("button", { name: "Resume now" });
+    expect(document.querySelectorAll(".thread-pill")).toHaveLength(1);
+    const messages = await openNotices(user);
+    expect(await within(messages).findByRole("button", { name: "Resume at reset" })).toBeVisible();
+    expect(within(messages).getByRole("button", { name: "Snooze until reset" })).toBeVisible();
     expect(screen.getAllByTestId("usage-limit-record")).toHaveLength(1);
   });
 
@@ -4595,9 +4631,11 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    // The model-only change leaves the resume armed, so the strip still offers
-    // to cancel it, and nothing that would send on the new model.
-    const cancel = await screen.findByRole("button", { name: "Cancel resume" });
+    // The model-only change leaves the resume armed, so the pill's popover
+    // still offers to cancel it, and nothing that would send on the new model.
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Usage limit"));
+    const messages = await openNotices(user);
+    const cancel = await within(messages).findByRole("button", { name: "Cancel resume" });
     expect(screen.queryByRole("button", { name: "Resume now" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Snooze until reset" })).not.toBeInTheDocument();
     await user.click(cancel);
@@ -4846,18 +4884,17 @@ describe("WorkThreadWorkspace", () => {
     await user.type(composer, "Use the updated tools");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
     const action = await screen.findByRole("button", { name: "Continue with updated tools" });
-    const card = action.closest(".callout.composer-notice");
-    expect(card).not.toBeNull();
-    expect(card?.closest(".composer-notices")).not.toBeNull();
-    expect(card?.closest(".thread-composer__surface")).toBeNull();
-    expect(action.closest(".callout__actions")).not.toBeNull();
+    expect(noticePill()).toContainElement(action);
+    expect(action.closest(".thread-composer__surface")).toBeNull();
     expect(screen.queryByText("The saved session has different tools.")).toBeNull();
     expect(composer).toHaveValue("Use the updated tools");
     expect(startFirstTurn).toHaveBeenCalledTimes(1);
     fireEvent.drop(composer, { dataTransfer: nativeFolderTransfer() });
     expect(await screen.findByText(/Folder drops need the desktop app/)).toBeVisible();
     expect(composer).toHaveValue("Use the updated tools");
-    expect(action).toBeVisible();
+    // Why Send is refused keeps the line; the failed drop waits behind the count.
+    expect(noticePill()).toContainElement(action);
+    expect(within(noticePill()).getByText("+1")).toBeVisible();
     expect(startFirstTurn).toHaveBeenCalledTimes(1);
     await user.click(action);
     await waitFor(() => expect(startFirstTurn).toHaveBeenCalledTimes(2));
@@ -4971,7 +5008,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     await user.type(screen.getByRole("textbox", { name: "Work prompt" }), "Revise that");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
 
@@ -5013,7 +5050,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     expect(screen.getByRole("button", { name: "Add attachment or thread action" })).toBeEnabled();
   });
 
@@ -5049,7 +5086,7 @@ describe("WorkThreadWorkspace", () => {
         turnClient={{ transcript: vi.fn(async () => ({ threadId, turns: [] })) } as never}
       />,
     );
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     await expect(act(async () => offer())).resolves.toEqual({ status: "added" });
     expect(await screen.findByAltText("browser-markup.png")).toBeInTheDocument();
     expect(screen.getByLabelText("Work prompt")).toHaveFocus();
@@ -5063,7 +5100,7 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     const refused = await act(async () => offer());
     expect(refused).toEqual({
       status: "refused",
@@ -5108,7 +5145,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     const file = new File([new Uint8Array([137, 80, 78])], "pasted.png", { type: "image/png" });
     fireEvent.paste(screen.getByLabelText("Work prompt"), {
       clipboardData: { files: [file], items: [] },
@@ -5134,7 +5171,7 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    await screen.findByLabelText("Bound provider and model");
+    await screen.findByRole("button", { name: "Provider and model" });
     await user.type(screen.getByLabelText("Work prompt"), "look at @notes");
     expect(
       screen.queryByRole("listbox", { name: "Files you can mention" }),
@@ -5320,7 +5357,8 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Create image" }));
+    await screen.findByRole("button", { name: "Provider and model" });
+    await chooseFromPlus(user, "Create image…");
     await user.type(screen.getByLabelText("Image prompt"), "A quiet forest");
     await user.click(screen.getByRole("button", { name: "Generate" }));
 
@@ -5336,6 +5374,7 @@ describe("WorkThreadWorkspace", () => {
   });
 
   it("offers no Create image in the Work composer until an image profile is ready", async () => {
+    const user = userEvent.setup();
     const onOpenImageSettings = vi.fn();
     const threadClient = {
       bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
@@ -5353,11 +5392,12 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
     await screen.findByLabelText("Work prompt");
-    expect(screen.queryByRole("button", { name: /Create image/ })).not.toBeInTheDocument();
+    expect(await plusMenuRows(user)).not.toContain("Create image…");
     expect(onOpenImageSettings).not.toHaveBeenCalled();
   });
 
   it("offers no Create image when the host serves no image generation", async () => {
+    const user = userEvent.setup();
     const threadClient = {
       bootstrap: vi.fn(async () => ({ threads: [workThread()] })),
       execute: vi.fn(),
@@ -5372,7 +5412,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
     await screen.findByRole("textbox", { name: "Work prompt" });
-    expect(screen.queryByRole("button", { name: /Create image/ })).not.toBeInTheDocument();
+    expect(await plusMenuRows(user)).not.toContain("Create image…");
   });
 });
 

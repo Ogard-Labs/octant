@@ -70,6 +70,7 @@ const settled: TurnActivity = {
   reviews: [],
   apps: [{ toolCallId: "call-app", toolName: "forecast" }],
   callsTruncated: false,
+  sent: [],
   plan: [],
 };
 

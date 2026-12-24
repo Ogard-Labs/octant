@@ -2,24 +2,73 @@
 
 How Settings is organised and what its particular pages hold. The kit every Settings page is built from (page header, sections, rows, compact rows, saved state, destructive groups) is in [DESIGN.md: Settings page](../../DESIGN.md#settings-page); provider catalog and model endpoint pages are in [Providers and model endpoints](model-endpoints.md).
 
-## Full-window Settings
+## Settings beside the threads
 
-Settings fills the window on the window's own two grounds
-([DESIGN.md: Window frame](../../DESIGN.md#window-frame)): the navigation on the
-sidebar's, the page on the page's, with one line between them for the window's height.
-Both stay opaque under Glass. It has no scrim, floating
-frame or outside-click target. **Back to app** and Escape return to the
-workspace with its draft and selection intact. Escape first clears a search
-in the field or dismisses a nested picker, drawer or confirmation. Editors
-stay on the page. Workspace shortcuts and native View commands leave the
-covered thread and panels alone.
+Settings is a page in the window's stage, like the Inbox: the rail and the
+sidebar stay beside it and keep working (maintainer decision, 2026-12-23). It
+is two columns on the page's own ground with one hairline between them: the
+list of its pages, and the open page. The list does not take the sidebar's
+ground, or it would read as a second sidebar beside the first. Both columns
+stay opaque under Glass. Settings is a region named **Settings**, not a dialog:
+no scrim, no frame, no focus trap, and no close button of its own.
 
-The page uses the sheet's focus boundary to keep the workspace mounted but
-out of reach until the person returns. Its native Browser view leaves the
-window while Settings is visible. Focus returns to the opener on exit.
-The loading outline and the loaded page share the same columns. The rail
-reserves native window controls when present. It keeps **Back to app** and
-its Escape hint below the scrolling navigation.
+**Opening.** Settings opens from the account menu, the command palette, a link
+to a page or a row, and in the desktop app from the application menu. It opens
+on the page last used in this window, else on General; a link opens its own
+page and row, and a menu still open anywhere in the window closes. The rail's
+account face, whose menu holds Settings, takes the
+current look, no destination does, and no thread row looks selected. Focus goes
+to the row a link names, else to the search field, or in one column to the
+title, so a phone's keyboard stays down.
+
+**Leaving.** A thread row, a place in the rail or the sidebar, New thread,
+Home and every other shortcut that shows something leave Settings and go there.
+Escape and the window's Back go back to what Settings was opened over, with
+focus on the control that opened it: a thread with its draft and selection, a
+page, Zen or the Usage page. Settings is a step in the
+[window's history](workspace-presentation.md#icon-rail-and-window-controls), so
+Forward opens it again. Escape works only while focus is inside Settings, and a
+press on a page's words or empty ground keeps it there: it closes an open menu,
+list or dialog, then clears a search, then leaves. A send
+that finishes by itself never takes the person out of Settings.
+
+**What it covers.** The threads under Settings stay as they are: drafts,
+panels and running tools keep their place, out of sight and out of reach. A
+covered thread is not in front, so it goes on notifying and counting as unread.
+A dialog open over a thread or a page goes out of sight with it, with what was
+typed in it, and is back afterwards: a link in one can open Settings. From the
+application menu Settings waits for an open dialog to be answered.
+A native Browser page leaves the window while Settings is open. Zen covers the
+stage, so opening Settings from it leaves Zen, and entering Zen closes Settings.
+
+**Unsaved text.** Most settings save as they change. Text typed into a form
+with its own Save is kept when the person leaves before saving, and is there
+when they come back in this window. A password, a key or a pairing code typed or
+pasted there is not kept: its field is empty. A dialog open over a page goes with Settings and
+comes back with it. With nothing typed, leaving takes Settings down, so it opens
+again on what the host says now.
+
+**Width.** How much room Settings has depends on the sidebar, the side panel
+and a split, so every rule here follows Settings' own width, never the
+window's. The list is 16em wide, at least 224px, and the page's text stands in
+a column of at most 760px, centred in what is left. Below 920px the two take
+turns: the list is Settings' index, with its name where a page's title stands
+and rows 36px tall, and a page replaces it with **Back to Settings** before its
+title. Settings then opens on its index until a page has been used in this
+window. A search shows the field with its results under it and no index.
+Making Settings wider or narrower keeps the page, the search and what is
+typed. The description under a page's title is one line, and wraps in a column
+of 720px or less. At 560px or less the text stands 20px from each edge. For a finger the
+rows, the field and the way back are 44px. With the sidebar hidden, the list
+starts under the window's own controls.
+
+The outline drawn while Settings loads has the same columns at every width. A
+saved edit is marked by a small tick at the end of the row that changed, for two
+seconds and without moving anything; a screen reader hears "Saved", and a change
+with no row of its own says it in the row over the page's title. Selecting a
+result or opening a setting directly clears the search, so the destination is
+visible, and focus goes to the row, or to the page's title where a page was
+picked. Usage keeps its own full-window view.
 
 A page of four sections or more that runs past its window has the **On this
 page** row: every section link in page order, wrapping onto a second line where
@@ -31,24 +80,9 @@ every other page has no slot for one. The lines are balanced, so the last link
 never sits alone under a full line. It marks the current section as the page
 scrolls, and a link opens any folded section before scrolling to it.
 
-At the narrow breakpoint the current section stays open. Search remains in
-the header, and **Settings sections** opens the list in a drawer. In a Mac
-window with native window buttons the drawer starts below the toolbar. The Back
-and sections controls keep their names when only their icons fit. A saved edit
-is marked by a small tick at the end of the row that changed, for two seconds
-and without moving anything; a screen reader hears "Saved", and a change with
-no row of its own says it in the top rail. Changing width preserves
-the section and search. Selecting a filtered section or opening a setting
-directly clears the previous query so the destination is visible. Usage
-keeps its own full-window view. At 400px of content width or less, Sidebar
-destination names sit above their visibility controls, with move actions
-beside the pair.
-
 ## Groups and pages
 
-The navigation rail stands beside a centered reading column up to 760px wide. The rail starts at 232px
-and expands to at least 11em at larger text sizes. The loading outline uses
-the same width. Long section names wrap. Appearance opens with
+Long page names wrap in the list. Appearance opens with
 a live workspace preview at the current interface and reading sizes. New
 interfaces start at 14px. Keep saved sizes, weights, density and font choices,
 including a saved 13px size. Editor, terminal and transcript sizes stay independent. The preview shows
@@ -68,7 +102,7 @@ the sample without saving a preference. **Compact preview** folds it back.
 **Theme accent** shows and restores the preset's own colour. **All colors** reveals
 the full palette. Custom seed swatches retain hex readouts and one-click Reset.
 The fonts are set on Settings › Text alone, so one choice has one place; no row
-here points there, since the two pages stand beside each other in the rail.
+here points there, since the two pages stand beside each other in the list.
 The background is part of the look, and follows the window's glass. Its section opens on
 one row of picture tiles, each a still of what it gives, drawn by that
 background's own renderer: **None**, **Pictures**, **Your photo**, **Pixels**,
@@ -88,10 +122,10 @@ The preview shares the sidebar row, typography and density. Its rows keep their
 natural height and scroll when they need more room. The height choices use
 plain labels with this preview. A disabled suggestion switch names the setting
 that enables it in the same row, including for keyboard and touch users.
-The rail names each group of pages with a quiet label and
-draws no hairline between groups. When the page list is taller than the rail, it
+The list names each group of pages with a quiet label and
+draws no hairline between groups. When it is taller than its column, it
 fades over 24px at the bottom edge while more lies below, and at the top edge
-once scrolled, so a page cut off at the rail's foot reads as a list that scrolls
+once scrolled, so a page cut off at its foot reads as a list that scrolls
 rather than as the last page (maintainer request, 2026-11-29); a list that fits
 draws no fade. There are seven groups, each one question a
 person brings to Settings, holding twenty-nine pages in this order (maintainer
@@ -130,7 +164,9 @@ part it became (Background on its tiles, Sync on Where synced files go), not on 
 top of the longer page. A setting whose row became part of another opens that
 row, and a row that is not drawn now hands its link to the setting it belongs
 to. A list of what happened is landed on as itself, never on the button that
-undoes its first line.
+undoes its first line. A page still reading its first answers keeps the linked
+row in view as the parts above it fill in, until the person scrolls or presses
+something, and a row whose control is not ready takes focus itself.
 
 - **General** holds your identity, app updates, the background service's own
   switches, what the quit shortcut asks, and the default folder.
@@ -1190,7 +1226,7 @@ older hosts cannot replay settings they do not understand.
 
 ## Search
 
-**Search.** The search field is always shown at the top of the rail, under
+**Search.** The search field is always shown at the top of the list, under
 the "Settings" heading, with its shortcut (Cmd/Ctrl+F) at its trailing edge
 until something is typed. The search hint, navigation group labels and
 enabled, unselected choices use secondary ink so they remain legible beside
@@ -1205,8 +1241,8 @@ weights), and name the page a row is on ("in Sync", its matched word marked
 too, so a row found by its page shows why). A page whose own name holds the
 query ("browser", "diagnos") is the first result, with no note beside it (a
 **Page** tag beside "in X" on every other row read as a second kind of note),
-and its rows lead their tier; the rail lists exactly the pages the results
-name, in the rail's own order (moving the page's group first put This computer
+and its rows lead their tier; the list shows exactly the pages the results
+name, in its own order (moving the page's group first put This computer
 above Safety). A query nothing matches keeps the field and draws one grey line,
 **No settings match.**, with a **Clear search** link, like every empty list in
 Settings. When a page's name answers the
@@ -1224,9 +1260,8 @@ row is not.
 
 ## Settings page layout
 
-Settings is a grouped form page. The shared resizable navigation rail
-stays fixed while one centred, bounded 760px reading column scrolls. A 32–64px
-workspace gutter protects the content at narrower widths. The page title,
+Settings is a grouped form page. The list stays fixed while the page's one
+centred reading column scrolls. The page title,
 section labels, and row labels have distinct roles; sections stand 24px
 apart ([DESIGN.md: Settings page](../../DESIGN.md#settings-page)). Navigation groups use quiet sentence-case labels
 without hairlines between groups. Page names use reading ink. At the default

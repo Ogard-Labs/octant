@@ -289,7 +289,6 @@ function RecordedUsageWorkspace(
         ) : null}
 
         <UsageThreadMetrics
-          isNarrow={props.isNarrow ?? false}
           scopedToThread={request.filter.subjectAggregateId !== undefined}
           summary={turnMetrics}
         />

@@ -254,6 +254,7 @@ export * from "./simulatorDevice";
 export * from "./gitHistory";
 
 export * from "./threadMessageQueue";
+export * from "./messageSender";
 export * from "./threadMessageSteering";
 export * from "./threadWakeups";
 export * from "./threadWaits";

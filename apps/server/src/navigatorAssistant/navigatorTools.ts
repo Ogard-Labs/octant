@@ -10,6 +10,7 @@ import {
   type AggregateVersion,
   type ApprovalOutsideContent,
   type ChatThreadId,
+  type MessageSender,
   type NavigatorProposalAction,
   type ProviderToolDefinition,
   type SettingsDeepLink,
@@ -85,6 +86,7 @@ export interface NavigatorToolsInput {
     readonly mode: "work" | "code";
     readonly threadId: string;
     readonly prompt: string;
+    readonly sender: MessageSender;
   }) => Promise<boolean>;
   /** The Stop a person presses on a thread; absent until the host has bound it. */
   readonly stopThread: () =>
@@ -113,6 +115,7 @@ export interface NavigatorToolsInput {
     readonly projectId: string;
     readonly title: string;
     readonly prompt: string;
+    readonly sender: MessageSender;
   }) => Promise<
     | { readonly status: "started"; readonly threadId: string; readonly messageSent: boolean }
     | { readonly status: "not-started"; readonly message: string }
@@ -356,6 +359,7 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
         projectId: thread.projectId,
         title: thread.title,
         prompt: thread.message,
+        sender: navigatorSender,
       });
     } catch (error) {
       return {
@@ -384,6 +388,9 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
       messageSent: result.messageSent,
     };
   };
+
+  // Every message Navigator sends was confirmed on a card, words and all.
+  const navigatorSender: MessageSender = { kind: "navigator", confirmedByPerson: true };
 
   const tools: AppManagedToolSet = {
     definitions: [NAVIGATOR_TOOL_DEFINITION],
@@ -563,6 +570,7 @@ export function createNavigatorTools(input: NavigatorToolsInput): AppManagedTool
               mode: target.mode,
               threadId: target.threadId,
               prompt,
+              sender: navigatorSender,
             });
             if (sent) {
               input.follow({

@@ -1591,9 +1591,10 @@ describe("ComposerModelPicker", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Provider and model" })).toHaveTextContent(
-      "Model One · Medium",
+    expect(screen.getByRole("button", { name: "Provider and model" }).textContent).toBe(
+      "Model One",
     );
+    expect(screen.getByRole("button", { name: "Reasoning: Medium" })).toHaveTextContent("Medium");
     await user.click(screen.getByRole("button", { name: "Provider and model" }));
     const effort = await screen.findByRole("group", { name: "Effort" });
     const levels = within(effort).getAllByRole("button");
@@ -1617,7 +1618,7 @@ describe("ComposerModelPicker", () => {
     expect(defaultButton).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("reads the model and its level on the trigger, and the model alone without levels", () => {
+  it("names the level on a button of its own after the model, and has none for a model without levels", () => {
     const view = render(
       <ComposerModelPicker
         groups={groups()}
@@ -1628,10 +1629,11 @@ describe("ComposerModelPicker", () => {
         selectedProviderInstanceId={providerA}
       />,
     );
-    // The footer's word for no level asked for, said the same on the trigger.
-    expect(screen.getByRole("button", { name: "Provider and model" }).textContent).toBe(
-      "Model One · Default",
-    );
+    const model = screen.getByRole("button", { name: "Provider and model" });
+    expect(model.textContent).toBe("Model One");
+    // The menu's word for no level asked for, said the same on the button.
+    const level = screen.getByRole("button", { name: "Reasoning: Default" });
+    expect(model.compareDocumentPosition(level) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     view.unmount();
 
     render(
@@ -1646,6 +1648,57 @@ describe("ComposerModelPicker", () => {
     expect(screen.getByRole("button", { name: "Provider and model" }).textContent).toBe(
       "Model One",
     );
+    expect(screen.queryByRole("button", { name: /^Reasoning/ })).not.toBeInTheDocument();
+  });
+
+  it("opens the model menu from the level's button with the keyboard on the level, and gives the keyboard back to it", async () => {
+    const user = userEvent.setup();
+    render(
+      <ComposerModelPicker
+        groups={groups()}
+        modelOptions={[
+          {
+            id: "effort",
+            displayName: "Effort",
+            values: ["low", "medium", "high"],
+            value: "medium",
+          },
+        ]}
+        onModelOptionChange={vi.fn()}
+        onSelect={vi.fn()}
+        selectedModelId={modelOne}
+        selectedProviderInstanceId={providerA}
+      />,
+    );
+    const level = screen.getByRole("button", { name: "Reasoning: Medium" });
+    await user.click(level);
+    const levels = await screen.findByRole("group", { name: "Effort" });
+    await waitFor(() =>
+      expect(within(levels).getByRole("button", { name: "Medium" })).toHaveFocus(),
+    );
+    expect(level).toHaveAttribute("aria-expanded", "true");
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(level).toHaveFocus());
+    expect(level).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("names a level it cannot set after the model, with no button for it", () => {
+    render(
+      <ComposerModelPicker
+        groups={groups()}
+        modelOptions={[
+          { id: "effort", displayName: "Effort", values: ["low", "high"], value: "high" },
+        ]}
+        onSelect={vi.fn()}
+        selectedModelId={modelOne}
+        selectedProviderInstanceId={providerA}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Provider and model" }).textContent).toBe(
+      "Model One · High",
+    );
+    expect(screen.queryByRole("button", { name: /^Reasoning/ })).not.toBeInTheDocument();
   });
 
   it("spells out a provider's extra-high level instead of capitalising its id", async () => {
@@ -1698,7 +1751,10 @@ describe("ComposerModelPicker", () => {
         />,
       );
       await user.click(screen.getByRole("button", { name: "Provider and model" }));
-      const trigger = await screen.findByRole("button", { name: "Reasoning: High" });
+      // The strip's own level button stands beside the menu's: this is the menu's.
+      const trigger = await within(await screen.findByRole("dialog")).findByRole("button", {
+        name: "Reasoning: High",
+      });
       expect(screen.queryByRole("group", { name: "Reasoning" })).toBeNull();
       await user.click(trigger);
       expect(await screen.findAllByRole("menuitemradio")).toHaveLength(7);

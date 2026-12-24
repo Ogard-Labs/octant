@@ -1,5 +1,4 @@
 import type { ContinuationMessage } from "@octant/contracts/continue-on-desktop";
-import { parseAutomationFollowUpTurnPrompt } from "@octant/contracts/automation";
 import {
   Fragment,
   memo,
@@ -24,6 +23,11 @@ import {
   type MobileRemoteTransport,
   type MobileTurnTargets,
 } from "@octant/client-runtime";
+import {
+  sameMessageSender,
+  steeredMessageSender,
+} from "@octant/client-runtime/message-sender-words";
+import type { MessageSender } from "@octant/contracts/message-sender";
 import type {
   ChatAttachment,
   ChatAttempt,
@@ -43,7 +47,6 @@ import { MOBILE_COPY } from "../../copy";
 import { useAppearance } from "../../appearance/AppearanceContext";
 import { mobileSpacing, mobileTypography } from "../../theme/tokens";
 import { useTheme } from "../../../design-system";
-import { Icon } from "../../ui/Icon";
 import { MessageBubble } from "../../ui/MessageBubble";
 import { RoutineReceiptCard } from "../../ui/RoutineReceiptCard";
 import { TranscriptHandoffDivider } from "../../ui/TranscriptHandoffDivider";
@@ -65,6 +68,7 @@ import {
   isLiveChatAttempt,
   workTurnActivity,
   workTurnRuns,
+  type TurnActivity,
 } from "./turnActivity";
 import { isCodeTurnUnderWay } from "./codeConversationPage";
 import { TurnActivityView, TurnFilesView, TurnPlanView } from "./TurnActivityView";
@@ -76,6 +80,7 @@ import {
 } from "./turnOutcome";
 import { TurnNote, TurnNotices, TurnOutcomeLine } from "./TurnNotes";
 import { DeliveredMessage } from "./DeliveredMessage";
+import { SenderMessage, SenderRun, SentMessage } from "./SenderMessage";
 import { placeAttachments } from "./attachmentPlacement";
 import { chatTranscriptMessages } from "./chatTranscriptMessages";
 import { SentAttachments, type SentAttachment, type SentAttachmentSource } from "./SentAttachments";
@@ -285,72 +290,124 @@ function SentWithTurn(props: {
   );
 }
 
-/**
- * The person's message that opened a turn. A follow-up sends its own at the
- * time the person set, which stays their message, said to be scheduled and
- * without the heading the computer wrote over it for the agent.
- */
-function PersonMessage(
-  props: Omit<ComponentProps<typeof MessageBubble>, "role"> & { readonly shared: TranscriptShared },
+/** The message that opened a turn: the person's own bubble, or a line naming who else sent it. */
+function OpeningMessage(
+  props: Omit<ComponentProps<typeof MessageBubble>, "role"> & {
+    readonly shared: TranscriptShared;
+    readonly sender: MessageSender | undefined;
+    readonly testID: string;
+  },
 ) {
-  const { shared, body, ...bubble } = props;
-  const { colors } = useTheme();
-  const scheduled = parseAutomationFollowUpTurnPrompt(body);
-  const message = (
+  const { shared, sender, ...bubble } = props;
+  return sender === undefined ? (
     <MessageBubble
       agentLabels={shared.agentLabels}
       providerDirectory={shared.providerDirectory}
       replyDetail={shared.replyDetail}
       {...bubble}
-      body={scheduled ?? body}
       role="user"
     />
-  );
-  if (scheduled === undefined) return message;
-  return (
-    <View>
-      <View style={shared.styles.scheduled}>
-        <Icon color={colors.textSecondary} name="alarm-outline" size={14} />
-        <Text style={shared.styles.metaText}>{MOBILE_COPY.threadRoutineFollowUp}</Text>
-      </View>
-      {message}
-    </View>
+  ) : (
+    <SenderMessage
+      at={bubble.at}
+      prompt={bubble.body}
+      sender={sender}
+      testID={bubble.testID}
+      {...(bubble.turnActions === undefined ? {} : { turnActions: bubble.turnActions })}
+    />
   );
 }
 
+type SteeredMessage = NonNullable<WorkTurnState["steeredMessages"]>[number];
+
+/** More than this many in a row from one sender fold under one line. */
+const LINES_BEFORE_FOLD = 3;
+
 /**
- * The person's messages the runtime took into a turn while it ran. The agent
- * read them mid-turn rather than in a turn of their own, so they sit inside
- * that turn, after its reply, and say so, as on the desktop.
+ * The messages the runtime took into a turn while it ran: the person's, or
+ * another thread's or agent's. The agent read them mid-turn rather than in a
+ * turn of their own, so they sit inside that turn, after its reply, and say so
+ * and who wrote them, as on the desktop.
  */
 function SteeredMessages(props: {
   readonly steered: WorkTurnState["steeredMessages"];
   readonly replyDetail: ReplyDetailLevel;
   readonly testID: string;
 }) {
-  const { colors } = useTheme();
-  if (props.steered === undefined || props.steered.length === 0) return null;
-  return props.steered.map((entry) => {
-    const heading =
-      entry.sentBy === "peer-agent" ? MOBILE_COPY.steeredByAgent : MOBILE_COPY.steeredMessage;
-    const time = messageTime(entry.steeredAt, new Date());
-    return (
-      // No accessibilityLabel: on a View it would replace the message's own text
-      // for a screen reader, and the visible heading already says how it was sent.
-      <View key={entry.messageId} testID={`${props.testID}-${entry.messageId}`}>
-        <Text
-          style={{
-            color: colors.textSecondary,
-            fontSize: mobileTypography.meta.fontSize,
-            textAlign: "right",
-          }}
-        >
-          {time === "" ? heading : `${heading} · ${time}`}
-        </Text>
-        <MessageBubble body={entry.body} replyDetail={props.replyDetail} role="user" />
-      </View>
+  return steeredRuns(props.steered ?? []).map(({ sender, entries }) => {
+    const [first] = entries;
+    if (first === undefined) return null;
+    const testID = `${props.testID}-${first.messageId}`;
+    if (sender === undefined)
+      return <OwnSteeredMessage entry={first} key={testID} {...props} testID={testID} />;
+    const lines = entries.map((entry) => (
+      <SenderMessage
+        at={entry.steeredAt}
+        key={entry.messageId}
+        prompt={entry.body}
+        sender={steeredMessageSender(entry) ?? sender}
+        steered
+        testID={`${props.testID}-${entry.messageId}`}
+      />
+    ));
+    return entries.length > LINES_BEFORE_FOLD ? (
+      <SenderRun count={entries.length} key={testID} sender={sender} testID={`${testID}-run`}>
+        {lines}
+      </SenderRun>
+    ) : (
+      lines
     );
   });
+}
+
+/** The messages in order, each run from one sender together; the person's stand alone. */
+function steeredRuns(steered: ReadonlyArray<SteeredMessage>) {
+  const runs: Array<{ readonly sender: MessageSender | undefined; entries: SteeredMessage[] }> = [];
+  for (const entry of steered) {
+    const sender = steeredMessageSender(entry);
+    const last = runs.at(-1);
+    if (
+      sender !== undefined &&
+      last?.sender !== undefined &&
+      sameMessageSender(sender, last.sender)
+    )
+      last.entries.push(entry);
+    else runs.push({ sender, entries: [entry] });
+  }
+  return runs;
+}
+
+function OwnSteeredMessage(props: {
+  readonly entry: SteeredMessage;
+  readonly replyDetail: ReplyDetailLevel;
+  readonly testID: string;
+}) {
+  const { colors } = useTheme();
+  const time = messageTime(props.entry.steeredAt, new Date());
+  return (
+    // No accessibilityLabel: on a View it would replace the message's own text
+    // for a screen reader, and the visible heading already says how it was sent.
+    <View testID={props.testID}>
+      <Text
+        style={{
+          color: colors.textSecondary,
+          fontSize: mobileTypography.meta.fontSize,
+          textAlign: "right",
+        }}
+      >
+        {time === "" ? MOBILE_COPY.steeredMessage : `${MOBILE_COPY.steeredMessage} · ${time}`}
+      </Text>
+      <MessageBubble body={props.entry.body} replyDetail={props.replyDetail} role="user" />
+    </View>
+  );
+}
+
+/** What the turn's calls sent to other threads; it stays in sight when the calls are folded. */
+function SentMessages(props: { readonly sent: TurnActivity["sent"]; readonly testID: string }) {
+  return props.sent.map((receipt, index) => (
+    // Receipts are kept in the order they were sent, so a place in the turn is a key.
+    <SentMessage key={index} receipt={receipt} testID={`${props.testID}-${index}`} />
+  ));
 }
 
 /** What a turn says once about Strict: the first time, and again when what it kept changes. */
@@ -396,7 +453,7 @@ const WorkTurnRow = memo(function WorkTurnRow(
         <TranscriptHandoffDivider entry={props.handoff} testID={`mobile-work-handoff-${id}`} />
       )}
       {turn.delivery === undefined ? (
-        <PersonMessage
+        <OpeningMessage
           at={turn.acceptedAt}
           body={turn.prompt}
           extraActions={promptActions(shared, {
@@ -404,6 +461,7 @@ const WorkTurnRow = memo(function WorkTurnRow(
             prompt: turn.prompt,
             projectId: String(turn.projectId),
           })}
+          sender={turn.sender}
           shared={shared}
           testID={`mobile-work-prompt-${id}`}
           turnActions={messageActions(shared, id, { role: "user" }, props.promptTargets)}
@@ -426,6 +484,7 @@ const WorkTurnRow = memo(function WorkTurnRow(
         waiting={turn.status === "waiting"}
         workedFor={turnWorkedFor(turn.status, turn.acceptedAt, turn.updatedAt)}
       />
+      <SentMessages sent={activity.sent} testID={`mobile-work-sent-${id}`} />
       {props.strict === undefined ? null : (
         <TurnNote testID={`mobile-work-strict-${id}`}>{props.strict}</TurnNote>
       )}
@@ -504,11 +563,12 @@ const CodeTurnRow = memo(function CodeTurnRow(
           testID={`mobile-code-delivery-${id}`}
           text={turn.prompt}
         />
-      ) : turn.prompt.length > 0 ? (
-        <PersonMessage
+      ) : turn.prompt.length > 0 || turn.sender !== undefined ? (
+        <OpeningMessage
           at={turn.startedAt}
           body={turn.prompt}
           extraActions={promptActions(shared, { mode: "code", prompt: turn.prompt })}
+          sender={turn.sender}
           shared={shared}
           testID={`mobile-code-prompt-${id}`}
           turnActions={messageActions(shared, id, { role: "user" }, props.promptTargets)}
@@ -531,6 +591,7 @@ const CodeTurnRow = memo(function CodeTurnRow(
         waiting={turn.status === "waiting"}
         workedFor={turnWorkedFor(turn.status, turn.startedAt, turn.updatedAt)}
       />
+      <SentMessages sent={activity.sent} testID={`mobile-code-sent-${id}`} />
       {props.strict === undefined ? null : (
         <TurnNote testID={`mobile-code-strict-${id}`}>{props.strict}</TurnNote>
       )}
@@ -726,6 +787,7 @@ const ChatAttemptRow = memo(function ChatAttemptRow(props: {
         waiting={attempt.outcome === "waiting"}
         workedFor={chatWorkedFor(attempt)}
       />
+      <SentMessages sent={activity.sent} testID={`mobile-chat-sent-${id}`} />
       <TurnPlanView live={live} plan={activity.plan} testID={`mobile-chat-plan-${id}`} />
       {props.ends ? (
         <ChatAttemptEnd
@@ -749,6 +811,7 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
   readonly turnId: string | undefined;
   readonly at: string | undefined;
   readonly delivery: ThreadDeliveryMark | undefined;
+  readonly sender: MessageSender | undefined;
   readonly question: boolean;
   readonly newestReply: boolean;
   readonly focused: boolean;
@@ -795,13 +858,14 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
           text={content.body}
         />
       ) : user ? (
-        <PersonMessage
+        <OpeningMessage
           at={props.at}
           body={content.body}
           extraActions={[
             ...promptActions(shared, { mode: "chat", prompt: content.body }),
             ...retry,
           ]}
+          sender={props.sender}
           shared={shared}
           testID={`mobile-message-${id}`}
           turnActions={actions}
@@ -952,13 +1016,6 @@ function useTranscriptStyles() {
           lineHeight: mobileTypography.body.lineHeight,
           textAlign: "center",
           maxWidth: 280,
-        },
-        scheduled: {
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "flex-end",
-          gap: mobileSpacing.xs,
-          paddingBottom: 2,
         },
         promptMissing: { textAlign: "right" },
         metaText: {
@@ -1258,12 +1315,11 @@ export function useThreadTranscriptRows(
             style={[styles.turn, index === 0 && !hasEarlier ? null : styles.nextTurn]}
             {...focusMark(focused, "mobile-thread-focused-message")}
           >
-            <MessageBubble
-              role="user"
-              providerDirectory={providerDirectory}
-              agentLabels={agentLabels}
-              body={textFor(prompt, "user") ?? "Message content is unavailable."}
+            <OpeningMessage
               at={turn.createdAt}
+              body={textFor(prompt, "user") ?? "Message content is unavailable."}
+              sender={turn.sender}
+              shared={shared}
               testID={`mobile-message-${prompt.contentId}`}
             />
             {reply && answer !== undefined ? (
@@ -1465,6 +1521,7 @@ export function useThreadTranscriptRows(
             citations={ended === undefined ? undefined : sources.get(String(ended.id))}
             content={content}
             delivery={question ? turn.delivery : undefined}
+            sender={question ? turn.sender : undefined}
             ends={ended}
             fallbackNote={fallbackByContentId.get(id)}
             focused={focused}

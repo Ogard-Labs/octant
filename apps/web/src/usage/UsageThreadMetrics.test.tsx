@@ -165,7 +165,6 @@ describe("usage thread rows", () => {
     });
     render(
       <UsageThreadMetrics
-        isNarrow
         summary={{ ...summary, turns: [...summary.turns, sparse], turnCount: 80 }}
       />,
     );

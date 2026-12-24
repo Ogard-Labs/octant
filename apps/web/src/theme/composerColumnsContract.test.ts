@@ -3,7 +3,6 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const styles = readFileSync(resolve(import.meta.dirname, "../styles/octant.css"), "utf8");
-const chat = readFileSync(resolve(import.meta.dirname, "../styles/chat.css"), "utf8");
 
 function rule(selector: string): string {
   const from = styles.indexOf(`\n${selector} {`);
@@ -12,48 +11,82 @@ function rule(selector: string): string {
 }
 
 describe("the composer's columns", () => {
-  it("derives the box's buttons and the row's cells from one cell token, so the row cannot drift from the box", () => {
+  it("derives every control's cell from the box's own tokens, so the strip cannot drift from the field", () => {
     expect(styles).toMatch(/--oct-composer-cell:\s*28px;/);
-    for (const selector of [
-      '.composer-field__attach button[data-size="icon"],\n.composer-field__actions button[data-size="icon"]',
-      ".composer-place__icon",
-      ".composer-row",
-    ]) {
+    expect(rule(".composer")).toMatch(/--oct-composer-send:\s*32px;/);
+    expect(rule(".composer")).toMatch(/--oct-composer-strip-h:\s*36px;/);
+    for (const [selector, token] of [
+      [
+        // The plus is a menu's trigger with no size of its own to match on.
+        '.composer-field__attach :is(button, [role="button"]),\n.composer-field__actions button[data-size="icon"]',
+        "var(--oct-composer-cell)",
+      ],
+      [
+        '.composer-row button,\n.composer-row [role="button"],\n.composer-row [role="combobox"]',
+        "var(--oct-composer-cell)",
+      ],
+      [".composer-field__attach,\n.composer-field__actions", "var(--oct-composer-send)"],
+      [".composer-input", "var(--oct-composer-send)"],
+      [".composer-row", "var(--oct-composer-strip-h)"],
+    ] as const) {
       const body = rule(selector);
-      expect(body).toContain("var(--oct-composer-cell)");
-      expect(body).not.toMatch(/\b28px/);
+      expect(body).toContain(token);
+      expect(body).not.toMatch(/\b(?:28|32|36)px/);
     }
   });
 
-  it("derives the row's inset and its text edge from the box's inset and gap", () => {
-    expect(rule(".composer-field")).toContain("var(--oct-composer-inset)");
-    expect(rule(".composer-field")).toContain("var(--oct-composer-gap)");
-    expect(rule(".composer-place")).toContain("var(--oct-composer-gap)");
+  it("stands the field's plus and the strip's first control on one column", () => {
+    expect(rule(".composer-field")).toMatch(
+      /padding: var\(--oct-composer-pad\) var\(--oct-composer-pad\) var\(--oct-composer-pad\)\s+var\(--oct-composer-inset\)/,
+    );
+    expect(rule(".composer-field")).toContain("gap: var(--oct-composer-gap)");
+    expect(rule(".composer-row")).toContain("padding-inline: var(--oct-composer-inset)");
+  });
+
+  it("grows every target to 44px where the pointer is a finger", () => {
     expect(styles).toMatch(
-      /\.composer-frame:not\(\.composer-frame--held\) > :is\(\.composer-start, \.composer-under\) \{\s*padding-inline: var\(--oct-composer-inset\)/,
+      /@media \(pointer: coarse\) \{\s*\.composer \{\s*--oct-composer-cell: 44px;\s*--oct-composer-send: 44px;[^}]*--oct-composer-strip-h: 44px;/,
     );
   });
 
-  it("places the info panel against the row, not its trigger, so it stays inside the composer", () => {
-    expect(rule(".composer-under")).toContain("position: relative");
-    expect(rule(".thread-info")).toContain("position: static");
+  it("places the info panel against the composer's frame, so it stays inside the composer", () => {
+    expect(styles).toMatch(/\n\.composer-frame \{\s*position: relative;/);
+    expect(rule(".composer-info,\n.thread-info")).toContain("display: contents");
     expect(rule(".thread-info__panel")).toMatch(/left: 0;/);
   });
 
-  it("starts the row on the same column in every mode: an empty leading group takes no gap", () => {
-    // Chat's row opened with an empty group that still took the row's 4px gap, so
-    // its first control stood 4px right of Code's (439.9 against 435.9) while the
-    // prompt's text edge was the same.
-    expect(chat).toMatch(/\.chat-composer__leading:empty \{\s*display: none;/);
-    expect(rule(".composer-row")).not.toMatch(/padding/);
-    expect(rule(".composer-under")).toMatch(/padding: 0;/);
+  it("asks the composer how wide it is, never the window, before the strip drops a word", () => {
+    expect(rule(".composer-frame:not(.composer-frame--held)")).toContain(
+      "container: composer-under / inline-size",
+    );
+    const narrow = styles.slice(styles.indexOf("@container composer-under (max-width: 440px) {"));
+    const one = narrow.slice(0, narrow.indexOf("\n}\n"));
+    // A thread's strip stays one line: the place is a glyph and the level is
+    // in the model's menu. A start screen's is two lines.
+    expect(one).toContain(
+      ".composer-row:not([data-start]) .composer-row__where .composer-mark__name",
+    );
+    expect(one).toContain(".composer-row:not([data-start]) .composer-model-picker__level");
+    expect(one).toMatch(/\.composer-row\[data-start\] \{\s*flex-wrap: wrap;/);
+    for (const [, prelude] of styles.matchAll(
+      /@media \(([^)]*width[^)]*)\) \{\s*\.composer-row/g,
+    )) {
+      expect(prelude).toBeUndefined();
+    }
+  });
+
+  it("keeps the access level's word at every width", () => {
+    const word = rule(".composer-row .code-composer-choice__trigger");
+    expect(word).toContain("flex: none");
+    expect(word).toContain("max-width: none");
+    expect(rule(".code-composer-choice__word")).toContain("white-space: nowrap");
+    expect(styles).not.toMatch(/code-composer-choice__word[^{}]*\{[^}]*display:\s*none/);
   });
 
   it("makes the box's one line a whole number of pixels, so its cells centre on whole pixels", () => {
-    // 28px cell + two 8px insets is the 44px box; the prompt's line is rounded to
-    // an even pixel so the centring margin is whole at any transcript size.
-    // The line is the meta leading of the transcript size: 14px gives a 20px
-    // line, so the box is still 44px at the default.
+    // 32px Send + two 10px insets is the 52px field; the prompt's line is
+    // rounded to an even pixel so the centring margin is whole at any
+    // transcript size. The line is the meta leading of the transcript size.
     const line =
       /--oct-composer-line:\s*round\(\s*nearest,\s*calc\(var\(--oct-transcript-font-size\) \* var\(--oct-leading-meta\)\),\s*2px\s*\)/;
     expect(rule(".composer-input")).toMatch(line);

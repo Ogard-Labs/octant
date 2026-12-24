@@ -4,12 +4,11 @@ import type { PickerGroup } from "@octant/domain";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 
 /**
- * The one line above a thread's composer while a provider's usage limit holds
- * its latest turn: who stopped it, when the limit resets, and the three ways
- * on. It replaces the tall alert the transcript used to carry, which pushed
- * the conversation up and repeated itself in Code. The transcript keeps a
- * one-line record of the stop; the actions live only here, beside the box
- * the next message goes into.
+ * The composer's notice while a provider's usage limit holds the thread's
+ * latest turn: who stopped it, when the limit resets, and the ways on. The
+ * first way on stands on the line; the others are in the popover. The
+ * transcript keeps a one-line record of the stop; the actions live only here,
+ * beside the box the next message goes into.
  *
  * The caller hands it over only while the stop is current (the thread's
  * latest turn, still waiting on the limit); once the turn is released the
@@ -48,23 +47,30 @@ const UsageLimitStripLine = lazy(() =>
     default: UsageLimitStripLine,
   })),
 );
-const UsageLimitStripActions = lazy(() =>
-  import("./usageLimitStripParts").then(({ UsageLimitStripActions }) => ({
-    default: UsageLimitStripActions,
+const UsageLimitStripFirstAction = lazy(() =>
+  import("./usageLimitStripParts").then(({ UsageLimitStripFirstAction }) => ({
+    default: UsageLimitStripFirstAction,
+  })),
+);
+const UsageLimitStripMoreActions = lazy(() =>
+  import("./usageLimitStripParts").then(({ UsageLimitStripMoreActions }) => ({
+    default: UsageLimitStripMoreActions,
   })),
 );
 
 export function usageLimitStripNotice(input: UsageLimitStripInput): ComposerNoticeItem {
-  // A billing stop offers nothing at all, so its card carries no action area:
+  // A billing stop offers nothing at all, so its line carries no button:
   // except Open run on a turn a workflow run owns, which no billing stop changes.
-  const offersAnything =
+  const billing = input.limit.kind === "billing";
+  const offersFirst =
     input.ownerPending !== true &&
-    (input.onOpenRun !== undefined ||
-      (input.limit.kind !== "billing" &&
-        (input.onResumeNow !== undefined ||
-          input.onScheduleResume !== undefined ||
-          input.onCancelResume !== undefined ||
-          input.onSnoozeAtReset !== undefined)));
+    (input.onOpenRun !== undefined || (!billing && input.onResumeNow !== undefined));
+  const offersMore =
+    input.ownerPending !== true &&
+    !billing &&
+    (input.onSnoozeAtReset !== undefined ||
+      (input.onOpenRun === undefined &&
+        (input.onScheduleResume !== undefined || input.onCancelResume !== undefined)));
   return {
     key: "usage-limit",
     tone: "warning",
@@ -80,11 +86,20 @@ export function usageLimitStripNotice(input: UsageLimitStripInput): ComposerNoti
         />
       </Suspense>
     ),
-    ...(offersAnything
+    ...(offersFirst
       ? {
           action: (
             <Suspense fallback={null}>
-              <UsageLimitStripActions input={input} />
+              <UsageLimitStripFirstAction input={input} />
+            </Suspense>
+          ),
+        }
+      : {}),
+    ...(offersMore
+      ? {
+          more: (
+            <Suspense fallback={null}>
+              <UsageLimitStripMoreActions input={input} />
             </Suspense>
           ),
         }

@@ -28,7 +28,7 @@ function renderGroup(overrides: Partial<React.ComponentProps<typeof EnvironmentG
 }
 
 describe("EnvironmentGitGroup", () => {
-  it("marks View changes as current only while Review is in front in the visible side panel", () => {
+  it("marks the Changes row as current only while Review is in front in the visible side panel", () => {
     const inspector = (activeTabId: string, panelShown = true) => (
       <PaneDockToolsContext.Provider
         value={{
@@ -63,7 +63,7 @@ describe("EnvironmentGitGroup", () => {
       </PaneDockToolsContext.Provider>
     );
     const { rerender } = render(inspector("diff"));
-    const changes = screen.getByRole("button", { name: "View changes" });
+    const changes = screen.getByRole("button", { name: /^Changes, uncommitted/ });
     expect(changes).toHaveAttribute("aria-current", "true");
     rerender(inspector("tree"));
     expect(changes).not.toHaveAttribute("aria-current");
@@ -71,73 +71,92 @@ describe("EnvironmentGitGroup", () => {
     expect(changes).not.toHaveAttribute("aria-current");
   });
 
-  it("reports changes without repeating the worktree path from the checkout details", () => {
+  it("reports changes without repeating the worktree path from the folder's row", () => {
     renderGroup();
-    expect(screen.getByText("Uncommitted changes")).toBeVisible();
+    expect(screen.getByText("Changes")).toBeVisible();
     expect(screen.queryByTitle(readyObservation.worktreeRoot)).toBeNull();
     expect(screen.queryByText("Worktree")).toBeNull();
   });
 
   it.each([
-    ["clean", "No uncommitted changes"],
-    ["dirty", "Uncommitted changes"],
-  ] as const)("says what a %s tree is without inventing counts", (changes, expected) => {
-    renderGroup({ observation: { ...readyObservation, changes } });
+    // The host measured both.
+    [
+      "files and lines",
+      { changedFileCount: 4, insertions: 2128, deletions: 34 },
+      "4 files +2,128 −34",
+      "Changes, 4 files, 2,128 lines added, 34 lines removed",
+    ],
+    [
+      "one file",
+      { changedFileCount: 1, insertions: 1, deletions: 1 },
+      "1 file +1 −1",
+      "Changes, 1 file, 1 line added, 1 line removed",
+    ],
+    // Git counts no lines in a new file or a binary one, so none are claimed.
+    [
+      "only new files",
+      { changedFileCount: 3, insertions: 0, deletions: 0 },
+      "3 files",
+      "Changes, 3 files",
+    ],
+    [
+      "one binary file only",
+      { changedFileCount: 1, insertions: 0, deletions: 0 },
+      "1 file",
+      "Changes, 1 file",
+    ],
+    ["lines that were never counted", { changedFileCount: 2 }, "2 files", "Changes, 2 files"],
+    [
+      "lines with no file count",
+      { insertions: 12, deletions: 4 },
+      "+12 −4",
+      "Changes, 12 lines added, 4 lines removed",
+    ],
+    ["neither", {}, "Uncommitted", "Changes, uncommitted"],
+    [
+      "nothing at all but a dirty tree",
+      { insertions: 0, deletions: 0 },
+      "Uncommitted",
+      "Changes, uncommitted",
+    ],
+  ])("reads %s as one value and speaks it as one sentence", (_case, counts, drawn, spoken) => {
+    renderGroup({ observation: { ...readyObservation, ...counts } });
 
-    expect(screen.getByText(expected)).toBeVisible();
-    expect(screen.queryByText(/[+−]\d/)).not.toBeInTheDocument();
-  });
-
-  it("states how much a dirty tree changed once the host has measured it", () => {
-    // "Uncommitted changes" says only that something is uncommitted; the totals
-    // are what tell a reader whether that is a typo or a day's work.
-    renderGroup({
-      observation: { ...readyObservation, changes: "dirty", insertions: 2087, deletions: 621 },
-    });
-
-    expect(screen.getByText(`+${(2087).toLocaleString()}`)).toBeVisible();
-    expect(screen.getByText(`−${(621).toLocaleString()}`)).toBeVisible();
-  });
-
-  it("keeps a side with nothing on it in the muted ink", () => {
-    // A red "−0" beside "+2" read as lines removed.
-    renderGroup({
-      observation: { ...readyObservation, changes: "dirty", insertions: 2, deletions: 0 },
-    });
-
-    expect(screen.getByText("+2")).toHaveClass("environment-git-group__insertions");
-    expect(screen.getByText("−0")).not.toHaveClass("environment-git-group__deletions");
-  });
-
-  it("names the files, not zero lines, when only new or binary files changed", () => {
-    renderGroup({
-      observation: {
-        ...readyObservation,
-        changes: "dirty",
-        changedFileCount: 3,
-        insertions: 0,
-        deletions: 0,
-      },
-    });
-
-    expect(screen.getByText("3 files")).toBeVisible();
+    const row = screen.getByText("Changes").closest("p");
+    expect(row?.querySelector(".environment-row__detail")).toHaveTextContent(drawn);
+    expect(row?.querySelector(".environment-row__detail")?.textContent?.trim()).toBe(drawn);
+    expect(screen.getByText(spoken)).toHaveClass("sr-only");
     expect(screen.queryByText(/[+−]0/)).not.toBeInTheDocument();
   });
 
-  it("keeps a clean tree clean even when the host reported zero counts", () => {
+  it("says None on a clean tree even when the host reported zero counts", () => {
     renderGroup({
       observation: { ...readyObservation, changes: "clean", insertions: 0, deletions: 0 },
     });
 
-    expect(screen.getByText("No uncommitted changes")).toBeVisible();
+    expect(screen.getByText("None")).toBeVisible();
+    expect(screen.getByText("Changes, none")).toHaveClass("sr-only");
     expect(screen.queryByText("+0")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ insertions: 128, deletions: 0 }, "+128", "−0"],
+    [{ insertions: 0, deletions: 6 }, "−6", "+0"],
+  ])("keeps a side with nothing on it in the muted ink (%j)", (lines, counted, empty) => {
+    // A red "−0" beside "+128" read as lines removed.
+    renderGroup({ observation: { ...readyObservation, changedFileCount: 4, ...lines } });
+
+    expect(screen.getByText(counted)).toHaveAttribute("data-diff-kind");
+    expect(screen.getByText(empty)).not.toHaveAttribute("data-diff-kind");
   });
 
   it("opens the changes from a dirty tree, and offers nothing to open on a clean one", async () => {
     const onOpenChanges = vi.fn();
     const { rerender } = renderGroup({ onOpenChanges });
 
-    await userEvent.click(screen.getByRole("button", { name: "View changes" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Changes, uncommitted. Open Review" }),
+    );
     expect(onOpenChanges).toHaveBeenCalledTimes(1);
 
     rerender(
@@ -147,22 +166,13 @@ describe("EnvironmentGitGroup", () => {
         status="ready"
       />,
     );
-    expect(screen.queryByRole("button", { name: "View changes" })).not.toBeInTheDocument();
-  });
-
-  it("renders detached HEAD with a short display OID and discoverable full OID", () => {
-    const oid = "0123456789abcdef0123456789abcdef01234567";
-    renderGroup({ observation: { ...readyObservation, branch: { kind: "detached", oid } } });
-
-    expect(screen.getByText("Detached HEAD")).toBeVisible();
-    expect(screen.getByTitle(oid)).toHaveTextContent("0123456789ab");
-    expect(screen.getByLabelText(`Full commit ${oid}`)).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("shows one concise state while loading", () => {
     renderGroup({ observation: undefined, status: "loading" });
 
-    expect(screen.getByRole("status")).toHaveTextContent("Loading repository");
+    expect(screen.getByRole("status")).toHaveTextContent(/^Changes\s*Reading$/);
     expect(screen.queryAllByRole("term")).toHaveLength(0);
   });
 
@@ -211,6 +221,18 @@ describe("EnvironmentGitGroup", () => {
     ]) {
       expect(screen.queryByText(absent)).not.toBeInTheDocument();
     }
+  });
+});
+
+describe("EnvironmentGitGroup's row menu", () => {
+  it("ends a row that has no reading with the Git menu, and leaves it to the branch's row otherwise", () => {
+    const menu = <button type="button">More Git actions</button>;
+    const { rerender } = renderGroup({ menu, observation: undefined, status: "loading" });
+    expect(screen.getByRole("button", { name: "More Git actions" })).toBeVisible();
+    rerender(<EnvironmentGitGroup errorMessage="Not readable." menu={menu} status="error" />);
+    expect(screen.getByRole("button", { name: "More Git actions" })).toBeVisible();
+    rerender(<EnvironmentGitGroup menu={menu} observation={readyObservation} status="ready" />);
+    expect(screen.queryByRole("button", { name: "More Git actions" })).toBeNull();
   });
 });
 

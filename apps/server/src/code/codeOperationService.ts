@@ -2,7 +2,10 @@ import {
   cleanedUpWorktreeSentence,
   type CleanedUpWorktreeStanding,
 } from "@octant/domain/code-worktree-cleanup-policy";
+import { messageSenderAfterEdit } from "@octant/domain/message-sender-policy";
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
+import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
+import type { CodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
 import { BACKGROUND_FETCH_TIME_LIMIT_MS } from "@octant/domain/code-checkout-fetch-policy";
 import { parseGithubRemote } from "@octant/domain/github-remote-identity";
 import type { ApprovalAnswerOffers, EventActor, ProviderDriverKind } from "@octant/contracts";
@@ -123,6 +126,7 @@ import {
   type AgentRun,
   type AgentRunId,
   type MentionableThreadId,
+  type MessageSender,
   type PendingApprovalSubject,
   type PendingRequest,
   type ProjectId,
@@ -1586,6 +1590,12 @@ export interface CodeOperationExecuteOptions {
    * and an agent grant never carry it.
    */
   readonly typedByPerson?: true;
+  /**
+   * Who wrote the message when it was not the person here, as the caller
+   * inside the host or the route knew it. Journaled with the turn's start and
+   * read by no decision. Host-only: the wire command cannot carry it.
+   */
+  readonly sender?: MessageSender;
   readonly connectorTransferSignal?: AbortSignal;
   /** A local window's lesson request, after a newly resolved finding is recorded. */
   readonly onFindingResolved?: (
@@ -1639,6 +1649,8 @@ export interface CodeOperationExecuteOptions {
 export type CodeRoutineRun = AutomationRunReference & { readonly autoApprove?: true };
 
 export interface CodeOperationServiceOptions {
+  /** How the thread's newest turn stands while it waits, with who sent it. */
+  readonly stoppedTurn?: (threadId: CodeThreadId) => CodeProviderTurnRecordedState | undefined;
   /**
    * The host's check of a turn's words before the turn is admitted: a
    * leading artifact command becomes the request it stands for, or is
@@ -2376,6 +2388,15 @@ export class CodeOperationService {
     command: CodeOperationCommand,
     options: CodeOperationExecuteOptions,
   ): Promise<CodeOperationResult> {
+    const recorded = recordableSender(options.sender);
+    if (recorded.kind === "unrecordable")
+      return this.#failed(command.operationId, "invalid", MESSAGE_SENDER_UNRECORDED, "refused");
+    const { sender } = recorded;
+    const turnSender =
+      sender ??
+      (command.kind === "start-provider-turn" && command.delivery === undefined
+        ? this.#stoppedTurnSender(command.threadId, command.prompt)
+        : undefined);
     const hunkCommand = isSelectedHunkCommand(command);
     let hunkAdmissionCurrent: (() => boolean) | undefined;
     if (hunkCommand && options.admissionCurrent?.() !== true)
@@ -2535,7 +2556,11 @@ export class CodeOperationService {
           this.#failed(command.operationId, admitted.category, admitted.message, "refused"),
         );
       if (admitted.kind === "rewritten")
-        return this.#executeDecoded(windowId, { ...command, prompt: admitted.prompt }, options);
+        return this.#executeDecoded(
+          windowId,
+          { ...command, prompt: admitted.prompt },
+          sender === undefined ? options : { ...options, sender: messageSenderAfterEdit(sender) },
+        );
     }
     const replay = this.#replay(command.threadId, command.operationId, 0, 256);
     const existing = replay.frames.find(
@@ -3048,6 +3073,7 @@ export class CodeOperationService {
                         options.continuesHeldTurn !== undefined,
                       ),
                       ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
+                      ...(turnSender === undefined ? {} : { sender: turnSender }),
                       ...(starting.attachments.length === 0
                         ? {}
                         : { attachments: starting.attachments }),
@@ -5097,6 +5123,21 @@ export class CodeOperationService {
         message: "The message could not be stored. Try again.",
       };
     }
+  }
+
+  /**
+   * Who sent the turn a usage limit stopped, when Resume now sends its exact
+   * prompt again. The person asked for the retry and did not write the words,
+   * so the new turn names the same sender.
+   */
+  #stoppedTurnSender(
+    threadId: CodeThreadId,
+    prompt: CodeEvidenceReference,
+  ): MessageSender | undefined {
+    const stopped = this.#options.stoppedTurn?.(threadId);
+    return stopped?.evidence?.digest === prompt.digest && stopped.failure?.usageLimit !== undefined
+      ? stopped.sender
+      : undefined;
   }
 
   #replay(

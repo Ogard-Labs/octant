@@ -18,6 +18,55 @@
 .ask-card[hidden] {
   display: none;
 }
+/* A card that asks is narrower than the composer: the composer stays the
+   widest thing at a thread's foot, and a question is read at a card's measure
+   (maintainer decision, 2026-12-23). The one expression is `--oct-foot-width`,
+   which the folded line and the notice pill take as their widest. It follows
+   the stack, never the window, and has no breakpoint: in a narrow pane the
+   card is as wide as the composer. */
+.ask-stack > :not(.thread-pill, .visually-hidden) {
+  width: var(--oct-foot-width);
+  margin-inline: auto;
+}
+/* Folded, the stack is the one line. Its cards stay in the page, hidden, with
+   what the person typed in them. */
+.ask-stack[data-folded] {
+  container-type: inline-size;
+}
+.ask-stack[data-folded] > :not(.thread-pill, .visually-hidden) {
+  display: none;
+}
+/* The folded request: the pill every one-line thing at a thread's foot wears
+   (`.thread-pill`). Quiet ink but for the question, in the strong one. */
+.ask-fold {
+  font-weight: var(--oct-weight-regular);
+}
+.ask-fold:hover {
+  background: color-mix(in oklab, var(--oct-fg) 5%, var(--octant-decision-surface));
+}
+.ask-fold:active {
+  background: color-mix(in oklab, var(--oct-fg) 9%, var(--octant-decision-surface));
+}
+.ask-fold > .thread-pill__words {
+  color: var(--oct-fg-strong);
+}
+.ask-fold__kind,
+.ask-fold__waiting {
+  flex: none;
+  font-size: var(--oct-text-xs);
+}
+.ask-fold__waiting {
+  display: inline-flex;
+  gap: var(--oct-space-2);
+  font-variant-numeric: tabular-nums;
+}
+/* In a narrow pane the glyph alone says the kind, and the question keeps the
+   room. The button's name still says it. */
+@container (width < 26rem) {
+  .ask-fold__kind {
+    display: none;
+  }
+}
 /* The kind and its glyph in the quiet ink, with the card's place in the stack
    at the trailing edge. The words say what waits; no colour does. */
 .ask-card__head {
@@ -68,6 +117,22 @@
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   font-weight: var(--oct-weight-regular);
+}
+/* The way to fold ends the head, and its square takes no room of its own: a
+   card alone in the stack is as tall as its words. */
+.ask-card__fold {
+  margin-block: -6px;
+  margin-inline-end: calc(-1 * var(--oct-space-1));
+}
+@media (pointer: coarse) {
+  .ask-card__fold {
+    position: relative;
+  }
+  .ask-card__fold::after {
+    position: absolute;
+    inset: -8px;
+    content: "";
+  }
 }
 .ask-card > .ask-card__question {
   margin: var(--oct-space-2) var(--oct-space-4) 0;

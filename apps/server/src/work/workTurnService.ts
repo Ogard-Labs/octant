@@ -1,5 +1,6 @@
 import type { NativePromptPrediction } from "../followUps/nativePromptPrediction";
 import type { PreparedProductFeedbackTurn } from "../browser/productFeedbackTurnPort";
+import { copiedMessageSender, messageSenderAfterEdit } from "@octant/domain/message-sender-policy";
 import { recordedTrackerMentions } from "@octant/domain/tracker-mention-policy";
 import { strictKeptForLaunch } from "../strictResolution";
 import {
@@ -8,6 +9,7 @@ import {
   type AttachedFileByPath,
 } from "../attachments/attachedFiles";
 import type { TurnAcceptance } from "../hostDrain";
+import { MESSAGE_SENDER_UNRECORDED, recordableSender } from "../messageSender/messageSender";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputReceipt } from "@octant/contracts/conversation-inputs";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
@@ -92,6 +94,7 @@ import {
   type ContextCompactionSettledRecord,
   type ContextInspectorSnapshot,
   type MentionableThreadId,
+  type MessageSender,
   type TurnUsage,
   type WorkAttachmentId,
   type WorkAttachmentMediaType,
@@ -141,6 +144,7 @@ import {
   type AutoReviewer,
   type ProviderCapabilities,
 } from "@octant/contracts";
+import type { olderFollowUpSenders } from "../automation/automationMessageSender";
 import { isBrowserUseSelection } from "@octant/plugin-host/browser-use";
 import { isComputerUseSelection } from "@octant/plugin-host/computer-use";
 import type {
@@ -409,6 +413,12 @@ export interface WorkTurnStartOptions {
    * checks, and a caller inside the host cannot set it by accident.
    */
   readonly typedByPerson?: true;
+  /**
+   * Who wrote the message when it was not the person here, as the caller
+   * inside the host or the route knew it. Journaled with the turn and read by
+   * no decision. Host-only: the wire command cannot carry it.
+   */
+  readonly sender?: MessageSender;
   readonly connectorTransferSignal?: AbortSignal;
 }
 
@@ -454,6 +464,8 @@ export interface WorkTurnServiceDependencies {
    * absent, or answering undefined, offers the runtime no wake-up tool.
    */
   readonly wakeupsForThread?: (threadId: string) => ProviderWakeupSchedule | undefined;
+  /** Who sent a follow-up turn journaled before a turn kept its sender. */
+  readonly olderFollowUpSenders?: ReturnType<typeof olderFollowUpSenders>;
   readonly resolveSideChatReturns?: SideChatReturnResolver;
   readonly resolveSelectedExtensions?: SelectedExtensionResolver;
   /** The plugins pinned to a Project, offered on every turn there without a per-send selection. */
@@ -1041,6 +1053,7 @@ export class WorkTurnService {
   readonly #liveReasoningMs = new Map<string, number>();
 
   readonly #wakeupsForThread: WorkTurnServiceDependencies["wakeupsForThread"];
+  readonly #olderFollowUpSenders: WorkTurnServiceDependencies["olderFollowUpSenders"];
   readonly #platform: NodeJS.Platform | undefined;
 
   constructor(dependencies: WorkTurnServiceDependencies) {
@@ -1048,6 +1061,7 @@ export class WorkTurnService {
     this.#admitPrompt = dependencies.admitPrompt;
     this.#platform = dependencies.platform;
     this.#wakeupsForThread = dependencies.wakeupsForThread;
+    this.#olderFollowUpSenders = dependencies.olderFollowUpSenders;
     this.#runningAccess = dependencies.runningAccess ?? new Map();
     this.#contextHarness = dependencies.contextHarness;
     this.#resolveSelectedExtensions = dependencies.resolveSelectedExtensions;
@@ -1494,6 +1508,16 @@ export class WorkTurnService {
       throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const existing = this.#projection.lookup(sent.requestId);
     const command = this.#admitCommandPrompt(sent, existing !== undefined);
+    const recorded = recordableSender(options?.sender);
+    if (recorded.kind === "unrecordable") throw this.#failure("invalid", MESSAGE_SENDER_UNRECORDED);
+    const sender =
+      recorded.sender === undefined
+        ? command.delivery === undefined
+          ? this.#stoppedTurnSender(command.threadId, command.prompt)
+          : undefined
+        : command.prompt === sent.prompt
+          ? recorded.sender
+          : messageSenderAfterEdit(recorded.sender);
     if (existing !== undefined && command.delivery === undefined) {
       return this.#lookupMatching(
         command,
@@ -1529,12 +1553,26 @@ export class WorkTurnService {
     }
     this.#startingTurns.set(key, (this.#startingTurns.get(key) ?? 0) + 1);
     try {
-      return await this.#admitTurn(authenticatedWindowId, command, options);
+      return await this.#admitTurn(authenticatedWindowId, command, options, sender);
     } finally {
       const remaining = (this.#startingTurns.get(key) ?? 1) - 1;
       if (remaining === 0) this.#startingTurns.delete(key);
       else this.#startingTurns.set(key, remaining);
     }
+  }
+
+  /**
+   * Who sent the turn a usage limit stopped, when Resume now sends its exact
+   * prompt again. The person asked for the retry and did not write the words,
+   * so the new turn names the same sender.
+   */
+  #stoppedTurnSender(threadId: WorkThreadId, prompt: string): MessageSender | undefined {
+    const stopped = this.#projection.listForThread(threadId).at(-1);
+    return stopped?.sender === undefined ||
+      stopped.failure?.usageLimit === undefined ||
+      stopped.prompt !== prompt
+      ? undefined
+      : copiedMessageSender(stopped.sender, prompt);
   }
 
   /**
@@ -1997,6 +2035,7 @@ export class WorkTurnService {
     authenticatedWindowId: WindowId,
     command: StartWorkThreadTurnCommand,
     options: WorkTurnStartOptions | undefined,
+    sender: MessageSender | undefined,
   ): Promise<WorkTurnAdmission> {
     const externalData =
       options?.externalData === undefined
@@ -3178,6 +3217,7 @@ export class WorkTurnService {
               ? { access: turnAccess }
               : {}),
             ...(command.delivery === undefined ? {} : { delivery: command.delivery }),
+            ...(sender === undefined ? {} : { sender }),
             acceptedAt,
           },
           isRoutineHostScope(authenticatedWindowId) ? "system" : "local-user",
@@ -3614,10 +3654,7 @@ export class WorkTurnService {
     }
     return decodeWorkThreadTranscript({
       threadId,
-      turns: this.#projection
-        .listForThread(threadId)
-        .slice(-MAX_WORK_TRANSCRIPT_TURNS)
-        .map((turn) => this.#withLive(turn)),
+      turns: this.#readableTurns(threadId, -MAX_WORK_TRANSCRIPT_TURNS),
       liveCursor: this.#liveUpdates.head(threadId),
     });
   }
@@ -3649,13 +3686,14 @@ export class WorkTurnService {
         throw this.#failure("stale", "That Work turn is no longer in this thread.");
       }
     }
+    const withSender = this.#senderReader(threadId);
     const turns: WorkTurnState[] = [];
     let bytes = 0;
     let start = end;
     while (start > 0 && turns.length < request.limit) {
       const candidate = all[start - 1];
       if (candidate === undefined) break;
-      const turn = this.#withLive(candidate);
+      const turn = withSender(this.#withLive(candidate));
       const size = Buffer.byteLength(JSON.stringify(turn), "utf8");
       if (turns.length > 0 && bytes + size > WORK_TRANSCRIPT_WINDOW_BYTES) break;
       bytes += size;
@@ -3689,7 +3727,7 @@ export class WorkTurnService {
     if (thread === undefined) {
       throw this.#failure("unauthorized", "Work thread is unavailable for this window.");
     }
-    return this.#projection.listForThread(threadId).map((turn) => this.#withLive(turn));
+    return this.#readableTurns(threadId);
   }
 
   /**
@@ -3701,7 +3739,7 @@ export class WorkTurnService {
     this.#assertReady();
     const thread = this.#threads.readForHostExport?.(threadId);
     if (thread === undefined) return undefined;
-    return this.#projection.listForThread(threadId).map((turn) => this.#withLive(turn));
+    return this.#readableTurns(threadId);
   }
 
   async *subscribe(
@@ -3765,6 +3803,25 @@ export class WorkTurnService {
     const status = this.#projection.lookup(requestId)?.status;
     if (status === undefined || status === "completed" || status === "cancelled") return undefined;
     return this.#liveResponses.get(String(requestId));
+  }
+
+  /** The thread's turns as a reader gets them: live progress added, senders named. */
+  #readableTurns(threadId: WorkThreadId, from = 0): ReadonlyArray<WorkTurnState> {
+    const withSender = this.#senderReader(threadId);
+    return this.#projection
+      .listForThread(threadId)
+      .slice(from)
+      .map((turn) => withSender(this.#withLive(turn)));
+  }
+
+  /** Names who sent a follow-up turn journaled before a turn kept its sender. */
+  #senderReader(threadId: WorkThreadId): (turn: WorkTurnState) => WorkTurnState {
+    const older = this.#olderFollowUpSenders?.(String(threadId));
+    return (turn) => {
+      if (older === undefined || turn.sender !== undefined) return turn;
+      const sender = older(String(turn.requestId), () => turn.prompt);
+      return sender === undefined ? turn : { ...turn, sender };
+    };
   }
 
   #withLive(turn: WorkTurnState): WorkTurnState {

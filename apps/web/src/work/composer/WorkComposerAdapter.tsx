@@ -5,6 +5,7 @@ import {
   withTypedSend,
 } from "@octant/client-runtime/typed-composer-text";
 import { useArtifactCommandRequest } from "../../composer/artifactCommands";
+import { useDismissibleMessage } from "../../composer/useDismissibleMessage";
 import { useDroppedFolderMentions } from "../../composer/useDroppedFolderMentions";
 import { MAX_WORK_ATTACHMENT_BYTES, MAX_WORK_TURN_ATTACHMENTS } from "@octant/contracts";
 import {
@@ -74,11 +75,9 @@ import { providerFamilyForThread } from "../../providers/providerFamily";
 import { HostSelector } from "../../shell/HostSelector";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { clipboardHasImage } from "../../chat/composerImagePaste";
-import { ComposerStartTray } from "../../composer/ComposerStartTray";
 import { ThreadComposer } from "../../composer/ThreadComposer";
 import { WelcomeHeading } from "../../composer/WelcomeHeading";
 import { ComposerVoiceButton } from "../../voice/ComposerVoiceButton";
-import { appendTranscript } from "../../voice/appendTranscript";
 import { selectedModelReadsImages, useWorkComposerImages } from "./useWorkComposerImages";
 import { useSeesImages } from "../../harness/useSeesImages";
 import { WorkImageAttachmentChips } from "./WorkImageAttachmentChips";
@@ -143,8 +142,6 @@ export interface WorkComposerAdapterProps {
   readonly foot?: ReactNode;
   readonly folderControl?: ReactNode;
   readonly createFromControl?: ReactNode;
-  /** Optional multi-model pool control slot rendered in the composer bar. */
-  readonly poolControl?: ReactNode;
   readonly onCancel: () => void;
   readonly creating?: boolean;
   readonly errorMessage?: string;
@@ -349,6 +346,8 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     if (props.projectId !== undefined) setProjectRequired(false);
   }, [props.projectId]);
 
+  const failure = useDismissibleMessage(props.errorMessage);
+  const renewFailure = failure.renew;
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
@@ -404,6 +403,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
               options[1] = extensionSelections.length === 0 ? undefined : extensionSelections;
             if (Object.keys(modelOptionValues).length > 0) options[2] = modelOptionValues;
             if (generation !== undefined && !unchanged()) options[4] = generation;
+            renewFailure();
             const created = await withTypedSend(props.onCreateThread, typedScope, sent)(
               sent,
               staged,
@@ -489,6 +489,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       modelOptionValues,
       primaryModel,
       props,
+      renewFailure,
       setPrompt,
       startsInBackground,
       stayStarts,
@@ -571,12 +572,12 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
     props.folderControl !== undefined ? (
       props.folderControl
     ) : hasFolder && props.projectName !== undefined ? (
-      <span className="composer-tray__item" title={props.projectRoot}>
+      <span className="composer-place" title={props.projectRoot}>
         <ProjectMark name={props.projectName} projectId={String(props.projectId)} />
         <span>{props.projectName}</span>
       </span>
     ) : (
-      <span className="composer-tray__item">
+      <span className="composer-place">
         <TriangleAlert aria-hidden="true" size={16} />
         <span>No folder</span>
         {props.onAttachFolder !== undefined ? (
@@ -625,28 +626,38 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
               ...(folderDrops.notice === undefined ? [] : [folderDrops.notice]),
               ...(images.message === undefined
                 ? []
-                : [{ key: "image", tone: "warning" as const, text: images.message }]),
+                : [
+                    {
+                      key: "image",
+                      tone: "warning" as const,
+                      text: images.message,
+                      onDismiss: () => images.refuse(undefined),
+                    },
+                  ]),
               ...(stayStarts.notice === undefined ? [] : [stayStarts.notice]),
               ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
-              ...(props.errorMessage !== undefined
+              ...(failure.message !== undefined
                 ? [
                     {
                       key: "error",
                       tone: "danger" as const,
                       role: "alert" as const,
-                      text: props.errorMessage,
+                      text: failure.message,
+                      onDismiss: failure.dismiss,
                     },
                   ]
-                : projectRequired && !hasFolder
-                  ? [
-                      {
-                        key: "project-required",
-                        tone: "danger" as const,
-                        role: "alert" as const,
-                        text: "Choose a Project before sending.",
-                      },
-                    ]
-                  : []),
+                : []),
+              ...(projectRequired && !hasFolder
+                ? [
+                    {
+                      key: "project-required",
+                      holdsSend: true as const,
+                      tone: "danger" as const,
+                      role: "alert" as const,
+                      text: "Choose a Project before sending.",
+                    },
+                  ]
+                : []),
               ...(props.creating
                 ? [
                     {
@@ -668,7 +679,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                                 onClick={props.onCancelFirstTurn}
                                 size="sm"
                                 type="button"
-                                variant="ghost"
+                                variant="secondary"
                               >
                                 Cancel first turn
                               </OctantButton>
@@ -686,11 +697,10 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                   : String(props.selectedProviderInstanceId),
             }}
             startContext={
-              <ComposerStartTray
-                project={projectControl}
-                environment={environmentControl}
-                createFrom={props.createFromControl}
-              />
+              <>
+                {projectControl}
+                {environmentControl}
+              </>
             }
             chips={
               <>
@@ -795,7 +805,6 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
               ) : null
             }
             row={{
-              className: "work-composer-adapter__composer-bar",
               attach: (
                 <ComposerAttachButton
                   busy={props.creating === true}
@@ -811,41 +820,38 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                   }
                 />
               ),
-              trailing: (
-                <>
-                  <ComposerModelPicker
-                    ariaLabel="Provider and model"
-                    groups={props.providerGroups}
-                    draftScope={{ mode: "work", projectId: props.projectId }}
-                    menuSide="bottom"
-                    disabled={props.creating === true || submitting}
-                    modelOptionValues={modelOptionValues}
-                    onModelOptionChange={(optionId, value) => {
-                      const values = { ...modelOptionValues };
-                      if (value === undefined) delete values[optionId];
-                      else values[optionId] = value;
-                      setOptionState({ key: modelKey, values });
-                    }}
-                    onSelect={props.onSelectProvider}
-                    {...(props.onOpenSettings === undefined
-                      ? {}
-                      : { onOpenSettings: props.onOpenSettings })}
-                    {...(props.selectedModelId === undefined
-                      ? {}
-                      : { selectedModelId: props.selectedModelId })}
-                    {...(props.selectedProviderInstanceId === undefined
-                      ? {}
-                      : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
-                  />
-                  {props.poolControl}
-                </>
+              ...(props.createFromControl === undefined ? {} : { extras: props.createFromControl }),
+              model: (
+                <ComposerModelPicker
+                  ariaLabel="Provider and model"
+                  groups={props.providerGroups}
+                  draftScope={{ mode: "work", projectId: props.projectId }}
+                  menuSide="bottom"
+                  disabled={props.creating === true || submitting}
+                  modelOptionValues={modelOptionValues}
+                  onModelOptionChange={(optionId, value) => {
+                    const values = { ...modelOptionValues };
+                    if (value === undefined) delete values[optionId];
+                    else values[optionId] = value;
+                    setOptionState({ key: modelKey, values });
+                  }}
+                  onSelect={props.onSelectProvider}
+                  {...(props.onOpenSettings === undefined
+                    ? {}
+                    : { onOpenSettings: props.onOpenSettings })}
+                  {...(props.selectedModelId === undefined
+                    ? {}
+                    : { selectedModelId: props.selectedModelId })}
+                  {...(props.selectedProviderInstanceId === undefined
+                    ? {}
+                    : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
+                />
               ),
               dictate: (
                 <ComposerVoiceButton
                   disabled={props.creating === true}
-                  onTranscript={(transcript) =>
-                    setPrompt((current) => appendTranscript(typedScope, current, transcript))
-                  }
+                  onTranscript={setPrompt}
+                  scope={typedScope}
                 />
               ),
               actions: {

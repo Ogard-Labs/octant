@@ -374,8 +374,7 @@ export interface SidebarRowLayoutDialogProps extends SidebarRowLayoutEditorShare
 /**
  * Where the editor is drawn. From the sidebar's own menu it is a dialog over
  * the app. On Settings › Sidebar it is part of the page: opened as a dialog
- * there it was a second panel over the Settings sheet, and the page it edits
- * showed through it.
+ * there it was a second panel over the page it edits.
  */
 export type SidebarRowLayoutEditorProps =
   | (SidebarRowLayoutDialogProps & { readonly placement: "dialog" })

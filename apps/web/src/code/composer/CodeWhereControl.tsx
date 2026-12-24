@@ -1,6 +1,6 @@
 import { DEFAULT_CODE_NEW_THREAD_WORKSPACE } from "@octant/contracts/projects";
 import type { CodeNewThreadWorkspace } from "@octant/contracts/projects";
-import { Check, ChevronDown, ChevronRight, GitBranch, Worktree } from "../../ui/icons";
+import { Check, ChevronRight, GitBranch, Worktree } from "../../ui/icons";
 import { createContext, useId, useRef, useState, type ReactNode } from "react";
 import { useComposerControl } from "../../composer/composerControl";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -124,16 +124,15 @@ export function CodeWhereControl(props: CodeWhereControlProps) {
           if (!next) setSubfolderOpen(false);
         }}
         open={open}
-        side="top"
+        side="bottom"
         titledBy={headingId}
         trigger={
           <span className="code-where__chip" ref={chip}>
             <TriggerIcon aria-hidden="true" size={16} />
             <span className="code-where__label">{label}</span>
-            <ChevronDown aria-hidden="true" className="code-where__chevron" size={12} />
           </span>
         }
-        triggerClassName="composer-tray__item code-where__trigger"
+        triggerClassName="code-where__trigger"
         triggerVariant="ghost"
         {...(props.disabled === true ? { triggerDisabled: true } : {})}
         {...(subfolderUsable ? {} : { triggerDataAttributes: { "data-invalid": true } })}

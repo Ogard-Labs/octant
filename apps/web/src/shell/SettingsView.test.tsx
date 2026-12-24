@@ -7,14 +7,15 @@ import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import type { ProviderInstance, SettingsDeepLink } from "@octant/contracts";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createElement, useState } from "react";
 import { PluginSettingsSection } from "./PluginSettingsSection";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { settingsPastFirstRun } from "../App.test-fixtures";
 import { makeSnapshot } from "../settings/hostUpdateManagement.test-support";
 import { HostPlatformContext } from "../platform";
+import { drawSettingsInOneColumn, oneColumnRules } from "./settingsColumns.test-support";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
@@ -192,8 +193,9 @@ describe("SettingsView", () => {
   });
 
   it.each([false, true])(
-    "keeps exactly one Nightly identity in standalone Settings (narrow: %s)",
-    (isNarrow) => {
+    "keeps exactly one Nightly identity beside the name Settings (one column: %s)",
+    (oneColumn) => {
+      const restore = oneColumn ? drawSettingsInOneColumn() : () => undefined;
       const hostBridge: OctantHostBridge = {
         applicationIdentity: { flavor: "nightly", productName: "Octant Nightly" },
         projectWindowCapability: "C".repeat(43),
@@ -215,22 +217,18 @@ describe("SettingsView", () => {
         setSidebarMaterialPreference: vi.fn(),
         subscribeResolvedMaterial: vi.fn(() => () => undefined),
       };
-      const { container, rerender, props } = renderSettings({
-        hostBridge,
-        isNarrow,
-        reservesTitlebarInset: true,
-      });
+      const { rerender, props } = renderSettings({ hostBridge });
       expect(screen.getAllByLabelText("Octant Nightly")).toHaveLength(1);
       const identity = screen.getByLabelText("Octant Nightly");
       expect(
-        container.querySelector(
-          isNarrow ? ".settings-view__mobile-titlebar" : ".settings-view__sidebar",
-        ),
+        screen.getByRole("heading", { level: 2, name: "Settings" }).parentElement,
       ).toContainElement(identity);
+      expect(identity).toBeVisible();
       expect(identity.querySelector("button, a, [tabindex]")).toBeNull();
       const { hostBridge: _bridge, ...remote } = props;
       rerender(<SettingsView {...remote} />);
       expect(screen.queryByLabelText("Octant Nightly")).not.toBeInTheDocument();
+      restore();
     },
   );
 
@@ -619,7 +617,7 @@ describe("SettingsView", () => {
     renderSettings();
 
     expect(screen.getByRole("navigation", { name: "Settings sections" })).toBeInTheDocument();
-    expect(screen.getByRole("complementary", { name: "Settings sidebar" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Settings" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "General" })).toBeInTheDocument();
     // Appearance is in the navigator but its content is not rendered.
@@ -641,11 +639,14 @@ describe("SettingsView", () => {
     renderSettings();
     navigateTo("Sidebar");
 
-    // The rail already names the page, so nothing above the heading repeats it.
+    // The list already names the page, so nothing above the heading repeats it.
     expect(screen.queryByRole("navigation", { name: /breadcrumb/i })).toBeNull();
     const heading = screen.getByRole("heading", { level: 1, name: "Sidebar" });
     const header = heading.closest("header");
-    expect(header?.querySelector("svg")).toBeNull();
+    // The one glyph is on the way back, drawn where the page has replaced the list.
+    expect(
+      [...(header?.querySelectorAll("svg") ?? [])].map((glyph) => glyph.closest("button")),
+    ).toEqual([screen.getByRole("button", { name: "Back to Settings" })]);
     expect(header?.querySelectorAll("p")).toHaveLength(1);
     // Sidebar has three sections: too few for an index to save any scrolling.
     expect(document.querySelectorAll(".settings-card-section")).toHaveLength(3);
@@ -681,24 +682,120 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ replyDetail: "high" });
   });
 
-  it("returns to the app from the dedicated Settings sidebar", async () => {
+  it("is a region in the window and not a dialog over it", () => {
+    renderSettings({ onBack: vi.fn() });
+    expect(screen.getByRole("region", { name: "Settings" })).toBeVisible();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Back to app" })).toBeNull();
+  });
+
+  it("clears the search on Escape first, and leaves Settings on the next", async () => {
     const user = userEvent.setup();
     const onBack = vi.fn();
-    renderSettings({ onBack });
-
-    await user.click(screen.getByRole("button", { name: "Back to app" }));
-
+    const { onSearchChange } = renderSettingsWithSearch("mode", { onBack });
+    const search = screen.getByRole("searchbox", { name: "Search settings" });
+    await user.click(search);
+    await user.keyboard("{Escape}");
+    expect(onSearchChange).toHaveBeenLastCalledWith("");
+    expect(search).toHaveFocus();
+    expect(onBack).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
     expect(onBack).toHaveBeenCalledOnce();
   });
 
-  it("keeps the selected section when the full page narrows and widens", async () => {
-    const { props, rerender } = renderSettings({ onBack: vi.fn() });
+  it("clears the search on Escape from the page too, and puts focus in the field", () => {
+    const { onSearchChange } = renderSettingsWithSearch("mode", { onBack: vi.fn() });
+    fireEvent.keyDown(screen.getByRole("main"), { key: "Escape" });
+    expect(onSearchChange).toHaveBeenLastCalledWith("");
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+  });
+
+  it("gives a page picked from a search the keyboard, so the next Escape leaves", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    renderSettingsWithSearch("keybindings", { onBack });
+    // The results go with the search, and the row that was pressed with them.
+    await user.click(await screen.findByRole("option", { name: /^Keybindings\s*, page$/ }));
+    expect(screen.getByRole("heading", { level: 1, name: "Keybindings" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("closes an open menu on Escape before it leaves Settings", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    renderSettings({
+      onBack,
+      themeController: {
+        draft: DEFAULT_THEME_SETTINGS,
+        applyPatch: vi.fn(async () => true),
+      } as never,
+    });
+    navigateTo("Sidebar");
+    await user.click(screen.getByRole("combobox", { name: "Sidebar background type" }));
+    expect(await screen.findByRole("listbox")).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    expect(onBack).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}");
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("leaves on Escape after a press on a page's words or on the list's empty ground", async () => {
+    const user = userEvent.setup();
+    const onBack = vi.fn();
+    renderSettings({ onBack });
+    await user.click(screen.getByRole("heading", { level: 2, name: "Settings" }));
+    await user.click(screen.getByRole("main"));
+    // The part that scrolls holds the keyboard, so Page Down still moves it.
+    expect(screen.getByRole("main")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("leaves an Escape pressed outside it, or already answered, alone", () => {
+    const onBack = vi.fn();
+    render(
+      <>
+        <button type="button">A thread&apos;s row</button>
+        <SettingsView {...defaultProps()} onBack={onBack} />
+      </>,
+    );
+    fireEvent.keyDown(screen.getByRole("button", { name: "A thread's row" }), { key: "Escape" });
+    const answered = createEvent.keyDown(screen.getByRole("main"), { key: "Escape" });
+    answered.preventDefault();
+    fireEvent(screen.getByRole("main"), answered);
+    expect(onBack).not.toHaveBeenCalled();
+  });
+
+  it("puts focus in the search field when it opens beside its page list", () => {
+    renderSettings({ onBack: vi.fn(), visit: 1 });
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveFocus();
+  });
+
+  it("puts focus on the setting a link names, not in the search field", () => {
+    renderSettings({
+      initialDeepLink: { section: "sidebar", setting: "sidebar-activity-rows" },
+      visit: 1,
+    });
+    expect(screen.getByRole("searchbox", { name: "Search settings" })).not.toHaveFocus();
+    expect(document.activeElement?.closest("[data-setting-id]")).toHaveAttribute(
+      "data-setting-id",
+      "sidebar-activity-rows",
+    );
+  });
+
+  it("opens on the page last used in this window, else on General", () => {
+    const lastPage = { current: undefined };
+    const { unmount } = renderSettings({ lastPage });
+    expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
     navigateTo("Appearance");
-    for (const isNarrow of [true, false]) {
-      rerender(<SettingsView {...props} isNarrow={isNarrow} />);
-      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
-      expect(screen.getByRole("button", { name: "Back to app" })).toBeVisible();
-    }
+    unmount();
+    const { unmount: leave } = renderSettings({ lastPage });
+    expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
+    leave();
+    renderSettings({ lastPage, initialDeepLink: { section: "browser" } });
+    expect(screen.getByRole("heading", { level: 1, name: "Browser" })).toBeVisible();
   });
 
   it("marks the active section in the navigator and switches on click", () => {
@@ -1137,34 +1234,71 @@ describe("SettingsView", () => {
     ).toBeVisible();
   });
 
-  it("keeps the active Settings page first at narrow width and moves navigation into a drawer", async () => {
-    const user = userEvent.setup();
-    const onBack = vi.fn();
-    renderSettings({ isNarrow: true, onBack });
+  describe("where its area has room for one column", () => {
+    let restore = () => {};
+    beforeEach(() => {
+      restore = drawSettingsInOneColumn();
+    });
+    afterEach(() => restore());
 
-    expect(screen.queryByRole("complementary", { name: "Settings sidebar" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
-    expect(screen.getAllByText("General", { exact: true })).toHaveLength(1);
-    expect(screen.getByRole("searchbox", { name: "Search settings" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Back to app" })).toBeVisible();
+    it("opens as an index that a page replaces, with a way back to the row it came from", async () => {
+      const user = userEvent.setup();
+      renderSettings({ onBack: vi.fn(), visit: 1 });
 
-    const sections = screen.getByRole("button", { name: "Settings sections" });
-    await user.click(sections);
-    const drawer = screen.getByRole("dialog", { name: "Settings sections" });
-    expect(within(drawer).getByRole("navigation", { name: "Settings sections" })).toBeVisible();
+      // A phone's keyboard stays down: the name takes focus, not the field.
+      expect(screen.getByRole("heading", { level: 2, name: "Settings" })).toHaveFocus();
+      expect(screen.getByRole("searchbox", { name: "Search settings" })).toBeVisible();
+      expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
 
-    await user.click(within(drawer).getByRole("button", { name: "Appearance" }));
-    expect(screen.queryByRole("dialog", { name: "Settings sections" })).toBeNull();
-    expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
-    await waitFor(() => expect(sections).toHaveFocus());
+      await user.click(screen.getByRole("button", { name: "Appearance" }));
+      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toHaveFocus();
+      expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
+      expect(screen.queryByRole("dialog")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Back to app" }));
-    expect(onBack).toHaveBeenCalledOnce();
+      await user.click(screen.getByRole("button", { name: "Back to Settings" }));
+      expect(screen.queryByRole("heading", { level: 1 })).toBeNull();
+      expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
+    });
+
+    it("opens a linked page as the page, not the index", () => {
+      renderSettings({ initialDeepLink: { section: "browser" }, visit: 1 });
+      expect(screen.getByRole("heading", { level: 1, name: "Browser" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "Back to Settings" })).toBeVisible();
+    });
+
+    it("shows the field above what a search found, and the index again when it is cleared", async () => {
+      const user = userEvent.setup();
+      renderSettingsWithSearch("", { onBack: vi.fn(), visit: 1 });
+      await user.type(screen.getByRole("searchbox", { name: "Search settings" }), "theme");
+      expect(screen.getByRole("heading", { level: 1, name: "Search settings" })).toBeVisible();
+      expect(screen.getByRole("searchbox", { name: "Search settings" })).toBeVisible();
+      expect(screen.queryByRole("navigation", { name: "Settings sections" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Back to Settings" })).toBeNull();
+      await user.keyboard("{Escape}");
+      expect(screen.getByRole("navigation", { name: "Settings sections" })).toBeVisible();
+    });
+
+    it("goes on showing the page that was open beside the list when the room shrinks", () => {
+      restore();
+      renderSettings({ onBack: vi.fn(), visit: 1 });
+      navigateTo("Appearance");
+      restore = drawSettingsInOneColumn();
+      expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Back to Settings" })).toBeVisible();
+    });
+  });
+
+  it("offers no way back to the list while the list stands beside the page", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
+    expect(styles).toMatch(/\n\.settings-view__back \{[^}]*display: none;/);
+    expect(oneColumnRules()).toMatch(
+      /\.settings-view\[data-view="page"\] \.settings-view__back \{\s*display: inline-flex;/,
+    );
   });
 
   it("clears Settings search from an app-owned control and returns focus to the field", async () => {
     const user = userEvent.setup();
-    const { onSearchChange } = renderSettingsWithSearch("mode", { isNarrow: true });
+    const { onSearchChange } = renderSettingsWithSearch("mode");
 
     const search = screen.getByRole("searchbox", { name: "Search settings" });
     await user.click(screen.getByRole("button", { name: "Clear settings search" }));
@@ -1186,7 +1320,7 @@ describe("SettingsView", () => {
   it("clears the search on Escape without letting Escape leave Settings", async () => {
     const user = userEvent.setup();
     const { onSearchChange } = renderSettingsWithSearch("mode");
-    // The page closes on a document-level Escape, as Base UI's dialog does.
+    // The window listens for Escape too.
     const pageDismiss = vi.fn();
     const onDocumentKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") pageDismiss();
@@ -1971,27 +2105,31 @@ describe("SettingsView", () => {
     expect(styles).toContain("not (-webkit-backdrop-filter: blur(1px))");
   });
 
-  it("keeps the page on the opaque workspace base at both widths, including under Glass", () => {
+  it("keeps the page and its list on the opaque workspace base, including under Glass", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8").replace(
       /\s+/g,
       " ",
     );
-    expect(styles).toContain(
-      ".settings-view:not(.settings-view--narrow) { background: var(--octant-panel-opaque, var(--octant-workspace-base));",
+    expect(styles).toMatch(
+      /\.settings-view \{[^}]*background: var\(--octant-panel-opaque, var\(--octant-app-background\)\);/,
     );
-    expect(styles).toContain(
-      ".octant-page .settings-view--narrow :is(.settings-view__workspace, .settings-view__mobile-header) { background: var(--octant-panel-opaque);",
+    // The list paints nothing of its own: one line parts it from the page.
+    const list = /[^_]\.settings-view__list \{([^}]*)\}/.exec(styles)?.[1] ?? "";
+    expect(list).not.toContain("background");
+    expect(list).toContain(
+      "border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));",
     );
     expect(styles).toContain(
       "--oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);",
     );
   });
 
-  it("owns its full-height shell without a stale root style collision", () => {
+  it("takes the height of its place in the stage without a stale root style collision", () => {
     const dedicatedStyles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
     const legacyStyles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
 
-    expect(dedicatedStyles).toMatch(/\.settings-view\s*\{[^}]*height: 100vh;/s);
+    expect(dedicatedStyles).toMatch(/\n\.settings-view\s*\{[^}]*height: 100%;/s);
+    expect(dedicatedStyles).not.toMatch(/\n\.settings-view\s*\{[^}]*100vh/s);
     expect(legacyStyles).not.toMatch(/(?:^|\n)\.settings-view\s*\{/);
     expect(legacyStyles).not.toMatch(/(?:^|\n)\.settings-view h1\s*\{/);
   });
@@ -2064,18 +2202,18 @@ describe("SettingsView", () => {
 
     expect(styles).toMatch(/\.settings-view\s*\{[\s\S]*font-family:\s*var\(--oct-font-display\);/);
     expect(styles).toMatch(
-      /\.settings-view\s*\{[\s\S]*grid-template-columns:\s*var\(--octant-sidebar-width, 248px\) minmax\(0, 1fr\);/,
+      /\.settings-view__columns\s*\{[^}]*grid-template-columns:\s*max\(224px, 16rem\) minmax\(0, 1fr\);/,
     );
-    // A bounded reading column centers in the workspace while keeping the saved sidebar width.
+    // A bounded reading column centers in what is left beside the page list.
     expect(styles).toMatch(/--oct-settings-reading-width:\s*760px;/);
     expect(styles).toMatch(/\.settings-view__content-inner\s*\{[\s\S]*margin:\s*0 auto;/);
     expect(styles).toMatch(
-      /\.settings-view__content-inner\s*\{[\s\S]*padding:\s*var\(--oct-space-12\) var\(--oct-settings-gutter\) var\(--oct-space-12\);/,
+      /\.settings-view__content-inner\s*\{[\s\S]*padding:\s*var\(--oct-space-6\) var\(--oct-settings-gutter\) var\(--oct-space-12\);/,
     );
     expect(styles).toContain("font-family: var(--oct-font-display)");
-    // The rail's rows, "Back to app" included, take their size from the
-    // navigation-name role rather than from a size of their own.
-    expect(styles).not.toMatch(/\.settings-view__back\s*\{[^}]*font-size/);
+    // The list's rows take their size from the navigation-name role rather
+    // than from a size of their own.
+    expect(styles).not.toMatch(/\.setnav-item\s*\{[^}]*font-size/);
     expect(readFileSync(resolve(process.cwd(), "src/styles/surface.css"), "utf8")).toMatch(
       /\.oct-nav-name\s*\{[^}]*font-size:\s*var\(--oct-type-row-label\)/,
     );
@@ -2099,7 +2237,7 @@ describe("SettingsView", () => {
         new RegExp(`${selector}[^{}]*\\{[^}]*width:\\s*var\\(--oct-settings-control`),
       );
     }
-    // The stepper's own rules load with the app, outside the lazy Settings sheet.
+    // The stepper's own rules load with the app, outside the lazy Settings page.
     const components = readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8");
     expect(components).toMatch(
       /\.octant-number-stepper \{[^}]*grid-template-columns:\s*30px minmax\(0, 1fr\) auto 30px;/,
@@ -2118,7 +2256,7 @@ describe("SettingsView", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
     expect(styles).toMatch(
-      /\.settings-view\s*\{[\s\S]*background:\s*var\(--octant-app-background\)/,
+      /\n\.settings-view\s*\{[^}]*background:\s*var\(--octant-panel-opaque, var\(--octant-app-background\)\)/,
     );
     // A section owns its label and its rows, both on the page's ground: the
     // group starts with a hairline and paints nothing. Only a group marked
@@ -2144,20 +2282,37 @@ describe("SettingsView", () => {
     );
   });
 
-  it("keeps the saved sidebar width until the narrow navigation takes over", () => {
-    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
-    expect(styles).not.toContain("grid-template-columns: 216px minmax(0, 1fr)");
-    expect(styles).not.toMatch(
-      /@media \(max-width: 560px\)\s*\{\s*\.settings-view\s*\{\s*grid-template-columns/,
+  it("asks how wide its own area is, never the window", () => {
+    const sheets = [
+      "harness/native-harness.css",
+      "settings/system-settings.css",
+      "styles/extension-library.css",
+      "styles/extensions-settings.css",
+      "styles/provider-catalog.css",
+      "styles/provider-settings.css",
+      "styles/settings.css",
+      "styles/settings-specialty.css",
+      "styles/usage.css",
+      "usage/providerUsageHistory.css",
+    ];
+    for (const sheet of sheets) {
+      const css = readFileSync(resolve(process.cwd(), "src", sheet), "utf8");
+      // The sidebar and a split take room the window's width knows nothing of.
+      expect(css, sheet).not.toMatch(/@media[^{]*(?:min|max)?-?width/);
+    }
+    const settings = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
+    expect(settings).toMatch(
+      /\n\.settings-view\s*\{[^}]*container:\s*settings-frame \/ inline-size;/,
+    );
+    expect(settings).toMatch(
+      /\.settings-view__content\s*\{[^}]*container:\s*settings-content \/ inline-size;/,
     );
   });
 
-  it("keeps navigation groups visible and the narrow drawer clear of native window controls", () => {
+  it("starts its list under the window's controls while the sidebar is hidden", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
-
-    expect(styles).toMatch(/\.settings-view__drawer \.setnav-section\s*\{[^}]*display:\s*block/);
     expect(styles).toMatch(
-      /html\[data-octant-native-host="true"\] \.octant-dialog__popup\.settings-view__drawer\s*\{[^}]*top:\s*var\(--oct-toolbar-h\)/,
+      /\.shell--sidebar-collapsed \.settings-view__list\s*\{\s*padding-top:\s*var\(--oct-pane-header-h\);/,
     );
   });
 
@@ -2710,7 +2865,7 @@ describe("SettingsView", () => {
     expect(onOpenUsageSubject).toHaveBeenCalledWith("work-thread", threadId);
   });
 
-  it("forwards isNarrow to the Usage dashboard activity table", async () => {
+  it("draws the Usage dashboard under the page's one title", async () => {
     const usageClient = {
       query: vi.fn(async () => ({
         records: [
@@ -2765,15 +2920,9 @@ describe("SettingsView", () => {
       reset: vi.fn(),
       retain: vi.fn(),
     };
-    renderSettings({ usageClient: usageClient as never, isNarrow: true });
-    fireEvent.click(screen.getByRole("button", { name: "Settings sections" }));
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "Settings sections" })).getByRole("button", {
-        name: "Usage",
-      }),
-    );
-    const table = await screen.findByRole("table", { name: "daily activity" });
-    expect(table.className).toContain("usage-dashboard__table--narrow");
+    renderSettings({ usageClient: usageClient as never });
+    navigateTo("Usage");
+    expect(await screen.findByRole("table", { name: "daily activity" })).toBeVisible();
     expect(screen.getAllByRole("heading", { name: "Usage" })).toHaveLength(1);
   });
 
@@ -3721,10 +3870,9 @@ describe("SettingsView", () => {
     );
 
     expect(screen.getByRole("region", { name: "Settings" })).toHaveClass("settings-view");
-    expect(screen.getByRole("complementary", { name: "Settings sidebar" })).toHaveClass(
-      "settings-view__sidebar",
+    expect(screen.getByRole("heading", { level: 2, name: "Settings" })).toHaveClass(
+      "settings-view__list-title",
     );
-    expect(screen.getByRole("button", { name: "Back to app" })).toBeVisible();
     expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveClass(
       "settings-view__text-input",
     );

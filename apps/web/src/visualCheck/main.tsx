@@ -16,7 +16,6 @@ import "../styles/code-thread.css";
 import "../styles/thread-goal.css";
 import "../styles/thread-plan.css";
 import "../styles/ship-panel.css";
-import "../styles/environment-details.css";
 import "../styles/browser-feedback.css";
 import "../styles/local-servers.css";
 import "../linkedThread/parallel-runs.css";

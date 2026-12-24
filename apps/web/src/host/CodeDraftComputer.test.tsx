@@ -149,17 +149,31 @@ async function openComputers(
       </CodeDraftComputerContext.Provider>
     </HostFederationStackContext.Provider>,
   );
-  await user.click(await screen.findByRole("button", { name: /Run on Laptop/ }, { timeout: 5000 }));
+  if (state === "local") {
+    // One computer is no choice, so the strip does not name it.
+    await user.click(
+      await screen.findByRole(
+        "button",
+        { name: "Add attachment or thread action" },
+        { timeout: 5000 },
+      ),
+    );
+  } else {
+    await user.click(
+      await screen.findByRole("button", { name: /Run on Laptop/ }, { timeout: 5000 }),
+    );
+  }
   return { user, select, clone, reconnect, bridge };
 }
 
-it("offers pairing from the first computer and returns to the draft on cancel", async () => {
+it("offers pairing from the plus menu on the first computer and returns to the draft on cancel", async () => {
   const { user, select } = await openComputers("local");
+  expect(screen.queryByRole("button", { name: /Run on Laptop/ })).toBeNull();
   await user.click(await screen.findByRole("menuitem", { name: /Pair another computer/ }));
   await screen.findByRole("textbox", { name: "Pairing code" }, { timeout: 5000 });
   await user.keyboard("{Escape}");
   expect(select).not.toHaveBeenCalled();
-  expect(await screen.findByRole("button", { name: /Run on Laptop/ })).toBeVisible();
+  expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
 });
 it("switches to a verified remote Project even when its display name differs", async () => {
   const { user, select, clone } = await openComputers("ready");

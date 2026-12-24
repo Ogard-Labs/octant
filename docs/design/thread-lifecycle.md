@@ -44,8 +44,9 @@ while the thread had no Project no longer matches its new scope and is refused
 until it is selected again.
 
 A Work or Code thread can be filed into another Project of its own mode from its
-row menu (**Move to Project…**) or, for Code, from its Environment's Project
-row — both open the same dialog, and the row acts only while another active
+row menu (**Move to Project…**) or, for Code, from the entry of the same name
+in its Environment's folder row. Both open the same dialog, and Environment
+offers it only while another active
 Code Project bound to the same repository folder could take the thread. The
 dialog lists the Projects as radio choices, each name over its folder, with
 **Move** in its footer; a Project the host would refuse is greyed with the
@@ -172,7 +173,7 @@ replaces the old one. A changed grant withdraws a named suggestion.
 
 The local window shows the reason above the composer. **Keep here** dismisses
 only that suggestion. **Review move** opens Environment for the active
-thread. The person chooses the destination and reviews the current content
+thread, with its folder row open at the move's controls. The person chooses the destination and reviews the current content
 once the thread is idle. The agent supplies no continuation message,
 approval or transfer command. Restart drops suggestions. The normal
 durable move protocol starts only when the person confirms the review.

@@ -34,6 +34,8 @@ export interface RewindDialogProps {
   readonly onClose: () => void;
   /** Turns the rewind removes; undefined while the preview is read. */
   readonly removedTurns: number | undefined;
+  /** Whether the first message it removes is the person's, and so comes back to edit. */
+  readonly returnsMessage: boolean;
   readonly files: RewindFilesPreview;
   /** How the conversation continues after it, when the host said. */
   readonly rollback?: "native" | "handoff";
@@ -92,7 +94,7 @@ export function RewindDialog(props: RewindDialogProps) {
         {props.removedTurns === undefined
           ? "Reading what this would change…"
           : takesConversation
-            ? `This removes ${props.removedTurns === 1 ? "this message and its reply" : `this message and the ${props.removedTurns - 1} after it`} from the conversation. They stop reaching the model, and your message comes back to the composer to edit.`
+            ? `This removes ${props.removedTurns === 1 ? "this message and its reply" : `this message and the ${props.removedTurns - 1} after it`} from the conversation. They stop reaching the model${props.returnsMessage ? ", and your message comes back to the composer to edit" : ""}.`
             : "Your conversation stays as it is. Only the files listed below are restored to how they were before this message."}
       </p>
       {scopes.length > 1 ? (

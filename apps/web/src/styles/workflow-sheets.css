@@ -10,7 +10,7 @@
 /* The sheet is as tall as what it holds, up to the window, and its body
    scrolls past that, so the foot sits under the last section rather than a
    band of empty sheet lower. A review reads as one column of sentences, so
-   the sheet takes the large dialog's width, not the 1280px Settings takes. */
+   the sheet takes the large dialog's width, not a sheet's own 1280px. */
 .octant-sheet__popup.workflow-sheet {
   width: min(var(--oct-dialog-lg), 100%);
   height: auto;

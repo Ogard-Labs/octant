@@ -249,6 +249,9 @@ import {
   type CodeToolAskAnswer,
   type CodeTurnPendingRequest,
 } from "./codeOperationService";
+import type { olderFollowUpSenders } from "../automation/automationMessageSender";
+import { readCodeProviderTurnRecordedState } from "./codeProviderTurnRecordedState";
+import { turnsWithReadableSenders } from "./codeTurnSenders";
 import type { CodeAttachmentStore } from "./codeAttachmentStore";
 import type { PullRequestWatchPort } from "./pullRequestWatchPort";
 import type { PullRequestCiPort, PullRequestCiRerunPlanSummary } from "./pullRequestCiPort";
@@ -499,6 +502,8 @@ export interface CodeOperationRuntimeOptions {
     readonly threadId: string;
     readonly operationId: string;
   }) => CodeOperationOwnership;
+  /** Who sent a follow-up turn journaled before a turn kept its sender. */
+  readonly olderFollowUpSenders?: ReturnType<typeof olderFollowUpSenders>;
   readonly projectHooksBeforeCommit?: CodeOperationServiceOptions["projectHooksBeforeCommit"];
   readonly onProjectHookTurnSettled?: (input: {
     readonly windowId: WindowId;
@@ -2138,6 +2143,15 @@ export function createCodeOperationRuntime(
   const readRuntimeWorks = options.persistence.readCodeRuntimeWorks;
   const service = new CodeOperationService({
     authority: authorityForTurn,
+    stoppedTurn: (threadId) => {
+      const latest = options.persistence
+        .readCodeRuntimeWorks(threadId)
+        .filter(({ work }) => work.kind === "provider-turn")
+        .at(-1);
+      return latest?.work.state === "waiting"
+        ? readCodeProviderTurnRecordedState(options.persistence.journal, String(latest.work.id))
+        : undefined;
+    },
     ...(options.repositoryHost === undefined ? {} : { repositoryHost: options.repositoryHost }),
     ...(options.admittedGithubHosts === undefined
       ? {}
@@ -3849,13 +3863,21 @@ export function createCodeOperationRuntime(
       if (!(await options.windowAccess.canAccessProject(windowId, thread.projectId))) {
         throw new CodeOperationServiceError("unauthorized");
       }
-      return events.conversation({
+      const page = events.conversation({
         threadId,
         afterCursor,
         limit,
         providerInstanceId: thread.providerInstanceId,
         checkoutId: thread.checkoutId,
       });
+      return {
+        ...page,
+        turns: turnsWithReadableSenders(
+          page.turns,
+          options.evidence,
+          options.olderFollowUpSenders?.(String(threadId)),
+        ),
+      };
     },
     conversationForHostExport: async (threadId, afterCursor, limit) => {
       const thread = options.persistence.readCodeThread(threadId);
@@ -3878,7 +3900,7 @@ export function createCodeOperationRuntime(
       if (!(await options.windowAccess.canAccessProject(windowId, thread.projectId))) {
         throw new CodeOperationServiceError("unauthorized");
       }
-      return events.conversationWindow({
+      const read = events.conversationWindow({
         threadId,
         limit: request.limit,
         ...(request.before === undefined ? {} : { before: request.before }),
@@ -3886,6 +3908,19 @@ export function createCodeOperationRuntime(
         providerInstanceId: thread.providerInstanceId,
         checkoutId: thread.checkoutId,
       });
+      return read.status !== "ok"
+        ? read
+        : {
+            ...read,
+            window: {
+              ...read.window,
+              turns: turnsWithReadableSenders(
+                read.window.turns,
+                options.evidence,
+                options.olderFollowUpSenders?.(String(threadId)),
+              ),
+            },
+          };
     },
     turnSteps: async (windowId, threadId, operationId, request) => {
       const thread = options.persistence.readCodeThread(threadId);
@@ -11754,6 +11789,7 @@ function normalizedOperationEvent(
       ...(event.status === "completed" && event.routine !== undefined
         ? { routine: event.routine }
         : {}),
+      ...(event.sentMessages === undefined ? {} : { sentMessages: event.sentMessages }),
       ...(event.status === "completed" && event.canvasPreview !== undefined
         ? { canvasPreview: event.canvasPreview }
         : {}),

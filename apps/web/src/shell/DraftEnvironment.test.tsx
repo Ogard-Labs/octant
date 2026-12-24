@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { DraftEnvironment } from "./DraftEnvironment";
 
@@ -30,5 +31,40 @@ describe("a draft's Environment button with no header to stand in", () => {
       .getByRole("button", { name: "Environment" })
       .closest(".draft-environment__button");
     expect(place?.parentElement).toHaveClass("todo-draft");
+  });
+});
+
+describe("a draft's Environment card", () => {
+  it("says where the thread will start with a thread's own rows, and that nothing starts before it is sent", async () => {
+    const user = userEvent.setup();
+    render(
+      <DraftEnvironment
+        codeStart={{ workspace: "managed-worktree", branch: "main" }}
+        computer={{ name: "Studio", thisComputer: true }}
+        focused
+        project={{ name: "Octant", folder: "/Users/person/Code/octant" }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    const card = screen.getByRole("region", { name: "Environment" });
+    expect(within(card).getByRole("group", { name: "Computer" })).toHaveTextContent("Studio");
+    const start = within(card).getByRole("group", { name: "Folder and Git" });
+    expect(start).toHaveTextContent("Octant");
+    expect(start).toHaveTextContent("~/Code/octant");
+    expect(start).toHaveTextContent("mainNew worktree");
+    expect(card).toHaveTextContent("Nothing starts until you send.");
+    // Nothing exists yet to open, measure or add to.
+    expect(within(card).queryByRole("group", { name: "Running" })).toBeNull();
+    expect(within(card).queryByRole("group", { name: "Usage" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Add to this thread" })).toBeNull();
+  });
+
+  it("names a missing Project in one row and claims no Git for it", async () => {
+    const user = userEvent.setup();
+    render(<DraftEnvironment computer={{ name: "Studio", thisComputer: false }} focused />);
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    const card = screen.getByRole("region", { name: "Environment" });
+    expect(within(card).getByRole("group", { name: "Folder" })).toHaveTextContent("No Project");
+    expect(within(card).queryByRole("group", { name: "Folder and Git" })).toBeNull();
   });
 });

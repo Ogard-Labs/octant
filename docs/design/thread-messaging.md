@@ -703,6 +703,75 @@ worker thread under the rules in
   that window's standing authority like every Project check in a turn's tool
   call (see [Security and authority](../architecture.md#security-and-authority)).
 
+## Who sent a message
+
+A turn, a message steered into one and a message held in the queue carry a
+`sender` when it was not the person here who sent it (`MessageSender`; built,
+maintainer decision, 2026-12-23). The transcript draws it
+([Messages from another thread or agent](thread-view.md#messages-from-another-thread-or-agent)).
+
+- **It names and never grants.** No authority, approval or trust decision reads
+  it, and nothing given to a model depends on it. The frame that marks outside
+  content for the model, the external-content fact and the caller checks above
+  work as they do without it.
+- **Only the host writes it**, from what it already knows about the caller: the
+  thread whose tool call sent the message, the coordinator record, the
+  automation run, the member link, the agent grant. No command carries it, so
+  no client, agent or other computer can claim or change one, and it is never
+  read out of the text.
+- **What it holds.** The kind; the sending thread's id and Project id; the
+  other computer's name; the name of a routine or an outside agent, which are
+  no threads here; whether the person confirmed this very message, on a card
+  that holds all of it; and whether the text went through the mailbox, which
+  keeps none. A suggested follow-up's card cuts the prompt, so its message does
+  not say the person confirmed it. The record never holds a thread's title: a
+  reader names the thread as it is called now, and not at all where it is gone
+  or closed to that reader.
+
+| Kind            | Who                                                                         |
+| --------------- | --------------------------------------------------------------------------- |
+| `thread`        | Another thread on this computer                                             |
+| `coordinator`   | The coordinator whose worker this thread is                                 |
+| `worker`        | A worker of the coordinator this thread is                                  |
+| `navigator`     | Navigator, which sends only what the person confirmed                       |
+| `automation`    | A routine, a scheduled follow-up or a workflow's step                       |
+| `computer`      | An agent on another of the person's computers                               |
+| `outside-agent` | An agent the person gave access to                                          |
+| `wake`          | Octant itself: a mailbox message arrived, or a wake-up the thread asked for |
+
+- **The sender's own words.** Where the host put a frame or a heading round
+  them, the journal keeps where they stand in the stored prompt and no second
+  copy, so removing the prompt removes them too. A client gets them cut out,
+  as plain text beside the prompt, up to 200,000 characters. A page of Code
+  turns stops adding them past 1 MiB, and the line then shows the stored prompt.
+- **A sender the host cannot write down** refuses the message before anything
+  is sent: "Octant could not record who sent this message, so nothing was sent.
+  Try again." Sent without it, the message would read as the person's own.
+- **Older events and clients.** The field is optional in the journal and in
+  every answer. An event without one replays as it did, and nothing is guessed
+  from its text; only a routine's older turns get a sender, from the run that
+  sent them. Phones and browsers read answers with a decoder that drops fields
+  it does not know, so an older one shows the message as before.
+- **Copies.** A fork, a branch and a resend after a usage pause keep the
+  sender. An export and a shared snapshot name only the kind, never the thread,
+  the computer or the routine. When the person edits a queued message, the
+  edited text counts as the whole of it and the sender stays.
+- **The sending side.** A tool step that sent messages keeps a receipt for each,
+  at most eight: the recipient, what the host did at the call (`delivered`,
+  `sent`, `next-turn` or `refused` with the reason) and the first line, 280
+  characters at most. A mailbox message's receipt holds no words. A receipt is
+  never brought up to date.
+- **Without a sender** are a message the person sent, through a connector app
+  or a linked thread too, and the rounds of a goal the person set. So is one
+  sent with the `octant` command on this computer, which holds the person's own
+  local authority: the host cannot tell who ran it. A mailbox
+  message that joins a turn the person started has none either: that turn is
+  the person's, and the Agents center counts the message.
+
+Rationale: the same framed text can be typed by hand, so a window that
+recognised it could show a person's words as an agent's, or an agent's as the
+person's.
+
 ## Side Chat reads
 
 - **Side Chat reads.** A Side Chat may read its source thread's transcript,

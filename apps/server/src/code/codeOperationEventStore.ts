@@ -2710,6 +2710,8 @@ function foldTurnFrame(
       frame.event.canvasPreview ?? (previous?.kind === "tool" ? previous.canvasPreview : undefined);
     const connectorApp =
       frame.event.connectorApp ?? (previous?.kind === "tool" ? previous.connectorApp : undefined);
+    const sentMessages =
+      frame.event.sentMessages ?? (previous?.kind === "tool" ? previous.sentMessages : undefined);
     // Only the start names what the call was asked to do; its progress and
     // completion keep it, so a reopened thread's approval can still show it.
     const argument =
@@ -2726,6 +2728,7 @@ function foldTurnFrame(
         ? {}
         : { outsideContent: frame.event.outsideContent }),
       ...(frame.event.routine === undefined ? {} : { routine: frame.event.routine }),
+      ...(sentMessages === undefined ? {} : { sentMessages }),
       ...(canvasPreview === undefined ? {} : { canvasPreview }),
       ...(connectorApp === undefined ? {} : { connectorApp }),
       ...(timing === undefined ? {} : { timing }),
@@ -2857,6 +2860,7 @@ function startTurn(
       ? {}
       : { executionPolicy: frame.event.executionPolicy }),
     ...(frame.event.delivery === undefined ? {} : { delivery: frame.event.delivery }),
+    ...(frame.event.sender === undefined ? {} : { sender: frame.event.sender }),
     // Who described each image is shown; the words stay in the content store.
     ...(frame.event.describedImages === undefined
       ? {}
@@ -3031,6 +3035,7 @@ type CodeConversationBuilder = {
   changedFiles?: CodeConversationTurn["changedFiles"];
   reviewPreview?: CodeConversationTurn["reviewPreview"];
   delivery?: CodeConversationTurn["delivery"];
+  sender?: CodeConversationTurn["sender"];
   startedAt: CodeConversationTurn["startedAt"];
   updatedAt: CodeConversationTurn["updatedAt"];
 };

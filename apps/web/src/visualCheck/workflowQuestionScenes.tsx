@@ -7,7 +7,7 @@ import {
   type WorkflowRunsAccess,
 } from "../automation/workflows/workflowRunsAccess";
 import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
-import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
+import { ComposerNoticePill } from "../composer/ComposerNoticePill";
 import { InboxView, type InboxDecisionSource } from "../inbox/InboxView";
 import { usageLimitStripNotice } from "../transcript/usageLimitStrip";
 import { VISUAL_NOW } from "./fixtures";
@@ -66,7 +66,7 @@ function WorkflowThreadOpenRunScene() {
   const cutOff = workflowRunNotice({ workflow: "triage", onOpenRun: noop });
   return (
     <div className="visual-check__pane visual-check__pane--padded">
-      <ComposerNoticeCard idPrefix="workflow-thread" notices={[limited, cutOff]} />
+      <ComposerNoticePill alone idPrefix="workflow-thread" notices={[limited, cutOff]} />
     </div>
   );
 }

@@ -15,7 +15,7 @@ import {
   pickerCatalogs,
   providerAccountAccent,
 } from "@octant/domain";
-import { Check, ChevronDown, Clock, Lightning, Plus, Search, Star, X } from "../ui/icons";
+import { Check, ChevronDown, Clock, Gauge, Lightning, Plus, Search, Star, X } from "../ui/icons";
 import "./composer-model-picker.css";
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isApplePlatform } from "../platform";
@@ -182,26 +182,6 @@ interface ModelRow {
   readonly group: PickerGroup;
 }
 
-/** Maps a reasoning/effort level label to 1–4 visual signal bars. */
-function effortSignalBars(level: string | undefined): 1 | 2 | 3 | 4 | undefined {
-  if (level === undefined) return undefined;
-  const normalized = level.trim().toLowerCase();
-  if (normalized === "minimal" || normalized === "low" || normalized === "fast") return 1;
-  if (normalized === "medium" || normalized === "default" || normalized === "balanced") return 2;
-  if (normalized === "high") return 3;
-  if (
-    normalized === "max" ||
-    normalized === "ultra" ||
-    normalized === "xhigh" ||
-    normalized === "extra high" ||
-    normalized === "extra-high" ||
-    normalized === "highest"
-  ) {
-    return 4;
-  }
-  return undefined;
-}
-
 export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const [open, setOpen] = useState(false);
   const pickerElement = useRef<HTMLDivElement>(null);
@@ -265,6 +245,9 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   // The effort chord opens the menu with the keyboard on the Reasoning row.
   const [focusReasoning, setFocusReasoning] = useState(false);
   const reasoningElement = useRef<HTMLDivElement>(null);
+  // The level's own button opened the menu, so the keyboard goes back to it.
+  const [fromLevel, setFromLevel] = useState(false);
+  const levelButton = useRef<HTMLButtonElement>(null);
   const { keybindings } = useKeybindings();
   const keybindingsNow = useRef(keybindings);
   keybindingsNow.current = keybindings;
@@ -447,6 +430,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     setRecentModels(readRecentModels());
     setActiveRailId(railIdFor(selectedGroup) ?? railIdFor(props.groups[0]));
     setFocusReasoning(onReasoning && chordTarget.current.hasLevels);
+    setFromLevel(false);
     setOpen(true);
     return true;
   }
@@ -628,9 +612,10 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
     levelOption.values.includes(levelOption.value)
       ? levelOption.value
       : DEFAULT_LEVEL_ID;
-  // The trigger names the level wherever the footer offers it, in the footer's
-  // own word, so "Default" reads the same in both places. A picker that cannot
-  // set options (Settings, a helper's role) names only a level someone chose.
+  // The level is a control of its own wherever the footer offers it, in the
+  // footer's own word, so "Default" reads the same in both places. A picker
+  // that cannot set options (Settings, a helper's role) names only a level
+  // someone chose, on its trigger.
   const triggerLevel =
     levelOption === undefined ||
     (props.onModelOptionChange === undefined && levelValue === DEFAULT_LEVEL_ID)
@@ -638,6 +623,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
       : levelValue === DEFAULT_LEVEL_ID
         ? DEFAULT_LEVEL_LABEL
         : levelLabel(levelValue);
+  const levelHasButton = triggerLevel !== undefined && props.onModelOptionChange !== undefined;
   // The providers in the rail's order, Octant where it is drawn: the provider
   // chords step through these, never Favorites or Recent.
   const providerRailIds: Array<RailId> = [];
@@ -1323,13 +1309,14 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   return (
     <div className="composer-model-picker" ref={pickerElement}>
       <OctantPopover
-        align="start"
+        align="end"
         className={menuClass}
         collisionAvoidance={{ side: "flip", align: "shift", fallbackAxisSide: "none" }}
         modal
         onOpenChange={(next) => {
           if (next) {
             setFocusReasoning(false);
+            setFromLevel(false);
             setQuery("");
             setCatalogFilter(undefined);
             setExpandedKey(undefined);
@@ -1340,6 +1327,7 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           setOpen(next);
         }}
         open={open}
+        returnFocus={fromLevel ? levelButton : undefined}
         side={props.menuSide ?? "top"}
         // Above a thread's composer it stands 8px clear of the composer's top
         // edge; from the button it covered the prompt.
@@ -1356,28 +1344,8 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
               />
             )}
             <span className="composer-model-picker__trigger-label">{selectedLabel}</span>
-            {/* The level rides on the trigger in quieter ink alongside a compact
-                signal-bar indicator so the reasoning depth reads at a glance. */}
-            {triggerLevel === undefined ? null : (
-              <span className="composer-model-picker__trigger-level">
-                <span className="composer-model-picker__level-label">{` · ${triggerLevel}`}</span>
-                {(() => {
-                  const bars = effortSignalBars(triggerLevel);
-                  if (bars === undefined) return null;
-                  return (
-                    <span
-                      aria-hidden="true"
-                      className="composer-effort-bars"
-                      data-bars={String(bars)}
-                    >
-                      <span />
-                      <span />
-                      <span />
-                      <span />
-                    </span>
-                  );
-                })()}
-              </span>
+            {triggerLevel === undefined || levelHasButton ? null : (
+              <span className="composer-model-picker__trigger-level">{` · ${triggerLevel}`}</span>
             )}
             <ChevronDown aria-hidden="true" className="composer-model-picker__chevron" size={12} />
           </>
@@ -1646,6 +1614,26 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
           </div>
         )}
       </OctantPopover>
+      {levelHasButton ? (
+        <OctantButton
+          aria-expanded={open && fromLevel}
+          aria-haspopup="dialog"
+          aria-label={`Reasoning: ${triggerLevel}`}
+          className="composer-model-picker__level window-no-drag"
+          disabled={controlsDisabled}
+          onClick={() => {
+            if (openFromChord(true)) setFromLevel(true);
+          }}
+          ref={levelButton}
+          size="sm"
+          title={`Reasoning: ${triggerLevel}`}
+          type="button"
+          variant="ghost"
+        >
+          <Gauge aria-hidden="true" size={16} />
+          {triggerLevel}
+        </OctantButton>
+      ) : null}
     </div>
   );
 }

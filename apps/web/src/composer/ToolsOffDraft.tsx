@@ -3,14 +3,15 @@ import { useContext, useRef, useState, useSyncExternalStore } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { ModelToolVerificationContext } from "../providers/ModelToolVerificationContext";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
-import { OctantButton } from "../ui/base/OctantButton";
 import { Lock } from "../ui/icons";
 import { useArtifactCommandRequest } from "./artifactCommands";
 import { ComposerInput } from "./ComposerInput";
-import { ComposerStartTray } from "./ComposerStartTray";
+import { ComposerMark } from "./ComposerMark";
+import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { ThreadComposer } from "./ThreadComposer";
 import { WelcomeHeading } from "./WelcomeHeading";
 import { useComposerSendKeys } from "./composerSendKey";
+import { useDismissibleMessage } from "./useDismissibleMessage";
 import { ToolsOffStartContext } from "./toolsOffStart";
 import {
   NewTaskDraftsContext,
@@ -42,41 +43,28 @@ export function useToolsOffDraft(
   );
   const [warning, setWarning] = useState<string>();
   if (!drafts || !scope || (!state && (!eligible || !start))) return {};
-  const toggle = (
-    <OctantButton
-      type="button"
-      variant="bare"
-      className="composer-tray__item window-no-drag"
-      aria-label="Tools off"
-      aria-pressed={state !== undefined}
-      disabled={creating}
-      title={state ? "Return to the tool-enabled draft" : "Send only text, without files or tools"}
-      onClick={() => {
-        if (state) {
-          drafts.writeToolsOff(scope, undefined);
-          return;
-        }
-        if (!start || !eligible) return;
-        if (hasContext(drafts, scope)) {
-          setWarning(
-            "Remove attached files, sources, mentions and extensions before turning tools off.",
-          );
-          return;
-        }
-        setWarning(undefined);
-        // No ordinary saved draft format can safely restore this access choice.
-        drafts.discardRecovery(scope);
-        const selection =
-          resolveDraftProviderSelection(start.groups, preferred) ??
-          (preferred === undefined ? firstSelectableProviderSelection(start.groups) : undefined);
-        drafts.writeToolsOff(scope, selection ? { selection } : {});
-      }}
-    >
-      <Lock aria-hidden="true" size={16} /> {state ? "Tools off" : "Turn tools off"}
-    </OctantButton>
-  );
+  const toggle = () => {
+    if (state) {
+      drafts.writeToolsOff(scope, undefined);
+      return;
+    }
+    if (!start || !eligible) return;
+    if (hasContext(drafts, scope)) {
+      setWarning(
+        "Remove attached files, sources, mentions and extensions before turning tools off.",
+      );
+      return;
+    }
+    setWarning(undefined);
+    // No ordinary saved draft format can safely restore this access choice.
+    drafts.discardRecovery(scope);
+    const selection =
+      resolveDraftProviderSelection(start.groups, preferred) ??
+      (preferred === undefined ? firstSelectableProviderSelection(start.groups) : undefined);
+    drafts.writeToolsOff(scope, selection ? { selection } : {});
+  };
   return {
-    toggle,
+    control: <ToolsOffControl disabled={creating} off={state !== undefined} onToggle={toggle} />,
     warning,
     restricted: state && {
       state,
@@ -84,6 +72,35 @@ export function useToolsOffDraft(
       select: (selection: ModelPickerSelection) => drafts.writeToolsOff(scope, { selection }),
     },
   };
+}
+
+/**
+ * Turn tools off, in the start composer's plus menu. While tools are off the
+ * strip says so, and pressing that mark turns them on again.
+ */
+function ToolsOffControl(props: {
+  readonly disabled: boolean;
+  readonly off: boolean;
+  readonly onToggle: () => void;
+}) {
+  useRegisterComposerMenuAction("composer-tools-off", {
+    about: "draft",
+    disabled: props.disabled,
+    icon: <Lock size={16} />,
+    label: props.off ? "Turn tools on" : "Turn tools off",
+    onSelect: props.onToggle,
+  });
+  if (!props.off) return null;
+  return (
+    <ComposerMark
+      disabled={props.disabled}
+      icon={<Lock aria-hidden="true" size={16} />}
+      label="Tools off, turn tools on"
+      name="Tools off"
+      onPress={props.onToggle}
+      title="Only text is sent, without files or tools. Press to turn tools on."
+    />
+  );
 }
 
 export function ToolsOffDraftComposer(props: {
@@ -102,10 +119,12 @@ export function ToolsOffDraftComposer(props: {
   const { state, start, select } = restricted;
   const groups = start?.groups ?? [];
   const selection = resolveDraftProviderSelection(groups, state.selection);
+  const failure = useDismissibleMessage(props.error === "" ? undefined : props.error);
   const disabled = props.creating || !selection || !start || prompt.trim() === "";
   async function submit() {
     if (disabled || !start || !selection || submitting.current) return;
     submitting.current = true;
+    failure.renew();
     try {
       await start.onCreate(artifactRequest(prompt.trim()), selection);
     } finally {
@@ -120,13 +139,19 @@ export function ToolsOffDraftComposer(props: {
         </div>
         <div className="composer-stack">
           <ThreadComposer
-            startContext={
-              <ComposerStartTray
-                project={<span className="composer-tray__item">No Project</span>}
-                trailing={props.controls.toggle}
-              />
+            startContext={<span className="composer-place">No Project</span>}
+            notices={
+              failure.message === undefined
+                ? []
+                : [
+                    {
+                      key: "tools-off",
+                      tone: "danger",
+                      text: failure.message,
+                      onDismiss: failure.dismiss,
+                    },
+                  ]
             }
-            notices={props.error ? [{ key: "tools-off", tone: "danger", text: props.error }] : []}
             input={
               <ComposerInput
                 aria-label="First message"
@@ -149,7 +174,8 @@ export function ToolsOffDraftComposer(props: {
               />
             }
             row={{
-              trailing: (
+              extras: props.controls.control,
+              model: (
                 <ModelToolVerificationContext.Provider value={undefined}>
                   <ComposerModelPicker
                     ariaLabel="Provider and model"
@@ -173,7 +199,7 @@ export function ToolsOffDraftComposer(props: {
         </div>
         <p className="code-home__project-setup" role="status">
           {!start
-            ? "Tools off is unavailable on this computer. Turn it off to start a thread with tools."
+            ? "Tools off is unavailable on this computer. Turn tools on to start a thread."
             : !selection
               ? "You can write now. To send, choose a model from an API key account or from Ollama on this computer."
               : "This model receives the conversation text only. No files, browser, commands or connected tools."}

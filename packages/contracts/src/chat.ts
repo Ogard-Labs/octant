@@ -75,6 +75,7 @@ import { PreviewContextSelection } from "./previews";
 import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { LinearIssueContextRequest } from "./linearIssueContext";
+import { MessageSender } from "./messageSender";
 import { ThreadMentionIds } from "./threadMentionIdentity";
 import { ThreadMessagesSteeredIntoTurn } from "./threadMessageSteering";
 import { TrackerMentions } from "./trackerMention";
@@ -548,6 +549,8 @@ export const ChatTurn = Schema.Struct({
    * begin a second turn for the same reports.
    */
   delivery: Schema.optional(ThreadDeliveryMark),
+  /** Who sent this turn's message when it was not the person here. */
+  sender: Schema.optional(MessageSender),
   /**
    * Finished children's results the host steered into this turn while it
    * ran, in arrival order. The journaled `agent-run.result-steered` record is

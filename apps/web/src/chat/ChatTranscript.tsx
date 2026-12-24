@@ -1,6 +1,6 @@
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import type { ResultQuoteSource } from "../composer/resultQuoteDraft";
-import { AgentTurnSender, useAgentTurnSenders } from "../agentAccess/agentThreadAttribution";
+import { useChatTurnSender } from "./chatTurnSender";
 import { DescribedImagesNote } from "../harness/DescribedImagesNote";
 import { useThreadHarnessAsk } from "../harness/ThreadHarnessCards";
 import { SentAttachmentStrip, type SentAttachment } from "../composer/SentAttachmentStrip";
@@ -42,6 +42,7 @@ import { TurnLoopStallNotice } from "../transcript/TurnLoopStallNotice";
 import { HarnessRetryStatus } from "../transcript/HarnessRetryStatus";
 import {
   memo,
+  useCallback,
   useEffect,
   useContext,
   useMemo,
@@ -79,6 +80,7 @@ import { SideTaskReportCards } from "../agents/SideTaskReportCards";
 import { RemoteHelperResultCards } from "../agents/RemoteHelperResultCards";
 import { HelperQuestionCards, SteeredHelperQuestions } from "../agents/HelperQuestionCards";
 import { SteeredMessages } from "../messageQueue/SteeredMessages";
+import { MessageArticle, SenderMessage } from "../transcript/SenderMessage";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   LoadEarlierMessages,
@@ -338,9 +340,12 @@ export function ChatTranscript(props: ChatTranscriptProps) {
     }
     return map;
   }, [turns]);
-  // A Chat turn keeps the submission id its sender chose, which is how a turn
-  // an outside agent sent is named for that agent.
-  const agentTurnSender = useAgentTurnSenders();
+  const chatTurnSender = useChatTurnSender();
+  const chatThread = props.view.thread;
+  const turnSender = useCallback(
+    (turn: ChatThreadView["turns"][number]) => chatTurnSender(chatThread, turn),
+    [chatThread, chatTurnSender],
+  );
   const chatReplyInFlight = turns.some((turn) =>
     turn.attempts.some(
       (attempt) => attempt.outcome === "queued" || attempt.outcome === "streaming",
@@ -371,12 +376,15 @@ export function ChatTranscript(props: ChatTranscriptProps) {
         const turn = rows[index];
         if (turn === undefined) return { prompt: "" };
         const answering = chatTurnAnsweredAttempt(turn) ?? turn.attempts.at(-1);
+        const sender = turnSender(turn);
         return {
-          prompt: resolvedContent(contentById, turn.userMessageRef, "user")?.body ?? "",
+          prompt:
+            sender?.text ?? resolvedContent(contentById, turn.userMessageRef, "user")?.body ?? "",
+          sender,
           reply: answering === undefined ? undefined : attemptReplyText(answering, contentById),
         };
       },
-    [contentById],
+    [contentById, turnSender],
   );
   const citationsByAttempt = useMemo(
     () => groupCitationsByAttempt(shown.citations),
@@ -545,6 +553,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
           turn.delivery !== undefined
             ? { body: userContent?.body ?? "The delivered report's text is unavailable." }
             : undefined;
+        const sentBy = turnSender(turn);
         const checkpoints = props.checkpoints;
         const marked = checkpoints?.byTurnId.get(String(turn.id));
         const routeDecision = routeDecisionByTurn.get(String(turn.id));
@@ -577,8 +586,11 @@ export function ChatTranscript(props: ChatTranscriptProps) {
         const turnIndex = turnIndexById.get(String(turn.id)) ?? -1;
         const previousTurn = turnIndex > 0 ? turns[turnIndex - 1] : undefined;
         const nextTurn = turnIndex >= 0 ? turns[turnIndex + 1] : undefined;
+        // Only what the person wrote comes back to their composer.
         const nextPrompt =
-          nextTurn === undefined || nextTurn.delivery !== undefined
+          nextTurn === undefined ||
+          nextTurn.delivery !== undefined ||
+          turnSender(nextTurn) !== undefined
             ? undefined
             : resolvedContent(contentById, nextTurn.userMessageRef, "user")?.body;
         const answered = chatTurnAnsweredAttempt(turn) !== undefined;
@@ -632,7 +644,8 @@ export function ChatTranscript(props: ChatTranscriptProps) {
           else if (value === "rewind-message") {
             props.onRewindTurn?.({
               turnId: turn.id,
-              prompt: delivery === undefined ? userContent?.body : undefined,
+              prompt:
+                delivery === undefined && sentBy === undefined ? userContent?.body : undefined,
               removedTurns: turns.length - turnIndex,
             });
           } else if (value === "rewind-reply") {
@@ -653,7 +666,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
           } else if (value === "copy-references") {
             void copyText(
               chatTurnReferenceText({
-                userBody: userContent?.body,
+                userBody: sentBy?.text ?? userContent?.body,
                 attachments: attachments.map(
                   (attachment) => attachment?.displayName ?? "Attachment is unavailable.",
                 ),
@@ -669,14 +682,6 @@ export function ChatTranscript(props: ChatTranscriptProps) {
           }
         };
 
-        const sentBy =
-          delivery === undefined && turn.submissionId !== undefined
-            ? agentTurnSender(
-                String(props.view.thread.id),
-                String(turn.submissionId),
-                turn.sequence <= (props.view.thread.branchedFrom?.carriedTurnCount ?? 0),
-              )
-            : undefined;
         const providerGroups = props.providerGroups ?? [];
         const firstAttempt = turn.attempts[0];
         const previousTurnAttempt = previousTurnAttemptByTurnId.get(String(turn.id));
@@ -709,8 +714,8 @@ export function ChatTranscript(props: ChatTranscriptProps) {
               actions={messageActions}
               onAction={onAction}
             >
-              <article
-                aria-label={
+              <MessageArticle
+                label={
                   delivery !== undefined
                     ? turn.delivery?.kind === "side-task-report"
                       ? "Report from side task"
@@ -719,11 +724,16 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                         : turn.delivery?.kind === "helper-question"
                           ? "Questions from agents"
                           : "Agent results"
-                    : sentBy === undefined
-                      ? "Your message"
-                      : `Message from ${sentBy}`
+                    : "Your message"
                 }
-                className={delivery === undefined ? "turn-user" : "turn-child-result"}
+                sender={sentBy}
+                className={
+                  delivery !== undefined
+                    ? "turn-child-result"
+                    : sentBy === undefined
+                      ? "turn-user"
+                      : "turn-sender"
+                }
               >
                 {delivery !== undefined ? (
                   turn.delivery?.kind === "side-task-report" ? (
@@ -745,6 +755,10 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                       text={delivery.body}
                     />
                   )
+                ) : sentBy !== undefined ? (
+                  <SenderMessage at={turn.createdAt} prompt={userContent?.body} sender={sentBy}>
+                    {attachmentList}
+                  </SenderMessage>
                 ) : (
                   <>
                     <div className="bubble">
@@ -757,7 +771,6 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                       {attachmentList}
                     </div>
                     <TurnTime at={turn.createdAt} copyValue={userContent?.body} linkMode="chat" />
-                    <AgentTurnSender agentName={sentBy} />
                   </>
                 )}
                 {checkpoints === undefined ? null : (
@@ -779,7 +792,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
                     }}
                   />
                 )}
-              </article>
+              </MessageArticle>
             </TurnActionMenu>
             {routeDecision === undefined ? null : <RouteReceipt decision={routeDecision} />}
             {(() => {

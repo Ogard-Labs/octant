@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { fitAttachmentImage } from "../../composer/attachmentImageFit";
 import * as mentions from "../../chat/useThreadMentions";
 import { writeComposerSendKey } from "../../composer/composerSendKey";
+import { noticePill, openNotices } from "../../composer/composerNotices.test-support";
 import { WorkComposerAdapter, type WorkDraftStartStay } from "./WorkComposerAdapter";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { PickerGroup } from "@octant/domain";
@@ -171,34 +172,16 @@ describe("WorkComposerAdapter", () => {
     expect(html).not.toContain("Attach folder");
   });
 
-  it("carries host and Project context in the integrated top strip inside the composer's box", () => {
+  it("carries the computer and the folder in the strip under the prompt, inside the composer's box", () => {
     const { container } = render(<WorkComposerAdapter {...baseProps} hosts={twoHosts} />);
-    const frame = container.querySelector(".composer");
-    const surface = container.querySelector(".thread-composer__surface");
-    const topContext = container.querySelector(".composer-top-context");
-    const tray = container.querySelector(".composer-tray");
-    const row = container.querySelector(".composer-row");
-
-    expect(frame).not.toBeNull();
-    expect(tray).not.toBeNull();
-    if (
-      frame === null ||
-      surface === null ||
-      topContext === null ||
-      tray === null ||
-      row === null
-    ) {
-      throw new Error("Composer stack is incomplete.");
-    }
-    // Destination context sits in the integrated top strip above the prompt.
-    expect(surface.contains(tray)).toBe(true);
-    expect(topContext.contains(tray)).toBe(true);
+    const surface = container.querySelector<HTMLElement>(".thread-composer__surface");
+    const strip = screen.getByRole("group", { name: "Where and how the thread runs" });
+    expect(surface).toContainElement(strip);
     expect(
-      tray.compareDocumentPosition(screen.getByRole("textbox", { name: "First message" })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(tray.textContent).toContain("No folder");
-    expect(tray.querySelector(".host-selector--environment")).not.toBeNull();
+      screen.getByRole("textbox", { name: "First message" }).compareDocumentPosition(strip),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(strip).toHaveTextContent("No folder");
+    expect(strip.querySelector(".host-selector--environment")).not.toBeNull();
   });
 
   it("renders disabled send button when empty", () => {
@@ -231,18 +214,6 @@ describe("WorkComposerAdapter", () => {
   it("does not repeat the keyboard hint under the composer", () => {
     const html = renderToStaticMarkup(<WorkComposerAdapter {...baseProps} />);
     expect(html).not.toContain("Press Enter to start");
-  });
-
-  it("renders the multi-model pool control slot in the composer bar", () => {
-    const html = renderToStaticMarkup(
-      <WorkComposerAdapter {...baseProps} poolControl={<span>Pool control slot</span>} />,
-    );
-    expect(html).toContain("Pool control slot");
-  });
-
-  it("renders no pool control when the slot is not provided", () => {
-    const html = renderToStaticMarkup(<WorkComposerAdapter {...baseProps} />);
-    expect(html).not.toContain("Pool control slot");
   });
 });
 
@@ -498,6 +469,14 @@ describe("WorkComposerAdapter interactions", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("says why Send did nothing before a failure that still stands", async () => {
+    const user = userEvent.setup();
+    render(<WorkComposerAdapter {...baseProps} errorMessage="The thread could not be created." />);
+    await user.type(screen.getByLabelText("First message"), "Draft the brief{Enter}");
+    expect(noticePill()).toHaveTextContent("Choose a Project before sending.");
+    expect(noticePill()).toHaveTextContent("+1");
+  });
+
   it("opens a typeahead of openable threads when # is typed", async () => {
     const user = userEvent.setup();
     const onQueryChange = vi.fn();
@@ -646,7 +625,7 @@ describe("WorkComposerAdapter interactions", () => {
     expect(screen.queryByAltText("brief.png")).toBeNull();
     expect(screen.getByRole("status", { name: "Create from" })).toHaveTextContent("none");
     expect(screen.getAllByText("My Docs").length).toBeGreaterThan(0);
-    expect(await screen.findByText(/Model One: started\./)).toBeInTheDocument();
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Thread started"));
 
     // A second start keeps the Project and does not carry the cleared source.
     await user.type(prompt, "Draft second brief");
@@ -655,7 +634,11 @@ describe("WorkComposerAdapter interactions", () => {
     expect(onCreateThread.mock.calls[1]?.[0]).toBe("Draft second brief");
     expect(onCreateThread.mock.calls[1]?.[1]).toEqual([]);
     expect(onCreateThread.mock.calls[1]?.[6]).not.toHaveProperty("source");
-    await waitFor(() => expect(screen.getAllByText(/Model One: started\./)).toHaveLength(2));
+    await waitFor(() => expect(noticePill()).toHaveTextContent("2 threads started"));
+    const messages = await openNotices(user);
+    await waitFor(() =>
+      expect(within(messages).getAllByText(/Model One: started\./)).toHaveLength(2),
+    );
   });
 
   it("with ⌘↩ always, ⌘⇧↩ starts a Work thread and stays", async () => {
@@ -766,9 +749,7 @@ describe("WorkComposerAdapter interactions", () => {
     await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(2));
     await user.type(prompt, "Next brief");
     await act(async () => refuse());
-    await waitFor(() =>
-      expect(screen.getAllByText(/The provider is not signed in\./)).toHaveLength(2),
-    );
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Couldn't start 2 threads"));
     expect(prompt).toHaveValue("Next brief");
     expect(screen.getByRole("status", { name: "Create from" })).toHaveTextContent("none");
 
@@ -780,9 +761,7 @@ describe("WorkComposerAdapter interactions", () => {
     const nextFile = new File([new Uint8Array([137, 80, 78])], "next.png", { type: "image/png" });
     await user.upload(screen.getByLabelText("Choose attachment file"), nextFile);
     await act(async () => refuse());
-    await waitFor(() =>
-      expect(screen.getAllByText(/The provider is not signed in\./)).toHaveLength(3),
-    );
+    await waitFor(() => expect(noticePill()).toHaveTextContent("Couldn't start 3 threads"));
     expect(prompt).toHaveValue("");
     expect(screen.getByAltText("next.png")).toBeInTheDocument();
     expect(screen.queryByAltText("brief.png")).toBeNull();

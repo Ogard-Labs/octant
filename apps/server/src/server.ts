@@ -125,6 +125,7 @@ import {
   type DiagnosticLanguageServers,
   type ProviderExecutionPolicy,
   type PublishedSnapshotRunRequest,
+  type MessageSender,
   type ThreadMessageQueueCommand,
   type ThreadMessageQueueReadResult,
   type ThreadMessageQueueResult,
@@ -1522,6 +1523,7 @@ export function startOctantServer(
         readonly execute: (
           windowId: WindowId,
           command: ThreadMessageQueueCommand,
+          sender?: MessageSender,
         ) => Promise<ThreadMessageQueueResult>;
       };
     } = {};
@@ -2319,7 +2321,8 @@ export function startOctantServer(
     workThreadReadsSlot.current = workThreadReads;
     threadQueueSlot.current = {
       read: (targetWindowId, scope) => threadMessageQueue.read(targetWindowId, scope),
-      execute: (targetWindowId, command) => threadMessageQueue.execute(targetWindowId, command),
+      execute: (targetWindowId, command, sender) =>
+        threadMessageQueue.execute(targetWindowId, command, sender),
     };
     threadWaitsService = new ThreadWaitsService({
       hostStartedAt,

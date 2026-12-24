@@ -87,6 +87,7 @@ function renderQueue(
           agentLabels,
           changing: false,
           queue,
+          senderPlace: () => ({ thread: { title: "Budget numbers" } }),
         }),
       }),
     ),
@@ -95,6 +96,26 @@ function renderQueue(
 }
 
 describe("QueuedMessages", () => {
+  it("names who a waiting message is from and shows their words, not the frame round them", () => {
+    const queue = decodeThreadMessageQueueSnapshot({
+      ...queueSnapshot,
+      items: [
+        {
+          ...queueSnapshot.items[0],
+          payload: { mode: "work", prompt: "Message from another thread:\n\nUse the totals." },
+          sender: {
+            kind: "thread",
+            threadId: "00000000-0000-4000-8000-000000000302",
+            text: "Use the totals.",
+          },
+        },
+      ],
+    });
+    const host = renderQueue({ actsAsHostPerson: true, accessLevel: "full" }, queue);
+    expect(host.textContent).toContain("From Budget numbersUse the totals.");
+    expect(host.textContent).not.toContain("Message from another thread");
+  });
+
   it("keeps a waiting reference readable during edits and sends its original address", async () => {
     const id = "00000000-0000-4000-8000-000000000301";
     const provider = "ff000000-0000-4000-8000-000000000456";

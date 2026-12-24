@@ -1,7 +1,7 @@
 import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
 import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantAlert } from "../ui/base/OctantAlert";
 
 /**
  * Whether the thread around a composer has lost its host connection. The
@@ -45,16 +45,17 @@ export function useWindowSaysConnection(anotherComputer: boolean): boolean {
 export const RECONNECTED_NOTICE_MS = 4_000;
 
 /**
- * The one place a thread says its host connection is lost.
+ * The one place a thread says its host connection is lost: its composer's
+ * pill, before any other message, since it is why Send is held.
  *
  * A lost connection used to surface as a banner, a transcript note, a line in
  * the subagent strip and a queue row, all describing the same condition in
  * four voices. This notice is the only one that speaks; the strip and queue
  * dim and disable their controls instead. When the host answers again it says
- * "Reconnected" for a moment, so the change is seen rather than inferred from
- * the notice vanishing.
+ * "Reconnected" on the quiet line for a moment, so the change is seen rather
+ * than inferred from the notice vanishing.
  */
-export function ThreadConnectionNotice(props: {
+export function useThreadConnectionNotice(input: {
   readonly connected: boolean;
   /** Tries the host now instead of waiting for the next automatic attempt. */
   readonly onRetry?: () => void;
@@ -64,35 +65,35 @@ export function ThreadConnectionNotice(props: {
    * the window.
    */
   readonly anotherComputer?: boolean;
-}) {
+}): ComposerNoticeItem | undefined {
   const windowConnection = useContext(WindowConnectionContext);
   const reportKey = useId();
-  const reports = windowConnection !== undefined && props.anotherComputer !== true;
+  const reports = windowConnection !== undefined && input.anotherComputer !== true;
   const report = windowConnection?.report;
   const recovered = windowConnection?.recovered;
   const reported = useRef(false);
   useEffect(() => {
     if (!reports) return;
-    if (!props.connected) {
+    if (!input.connected) {
       reported.current = true;
       return;
     }
     if (!reported.current) return;
     reported.current = false;
     recovered?.();
-  }, [reports, props.connected, recovered]);
+  }, [reports, input.connected, recovered]);
   // Read when Retry is pressed, so a new function each render does not
   // withdraw and report the loss again.
-  const retry = useRef(props.onRetry);
-  retry.current = props.onRetry;
+  const retry = useRef(input.onRetry);
+  retry.current = input.onRetry;
   useEffect(() => {
-    if (!reports || report === undefined || props.connected) return;
+    if (!reports || report === undefined || input.connected) return;
     return report(reportKey, () => retry.current?.());
-  }, [reports, report, props.connected, reportKey]);
+  }, [reports, report, input.connected, reportKey]);
   const [reconnected, setReconnected] = useState(false);
   const wasLost = useRef(false);
   useEffect(() => {
-    if (!props.connected) {
+    if (!input.connected) {
       wasLost.current = true;
       setReconnected(false);
       return;
@@ -102,36 +103,28 @@ export function ThreadConnectionNotice(props: {
     setReconnected(true);
     const timer = window.setTimeout(() => setReconnected(false), RECONNECTED_NOTICE_MS);
     return () => window.clearTimeout(timer);
-  }, [props.connected]);
+  }, [input.connected]);
 
-  if (reports) return null;
-  if (!props.connected) {
-    return (
-      <OctantAlert
-        action={
-          props.onRetry === undefined ? undefined : (
-            <OctantButton onClick={props.onRetry} size="sm" type="button" variant="outline">
-              Retry now
-            </OctantButton>
-          )
-        }
-        className="thread-connection-notice"
-        testId="thread-connection-notice"
-        title="Can't reach this computer"
-        tone="warning"
-      >
-        <p>Reconnecting. Your draft is kept.</p>
-      </OctantAlert>
-    );
+  if (reports) return undefined;
+  if (!input.connected) {
+    return {
+      key: "thread-connection",
+      tone: "warning",
+      holdsSend: true,
+      title: "Can't reach this computer",
+      text: "Reconnecting. Your draft is kept.",
+      ...(input.onRetry === undefined
+        ? {}
+        : {
+            action: (
+              <OctantButton onClick={input.onRetry} size="sm" type="button" variant="secondary">
+                Retry now
+              </OctantButton>
+            ),
+          }),
+    };
   }
-  if (!reconnected) return null;
-  return (
-    <OctantAlert
-      className="thread-connection-notice"
-      testId="thread-connection-notice"
-      tone="success"
-    >
-      <p>Reconnected</p>
-    </OctantAlert>
-  );
+  return reconnected
+    ? { key: "thread-connection", tone: "neutral", transient: true, text: "Reconnected" }
+    : undefined;
 }

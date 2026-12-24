@@ -777,9 +777,10 @@ Dock visibility and responsive presentation follow [Right dock and bottom panel]
 ## Routines
 
 In Chat, Work and Code, the Environment **Automations** row shows the count
-of active and paused routines for the thread's Project. The separate **Add an
-automation** (+) menu offers **Follow up later**, **Follow up when a thread
-finishes** and **New automation** even while folded. Open the row to see this
+of active and paused routines for the thread's Project, and is not drawn while
+there are none. The panel's **Add…** menu offers **New automation**, **Follow up
+later** and **Follow up when a thread finishes**; choosing one opens its form in
+the row and gives it the keyboard. Open the row to see this
 thread's pending follow-ups, then routines created from this thread, then the
 rest of the Project's routines (another thread's follow-up among them); within
 each group, soonest next run first. The header shows the count. Each entry is
@@ -791,7 +792,7 @@ fixed slot at the row's end: **Change time** and **Cancel follow-up** for a
 follow-up here, because a one-time turn is moved or cancelled rather than
 paused, **Pause** or **Resume** for every other entry, and **Open in
 Automations** (maintainer request, 2026-11-17). These are the ordinary
-Automation commands. In Work the "+" menu also offers **Set a goal…** while the
+Automation commands. In Work the **Add…** menu also offers **Set a goal…** while the
 thread has no goal; Work's Goal group appears only once a goal exists or one is
 being set, and a thread without one re-reads it while the window is visible,
 stopping once a read is refused. Past five entries the row shows
@@ -840,8 +841,10 @@ schedule and its time zone, the first run, the missed-run policy,
 what each run does, and the exact prompt. **Create automation**
 or **Schedule follow-up** creates it as the person; **Dismiss**
 declines, so nothing is created and the agent is told so. The turn a
-follow-up sends is shown in the transcript under a "Scheduled follow-up" line
-with only its prompt, so a reader can tell it was scheduled and not typed. The
+follow-up sends is shown in the transcript as a line from "Automation" and the
+routine's name, which opens to only its prompt, so a reader can tell it was
+scheduled and not typed
+([Messages from another thread or agent](thread-view.md#messages-from-another-thread-or-agent)). The
 sidebar row shows no mark for a pending follow-up: no existing row mark fits a
 scheduled turn, and the Environment row is where it is managed.
 
@@ -858,8 +861,8 @@ Needs you and the danger ink for Did not succeed; the latest-run line carries th
 
 ## Subagents
 
-The [Environment Session group](workspace-presentation.md#environment-tool)
-leads with the thread's **Agents** list. Waiting runs appear first, then
+[Environment's Running part](workspace-presentation.md#environment-tool)
+holds the thread's **Agents** list once it has started one. Waiting runs appear first, then
 the other active runs, each with task, state, elapsed time and a menu with
 **Stop** where available. **Previous agents** folds finished and stopped
 runs behind a count. A row opens that subagent in the Agents dock, where reading, steering, and every other AgentRun control stay. While a Chat thread's host connection is lost it dims and

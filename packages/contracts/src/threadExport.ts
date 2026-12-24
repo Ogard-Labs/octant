@@ -14,6 +14,7 @@ import { BrowserCaptureId } from "./browserAutomation";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { ImageArtifactId, ImageJobId } from "./imageGeneration";
+import { MessageSenderKind } from "./messageSender";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
 import { ProviderInstanceId, ProviderModelId } from "./providers";
@@ -64,6 +65,8 @@ export const ThreadExportTranscriptEntry = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(1_000_000)),
   occurredAt: UtcTimestamp,
   status: ThreadExportTranscriptStatus,
+  /** What sent a `user` entry when it was not the person: the kind alone, never a name. */
+  sender: Schema.optional(MessageSenderKind),
 });
 export type ThreadExportTranscriptEntry = typeof ThreadExportTranscriptEntry.Type;
 

@@ -64,6 +64,7 @@ import {
 } from "./composer/composerStashDraft";
 import * as stashStorage from "./composer/composerStashStore";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
+import { chooseFromPlus } from "./composer/plusMenuTestSupport";
 import type { OctantHostBridge } from "./shell/hostBridge";
 import type { ComposerDraftRecovery, SavedComposerDraft } from "./composer/composerStashStore";
 import { writeThreadArrangement } from "./shell/activityViewModel";
@@ -390,7 +391,10 @@ describe("New thread's drafts", () => {
     await user.keyboard("{Enter}");
     await waitFor(() => expect(prompt).toHaveValue(text));
     expect([...disk.saved.values()].map((entry) => entry.draft.text)).toEqual(["Another plan"]);
-    await user.click(welcome.getByRole("button", { name: "Saved drafts" }));
+    // With words in the box its one drafts button saves them; what was kept
+    // before is in the plus menu.
+    expect(welcome.queryByRole("button", { name: "Saved drafts" })).toBeNull();
+    await chooseFromPlus(user, "Saved drafts");
     const picker = within(await screen.findByRole("dialog", { name: "Saved drafts" }));
     await user.click(picker.getByRole("button", { name: /Delete saved draft .*Another plan/ }));
     const confirm = await screen.findByRole("dialog", { name: "Delete this saved draft?" });
