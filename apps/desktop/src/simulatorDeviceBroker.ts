@@ -121,7 +121,11 @@ export function createSimulatorInputDelivery(
       return result(
         await helpers.send(
           command.udid,
-          { op: "describe-ui", timeoutMs: Math.min(budgetMs, 15_000) },
+          {
+            op: "describe-ui",
+            timeoutMs: Math.min(budgetMs, 15_000),
+            ...(command.feedback ? { feedback: true } : {}),
+          },
           budgetMs,
           cancelled,
         ),

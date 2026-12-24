@@ -1818,6 +1818,7 @@ describe("AndroidToolchainService", () => {
   it("sends a tap through the managed emulator and does not also send adb", async () => {
     const execute = discoveryExecutor();
     const actions: unknown[] = [];
+    let current = true;
     const service = new AndroidToolchainService({
       execute,
       access: async () => undefined,
@@ -1839,6 +1840,7 @@ describe("AndroidToolchainService", () => {
       fetchImpl: async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
         if (url.endsWith("/config")) {
+          current = false;
           return new Response(JSON.stringify({ width: 1080, height: 1920 }));
         }
         if (url.endsWith("/action")) {
@@ -1861,6 +1863,21 @@ describe("AndroidToolchainService", () => {
       message: "sent through serve-avd",
     });
     expect(execute).not.toHaveBeenCalled();
+
+    // Losing authority while reading the managed screen stops both delivery paths.
+    current = true;
+    const cancelled = await service.execute(
+      action("tap", {
+        actionId: "30000000-0000-4000-8000-000000000422",
+        point: { x: 540, y: 960 },
+        requestedBy: actor,
+      }),
+      context,
+      new DeviceInputFeedback(() => current),
+    );
+    expect(cancelled.outcome).toBe("cancelled");
+    expect(actions).toHaveLength(1);
+    expect(execute.mock.calls.some(([input]) => input.argv.includes("tap"))).toBe(false);
     await service.close();
   });
 
@@ -2108,7 +2125,7 @@ describe("AndroidToolchainService", () => {
       answer: (
         argv: ReadonlyArray<string>,
         outputRetention?: "first" | "newest",
-      ) => ReturnType<typeof processResult> | undefined,
+      ) => ReturnType<typeof processResult> | Promise<ReturnType<typeof processResult>> | undefined,
       executionContext: ExecutionContext = context,
     ) {
       const discovery = discoveryExecutor();
@@ -2180,6 +2197,86 @@ describe("AndroidToolchainService", () => {
         expect(evidence.diagnostics).toEqual([
           { severity: "note", message: "describe-ui listed 3 elements" },
         ]);
+      } finally {
+        await service.close();
+      }
+    });
+
+    it("checks cancellation again after resolving a named tap", async () => {
+      const controller = new AbortController();
+      const { service, commands, ready } = inspectionService((argv) => {
+        if (argv.includes("cat")) controller.abort();
+        return uiDump(screenXml)(argv);
+      });
+      try {
+        await ready;
+        const result = await service.execute(
+          action("tap", { requestedBy: actor, target: "sign_in" }),
+          context,
+          new DeviceInputFeedback(() => !controller.signal.aborted),
+        );
+        expect(result.outcome).toBe("cancelled");
+        expect(commands().some((argv) => argv.includes("tap"))).toBe(false);
+        expect(commands().filter((argv) => argv.includes("rm"))).toHaveLength(1);
+      } finally {
+        await service.close();
+      }
+    });
+
+    it("bounds the observation while its independent dump cleanup finishes", async () => {
+      const cleanup = Promise.withResolvers<ReturnType<typeof processResult>>();
+      const cleaning = Promise.withResolvers<void>();
+      let tapped = false;
+      const { service, commands, ready } = inspectionService((argv) => {
+        if (argv.includes("tap")) tapped = true;
+        if (tapped && argv.includes("rm")) {
+          cleaning.resolve();
+          return cleanup.promise;
+        }
+        return uiDump(screenXml)(argv);
+      });
+      try {
+        await ready;
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const feedback = new DeviceInputFeedback(() => true);
+        const delivered = service.execute(
+          action("tap", { requestedBy: actor, target: "sign_in" }),
+          context,
+          feedback,
+        );
+        await cleaning.promise;
+        await vi.advanceTimersByTimeAsync(4_000);
+        await expect(delivered).resolves.toMatchObject({ outcome: "succeeded" });
+        expect(feedback.screen).toEqual({ kind: "unavailable" });
+        expect(commands().filter((argv) => argv.includes("tap"))).toHaveLength(1);
+        expect(commands().filter((argv) => argv.includes("rm"))).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
+        cleanup.resolve(processResult(""));
+        await service.close();
+      }
+    });
+
+    it("hides partial text echoes while preserving the Android resource ID", async () => {
+      let typed = false;
+      const { service, ready } = inspectionService((argv) => {
+        if (argv.includes("text")) typed = true;
+        return uiDump(screenXml.replace("Sign in", typed ? "clipped" : ""))(argv);
+      });
+      try {
+        await ready;
+        const feedback = new DeviceInputFeedback(() => true);
+        const result = await service.execute(
+          action("type-text", { requestedBy: actor, text: "clipped input" }),
+          context,
+          feedback,
+        );
+        expect(result.outcome).toBe("succeeded");
+        expect(feedback.screen).toMatchObject({
+          kind: "changes",
+          text: expect.stringContaining('text="[redacted]" id="sign_in"'),
+        });
+        expect(JSON.stringify(feedback.screen)).not.toContain("clipped");
       } finally {
         await service.close();
       }

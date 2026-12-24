@@ -395,19 +395,24 @@ export function childAppleTools(
         const context = await contextFor(request);
         return context === undefined ? undefined : apple.discover(request, context);
       },
-      execute: async (_window, request: AppleActionRequest, feedback) => {
+      execute: async (_window, request: AppleActionRequest, feedback, destination) => {
         const startedAt = new Date().toISOString();
         const context = await contextFor(request, request.approval, request.kind);
         if (context === undefined) return undefined;
         const before = stateOf(context, request.simulatorId);
         const boots =
-          request.kind === "boot"
+          destination !== "running-only" &&
+          (request.kind === "boot"
             ? before === "shutdown" || before === undefined
-            : (request.kind === "run" || request.kind === "test") && before === "shutdown";
+            : (request.kind === "run" || request.kind === "test") && before === "shutdown");
         const named = request.simulatorId === undefined ? undefined : String(request.simulatorId);
         // Held before it boots, so a run that ends mid-boot still shuts it down.
         if (boots && named !== undefined) await device.booted(named);
-        const evidence = await apple.execute(request, context, feedback);
+        const evidence = await apple.execute(
+          request,
+          destination === "running-only" ? { ...context, requireRunningSimulator: true } : context,
+          feedback,
+        );
         const succeeded = evidence.outcome === "succeeded";
         if (named !== undefined) {
           if (request.kind === "shutdown" && succeeded) await device.forget(named);

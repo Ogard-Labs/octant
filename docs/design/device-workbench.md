@@ -153,11 +153,13 @@ does while an action runs is kept and sent in order.
 
 The desktop starts one native helper per Simulator on first use and owns it
 while it is in use; the helper never outlives the desktop, and a Mac without
-the developer tools gets a refusal instead of a helper. A
-request cancellation, timeout, idle expiry, or desktop shutdown closes stdin
-and sends SIGTERM, then SIGKILL after two seconds if needed. Shutdown waits up
-to two more seconds for observed exit and returns an explicit failure if exit
-cannot be confirmed. Repeated shutdown shares that completion. A stopping
+the developer tools gets a refusal instead of a helper. Optional screen
+feedback skips a busy helper. If that read times out or is cancelled, the
+desktop forgets its reply by ID so a pending input or viewer stays connected.
+Other request cancellations and timeouts, idle expiry and desktop shutdown
+close stdin and send SIGTERM, then SIGKILL after two seconds if needed.
+Shutdown waits up to two more seconds for observed exit and returns an explicit
+failure if exit cannot be confirmed. Repeated shutdown shares that completion. A stopping
 child stays owned and refuses new requests or replacement until it exits.
 Pending requests and viewers settle once when stopping begins; late replies
 and frames are ignored. Reply and frame listeners are removed after exit,
@@ -385,19 +387,25 @@ the requested platform, iOS by default). With several running it returns their
 names, IDs and states. With none running it lists known choices and their
 states, excluding unavailable devices. It shows at most 20 choices and marks
 a longer list truncated. Boot always needs an explicit ID and offers stopped
-devices. An omitted ID never starts a device. A build without a destination
-and a macOS test need no Simulator. Child tests that require an explicit
-Simulator ID keep that requirement. Selection happens before any approval so
-the person and the host see the same destination.
+devices. An omitted ID never starts a device. Simulator tests require an
+explicit ID because the test runner can boot its destination. A build without
+a destination and a macOS test need no Simulator. Selection happens before
+approval. An inferred run checks that the same Simulator is still the sole
+running choice after approval, checks its live state before building, and
+skips all boot commands. A change never redirects the approved request.
 
 For an agent's tap, swipe, typed text, hardware key or Repair input, the host
 reads the screen before delivery, reusing the fresh lookup for a named tap.
 After successful delivery it waits 300 ms for the screen to settle and reads
 it once more. The two optional reads have a four-second budget each. They use
-the same destination and the same compact text as `describe-ui`. Only the
-tool result carries this extra `screen` field. These reads create no separate
-actions, evidence, log artifacts or screenshots. A pane interaction incurs
-no extra read, and replaying an action reads nothing and injects nothing.
+the same destination and the same compact text as `describe-ui`. A slow
+Android dump cleanup can finish after that budget expires. Immediately
+before injection, including after a named lookup or stream attachment, the
+host rechecks thread identity, access posture, any required input grant and
+cancellation. Only the tool result carries this extra `screen` field. These
+reads create no separate actions, evidence, log artifacts or screenshots.
+A pane interaction incurs no extra read, and replaying an action reads nothing
+and injects nothing.
 
 - `changes` lists removed lines with `-` and added lines with `+`, counting
   duplicates. `unchanged` means the two complete listings agree.
@@ -410,9 +418,10 @@ no extra read, and replaying an action reads nothing and injects nothing.
   still succeeded. Inspect again with `describe-ui` if needed. Never repeat
   the input on account of a missing observation.
 
-Secure fields stay redacted. Feedback for typed text also redacts display
-text that echoes the submitted string, keeping element IDs intact. A failed
-lookup for a named tap still stops the tap before delivery.
+Secure fields stay redacted. Both listings for typed input hide all display
+text because a platform can transform or clip an echo. Element IDs, roles,
+states and coordinates remain visible. A failed lookup for a named tap
+still stops the tap before delivery.
 
 ## Screen and log inspection
 

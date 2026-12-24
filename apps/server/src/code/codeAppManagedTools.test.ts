@@ -3460,6 +3460,86 @@ describe("the Apple capability as an agent tool", () => {
     });
   });
 
+  it.each(["plan", "approval-gated"] as const)(
+    "withdraws input when a baseline crosses into %s",
+    async (posture) => {
+      const live = { executionPolicy: "full-access" as CodeThread["executionPolicy"] };
+      const inject = vi.fn();
+      const { tools } = appleTools(
+        {
+          execute: async (_window, _request, feedback) => {
+            expect(feedback).toBeDefined();
+            const controller = new AbortController();
+            await feedback?.observe(
+              controller,
+              false,
+              async () => {
+                live.executionPolicy = posture;
+                return { text: "Home", truncated: false };
+              },
+              async (guard) => {
+                if (guard.current()) inject();
+                return { outcome: "cancelled" };
+              },
+            );
+            expect(controller.signal.aborted).toBe(true);
+            return undefined;
+          },
+        },
+        live,
+      );
+      await tools.execute({
+        name: "octant_apple",
+        inputJson: JSON.stringify({ operation: "tap", simulatorId, x: 5, y: 6 }),
+      });
+      expect(live.executionPolicy).toBe(posture);
+      expect(inject).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps an inferred run bound to a running destination through approval and requires a test ID", async () => {
+    const phone = { simulatorId, platform: "ios", name: "Phone", state: "booted" };
+    const snapshot = async () => ({ simulators: [phone] }) as never;
+    const approval = vi.fn(async () => {
+      phone.state = "shutdown";
+      return {
+        status: "approved" as const,
+        approvalId: "d0000000-0000-4000-8000-000000000011" as never,
+      };
+    });
+    const { tools, execute, requestPaneOpen } = appleTools(
+      { snapshot },
+      { executionPolicy: "approval-gated" },
+      { request: approval },
+    );
+    const call = (operation: "run" | "test") => ({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation, projectPath: "App.xcodeproj" }),
+    });
+    expect(await tools.execute(call("test"))).toMatchObject({
+      isError: true,
+      result: { error: "device-id-required", choices: [{ simulatorId }] },
+    });
+    expect(approval).not.toHaveBeenCalled();
+    expect(await tools.execute(call("run"))).toMatchObject({
+      isError: true,
+      result: { error: "destination-changed" },
+    });
+    expect(approval).toHaveBeenCalledOnce();
+    expect(execute).not.toHaveBeenCalled();
+    expect(requestPaneOpen).not.toHaveBeenCalled();
+
+    phone.state = "booted";
+    const allowed = appleTools({ snapshot });
+    await allowed.tools.execute(call("run"));
+    expect(allowed.execute).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({ simulatorId, kind: "run" }),
+      undefined,
+      "running-only",
+    );
+  });
+
   it("shows Simulator choices without opening, asking or acting when there is no unique running destination", async () => {
     const secondId = "80000000-0000-4000-8000-000000000002";
     const simulators = [simulatorId, secondId].map((id) => ({

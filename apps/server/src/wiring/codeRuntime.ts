@@ -2944,7 +2944,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             if (context === undefined) return undefined;
             return await appleToolchainService.discover(request, context);
           },
-          execute: async (windowId, request, feedback) => {
+          execute: async (windowId, request, feedback, destination) => {
             const startedAt = new Date().toISOString();
             const context = await resolveAppleContext(
               windowId,
@@ -2956,7 +2956,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               { kind: "apple-action-request", request },
             );
             if (context === undefined) return undefined;
-            const evidence = await appleToolchainService.execute(request, context, feedback);
+            const evidence = await appleToolchainService.execute(
+              request,
+              destination === "running-only"
+                ? { ...context, requireRunningSimulator: true }
+                : context,
+              feedback,
+            );
             // An agent's shutdown closes a Simulator to every thread, and its
             // input keeps a live grant open, the same as the pane's.
             simulatorInputGrants.settle(String(windowId), request, evidence, context);

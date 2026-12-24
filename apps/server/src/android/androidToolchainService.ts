@@ -38,7 +38,7 @@ import {
   describeDeviceScreen,
   FEEDBACK_READ_MS,
   type DeviceInputFeedback,
-  type DeviceScreen,
+  type DeviceInputGuard,
   type ScreenField,
 } from "../deviceScreen";
 import type {
@@ -401,9 +401,9 @@ export class AndroidToolchainService {
     const controller = new AbortController();
     const active = this.#activate(request, controller, context);
     try {
-      const run = async (remember?: (screen: DeviceScreen) => void) =>
+      const run = async (guard?: DeviceInputGuard) =>
         this.#record(
-          await this.#run(request, context, controller.signal, startedAt, remember),
+          await this.#run(request, context, controller.signal, startedAt, guard),
           request,
           context,
         );
@@ -423,10 +423,14 @@ export class AndroidToolchainService {
             signal,
           );
           return screen.kind === "read"
-            ? describedAndroidElements(screen.elements, request.text)
+            ? describedAndroidElements(screen.elements, request.kind === "type-text")
             : undefined;
         },
-        run,
+        (guard) => {
+          // The baseline may have outlived this emulator's original connection.
+          if (serial !== this.#serialOf(request.emulatorId)) controller.abort();
+          return run(guard);
+        },
       );
     } finally {
       this.#active.delete(String(request.actionId));
@@ -680,7 +684,7 @@ export class AndroidToolchainService {
     context: AndroidExecutionContext,
     signal: AbortSignal,
     startedAt: string,
-    remember?: (screen: DeviceScreen) => void,
+    guard?: DeviceInputGuard,
   ): Promise<AndroidEmulatorEvidence> {
     const adb = this.#sdk.adbPath;
     const emulatorBin = this.#sdk.emulatorPath;
@@ -903,7 +907,7 @@ export class AndroidToolchainService {
             request.target,
             context,
             signal,
-            remember,
+            guard,
           );
           if (aimed.kind === "refused") {
             return await this.#logged(
@@ -916,8 +920,23 @@ export class AndroidToolchainService {
           }
           input = { ...request, point: aimed.point };
         }
-        const managed = await this.#serveAvdInput(input, serial, signal, startedAt);
+        const current = () =>
+          !signal.aborted &&
+          guard?.current() !== false &&
+          serial === this.#serialOf(request.emulatorId);
+        const managed = current()
+          ? await this.#serveAvdInput(input, serial, signal, startedAt, current)
+          : undefined;
         if (managed !== undefined) return managed;
+        if (!current()) {
+          return await this.#logged(
+            request,
+            "cancelled",
+            startedAt,
+            [{ severity: "note", message: "Input cancelled before delivery." }],
+            "not-required",
+          );
+        }
         const argv = inputArgv(adb, serial, input);
         if (argv === undefined) {
           return deniedEvidence(request, "invalid-destination", startedAt, this.#options.now());
@@ -1312,7 +1331,7 @@ export class AndroidToolchainService {
     target: string,
     context: AndroidExecutionContext,
     signal: AbortSignal,
-    remember?: (screen: DeviceScreen) => void,
+    guard?: DeviceInputGuard,
   ): Promise<
     | { readonly kind: "aimed"; readonly point: { readonly x: number; readonly y: number } }
     | {
@@ -1323,7 +1342,7 @@ export class AndroidToolchainService {
   > {
     const screen = await this.#readScreen(adb, serial, request, context, signal);
     if (screen.kind === "failed") return { ...screen, kind: "refused" };
-    remember?.(describedAndroidElements(screen.elements));
+    guard?.remember(describedAndroidElements(screen.elements));
     const match = matchAndroidElement(screen.elements, target);
     if (match.kind === "refused") {
       return { kind: "refused", outcome: "failed", message: match.message };
@@ -1681,6 +1700,7 @@ export class AndroidToolchainService {
     serial: string,
     signal: AbortSignal,
     startedAt: string,
+    current: () => boolean,
   ): Promise<AndroidEmulatorEvidence | undefined> {
     if (this.#options.serveAvd === undefined || !/^emulator-[0-9]+$/.test(serial)) {
       return undefined;
@@ -1699,6 +1719,7 @@ export class AndroidToolchainService {
       body = command.build(screen);
       if (body === undefined) return undefined;
     }
+    if (!current()) return undefined;
     let response: Response;
     try {
       response = await fetchImpl(
@@ -2421,7 +2442,7 @@ function shortResourceId(id: string): string {
 
 export function describedAndroidElements(
   elements: ReadonlyArray<AndroidScreenElement>,
-  typedText?: string,
+  redactDisplayText = false,
 ) {
   return describeDeviceScreen(
     elements.filter(
@@ -2432,7 +2453,7 @@ export function describedAndroidElements(
         element.className.endsWith("EditText"),
     ),
     describedElement,
-    typedText,
+    redactDisplayText,
   );
 }
 

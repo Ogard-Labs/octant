@@ -46,7 +46,7 @@ import {
   describeDeviceScreen,
   FEEDBACK_READ_MS,
   type DeviceInputFeedback,
-  type DeviceScreen,
+  type DeviceInputGuard,
   type ScreenField,
 } from "../deviceScreen";
 import { defaultTemporaryDirectory } from "../code/repositoryTestProcessPort";
@@ -147,7 +147,12 @@ export interface AppleProcessResult {
   readonly cleanupUncertain: boolean;
 }
 
+/** Only the host can mark a disposable observation. Required lookups keep their deadlines. */
+export type SimulatorInputRequest = AppleSimulatorRequest & { readonly feedback?: true };
+
 export interface AppleExecutionContext extends AppleExecutionScope {
+  /** A run inferred from a snapshot must never prepare or boot its destination. */
+  readonly requireRunningSimulator?: true;
   readonly checkoutRoot: string;
   readonly artifactRoot: string;
   readonly sourceRevision: string;
@@ -204,7 +209,7 @@ export interface AppleToolchainServiceOptions {
    * unavailable: Octant does not script Simulator.app.
    */
   readonly injectSimulatorInput?: (
-    request: AppleSimulatorRequest,
+    request: SimulatorInputRequest,
     context: AppleExecutionContext,
     timeoutMs: number,
     signal?: AbortSignal,
@@ -609,11 +614,8 @@ export class AppleToolchainService {
         );
       }
       await this.#persistReceipts();
-      const run = async (remember?: (screen: DeviceScreen) => void) =>
-        this.#record(
-          await this.#run(request, context, controller.signal, active, remember),
-          context,
-        );
+      const run = async (guard?: DeviceInputGuard) =>
+        this.#record(await this.#run(request, context, controller.signal, active, guard), context);
       if (!feedback || isBuildRequest(request) || !isAppleSimulatorInputKind(request.kind)) {
         return await run();
       }
@@ -625,6 +627,7 @@ export class AppleToolchainService {
           const screen = await this.#readScreen(
             {
               kind: "describe-ui",
+              feedback: true,
               actionId: input.actionId,
               correlationId: input.correlationId,
               threadId: input.threadId,
@@ -638,7 +641,7 @@ export class AppleToolchainService {
             signal,
           );
           return screen.kind === "described"
-            ? describedAppleElements(screen.description, input.text)
+            ? describedAppleElements(screen.description, input.kind === "type-text")
             : undefined;
         },
         run,
@@ -971,12 +974,13 @@ export class AppleToolchainService {
   async simulatorStateNow(
     simulatorId: AppleSimulatorRecord["simulatorId"],
     context: AppleExecutionContext,
+    signal = new AbortController().signal,
   ): Promise<AppleSimulatorRecord["state"] | undefined> {
     const listed = await this.#command(
       ["xcrun", "simctl", "list", "devices", "available", "--json"],
       context,
       DISCOVERY_TIMEOUT_MS,
-      new AbortController().signal,
+      signal,
     );
     if (!succeeded(listed)) return undefined;
     let state: AppleSimulatorRecord["state"] | undefined;
@@ -1087,7 +1091,7 @@ export class AppleToolchainService {
     context: AppleExecutionContext,
     signal: AbortSignal,
     active: ActiveAction,
-    remember?: (screen: DeviceScreen) => void,
+    guard?: DeviceInputGuard,
   ): Promise<AppleBuildEvidence> {
     const startedAt = active.receipt.startedAt;
     const outputs: Uint8Array[] = [];
@@ -1452,7 +1456,7 @@ export class AppleToolchainService {
             );
           }
           lookupCleanup = screen.cleanup;
-          remember?.(describedAppleElements(screen.description));
+          guard?.remember(describedAppleElements(screen.description));
           if (
             screen.description.truncated ||
             screen.description.total > screen.description.elements.length
@@ -1524,6 +1528,17 @@ export class AppleToolchainService {
             point: matched.element.center,
           };
         }
+        if (signal.aborted || guard?.current() === false) {
+          return evidence(
+            request,
+            "cancelled",
+            startedAt,
+            this.#options.now(),
+            [{ severity: "note", message: "Input cancelled before delivery." }],
+            [],
+            lookupCleanup,
+          );
+        }
         terminal = await this.#injectInput(deliveredRequest, context, signal);
         // Typed text must never land in stdout/stderr artifacts or diagnostics.
         // Success is verified by a later screenshot, log, or assertion.
@@ -1565,12 +1580,24 @@ export class AppleToolchainService {
         let readiness: AppleProcessResult | undefined;
         if (request.kind === "run" && request.simulatorId !== undefined) {
           this.#advance(active, "preparing-destination");
-          readiness = await this.#ensureSimulatorBooted(
-            request.simulatorId,
-            context,
-            request.timeoutMs,
-            signal,
-          );
+          if (context.requireRunningSimulator) {
+            // Even a readiness probe with bootstatus -b starts a stopped device.
+            if ((await this.simulatorStateNow(request.simulatorId, context, signal)) !== "booted") {
+              return evidenceForDenied(
+                request,
+                "destination-not-booted",
+                startedAt,
+                this.#options.now(),
+              );
+            }
+          } else {
+            readiness = await this.#ensureSimulatorBooted(
+              request.simulatorId,
+              context,
+              request.timeoutMs,
+              signal,
+            );
+          }
         }
         if (request.kind === "test") {
           // `xcodebuild test` builds and tests in one launch, which would run
@@ -2042,7 +2069,7 @@ export class AppleToolchainService {
   }
 
   async #readScreen(
-    request: AppleSimulatorRequest,
+    request: SimulatorInputRequest,
     context: AppleExecutionContext,
     signal: AbortSignal,
   ): Promise<
@@ -2093,7 +2120,7 @@ export class AppleToolchainService {
   }
 
   async #injectInput(
-    request: AppleSimulatorRequest,
+    request: SimulatorInputRequest,
     context: AppleExecutionContext,
     signal: AbortSignal,
   ): Promise<AppleProcessResult> {
@@ -3195,7 +3222,10 @@ const interactiveRoles = new Set([
   "Toggle",
 ]);
 
-export function describedAppleElements(description: SimulatorUiDescription, typedText?: string) {
+export function describedAppleElements(
+  description: SimulatorUiDescription,
+  redactDisplayText = false,
+) {
   return describeDeviceScreen(
     description.elements.filter(
       (element) =>
@@ -3205,7 +3235,7 @@ export function describedAppleElements(description: SimulatorUiDescription, type
         interactiveRoles.has(element.role),
     ),
     describedAppleElement,
-    typedText,
+    redactDisplayText,
     Math.max(0, description.total - description.elements.length),
     description.truncated,
   );

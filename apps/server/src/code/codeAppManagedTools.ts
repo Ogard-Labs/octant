@@ -399,7 +399,7 @@ const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
   [CODE_TERMINAL_TOOL_NAME]:
     "Use Octant's terminal for this Code task: run starts a command and waits up to 30 seconds for it to finish; a command still running then, such as a dev server, keeps running and run returns its output so far with commandCompleted false; then use read to follow it and get its exit code, write to send it input, or stop to end it, since a new run is refused while it runs. write supplies input to the running terminal, read checks its output, and stop terminates it. command is required for run or write. Check commandCompleted and commandExitCode; a running terminal is not proof that its command succeeded. For document artifacts, create files within the bound checkout and report their real relative paths. Octant's Files and Document tools provide host-authorized previews; never invent an artifact URL or claim a preview opened based on a write alone. Ordinary terminal permissions still apply.",
   [CODE_APPLE_TOOL_NAME]:
-    "Build, test, run, and inspect Apple apps through Octant's in-app Simulator pane and Apple workbench. Begin with discover or status and use the returned project, scheme, and destination identifiers for later operations. A missing simulatorId selects the only running Simulator or returns choices. Boot always needs an ID. discover, build, test, and run take projectPath: an .xcodeproj or .xcworkspace inside this thread's checkout, either relative to the checkout root (App/App.xcodeproj) or absolute under it; a path outside the checkout is refused. boot, run, and open show the selected Simulator in Octant's iOS Simulator pane — never launch Simulator.app, never run open -a Simulator, and never start serve-sim or another out-of-app simulator. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its role, id (accessibilityIdentifier), label (accessibilityLabel), title, value, and center in tap pixels; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's accessibility identifier, label, title, or value, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. After delivered input, screen reports changes (- removed, + added), the full listing, unchanged, or unavailable. If unavailable, use describe-ui without repeating the input. swipe goes from (x, y) to (toX, toY) in the same pixels, over durationMs when given — a short one flings a list, a long one drags. repair-input takes simulatorId; use it only after an input fails with input-disconnected. It restarts the Simulator's home screen, which closes the running apps, so run the app again afterwards. It is input like a tap: a live Allow input grant covers it, and without one an approval-gated thread asks the person first. logs takes simulatorId and bundleIdentifier and returns the app's unified-log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600, rounded up to whole minutes) sets how far back, five minutes by default, and includeCrashes adds the start of the app's newest three crash reports. open-url takes simulatorId and url, a credential-free http or https address, and opens it on the Simulator; an approval-gated thread shows the person the whole address. rotate takes simulatorId and turns the Simulator, to orientation (portrait or landscape) when given and the other way otherwise. start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned build, test, or runtime evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
+    "Build, test, run, and inspect Apple apps through Octant's in-app Simulator pane and Apple workbench. Begin with discover or status and use the returned project, scheme, and destination identifiers for later operations. A missing simulatorId selects the only running Simulator or returns choices. Boot and Simulator tests always need an ID. discover, build, test, and run take projectPath: an .xcodeproj or .xcworkspace inside this thread's checkout, either relative to the checkout root (App/App.xcodeproj) or absolute under it; a path outside the checkout is refused. boot, run, and open show the selected Simulator in Octant's iOS Simulator pane — never launch Simulator.app, never run open -a Simulator, and never start serve-sim or another out-of-app simulator. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its role, id (accessibilityIdentifier), label (accessibilityLabel), title, value, and center in tap pixels; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's accessibility identifier, label, title, or value, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. After delivered input, screen reports changes (- removed, + added), the full listing, unchanged, or unavailable. If unavailable, use describe-ui without repeating the input. swipe goes from (x, y) to (toX, toY) in the same pixels, over durationMs when given — a short one flings a list, a long one drags. repair-input takes simulatorId; use it only after an input fails with input-disconnected. It restarts the Simulator's home screen, which closes the running apps, so run the app again afterwards. It is input like a tap: a live Allow input grant covers it, and without one an approval-gated thread asks the person first. logs takes simulatorId and bundleIdentifier and returns the app's unified-log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600, rounded up to whole minutes) sets how far back, five minutes by default, and includeCrashes adds the start of the app's newest three crash reports. open-url takes simulatorId and url, a credential-free http or https address, and opens it on the Simulator; an approval-gated thread shows the person the whole address. rotate takes simulatorId and turns the Simulator, to orientation (portrait or landscape) when given and the other way otherwise. start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned build, test, or runtime evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
   [CODE_ANDROID_TOOL_NAME]:
     "Boot, inspect, and drive Android emulators through Octant's in-app Android emulator pane. Begin with discover or status and use the returned AVD names for later operations. A missing emulatorId selects the only running emulator or returns choices. Boot always needs an ID. boot, open, install, and launch show the selected emulator in Octant's Android emulator pane — never start an external emulator window as the place to look. open boots the destination if it is shut down, otherwise only opens the pane. shutdown stops it; screenshot returns its current screen as an image when it fits the provider image limit. describe-ui lists the labelled elements on screen as text in the result, one line each with its class, text, desc (content-desc), id (without the package:id/ prefix), and center in tap pixels; at most 300 elements, with truncated set when cut. tap takes either a point (x, y) in the pixels of the live screen or a target: an element's short or full resource-id, content-desc, or text, matched exactly in that order, and it taps that element's center; a target that no element or several elements carry is refused with the count. After delivered input, screen reports changes (- removed, + added), the full listing, unchanged, or unavailable. If unavailable, use describe-ui without repeating the input. swipe goes from (x, y) to (toX, toY) over durationMs when given. install takes a checkout-relative APK; launch takes a package name. logs takes packageName and returns that running app's log lines as text in the result, the newest 500 lines or 32 KiB, with truncated set when cut; sinceSeconds (at most 600) sets how far back, and includeCrashes adds the device's crash buffer, which also answers for an app that is no longer running. open-url takes url, a credential-free http or https address, and opens it on the emulator; an approval-gated thread shows the person the whole address. rotate takes orientation (portrait or landscape). start-recording starts a screen recording of at most 60 seconds and stop-recording ends it and keeps the video as a recording artifact; stopping never asks. Use only supported operations and inspect returned evidence before claiming success. discover, status, screenshot, describe-ui, logs, and open of a destination that is already running are reads; every other operation is an effect, which Plan mode refuses and an approval-gated thread runs only after the person allows it. An unavailable operation is not a successful action or permission to bypass the host's validation and approval policy.",
 };
@@ -447,6 +447,7 @@ export interface CodeAppleToolPort extends CodeDeviceEvidencePort {
     windowId: WindowId,
     request: AppleActionRequest,
     feedback?: DeviceInputFeedback,
+    destination?: "running-only",
   ) => Promise<AppleBuildEvidence | undefined>;
   readonly snapshot: (
     windowId: WindowId,
@@ -3991,7 +3992,8 @@ function selectRunningDevice(
   const available = devices.filter((device) => device.state !== "unavailable");
   const running = available.filter((device) => device.state === "booted");
   const [only] = running;
-  if (operation !== "boot" && only && running.length === 1) return only.id;
+  // The test runner can boot its destination even if it was running at selection.
+  if (operation !== "boot" && operation !== "test" && only && running.length === 1) return only.id;
   const choices =
     operation === "boot"
       ? available.filter((device) => device.state === "shutdown")
@@ -4001,9 +4003,11 @@ function selectRunningDevice(
   const reason =
     operation === "boot"
       ? "Boot needs an explicit destination."
-      : running.length === 0
-        ? "No eligible device is running."
-        : "Several devices are running.";
+      : operation === "test"
+        ? "Simulator tests need an explicit destination."
+        : running.length === 0
+          ? "No eligible device is running."
+          : "Several devices are running.";
   const shown = choices
     .slice(0, 20)
     .map(({ id, name, state }) => ({ [field]: id, name: name.slice(0, 128), state }));
@@ -4019,10 +4023,22 @@ function selectRunningDevice(
   };
 }
 
-function inputFeedback(options: CodeAppManagedToolsOptions, signal?: AbortSignal) {
-  return new DeviceInputFeedback(
-    () => !signal?.aborted && currentThreadIdentityFailure(options) === undefined,
-  );
+function inputFeedback(
+  options: CodeAppManagedToolsOptions,
+  approval: ToolActionApproval,
+  coveredByInputGrant: () => boolean,
+  signal?: AbortSignal,
+) {
+  return new DeviceInputFeedback(() => {
+    if (signal?.aborted || currentThreadIdentityFailure(options) !== undefined) return false;
+    const posture = currentPosture(options);
+    return (
+      posture !== "plan" &&
+      (!decidesCodeEffectsByApproval(posture) ||
+        approval.kind === "approved" ||
+        coveredByInputGrant())
+    );
+  });
 }
 
 /**
@@ -4172,20 +4188,33 @@ async function appleTool(
   if (signal?.aborted) return failure("tool-interrupted");
   const prepared = appleActionRequest(input, scope, options.uuid);
   if (prepared === undefined) return failure("invalid-apple-input");
+  const coveredByInputGrant = () =>
+    isAppleSimulatorInputKind(prepared.kind) &&
+    "simulatorId" in prepared &&
+    prepared.simulatorId !== undefined &&
+    apple.inputGrantIsOpen(options.windowId, options.thread.id, prepared.simulatorId);
   let request = prepared;
   if (!isDeviceRead(input.operation) && input.operation !== "stop-recording") {
     const decision = await deviceEffectApproval(
       options,
       { kind: "apple-action", request: prepared },
-      () =>
-        isAppleSimulatorInputKind(prepared.kind) &&
-        "simulatorId" in prepared &&
-        prepared.simulatorId !== undefined &&
-        apple.inputGrantIsOpen(options.windowId, options.thread.id, prepared.simulatorId),
+      coveredByInputGrant,
       signal,
     );
     if (decision.kind === "refused") return failure(decision.reason, decision.message);
     request = { ...prepared, approval: decision.approval };
+  }
+  const inferredRun = selectedSnapshot !== undefined && input.operation === "run";
+  if (inferredRun) {
+    // Approval binds to the original ID. Never switch to a different running device.
+    const snapshot = await apple.snapshot(options.windowId, scope);
+    const running = snapshot?.simulators.filter(
+      (device) => device.platform === (input.platform ?? "ios") && device.state === "booted",
+    );
+    if (running?.length !== 1 || running[0]?.simulatorId !== input.simulatorId) {
+      return failure("destination-changed", "Check status and specify the Simulator to run on.");
+    }
+    if (signal?.aborted) return failure("tool-interrupted");
   }
   const opensPane =
     (input.operation === "boot" || input.operation === "run") && input.simulatorId !== undefined;
@@ -4196,9 +4225,14 @@ async function appleTool(
     }
   }
   const feedback = isAppleSimulatorInputKind(request.kind)
-    ? inputFeedback(options, signal)
+    ? inputFeedback(options, request.approval, coveredByInputGrant, signal)
     : undefined;
-  const evidence = await apple.execute(options.windowId, request, feedback);
+  const evidence = await apple.execute(
+    options.windowId,
+    request,
+    feedback,
+    inferredRun ? "running-only" : undefined,
+  );
   if (evidence === undefined) return failure("apple-unavailable");
   const result = appleEvidenceResult(evidence, opensPane && apple.requestPaneOpen !== undefined);
   if (feedback && evidence.outcome === "succeeded") {
@@ -4359,14 +4393,15 @@ async function androidTool(
   if (signal?.aborted) return failure("tool-interrupted");
   const prepared = androidActionRequest(input, scope, options.uuid);
   if (prepared === undefined) return failure("invalid-android-input");
+  const coveredByInputGrant = () =>
+    isAndroidEmulatorInputKind(prepared.kind) &&
+    android.inputGrantIsOpen(options.windowId, options.thread.id, prepared.emulatorId);
   let request = prepared;
   if (!isDeviceRead(input.operation) && input.operation !== "stop-recording") {
     const decision = await deviceEffectApproval(
       options,
       { kind: "android-action", request: prepared },
-      () =>
-        isAndroidEmulatorInputKind(prepared.kind) &&
-        android.inputGrantIsOpen(options.windowId, options.thread.id, prepared.emulatorId),
+      coveredByInputGrant,
       signal,
     );
     if (decision.kind === "refused") return failure(decision.reason, decision.message);
@@ -4382,7 +4417,7 @@ async function androidTool(
     }
   }
   const feedback = isAndroidEmulatorInputKind(request.kind)
-    ? inputFeedback(options, signal)
+    ? inputFeedback(options, request.approval, coveredByInputGrant, signal)
     : undefined;
   const evidence = await android.execute(options.windowId, request, feedback);
   if (evidence === undefined) return failure("android-unavailable");

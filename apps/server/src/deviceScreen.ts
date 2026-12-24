@@ -15,7 +15,7 @@ export interface DeviceScreen {
 export function describeDeviceScreen<T>(
   elements: ReadonlyArray<T>,
   describe: (element: T, field: ScreenField) => string,
-  typedText?: string,
+  redactDisplayText = false,
   missing = 0,
   incomplete = false,
 ) {
@@ -23,7 +23,8 @@ export function describeDeviceScreen<T>(
   let bytes = 0;
   let truncated = incomplete || missing > 0;
   const field: ScreenField = (value, kind) => {
-    if (kind !== "id" && typedText && value.includes(typedText)) return '"[redacted]"';
+    // The platform can clip or transform an echo before we ever see it.
+    if (kind !== "id" && redactDisplayText) return '"[redacted]"';
     if (value.length > MAX_FIELD) truncated = true;
     return JSON.stringify(value.slice(0, MAX_FIELD));
   };
@@ -87,6 +88,11 @@ export function screenFeedback(
 export const FEEDBACK_READ_MS = 4_000;
 const SETTLE_MS = 300;
 
+export interface DeviceInputGuard {
+  readonly remember: (screen: DeviceScreen) => void;
+  readonly current: () => boolean;
+}
+
 type ScreenRead = (signal: AbortSignal) => Promise<DeviceScreen | undefined>;
 
 /**
@@ -112,14 +118,21 @@ export class DeviceInputFeedback {
     controller: AbortController,
     namedTap: boolean,
     read: ScreenRead,
-    deliver: (remember: (screen: DeviceScreen) => void) => Promise<T>,
+    deliver: (guard: DeviceInputGuard) => Promise<T>,
   ): Promise<T> {
     const signal = controller.signal;
     // A named tap already has to read a fresh tree to find its point.
     let before = namedTap ? undefined : await this.#read(signal, read);
-    if (!this.#current()) controller.abort();
-    const evidence = await deliver((screen) => {
-      before = screen;
+    const current = () => {
+      if (!this.#current()) controller.abort();
+      return !signal.aborted;
+    };
+    current();
+    const evidence = await deliver({
+      remember: (screen) => {
+        before = screen;
+      },
+      current,
     });
     if (evidence.outcome === "succeeded" && !signal.aborted) {
       const screen = await this.#read(signal, read, true);
@@ -133,9 +146,21 @@ export class DeviceInputFeedback {
       if (signal.aborted || !this.#current()) return undefined;
       if (settle) await delay(SETTLE_MS, undefined, { signal });
       if (settle && !this.#current()) return undefined;
-      const bounded = AbortSignal.any([signal, AbortSignal.timeout(FEEDBACK_READ_MS)]);
-      const screen = await read(bounded);
-      return bounded.aborted ? undefined : screen;
+      // A platform read can still be cleaning up its dump after cancellation.
+      // Keep that cleanup owned by the service without holding up delivery.
+      const timeout = new AbortController();
+      const bounded = AbortSignal.any([signal, timeout.signal]);
+      const timer = setTimeout(() => timeout.abort(), FEEDBACK_READ_MS);
+      const expired = Promise.withResolvers<undefined>();
+      const onAbort = () => expired.resolve(undefined);
+      bounded.addEventListener("abort", onAbort, { once: true });
+      try {
+        const screen = await Promise.race([read(bounded), expired.promise]);
+        return bounded.aborted ? undefined : screen;
+      } finally {
+        clearTimeout(timer);
+        bounded.removeEventListener("abort", onAbort);
+      }
     } catch {
       return undefined;
     }
