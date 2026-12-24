@@ -25,6 +25,14 @@ on:
       - .github/workflows/ci-scope.yml
       - scripts/ci-scope.ts
       - scripts/ci-visual-scope.ts
+      - apps/server/src/browser/hostChromium.ts
+      - apps/server/src/browser/hostChromium.smoke.ts
+      - scripts/smoke-packaged-chromium.ts
+      - scripts/package-desktop.ts
+      - scripts/verify-headless-build.ts
+      - apps/server/package.json
+      - package.json
+      - bun.lock
   workflow_dispatch:
     inputs:
       suite:
@@ -168,14 +176,8 @@ jobs:
         env:
           OCTANT_BROWSER_EXECUTABLE: /usr/bin/google-chrome
         run: bun apps/server/src/canvas/htmlVisualBrowser.smoke.ts
-      - name: Install the Chromium headless shell pinned by Playwright
-        run: node node_modules/playwright-core/cli.js install chromium --only-shell
-      - name: Check connector apps in browser, phone and desktop frames
-        run: |
-          bun build apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts \
-            --target=node --format=esm --external=playwright-core \
-            --outfile apps/server/dist/canvasConnectorAppBrowser.smoke.mjs
-          node apps/server/dist/canvasConnectorAppBrowser.smoke.mjs
+      - name: Check first-use Chromium install, offline restart and connector apps
+        run: bun scripts/smoke-packaged-chromium.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:

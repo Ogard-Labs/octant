@@ -216,6 +216,13 @@ export function selectVisualScope(files: ReadonlyArray<string>) {
           path,
         ) ||
         path === "apps/server/src/browser/hostChromium.ts" ||
+        path === "apps/server/src/browser/hostChromium.smoke.ts" ||
+        path === "scripts/smoke-packaged-chromium.ts" ||
+        path === "scripts/package-desktop.ts" ||
+        path === "scripts/verify-headless-build.ts" ||
+        path === "apps/server/package.json" ||
+        path === "package.json" ||
+        path === "bun.lock" ||
         path === "packages/client-runtime/src/connectorAppCalls.ts" ||
         path === "packages/contracts/src/connectorApps.ts" ||
         path === "packages/domain/src/canvasHtmlImport.ts" ||

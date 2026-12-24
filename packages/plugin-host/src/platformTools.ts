@@ -320,7 +320,7 @@ export const THEME_TOOL_HELP = [
 export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
   name: HTML_VISUAL_TOOL_NAME,
   description:
-    "Show interactive HTML above your reply when controls help. Preview first (PNG, contentHeight, warnings), then render a self-contained page. Call help for themes, images and layout.",
+    "Show interactive HTML above your reply. Preview first for PNG and contentHeight, then render a self-contained page with a title and height. Call help for themes, images and layout.",
   inputSchema: {
     type: "object",
     properties: {
