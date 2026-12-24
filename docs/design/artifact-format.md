@@ -147,8 +147,10 @@ header, and `definition`, the Canvas document.
 `title`, `mode`, and `projectId` repeat the definition's `title` and its
 provenance's `mode` and `projectId`. A host writes them equal, and no reader
 compares them, so a file from another writer can carry two titles. A card in
-the host's library shows the definition's title and the header's mode and
-`createdAt`.
+the host's library shows the definition's title and the header's `createdAt`.
+The mode it shows is the header's while the artifact is not open in a thread
+on that host; once it is, the mode is that of the provenance the host gave it
+there.
 
 Every `hostId` is trimmed text of 1 unit or more, with no upper bound and no
 pattern: in the header, in an entry's `artifact`, in `provenance`, and in a
@@ -362,11 +364,17 @@ For a reader of this format they come to these:
     `rich-text` or `callout` block, and only where the document and the block
     both declare 40 or later; it refuses the file form unless the block
     declares 57 or later. Its test reads characters and does not parse
-    Markdown. Outside a fenced code block whose fence starts within three
-    spaces of the start of its line, and outside a code span that opens and
-    closes on one line, it looks for `octant:`, in any mix of upper and lower
-    case, after `](`, after `<`, and after the `[label]:` that starts a
-    reference definition. It refuses each one that is not the address of a
+    Markdown. Outside a fenced code block and outside a code span that opens
+    and closes on one line, it looks for `octant:`, in any mix of upper and
+    lower case, in three places: after `](`, any white space, and a `<` or
+    none; after any `<`; and after a `[label]:` that starts a reference
+    definition within three spaces of the start of a line, any white space,
+    and a `<` or none. A fence is a run of three or more backticks, or of
+    three or more tildes, within three spaces of the start of its line. Its
+    block ends at the next line that starts the same way with a run of the
+    same character at least as long, whatever follows the run on that line,
+    which can be sooner than Markdown ends it, and with no such line it runs
+    to the end of the text. It refuses each one that is not the address of a
     link written `[name](address)`, with a title in double quotes after the
     address or none, in one of the three forms. So it refuses links Markdown
     reads as well formed (a name that runs over a line end or holds a `]`, an
@@ -377,11 +385,17 @@ For a reader of this format they come to these:
   - Version 39 also brought two rules about the same text, which the policy
     holds where the document and the block both declare 39 or later. It
     refuses a link written `[name](#block-<blockId>)` whose id names no block
-    of the document. And it holds footnotes: a footnote is a line that starts
-    with `[^label]:` together with the indented lines under it, and the policy
-    refuses one that reads as nothing or as more than 4,000 units, and a
-    document with more than 512 of them in such blocks. A link to a block
-    written another way and a call `[^label]` with no note are not refused.
+    of the document. And it holds footnotes. A footnote is a line that starts,
+    after at most three spaces, with `[^label]:`, where the label is 1 to 64
+    units with no white space and no `]`, together with the lines under it
+    that are not blank and start with a tab or with two or more spaces; a
+    blank line ends it. Within one block the first note of a label is the
+    note, and a later one of the same label is not counted. The policy refuses
+    a note that reads as nothing or as more than 4,000 units, and a document
+    with more than 512 notes in such blocks. Neither rule reads inside a
+    fenced code block or a code span, which are found as above. A link to a
+    block written another way and a call `[^label]` with no note are not
+    refused.
 - The policy also holds three budgets over the definition. No object or array
   sits more than 8 levels below the definition object, which is level 0, so
   `blocks` is level 1 and a block level 2. The listing gives nine shapes
@@ -487,11 +501,12 @@ like any other key.
 Every instance numbers its own entries, of every kind, in one sequence. A
 sequence has gaps by design. A writer whose create is answered with "already
 there" reads the key back: the same bytes mean its own earlier write landed,
-and anything else, other bytes or no bytes yet, means the slot is taken, so it
-leaves the slot and builds the entry again for the next one. The host gives up
-after 32 taken slots in a row. A founding record and a join request have no
-next slot, because they are valid at sequence 1 alone: a writer that finds its
-slot 1 taken starts again under a new key.
+and other bytes, or no file there, mean the slot is taken, so it leaves the
+slot and builds the entry again for the next one. When the store cannot answer
+that read, the host publishes nothing and tries the same slot again later. The
+host gives up after 32 taken slots in a row. A founding record and a join
+request have no next slot, because they are valid at sequence 1 alone: a
+writer that finds its slot 1 taken starts again under a new key.
 
 A writer writes the signature first and the entry second. A store, or a sync
 client between two computers, may still show a reader the entry before its
@@ -589,11 +604,11 @@ Entries about a Canvas:
   the versions this one revises, none for a first version and two or more for
   a merge. A tombstone's parents are the version heads its writer knew.
 - `bundle` is the artifact bundle, nested. A tombstone carries the bundle of a
-  version its writer held for the artifact: the current version of the Canvas
-  when the person deleted it in a thread, and the version that computer
-  applied or published last when they deleted it from the library, which with
-  two version heads need not be the one its library showed. No reader holds
-  that bundle to the tombstone's parents.
+  version its writer held for the artifact. The host publishes a deletion from
+  its library alone, and takes the version it came to hold last, counting each
+  version from the first time it applied or published it; with two version
+  heads that need not be the one its library showed. No reader holds that
+  bundle to the tombstone's parents.
 - `after` is at most 64 objects of `instanceId` and `sequence`, a whole number
   from 1, at most one per instance and in any order: for each other computer,
   the newest entry of the same kind about this Canvas the writer held when it
@@ -1242,10 +1257,12 @@ written and never by a language's collation.
   show, and the host's library does not list it.
 
 These four are what the log alone gives, and what the host shows for an
-artifact that is not open in a thread on it. For a Canvas that is open in a
-thread there the host weighs that thread's own versions as well, and can show
-another status for the same heads; [Artifact replica
-sync](artifact-replica-sync.md#artifact-sync-publish-and-pull) owns that.
+artifact that is not open in a thread on it once none of its own versions
+waits to be published: a host counts a version it has queued as one it holds.
+For a Canvas that is open in a thread there the host weighs that thread's own
+versions as well, and can show another status for the same heads; [Artifact
+replica sync](artifact-replica-sync.md#artifact-sync-publish-and-pull) owns
+that.
 
 A version's parents and writer are those of the first entry a reader applied
 or published under its version id. A later entry with the same id and body
@@ -1267,9 +1284,10 @@ time of its own. The dialog a card opens is not the card: with several version
 heads its title is that of the head first in the order above, by `versionId`,
 and the mode it shows is the `mode` of that definition's `provenance`, not the
 header's. The Project name shown is the `artifact.projectName` of the version
-or tombstone the reader applied or published last for the artifact, whichever
-bundle it shows, so it too can differ between readers. A comment or an answer
-entry does not change it.
+or tombstone the reader applied or published last for the artifact, or of a
+version of its own that waits to be published, whichever bundle it shows, so
+it too can differ between readers. A comment or an answer entry does not
+change it.
 
 ### Comments and answers once applied
 
@@ -1526,9 +1544,10 @@ and the four requests below and no other.
   the signed headers. The credential is an access key id and a secret key; the
   host sends no session token.
 - **Waiting.** The host gives a request 30 seconds, its body included. A 408,
-  429, 500, 502, 503, or 504, and a request that gets no answer in that time,
-  is tried three times in all, 0.1 and then 0.2 seconds apart, with the same
-  signature. `Retry-After` is not read. A 401 or 403 is not tried again.
+  429, 500, 502, 503, or 504, a redirect, and a request that gets no answer in
+  that time, is tried three times in all, 0.1 and then 0.2 seconds apart, with
+  the same signature. `Retry-After` is not read. A 401 or 403 is not tried
+  again.
 - **Create.** An endpoint has to honour `If-None-Match: *` by refusing the
   write when the key exists. The probe cannot tell an endpoint that ignores
   the header from one that honours it, since its key is new. The store module
@@ -1578,14 +1597,14 @@ What an implementation has to do depends on what it is for.
   It takes one number from the member listing, `canvasSchemaVersion`, without
   which it cannot refuse a document for declaring a later version. It checks
   the layout, strings, and numbers of the canonical text by parsing and
-  writing again, the key, the instance id, and the signature. For the six
-  membership kinds, and for a comment or an answer entry, whose limits this
-  page gives, it reaches the host's verdict. For an entry that carries a
-  definition it can show that a file is not a record; with the member listing
-  it can also check key order, and still cannot check value limits or the
-  version floors, which the listing gives as sentences, so it cannot show that
-  such a file is one. It can check the content hash too, which decides not
-  what the file is but whether a reader applies it.
+  writing again, the key, the instance id, the signature, and the two length
+  bounds. For the six membership kinds, and for a comment or an answer entry,
+  whose limits this page gives, it reaches the host's verdict. For an entry
+  that carries a definition it can show that a file is not a record; with the
+  member listing it can also check key order, and still cannot check value
+  limits or the version floors, which the listing gives as sentences, so it
+  cannot show that such a file is one. It can check the content hash too,
+  which decides not what the file is but whether a reader applies it.
 - **An indexer** also derives membership and applies entries as above, the
   share filter included: the texts that filter reads are found by their place
   and need no block catalogue. It holds the two length bounds and the 100,000
