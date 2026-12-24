@@ -4,7 +4,11 @@ import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { decodeCanvasPublicShareList } from "@octant/contracts/canvas-public-share";
-import { buildCanvasDocx, buildCanvasSpreadsheetXlsx } from "@octant/domain";
+import {
+  buildCanvasDocx,
+  buildCanvasSpreadsheetXlsx,
+  serializeCanvasSpreadsheetCsv,
+} from "@octant/domain";
 import { CANVAS_DOCX_MIME_TYPE, CANVAS_PPTX_MIME_TYPE } from "@octant/contracts/canvas-export";
 import { bytesToBase64 } from "../preview/renderedFileKind";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
@@ -295,7 +299,7 @@ function OfficeDownloadHarness() {
             }
           : head;
       },
-      htmlFile: async ({ canvasId, versionId, form, xlsx, pptx }) => {
+      htmlFile: async ({ canvasId, versionId, form, xlsx, csv, pptx }) => {
         const refused = {
           kind: "refused",
           code: "unavailable",
@@ -314,6 +318,22 @@ function OfficeDownloadHarness() {
           };
         }
         if (excel !== undefined) {
+          if (
+            form === "csv" &&
+            csv?.blockId === excel.forecast.blockId &&
+            csv.sheetId === "inputs"
+          ) {
+            const text = serializeCanvasSpreadsheetCsv(excel.forecast, csv.sheetId);
+            if (text === undefined) return refused;
+            return {
+              kind: "ready-binary",
+              canvasId,
+              versionId,
+              fileName: "Earlier report.csv",
+              mimeType: "text/csv;charset=utf-8",
+              base64: bytesToBase64(new TextEncoder().encode(text)),
+            };
+          }
           if (form !== "xlsx" || xlsx?.blockId !== excel.forecast.blockId) return refused;
           return {
             kind: "ready-binary",

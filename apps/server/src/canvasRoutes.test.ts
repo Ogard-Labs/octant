@@ -65,6 +65,7 @@ import {
   canvasEditablePptxPreview,
   canvasLookDesignSystem,
   canvasPaperLook,
+  canvasSpreadsheetCsvPreview,
   canvasSpreadsheetXlsxPreview,
   defaultShellSettings,
   defaultWindowWorkspace,
@@ -5920,6 +5921,18 @@ describe("editable Canvas downloads", () => {
       },
     };
   }
+
+  it("uses the reviewed CSV fallback when filename normalization exposes a credential", async () => {
+    const { budget, selected, download } = setup([], "Bearer:abcdefghijklm");
+    const csv = { blockId: budget.blockId, sheetId: "costs" };
+    const preview = canvasSpreadsheetCsvPreview(budget, csv.sheetId, selected.definition.title);
+    if (preview.kind !== "ready") throw new Error("Expected a CSV preview.");
+    const file = await download("csv", selected.versionId, { csv });
+    if (file.kind !== "ready-binary") throw new Error("Expected a CSV file.");
+    expect(file.fileName).toBe("canvas.csv");
+    expect(file.fileName).toBe(preview.fileName);
+    expect(preview.matches(Buffer.from(file.base64, "base64"))).toBe(true);
+  });
 
   it("decodes the reviewed Excel fallback when filename normalization exposes a credential", async () => {
     const { budget, selected, download } = setup([], "Bearer:abcdefghijklm");

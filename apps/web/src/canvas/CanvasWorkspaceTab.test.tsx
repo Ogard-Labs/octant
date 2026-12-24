@@ -4893,7 +4893,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     expect(client.reviseDocument).not.toHaveBeenCalled();
   });
 
-  it.each(["Word (.docx)", "Excel (.xlsx)", "PowerPoint (.pptx)"])(
+  it.each(["Word (.docx)", "Excel (.xlsx)", "PowerPoint (.pptx)", "CSV"])(
     "retires a requested %s review when a different version starts loading during the save",
     async (format) => {
       const title = `Save as ${format.split(" ")[0]}`;
@@ -5464,6 +5464,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     await user.tab();
     await choose(worksheet, "End", /Projected costs/);
     expect(dialog.getByText(/Net 50/)).toBeInTheDocument();
+    expect(dialog.getByRole("status")).toHaveTextContent("Earlier report.csv · 9 B");
     expect(dialog.queryByText(/Design,120/)).toBeNull();
     // Moving to a one-sheet workbook clears the previous second sheet, even
     // when both workbooks reuse the same sheet ID.
@@ -5500,7 +5501,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
         csv: { blockId: "forecast", sheetId: "costs" },
       });
       expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
-        "Saved Earlier report.csv.",
+        "Download requested for Earlier report.csv.",
       );
       expect(await create.mock.calls[0]?.[0].text()).toBe("Net\r\n50\r\n");
       expect(click).toHaveBeenCalledOnce();
