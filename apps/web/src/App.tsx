@@ -2807,6 +2807,12 @@ function LaunchedShell(
   const workSettings = useWorkSettings(workThreadClient, machineChanges.workNavigation);
   const chatController = useChatController({
     client: chatClient,
+    navigationOnly:
+      controller.workspace?.activeMode !== "chat" &&
+      controller.settings?.firstRunOnboarding !== "pending" &&
+      !controller.settingsOpen &&
+      !searchOpen &&
+      !createOpen,
     navigationRefreshMs: 0,
     changeRevision: machineChanges.chatNavigation,
     readCursorStore: chatReadCursorStore,

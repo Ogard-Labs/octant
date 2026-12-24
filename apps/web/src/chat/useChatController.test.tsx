@@ -3,6 +3,7 @@ import { appendComposerQuote } from "../composer/composerQuote";
 import { observeResultQuoteSend, sentResultQuotes } from "../composer/resultQuoteDraft";
 import { ChatClientFailure, type ChatClient } from "@octant/client-runtime/chat-client";
 import {
+  MAX_CHAT_NAVIGATION_THREADS,
   decodeChatAttachmentId,
   decodeChatBootstrap,
   decodeChatNavigation,
@@ -144,6 +145,217 @@ function toolsOffTurn(submissionId: ChatSubmissionId) {
     createdAt: now,
   });
 }
+
+describe("Chat in the shared sidebar", () => {
+  const snapshot = bootstrap();
+  const first = snapshot.threads[0]!;
+  const row = {
+    id: first.id,
+    title: first.title,
+    providerInstanceId: first.providerInstanceId,
+    updatedAt: first.updatedAt,
+    followUpOpen: true,
+    lastSequence: 8,
+  };
+  const shell = (navigation: ChatClient["navigation"]) =>
+    createMockClient({
+      bootstrap: vi.fn(async () => snapshot),
+      navigation,
+      thread: vi.fn(async () => threadView(8)),
+      subscribe: vi.fn(async function* () {}),
+    });
+
+  it("follows one navigation read and its changes before opening Chat or settings", async () => {
+    const navigation = vi
+      .fn<ChatClient["navigation"]>()
+      .mockResolvedValueOnce(
+        decodeChatNavigation({
+          threads: [
+            {
+              ...row,
+              awaitingInput: true,
+              awaitingKind: "user-input",
+              autoSettle: "never",
+              branchedFrom: { threadId: otherThreadId },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        decodeChatNavigation({
+          threads: [
+            {
+              ...row,
+              id: otherThreadId,
+              title: "Research",
+              toolsOff: true,
+              restartContinuationOff: true,
+            },
+          ],
+        }),
+      );
+    const client = shell(navigation);
+    const readCursorStore = seenHostReadCursorStore();
+    const { result, rerender } = renderHook(
+      ({ navigationOnly, changeRevision }) =>
+        useChatController({
+          client,
+          readCursorStore,
+          navigationOnly,
+          changeRevision,
+          navigationRefreshMs: 0,
+        }),
+      { initialProps: { navigationOnly: true, changeRevision: 0 } },
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.navigation).toMatchObject([
+      {
+        threadId,
+        followUp: true,
+        activity: "attention",
+        awaitingKind: "user-input",
+        unread: true,
+        lineageParentThreadId: otherThreadId,
+        autoSettle: "never",
+      },
+    ]);
+    expect(navigation).toHaveBeenCalledOnce();
+    rerender({ navigationOnly: true, changeRevision: 1 });
+    await waitFor(() =>
+      expect(result.current.navigation).toMatchObject([
+        {
+          threadId: otherThreadId,
+          title: "Research",
+          toolsOff: true,
+          restartContinuationOff: true,
+        },
+      ]),
+    );
+    expect(await result.current.completeThread(otherThreadId)).toMatchObject({ status: "refused" });
+    expect(client.bootstrap).not.toHaveBeenCalled();
+    expect(client.thread).not.toHaveBeenCalled();
+    expect(result.current.bootstrap).toBeUndefined();
+
+    rerender({ navigationOnly: false, changeRevision: 1 });
+    await waitFor(() => expect(result.current.bootstrap).toEqual(snapshot));
+    rerender({ navigationOnly: true, changeRevision: 1 });
+    rerender({ navigationOnly: false, changeRevision: 1 });
+    expect(client.bootstrap).toHaveBeenCalledOnce();
+    expect(navigation).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops stale details after a change while Chat is closed and refreshes them on return", async () => {
+    const navigation = vi
+      .fn<ChatClient["navigation"]>()
+      .mockResolvedValueOnce(decodeChatNavigation({ threads: [row] }))
+      .mockResolvedValueOnce(decodeChatNavigation({ threads: [] }));
+    const client = shell(navigation);
+    const { result, rerender } = renderHook(
+      ({ navigationOnly, changeRevision }) =>
+        useChatController({ client, navigationOnly, changeRevision, navigationRefreshMs: 0 }),
+      { initialProps: { navigationOnly: false, changeRevision: 0 } },
+    );
+    await waitFor(() => expect(result.current.bootstrap).toEqual(snapshot));
+    rerender({ navigationOnly: true, changeRevision: 1 });
+    await waitFor(() => expect(result.current.navigation).toHaveLength(0));
+    expect(client.bootstrap).toHaveBeenCalledOnce();
+    expect(result.current.bootstrap).toBeUndefined();
+    const fresh = decodeChatBootstrap({
+      settings: { ...snapshot.settings, version: 2, defaultModelId: "model-b" },
+      threads: [],
+    });
+    vi.mocked(client.bootstrap).mockResolvedValue(fresh);
+    rerender({ navigationOnly: false, changeRevision: 1 });
+    await waitFor(() => expect(result.current.bootstrap).toEqual(fresh));
+    expect(navigation).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the current thread for a sidebar command before full Chat details arrive", async () => {
+    const client = shell(async () => decodeChatNavigation({ threads: [row] }));
+    const { result } = renderHook(() =>
+      useChatController({ client, navigationOnly: true, navigationRefreshMs: 0 }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(client.bootstrap).not.toHaveBeenCalled();
+    await act(async () => {
+      expect(await result.current.completeThread(threadId)).toMatchObject({ status: "ok" });
+    });
+    expect(client.execute).toHaveBeenCalledWith({
+      kind: "complete-chat-thread",
+      threadId,
+      expectedVersion: first.version,
+    });
+  });
+
+  it("loads the active thread and settings even when the host opens on another mode", async () => {
+    const pending = deferred<ReturnType<typeof decodeChatNavigation>>();
+    const client = shell(() => pending.promise);
+    const current = { ...snapshot, threads: [{ ...first, pinned: true as const }] };
+    vi.mocked(client.bootstrap).mockResolvedValue(current);
+    const { result, rerender } = renderHook(
+      (open) =>
+        useChatController({
+          client,
+          navigationOnly: true,
+          navigationRefreshMs: 0,
+          ...(open ? { activeThreadId: threadId } : {}),
+        }),
+      { initialProps: false },
+    );
+    expect(client.thread).not.toHaveBeenCalled();
+    rerender(true);
+    await waitFor(() => expect(result.current.activeView?.thread.id).toBe(threadId));
+    await act(async () => pending.resolve(decodeChatNavigation({ threads: [row] })));
+    expect(result.current.bootstrap).toEqual(current);
+    expect(result.current.navigation).toMatchObject([{ threadId, pinned: true, followUp: true }]);
+    expect(client.bootstrap).toHaveBeenCalledOnce();
+  });
+
+  it("keeps newer navigation when a detail read finishes after leaving Chat", async () => {
+    const pending = deferred<typeof snapshot>();
+    const client = shell(async () => decodeChatNavigation({ threads: [] }));
+    vi.mocked(client.bootstrap).mockReturnValue(pending.promise);
+    const { result, rerender } = renderHook(
+      (revision) =>
+        useChatController({
+          client,
+          navigationOnly: revision !== 0,
+          changeRevision: revision,
+          navigationRefreshMs: 0,
+        }),
+      { initialProps: 0 },
+    );
+    rerender(1);
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await act(async () => pending.resolve(snapshot));
+    expect(result.current.bootstrap).toBeUndefined();
+    expect(result.current.navigation).toHaveLength(0);
+  });
+
+  it("keeps older Chats when the newest page may be incomplete", async () => {
+    const page = Array.from({ length: MAX_CHAT_NAVIGATION_THREADS }, (_, i) => ({
+      ...row,
+      id: decodeChatThreadId(`82100000-0000-4000-8000-${String(i).padStart(12, "0")}`),
+    }));
+    const client = shell(async () => decodeChatNavigation({ threads: page }));
+    vi.mocked(client.bootstrap).mockResolvedValue({
+      ...snapshot,
+      threads: [...page.map(({ id }) => ({ ...first, id })), first],
+    });
+    const { result } = renderHook(() =>
+      useChatController({
+        client,
+        navigationOnly: true,
+        navigationRefreshMs: 0,
+        changeRevision: 0,
+      }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.navigation).toHaveLength(MAX_CHAT_NAVIGATION_THREADS + 1);
+    expect(result.current.navigation.at(-1)?.threadId).toBe(threadId);
+    expect(client.bootstrap).toHaveBeenCalledOnce();
+  });
+});
 
 describe("useChatController", () => {
   it("opens a Tools off draft and only permits a deliberate text send to that thread", async () => {

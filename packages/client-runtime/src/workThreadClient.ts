@@ -13,6 +13,7 @@ import {
   WorkCoordinatorProposalOutcome,
   WorkCoordinatorView,
   WorkArchivedThreads,
+  WorkSettings,
   WorkThreadBootstrap,
   WorkThreadView,
   type WorkThread,
@@ -33,6 +34,8 @@ export interface WorkThreadClientOptions {
 
 export interface WorkThreadClient {
   bootstrap(signal?: AbortSignal): Promise<WorkThreadBootstrap>;
+  /** Older clients only expose settings through bootstrap. */
+  settings?(signal?: AbortSignal): Promise<WorkSettings | undefined>;
   navigation(): Promise<WorkThreadNavigation>;
   /** One page of archived threads, newest first, which bootstrap leaves out. */
   archivedThreads?(page?: {
@@ -72,34 +75,53 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
   validateLoopbackBaseUrl(options.baseUrl);
   const fetch = bindFetchPort(options.fetch);
   const lists = new ListReader(WorkThreadNavigation, fetch);
-  return {
-    async bootstrap(signal) {
-      let response: Response;
-      try {
-        response = await fetch(new URL("/api/work/threads/bootstrap", options.baseUrl).toString(), {
-          method: "GET",
-          headers: { "x-octant-window-capability": options.windowCapability },
-          ...(signal === undefined ? {} : { signal }),
-        });
-      } catch {
-        throw new WorkThreadClientFailure("Work thread service is unavailable.", 0);
-      }
+  const read = async (path: string, signal?: AbortSignal) => {
+    try {
+      return await fetch(new URL(path, options.baseUrl).toString(), {
+        method: "GET",
+        headers: { "x-octant-window-capability": options.windowCapability },
+        ...(signal === undefined ? {} : { signal }),
+      });
+    } catch {
+      throw unavailable();
+    }
+  };
+  async function bootstrap(signal?: AbortSignal) {
+    const response = await read("/api/work/threads/bootstrap", signal);
+    const body: unknown = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new WorkThreadClientFailure(
+        responseMessage(body, "Work thread bootstrap failed."),
+        response.status,
+      );
+    }
 
+    try {
+      return decodeHostAnswer(WorkThreadBootstrap)(body);
+    } catch {
+      throw new WorkThreadClientFailure(
+        "Work thread service returned an invalid bootstrap response.",
+        0,
+      );
+    }
+  }
+  return {
+    bootstrap,
+    async settings(signal) {
+      const response = await read("/api/work/settings", signal);
+      // A host predating this route still reports defaults in its bootstrap.
+      if (response.status === 404) return (await bootstrap(signal)).settings;
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkThreadClientFailure(
-          responseMessage(body, "Work thread bootstrap failed."),
+          responseMessage(body, "Work settings unavailable."),
           response.status,
         );
       }
-
       try {
-        return decodeHostAnswer(WorkThreadBootstrap)(body);
+        return decodeHostAnswer(WorkSettings)(body);
       } catch {
-        throw new WorkThreadClientFailure(
-          "Work thread service returned an invalid bootstrap response.",
-          0,
-        );
+        throw new WorkThreadClientFailure("Work thread service returned invalid settings.", 0);
       }
     },
 

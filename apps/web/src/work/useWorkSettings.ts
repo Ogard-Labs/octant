@@ -38,12 +38,12 @@ export interface WorkSettingsController {
 }
 
 /**
- * Work's defaults for new threads: read once from the Work bootstrap and
+ * Work's defaults for new threads: read without listing threads where supported and
  * saved with the version they were read at, so a save made against an older
  * copy is refused by the host and the page reloads instead of overwriting.
  */
 export function useWorkSettings(
-  client: Pick<WorkThreadClient, "bootstrap" | "execute"> | undefined,
+  client: Pick<WorkThreadClient, "bootstrap" | "settings" | "execute"> | undefined,
   /**
    * Bumps when the host journals Work navigation changes, which includes a
    * save from another window; without it this window kept starting threads
@@ -60,27 +60,37 @@ export function useWorkSettings(
   // Set before the first await, so a second change made before React
   // re-renders the disabled controls cannot send the same version twice.
   const saving = useRef(false);
+  const generation = useRef(0);
   const clientRef = useRef(client);
   clientRef.current = client;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
 
   const load = useCallback(async () => {
+    const request = ++generation.current;
     const current = clientRef.current;
     if (current === undefined) {
       setStatus("unsupported");
       return;
     }
     try {
-      const bootstrap = await current.bootstrap();
-      setSettings(bootstrap.settings);
-      if (bootstrap.settings === undefined) {
+      const defaults = current.settings
+        ? await current.settings()
+        : (await current.bootstrap()).settings;
+      if (request !== generation.current || current !== clientRef.current) return;
+      // Work navigation also announces unrelated thread changes. Preserve
+      // the same defaults object until the host actually advances its version.
+      setSettings((latest) =>
+        latest && defaults && latest.version >= defaults.version ? latest : defaults,
+      );
+      if (defaults === undefined) {
         setStatus("unsupported");
         setMessage("Settings for older folder threads are unavailable on this computer.");
       } else {
         setStatus("ready");
       }
     } catch {
+      if (request !== generation.current || current !== clientRef.current) return;
       setStatus("unsupported");
       setMessage("Settings for older folder threads are unavailable on this computer.");
     }
@@ -90,6 +100,8 @@ export function useWorkSettings(
   // keeps the settings in hand while it re-reads them.
   useEffect(() => {
     setStatus(client === undefined ? "unsupported" : "loading");
+    setSettings(undefined);
+    setMessage(undefined);
   }, [client]);
 
   useEffect(() => {
@@ -102,6 +114,7 @@ export function useWorkSettings(
       const saved = settingsRef.current;
       if (current === undefined || saved === undefined || saving.current) return false;
       saving.current = true;
+      const beforeSave = generation.current;
       const model =
         "defaultModel" in change
           ? change.defaultModel
@@ -134,7 +147,13 @@ export function useWorkSettings(
             : { restartContinuation: change.restartContinuation }),
         });
         if ("kind" in result && result.kind === "settings-updated") {
-          setSettings(result.settings);
+          if (current === clientRef.current) {
+            // A newer cross-window read can already contain the next save.
+            if (generation.current === beforeSave) generation.current += 1;
+            setSettings((latest) =>
+              latest && latest.version > result.settings.version ? latest : result.settings,
+            );
+          }
           return true;
         }
         setMessage(
