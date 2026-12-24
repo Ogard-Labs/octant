@@ -6054,6 +6054,17 @@ export function canvasLaterFloorMessage(actual: unknown): string {
 }
 
 /**
+ * The floors the definition schema holds, as data: the version each starts at
+ * and what it requires, in the order the schema checks them. The member
+ * listing of the artifact format reference carries them for a reader that
+ * cannot import this module.
+ */
+export const CANVAS_VERSION_FLOORS: ReadonlyArray<{
+  readonly since: number;
+  readonly requirement: string;
+}> = CANVAS_VERSION_GATES.map(({ since, requirement }) => ({ since, requirement }));
+
+/**
  * The design system a Canvas follows: its name, where it came from (a
  * `DESIGN.md` path, as the person reads it), and its tokens. Typed blocks draw
  * their colours from the tokens; a design keeps its own brand. The Canvas

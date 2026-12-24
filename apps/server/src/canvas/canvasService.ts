@@ -1492,7 +1492,13 @@ export class CanvasService {
    * Canvas's next version, or as its first one when it is not open in a
    * thread here yet (bind to a compatible thread).
    *
-   * The content - title, blocks, sources, presentation - is adopted as given.
+   * The content - title, blocks, sources, presentation - is adopted as given,
+   * at the schema version it was written under, as a Canvas carried in with a
+   * moved thread is. Stamping the version envelope with this runtime's own
+   * version instead would refuse every version written before the latest
+   * bump, because an envelope and its definition declare one version. A
+   * Canvas's history never moves to an earlier schema version, so a version
+   * written under an earlier one than the head here is still refused.
    * The provenance is never taken from the other computer: a first version
    * names the thread, Project, and mode `context` authorizes, and a later
    * one keeps the thread the Canvas is already bound to. The caller has
@@ -1528,7 +1534,7 @@ export class CanvasService {
           return { kind: "denied", message: "The thread cannot take this artifact." };
         }
         const version = decodeCanvasVersion({
-          schemaVersion: CANVAS_SCHEMA_VERSION,
+          schemaVersion: input.content.schemaVersion,
           canvasId: input.canvasId,
           versionId: input.versionId,
           sequence: 1,
@@ -1561,7 +1567,7 @@ export class CanvasService {
         return { kind: "denied", message: "The version is from a different mode." };
       }
       const next = decodeCanvasVersion({
-        schemaVersion: CANVAS_SCHEMA_VERSION,
+        schemaVersion: input.content.schemaVersion,
         canvasId: input.canvasId,
         versionId: input.versionId,
         sequence: current.sequence + 1,

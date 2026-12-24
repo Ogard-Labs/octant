@@ -390,6 +390,16 @@ function choiceAnswerPrecedes(
   );
 }
 
+/**
+ * Text order by UTF-16 code unit. Every reader has to settle the same way, and
+ * `localeCompare` orders by the collation of the computer it runs on: Danish
+ * and Norwegian sort `aa` after `ab`, so two computers would disagree on two
+ * ids.
+ */
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 function choiceAnswerOccurredAt(change: ReplicaChoiceAnswerChange): string {
   return change.kind === "set" ? change.answer.answeredAt : change.clearedAt;
 }
@@ -405,9 +415,12 @@ function compareChoiceAnswerRecords(
   if (Number.isFinite(leftMs) && Number.isFinite(rightMs) && leftMs !== rightMs) {
     return leftMs - rightMs;
   }
-  const timeOrder = leftTime.localeCompare(rightTime);
+  // A time has one written form, so two that name one instant are one text.
+  // This orders only what no decoded change holds: one instant written two
+  // ways, or a text that names no instant.
+  const timeOrder = compareText(leftTime, rightTime);
   if (timeOrder !== 0) return timeOrder;
-  const instanceOrder = String(left.instanceId).localeCompare(String(right.instanceId));
+  const instanceOrder = compareText(String(left.instanceId), String(right.instanceId));
   if (instanceOrder !== 0) return instanceOrder;
   const leftSeq = left.sequence ?? Number.MAX_SAFE_INTEGER;
   const rightSeq = right.sequence ?? Number.MAX_SAFE_INTEGER;
@@ -501,13 +514,13 @@ export function replicaArtifactHeads(
     .map((version) => ({ kind: "version", versionId: version.versionId }));
   versions.sort((left, right) =>
     left.kind === "version" && right.kind === "version"
-      ? String(left.versionId).localeCompare(String(right.versionId))
+      ? compareText(String(left.versionId), String(right.versionId))
       : 0,
   );
   const tombstones: ReplicaArtifactHead[] = [...record.tombstones]
     .sort(
       (left, right) =>
-        String(left.originInstanceId).localeCompare(String(right.originInstanceId)) ||
+        compareText(String(left.originInstanceId), String(right.originInstanceId)) ||
         left.originSequence - right.originSequence,
     )
     .map((tombstone) => ({
