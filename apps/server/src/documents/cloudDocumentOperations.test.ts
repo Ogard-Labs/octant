@@ -362,6 +362,32 @@ describe("authority and interrupted saves", () => {
     },
   );
 
+  it("keeps an earlier conflict for checks that start during the next save's baseline", async () => {
+    const file = documentCase();
+    const first = await file.prepare();
+    const changed = { ...file.current(), version: "changed" };
+    file.read.mockResolvedValueOnce(changed);
+    expect(await file.service.save(file.scope, first)).toEqual({ outcome: "conflict" });
+    expect(await file.service.reconcile(file.scope, first)).toEqual({ outcome: "conflict" });
+    const baseline = Promise.withResolvers<CloudDocumentSnapshot>();
+    file.read.mockReturnValueOnce(baseline.promise);
+    const next = file.service.save(file.scope, { ...first, operationId: randomUUID() });
+    const checking = file.service.reconcile(file.scope, first);
+    const other = randomUUID();
+    file.authorize.mockImplementation((_, ref) =>
+      ref === other ? { ...file.access, generation: 2 } : file.access,
+    );
+    const changedGrant = file.service.reconcile(file.scope, { ...first, opaqueRef: other });
+    baseline.resolve(changed);
+    expect(await next).toEqual({ outcome: "conflict" });
+    expect(await checking).toEqual({ outcome: "conflict" });
+    expect(await changedGrant).toEqual({ outcome: "refused" });
+    expect(await file.service.reconcile(file.scope, first)).toEqual({ outcome: "refused" });
+    expect(file.service.draft(file.scope, first)).toBeUndefined();
+    expect(file.write).not.toHaveBeenCalled();
+    expect(file.evidence).not.toHaveBeenCalled();
+  });
+
   it("uses the receipt that arrived while Check result waited for the save", async () => {
     const file = documentCase();
     const command = await file.prepare();
@@ -400,8 +426,15 @@ describe("authority and interrupted saves", () => {
       expect(await file.service.save(file.scope, command)).toEqual({ outcome: "unconfirmed" });
       file.authorize.mockReturnValueOnce(undefined);
       expect(await file.service.reconcile(file.scope, command)).toEqual({ outcome: "refused" });
+      if (outcome === "refused") {
+        file.authorize.mockReturnValue({ ...file.access, generation: 2 });
+        expect(await file.service.reconcile(file.scope, command)).toEqual({ outcome: "refused" });
+        file.authorize.mockReturnValue(file.access);
+      }
       expect(file.journal.finish).toHaveBeenCalledTimes(1);
-      expect(await file.service.reconcile(file.scope, command)).toEqual({ outcome });
+      expect(await file.service.reconcile(file.scope, command)).toEqual(
+        outcome === "refused" ? { outcome: "write-refused", operation: "replace" } : { outcome },
+      );
       expect(file.journal.finish).toHaveBeenLastCalledWith(
         expect.any(String),
         command.operationId,

@@ -188,6 +188,8 @@ export interface CloudDocumentJournal {
     bindingDigest: string,
   ) =>
     | { readonly kind: "create"; readonly outcome: "conflict" }
+    | { readonly kind: "create" | "replace"; readonly outcome: "refused" }
+    | { readonly kind: "copy"; readonly outcome: "refused"; readonly peerBindingDigest: string }
     | {
         readonly kind: CloudDocumentMutation["kind"];
         readonly outcome: "saved";

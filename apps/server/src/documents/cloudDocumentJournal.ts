@@ -103,6 +103,18 @@ export function createCloudDocumentJournal(journal: Journal): CloudDocumentJourn
       // can resolve a lost conflict reply without keeping the proposed content.
       if (record.kind === "create" && record.outcome === "conflict")
         return { kind: "create", outcome: "conflict" };
+      if (record.outcome === "refused") {
+        if (record.kind !== "copy") return { kind: record.kind, outcome: "refused" };
+        if (!record.originalBindingDigest) return undefined;
+        return {
+          kind: "copy",
+          outcome: "refused",
+          peerBindingDigest:
+            record.bindingDigest === bindingDigest
+              ? record.originalBindingDigest
+              : record.bindingDigest,
+        };
+      }
       if (record.outcome !== "saved" || !record.verifiedRevision) return undefined;
       return { kind: record.kind, outcome: "saved", verifiedRevision: record.verifiedRevision };
     },

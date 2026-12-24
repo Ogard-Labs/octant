@@ -192,6 +192,122 @@ it("recovers a creation conflict only for the journaled destination and scope af
   expect(write).toHaveBeenCalledTimes(1);
 });
 
+it.each(["replace", "copy", "create"] as const)(
+  "distinguishes a refused %s receipt from a denied check across restarts",
+  async (operation) => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-refused-receipt-"));
+    onTestFinished(() => rm(directory, { recursive: true, force: true }));
+    const scope: CloudDocumentScope = {
+      mode: "code",
+      principalId: randomUUID(),
+      projectId: randomUUID(),
+      threadId: randomUUID(),
+      bindingId: randomUUID(),
+      actor: "person",
+    };
+    const original: CloudDocumentAccess = {
+      source: {
+        route: "personal",
+        service: "docs",
+        account: "private",
+        kind: "document",
+        item: "doc",
+      },
+      permission: "read-write",
+      connectionId: randomUUID(),
+      generation: 1,
+      plan: false,
+      condition: "required-revision",
+    };
+    const folder: CloudDocumentAccess = {
+      ...original,
+      source: { ...original.source, kind: "folder", service: "drive", item: "new" },
+      condition: "none",
+      exclusiveCreate: true,
+    };
+    const grants = new Map([
+      ["original", original],
+      ["destination", folder],
+    ]);
+    const edit = { kind: "paragraph", anchor: "1", text: "Private edit" } as const;
+    const operationId = randomUUID();
+    const input = {
+      operationId,
+      edit,
+      format: "docs",
+      destinationRef: "destination",
+      name: "Private name",
+    } as const;
+    const read = vi.fn<CloudDocumentAdapter["read"]>(async () => ({
+      source: original.source,
+      content: edit,
+      version: "before",
+    }));
+    const write = vi.fn<CloudDocumentAdapter["write"]>(async () => ({ outcome: "refused" }));
+    const options = {
+      authorize: (_scope: CloudDocumentScope, ref: string) => grants.get(ref),
+      copyRefs: () => grants,
+      adapter: { read, write },
+    };
+    const expected = { outcome: "write-refused", operation };
+    const denied = { outcome: "refused" };
+    const targetRef = operation === "replace" ? "original" : "destination";
+    await withJournal(directory, async (journal) => {
+      const service = createCloudDocumentOperations({ ...options, journal });
+      const opened = await service.open(scope, { opaqueRef: "original" });
+      if (opened.outcome !== "opened") throw new Error("Expected an authorized source.");
+      const proposal = { ...input, opaqueRef: "original", revision: opened.revision };
+      const attempt =
+        operation === "replace"
+          ? service.save
+          : operation === "copy"
+            ? service.saveCopy
+            : service.create;
+      const saving = attempt(scope, proposal);
+      const checking = service.reconcile(scope, {
+        opaqueRef: operation === "create" ? "destination" : "original",
+        operationId,
+      });
+      expect(await saving).toEqual(denied);
+      expect(await checking).toEqual(expected);
+      expect(service.draft(scope, proposal)).toBeUndefined();
+    });
+    read.mockClear();
+    await withJournal(directory, async (journal, records) => {
+      const service = createCloudDocumentOperations({ ...options, journal });
+      for (const [opaqueRef, grant] of grants) {
+        const check = { opaqueRef, operationId };
+        const allowed = operation === "copy" || opaqueRef === targetRef;
+        expect(await service.reconcile(scope, check)).toEqual(allowed ? expected : denied);
+        expect(await service.reconcile({ ...scope, threadId: randomUUID() }, check)).toEqual(
+          denied,
+        );
+        expect(await service.reconcile(scope, { ...check, operationId: randomUUID() })).toEqual(
+          denied,
+        );
+        grants.set(opaqueRef, { ...grant, generation: 2 });
+        expect(await service.reconcile(scope, check)).toEqual(denied);
+        if (operation === "copy") {
+          const peer = opaqueRef === "original" ? "destination" : "original";
+          expect(await service.reconcile(scope, { opaqueRef: peer, operationId })).toEqual(denied);
+        }
+        grants.set(opaqueRef, grant);
+      }
+      if (operation === "copy") {
+        const check = { opaqueRef: "original", operationId };
+        grants.set("ambiguous", folder);
+        expect(await service.reconcile(scope, check)).toEqual(denied);
+        grants.delete("ambiguous");
+        grants.delete("destination");
+        expect(await service.reconcile(scope, check)).toEqual(denied);
+      }
+      expect(records()).not.toMatch(/private/i);
+    });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(read).not.toHaveBeenCalled();
+  },
+);
+
 it("keeps an interrupted edit unresolved after restart without storing the draft or provider identifiers", async () => {
   const directory = await mkdtemp(join(tmpdir(), "octant-cloud-interruption-"));
   onTestFinished(() => rm(directory, { recursive: true, force: true }));

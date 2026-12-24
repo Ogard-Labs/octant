@@ -2056,7 +2056,11 @@ Do not expose unrestricted MCP calls under a document grant.
    read, and uses the latest evidence for that operation. Return a known
    conflict even if the original response was lost. For creation, recover
    that status from the journal only under the original thread binding and
-   destination grant. Require an authorized read and provider evidence to
+   destination grant. A refused status check gives no evidence about the
+   write. Report **Write refused** only after recording a definitive refusal
+   for that operation and verifying the original scope and live grants.
+   For a copy, verify both the original and the destination, including
+   after restart. Require an authorized read and provider evidence to
    confirm success. Block further writes until the outcome is known.
    Never replay a write.
    After **Back**, reopening **New document** at the same authorized
