@@ -9,6 +9,7 @@ import {
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 import {
   buildCanvasSpreadsheetXlsx,
+  canvasSpreadsheetXlsxPreview,
   parseCanvasSpreadsheetCsv,
   parseCanvasSpreadsheetXlsx,
   serializeCanvasSpreadsheetCsv,
@@ -40,6 +41,158 @@ function sampleSpreadsheet() {
 }
 
 describe("canvasSpreadsheetIo", () => {
+  it("samples the outgoing cells, including safe cross-sheet results, and verifies every sheet", () => {
+    const base = sampleSpreadsheet();
+    const sheet = base.sheets[0];
+    const block = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        sheet,
+        {
+          sheetId: "results",
+          name: "Plan?",
+          columns: [
+            { id: "text", label: "/private/report.txt", type: "text" },
+            { id: "amount", label: "Amount", type: "number" },
+            { id: "checked", label: "Checked", type: "boolean" },
+          ],
+          rows: [
+            { id: "net", cells: ["R&D <net>", { formula: "=Plan!B3*2", cached: 9 }, false] },
+            { id: "path", cells: [{ formula: '="/private/"&"file.txt"' }, { formula: "=RAND()" }] },
+            {
+              id: "source",
+              cells: ["sk-1234567890abcdef", { formula: '=IF(TRUE,7,"/private/id.txt")' }, null],
+            },
+          ],
+        },
+        { ...sheet, name: "/private/plan.txt", sheetId: "empty", rows: [] },
+      ],
+    });
+    const preview = canvasSpreadsheetXlsxPreview(block, { title: "/private/plan.txt" });
+    if (preview.kind !== "ready") throw new Error("Expected an Excel preview");
+    expect(preview.fileName).toBe("canvas.xlsx");
+    const bytes = buildCanvasSpreadsheetXlsx(block, new Date("2026-04-05T06:07:08Z"));
+    expect(preview.byteLength).toBe(bytes.length);
+    expect(preview.matches(bytes)).toBe(true);
+    const other = decodeCanvasSpreadsheetBlock({
+      ...block,
+      sheets: [{ ...sheet, name: "Cost" }, ...block.sheets.slice(1)],
+    });
+    expect(preview.matches(buildCanvasSpreadsheetXlsx(other))).toBe(false);
+    const reopened = parseCanvasSpreadsheetXlsx(bytes, { blockId: "fresh", title: "Report" });
+    if (!reopened.ok) throw new Error(reopened.message);
+    expect(preview.sheets).toEqual(
+      reopened.block.sheets.map((item) => ({
+        name: item.name,
+        columnCount: item.columns.length,
+        rowCount: item.rows.length,
+        labels: item.columns.map((column) => column.label),
+        rows: item.rows.map((row) => row.cells.map(spreadsheetCellDisplayValue)),
+      })),
+    );
+    expect(preview.sheets[1]).toMatchObject({
+      name: "Plan (2)",
+      labels: ["[redacted]", "Amount", "Checked"],
+      rows: [
+        ["R&D <net>", 300, false],
+        ["[redacted]", "#NAME?", null],
+        ["[redacted]", "[redacted]", null],
+      ],
+    });
+    expect(JSON.stringify(preview)).not.toMatch(/private|sk-|cached|formula|RAND/);
+  });
+
+  it("limits each sample after redaction and checks even cells beyond the sample", () => {
+    const base = sampleSpreadsheet();
+    const label = "a".repeat(47) + "🌍";
+    const book = (last: string) =>
+      decodeCanvasSpreadsheetBlock({
+        ...base,
+        sheets: [
+          {
+            ...base.sheets[0],
+            columns: [label + "more", "B", "C", "Outside"].map((text, i) => ({
+              id: "col" + i,
+              label: text,
+              type: "text",
+            })),
+            rows: [
+              {
+                id: "first",
+                cells: [label + "more", label + " /private/id.txt", "=text", "Outside"],
+              },
+              { id: "second", cells: ["A"] },
+              { id: "third", cells: ["B"] },
+              { id: "fourth", cells: [last] },
+            ],
+          },
+        ],
+      });
+    const preview = canvasSpreadsheetXlsxPreview(book("outside"), base);
+    if (preview.kind !== "ready") throw new Error("Expected an Excel preview");
+    expect(preview.sheets[0]).toEqual({
+      name: "Plan",
+      columnCount: 4,
+      rowCount: 4,
+      labels: [label + "…", "B", "C"],
+      rows: [
+        [label + "…", "[redacted]", "=text"],
+        ["A", null, null],
+        ["B", null, null],
+      ],
+    });
+    const changed = buildCanvasSpreadsheetXlsx(book("changed"));
+    expect(changed.byteLength).toBe(preview.byteLength);
+    expect(preview.matches(changed)).toBe(false);
+  });
+
+  it("withholds a workbook when repeated formula results exceed the download limit", () => {
+    const base = sampleSpreadsheet();
+    const book = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        {
+          ...base.sheets[0],
+          rows: [
+            { id: "original", cells: ["&".repeat(32_000)] },
+            ...Array.from({ length: 50 }, (_, i) => ({
+              id: `copy${i}`,
+              cells: [{ formula: "=A1" }],
+            })),
+          ],
+        },
+      ],
+    });
+    expect(canvasSpreadsheetXlsxPreview(book, base)).toEqual({ kind: "too-large" });
+  });
+
+  it("checks names after Excel punctuation changes and matches the text encoded in the file", () => {
+    const base = sampleSpreadsheet();
+    const sheet = base.sheets[0];
+    const title = "Bearer:abcdefghijklm";
+    const book = decodeCanvasSpreadsheetBlock({
+      ...base,
+      sheets: [
+        { ...sheet, name: title },
+        {
+          ...sheet,
+          name: "a".repeat(30) + "🌍",
+          sheetId: "second",
+          rows: [{ id: "bad", cells: ["\ud800"] }],
+        },
+      ],
+    });
+    const preview = canvasSpreadsheetXlsxPreview(book, { title });
+    if (preview.kind !== "ready") throw new Error("Expected an Excel preview");
+    expect(preview.fileName).toBe("canvas.xlsx");
+    expect(preview.sheets[0]?.name).toBe("redacted");
+    expect(preview.sheets[1]?.name.isWellFormed()).toBe(true);
+    expect(preview.sheets[1]?.rows[0]?.[0]).toBe("\ufffd");
+    const bytes = buildCanvasSpreadsheetXlsx(book);
+    expect(new TextDecoder().decode(bytes)).not.toContain("abcdefghijklm");
+    expect(preview.matches(bytes)).toBe(true);
+  });
+
   it("uses English text order for CSV formulas regardless of the reader's locale", () => {
     const base = sampleSpreadsheet();
     const book = decodeCanvasSpreadsheetBlock({

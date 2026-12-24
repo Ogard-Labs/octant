@@ -1,6 +1,7 @@
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasDefinition,
+  decodeCanvasSpreadsheetBlock,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
 import { loginSequenceExample, orderStateExample, settingsScreenExample } from "@octant/domain";
@@ -230,6 +231,93 @@ export const canvasFixture = {
     settingsScreenExample,
   ],
 } as unknown as CanvasDefinition;
+
+export const budgetWorkbook = decodeCanvasSpreadsheetBlock({
+  blockId: "budget",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "spreadsheet",
+  title: "Budget",
+  sheets: [
+    {
+      sheetId: "costs",
+      name: "Costs",
+      columns: [
+        { id: "team", label: "Team", type: "text" },
+        { id: "cost", label: "Cost", type: "number" },
+      ],
+      rows: [
+        { id: "r1", cells: ["Design", 120] },
+        { id: "r2", cells: ["Platform", 80] },
+      ],
+    },
+  ],
+});
+
+export function earlierSpreadsheetDocument(format: "csv" | "xlsx") {
+  const excel = format === "xlsx";
+  const inputs = {
+    sheetId: "inputs",
+    name: "Inputs",
+    columns: [{ id: "net", label: "Net", type: "number" }],
+    rows: [{ id: "value", cells: [25] }],
+  };
+  const forecast = decodeCanvasSpreadsheetBlock({
+    ...budgetWorkbook,
+    title: excel ? "Budget" : "Forecast",
+    blockId: "forecast",
+    sheets: [
+      excel
+        ? {
+            ...inputs,
+            columns: [
+              ...inputs.columns,
+              { id: "memo", label: "Memo", type: "text" },
+              { id: "paid", label: "Paid", type: "boolean" },
+              { id: "other", label: "Outside", type: "text" },
+            ],
+            rows: [
+              { id: "one", cells: [25, "Café & tea", false, "Outside"] },
+              { id: "two", cells: [0, "/private/notes.txt", true] },
+              { id: "three", cells: [42, "Extra".repeat(12), true] },
+              { id: "four", cells: [30, "Outside sample", false] },
+            ],
+          }
+        : inputs,
+      {
+        ...inputs,
+        sheetId: "costs",
+        name: excel ? "Inputs?" : "Projected costs",
+        rows: [{ id: "result", cells: [{ formula: "=Inputs!A1*2" }] }],
+      },
+      ...(excel ? [{ ...inputs, sheetId: "private", name: "/private/plan.txt", rows: [] }] : []),
+    ],
+  });
+  const definition = decodeCanvasDefinition({
+    ...canvasFixture,
+    title: "Earlier report",
+    blocks: [
+      ...canvasFixture.blocks,
+      { ...budgetWorkbook, title: "Old budget", blockId: "old" },
+      budgetWorkbook,
+      forecast,
+    ],
+    directions: [
+      {
+        directionId: "discarded",
+        name: "Old plan",
+        status: "discarded",
+        origin: {
+          versionId: "22222222-2222-4222-8222-222222222222",
+          sequence: 1,
+          blockId: "budget",
+        },
+        blockIds: ["old"],
+        createdAt: chatProvenance.createdAt,
+      },
+    ],
+  });
+  return { definition, forecast };
+}
 
 /** A saved document with a mix of editable content, media and discarded text. */
 export function earlierWordDocument() {

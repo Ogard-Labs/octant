@@ -6,10 +6,75 @@ import {
   quarterlyCanvasId as canvasId,
   roadmapCanvasId,
 } from "../projects/canvasInventoryFixtures";
-import { buildCanvasDocx, canvasDocxPreview } from "@octant/domain";
+import {
+  buildCanvasDocx,
+  buildCanvasSpreadsheetXlsx,
+  canvasDocxPreview,
+  canvasSpreadsheetXlsxPreview,
+} from "@octant/domain";
 import { bytesToBase64 } from "../preview/renderedFileKind";
-import { canvasFixture } from "./test-fixtures";
+import { budgetWorkbook, canvasFixture, earlierSpreadsheetDocument } from "./test-fixtures";
 import { saveCanvasHtmlFile } from "./canvasHtmlFile";
+
+it("refuses a missing Excel review or a substituted workbook before browser handoff", async () => {
+  const { definition, forecast } = earlierSpreadsheetDocument("xlsx");
+  const preview = canvasSpreadsheetXlsxPreview(forecast, definition);
+  if (preview.kind !== "ready") throw new Error("Expected an Excel preview");
+  const versionId = decodeCanvasVersionId("22222222-2222-4222-8222-222222222222");
+  const request = {
+    schemaVersion: 1,
+    kind: "canvas-html-file",
+    canvasId,
+    versionId,
+    form: "xlsx",
+    xlsx: { blockId: forecast.blockId },
+  } as const;
+  const result = {
+    kind: "ready-binary",
+    canvasId,
+    versionId,
+    fileName: preview.fileName,
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    base64: bytesToBase64(buildCanvasSpreadsheetXlsx(forecast)),
+  } as const;
+  const load = vi.fn(async () => result);
+  expect(await saveCanvasHtmlFile(load, request)).toContain("Review the Excel file");
+  expect(load).not.toHaveBeenCalled();
+  const create = vi.fn(() => "blob:xlsx");
+  const original = URL.createObjectURL;
+  const revoke = URL.revokeObjectURL;
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  URL.createObjectURL = create;
+  URL.revokeObjectURL = vi.fn();
+  try {
+    for (const mismatch of [
+      { canvasId: roadmapCanvasId },
+      { versionId: decodeCanvasVersionId("44444444-4444-4444-8444-444444444444") },
+      { mimeType: CANVAS_DOCX_MIME_TYPE },
+      { fileName: "Other.xlsx" },
+      { base64: bytesToBase64(buildCanvasSpreadsheetXlsx(budgetWorkbook)) },
+    ]) {
+      expect(
+        await saveCanvasHtmlFile(async () => ({ ...result, ...mismatch }), request, preview),
+      ).toMatch(/selected version|differs from the preview/);
+    }
+    expect(create).not.toHaveBeenCalled();
+    const renamed = canvasSpreadsheetXlsxPreview(forecast, { title: "Bearer:abcdefghijklm" });
+    if (renamed.kind !== "ready") throw new Error("Expected the fallback file name");
+    expect(
+      await saveCanvasHtmlFile(
+        async () => ({ ...result, fileName: "Bearer abcdefghijklm.xlsx" }),
+        request,
+        renamed,
+      ),
+    ).toBe("Download requested for canvas.xlsx.");
+    expect(click.mock.contexts[0]).toMatchObject({ download: "canvas.xlsx" });
+  } finally {
+    click.mockRestore();
+    URL.createObjectURL = original;
+    URL.revokeObjectURL = revoke;
+  }
+});
 
 it("downloads only an editable PowerPoint response for the requested Canvas and version", async () => {
   const versionId = decodeCanvasVersionId("33333333-3333-4333-8333-333333333333");

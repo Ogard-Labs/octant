@@ -1,10 +1,29 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
+import { parseCanvasSpreadsheetXlsx } from "@octant/domain";
 import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
 import { resolve } from "node:path";
 import { chromium, type BrowserServer, type Page } from "playwright-core";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
+
+async function checkOfficeDialog(page: Page, name: string, file: string) {
+  const dialog = page.getByRole("dialog", { name });
+  await page.screenshot({ path: file });
+  expect(
+    await dialog.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      return (
+        box.left >= -1 &&
+        box.right <= innerWidth + 1 &&
+        box.top >= -1 &&
+        box.bottom <= innerHeight + 1 &&
+        element.scrollWidth <= element.clientWidth + 1
+      );
+    }),
+    file,
+  ).toBe(true);
+}
 
 async function checkWordDownload(page: Page, origin: string, artifacts: string) {
   for (const mode of ["light", "dark"]) {
@@ -25,20 +44,7 @@ async function checkWordDownload(page: Page, origin: string, artifacts: string) 
       expect(await preview.innerText()).toContain("Approved text\n[redacted]");
       expect(await preview.innerText()).not.toMatch(/private|Discarded budget|Signed Q3/);
       const file = `word-${mode}-${width}`;
-      await page.screenshot({ path: resolve(artifacts, `${file}.png`) });
-      expect(
-        await dialog.evaluate((element) => {
-          const box = element.getBoundingClientRect();
-          return (
-            box.left >= -1 &&
-            box.right <= innerWidth + 1 &&
-            box.top >= -1 &&
-            box.bottom <= innerHeight + 1 &&
-            element.scrollWidth <= element.clientWidth + 1
-          );
-        }),
-        file,
-      ).toBe(true);
+      await checkOfficeDialog(page, "Save as Word", resolve(artifacts, `${file}.png`));
       await page.keyboard.press("Tab");
       await page.keyboard.press("Tab");
       expect(
@@ -58,6 +64,87 @@ async function checkWordDownload(page: Page, origin: string, artifacts: string) 
       expect(word.parts).toContainEqual({ kind: "text", markdown: "**Approved** text" });
       expect(word.parts).toContainEqual({ kind: "text", markdown: "\\[redacted\\]" });
       await page.getByText("Download requested for Earlier report.docx.").waitFor();
+    }
+  }
+}
+
+async function checkExcelDownload(page: Page, origin: string, artifacts: string) {
+  for (const mode of ["light", "dark"]) {
+    for (const width of [340, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${origin}/canvas-inventory-browser-evidence.html?excel=${mode}`);
+      await page.getByRole("button", { name: "More Canvas actions" }).press("Enter");
+      await page.getByRole("menuitem", { name: "Save as Excel (.xlsx)…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Save as Excel" });
+      const preview = dialog.getByRole("region", { name: "Excel preview" });
+      await preview.getByRole("table", { name: "Costs" }).waitFor();
+      await dialog.getByRole("combobox", { name: "Workbook" }).press("Enter");
+      await page.getByRole("option", { name: "2. Budget" }).waitFor();
+      expect(await page.getByRole("option", { name: /Old budget/ }).count()).toBe(0);
+      await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "option");
+      await page.keyboard.press("End");
+      await page.waitForFunction(() => document.activeElement?.textContent?.includes("2. Budget"));
+      await page.keyboard.press("Enter");
+      await preview.getByRole("table", { name: "Inputs", exact: true }).waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "combobox");
+      expect(await page.locator("html").getAttribute("data-octant-theme-mode")).toBe(mode);
+      expect(await dialog.innerText()).toContain("Version 1 · A newer version is available.");
+      expect(await preview.innerText()).toContain("Café & tea");
+      expect(await preview.innerText()).toContain("[redacted]");
+      expect(await preview.innerText()).not.toMatch(/private|Outside|Design|Signed Q3/);
+      expect(await preview.getByRole("table", { name: "Inputs (2)" }).innerText()).toContain("50");
+      const file = `excel-${mode}-${width}`;
+      await page.keyboard.press("Tab");
+      expect(
+        await preview.evaluate(
+          (element) =>
+            element === document.activeElement &&
+            element.scrollWidth <= element.clientWidth + 1 &&
+            element.scrollHeight > element.clientHeight,
+        ),
+        file,
+      ).toBe(true);
+      await checkOfficeDialog(page, "Save as Excel", resolve(artifacts, `${file}.png`));
+      await page.keyboard.press("End");
+      await page.waitForFunction(() => {
+        const element = document.activeElement;
+        return (
+          element !== null &&
+          element.scrollTop > 0 &&
+          element.scrollTop + element.clientHeight >= element.scrollHeight - 1
+        );
+      });
+      await checkOfficeDialog(page, "Save as Excel", resolve(artifacts, `${file}-end.png`));
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      expect(
+        await dialog
+          .getByRole("button", { name: "Download XLSX" })
+          .evaluate((element) => element === document.activeElement),
+      ).toBe(true);
+      const pending = page.waitForEvent("download");
+      await page.keyboard.press("Enter");
+      const download = await pending;
+      expect(download.suggestedFilename()).toBe("Earlier report.xlsx");
+      const path = resolve(artifacts, `${file}.xlsx`);
+      await download.saveAs(path);
+      const workbook = parseCanvasSpreadsheetXlsx(await readFile(path), {
+        blockId: "fresh",
+        title: "Report",
+      });
+      if (!workbook.ok) throw new Error(workbook.message);
+      expect(workbook.block.sheets.map((sheet) => sheet.name)).toEqual([
+        "Inputs",
+        "Inputs (2)",
+        "redacted",
+      ]);
+      expect(workbook.block.sheets[0].rows[1]?.cells[1]).toBe("[redacted]");
+      expect(workbook.block.sheets[0].rows[3]?.cells[1]).toBe("Outside sample");
+      expect(workbook.block.sheets[1]?.rows[0]?.cells[0]).toEqual({
+        formula: "=Inputs!A1*2",
+        cached: 50,
+      });
+      await page.getByText("Download requested for Earlier report.xlsx.").waitFor();
     }
   }
 }
@@ -149,7 +236,7 @@ async function checkFolderCopy(page: Page, origin: string, artifacts: string) {
 
 // Hosted, isolated rendered QA; ordinary local unit runs do not launch an app.
 it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
-  "checks paired public links, reviewed Word downloads and a folder copy through receipt history",
+  "checks paired public links, reviewed Word and Excel downloads and a folder copy through receipt history",
   async () => {
     const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE ?? "/usr/bin/google-chrome";
     expect(process.env.CI).toBe("true");
@@ -258,6 +345,7 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
         path: resolve(artifacts, "public-links-unavailable.png"),
       });
       await checkWordDownload(page, origin, artifacts);
+      await checkExcelDownload(page, origin, artifacts);
       await checkFolderCopy(page, origin, artifacts);
       expect(failures).toEqual([]);
       await context.close();
