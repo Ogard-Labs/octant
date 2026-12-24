@@ -356,6 +356,8 @@ export function earlierPowerPointDocument() {
       },
       { ...base, kind: "rich-text", blockId: "end", text: "Last slide" },
       { ...base, kind: "progress", blockId: "progress", label: "Tracker", value: 0.2 },
+      { ...base, kind: "rich-text", blockId: "archived", text: "Archived intro" },
+      { ...base, kind: "rich-text", blockId: "prior", text: "Prior costs" },
       {
         ...base,
         kind: "table",
@@ -374,8 +376,8 @@ export function earlierPowerPointDocument() {
         blockId: "old",
         title: "Discarded deck",
         slides: [
-          { slideId: "f", blockId: "end" },
-          { slideId: "g", blockId: "progress" },
+          { slideId: "f", blockId: "archived" },
+          { slideId: "g", blockId: "prior" },
         ],
       },
       mixed,
@@ -403,7 +405,7 @@ export function earlierPowerPointDocument() {
           sequence: 1,
           blockId: "intro",
         },
-        blockIds: ["old"],
+        blockIds: ["old", "archived", "prior"],
         createdAt: chatProvenance.createdAt,
       },
     ],

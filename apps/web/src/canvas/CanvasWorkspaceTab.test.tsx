@@ -5121,6 +5121,7 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
     });
     render(<CanvasWorkspaceTab tab={{ ...canvasTab, initialVersionId: older }} client={client} />);
     const user = userEvent.setup();
+    expect(await screen.findByRole("article", { name: "Earlier report" })).toBeVisible();
     await openCanvasTool("Save as PowerPoint (.pptx)…");
     const dialog = within(await screen.findByRole("dialog", { name: "Save as PowerPoint" }));
     expect(dialog.getByText(/Version 1/)).toBeInTheDocument();

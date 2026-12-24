@@ -74,6 +74,7 @@ async function checkPowerPointDownload(page: Page, origin: string, artifacts: st
     for (const width of [340, 1280]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`${origin}/canvas-inventory-browser-evidence.html?powerpoint=${mode}`);
+      await page.getByRole("article", { name: "Earlier report" }).waitFor();
       await page.getByRole("button", { name: "More Canvas actions" }).press("Enter");
       await page.getByRole("menuitem", { name: "Save as PowerPoint (.pptx)…" }).click();
       const dialog = page.getByRole("dialog", { name: "Save as PowerPoint" });
