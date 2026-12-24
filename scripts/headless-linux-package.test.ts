@@ -59,6 +59,26 @@ describe("1. Signed Linux package compatibility", () => {
     expect(loaded).not.toContain(`/build/${openTui(arch, "-musl").path}`);
   });
 
+  it.each(["x64", "arm64"] as const)("requires a built or packaged %s terminal module", (arch) => {
+    const run = fixture(arch === "arm64");
+    const files = [
+      ...common.filter(({ path }) => !path.endsWith("/pty.node")),
+      openTui(arch),
+      { role: "native-module", path: `node_modules/better-sqlite3/prebuilds/linux-${arch}.node` },
+    ] as const;
+    const withPty = (target: string) => [
+      ...files,
+      {
+        role: "native-module" as const,
+        path: `node_modules/node-pty/prebuilds/linux-${target}/pty.node`,
+      },
+    ];
+    expect(() => checkLinuxBinaries("/build", files, arch, run)).toThrow(/lacks/);
+    expect(() => checkLinuxBinaries("/build", withPty(arch), arch, run)).not.toThrow();
+    const other = arch === "x64" ? "arm64" : "x64";
+    expect(() => checkLinuxBinaries("/build", withPty(other), arch, run)).toThrow(/lacks/);
+  });
+
   it.each(["x64", "arm64"] as const)("requires the %s glibc OpenTUI library", (arch) => {
     const run = fixture(arch === "arm64");
     const glibc = openTui(arch);

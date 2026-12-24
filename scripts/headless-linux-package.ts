@@ -72,7 +72,11 @@ export function checkLinuxBinaries(
     !files.some(({ role, path }) => role === "runtime" && path === "lib/runtime/bun") ||
     !files.some(({ path }) => path === "lib/server/native/octant-sandbox-launch") ||
     !files.some(({ path }) => path === "lib/server/native/octant-mediation") ||
-    !files.some(({ path }) => path.endsWith(".node")) ||
+    !files.some(
+      ({ path }) =>
+        path === "node_modules/node-pty/build/Release/pty.node" ||
+        path === `node_modules/node-pty/prebuilds/linux-${arch}/pty.node`,
+    ) ||
     !files.some(({ path }) => path === `${openTui}/libopentui.so`)
   ) {
     throw new LinuxEvidenceMismatch("The package lacks its Linux runtime or native libraries.");
