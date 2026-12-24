@@ -1185,7 +1185,9 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
             };
           };
           json.detail.headSha = headSha;
-          json.detail.diff = skipDiff("persists comments");
+          json.detail.diff = skipDiff(
+            headSha.startsWith("a") ? "persists comments" : "renders replies",
+          );
           json.detail.commits = [
             {
               oid: headSha,
@@ -1212,6 +1214,8 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       await mount();
 
       await press("mobile-pr-row-812");
+      await press("mobile-pr-merge-open");
+      expect(seen("mobile-pr-merge-skips")?.textContent).toContain("persists comments");
       await press("mobile-pr-tab-conversation");
       expect(seen("mobile-pr-test-skips")?.textContent).toContain("persists comments");
       const commentBox = seen("mobile-pr-comment-input") as HTMLTextAreaElement | undefined;
@@ -1242,6 +1246,10 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
       );
       await press("mobile-pr-tab-changes");
       expect(seen("mobile-pr-commit-0")?.textContent).toContain("9999999");
+      await press("mobile-pr-tab-overview");
+      expect(seen("mobile-pr-merge-confirm")).toBeUndefined();
+      expect(seen("mobile-pr-merge-skips")).toBeUndefined();
+      expect(seen("mobile-pr-test-skips")?.textContent).toContain("renders replies");
     } finally {
       addListenerSpy.mockRestore();
     }

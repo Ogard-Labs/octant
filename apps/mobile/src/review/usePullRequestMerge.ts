@@ -35,7 +35,7 @@ export type PullRequestMergeStep =
       readonly kind: "confirm";
       readonly mode: "merge" | "when-ready";
       readonly skipNotice: string | undefined;
-      readonly reviewed?: CodeProjectPullRequestDetailObserved;
+      readonly reviewed: CodeProjectPullRequestDetailObserved | undefined;
       readonly state: {
         readonly headSha: string;
         readonly baseBranch?: string;
@@ -87,7 +87,7 @@ export function usePullRequestMerge(input: {
   const { transport, target, onMerged, onMergeWhenReady } = input;
   const gitlab = target?.forge === "gitlab";
   const reviewedDetail =
-    gitlab && input.reviewed?.detail.state === "observed" ? input.reviewed.detail : undefined;
+    input.reviewed?.detail.state === "observed" ? input.reviewed.detail : undefined;
   // A refresh can replace the reviewed head or the permitted methods while
   // the confirmation (or its preflight read) is still open.
   const step =
@@ -95,7 +95,7 @@ export function usePullRequestMerge(input: {
     pending.reviewed !== reviewedDetail
       ? undefined
       : pending;
-  const methods = reviewedDetail?.mergeOptions?.methods;
+  const methods = gitlab ? reviewedDetail?.mergeOptions?.methods : undefined;
   const method = methods && !methods.includes(choice) ? (methods[0] ?? choice) : choice;
 
   async function begin(mode: "merge" | "when-ready"): Promise<void> {
@@ -151,6 +151,7 @@ export function usePullRequestMerge(input: {
       setStep({
         kind: "confirm",
         mode,
+        reviewed: reviewedDetail,
         state: { headSha: state.headSha },
         skipNotice: testSkipNotice(state.testSkips),
       });
