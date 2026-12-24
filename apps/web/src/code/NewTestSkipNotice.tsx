@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { CodeProjectPullRequestDetailObserved } from "@octant/contracts";
 import { newTestSkips, type NewTestSkip } from "@octant/domain";
-import { useDiffDisplay } from "./diffDisplayMask";
+import { diffLineDisplay, useDiffDisplay } from "./diffDisplayMask";
 
 type NoticeProps = {
   readonly truncated?: boolean;
@@ -11,7 +11,13 @@ export function NewTestSkipNotice(props: NoticeProps) {
   const display = useDiffDisplay();
   const diff = "diff" in props ? props.diff : undefined;
   const observed = useMemo(
-    () => (diff === undefined ? [] : newTestSkips(display.patch(diff))),
+    () =>
+      diff === undefined
+        ? []
+        : newTestSkips(
+            diff,
+            display.enabled ? (files) => diffLineDisplay(files, display) : undefined,
+          ),
     [diff, display],
   );
   const skips = "skips" in props ? props.skips : observed;

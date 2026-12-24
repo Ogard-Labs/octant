@@ -5,7 +5,7 @@ import type {
 } from "@octant/contracts";
 import { newTestSkips, type NewTestSkip } from "@octant/domain";
 import { useRef, useState } from "react";
-import { useDiffDisplay } from "./diffDisplayMask";
+import { diffLineDisplay, useDiffDisplay } from "./diffDisplayMask";
 import { projectPullRequestKey } from "./projectPullRequestKey";
 
 type Display = ReturnType<typeof useDiffDisplay>;
@@ -39,7 +39,10 @@ export function mergeConfirmationSkips(
     (expectedHead !== undefined && detail.headSha !== expectedHead)
   )
     return undefined;
-  const skips = newTestSkips(display.patch(detail.diff));
+  const skips = newTestSkips(
+    detail.diff,
+    display.enabled ? (files) => diffLineDisplay(files, display) : undefined,
+  );
   if (skips.length === 0) return undefined;
   return {
     skips,

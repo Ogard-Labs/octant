@@ -78,3 +78,29 @@ it("ignores comments, dynamic names, annotations, documentation, and removals", 
     ),
   ).toEqual([]);
 });
+
+it("uses the title on the same side of a multiline change, including unchanged context", () => {
+  const changes = patch(
+    "save.ts",
+    ["@@ -1,3 +1,3 @@", "-it(", "+it.skip(", "  'saves the file',", "  run);"].join("\n"),
+  );
+  expect(newTestSkips(changes)).toEqual([{ title: "saves the file", path: "save.ts", line: 1 }]);
+  expect(newTestSkips(changes.replace("-it(", "-xit("))).toEqual([]);
+});
+
+it("pairs raw declarations and only reports projected titles", () => {
+  const changes = patch("save.ts", "@@ -1 +1 @@\n-it.skip('old', run);\n+it.skip('new', run);");
+  expect(
+    newTestSkips(
+      changes,
+      (files) =>
+        new Map(
+          files.flatMap((file) =>
+            file.hunks.flatMap((hunk) =>
+              hunk.lines.map((line) => [line, "it.skip('hidden', run);"] as const),
+            ),
+          ),
+        ),
+    ),
+  ).toEqual([{ title: "hidden", path: "save.ts", line: 1 }]);
+});
