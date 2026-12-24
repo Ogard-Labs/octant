@@ -42,6 +42,13 @@ import {
   redactedAppleOpenInputDiagnostic,
   type AppleExecutionScope,
 } from "@octant/domain";
+import {
+  describeDeviceScreen,
+  FEEDBACK_READ_MS,
+  type DeviceInputFeedback,
+  type DeviceScreen,
+  type ScreenField,
+} from "../deviceScreen";
 import { defaultTemporaryDirectory } from "../code/repositoryTestProcessPort";
 import { MAX_APPLE_ARTIFACT_BYTES } from "./appleRuntimeStore";
 
@@ -273,14 +280,6 @@ interface RecentEvidenceEntry {
 const DISCOVERY_TIMEOUT_MS = 30_000;
 /** How far back a `logs` read looks when the caller names no window. */
 const DEFAULT_LOG_WINDOW_SECONDS = 300;
-/**
- * How much of the screen `describe-ui` hands back. Matches Android's bounds so
- * a busy screen reports truncation rather than filling the agent's context.
- */
-const MAX_DESCRIBED_ELEMENTS = 300;
-const MAX_DESCRIBED_BYTES = 32 * 1024;
-/** A field longer than this is cut in the listing; matching a target still uses all of it. */
-const MAX_DESCRIBED_LABEL = 256;
 /** A log artifact read back for a tool result; describe-ui and logs write far less. */
 const MAX_LOG_ARTIFACT_BYTES = 256 * 1024;
 const MAX_CRASH_REPORTS = 3;
@@ -555,6 +554,7 @@ export class AppleToolchainService {
   async execute(
     request: AppleBuildRequest | AppleSimulatorRequest,
     context: AppleExecutionContext,
+    feedback?: DeviceInputFeedback,
   ): Promise<AppleBuildEvidence> {
     const startedAt = this.#options.now();
     if (isBuildRequest(request) && isAbsolute(request.projectPath)) {
@@ -609,8 +609,40 @@ export class AppleToolchainService {
         );
       }
       await this.#persistReceipts();
-      const result = await this.#run(request, context, controller.signal, active);
-      return this.#record(result, context);
+      const run = async (remember?: (screen: DeviceScreen) => void) =>
+        this.#record(
+          await this.#run(request, context, controller.signal, active, remember),
+          context,
+        );
+      if (!feedback || isBuildRequest(request) || !isAppleSimulatorInputKind(request.kind)) {
+        return await run();
+      }
+      const input = request;
+      return await feedback.observe(
+        controller,
+        input.kind === "tap" && input.target !== undefined,
+        async (signal) => {
+          const screen = await this.#readScreen(
+            {
+              kind: "describe-ui",
+              actionId: input.actionId,
+              correlationId: input.correlationId,
+              threadId: input.threadId,
+              checkoutId: input.checkoutId,
+              authority: input.authority,
+              simulatorId: input.simulatorId,
+              approval: { kind: "not-required" },
+              timeoutMs: Math.min(input.timeoutMs, FEEDBACK_READ_MS),
+            },
+            context,
+            signal,
+          );
+          return screen.kind === "described"
+            ? describedAppleElements(screen.description, input.text)
+            : undefined;
+        },
+        run,
+      );
     } finally {
       this.#active.delete(String(request.actionId));
       try {
@@ -1055,6 +1087,7 @@ export class AppleToolchainService {
     context: AppleExecutionContext,
     signal: AbortSignal,
     active: ActiveAction,
+    remember?: (screen: DeviceScreen) => void,
   ): Promise<AppleBuildEvidence> {
     const startedAt = active.receipt.startedAt;
     const outputs: Uint8Array[] = [];
@@ -1419,6 +1452,7 @@ export class AppleToolchainService {
             );
           }
           lookupCleanup = screen.cleanup;
+          remember?.(describedAppleElements(screen.description));
           if (
             screen.description.truncated ||
             screen.description.total > screen.description.elements.length
@@ -3125,49 +3159,66 @@ function unavailableInputResult(message: string): AppleProcessResult {
 /** Decodes the JSON accessibility hierarchy the native device helper returns for `describe-ui`. */
 export function parseAppleUiDescription(raw: string): SimulatorUiDescription | undefined {
   try {
-    return decodeSimulatorUiDescription(JSON.parse(raw));
+    const description = decodeSimulatorUiDescription(JSON.parse(raw));
+    return {
+      ...description,
+      elements: description.elements.map((element) =>
+        element.role === "SecureTextField" || element.role === "AXSecureTextField"
+          ? { ...element, value: "" }
+          : element,
+      ),
+    };
   } catch {
     return undefined;
   }
 }
 
-/** One line per Simulator element, within the listing's element and byte bounds. */
-export function describedAppleElements(description: SimulatorUiDescription): {
-  readonly text: string;
-  readonly shown: number;
-  readonly total: number;
-  readonly truncated: boolean;
-} {
-  const lines: string[] = [];
-  let bytes = 0;
-  for (const element of description.elements) {
-    if (lines.length >= MAX_DESCRIBED_ELEMENTS) break;
-    const line = describedAppleElement(element);
-    const size = new TextEncoder().encode(line).byteLength + 1;
-    if (bytes + size > MAX_DESCRIBED_BYTES) break;
-    lines.push(line);
-    bytes += size;
-  }
-  const total = Math.max(description.total, description.elements.length);
-  return {
-    text: lines.join("\n"),
-    shown: lines.length,
-    total,
-    truncated: description.truncated || lines.length < description.elements.length,
-  };
+// Keep unlabelled controls the native helper considers interactive, including
+// the text-field subroles it gives distinct names.
+const interactiveRoles = new Set([
+  "Button",
+  "CheckBox",
+  "Incrementor",
+  "Link",
+  "MenuButton",
+  "MenuItem",
+  "PopUpButton",
+  "RadioButton",
+  "SegmentedControl",
+  "Slider",
+  "Switch",
+  "Tab",
+  "TextArea",
+  "TextField",
+  "SearchField",
+  "SecureTextField",
+  "Toggle",
+]);
+
+export function describedAppleElements(description: SimulatorUiDescription, typedText?: string) {
+  return describeDeviceScreen(
+    description.elements.filter(
+      (element) =>
+        element.label !== "" ||
+        element.title !== "" ||
+        element.value !== "" ||
+        interactiveRoles.has(element.role),
+    ),
+    describedAppleElement,
+    typedText,
+    Math.max(0, description.total - description.elements.length),
+    description.truncated,
+  );
 }
 
-function describedAppleElement(element: SimulatorUiElement): string {
-  const field = (value: string) => JSON.stringify(value.slice(0, MAX_DESCRIBED_LABEL));
-  const { x, y, width, height } = element.frame;
+function describedAppleElement(element: SimulatorUiElement, field: ScreenField): string {
   return [
     element.role || "Element",
-    ...(element.identifier === "" ? [] : [`id=${field(element.identifier)}`]),
+    ...(element.identifier === "" ? [] : [`id=${field(element.identifier, "id")}`]),
     ...(element.label === "" ? [] : [`label=${field(element.label)}`]),
     ...(element.title === "" ? [] : [`title=${field(element.title)}`]),
     ...(element.value === "" ? [] : [`value=${field(element.value)}`]),
     `center=(${element.center.x},${element.center.y})`,
-    `frame=(${x},${y},${width}x${height})`,
     ...(element.enabled ? [] : ["disabled"]),
   ].join(" ");
 }

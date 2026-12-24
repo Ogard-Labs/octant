@@ -377,6 +377,43 @@ covers it. Stopping ends what was already approved or started unasked, so it
 never asks again. Serving a saved recording back to the pane is not specified yet; the
 pane reports a stopped recording as saved evidence only.
 
+## Agent destination and input feedback
+
+When an agent omits `simulatorId` or `emulatorId` for a device operation,
+the host uses the sole booted destination in the thread's snapshot (on Apple,
+the requested platform, iOS by default). With several running it returns their
+names, IDs and states. With none running it lists known choices and their
+states, excluding unavailable devices. It shows at most 20 choices and marks
+a longer list truncated. Boot always needs an explicit ID and offers stopped
+devices. An omitted ID never starts a device. A build without a destination
+and a macOS test need no Simulator. Child tests that require an explicit
+Simulator ID keep that requirement. Selection happens before any approval so
+the person and the host see the same destination.
+
+For an agent's tap, swipe, typed text, hardware key or Repair input, the host
+reads the screen before delivery, reusing the fresh lookup for a named tap.
+After successful delivery it waits 300 ms for the screen to settle and reads
+it once more. The two optional reads have a four-second budget each. They use
+the same destination and the same compact text as `describe-ui`. Only the
+tool result carries this extra `screen` field. These reads create no separate
+actions, evidence, log artifacts or screenshots. A pane interaction incurs
+no extra read, and replaying an action reads nothing and injects nothing.
+
+- `changes` lists removed lines with `-` and added lines with `+`, counting
+  duplicates. `unchanged` means the two complete listings agree.
+- `full` gives the current listing when more than half its lines are new or
+  more than half the old lines disappeared. It also applies if the first read
+  failed, only the order changed, either listing was truncated or the diff
+  would exceed 300 lines or 32 KiB. The current listing keeps its own
+  `truncated` flag.
+- `unavailable` means there is no fresh observation to return. Delivery
+  still succeeded. Inspect again with `describe-ui` if needed. Never repeat
+  the input on account of a missing observation.
+
+Secure fields stay redacted. Feedback for typed text also redacts display
+text that echoes the submitted string, keeping element IDs intact. A failed
+lookup for a named tap still stops the tap before delivery.
+
 ## Screen and log inspection
 
 An agent reads a device as text as well as a picture. Every read below is a
@@ -388,26 +425,30 @@ screen text or log lines.
 
 **Describe UI (Android).** `octant_android` `describe-ui` runs
 `uiautomator dump` into `/data/local/tmp/octant-ui-<actionId>.xml` (one file per
-action, so two reads of one emulator never share it), reads it back with
-`exec-out cat`, and removes it with `rm -f` whatever happened to the read.
+explicit action), reads it back with `exec-out cat`, and removes it with
+`rm -f` whatever happened to the read. Each optional feedback read uses
+a fresh UUID in place of the action ID so a late dump cannot replace the next.
 uiautomator waits for the screen to settle and gives up with "could not get
 idle state" while an animation or a busy app keeps changing it; that is
 reported as `failed` with `ui-not-idle` and the advice to try again, since it
 passes on its own. The dump becomes a flat list in document order: an element is
 kept when some part of it lies inside the screen (the extent of the dump's
-top-level windows) and it carries text, a content description, a resource-id,
-or a click. Layout containers with none of those outnumber the elements an agent
-can name or tap, so they are left out. Each element is one line with its class,
-`text`, `desc`, `id`, `center`, `bounds`, `clickable`, and `disabled`; bounds
-and centre are screen pixels in the current rotation, the space `input tap`
-takes, and the centre is the middle of the element's on-screen part. The list
+top-level windows) and it carries text, a content description or a click.
+An edit field with an ID is kept too. The listing omits containers with only
+an ID, and drops text and content descriptions from password nodes. Each
+line gives the class, `text`, `desc`, `id` without the `package:id/` prefix,
+`center`, `clickable` and `disabled` where applicable. Only the centre of the
+visible part is shown, in the current rotation's tap pixels. The list
 stops at 300 elements or 32 KiB, a label is cut at 256 characters in the
 listing, and a cut list is marked `truncated`.
 
 **Tap by element (Android).** A `tap` takes either a point or a `target`,
 never both. A target is matched exactly against the elements of a fresh dump:
 first resource-id, then content-desc, then text, and the first of those any
-element carries decides. One match taps that element's centre through the
+element carries decides. A short ID matches every package with that ID, so
+a collision is ambiguous. A full resource-id still selects its own package.
+A partial dump is refused because it could hide a duplicate. Matching
+includes IDs hidden from the listing. One match taps that element's centre through the
 ordinary tap path (serve-avd when attached, `adb shell input tap` otherwise),
 under the same approval and Allow input grant as any tap. No match is refused
 `target-not-found` and several `target-ambiguous`, each naming the count, and
@@ -456,9 +497,11 @@ macOS Accessibility permission. Frames are converted from iOS points into live
 Simulator screen pixels using the device's backing scale, clipped to the screen,
 and filtered to on-screen elements that carry an accessibility identifier,
 label, title, value, or interactive role (excluding the root `AXApplication`
-container and omitting secure text-field values). Each element is formatted on
-one line with its role, `id`, `label`, `title`, `value`, `center`, `frame`, and
-`disabled` when disabled; the listing stops at 300 elements or 32 KiB with each
+container and omitting secure text-field values). The host omits containers
+with only an ID from the listing while retaining their identifiers for match
+counts. Unlabelled interactive controls remain. Each line gives the role,
+`id`, `label`, `title`, `value`, `center` in tap pixels and `disabled` when
+disabled. Frames stay internal. The listing stops at 300 elements or 32 KiB with each
 field cut at 256 characters, and any cut marks the result `truncated`. Without
 the desktop's native device helper, `describe-ui` fails closed as `unavailable`.
 
@@ -756,8 +799,11 @@ still open (see Verification). The same holds for screen and log inspection:
   `apps/desktop/src/simulatorDeviceBroker.test.ts`, the bounds and policy by
   `packages/domain/src/appleToolchainPolicy.test.ts`, and posture and parsing by
   `apps/server/src/code/codeAppManagedTools.test.ts`.
-- Rendered input on a real Simulator or emulator remains a manual device check,
-  as do inspection reads against a real emulator and a real Simulator.
+- Input feedback and screen bounds have fixtures in
+  `apps/server/src/deviceScreen.test.ts` and both server service suites.
+  Check a small change, a screen transition, a secure field and an unavailable
+  follow-up read on a real Simulator and emulator alongside rendered input
+  and inspection reads.
 
 ## Device transport and evidence
 
@@ -795,9 +841,11 @@ elements on screen with centres in tap pixels (bounded to 300 elements or
 element `target` matched exactly in deterministic priority order (`identifier`,
 then `label`, then `title`, then `value` on iOS Simulator; `resource-id`, then
 `content-desc`, then `text` on Android), refusing none (`target-not-found`) or
-several (`target-ambiguous`) matches with the count; both tools' `logs` return
-a bounded tail of an app's own log, with the crash buffer or the app's newest
-crash reports when asked. The text comes back in the tool result and is kept as
+several (`target-ambiguous`) matches with the count. Delivered agent input
+also returns [screen feedback](#agent-destination-and-input-feedback).
+Both tools' `logs` return a bounded tail of an app's own log, with the crash
+buffer or the app's newest crash reports when asked. Explicit `describe-ui`
+and `logs` text comes back in the tool result and is kept as
 a log artifact under the screenshot rules; durable evidence records only a
 one-line note. On iOS Simulator, `describe-ui` rides the desktop's native
 device helper over CoreSimulator's accessibility channel and fails closed as

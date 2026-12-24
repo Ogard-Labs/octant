@@ -1,3 +1,4 @@
+import { DeviceInputFeedback } from "../deviceScreen";
 import { execFileSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -11,7 +12,11 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 type ServiceConstructor = new (options: Record<string, unknown>) => {
   discover(request: AndroidDiscoveryRequest, context: ExecutionContext): Promise<any>;
-  execute(request: AndroidEmulatorRequest, context: ExecutionContext): Promise<any>;
+  execute(
+    request: AndroidEmulatorRequest,
+    context: ExecutionContext,
+    feedback?: DeviceInputFeedback,
+  ): Promise<any>;
   snapshot(context: ExecutionContext): any;
   mayStillRun(emulatorId: never, context: ExecutionContext): Promise<boolean>;
   cancel(request: ToolActionCancellation, context: ExecutionContext): Promise<boolean>;
@@ -2095,7 +2100,7 @@ describe("AndroidToolchainService", () => {
       '<node index="1" text="Terms &amp; conditions" resource-id="" class="android.widget.TextView" content-desc="" clickable="false" enabled="false" bounds="[100,1200][980,1300]" />' +
       '<node index="2" text="Scrolled away" resource-id="" class="android.widget.TextView" content-desc="" clickable="false" enabled="true" bounds="[100,2500][980,2600]" />' +
       '<node index="3" text="Collapsed" resource-id="" class="android.widget.TextView" content-desc="" clickable="false" enabled="true" bounds="[100,100][100,200]" />' +
-      '<node index="4" text="" resource-id="" class="android.widget.LinearLayout" content-desc="" clickable="false" enabled="true" bounds="[0,0][1080,900]">' +
+      '<node index="4" text="" resource-id="com.example:id/layout" class="android.widget.LinearLayout" content-desc="" clickable="false" enabled="true" bounds="[0,0][1080,900]">' +
       '<node index="0" text="" resource-id="" class="android.widget.ImageButton" content-desc="Back" clickable="true" enabled="true" bounds="[0,-40][100,60]" />' +
       "</node></node></hierarchy>";
 
@@ -2168,13 +2173,140 @@ describe("AndroidToolchainService", () => {
         )?.reference;
         const listing = await (service as any).readLogArtifact(reference, plan);
         expect(listing.trim().split("\n")).toEqual([
-          'Button text="Sign in" id="com.example:id/sign_in" center=(540,1050) bounds=[100,1000][980,1100] clickable',
-          'TextView text="Terms & conditions" center=(540,1250) bounds=[100,1200][980,1300] disabled',
-          'ImageButton desc="Back" center=(50,30) bounds=[0,-40][100,60] clickable',
+          'Button text="Sign in" id="sign_in" center=(540,1050) clickable',
+          'TextView text="Terms & conditions" center=(540,1250) disabled',
+          'ImageButton desc="Back" center=(50,30) clickable',
         ]);
         expect(evidence.diagnostics).toEqual([
           { severity: "note", message: "describe-ui listed 3 elements" },
         ]);
+      } finally {
+        await service.close();
+      }
+    });
+
+    it("uses the short id for a single tap and reports only the settled changes outside evidence", async () => {
+      let tappedAt = 0;
+      let readAt = 0;
+      const { service, commands, artifacts, ready } = inspectionService((argv) => {
+        if (argv.includes("tap")) tappedAt = Date.now();
+        if (argv.includes("cat")) readAt = Date.now();
+        return uiDump(tappedAt ? screenXml.replace("Sign in", "Signed in") : screenXml)(argv);
+      });
+      try {
+        await ready;
+        const feedback = new DeviceInputFeedback(() => true);
+        const request = action("tap", { requestedBy: actor, target: "sign_in" });
+        const evidence = await service.execute(request, context, feedback);
+        expect(evidence.outcome).toBe("succeeded");
+        expect(evidence.diagnostics[0].message).toContain("target=sign_in, x=540, y=1050");
+        expect(readAt - tappedAt).toBeGreaterThanOrEqual(250);
+        expect(feedback.screen).toEqual({
+          kind: "changes",
+          text: '- Button text="Sign in" id="sign_in" center=(540,1050) clickable\n+ Button text="Signed in" id="sign_in" center=(540,1050) clickable',
+          truncated: false,
+        });
+        expect(JSON.stringify(service.snapshot(context))).not.toContain("Signed in");
+        expect(artifacts.size).toBe(1);
+        expect(new TextDecoder().decode([...artifacts.values()][0])).not.toContain("Signed in");
+        const replay = new DeviceInputFeedback(() => true);
+        expect(isReplayedAndroidEvidence(await service.execute(request, context, replay))).toBe(
+          true,
+        );
+        expect(replay.screen.kind).toBe("unavailable");
+        expect(commands().filter((argv) => argv.includes("tap"))).toHaveLength(1);
+        const reads = commands().filter((argv) => argv.includes("cat"));
+        expect(reads).toHaveLength(2);
+        expect(reads[0]?.at(-1)).not.toBe(reads[1]?.at(-1));
+        expect(commands().filter((argv) => argv.includes("rm"))).toHaveLength(2);
+      } finally {
+        await service.close();
+      }
+    });
+
+    it("does not tap when a partial Android dump might be missing a duplicate", async () => {
+      const partial = screenXml.slice(0, screenXml.indexOf('text="Terms'));
+      const { service, commands, ready } = inspectionService(uiDump(partial));
+      try {
+        await ready;
+        const refused = await service.execute(
+          action("tap", { requestedBy: actor, target: "sign_in" }),
+          context,
+          new DeviceInputFeedback(() => true),
+        );
+        expect(refused.outcome).toBe("failed");
+        expect(refused.diagnostics[0].message).toContain("ui-dump-unreadable");
+        expect(commands().some((argv) => argv.includes("tap"))).toBe(false);
+      } finally {
+        await service.close();
+      }
+    });
+
+    it("refuses a short id shared across packages and still accepts the full id", async () => {
+      const duplicate = screenXml.replace(
+        'resource-id="" class="android.widget.TextView"',
+        'resource-id="other:id/sign_in" class="android.widget.TextView"',
+      );
+      const { service, commands, ready } = inspectionService(uiDump(duplicate));
+      try {
+        await ready;
+        const refused = await service.execute(
+          action("tap", { requestedBy: actor, target: "sign_in" }),
+          context,
+          new DeviceInputFeedback(() => true),
+        );
+        expect(refused.diagnostics[0].message).toContain("target-ambiguous: 2 elements");
+        expect(commands().filter((argv) => argv.includes("cat"))).toHaveLength(1);
+        expect(commands().some((argv) => argv.includes("tap"))).toBe(false);
+        const accepted = await service.execute(
+          action("tap", {
+            requestedBy: actor,
+            actionId: "30000000-0000-4000-8000-000000000301",
+            target: "com.example:id/sign_in",
+          }),
+          context,
+        );
+        expect(accepted.outcome).toBe("succeeded");
+        expect(commands().filter((argv) => argv.includes("tap"))).toHaveLength(1);
+      } finally {
+        await service.close();
+      }
+    });
+
+    it("omits password fields' contents and keeps delivered typing successful when the next dump fails", async () => {
+      const secure = screenXml
+        .replace('text="Sign in"', 'text="private value" password="true"')
+        .replace(
+          'content-desc="" clickable="true"',
+          'content-desc="private description" clickable="true"',
+        );
+      let typed = false;
+      const { service, commands, artifacts, ready } = inspectionService((argv) => {
+        if (argv.includes("text")) typed = true;
+        if (typed && argv.includes("cat")) throw new Error("private read failure");
+        return uiDump(secure)(argv);
+      });
+      try {
+        await ready;
+        await service.execute(action("describe-ui"), context);
+        const listing = new TextDecoder().decode([...artifacts.values()][0]);
+        expect(listing).not.toContain("private");
+        expect(listing).toContain('id="sign_in"');
+        const feedback = new DeviceInputFeedback(() => true);
+        const evidence = await service.execute(
+          action("type-text", {
+            actionId: "30000000-0000-4000-8000-000000000302",
+            requestedBy: actor,
+            text: "private input",
+          }),
+          context,
+          feedback,
+        );
+        expect(evidence.outcome).toBe("succeeded");
+        expect(feedback.screen).toEqual({ kind: "unavailable" });
+        expect(JSON.stringify(evidence)).not.toContain("private");
+        expect(commands().filter((argv) => argv.includes("text"))).toHaveLength(1);
+        expect(commands().filter((argv) => argv.includes("rm"))).toHaveLength(3);
       } finally {
         await service.close();
       }

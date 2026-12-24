@@ -395,7 +395,7 @@ export function childAppleTools(
         const context = await contextFor(request);
         return context === undefined ? undefined : apple.discover(request, context);
       },
-      execute: async (_window, request: AppleActionRequest) => {
+      execute: async (_window, request: AppleActionRequest, feedback) => {
         const startedAt = new Date().toISOString();
         const context = await contextFor(request, request.approval, request.kind);
         if (context === undefined) return undefined;
@@ -407,7 +407,7 @@ export function childAppleTools(
         const named = request.simulatorId === undefined ? undefined : String(request.simulatorId);
         // Held before it boots, so a run that ends mid-boot still shuts it down.
         if (boots && named !== undefined) await device.booted(named);
-        const evidence = await apple.execute(request, context);
+        const evidence = await apple.execute(request, context, feedback);
         const succeeded = evidence.outcome === "succeeded";
         if (named !== undefined) {
           if (request.kind === "shutdown" && succeeded) await device.forget(named);
@@ -587,7 +587,7 @@ export function childAndroidTools(
         const context = await contextFor(request);
         return context === undefined ? undefined : android.discover(request, context);
       },
-      execute: async (_window, request) => {
+      execute: async (_window, request, feedback) => {
         const context = await contextFor(request, request.approval, request.kind);
         if (context === undefined) return undefined;
         const id = String(request.emulatorId);
@@ -597,7 +597,7 @@ export function childAndroidTools(
         const boots = request.kind === "boot" && (before === "shutdown" || before === undefined);
         // Held before it boots, so a run that ends mid-boot still shuts it down.
         if (boots) await device.booted(id);
-        const evidence = await android.execute(request, context);
+        const evidence = await android.execute(request, context, feedback);
         const succeeded = evidence.outcome === "succeeded";
         if (request.kind === "shutdown" && succeeded) await device.forget(id);
         else if (request.kind === "start-recording") device.recording(id, succeeded);
