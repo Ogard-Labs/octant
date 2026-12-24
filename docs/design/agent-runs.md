@@ -854,11 +854,22 @@ each effect, including queued starts and resume.
 
 ### Compare alternatives
 
-Reuse the [Code composer](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
-picker. Today [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
-creates threads independently. For comparison, submit one request with 2–4
-distinct ready `(providerInstanceId, modelId)` pairs. Effort cannot distinguish
-duplicates. Resolve the reviewed base once. Give each entrant the same prompt,
+The [Code comparison preview](thread-view.md#preview-comparison) checks
+the setup locally. The [selection policy](../../packages/domain/src/codeComparisonPolicy.ts)
+requires 2–4 distinct `(providerInstanceId, modelId)` pairs. Effort cannot
+distinguish duplicates. Use the current Code picker catalog. Each instance
+must be enabled and report `ready`. Exclude hidden, unavailable and Chat-only
+models, pairs outside the Project’s provider policy and accounts with a
+reported active usage limit. A changed provider configuration requires a
+fresh selection. Check the optional text against the single-line limit
+below before treating blank input as no check. This preview establishes
+neither a pinned base nor permission to run.
+
+[Sending to several models](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
+still calls [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
+to create independent threads. The following execution design remains a
+proposal. Submit the comparison as one request with the same selection
+rules. Resolve the reviewed base once. Give each entrant the same prompt,
 quotes and attachments and a separate ordinary Code thread and managed worktree.
 Link origin, comparison and entrants both ways. From a new draft, use the first
 created thread as the return link. No coordinator or extra billed lead.
