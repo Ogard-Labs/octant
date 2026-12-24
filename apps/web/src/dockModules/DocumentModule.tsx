@@ -4,7 +4,8 @@ import { useFileDisplay } from "../privacy/displayMask";
 import { unavailable } from "./moduleState";
 import { DockDocumentTool } from "../shell/DockDocumentTool";
 import { decodeCodeThreadId } from "@octant/contracts";
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { PreviewManifest } from "@octant/contracts/previews";
 import { DocumentComposerContext } from "../preview/documentComposer";
 import { OfficeEditorScope } from "../preview/OfficeEditor";
 import { DocumentQuoteScope } from "../preview/DocumentQuote";
@@ -29,7 +30,56 @@ type Props = Pick<
   | "onOpenPreview"
 >;
 
+type OfficePreview = {
+  readonly manifest: PreviewManifest | undefined;
+  readonly denied: boolean;
+  readonly refresh: () => void;
+};
+type ViewProps = Props & {
+  readonly publishOfficePreview: ((preview: OfficePreview | undefined) => void) | undefined;
+};
+
+// A grant refresh can replace the wrapper around the local viewer. Keep the
+// edit and its authority bound to the selected local file above that wrapper.
 export default function DocumentModule(props: Props) {
+  const [preview, publish] = useState<OfficePreview>();
+  const display = useFileDisplay();
+  const composer = useContext(DocumentComposerContext);
+  const target = props.localDocuments?.[0]?.target;
+  const editor =
+    !display.enabled &&
+    props.subject.mode === "work" &&
+    composer?.mode === "work" &&
+    target?.kind === "file" &&
+    target.boundCodeThreadId === undefined &&
+    target.projectId === props.subject.projectId &&
+    composer.projectId === target.projectId &&
+    composer.threadId === props.subject.threadId &&
+    /\.(docx|xlsx|pptx)$/i.test(target.displayName)
+      ? props.previewClient?.text
+      : undefined;
+  return (
+    <OfficeEditorScope
+      text={preview?.denied ? undefined : editor}
+      scope={JSON.stringify([
+        composer?.scope,
+        props.subject.threadId,
+        props.subject.hostId,
+        target?.hostId,
+        target?.projectId,
+        target?.targetId,
+        target?.opaqueRef,
+      ])}
+      reconnecting={composer?.reconnecting === true}
+      manifest={preview?.manifest}
+      refresh={preview?.refresh}
+    >
+      <DocumentViews {...props} publishOfficePreview={editor ? publish : undefined} />
+    </OfficeEditorScope>
+  );
+}
+
+function DocumentViews(props: ViewProps) {
   const { subject, cloudDocuments } = props;
   if (
     cloudDocuments?.roots.length &&
@@ -60,7 +110,7 @@ export default function DocumentModule(props: Props) {
   return <LocalDocumentView {...props} />;
 }
 
-function LocalDocumentView(props: Props) {
+function LocalDocumentView(props: ViewProps) {
   const selected = props.localDocuments?.[0];
   if (selected !== undefined) {
     const { target } = selected;
@@ -114,7 +164,7 @@ function LocalDocumentView(props: Props) {
   );
 }
 
-function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) {
+function LocalFileDocument(props: ViewProps & { readonly selected: LocalDocument }) {
   const { target, origin, checkoutPath } = props.selected;
   const preview = usePreviewController({
     client: props.previewClient,
@@ -139,17 +189,14 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
     },
   });
   const display = useFileDisplay();
-  const composer = useContext(DocumentComposerContext);
-  const editor =
-    preview.model.status !== "unauthorized" &&
-    !display.enabled &&
-    props.subject.mode === "work" &&
-    composer?.mode === "work" &&
-    composer.projectId === target.projectId &&
-    composer.threadId === props.subject.threadId &&
-    /\.(docx|xlsx|pptx)$/i.test(target.displayName)
-      ? props.previewClient?.text
-      : undefined;
+  const publish = props.publishOfficePreview;
+  const manifest = ready ? preview.model.manifest : undefined;
+  const denied = preview.model.status === "unauthorized";
+  useLayoutEffect(() => {
+    if (!publish) return;
+    publish({ manifest, denied, refresh: preview.retry });
+    return () => publish(undefined);
+  }, [publish, manifest, denied, preview.retry]);
   const choices = props.localDocuments ?? [];
   const heading = (
     <div className="preview-shell__document">
@@ -172,36 +219,28 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
       )}
       <span className="oct-meta">
         {choices.length === 1 ? origin + " · " : ""}
-        {editor ? "Preview" : "Read only"}
+        {publish && !denied ? "Preview" : "Read only"}
       </span>
     </div>
   );
   return (
     <DocumentQuoteScope subject={props.subject} preview={preview}>
-      <OfficeEditorScope
-        text={editor}
-        scope={composer?.scope}
-        reconnecting={composer?.reconnecting === true}
-        manifest={ready ? preview.model.manifest : undefined}
-        refresh={preview.retry}
-      >
-        <PreviewShell
-          heading={heading}
-          target={target}
-          model={preview.model}
-          {...(props.onOpenPreview === undefined
-            ? {}
-            : { onOpenTab: () => props.onOpenPreview?.(target) })}
-          onRetry={preview.retry}
-          onCancel={preview.cancel}
-          onHandoff={preview.handoff}
-          handoffPending={preview.handoffPending}
-          onCancelHandoff={preview.cancelHandoff}
-          {...(preview.handoffMessage === undefined
-            ? {}
-            : { handoffMessage: preview.handoffMessage })}
-        />
-      </OfficeEditorScope>
+      <PreviewShell
+        heading={heading}
+        target={target}
+        model={preview.model}
+        {...(props.onOpenPreview === undefined
+          ? {}
+          : { onOpenTab: () => props.onOpenPreview?.(target) })}
+        onRetry={preview.retry}
+        onCancel={preview.cancel}
+        onHandoff={preview.handoff}
+        handoffPending={preview.handoffPending}
+        onCancelHandoff={preview.cancelHandoff}
+        {...(preview.handoffMessage === undefined
+          ? {}
+          : { handoffMessage: preview.handoffMessage })}
+      />
     </DocumentQuoteScope>
   );
 }

@@ -48,13 +48,17 @@ export function OfficeEditorScope(props: {
   readonly scope: string | undefined;
   readonly reconnecting: boolean;
   readonly manifest: PreviewManifest | undefined;
-  readonly refresh: () => void;
+  readonly refresh: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
   const [edit, setEdit] = useState<Edit>();
   const [notice, setNotice] = useState("");
   const { text, manifest, refresh, reconnecting } = props;
   const operation = useRef(0);
+  const activeRefresh = useRef(refresh);
+  useLayoutEffect(() => {
+    activeRefresh.current = refresh;
+  }, [refresh]);
   const [source, setSource] = useState<Source>();
   useLayoutEffect(() => {
     setSource(undefined);
@@ -111,9 +115,10 @@ export function OfficeEditorScope(props: {
             close={close}
             reconnecting={reconnecting}
             changed={manifest?.sourceVersion.contentSha256 !== source.fileKey}
+            waiting={!manifest}
             saved={() => {
               close();
-              refresh();
+              activeRefresh.current?.();
             }}
           />
         ) : (
@@ -136,6 +141,7 @@ function ReviewOfficeEdit({
   source,
   text,
   changed,
+  waiting,
   reconnecting,
   close,
   saved,
@@ -143,6 +149,7 @@ function ReviewOfficeEdit({
   readonly source: Source;
   readonly text: Read;
   readonly changed: boolean;
+  readonly waiting: boolean;
   readonly reconnecting: boolean;
   readonly close: () => void;
   readonly saved: () => void;
@@ -292,9 +299,11 @@ function ReviewOfficeEdit({
                 {notice ||
                   (reconnecting
                     ? "Reconnecting to the thread. Save is unavailable."
-                    : changed || conflict
-                      ? "The file changed. Copy your proposal, then cancel and refresh the preview."
-                      : "Keep the text on one line.")}
+                    : waiting && !conflict
+                      ? "Save is unavailable until the preview is ready."
+                      : changed || conflict
+                        ? "The file changed. Copy your proposal, then cancel and refresh the preview."
+                        : "Keep the text on one line.")}
               </p>
             )}
           </>

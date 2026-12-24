@@ -2372,7 +2372,10 @@ the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
 the change. **Cancel** discards it. Escape keeps a changed proposal open.
 The proposal lives only in that dialog. A preview refresh keeps it and
 disables saving against changed content. A reconnect keeps the proposal
-for the same file, thread and binding, with Save disabled until reconnection.
+for the same file, thread and binding, with Save disabled until a fresh
+transcript snapshot or live update confirms recovery. Refreshing available
+accounts also keeps the proposal. Wait for the same authorized local preview
+before enabling Save again.
 Leaving the file or thread clears it.
 On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.

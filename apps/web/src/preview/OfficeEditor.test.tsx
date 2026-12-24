@@ -3,8 +3,11 @@ import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { PreviewChunk, PreviewManifest, PreviewTextReply } from "@octant/contracts/previews";
+import type { CloudDocuments } from "../cloudDocuments/cloudDocuments";
 import DocumentModule from "../dockModules/DocumentModule";
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
+import { decodeWorkThread } from "@octant/contracts";
+import { WorkThreadWorkspace } from "../work/WorkThreadWorkspace";
 import {
   DocumentComposerProvider,
   DocumentPaneActive,
@@ -35,7 +38,11 @@ const paragraphs = ["Draft", "Notes"].map((text, index) =>
   }),
 );
 
-function fixture(manifest: PreviewManifest = word, chunks: readonly PreviewChunk[] = paragraphs) {
+function fixture(
+  manifest: PreviewManifest = word,
+  chunks: readonly PreviewChunk[] = paragraphs,
+  workspace?: ReactNode,
+) {
   const target = manifest.target;
   const outcome = { kind: "limited-fidelity" as const, manifest };
   const text = vi.fn<NonNullable<PreviewClient["text"]>>().mockResolvedValue(ready);
@@ -65,13 +72,19 @@ function fixture(manifest: PreviewManifest = word, chunks: readonly PreviewChunk
     });
     return null;
   }
-  const view = (active = true, reconnecting = false, scope = "primary") => (
+  const view = (
+    active = true,
+    reconnecting = false,
+    scope = "primary",
+    cloudDocuments?: CloudDocuments,
+  ) => (
     <DocumentComposerProvider scope={scope}>
       <DocumentPaneActive value={active}>
-        <Composer reconnecting={reconnecting} />
+        {workspace ?? <Composer reconnecting={reconnecting} />}
       </DocumentPaneActive>
       <DocumentModule
         subject={subject}
+        {...(cloudDocuments ? { cloudDocuments } : {})}
         localDocuments={[{ target, origin: "Local" }]}
         previewClient={client}
         onOpenFile={vi.fn()}
@@ -84,6 +97,7 @@ function fixture(manifest: PreviewManifest = word, chunks: readonly PreviewChunk
     text,
     user: userEvent.setup(),
     reconnect: (lost: boolean) => rerender(view(true, lost)),
+    grants: (documents?: CloudDocuments) => rerender(view(true, false, "primary", documents)),
     rebind: () => rerender(view(true, true, "other")),
     deactivate: () => rerender(view(false)),
   };
@@ -387,4 +401,122 @@ it("distinguishes a slide with only graphic text from a real Untitled title", as
   await user.click(button("Next slide"));
   await user.click(button("Edit slide 2"));
   expect(await edit()).toHaveValue("Untitled");
+});
+
+it("keeps local proposals when refreshed account choices remount the viewer", async () => {
+  const { user, text, grants, client } = fixture();
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " pending");
+  const documents: CloudDocuments = {
+    scopeKey: "available",
+    client: {
+      roots: vi.fn(),
+      create: vi.fn(),
+      browse: vi.fn(),
+      open: vi.fn(),
+      openLink: vi.fn(),
+      save: vi.fn(),
+      saveCopy: vi.fn(),
+      reconcile: vi.fn(),
+    },
+    roots: [
+      {
+        opaqueRef: "example",
+        label: "Drive",
+        account: "Alex",
+        service: "files",
+        route: "Personal",
+        access: "read-only",
+      },
+    ],
+    destinations: [],
+  };
+  const opening = Promise.withResolvers<{ kind: "limited-fidelity"; manifest: PreviewManifest }>();
+  client.open.mockReturnValueOnce(opening.promise);
+  grants(documents);
+  expect(await edit()).toHaveValue("Draft pending");
+  expect(button("Save")).toBeDisabled();
+  await act(async () => opening.resolve({ kind: "limited-fidelity", manifest: word }));
+  await waitFor(() => expect(button("Save")).toBeEnabled());
+  grants({ ...documents, scopeKey: "refreshed" });
+  await waitFor(() => expect(button("Save")).toBeEnabled());
+  grants();
+  await waitFor(() => expect(button("Save")).toBeEnabled());
+  expect(await edit()).toHaveValue("Draft pending");
+  expect(text).toHaveBeenCalledTimes(1);
+  expect(documents.client.open).not.toHaveBeenCalled();
+});
+
+it("blocks saving through real Work snapshot and stream recovery independently of request errors", async () => {
+  const thread = decodeWorkThread({
+    id: "10000000-0000-4000-8000-000000000001",
+    projectId: word.target.projectId,
+    title: "Report",
+    lifecycle: "active",
+    providerInstanceId: "80000000-0000-4000-8000-0000000000b1",
+    modelId: "model-one",
+    bindingRevisionId: "30000000-0000-4000-8000-000000000101",
+    access: "ask-first",
+    version: 1,
+    createdAt: "2026-08-01T20:00:00.000Z",
+    updatedAt: "2026-08-01T20:00:00.000Z",
+  });
+  const initial = Promise.withResolvers<never>();
+  const requests = Promise.withResolvers<never>();
+  const snapshot = Promise.withResolvers<{
+    threadId: typeof thread.id;
+    turns: [];
+    liveCursor: number;
+  }>();
+  const drop = Promise.withResolvers<void>();
+  const recovered = Promise.withResolvers<void>();
+  const transcript = vi.fn().mockReturnValueOnce(initial.promise).mockReturnValue(snapshot.promise);
+  let attempts = 0;
+  const subscribe = vi.fn(async function* (
+    _threadId: string,
+    _cursor: number,
+    signal: AbortSignal,
+  ) {
+    const attempt = ++attempts;
+    if (attempt === 1) {
+      await drop.promise;
+      return;
+    }
+    if (attempt === 2) {
+      await recovered.promise;
+      yield { kind: "snapshot-required" };
+      return;
+    }
+    await new Promise<void>((resolve) =>
+      signal.addEventListener("abort", () => resolve(), { once: true }),
+    );
+  });
+  const { user, text } = fixture(
+    word,
+    paragraphs,
+    <WorkThreadWorkspace
+      changeRevision={0}
+      initialThread={thread}
+      threadClient={{ execute: vi.fn() } as never}
+      threadId={thread.id}
+      title="Report"
+      turnClient={{ transcript, subscribe } as never}
+      requestClient={{ list: vi.fn(() => requests.promise) } as never}
+    />,
+  );
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " pending");
+  await act(async () => initial.reject(new Error("Offline")));
+  await waitFor(() => expect(button("Save")).toBeDisabled());
+  await act(async () => requests.reject(new Error("Pending requests failed")));
+  expect(button("Save")).toBeDisabled();
+  await act(async () => snapshot.resolve({ threadId: thread.id, turns: [], liveCursor: 0 }));
+  await waitFor(() => expect(button("Save")).toBeEnabled());
+  await act(async () => drop.resolve());
+  await waitFor(() => expect(button("Save")).toBeDisabled());
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  expect(text).toHaveBeenCalledTimes(1);
+  await act(async () => recovered.resolve());
+  await waitFor(() => expect(button("Save")).toBeEnabled(), { timeout: 2000 });
+  expect(await edit()).toHaveValue("Draft pending");
 });

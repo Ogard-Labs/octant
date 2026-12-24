@@ -1107,6 +1107,7 @@ async function consumeWorkTurnStream(input: {
   readonly afterSequence: number;
   readonly signal: AbortSignal;
   readonly active: () => boolean;
+  readonly recovering: (lost: boolean) => void;
   readonly apply: (frame: WorkTurnStreamFrame) => void;
   readonly replace: (snapshot: WorkNewestTurns) => void;
 }): Promise<void> {
@@ -1147,12 +1148,13 @@ async function consumeWorkTurnStream(input: {
   };
   try {
     while (input.active() && !input.signal.aborted) {
+      let replaced = false;
       try {
         let received = false;
         for await (const frame of input.client.subscribe(input.threadId, cursor, input.signal)) {
           if (!input.active() || input.signal.aborted) return;
-          received = true;
           if (frame.kind === "snapshot-required") {
+            input.recovering(true);
             const snapshot = await readNewestWorkTurns(input.client, input.threadId, input.signal);
             if (!input.active() || input.signal.aborted) return;
             // The replaced snapshot is the authority; pending deltas belong
@@ -1160,9 +1162,14 @@ async function consumeWorkTurnStream(input: {
             pending = undefined;
             clearBeat();
             input.replace(snapshot);
+            replaced = true;
+            received = true;
+            input.recovering(false);
             cursor = snapshot.liveCursor;
             break;
           }
+          if (!received) input.recovering(false);
+          received = true;
           cursor = frame.sequence;
           if (frame.kind === "response-delta") {
             if (String(frame.requestId) !== streamedRequest) {
@@ -1212,6 +1219,7 @@ async function consumeWorkTurnStream(input: {
         if (!input.active() || input.signal.aborted) return;
         retryMs = Math.min(retryMs * 2, 2_000);
       }
+      if (!replaced && input.active() && !input.signal.aborted) input.recovering(true);
       await waitForWorkStreamReconnect(input.signal, retryMs);
     }
   } finally {
@@ -1383,6 +1391,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
   const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  // Other reads share errorMessage. Only a transcript snapshot or live frame
+  // can establish recovery for an open local document.
+  const [recoveringTranscript, setRecoveringTranscript] = useState<WorkThreadId>();
   // Retry now restarts the transcript read instead of waiting out its back-off.
   const [reloadToken, setReloadToken] = useState(0);
   const [toolCatalogHandoffRequired, setToolCatalogHandoffRequired] = useState(false);
@@ -2396,6 +2407,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               const permanentlyRefused =
                 error instanceof WorkTurnClientFailure && error.status >= 400 && error.status < 500;
               if (!changeDriven || permanentlyRefused) throw error;
+              setRecoveringTranscript(props.threadId);
               setErrorMessage(WORK_TRANSCRIPT_RECONNECTING_MESSAGE);
               await waitUntilDocumentVisible(streamAbort.signal);
               if (streamAbort.signal.aborted) return;
@@ -2404,6 +2416,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             }
           }
           if (cancelled || requestGeneration !== transcriptGeneration.current) return;
+          setRecoveringTranscript(undefined);
           setErrorMessage((current) =>
             current === WORK_TRANSCRIPT_RECONNECTING_MESSAGE ? undefined : current,
           );
@@ -2416,6 +2429,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               afterSequence: transcript.liveCursor,
               signal: streamAbort.signal,
               active: () => !cancelled && requestGeneration === transcriptGeneration.current,
+              recovering: (lost) => setRecoveringTranscript(lost ? props.threadId : undefined),
               apply: (frame) => {
                 setTurns((current) => applyWorkTurnStreamFrame(current, frame));
                 setRetries((current) => applyWorkRetryFrame(current, frame));
@@ -3664,7 +3678,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     input: textareaRef,
     projectId: thread?.projectId,
     checkoutId: undefined,
-    reconnecting: connectionLost,
+    reconnecting: recoveringTranscript === props.threadId,
     enabled:
       !readOnly &&
       !completionLocked &&
