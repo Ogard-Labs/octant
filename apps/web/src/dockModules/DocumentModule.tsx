@@ -1,3 +1,4 @@
+import { CloudDocumentsView } from "../cloudDocuments/CloudDocumentsView";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { useFileDisplay } from "../privacy/displayMask";
 import { unavailable } from "./moduleState";
@@ -13,6 +14,7 @@ import type { LocalDocument } from "../shell/writtenDocuments";
 
 type Props = Pick<
   ThreadUtilityDockContentProps,
+  | "cloudDocuments"
   | "codeClient"
   | "onOpenFile"
   | "serverUrl"
@@ -26,6 +28,37 @@ type Props = Pick<
 >;
 
 export default function DocumentModule(props: Props) {
+  const { subject, cloudDocuments } = props;
+  if (
+    cloudDocuments?.roots.length &&
+    subject.projectId &&
+    subject.threadId &&
+    (subject.mode === "work" || (subject.mode === "code" && subject.checkoutId))
+  ) {
+    const local = props.localDocuments?.[0]?.target;
+    const localKey =
+      local?.targetId ?? (subject.mode === "code" ? props.writtenDocumentPath : undefined);
+    return (
+      <CloudDocumentsView
+        key={JSON.stringify([
+          cloudDocuments.scopeKey,
+          subject.mode,
+          subject.projectId,
+          subject.threadId,
+          subject.checkoutId,
+          subject.hostId,
+        ])}
+        documents={cloudDocuments}
+        localKey={localKey}
+      >
+        <LocalDocumentView {...props} />
+      </CloudDocumentsView>
+    );
+  }
+  return <LocalDocumentView {...props} />;
+}
+
+function LocalDocumentView(props: Props) {
   const selected = props.localDocuments?.[0];
   if (selected !== undefined) {
     const { target } = selected;

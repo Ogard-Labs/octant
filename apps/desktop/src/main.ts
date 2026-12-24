@@ -2235,6 +2235,7 @@ async function startDesktopCredentialBroker(): Promise<CredentialBroker | undefi
     backend.threadSecretCredentials,
     backend.cloudMachineCredentials,
     backend.connectKeys,
+    { store: backend.cloudDocuments, installationId: desktopHostId },
   );
 }
 

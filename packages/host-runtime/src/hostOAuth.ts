@@ -37,7 +37,7 @@ import {
   type GithubActionsSourceResult,
 } from "./githubActionsSource";
 import type { McpOAuthAccount } from "./mcpOAuthAccount";
-import type { GoogleWorkspaceAccess } from "@octant/domain";
+import { isGoogleWorkspaceMcpHost, type GoogleWorkspaceAccess } from "@octant/domain";
 import {
   GOOGLE_WORKSPACE_MCP_OAUTH,
   googleWorkspaceMcpScopeAccess,
@@ -373,6 +373,12 @@ export type HostOAuthAccessResult =
   | {
       readonly kind: "granted";
       readonly accessToken: string;
+      /** The host checks the broker's actual grant before using the saved sign-in, including in Plan. */
+      readonly googleMcp?: {
+        readonly resource: string;
+        readonly clientId: string;
+        readonly scope: string;
+      };
       readonly mcpAccount?: McpOAuthAccount;
       readonly mcpPermissionProfile?: GithubMcpPermissionProfile;
       readonly tokenType: string;
@@ -1805,7 +1811,7 @@ type IdTokenValidation =
  * the nonce and the subject a refresh must keep. A dialect checks its own
  * further claims on the returned set.
  */
-async function validateIdToken(input: {
+export async function validateIdToken(input: {
   readonly fetch: typeof fetch;
   readonly now: () => number;
   readonly idToken: string;
@@ -3122,6 +3128,8 @@ export function createHostOAuthRuntime(options: {
     try {
       current = decodeGrant(await options.store.resolve(credentialRef));
     } catch (error) {
+      if (error instanceof UnsupportedGoogleMcpGrant)
+        return { kind: "sign-in-again", reason: "permission-mismatch" };
       if (error instanceof CredentialStoreFailure && error.category === "missing") {
         return { kind: "sign-in-again", reason: "expired" };
       }
@@ -3428,6 +3436,15 @@ export function createHostOAuthRuntime(options: {
           kind: "granted",
           accessToken: grant.accessToken,
           tokenType: grant.tokenType,
+          ...(grant.resource !== undefined && googleWorkspaceMcpScopes(grant.resource) !== undefined
+            ? {
+                googleMcp: {
+                  resource: grant.resource,
+                  clientId: grant.clientId,
+                  scope: grant.scope,
+                },
+              }
+            : {}),
           ...(grant.mcpAccount === undefined ? {} : { mcpAccount: grant.mcpAccount }),
           ...(grant.mcpPermissionProfile === undefined
             ? {}
@@ -3440,6 +3457,8 @@ export function createHostOAuthRuntime(options: {
             : { subscriptionUsageGranted: grant.planUsageEnabled }),
         };
       } catch (error) {
+        if (error instanceof UnsupportedGoogleMcpGrant)
+          return { kind: "sign-in-again", reason: "permission-mismatch" };
         if (error instanceof CredentialStoreFailure && error.category === "missing") {
           return { kind: "sign-in-again", reason: "expired" };
         }
@@ -3453,6 +3472,7 @@ export function createHostOAuthRuntime(options: {
       try {
         grant = decodeGrant(await options.store.resolve(credentialRef));
       } catch (error) {
+        if (error instanceof UnsupportedGoogleMcpGrant) return retireMcpGrant(credentialRef);
         if (error instanceof CredentialStoreFailure && error.category === "missing") {
           return inflightRefresh.has(credentialRef) ? { kind: "unavailable" } : { kind: "revoked" };
         }
@@ -3648,6 +3668,7 @@ async function accessRoute(
       kind: "granted",
       accessToken: granted.accessToken,
       tokenType: granted.tokenType,
+      ...(granted.googleMcp === undefined ? {} : { googleMcp: granted.googleMcp }),
       ...(granted.mcpAccount === undefined ? {} : { mcpAccount: granted.mcpAccount }),
       ...(granted.mcpPermissionProfile === undefined
         ? {}
@@ -4101,6 +4122,9 @@ function refreshRefusal(
   return "revoked";
 }
 
+/** A former generic MCP grant must remain removable without granting access or running refresh. */
+class UnsupportedGoogleMcpGrant extends CredentialStoreFailure {}
+
 function decodeGrant(raw: string): StoredGrant {
   const parsed: unknown = JSON.parse(raw);
   if (!isRecord(parsed) || parsed.kind !== GRANT_KIND || parsed.version !== 1) {
@@ -4162,14 +4186,18 @@ function decodeGrant(raw: string): StoredGrant {
   };
   if (
     typeof resource === "string" &&
-    googleWorkspaceMcpScopes(resource) !== undefined &&
+    isGoogleWorkspaceMcpHost(resource) &&
     (dialect !== MCP_DIALECT ||
       !isGoogleWorkspaceMcpGrantBinding(mcpBinding) ||
-      typeof resource !== "string" ||
+      typeof tokenType !== "string" ||
+      tokenType.toLowerCase() !== "bearer" ||
       typeof scope !== "string" ||
       googleWorkspaceMcpScopeAccess(resource, scope) === undefined)
-  )
+  ) {
+    if (dialect === undefined || dialect === MCP_DIALECT)
+      throw new UnsupportedGoogleMcpGrant("invalid");
     throw new CredentialStoreFailure("invalid");
+  }
   if (
     dialect === SLACK_MCP_DIALECT
       ? !isSlackMcpUserGrantBinding(mcpBinding)
@@ -4277,7 +4305,7 @@ function validateDescriptor(descriptor: HostOAuthDescriptor): HostOAuthDescripto
   if (!safeId(descriptor.descriptorId) || !safeId(descriptor.termsId)) return undefined;
   const dialect = descriptor.dialect;
   if (
-    googleWorkspaceMcpScopes(descriptor.resource) !== undefined &&
+    isGoogleWorkspaceMcpHost(descriptor.resource) &&
     (dialect !== MCP_DIALECT || !isGoogleWorkspaceMcpDescriptorBinding(descriptor))
   )
     return undefined;

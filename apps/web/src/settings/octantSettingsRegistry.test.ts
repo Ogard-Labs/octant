@@ -14,6 +14,18 @@ import {
 const capabilities = { nativeBoundsAvailable: true, sidebarVibrancySupported: true };
 
 describe("octantSettingsRegistry", () => {
+  it.each(["Google Drive", "Outlook mail", "OneDrive", "Cloud documents"])(
+    "finds %s in Skills & Extensions only when document setup is available",
+    (query) => {
+      const match = expect.objectContaining({ sectionId: "skills", settingId: "cloud-documents" });
+      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+      expect(searchSettings(sections, capabilities, query)).not.toContainEqual(match);
+      expect(
+        searchSettings(sections, { ...capabilities, cloudDocumentsAvailable: true }, query),
+      ).toContainEqual(match);
+    },
+  );
+
   it.each([
     ["Chat thread titles", "automatic-model-thread-title"],
     ["ChatGPT plan title model", "automatic-model-thread-title"],

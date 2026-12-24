@@ -456,6 +456,11 @@ preference, reveals, clipboard actions, host commands or saved data.
   buttons, questions and results use too. Routes keep their numbers when
   their order changes. Mask addresses, the account's email address and the
   drafts that hold them.
+- In [cloud document settings](../../apps/web/src/settings/CloudDocumentSettings.tsx),
+  mask accounts and library IDs in connection rows and dialogs. Project the
+  client, tenant and library drafts as read-only. Keep the public setup
+  guides and consent choices visible. Sign-in and disconnect actions use
+  the original values and selected connection.
 - In the [provider computer picker](../../apps/web/src/settings/ProviderComputerPicker.tsx),
   use the local platform label and number paired computers. Use the same
   number in the selected heading, connection and access notices, and provider

@@ -42,6 +42,11 @@ import {
   type PlatformToolResult,
   type PlatformToolSet,
 } from "@octant/plugin-api/platform-tools";
+import { SELECTED_DOCUMENT_TOOL_NAME } from "./selectedDocumentTool";
+export {
+  builtinSelectedDocumentToolPlugin,
+  SELECTED_DOCUMENT_TOOL_NAME,
+} from "./selectedDocumentTool";
 
 export const PROJECTS_TOOL_NAME = "octant_projects" as const;
 export const ENVIRONMENT_TOOL_NAME = "octant_environment" as const;
@@ -67,6 +72,7 @@ export const BUILTIN_PLATFORM_TOOL_NAMES = [
   PROPOSE_PLAN_TOOL_NAME,
   ORGANIZE_THREADS_TOOL_NAME,
   FILE_THREADS_TOOL_NAME,
+  SELECTED_DOCUMENT_TOOL_NAME,
 ] as const;
 
 const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
@@ -699,6 +705,10 @@ export function platformToolResultTaintsThread(call: {
   readonly name: string;
   readonly inputJson: string;
 }): boolean {
+  if (call.name === SELECTED_DOCUMENT_TOOL_NAME) {
+    const request = parseObjectInput(call.inputJson);
+    return !request.ok || request.fields.operation !== "replace";
+  }
   if (
     call.name === SUBMIT_OUTPUT_TOOL_NAME ||
     call.name === SEND_TO_USER_TOOL_NAME ||
@@ -2228,6 +2238,7 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
   },
 };
 
+// The selected document plugin receives its own port in a dedicated composition.
 export const BUILTIN_PLATFORM_TOOL_PLUGINS: ReadonlyArray<PlatformToolPluginDefinition> = [
   builtinSubmitOutputToolPlugin,
   builtinSendToUserToolPlugin,

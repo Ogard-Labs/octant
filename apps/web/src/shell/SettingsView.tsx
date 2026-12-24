@@ -1,3 +1,4 @@
+import type { CloudDocumentSetupClient } from "@octant/client-runtime/cloud-documents";
 import { useOctantCommands } from "../palette/CommandRegistry";
 import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-alerts-client";
 import type { AccessActivitySettings } from "../host/AccessActivitySection";
@@ -231,6 +232,7 @@ import { SettingsSearchResults, searchResultLink } from "../settings/SettingsSea
 import { isApplePlatform, thisComputerName, useHostPlatform } from "../platform";
 import { settingsPageScope } from "../settings/pageScope";
 import { useSettingsRoute } from "../settings/useSettingsRoute";
+import { CloudDocumentSettings } from "../settings/CloudDocumentSettings";
 import { ExtensionsSettingsView } from "../extensions/ExtensionsSettingsView";
 import { ProviderToolingPanel } from "../extensions/ProviderToolingPanel";
 import type { ThemeController } from "../theme/useThemeController";
@@ -316,6 +318,7 @@ const LazyRemoteComputerProviderScope = lazy(async () => ({
 }));
 
 export interface SettingsViewProps {
+  readonly cloudDocumentSetupClient?: CloudDocumentSetupClient;
   readonly offerEnvFileCloning?: boolean;
   readonly pickSkillFolder?: () => Promise<string | undefined>;
   readonly pickWorktreeFolder?: () => Promise<string | undefined>;
@@ -504,6 +507,10 @@ export function SettingsView(props: SettingsViewProps) {
       props.offerEnvFileCloning === true && (props.codeProjects?.length ?? 0) > 0,
     worktreeListsAvailable: props.archivedWorktreesClient !== undefined,
     diskCleanupAvailable: props.diskCleanupClient !== undefined,
+    cloudDocumentsAvailable:
+      props.extensionClient !== undefined &&
+      props.cloudDocumentSetupClient !== undefined &&
+      props.hostBridge?.openBrowserExternal !== undefined,
   };
   const hostEffectivePlugins = useFirstPartyPluginsEffective();
   const effectivePlugins = props.effectivePlugins ?? hostEffectivePlugins;
@@ -2781,6 +2788,19 @@ function SkillsSection({
           sourcesLinked={
             focusedSetting !== undefined && SKILL_SOURCE_SETTINGS.has(String(focusedSetting))
           }
+          {...(props.cloudDocumentSetupClient === undefined ||
+          props.hostBridge?.openBrowserExternal === undefined
+            ? {}
+            : {
+                focusCloudDocuments: focusedSetting === "cloud-documents",
+                cloudDocuments: (
+                  <CloudDocumentSettings
+                    client={props.cloudDocumentSetupClient}
+                    openBrowserExternal={props.hostBridge.openBrowserExternal}
+                    focused={focusedSetting === "cloud-documents"}
+                  />
+                ),
+              })}
           {...(otherComputers === undefined ? {} : { otherComputers })}
           marketplaceFetchesEnabled={props.settings.marketplaceFetchesEnabled}
           skillFoldersKey={`${JSON.stringify(props.settings.skillFolders)}:${skillFolderSaves}`}

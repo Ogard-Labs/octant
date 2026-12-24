@@ -279,6 +279,7 @@ try {
     "thread-secret-credential",
     "cloud-machine-credential",
     "connect-key",
+    "cloud-document",
   ];
   for (const namespace of namespaces) {
     const store = makeWindowsCredentialStore({
@@ -307,7 +308,7 @@ try {
     (await Promise.all(generic.map((store) => store.resolve(vectorScope)))).every(
       (value, index) => value === "synthetic-namespace-" + namespaces[index],
     ),
-    "identity rotation leaves all eight generic namespaces unchanged",
+    "identity rotation leaves all generic namespaces unchanged",
   );
 
   stage = "recovery";

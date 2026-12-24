@@ -23,6 +23,7 @@ import {
   GOOGLE_WORKSPACE_MCP_OAUTH,
   googleWorkspaceMcpScopeAccess,
   googleWorkspaceMcpScopes,
+  isGoogleWorkspaceMcpDescriptorBinding,
   type GithubActionsSourceRead,
   type GithubActionsSourceResult,
   type GithubOpenedItemKind,
@@ -37,7 +38,7 @@ import {
   mcpOAuthResourceForTransport,
   isSlackMcpUserDescriptorBinding,
 } from "@octant/host-runtime";
-import type { GoogleWorkspaceAccess } from "@octant/domain";
+import { isGoogleWorkspaceMcpHost, type GoogleWorkspaceAccess } from "@octant/domain";
 import type { AgentPluginsMcpLaunchSpec } from "@octant/plugin-host/agent-plugins";
 import type { McpAuthenticationChange } from "./agentPluginMcpSessionManager";
 import { bearerResourceMetadata, readableMetadataAddress } from "./mcpAuthenticationChallenge";
@@ -164,8 +165,8 @@ type Discovered =
 
 /**
  * Sign-in to a hosted MCP server, the way the MCP authorization flow lays it
- * out: the server answers a bare request with 401 and names its protected
- * resource metadata; that names the authorization server; the server's
+ * out: a 401 challenge or a known Google resource names the protected
+ * resource metadata. It names the authorization server. The server's
  * metadata names the endpoints; Octant uses a configured application client
  * or registers a public client there (RFC 7591), then runs the host's own PKCE flow with the server's
  * canonical address as the `resource`. The grant lives in the credential
@@ -176,6 +177,8 @@ export class McpServerSignIn {
   readonly #options: McpServerSignInOptions;
   readonly #fetch: typeof fetch;
   #signIns = new Map<string, McpServerSignInRecord>();
+  /** Only a launch authenticated by this broker can expose local Google tool references. */
+  readonly #googleLaunchOwners = new WeakMap<AgentPluginsMcpLaunchSpec, HostOAuthDescriptor>();
   readonly #retiredClientSecrets = new Set<string>();
   readonly #retirementStarted = new Set<string>();
   readonly #callbackPorts = new Map<string, number>();
@@ -1020,12 +1023,17 @@ export class McpServerSignIn {
       if (cleaned.kind !== "signed-out") return cleaned;
     }
     const existing = this.#attempts.get(key);
-    if (existing !== undefined)
-      return existing.cancelPending
-        ? cancellationPending()
-        : existing.statusUnavailable
-          ? statusUnavailable()
-          : viewForCaller(existing, device);
+    if (existing !== undefined) {
+      if (existing.cancelPending) return cancellationPending();
+      if (existing.statusUnavailable) return statusUnavailable();
+      const pendingAccess = googleDescriptorAccess(existing.descriptor);
+      if (pendingAccess !== undefined && pendingAccess !== (googleAccess ?? "read-only"))
+        return refused(
+          "invalid",
+          "Finish or cancel the pending Google sign-in before changing access.",
+        );
+      return viewForCaller(existing, device);
+    }
     const url = await this.#options.serverUrl(extensionId, componentId);
     if (url === undefined) return { kind: "not-applicable" };
     if (
@@ -1056,6 +1064,7 @@ export class McpServerSignIn {
     if (
       googleWorkspaceMcpScopes(discovered.resource) !== undefined &&
       (setup?.kind !== "registered" ||
+        setup.resource !== discovered.resource ||
         !/^[A-Za-z0-9_-]{1,200}\.apps\.googleusercontent\.com$/.test(setup.clientId) ||
         setup.clientAuthentication !== undefined)
     )
@@ -2088,6 +2097,8 @@ export class McpServerSignIn {
   ): Promise<
     | {
         readonly googleReadOnly?: true;
+        /** Local retirement check after a wait. The broker check still establishes credential validity. */
+        readonly googleGrantCurrent?: () => boolean;
         readonly check: () => Promise<"unchanged" | "changed" | "unavailable">;
         readonly rejected: () => Promise<void>;
       }
@@ -2099,17 +2110,22 @@ export class McpServerSignIn {
     const record = this.#signIns.get(key);
     if (record === undefined) return undefined;
     const expected = authorizationDigest(new Headers(launch.headers).get("authorization") ?? "");
-    const googleAccess = googleWorkspaceMcpScopeAccess(
-      record.descriptor.resource,
-      record.descriptor.scopes.join(" "),
-    );
+    const googleAccess = this.#currentGrant(key, record)
+      ? googleDescriptorAccess(record.descriptor)
+      : undefined;
+    const transportUrl = launch.url;
+    const googleLaunch = this.#googleLaunchOwners.get(launch) === record.descriptor;
+    const current = () =>
+      this.#currentGrant(key, record) && recordAdmitsTransport(record, transportUrl);
     return {
       ...(googleAccess === "read-only" ? { googleReadOnly: true as const } : {}),
+      ...(googleAccess === undefined
+        ? {}
+        : { googleGrantCurrent: () => googleLaunch && current() }),
       check: async () => {
-        if (!this.#currentGrant(key, record) || !recordAdmitsTransport(record, launch.url))
-          return "changed";
+        if (!current()) return "changed";
         const answer = await this.#currentAccess(key, record);
-        if (!this.#currentGrant(key, record)) return "changed";
+        if (!current()) return "changed";
         if (isRecord(answer) && answer.kind === "sign-in-again") {
           await this.#markSignInAgain(key, record, answer.reason, extensionId, componentId);
           return "changed";
@@ -2228,6 +2244,25 @@ export class McpServerSignIn {
     record: McpServerSignInRecord,
     answer: Record<string, unknown>,
   ): Promise<unknown> {
+    // A stored reference alone cannot establish a read-only grant in Plan or
+    // authorize attaching a Google bearer to another service or client.
+    const { resource, clientId } = record.descriptor;
+    if (googleWorkspaceMcpScopes(resource) !== undefined || answer.googleMcp !== undefined) {
+      const binding = answer.googleMcp;
+      if (!isRecord(binding)) return { kind: "unavailable" };
+      const access = googleDescriptorAccess(record.descriptor);
+      if (
+        access === undefined ||
+        binding.resource !== resource ||
+        binding.clientId !== clientId ||
+        typeof binding.scope !== "string" ||
+        googleWorkspaceMcpScopeAccess(resource, binding.scope) !== access ||
+        typeof answer.tokenType !== "string" ||
+        answer.tokenType.toLowerCase() !== "bearer"
+      )
+        return { kind: "sign-in-again", reason: "permission-mismatch" };
+      return answer;
+    }
     if (
       record.descriptor.dialect === GITHUB_MCP_OAUTH_APP.dialect &&
       answer.mcpPermissionProfile !== record.descriptor.mcpPermissionProfile
@@ -2329,10 +2364,13 @@ export class McpServerSignIn {
       tokenType.toLowerCase() !== "bearer"
     )
       return launch;
-    return {
+    const authenticated = {
       ...launch,
       headers: { ...launch.headers, Authorization: `${tokenType} ${answer.accessToken}` },
     };
+    if (answer.googleMcp !== undefined)
+      this.#googleLaunchOwners.set(authenticated, record.descriptor);
+    return authenticated;
   }
 
   async #readServerPolicy(
@@ -2357,14 +2395,9 @@ export class McpServerSignIn {
     }
   }
 
-  async #discover(
-    serverUrl: string,
-    mcpPermissionProfile?: GithubMcpPermissionProfile,
-    googleAccess?: GoogleWorkspaceAccess,
-  ): Promise<Discovered> {
-    let probe: Response;
+  async #probeSignIn(serverUrl: string): Promise<Response | undefined> {
     try {
-      probe = await this.#request(serverUrl, {
+      return await this.#request(serverUrl, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -2382,16 +2415,39 @@ export class McpServerSignIn {
         }),
       });
     } catch {
-      return { kind: "unavailable", message: "The server did not answer." };
+      return undefined;
     }
-    await probe.body?.cancel().catch(() => undefined);
-    if (probe.status !== 401) return { kind: "no-sign-in-offered" };
-    const named = bearerResourceMetadata(probe.headers.get("www-authenticate"));
+  }
+
+  async #discover(
+    serverUrl: string,
+    mcpPermissionProfile?: GithubMcpPermissionProfile,
+    googleAccess?: GoogleWorkspaceAccess,
+  ): Promise<Discovered> {
+    const googleScopes = googleWorkspaceMcpScopes(serverUrl, googleAccess);
+    let named: string | undefined;
+    // Google allows discovery without a credential. Read its fixed resource
+    // metadata directly instead of requiring a challenge from initialize.
+    if (googleScopes === undefined) {
+      if (isGoogleWorkspaceMcpHost(serverUrl))
+        return {
+          kind: "issuer-unsupported",
+          message: "Use the exact Google Workspace MCP address.",
+        };
+      const probe = await this.#probeSignIn(serverUrl);
+      if (probe === undefined)
+        return { kind: "unavailable", message: "The server did not answer." };
+      await probe.body?.cancel().catch(() => undefined);
+      if (probe.status !== 401) return { kind: "no-sign-in-offered" };
+      named = bearerResourceMetadata(probe.headers.get("www-authenticate"));
+    }
     const server = new URL(serverUrl);
     const candidates = [
       ...(named === undefined ? [] : [named]),
       `${server.origin}/.well-known/oauth-protected-resource${server.pathname === "/" ? "" : server.pathname}`,
-      `${server.origin}/.well-known/oauth-protected-resource`,
+      ...(googleScopes === undefined
+        ? [`${server.origin}/.well-known/oauth-protected-resource`]
+        : []),
     ];
     let metadata: Record<string, unknown> | undefined;
     for (const candidate of candidates) {
@@ -2419,7 +2475,6 @@ export class McpServerSignIn {
     // different API and then receive it on connect.
     const transportUrl = canonicalResource(serverUrl);
     const resource = mcpOAuthResourceForTransport(transportUrl);
-    const googleScopes = googleWorkspaceMcpScopes(resource, googleAccess);
     // Google's resource metadata names the root issuer with a slash while its
     // OpenID document names the same root without it. No other issuer is normalized.
     const canonicalIssuer =
@@ -2429,21 +2484,31 @@ export class McpServerSignIn {
     if (
       typeof metadata.resource !== "string" ||
       !isAbsoluteUrl(metadata.resource) ||
-      canonicalResource(metadata.resource) !== resource
+      (googleScopes === undefined ? canonicalResource(metadata.resource) : metadata.resource) !==
+        resource
     ) {
       return {
         kind: "issuer-unsupported",
         message: "The server's metadata names a different resource than its own address.",
       };
     }
+    if (googleScopes !== undefined && canonicalIssuer !== GOOGLE_WORKSPACE_MCP_OAUTH.issuer)
+      return {
+        kind: "issuer-unsupported",
+        message: "Google Workspace named an unexpected issuer.",
+      };
     const issuerUrl = new URL(issuer);
     const path = issuerUrl.pathname === "/" ? "" : issuerUrl.pathname.replace(/\/$/, "");
     let issuerMetadata: Record<string, unknown> | undefined;
-    for (const candidate of [
-      `${issuerUrl.origin}/.well-known/oauth-authorization-server${path}`,
-      `${issuerUrl.origin}/.well-known/openid-configuration${path}`,
-      `${issuerUrl.origin}${path}/.well-known/openid-configuration`,
-    ]) {
+    const issuerCandidates =
+      googleScopes !== undefined
+        ? [`${GOOGLE_WORKSPACE_MCP_OAUTH.issuer}/.well-known/openid-configuration`]
+        : [
+            `${issuerUrl.origin}/.well-known/oauth-authorization-server${path}`,
+            `${issuerUrl.origin}/.well-known/openid-configuration${path}`,
+            `${issuerUrl.origin}${path}/.well-known/openid-configuration`,
+          ];
+    for (const candidate of issuerCandidates) {
       issuerMetadata = await this.#json(candidate);
       if (issuerMetadata !== undefined) break;
     }
@@ -2474,8 +2539,7 @@ export class McpServerSignIn {
     const googleAdvertisedScopes = metadata.scopes_supported;
     if (
       googleScopes !== undefined &&
-      (canonicalIssuer !== GOOGLE_WORKSPACE_MCP_OAUTH.issuer ||
-        authorizationEndpoint !== GOOGLE_WORKSPACE_MCP_OAUTH.authorizationEndpoint ||
+      (authorizationEndpoint !== GOOGLE_WORKSPACE_MCP_OAUTH.authorizationEndpoint ||
         tokenEndpoint !== GOOGLE_WORKSPACE_MCP_OAUTH.tokenEndpoint ||
         !Array.isArray(methods) ||
         !methods.includes("S256") ||
@@ -2717,6 +2781,15 @@ export class McpServerSignIn {
           const stored = record as McpServerSignInRecord;
           const { account: supplied, ...owner } = stored;
           if (
+            isGoogleWorkspaceMcpHost(stored.descriptor?.resource) &&
+            (stored.descriptor.dialect !== "mcp-authorization" ||
+              stored.issuer !== new URL(GOOGLE_WORKSPACE_MCP_OAUTH.issuer).host ||
+              !isGoogleWorkspaceMcpDescriptorBinding(stored.descriptor))
+          ) {
+            this.#signIns.set(key, { ...owner, signInAgain: "permission-mismatch" });
+            continue;
+          }
+          if (
             stored.descriptor?.dialect === GITHUB_MCP_OAUTH_APP.dialect &&
             !isGithubMcpDescriptorBinding(stored.descriptor)
           ) {
@@ -2875,20 +2948,23 @@ function refused(
   return { kind: "refused", reason, message };
 }
 
+function googleDescriptorAccess(
+  descriptor: HostOAuthDescriptor,
+): GoogleWorkspaceAccess | undefined {
+  return googleWorkspaceMcpScopeAccess(descriptor.resource, descriptor.scopes.join(" "));
+}
+
 function recordView(record: McpServerSignInRecord): McpServerSignInView {
   if (record.signOutPending) return signOutPending();
-  const googleAccess = googleWorkspaceMcpScopeAccess(
-    record.descriptor.resource,
-    record.descriptor.scopes.join(" "),
-  );
-  return record.signInAgain === undefined
-    ? {
-        kind: "signed-in",
-        issuer: record.issuer,
-        ...(record.account === undefined ? {} : { account: record.account }),
-        ...(googleAccess === undefined ? {} : { googleAccess }),
-      }
-    : { kind: "sign-in-again", reason: record.signInAgain };
+  if (record.signInAgain !== undefined)
+    return { kind: "sign-in-again", reason: record.signInAgain };
+  const googleAccess = googleDescriptorAccess(record.descriptor);
+  return {
+    kind: "signed-in",
+    issuer: record.issuer,
+    ...(record.account === undefined ? {} : { account: record.account }),
+    ...(googleAccess === undefined ? {} : { googleAccess }),
+  };
 }
 
 /**
@@ -3048,6 +3124,7 @@ function accessExpiry(answer: Record<string, unknown>): number | "invalid" | und
   return Number.isFinite(expiry) ? expiry : "invalid";
 }
 function recordAdmitsTransport(record: McpServerSignInRecord, url: string): boolean {
+  if (isGoogleWorkspaceMcpHost(url)) return record.descriptor.resource === url;
   const transportUrl = canonicalResource(url);
   return record.descriptor.dialect === GITHUB_MCP_OAUTH_APP.dialect
     ? isGithubMcpDescriptorBinding(record.descriptor) &&

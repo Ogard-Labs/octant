@@ -1,0 +1,29 @@
+import type { ReactNode } from "react";
+import { PaneBar } from "../shell/PaneBar";
+import { OctantIconButton } from "../ui/base/OctantButton";
+import { ArrowLeft } from "../ui/icons";
+
+export function CloudPane(props: {
+  readonly title: string;
+  readonly onBack: () => void;
+  readonly busy?: boolean;
+  readonly children: ReactNode;
+}) {
+  return (
+    <section className="dock-document-tool cloud-document" aria-label="Cloud documents">
+      <PaneBar
+        lead={
+          <>
+            <OctantIconButton label="Back" disabled={props.busy} onClick={props.onBack}>
+              <ArrowLeft size={16} aria-hidden="true" />
+            </OctantIconButton>
+            <h3 className="pane-bar__title" title={props.title}>
+              {props.title}
+            </h3>
+          </>
+        }
+      />
+      <div className="cloud-document-body">{props.children}</div>
+    </section>
+  );
+}

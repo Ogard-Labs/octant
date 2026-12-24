@@ -1,3 +1,4 @@
+import type { CloudDocumentSetupClient } from "@octant/client-runtime/cloud-documents";
 import type { ThemeTypography } from "@octant/contracts/theme";
 import type { UsageQueryFilter } from "@octant/contracts/usage-rpc";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
@@ -40,6 +41,7 @@ type HostFederationTransports = NonNullable<
 >["transports"];
 
 export interface SettingsContainerProps {
+  readonly cloudDocumentSetupClient?: CloudDocumentSetupClient;
   /** Change feed revisions for Settings › Computers & devices' access activity and change notices. */
   readonly accessActivityRevisions?: {
     readonly activity: number;
@@ -330,6 +332,10 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       codeController={codeController}
       discoveryController={discoveryController}
       extensionClient={extensionClient}
+      {...((activeMode === "work" || activeMode === "code") &&
+      props.cloudDocumentSetupClient !== undefined
+        ? { cloudDocumentSetupClient: props.cloudDocumentSetupClient }
+        : {})}
       projectNames={projectNamesById}
       actProjectNames={actProjectNamesById}
       {...(pickSkillFolder === undefined ? {} : { pickSkillFolder })}

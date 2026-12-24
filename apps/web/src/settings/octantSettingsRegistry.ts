@@ -1504,6 +1504,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         "skills extensions marketplace installed plugin package trust enable component desired effective provenance compatibility quarantine draining broken unavailable interrupted waiting offline failure mcp skill",
       settings: [
         {
+          id: settingId("cloud-documents"),
+          label: "Cloud documents",
+          scope: "thread",
+          nativeRequired: "cloudDocumentsAvailable",
+          keywords: "connect account Google Drive Picker OneDrive Outlook mail files SharePoint",
+        },
+        {
           id: settingId("marketplace-fetches"),
           label: "Marketplace fetches",
           scope: "host",

@@ -2706,8 +2706,8 @@ Checklist, Board, Timeline and Gantt. It does not change the saved view.
 Opening it refreshes version history. The block ID, full version ID and
 sequence identify the selection. Only a saved version matching the current
 ID and sequence can show readiness. Pending edits, an unverified history
-or an older version withhold it. Following a different version ends the
-preview until the person selects it again.
+or an older version withhold it. Following a different version or losing
+the verified checkout ends the preview until the person selects it again.
 
 The preview uses the Canvas graph check and dependency order. It also rejects
 repeated prerequisites and applies the [reviewed plan limits](agent-runs.md#delegate-or-run-a-reviewed-plan)
@@ -2719,10 +2719,19 @@ the excess and asks for a smaller plan. Canvas still accepts 256 tasks and
 Each row shows its task ID, title, owner when given, dependencies and readiness.
 Only a to-do task whose prerequisites are all done counts as ready. A blocked
 task holds dependent to-do tasks, including through other blocked tasks.
-Doing and done stay distinct and never count as new starts. The estimate of
-how many could start together assumes three workers. It checks no provider,
-access, spend or capacity, starts no work and records no run. The checklist's
-**Start** still opens a draft.
+Doing and done stay distinct and never count as new starts.
+
+**Agents at once** estimates how many ready tasks could start together.
+Each preview opens at three. Choose one to eight with the keyboard or pointer.
+The first ready tasks in the displayed dependency order fit the limit. The
+remaining ready tasks would queue for an Agent. A task waiting on unfinished
+prerequisites names them and takes no slot. Changing the limit updates the
+rows and announces the new counts. The choice belongs only to this preview
+of this block and version. It changes no saved data or settings.
+
+The estimate checks no provider, access, spend or live capacity. It starts
+no work, incurs no charges and records no run. The checklist's **Start**
+still opens a draft.
 
 ## Choice block
 
