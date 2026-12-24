@@ -541,11 +541,14 @@ describe("cloud documents in the Document tool", () => {
   });
 
   it.each([
-    ["replace", "Saved"],
-    ["copy", "Copy saved"],
+    [{ outcome: "confirmed", operation: "replace" }, "Saved"],
+    [{ outcome: "confirmed", operation: "copy" }, "Copy saved"],
+    [saved, "Saved"],
+    [{ ...saved, opaqueRef: "new-file" }, "Copy saved"],
+    [{ outcome: "conflict" }, "Conflict. The earlier change wasn’t saved."],
   ] as const)(
-    "reports a confirmed %s and reopens the current selection without replay after restart",
-    async (operation, status) => {
+    "reports %j without replay when the reopened selection has no draft",
+    async (result, status) => {
       const { user, client, open } = setup();
       client.open
         .mockResolvedValueOnce({
@@ -559,11 +562,15 @@ describe("cloud documents in the Document tool", () => {
           revision: next,
           content: { ...paragraph, text: "Current" },
         });
-      client.reconcile.mockResolvedValueOnce({ outcome: "confirmed", operation });
+      client.reconcile.mockResolvedValueOnce(result);
       await open();
       await user.click(button("Check result"));
       expect(await screen.findByDisplayValue("Current")).toBeVisible();
-      expect(screen.getByText(status)).toBeVisible();
+      expect(screen.getByRole("status")).toHaveTextContent(status);
+      expect(screen.queryByText(/Your edits are still here/)).toBeNull();
+      expect(button("Save")).toBeDisabled();
+      fireEvent.change(screen.getByDisplayValue("Current"), { target: { value: "New edit" } });
+      expect(screen.getByRole("status")).toHaveTextContent("Unsaved changes");
       expect(client.open.mock.calls[1]?.[0]).toEqual({
         opaqueRef: file.opaqueRef,
         anchor: paragraph.anchor,
@@ -573,6 +580,36 @@ describe("cloud documents in the Document tool", () => {
       expect(client.reconcile).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("shows just the comparison when the conflicting selection is still available", async () => {
+    const { user, client, open } = setup();
+    client.open
+      .mockResolvedValueOnce({
+        ...opened,
+        canSave: false,
+        canCopy: false,
+        pendingOperationId: next,
+      })
+      .mockResolvedValueOnce({
+        ...opened,
+        content: { ...paragraph, text: "Current" },
+        draft: {
+          revision,
+          outcome: "conflict",
+          operationId: next,
+          edit: { ...paragraph, text: "My edit" },
+        },
+      });
+    client.reconcile.mockResolvedValueOnce({ outcome: "conflict" });
+    await open();
+    await user.click(button("Check result"));
+    expect(await screen.findByDisplayValue("My edit")).toBeVisible();
+    expect(screen.getByText("Current")).toBeVisible();
+    expect(screen.getByText(/Your edits are still here/)).toBeVisible();
+    expect(screen.queryByText(/earlier change/)).toBeNull();
+    expect(client.save).not.toHaveBeenCalled();
+    expect(client.saveCopy).not.toHaveBeenCalled();
+  });
 
   it("checks a journaled operation after restart without a renderer draft", async () => {
     const { user, client, open } = setup();
