@@ -46,13 +46,13 @@ import {
 
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-// Vision sometimes drops the first "l" in the small menu label. Keep the
+// Vision sometimes reads "Public" as "Pubic" or "publi". Keep the
 // observed spelling for the controller's exact row check on the next capture.
 // The approval card still has to name Public link and the owned service exactly.
 export function publicLinkMenuLabel(
   rows: ReadonlyArray<{ readonly text: string }>,
 ): string | undefined {
-  const options = rows.filter((row) => /^Publ?ic link [—-] Ready$/.test(row.text));
+  const options = rows.filter((row) => /^(?:Public|Pubic|publi) link [—-] Ready$/.test(row.text));
   return options.length === 1 ? options[0]?.text : undefined;
 }
 
