@@ -172,6 +172,14 @@ describe("ordered integration recovery from host observations", () => {
     }
     const stale = { ...resolution, revision: "b".repeat(64) };
     expect(assess(stale)).toMatchObject({ kind: "refused" });
+    for (const field of ["kind", "tree"]) {
+      const incomplete = { ...resolution };
+      Reflect.deleteProperty(incomplete, field);
+      expect(assess(incomplete)).toEqual({ kind: "refused", reason: "selection" });
+    }
+    const unexpected = { ...resolution };
+    Reflect.set(unexpected, "kind", "unknown");
+    expect(assess(unexpected)).toEqual({ kind: "refused", reason: "selection" });
     const prefix = progress([first]);
     for (const repair of [
       stale,
@@ -237,6 +245,17 @@ describe("ordered integration recovery from host observations", () => {
   });
 
   it("holds failed and interrupted checks and rejects stale, late or out-of-order results", () => {
+    for (const field of ["kind", "parents", "commit"]) {
+      const incomplete = { ...second };
+      Reflect.deleteProperty(incomplete, field);
+      expect(
+        assessBranchIntegrationProgress(reviewed, progress([first, incomplete], first.commit)),
+      ).toEqual({
+        kind: "refused",
+        reason: "evidence",
+        step: 2,
+      });
+    }
     const missing = [first, second, third];
     delete missing[1];
     expect(assessBranchIntegrationProgress(reviewed, progress(missing, third.commit))).toEqual({

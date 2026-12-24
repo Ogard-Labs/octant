@@ -259,8 +259,13 @@ function sameScope(reviewed: IntegrationScope, current: IntegrationScope): boole
   );
 }
 
-function validObject(oid: string, width = oid.length): boolean {
-  return oid.length === width && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid) && !/^0+$/.test(oid);
+function validObject(oid: unknown, width?: number): boolean {
+  return (
+    typeof oid === "string" &&
+    (width === undefined || oid.length === width) &&
+    /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid) &&
+    !/^0+$/.test(oid)
+  );
 }
 
 function validPin({ branch, commit }: BranchPin): boolean {
@@ -536,7 +541,12 @@ function validTreeChain({
       if (result) return false;
       continue;
     }
-    if (!result || !validObject(result.tree, preview.base.commit.length)) return false;
+    if (
+      !result ||
+      (result.kind !== "simulated" && result.kind !== "resolution") ||
+      !validObject(result.tree, preview.base.commit.length)
+    )
+      return false;
     if (result.kind === "simulated" && result.previousTree !== previousTree) return false;
     if (
       result.kind === "resolution" &&
@@ -600,14 +610,15 @@ export function assessBranchIntegrationProgress(
       if (observation.kind !== "included") return invalid;
       continue;
     }
-    if (observation.kind === "included") return invalid;
     if (observation.kind !== "merged") {
+      if (observation.kind !== "conflict" && observation.kind !== "uncertain") return invalid;
       if (step !== steps.length || checkout.head.oid !== head) return invalid;
       return { kind: "held", reason: observation.kind, step, head };
     }
     const { parents, commit, tree, check, attempt } = observation;
     const expected = trees.get(source.threadId);
     if (
+      !Array.isArray(parents) ||
       parents.length !== 2 ||
       parents[0] !== head ||
       parents[1] !== source.commit ||
