@@ -1021,8 +1021,12 @@ the model at another size.
 - **Scripted callers and other agents.** `octant agent --prompt … --detach`
   starts a Work or Code turn and waits for the host to list it. For Work,
   the CLI and local MCP client keep their window open until the final
-  provider send check passes or the turn stops earlier. Listing a turn can
-  precede that check. Neither client needs the provider's reply to detach.
+  provider send check passes or the turn stops earlier. The host lists the
+  turn as `accepted` through session setup and the final check. A restart
+  during that time leaves the message for the caller to send again. The host
+  journals `running` with any new session cursor immediately before sending,
+  so ordinary restart recovery applies from then on. Neither client needs
+  the provider's reply to detach.
   `octant agent status <thread>` reads where a thread got to: its newest
   turn, whether it is running, the questions open on it, and what waits on
   the person in Octant (the `/api/pending-requests` rows for that thread). A

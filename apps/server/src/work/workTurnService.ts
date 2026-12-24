@@ -342,6 +342,11 @@ interface WorkUsageFacts {
   readonly providerExecutionDurationMs?: number | undefined;
 }
 
+type WorkTurnLaunchDetails = Pick<
+  WorkTurnState,
+  "strictKept" | "resumeCursor" | "childObservations"
+>;
+
 export type WorkTurnAdmissionPhase = "admission" | "preparation";
 
 export interface WorkTurnStartOptions {
@@ -1603,8 +1608,8 @@ export class WorkTurnService {
    * Whether the turn a restart cut off is still owed a continuation, and
    * whether its provider can take up the session it ran in. Only the
    * thread's latest turn is owed one; a newer turn means the person moved
-   * on. A turn that was still only accepted never started its provider, so
-   * its message never reached it; a provider that keeps its own conversation
+   * on. A turn that was still only accepted never sent its message, even
+   * if its session was ready. A provider that keeps its own conversation
    * resumes only from the cursor the turn carries. The continuation itself
    * goes through ordinary admission, which takes up that session again.
    */
@@ -3906,7 +3911,9 @@ export class WorkTurnService {
   }): Promise<void> {
     const current = this.#projection.lookup(input.command.requestId);
     if (current === undefined) return;
-    this.#persistUpdate(current, { status: "running" });
+    // Restart recovery can continue a running turn. A detached start still
+    // depends on its window until the runtime admits the send.
+    if (input.onSendAdmitted === undefined) this.#persistUpdate(current, { status: "running" });
 
     // Watching starts before the provider does, so a file written in the first
     // moments of the turn is seen. The provider writes with its own tools
@@ -4072,11 +4079,23 @@ export class WorkTurnService {
       fullAccessSandbox: input.fullAccessSandbox,
       ...(this.#platform === undefined ? {} : { platform: this.#platform }),
     });
-    if (strictKept !== undefined) {
+    // A session can be ready before send admission. Journal its details with
+    // dispatch or an earlier stop, so a later message can still resume it.
+    let pendingLaunch: WorkTurnLaunchDetails | undefined =
+      input.onSendAdmitted === undefined ? undefined : { strictKept };
+    if (pendingLaunch === undefined && strictKept !== undefined) {
       const launching = this.#projection.lookup(input.command.requestId);
       if (launching !== undefined)
         this.#persistUpdate(launching, { status: "running", strictKept });
     }
+    const recordDispatch = () => {
+      const latest = this.#projection.lookup(input.command.requestId);
+      if (input.signal.aborted || latest?.status !== "accepted") return false;
+      if (!this.#persistUpdate(latest, { status: "running", ...pendingLaunch })) return false;
+      pendingLaunch = undefined;
+      input.onSendAdmitted?.();
+      return true;
+    };
     // The runtime checks admission once more just before its provider
     // request. A refusal there by the host caller's own check is still a
     // withdrawal before any provider request, so it carries that cause too.
@@ -4106,7 +4125,7 @@ export class WorkTurnService {
       );
       const ran = await this.#turnRuntime.run({
         prediction,
-        ...(input.onSendAdmitted === undefined ? {} : { onSendAdmitted: input.onSendAdmitted }),
+        ...(pendingLaunch === undefined ? {} : { onSendAdmitted: recordDispatch }),
         ...(sendAdmissionCurrent === undefined ? {} : { admissionCurrent: sendAdmissionCurrent }),
         command: input.command,
         providerSessionId: input.providerSessionId,
@@ -4171,6 +4190,10 @@ export class WorkTurnService {
                 const resumeCursor = handle.resumeCursor ?? input.resumeCursor;
                 if (handle.sessionId !== input.providerSessionId || resumeCursor === undefined)
                   throw new Error("Provider did not return an exact resumable Work session.");
+                if (pendingLaunch !== undefined) {
+                  pendingLaunch = { ...pendingLaunch, resumeCursor };
+                  return;
+                }
                 const latest = this.#projection.lookup(input.command.requestId);
                 if (latest === undefined) throw new Error("Work turn is unavailable.");
                 this.#append(latest.requestId, latest.version, "work.turn-updated@1", {
@@ -4395,9 +4418,13 @@ export class WorkTurnService {
           )
             return;
           const childObservations = recordProviderChildObservation(
-            current.childObservations,
+            pendingLaunch?.childObservations ?? current.childObservations,
             event,
           );
+          if (pendingLaunch !== undefined) {
+            pendingLaunch = { ...pendingLaunch, childObservations };
+            return;
+          }
           if (childObservations === current.childObservations) return;
           this.#persistUpdate(current, { status: "running", childObservations });
         },
@@ -4448,10 +4475,14 @@ export class WorkTurnService {
           });
         },
       });
+      // A startup interruption cannot leave an unsent turn waiting, either.
+      // Recovery treats a waiting turn as having reached the provider.
       const outcome: WorkTurnRuntimeOutcome =
-        withdrawnBeforeSend && ran.kind === "failed" && ran.failure.category === "unauthorized"
-          ? { ...ran, failure: { ...ran.failure, cause: "admission-withdrawn" } }
-          : ran;
+        pendingLaunch !== undefined && ran.kind === "waiting"
+          ? { kind: "failed", failure: ran.failure }
+          : withdrawnBeforeSend && ran.kind === "failed" && ran.failure.category === "unauthorized"
+            ? { ...ran, failure: { ...ran.failure, cause: "admission-withdrawn" } }
+            : ran;
       runOutcome = outcome;
       const wroteFiles = observation?.finish();
       const beforeCompletion = this.#projection.lookup(input.command.requestId);
@@ -4483,6 +4514,7 @@ export class WorkTurnService {
         const cancelledToolSteps = this.#liveToolSteps.get(String(input.command.requestId));
         const cancelledReasoningMs = this.#liveReasoningMs.get(String(input.command.requestId));
         if (
+          pendingLaunch?.resumeCursor !== undefined ||
           wroteFiles !== undefined ||
           cancelledToolSteps !== undefined ||
           cancelledReasoningMs !== undefined
@@ -4491,6 +4523,7 @@ export class WorkTurnService {
           const settledToolSteps = cancelledToolSteps;
           this.#persistUpdate(latest, {
             status: "cancelled",
+            ...pendingLaunch,
             ...(latest.response === undefined ? {} : { response: latest.response }),
             ...(wroteFiles === undefined ? {} : { wroteFiles }),
             ...(settledTasks === undefined ? {} : { tasks: settledTasks }),
@@ -4512,6 +4545,7 @@ export class WorkTurnService {
         this.#liveTasks.get(String(input.command.requestId)),
         this.#liveToolSteps.get(String(input.command.requestId)),
         this.#liveReasoningMs.get(String(input.command.requestId)),
+        pendingLaunch,
       );
       if (outcome.kind === "completed" && wroteFiles !== undefined) {
         await this.#backfillStatus(
@@ -5032,9 +5066,11 @@ export class WorkTurnService {
     toolSteps?: ThreadToolSteps,
     // The turn's measured reasoning total, held the same way.
     reasoningMs?: number,
+    pendingLaunch?: WorkTurnLaunchDetails,
   ): void {
     const written = wroteFiles === undefined ? {} : { wroteFiles };
-    const recordedTasks = {
+    const recorded = {
+      ...pendingLaunch,
       ...(tasks === undefined ? {} : { tasks }),
       ...(toolSteps === undefined ? {} : { toolSteps }),
       ...(reasoningMs === undefined ? {} : { reasoningMs }),
@@ -5044,7 +5080,7 @@ export class WorkTurnService {
         status: "completed",
         response: outcome.response,
         ...written,
-        ...recordedTasks,
+        ...recorded,
         ...(reasoningMs === undefined ? {} : { reasoningMs }),
       });
       return;
@@ -5054,7 +5090,7 @@ export class WorkTurnService {
         status: "cancelled",
         ...(turn.response === undefined ? {} : { response: turn.response }),
         ...written,
-        ...recordedTasks,
+        ...recorded,
       });
       return;
     }
@@ -5062,7 +5098,7 @@ export class WorkTurnService {
       status: outcome.kind === "waiting" ? "waiting" : "failed",
       ...(turn.response === undefined ? {} : { response: turn.response }),
       ...written,
-      ...recordedTasks,
+      ...recorded,
       ...(reasoningMs === undefined ? {} : { reasoningMs }),
       failure: outcome.failure,
     });
@@ -5070,7 +5106,7 @@ export class WorkTurnService {
 
   #persistUpdate(
     turn: WorkTurnState,
-    update: {
+    update: WorkTurnLaunchDetails & {
       readonly status: "running" | "completed" | "cancelled" | "failed" | "waiting";
       readonly response?: string;
       readonly wroteFiles?: WorkTurnWrittenFiles;
@@ -5078,10 +5114,8 @@ export class WorkTurnService {
       readonly tasks?: ThreadTaskProgressList;
       readonly toolSteps?: ThreadToolSteps;
       readonly reasoningMs?: number;
-      readonly childObservations?: WorkTurnState["childObservations"];
-      readonly strictKept?: WorkTurnState["strictKept"];
     },
-  ): void {
+  ): boolean {
     const latest = this.#projection.lookup(turn.requestId) ?? turn;
     const updatedAt = decodeTimestamp(this.#clock());
     const response = update.response ?? latest.response;
@@ -5130,14 +5164,17 @@ export class WorkTurnService {
             }),
         ...(update.reasoningMs === undefined ? {} : { reasoningMs: update.reasoningMs }),
         ...(update.strictKept === undefined ? {} : { strictKept: update.strictKept }),
+        ...(update.resumeCursor === undefined ? {} : { resumeCursor: update.resumeCursor }),
         ...(update.childObservations === undefined
           ? {}
           : { childObservations: update.childObservations }),
         updatedAt,
       });
+      return true;
     } catch {
-      // Projection/journal failures after acceptance are retained as waiting so
-      // reconnect can surface an honest interrupted/recovery state.
+      // Keep the last durable state for recovery. A detached send requires
+      // its running update to have committed before the provider can run.
+      return false;
     }
   }
 
