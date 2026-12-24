@@ -640,7 +640,7 @@ export function assessBranchIntegrationProgress(
     for (const source of sources.slice(steps.length)) {
       if (source.state === "included") continue;
       const expected = trees.get(source.threadId);
-      if (expected?.kind === "resolution" && expected.parent !== parent)
+      if (expected?.kind === "resolution" && (!parent || expected.parent !== parent))
         return { kind: "refused", reason: "selection" };
       parent = undefined;
     }

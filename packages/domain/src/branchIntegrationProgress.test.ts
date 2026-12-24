@@ -181,6 +181,9 @@ describe("ordered integration recovery from host observations", () => {
       expect(assess(repair, prefix)).toMatchObject({ kind: "refused" });
     }
     expect(assess(resolution, progress([], oid(1)))).toMatchObject({ kind: "refused" });
+    const missingParent = { ...resolution };
+    Reflect.deleteProperty(missingParent, "parent");
+    expect(assess(missingParent, progress([], oid(1)))).toMatchObject({ kind: "refused" });
     expect(assess(resolution, prefix)).toEqual({ kind: "remaining", step: 2, head: first.commit });
     expect(assess(resolution)).toEqual({ kind: "remaining", step: 3, head: resolved.commit });
   });
