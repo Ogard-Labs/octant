@@ -796,11 +796,11 @@ export interface ChatServiceExecutionContext {
    */
   readonly usageResumeOrigin?: "default";
   /**
-   * Called once a sent turn is journaled and before it runs, for a caller
-   * that must answer as soon as the message is in rather than when the
-   * reply ends.
+   * Called once a sent, retried or resumed turn is journaled and before it
+   * runs, for a caller that must answer as soon as the message is in rather
+   * than when the reply ends. It is handed what the command itself answers.
    */
-  readonly onTurnAccepted?: () => void;
+  readonly onTurnAccepted?: (accepted: ChatCommandResult) => void;
   /**
    * The outside-content mark a thread this command creates starts with, set
    * by a host caller that makes it from a marked thread (a follow-up).
@@ -4127,15 +4127,16 @@ export class ChatService {
         prepared,
       };
     });
-    if (accepted.kind === "existing") return { kind: "turn-created", turn: accepted.turn };
+    const result: ChatCommandResult = { kind: "turn-created", turn: accepted.turn };
+    if (accepted.kind === "existing") return result;
     await this.#runAttempt({
       ...accepted,
       prompt: command.prompt,
-      onTurnAccepted: executionContext?.onTurnAccepted,
+      onTurnAccepted: () => executionContext?.onTurnAccepted?.(result),
       mayTitleFirstTurn: true,
       ...(executionContext?.windowId === undefined ? {} : { windowId: executionContext.windowId }),
     });
-    return { kind: "turn-created", turn: accepted.turn };
+    return result;
   }
 
   /**
@@ -5578,12 +5579,13 @@ export class ChatService {
           !turn.attempts.some((attempt) => attempt.outcome === "completed"),
       };
     });
+    const result: ChatCommandResult = { kind: "attempt-updated", attempt: accepted.attempt };
     await this.#runAttempt({
       ...accepted,
-      onTurnAccepted: executionContext?.onTurnAccepted,
+      onTurnAccepted: () => executionContext?.onTurnAccepted?.(result),
       ...(executionContext?.windowId === undefined ? {} : { windowId: executionContext.windowId }),
     });
-    return { kind: "attempt-updated", attempt: accepted.attempt };
+    return result;
   }
 
   /**
@@ -5970,12 +5972,14 @@ export class ChatService {
         prepared,
       };
     });
+    const result: ChatCommandResult = { kind: "attempt-updated", attempt: accepted.attempt };
     await this.#runAttempt({
       ...accepted,
       mode: "resume",
+      onTurnAccepted: () => executionContext?.onTurnAccepted?.(result),
       ...(executionContext?.windowId === undefined ? {} : { windowId: executionContext.windowId }),
     });
-    return { kind: "attempt-updated", attempt: accepted.attempt };
+    return result;
   }
 
   #settleUnconfirmedStopLater(threadId: ChatThreadId, attemptId: ChatAttempt["id"]): void {
@@ -8872,7 +8876,7 @@ export class ChatService {
   }
 
   async #runAttempt(accepted: {
-    readonly onTurnAccepted?: ChatServiceExecutionContext["onTurnAccepted"];
+    readonly onTurnAccepted?: () => void;
     readonly releaseDrain: () => void;
     readonly thread: ChatThread;
     readonly turn: ChatTurn;
