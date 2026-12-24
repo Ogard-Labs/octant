@@ -78,7 +78,9 @@ function make({ bridge, connect, stack }: ConnectComputersInWindowInput): Connec
       await lifecycle.sync();
     },
     // The app's main process kept them, from the same answer.
-    rememberRoutes: async () => undefined,
+    rememberRoutes: async ({ hostId }) => {
+      if (lifecycle.get(hostId)?.state === "unavailable") await lifecycle.reconnect(hostId);
+    },
     remove: async (hostId) => {
       if ((await registry.get(hostId)) !== undefined) await lifecycle.removeLocal(hostId);
     },

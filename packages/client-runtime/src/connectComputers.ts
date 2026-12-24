@@ -33,7 +33,7 @@ export interface ConnectComputer {
 export interface ConnectComputerHere extends ConnectComputer {
   /** `changed`: paired with a code, and not under the key it has now, so the person replaces it. */
   readonly here: "on" | "off" | "adding" | "waiting" | "changed";
-  /** Why it could not be added, while it waits. */
+  /** Why it could not be added, while it waits, or why this app cannot get to it. */
   readonly refusal?: ConnectAddRefusal;
 }
 
@@ -64,7 +64,7 @@ export interface ConnectComputersPort {
   /** Rejects when the pairings cannot be read. */
   readonly held: (hostId: string) => Promise<ConnectHeldPairing | undefined>;
   readonly save: (computer: ConnectAddedComputer, keyId: string) => Promise<void>;
-  /** Keeps where a computer this app has already says it answers now. */
+  /** Keeps where a computer this app has already says it answers now, and tries it there. */
   readonly rememberRoutes: (computer: ConnectAddedComputer) => Promise<void>;
   /** Forgets the pairing and its key in this app; the computer is not asked. */
   readonly remove: (hostId: string) => Promise<void>;
@@ -81,6 +81,8 @@ interface Kept {
   readonly known: Readonly<Record<string, "added" | "paired">>;
 }
 const NOTHING: Kept = { off: [], known: {} };
+/** The computer itself said nothing. */
+const NO_ANSWER: ReadonlySet<ConnectAddRefusal> = new Set(["offline", "unreachable"]);
 
 /** One for the app. Steps run one after another. */
 export class ConnectComputers {
@@ -162,6 +164,7 @@ export class ConnectComputers {
     const missing: Array<{
       readonly computer: ConnectComputer;
       readonly held: ConnectHeldPairing | undefined;
+      readonly lost: boolean;
     }> = [];
     const shown: ConnectComputerHere[] = [];
     for (const computer of listed) {
@@ -184,17 +187,22 @@ export class ConnectComputers {
       const lost =
         kept.known[hostId] === "added" && !computer.reachable && held?.connected === false;
       const asks = !off && (!works || kept.known[hostId] === undefined || lost);
-      if (asks && computer.online) missing.push({ computer, held });
+      if (asks && computer.online) missing.push({ computer, held, lost });
       // Asked again each time, so what it said last stands until it says otherwise.
       const earlier = this.#shown?.find((each) => each.hostId === hostId)?.refusal;
       const refusal = !computer.online ? "offline" : earlier === "offline" ? undefined : earlier;
       shown.push({
         ...computer,
-        ...(off || works
-          ? { here: off ? "off" : "on" }
-          : refusal === undefined
-            ? { here: "adding" }
-            : { here: "waiting", refusal }),
+        ...(off
+          ? { here: "off" }
+          : works
+            ? {
+                here: "on",
+                ...(lost && computer.online && refusal !== undefined ? { refusal } : {}),
+              }
+            : refusal === undefined
+              ? { here: "adding" }
+              : { here: "waiting", refusal }),
       });
     }
     this.#shown = shown;
@@ -203,7 +211,7 @@ export class ConnectComputers {
     // kept one by one, since each keeps the whole list.
     let keeping: Promise<unknown> = Promise.resolve();
     await Promise.all(
-      missing.map(async ({ computer, held }) => {
+      missing.map(async ({ computer, held, lost }) => {
         const key = await this.#keyFor(held);
         const answer = await this.#port
           .add({
@@ -215,6 +223,10 @@ export class ConnectComputers {
         if (answer.status === "refused") {
           // One paired with a code works as before; Connect only learns of it later.
           if (!works) this.#show(computer.hostId, { here: "waiting", refusal: answer.kind });
+          // One this app cannot get to has no other way to say that it is off there.
+          else if (lost && !NO_ANSWER.has(answer.kind)) {
+            this.#show(computer.hostId, { here: "on", refusal: answer.kind });
+          }
           return;
         }
         const save = keeping.then(() => this.#save(answer.computer, key, held));

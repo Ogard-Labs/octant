@@ -265,6 +265,24 @@ describe("the person's computers in one app", () => {
     expect(one.remembered).toEqual([[loft.hostId, "https://192.168.1.20:13774"]]);
     expect(one.pairings.get(loft.hostId)).toEqual(held);
     expect(one.asked).toHaveLength(3);
+    // It cannot say so on a connection, and is still this app's.
+    one.world.refuse = "removed-there";
+    lose(loft.hostId);
+    const seen: unknown[] = [];
+    await one.computers.sync();
+    const stop = one.computers.subscribe(() => seen.push(one.here()));
+    await one.computers.sync();
+    stop();
+    expect(seen).toHaveLength(2);
+    for (const each of seen) {
+      expect(each).toMatchObject({ Loft: { here: "on", refusal: "removed-there" } });
+    }
+    one.world.refuse = undefined;
+    await one.computers.sync();
+    expect(one.here()).toMatchObject({ Loft: { here: "on" }, Attic: { here: "on" } });
+    expect(one.here().Loft?.refusal).toBeUndefined();
+    expect(one.asked).toHaveLength(6);
+
     // It stays Connect's to take off again.
     one.world.listed = [];
     await one.computers.sync();
@@ -276,6 +294,6 @@ describe("the person's computers in one app", () => {
     await one.computers.sync();
     lose(carried.hostId);
     await one.computers.sync();
-    expect(one.asked).toHaveLength(4);
+    expect(one.asked).toHaveLength(7);
   });
 });

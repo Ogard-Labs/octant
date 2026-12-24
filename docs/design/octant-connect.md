@@ -344,9 +344,9 @@ device at another.
   sends it through Connect, signed with the key it was accepted by. The computer
   checks it against its own copy of the list and adds the device as if it had
   been paired with a code: the same first access, the same place under Paired
-  devices, the same rename, limits and revoke. One that is added again, because
-  it ran out, was taken off and let back in, or comes with another key, gets the
-  least access the person had left it with. Its answer (addresses, certificate
+  devices, the same rename, limits and revoke. One that is added again gets the
+  access the person last left it with, also when it ran out, comes with another
+  key, or was let back in, and when this computer signed out meanwhile. Its answer (addresses, certificate
   pin) is signed with its host identity key and sealed to that request, so
   Connect reads neither. A desktop window asks through its own computer, which
   vouches for it.
@@ -356,7 +356,8 @@ device at another.
   this way. Its pin changes outside Octant's sight, so it is paired with a code.
 - **Taken off on one computer stays off there.** Revoking such a device under
   Paired devices keeps that computer from adding it again until the person
-  chooses **Let back in** in Settings › Octant Connect there.
+  chooses **Let back in** in Settings › Octant Connect there, also after that
+  computer signed out and in again.
 
 _Rationale, six digits after a hidden half:_ codes sent in the open could be
 matched by a service that tries keys until one fits. Hiding the first half until
@@ -461,8 +462,10 @@ out.
   computer. Connect then carries nothing to it, and still lets the person's
   devices find it: one that is accepted adds it as before, and connects over the
   local network, Tailscale or another private network such as a VPN. A device
-  that lost it asks it through Connect where it answers now, about once a minute
-  while the app is open. Only a computer that Connect added is asked. The answer
+  that cannot get to it asks it through Connect where it answers now, about once
+  a minute while the app is open, and tries it there. A window finds out that a
+  computer moved when it next renews its session with it, within fifteen
+  minutes. Only a computer that Connect added is asked. The answer
   is sealed, so Connect does not learn the addresses it names.
 - **Direct first, by itself.** A device uses its direct routes while they answer
   and Connect while they do not, and [moves between them by
@@ -965,8 +968,9 @@ forgets its key at once and says that the service may still list it.
   carried to it. A device that knew an old address learns the new one.
 - A device asks for 1,200 connections in a minute from one network and gets each
   answered. The next one is refused, and another device's there is not.
-- A device added again has no more access than before, and signing in again
-  leaves remote access and the switch as the person had them.
+- A device added again has the access the person last left it with, also after
+  the computer signed out and was accepted again. One the person took off there
+  stays off. Signing in again leaves remote access and the switch as they were.
 - The share service in Connect mode refuses a create without a pass, with a pass
   for another link, and in the older form.
 - After a restore through the command, every earlier key and passkey is refused,

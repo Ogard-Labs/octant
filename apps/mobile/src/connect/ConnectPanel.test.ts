@@ -339,7 +339,7 @@ describe("signing this phone in to Octant Connect", () => {
     const arrival = seen("mobile-connect-arrival");
     // A phone follows its first list without asking, so it says whose computer let it in.
     expect(arrival?.textContent).toContain(
-      `Accepted on Studio Mac, ${messageTime(at, new Date())}.\nYour computers connect by themselves, at home and away.`,
+      `Accepted on Studio Mac, ${messageTime(at, new Date())}.\nYour computers connect by themselves.`,
     );
     await press("mobile-connect-not-you");
     expect(alerts.at(-1)?.title).toBe("Sign out of Octant Connect?");
@@ -401,6 +401,14 @@ describe("signing this phone in to Octant Connect", () => {
 describe("the person's computers on this phone", () => {
   const id = (letter: string) =>
     `mobile-connect-entry-${letter.repeat(8)}-1111-4111-8111-111111111111`;
+
+  it("says of one that Connect only finds where it can be reached", async () => {
+    const { computers } = computersHere([{ ...studio, reachable: false }]);
+    await show({ connect: phone(signedIn).connect, computers, hosts: [paired] });
+    expect(seen(`mobile-connect-computer-${STUDIO}`)?.textContent).toContain(
+      "Online · Only over your network, Tailscale or a VPN",
+    );
+  });
 
   it("shows them once this phone is accepted, opens one, and takes one off", async () => {
     const { computers, used } = computersHere([

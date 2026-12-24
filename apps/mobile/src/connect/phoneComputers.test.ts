@@ -31,7 +31,8 @@ function phone() {
   let status: ConnectDeviceStatus = signedIn();
   let refused: "revoked" | undefined;
   const asked: string[] = [];
-  const now = { reachable: true, home: HOME };
+  const now = { reachable: true, home: HOME, health: "ready" };
+  const retryNow = vi.fn();
   const devices = new Map<string, string>();
   const storage = createInMemoryExpoSecureStringStorage();
   const deviceKeyStore = createExpoSecureDeviceKeyStore({ storage });
@@ -80,6 +81,8 @@ function phone() {
     refreshHosts,
     removeHost: async (hostId) => await registry.remove(hostId),
     hub: {
+      health: () => [{ origin: ORIGIN, kind: now.health }] as never,
+      supervisorForOrigin: () => ({ retryNow }) as never,
       slots: () =>
         refused === undefined
           ? []
@@ -100,6 +103,7 @@ function phone() {
     now,
     refreshHosts,
     registry,
+    retryNow,
     become: (next: ConnectDeviceStatus) => (status = next),
     refuse: async () => {
       heldKey = (await registry.get(STUDIO))?.keyId ?? "";
@@ -141,14 +145,24 @@ describe("the person's computers on the phone", () => {
   });
 
   it("learns a new address from a computer that Connect only introduces", async () => {
-    const { asked, computers, now, registry } = phone();
+    const { asked, computers, now, registry, retryNow } = phone();
     now.reachable = false;
     await computers.sync();
     const before = await registry.get(STUDIO);
     now.home = "https://192.168.1.77:8443";
     await computers.sync();
+    expect(asked).toHaveLength(1);
+    // Its session is still good, and the way to it is gone.
+    now.health = "unavailable";
+    await computers.sync();
     expect(await registry.get(STUDIO)).toEqual({ ...before, routes: [ORIGIN, now.home] });
+    expect(asked).toHaveLength(2);
     expect(new Set(asked).size).toBe(1);
+    expect(retryNow).toHaveBeenCalledOnce();
+    // One that is being tried is left to it.
+    now.health = "connecting";
+    await computers.sync();
+    expect(retryNow).toHaveBeenCalledOnce();
   });
 
   it("adds nothing while the phone's own list cannot be read", async () => {

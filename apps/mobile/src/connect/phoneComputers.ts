@@ -9,7 +9,7 @@ export interface PhoneComputersOptions {
   readonly storage: ExpoSecureStringStorage;
   readonly deviceKeyStore: RemoteDeviceKeyStore;
   readonly registry: Pick<MobileHostRegistry, "list" | "upsert" | "rememberRoutes">;
-  readonly hub: Pick<MobileHostSessionHub, "slots">;
+  readonly hub: Pick<MobileHostSessionHub, "slots" | "health" | "supervisorForOrigin">;
   /** Reads the list of computers again and connects to a new one. */
   readonly refreshHosts: () => Promise<void>;
   /** Takes one off the phone with its key and what it was sent to. */
@@ -33,6 +33,7 @@ export function createPhoneComputers(options: PhoneComputersOptions): ConnectCom
     if (read.kind === "unreadable") throw new Error(read.reason);
     return read.hosts.find((host) => host.hostId === hostId);
   };
+  const healthOf = (origin: string) => hub.health().find((each) => each.origin === origin)?.kind;
   return new ConnectComputers({
     storage: options.storage,
     keys: deviceKeyStore,
@@ -55,7 +56,8 @@ export function createPhoneComputers(options: PhoneComputersOptions): ConnectCom
         keyId,
         // Paused remote access is no refusal of this phone, and carries no reason.
         refused: state?.kind === "unauthorized" && state.reasonCode !== undefined,
-        connected: state?.kind === "ready",
+        // A session outlives the way to its computer; its health says when that is gone.
+        connected: healthOf(origin) === "ready",
       };
     },
     save: async (computer, keyId) => {
@@ -72,7 +74,10 @@ export function createPhoneComputers(options: PhoneComputersOptions): ConnectCom
       });
       await options.refreshHosts();
     },
-    rememberRoutes: ({ origin, routes }) => registry.rememberRoutes(origin, [origin, ...routes]),
+    rememberRoutes: async ({ origin, routes }) => {
+      await registry.rememberRoutes(origin, [origin, ...routes]);
+      if (healthOf(origin) === "unavailable") hub.supervisorForOrigin(origin)?.retryNow();
+    },
     remove: async (hostId) => {
       if ((await listed(hostId)) === undefined) return;
       await options.removeHost(hostId);

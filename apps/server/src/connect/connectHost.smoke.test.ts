@@ -1551,7 +1551,7 @@ describe("accept once", () => {
   );
 
   it(
-    "gives a device that is added again no more access than the person left it",
+    "gives a device that is added again the access the person last left it with",
     async () => {
       const { at, first } = await twoComputers();
       const phone = await signPhoneIn(at, ME);
@@ -1581,6 +1581,81 @@ describe("accept once", () => {
       expect(await add()).toBe("approve-and-steer");
       first.levels.set(newest(), "full");
       expect(await add()).toBe("full");
+    },
+    TEST_MS,
+  );
+
+  it(
+    "knows a device paired with a code at an earlier address by its key, and what was raised since",
+    async () => {
+      const { at, first } = await twoComputers();
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const paired = pairingKey();
+      const deviceId = randomUUID();
+      first.devices.push({
+        deviceId,
+        label: "Phone",
+        fingerprint: paired.fingerprint,
+        origin: "https://192.168.1.20:13774",
+        state: "active",
+      });
+      first.levels.set(deviceId, "read-only");
+      const newest = () => first.devices.at(-1)?.deviceId ?? "";
+      const add = async (key = pairingKey()) => {
+        const hostId = first.identity.hostId as never;
+        await phone.add({ hostId, devicePublicKey: key.spki as never });
+        return first.levels.get(newest());
+      };
+      expect(await add(paired)).toBe("read-only");
+      expect(first.devices).toHaveLength(2);
+      first.levels.set(newest(), "full");
+      first.setDevice(newest(), "expired");
+      expect(await add()).toBe("full");
+      expect(first.devices).toHaveLength(3);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "remembers what was chosen for a device while the computer was signed out",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const newest = () => first.devices.at(-1)?.deviceId ?? "";
+      const add = async () => {
+        await phone.follow();
+        const answer = await phone.add({
+          hostId: first.identity.hostId as never,
+          devicePublicKey: pairingKey().spki as never,
+        });
+        return answer.status === "added" ? first.levels.get(newest()) : answer.kind;
+      };
+      const signOutAndIn = async () => {
+        await run(first, { kind: "sign-out" });
+        await signIn(first, at);
+        await acceptComputer(second, first);
+        await connected(first);
+      };
+      expect(await add()).toBe("full");
+      first.levels.set(newest(), "read-only");
+      await signOutAndIn();
+      expect(first.devices.map(({ state }) => state)).toEqual(["revoked"]);
+      // Signing out took it off, and not the person, so nothing keeps it out.
+      expect(await add()).toBe("read-only");
+      first.setDevice(newest(), "revoked");
+      expect(await add()).toBe("removed-there");
+      await signOutAndIn();
+      expect(await add()).toBe("removed-there");
+      const account = await first.connect.account();
+      if (account.status !== "ok") throw new Error(account.kind);
+      await run(first, { kind: "let-back-in", entryId: account.removedHere[0] as never });
+      expect(await add()).toBe("read-only");
+      // At Full there is nothing to remember.
+      first.levels.set(newest(), "full");
+      await run(first, { kind: "sign-out" });
+      expect(first.held.state.added).toEqual([]);
     },
     TEST_MS,
   );

@@ -102,9 +102,8 @@ const refuse = (kind: ConnectIntroductionRefusal) => ({ status: "refused", kind 
 const pem = (publicKey: string): string =>
   `-----BEGIN PUBLIC KEY-----\n${Buffer.from(publicKey, "base64url").toString("base64")}\n-----END PUBLIC KEY-----\n`;
 
-/** What the person chose for the devices one takes the place of, and Full for a first one. */
-const leastAccess = (levels: ReadonlyArray<DeviceAccessLevel>): DeviceAccessLevel =>
-  DEVICE_ACCESS_LEVELS.findLast((level) => levels.includes(level)) ?? DEFAULT_DEVICE_ACCESS_LEVEL;
+/** Devices of members that are gone, noted for when they are in again. More than one list holds. */
+const NOTED_MAX = 200;
 
 export class ConnectIntroductions {
   readonly #options: ConnectIntroductionsOptions;
@@ -179,11 +178,8 @@ export class ConnectIntroductions {
   ): string {
     const { added, devices, keepAdded } = this.#options;
     const before = added().filter((each) => each.member === by);
-    const known = devices
-      .list()
-      .find(
-        (each) => each.state === "active" && each.fingerprint === key && each.origin === origin,
-      );
+    const sameKey = devices.list().filter((each) => each.fingerprint === key);
+    const known = sameKey.find((each) => each.state === "active" && each.origin === origin);
     if (known !== undefined) {
       if (!before.some(({ deviceId }) => deviceId === known.deviceId)) {
         // Paired with a code before it was accepted, so it now goes when its member does.
@@ -194,13 +190,31 @@ export class ConnectIntroductions {
     const deviceId = devices.admit({
       publicKeyPem: pem(devicePublicKey),
       label: name,
-      accessLevel: leastAccess(before.map((each) => devices.accessLevel(each.deviceId))),
+      accessLevel: this.#accessLeft(before.at(-1), sameKey),
     });
     const replaced = before.filter(({ paired }) => paired !== true);
     keepAdded([...added().filter((each) => !replaced.includes(each)), { member: by, deviceId }]);
     for (const old of replaced) this.#revoke(old.deviceId);
     if (isNew && before.every(({ letBack }) => letBack === true)) devices.announce(deviceId);
     return deviceId;
+  }
+
+  /**
+   * What the person last let this member's device do here. One paired with a
+   * code before Connect knew it, at an address this computer has left, is known
+   * by its key alone. Full for one that was never here.
+   */
+  #accessLeft(
+    last: ConnectHostAdded | undefined,
+    sameKey: ReadonlyArray<ConnectPairedDevice>,
+  ): DeviceAccessLevel {
+    const { devices } = this.#options;
+    if (last !== undefined) return devices.accessLevel(last.deviceId);
+    const levels = sameKey.map(({ deviceId }) => devices.accessLevel(deviceId));
+    return (
+      DEVICE_ACCESS_LEVELS.findLast((level) => levels.includes(level)) ??
+      DEFAULT_DEVICE_ACCESS_LEVEL
+    );
   }
 
   /** The person took this member's device off on this computer, so it stays off here. */
@@ -232,7 +246,8 @@ export class ConnectIntroductions {
   /**
    * Takes off what this computer added for whoever is no longer in. What the
    * person paired with a code stays when nobody took it off: the device
-   * signed itself out, or this computer did and has no circle at all.
+   * signed itself out, or this computer did and has no circle at all. What the
+   * person chose for one is noted, since its member may be in again later.
    */
   settle(circle: ConnectCircle | undefined): void {
     const { added, devices, keepAdded } = this.#options;
@@ -240,7 +255,8 @@ export class ConnectIntroductions {
     if (gone.length === 0) return;
     const stays = ({ member, paired }: ConnectHostAdded) =>
       paired === true && (circle === undefined || connectMemberLeft(circle, member));
-    if (devices.list().length === 0) {
+    const states = new Map(devices.list().map(({ deviceId, state }) => [deviceId, state]));
+    if (states.size === 0) {
       // With the listener off no device is known and none gets in, so it waits.
       // Who was taken off is known now, and goes then whatever is signed later.
       const takenOff = gone.filter((each) => each.paired === true && !stays(each));
@@ -252,8 +268,18 @@ export class ConnectIntroductions {
       );
       return;
     }
+    const noted = gone.flatMap((each): ConnectHostAdded[] => {
+      const { deviceId, letBack, member } = each;
+      const state = states.get(deviceId);
+      if (state === "revoked" && letBack !== true) return [{ member, deviceId }];
+      if (state === "active" && stays(each)) return [];
+      return devices.accessLevel(deviceId) === DEFAULT_DEVICE_ACCESS_LEVEL
+        ? []
+        : [{ member, deviceId, letBack: true }];
+    });
     for (const each of gone) if (!stays(each)) this.#revoke(each.deviceId);
-    keepAdded(added().filter((each) => !gone.includes(each)));
+    const next = [...added().filter((each) => !gone.includes(each)), ...noted.slice(-NOTED_MAX)];
+    if (JSON.stringify(next) !== JSON.stringify(added())) keepAdded(next);
   }
 
   /** Who is in the circle with no sign-in on the account any more, and what this computer calls it. */
