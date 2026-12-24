@@ -282,7 +282,7 @@ export function reviseSlides(file: OfficePackage, content: string): void {
   const path = "ppt/presentation.xml";
   const deck = file.main(path, "presentationml.presentation.main", "p:presentation");
   const ordered = officeChild(deck, "p:sldIdLst").children;
-  const slides = parseMarkdownDeck(content);
+  const slides = parseMarkdownDeck(content, "revise");
   requireOffice(ordered.length === slides.length);
   const ids = new Set<number>();
   const paths = new Set<string>();
@@ -324,8 +324,10 @@ export function reviseSlides(file: OfficePackage, content: string): void {
     const edits: OfficeEdit[] = [];
     let title = next.title || undefined;
     let bullet = 0;
-    for (const shape of tree.children) {
-      if (shape.name !== "p:sp") continue;
+    // Read in the same order as the Markdown projection, including groups.
+    // Only standalone placeholders can be revised.
+    const standalone = new Set(tree.children);
+    for (const shape of officeDescendants(tree, "p:sp")) {
       const nonVisual = officeChild(shape, "p:nvSpPr");
       const properties = officeChild(nonVisual, "p:nvPr");
       const placeholders = properties.children.filter((child) => child.name === "p:ph");
@@ -351,6 +353,7 @@ export function reviseSlides(file: OfficePackage, content: string): void {
         editParagraph(paragraph, line, edits, plainList);
       }
       if (edits.length !== before) {
+        requireOffice(standalone.has(shape));
         const shapeId = Number(officeAttribute(officeChild(nonVisual, "p:cNvPr"), "id"));
         requireOffice(!characterTargets.has(shapeId));
         for (const lock of officeDescendants(nonVisual, "a:spLocks"))

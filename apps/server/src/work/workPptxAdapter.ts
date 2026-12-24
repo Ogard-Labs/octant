@@ -60,27 +60,41 @@ interface SlideContent {
  * non-empty lines become body bullets (a leading `-` or `*` is stripped when
  * present).
  */
-export function parseMarkdownDeck(content: string): SlideContent[] {
+export function parseMarkdownDeck(
+  content: string,
+  mode: "create" | "revise" = "create",
+): SlideContent[] {
   const lines = content.split(/\r?\n/);
   const slides: SlideContent[] = [];
   let current: string[] = [];
   for (const line of lines) {
     if (line.trim() === "---") {
-      slides.push(parseSlide(current));
+      slides.push(parseSlide(current, mode));
       current = [];
     } else {
       current.push(line);
     }
   }
-  slides.push(parseSlide(current));
+  slides.push(parseSlide(current, mode));
   return slides.filter((slide) => slide.title !== "" || slide.bullets.length > 0);
 }
 
-function parseSlide(lines: readonly string[]): SlideContent {
+function parseSlide(lines: readonly string[], mode: "create" | "revise"): SlideContent {
   let title = "";
   const bullets: string[] = [];
   let titleFound = false;
   for (const line of lines) {
+    // The decoder adds exactly one separator space. Every other space belongs
+    // to the original text, even when the paragraph consists only of spaces.
+    if (mode === "revise" && line.startsWith("- ")) {
+      bullets.push(line.slice(2));
+      continue;
+    }
+    if (mode === "revise" && !titleFound && line.startsWith("# ")) {
+      title = line.slice(2);
+      titleFound = true;
+      continue;
+    }
     if (!titleFound && line.trimStart().startsWith("#")) {
       title = line
         .trimStart()

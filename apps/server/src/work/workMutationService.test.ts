@@ -1713,6 +1713,39 @@ describe("WorkMutationService", () => {
       expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
     });
 
+    it.each(["Sales ", " Sales", "   "])(
+      "keeps a locked subtitle's spaces when editing the title (%j)",
+      async (text) => {
+        const parts = presentationWithSubtitle(slideRun(text));
+        substitute(parts, slidePath, 'noTextEdit="0"', 'noTextEdit="true"');
+        const file = await open("pptx", parts);
+        const adapter = getWorkFormatAdapter("pptx");
+        const edited = `# Edited\n- ${text}\n- Revenue\n---\n# Last\n- Fixed`;
+        expect(await file.revise(edited)).toBe("revised");
+        const bytes = await file.bytes();
+        expect(adapter?.decode(bytes)).toBe(edited);
+        substitute(parts, slidePath, ">First<", ">Edited<");
+        expect(readWorkZip(bytes)).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
+    it("preserves grouped subtitle lines but does not edit inside the group", async () => {
+      const parts = presentationParts();
+      substitute(
+        parts,
+        slidePath,
+        'name="Logo"/><p:cNvSpPr/><p:nvPr/>',
+        'name="Logo"/><p:cNvSpPr/><p:nvPr><p:ph type="subTitle" idx="2"/></p:nvPr>',
+      );
+      const file = await open("pptx", parts);
+      const edited = "# Edited\n- Revenue\n- Revenue\n---\n# Last\n- Fixed";
+      expect(await file.revise(edited.replace("Revenue\n---", "New\n---"))).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(await file.revise(edited)).toBe("revised");
+      substitute(parts, slidePath, ">First<", ">Edited<");
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
     it("keeps an empty subtitle shape without a text body when editing the title", async () => {
       const parts = presentationWithSubtitle();
       const file = await open("pptx", parts);
