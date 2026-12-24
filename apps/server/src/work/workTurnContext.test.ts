@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { BROWSER_TOOL_HOST_LINE } from "@octant/plugin-host/browser-use";
 import { decodeWorkThreadId } from "@octant/contracts";
+import { appToolHostLines } from "../providers/appToolHostLines";
 import { includeWorkToolDefinitions, planWorkTurnContext } from "./workTurnContext";
 
 const threadId = decodeWorkThreadId("cccccccc-cccc-4ccc-8ccc-cccccccccccc");
 const provider = "ffffffff-ffff-4fff-8fff-ffffffffffff";
 const model = "model-a";
+const canvasHostLine = appToolHostLines([{ name: "octant_canvas" }])[0]?.text;
 
 describe("planWorkTurnContext", () => {
   it("includes prior transcript so a follow-up can see the earlier turn", () => {
@@ -276,7 +278,7 @@ describe("planWorkTurnContext", () => {
       expect.stringContaining("as a Canvas with the octant_canvas"),
       "Keep STATUS.md current.",
       BROWSER_TOOL_HOST_LINE,
-      expect.stringContaining("draw it inline with octant_canvas"),
+      canvasHostLine,
       "Take stock first.",
     ]);
   });
@@ -309,7 +311,7 @@ describe("planWorkTurnContext", () => {
       },
       {
         kind: "instructions",
-        text: expect.stringContaining("draw it inline with octant_canvas"),
+        text: canvasHostLine,
         tool: "octant_canvas",
       },
     ]);

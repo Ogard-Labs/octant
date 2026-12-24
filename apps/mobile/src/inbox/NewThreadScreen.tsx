@@ -13,19 +13,11 @@ import { ComposerSurface } from "../ui/ComposerSurface";
 import { FloatingComposer } from "../ui/FloatingComposer";
 import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
-import { NO_PROJECT_OPTION_ID, useNewThreadPage, type NewCodeOutcome } from "./NewThreadContext";
+import { NO_PROJECT_OPTION_ID, useNewThreadPage } from "./NewThreadContext";
 
 const WORKSPACES: ReadonlyArray<{ readonly id: CodeNewThreadWorkspace; readonly label: string }> = [
   { id: "managed-worktree", label: MOBILE_COPY.newCodeWorktree },
   { id: "current-checkout", label: MOBILE_COPY.newCodeCheckout },
-];
-
-const OUTCOMES: ReadonlyArray<{ readonly id: NewCodeOutcome; readonly label: string }> = [
-  { id: "from-message", label: MOBILE_COPY.newCodeOutcomeFromMessage },
-  { id: "investigation-result", label: MOBILE_COPY.newCodeOutcomes["investigation-result"] },
-  { id: "local-implementation", label: MOBILE_COPY.newCodeOutcomes["local-implementation"] },
-  { id: "opened-pr", label: MOBILE_COPY.newCodeOutcomes["opened-pr"] },
-  { id: "merged-pr", label: MOBILE_COPY.newCodeOutcomes["merged-pr"] },
 ];
 
 const CHECKS: ReadonlyArray<{ readonly id: "start" | "check"; readonly label: string }> = [
@@ -106,8 +98,8 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
         passingContent: { minHeight: 44, justifyContent: "center", paddingHorizontal: space.md },
         above: { paddingHorizontal: space.md, paddingBottom: space.xs, gap: space.sm },
         // A pill's glass casts past the strip, which would cut it off.
-        deliveryRow: { flexGrow: 0, overflow: "visible" },
-        delivery: { gap: space.sm },
+        checkoutRow: { flexGrow: 0, overflow: "visible" },
+        checkout: { gap: space.sm },
         files: { gap: space.sm },
         file: {
           maxWidth: 230,
@@ -274,37 +266,29 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             </View>
           )}
           <View style={styles.above}>
-            {page.delivery === undefined ? null : (
+            {page.checkout === undefined ? null : (
               <ScrollView
-                contentContainerStyle={styles.delivery}
+                contentContainerStyle={styles.checkout}
                 horizontal
                 keyboardShouldPersistTaps="handled"
                 showsHorizontalScrollIndicator={false}
-                style={styles.deliveryRow}
-                testID="mobile-new-thread-delivery"
+                style={styles.checkoutRow}
+                testID="mobile-new-thread-checkout"
               >
-                {page.delivery.allowsWorkspaceChoice ? (
+                {page.checkout.allowsWorkspaceChoice ? (
                   <ChoicePill
-                    onSelect={page.delivery.onSelectWorkspace}
+                    onSelect={page.checkout.onSelectWorkspace}
                     options={WORKSPACES}
-                    selected={page.delivery.workspace}
+                    selected={page.checkout.workspace}
                     testID="mobile-new-thread-workspace"
                     title={MOBILE_COPY.newCodeWhere}
                   />
                 ) : null}
                 <ChoicePill
-                  neutral="from-message"
-                  onSelect={page.delivery.onSelectOutcome}
-                  options={OUTCOMES}
-                  selected={page.delivery.outcome}
-                  testID="mobile-new-thread-outcome"
-                  title={MOBILE_COPY.newCodeOutcome}
-                />
-                <ChoicePill
                   neutral="start"
-                  onSelect={(id) => page.delivery?.onSelectChecked(id === "check")}
+                  onSelect={(id) => page.checkout?.onSelectChecked(id === "check")}
                   options={CHECKS}
-                  selected={page.delivery.checked ? "check" : "start"}
+                  selected={page.checkout.checked ? "check" : "start"}
                   testID="mobile-new-thread-check"
                   title={MOBILE_COPY.newCodeCheck}
                 />
@@ -320,7 +304,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                 )}
               </ScrollView>
             )}
-            {page.delivery === undefined && page.coordinator !== undefined ? (
+            {page.checkout === undefined && page.coordinator !== undefined ? (
               <View style={styles.source}>
                 <ChoicePill
                   neutral="thread"

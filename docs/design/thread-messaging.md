@@ -144,7 +144,7 @@ characters, with truncation stated, plus a current-state section capped at
 8,000 characters. For Code that section names the branch, clean or dirty with
 line totals, up to 50 uncommitted paths from Git (status joined with numstat
 against HEAD, untracked files included), up to 50 paths the thread's turns
-changed, and the delivery target; for Work, the Project folder and working folder; for every mode, the
+changed, and the Git binding; for Work, the Project folder and working folder; for every mode, the
 newest five subagent results. Each state part that cannot be read says so on
 its own; an unreadable transcript refuses the turn. The source block is a
 required context entry, so the planner blocks with its usual remedies rather

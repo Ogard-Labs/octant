@@ -6,7 +6,6 @@ import {
   type ProjectHookRun,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import type { BenchmarkCommandOutcome } from "@octant/domain";
 import { frameExternalContentForModel } from "../context/externalContentFraming";
 import { redactHostSecrets } from "../process/secretRedaction";
 
@@ -22,10 +21,15 @@ export interface ProjectHookScope {
   readonly signal?: AbortSignal;
 }
 
+export type ProjectHookCommandOutcome =
+  | { readonly status: "exited"; readonly exitCode: number; readonly output: string }
+  | { readonly status: "timed-out"; readonly output: string }
+  | { readonly status: "unavailable"; readonly message: string };
+
 export type ProjectHookCommand = (
   scope: ProjectHookScope,
   action: Extract<ProjectHook["action"], { kind: "command" }>,
-) => Promise<BenchmarkCommandOutcome>;
+) => Promise<ProjectHookCommandOutcome>;
 
 export type ProjectHookFollowUp = (
   prompt: string,

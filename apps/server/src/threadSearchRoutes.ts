@@ -288,6 +288,9 @@ function hitOf(match: ThreadSearchRows["matches"][number], thread: SearchableThr
       mode: match.mode,
       threadId: thread.id,
       ...(match.anchorId === "" ? {} : { [anchorKey]: match.anchorId }),
+      ...(match.visualTurnId === undefined
+        ? {}
+        : { [match.mode === "code" ? "operationId" : "turnId"]: match.visualTurnId }),
       field: match.field,
       ...(match.canvasTitle === undefined || match.canvasTitle.trim() === ""
         ? {}

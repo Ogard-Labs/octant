@@ -1764,8 +1764,7 @@ export const ChatDeleted = Schema.Struct({
 });
 export type ChatDeleted = typeof ChatDeleted.Type;
 
-export const ChatPublicEvent = Schema.Union([
-  ChatSettingsUpdated,
+const chatThreadEvents = [
   ChatThreadCreated,
   ChatThreadUpdated,
   ChatThreadRewound,
@@ -1783,10 +1782,19 @@ export const ChatPublicEvent = Schema.Union([
   ThreadFollowUpUpdated,
   ChatDeletionRequested,
   ChatDeleted,
-]);
+] as const;
+
+export const ChatPublicEvent = Schema.Union([ChatSettingsUpdated, ...chatThreadEvents]);
 export type ChatPublicEvent = typeof ChatPublicEvent.Type;
 
-export const ChatCommandResult = ChatPublicEvent;
+export const ChatCommandResult = Schema.Union([
+  Schema.Struct({
+    ...ChatSettingsUpdated.fields,
+    /** Current host policy, absent on older hosts and never journaled. */
+    webSearchReady: Schema.optional(Schema.Boolean),
+  }),
+  ...chatThreadEvents,
+]);
 export type ChatCommandResult = typeof ChatCommandResult.Type;
 
 /**

@@ -5,6 +5,9 @@ import {
   Puzzle,
   Bot,
   CalendarClock,
+  CircleHelp,
+  SquareCheck,
+  SquareKanban,
   ChartNoAxesColumn,
   BotSparkle,
   Images,
@@ -120,6 +123,9 @@ export interface SidebarProfileProps {
 }
 
 export const secondaryIcons: Record<SidebarAppMenuDescriptorId, IconComponent> = {
+  decisions: CircleHelp,
+  todos: SquareCheck,
+  "thread-board": SquareKanban,
   agents: Bot,
   automations: CalendarClock,
   "artifact-library": Layers,

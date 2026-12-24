@@ -98,8 +98,8 @@ export function evaluateCoordinatorDoneWhen(
       const id = String(item.threadId);
       const state = facts.threads.get(id) ?? "missing";
       if (state === "done") continue;
-      if (state === "not-done") unmet.push(`thread ${id} is not Done`);
-      else if (state === "archived") unmet.push(`thread ${id} is archived (not Done)`);
+      if (state === "not-done") unmet.push(`thread ${id} is not settled`);
+      else if (state === "archived") unmet.push(`thread ${id} is archived (not settled)`);
       else unmet.push(`thread ${id} was not found`);
       continue;
     }

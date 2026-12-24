@@ -116,6 +116,39 @@ describe("CodeFileWatchService", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+  it("shares discovery at the root without narrowing a recursive file explorer", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-watch-depth-")));
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "src", "file.ts"), "original");
+    const abort = new AbortController();
+    const deadline = setTimeout(() => abort.abort(), 10_000);
+    const watch = vi.fn(liveCodeFileWatchPort.watch);
+    const shared = new CodeFileWatchService({ watchPort: { watch }, quietPeriodMs: 20 });
+    const target = { threadId, checkoutId, rootPath: root, signal: abort.signal };
+    const first = shared.watch({ ...target, rootOnly: true });
+    const second = shared.watch({ ...target, rootOnly: true });
+    const explorer = shared.watch(target);
+    try {
+      const added = Promise.all([first.next(), second.next()]);
+      const edited = explorer.next();
+      await vi.waitFor(() => expect(watch).toHaveBeenCalledTimes(2));
+      expect(watch.mock.calls.map((call) => call[3]).sort()).toEqual(["root", "tree"]);
+      writeFileSync(join(root, "src", "file.ts"), "edit");
+      expect((await edited).value?.paths).toContain("src/file.ts");
+      mkdirSync(join(root, "New.xcodeproj"));
+      for (const notice of await added) expect(notice.value?.paths).toEqual(["New.xcodeproj"]);
+    } finally {
+      clearTimeout(deadline);
+      abort.abort();
+      await Promise.allSettled([
+        first.return(undefined),
+        second.return(undefined),
+        explorer.return(undefined),
+      ]);
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("shares one host subscription across readers and keeps the remaining reader live", async () => {
     const port = emitter();
     const watch = vi.spyOn(port, "watch");

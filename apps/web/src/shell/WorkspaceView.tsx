@@ -393,7 +393,11 @@ export type RevealedThreadTurn = (
       readonly threadId: CodeThreadId;
       readonly operationId: CodeOperationId;
     }
-) & { readonly findText?: string; readonly message?: ContinuationMessage };
+) & {
+  readonly findText?: string;
+  readonly focusVisualId?: string;
+  readonly message?: ContinuationMessage;
+};
 
 export interface WorkspaceViewProps {
   readonly onOpenCodeWorkerBeside?: (
@@ -898,7 +902,6 @@ export interface WorkspaceViewProps {
     mode: string,
     prompt: string,
     draftProjectId?: ProjectId,
-    deliveryOutcome?: import("@octant/contracts/code").CodeDeliveryOutcomeKind,
     images?: ReadonlyArray<File>,
     threadMentionIds?: ReadonlyArray<import("@octant/contracts").MentionableThreadId>,
     issueContext?: import("@octant/contracts").GithubIssueContextRequest,
@@ -1187,7 +1190,7 @@ export function WorkspaceView(props: WorkspaceViewProps) {
     };
   }, [props.mode, props.workspace.contextByMode, props.hosts, props.hostBridge]);
   return (
-    <TranscriptFindSeedContext value={props.revealTurn?.findText}>
+    <TranscriptFindSeedContext value={props.revealTurn}>
       <WorkspaceViewStateContext.Provider value={keptViews}>
         <ContinuityScreenContext.Provider value={continuityScreen}>
           <TabActivationProvider
@@ -2351,9 +2354,6 @@ function renderCodeTab(
                 : { agentRunClient: props.agentRunClient })}
               {...(props.goalClient === undefined ? {} : { goalClient: props.goalClient })}
               {...(props.shipClient === undefined ? {} : { shipClient: props.shipClient })}
-              {...(codeController.activeView?.thread.deliveryTarget.outcomeKind === undefined
-                ? {}
-                : { deliveryOutcome: codeController.activeView.thread.deliveryTarget.outcomeKind })}
               {...(props.onOpenAgents === undefined ? {} : { onOpenAgents: props.onOpenAgents })}
               {...(props.automationClient === undefined
                 ? {}
@@ -2837,7 +2837,6 @@ function renderNonCodeTab(
           onCreateThread={(
             prompt,
             folderSelection,
-            deliveryOutcome,
             images,
             threadMentionIds,
             issueContext,
@@ -2863,7 +2862,6 @@ function renderNonCodeTab(
               tab.mode,
               prompt,
               folderSelection,
-              deliveryOutcome,
               images,
               threadMentionIds,
               issueContext,

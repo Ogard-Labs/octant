@@ -1085,7 +1085,7 @@ describe("CodeComposerAdapter", () => {
     expect(text.indexOf("This computer")).toBeLessThan(text.indexOf("development"));
   });
 
-  it("derives the delivery target from the tray instead of asking for it again", async () => {
+  it("carries the Git choices from the tray without asking for a delivery target", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
     render(
@@ -1107,7 +1107,7 @@ describe("CodeComposerAdapter", () => {
         proposedBaseRepository: "acme/octant",
         proposedBaseBranch: "development",
         remoteName: "origin",
-        outcomeKind: expect.any(String),
+        outcomeKind: "local-implementation",
       },
     });
     expect(onCreateThread.mock.calls[0]?.[0].deliveryTarget.branchIntent).not.toBe("development");
@@ -2219,7 +2219,7 @@ describe("CodeComposerAdapter interactions", () => {
     container.remove();
   });
 
-  it("reads what the task delivers from the prompt and writes it to the thread", async () => {
+  it("keeps the wire outcome fixed for pull request and investigation prompts", async () => {
     const onCreateThread = vi.fn();
     const user = userEvent.setup();
     render(<CodeComposerAdapter {...defaultProps} onCreateThread={onCreateThread} />);
@@ -2227,11 +2227,11 @@ describe("CodeComposerAdapter interactions", () => {
     // Nothing about delivery is asked up front: the band carries no control for it.
     expect(screen.queryByRole("button", { name: "Delivers" })).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("First message"), "open a pull request for the parser");
+    await user.type(screen.getByLabelText("First message"), "Review this PR, do not merge");
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateThread).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        deliveryTarget: expect.objectContaining({ outcomeKind: "opened-pr" }),
+        deliveryTarget: expect.objectContaining({ outcomeKind: "local-implementation" }),
       }),
     );
 
@@ -2240,7 +2240,7 @@ describe("CodeComposerAdapter interactions", () => {
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateThread).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        deliveryTarget: expect.objectContaining({ outcomeKind: "investigation-result" }),
+        deliveryTarget: expect.objectContaining({ outcomeKind: "local-implementation" }),
       }),
     );
   });

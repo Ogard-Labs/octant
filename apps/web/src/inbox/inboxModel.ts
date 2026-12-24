@@ -1,27 +1,21 @@
 import type { GithubAssignedWorkItem } from "@octant/contracts";
 import type { LinearIssueRow } from "@octant/contracts/linear-issues";
 import { decodeProjectId, type ProjectId } from "@octant/contracts/projects";
-import type { ThreadAttentionSignal } from "../notifications/threadAttention";
+import {
+  inboxThreadKey,
+  signalKey,
+  type ThreadAttentionSignal,
+} from "../notifications/threadAttention";
 import type {
-  ThreadPendingRequest,
   WaitingAsk,
   WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
 import type { PendingRequestRowEntry } from "../pendingRequests/usePendingRequestRows";
-import {
-  isFindOnlyPendingRequest,
-  pendingRequestKey,
-  waitingAskKey,
-} from "../pendingRequests/pendingRequests";
+import { pendingRequestKey, waitingAskKey } from "../pendingRequests/pendingRequests";
 import { compactRelativeTimeLabel } from "../lib/relativeTime";
 import { visibleModeOf, type VisibleMode } from "../shell/workKind";
 
-/** Thread IDs in attention signals and pending requests are local to their mode. */
-export function inboxThreadKey(
-  thread: { readonly mode: string; readonly threadId: string } | ThreadAttentionSignal,
-) {
-  return `${"mode" in thread ? thread.mode : thread.source}:${thread.threadId}`;
-}
+export { inboxThreadKey };
 
 /**
  * One thread waiting on the user, ready to render: the raw signal plus the
@@ -75,7 +69,7 @@ export function buildInboxAttentionItems(
   const seen = new Set<string>();
   const items: InboxAttentionItem[] = [];
   for (const signal of signals) {
-    const key = `${signal.threadId} ${signal.reason}`;
+    const key = signalKey(signal);
     if (seen.has(key)) continue;
     seen.add(key);
     const projectName =
@@ -246,7 +240,7 @@ export function inboxWaitingItems(
       (item): InboxWaitingItem => ({
         kind: "attention",
         item,
-        key: `${inboxThreadKey(item.signal)}:${item.signal.reason}`,
+        key: signalKey(item.signal),
         projectKey: item.signal.projectId,
         urgent: false,
         deferred: false,
@@ -368,20 +362,4 @@ export function groupInboxByProject(
 
 function isProposalAsk(ask: WaitingAsk): boolean {
   return ask.kind === "memory-proposal" || ask.kind === "routine-proposal";
-}
-
-/**
- * The threads the Inbox badge counts beyond its attention signals: one whose
- * subagent or lead waits in a find-only request, and one whose agent holds a
- * waiting ask. An ask raises no attention signal of its own, so without this
- * the badge read 0 while the Inbox listed the ask.
- */
-export function inboxWaitingThreadIds(
-  requests: ReadonlyArray<ThreadPendingRequest>,
-  asks: ReadonlyArray<WaitingAsk>,
-): ReadonlyArray<string> {
-  return [
-    ...requests.filter(isFindOnlyPendingRequest).map((request) => String(request.threadId)),
-    ...asks.map((ask) => String(ask.threadId)),
-  ];
 }

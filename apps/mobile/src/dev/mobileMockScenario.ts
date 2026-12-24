@@ -478,7 +478,7 @@ function createCodeThread(
       remoteName: "origin",
       proposedBaseRepository: SAMPLE_REPOSITORY,
       proposedBaseBranch: "main",
-      outcomeKind: "opened-pr",
+      outcomeKind: "local-implementation",
       confirmedAt: clock.earlier,
     },
     version: 4,

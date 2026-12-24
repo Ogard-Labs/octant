@@ -29,6 +29,7 @@ import {
   MOBILE_THREAD_LEVEL_LABELS,
   mobileAttachmentOffer,
   mobileThreadLevel,
+  mobileThreadHasDoneMark,
   readMobileNextMessages,
   readMobileThreadExternalContent,
   revokeMobileTerminalBrowserGrant,
@@ -143,7 +144,7 @@ import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
 import { ThreadPanesContent, ThreadPanesSheet, type ThreadTool } from "../panes/ThreadPanesSheet";
 import { listMobileThreadTools } from "../panes/threadPanesPresentation";
 import { CanvasLibrarySheet } from "../canvas/CanvasLibrarySheet";
-import { ThreadInlineCanvases } from "../canvas/ThreadInlineCanvases";
+import { ThreadInlineCanvases, ThreadCanvasSlot } from "../canvas/ThreadInlineCanvases";
 import { CanvasHtmlImportSheet } from "../surfaces/CanvasHtmlImportSheet";
 import { ProjectActionsSheet } from "../surfaces/ProjectActionsSheet";
 import { ProjectPageSheet, ProjectTerminalSheet } from "../surfaces/ProjectToolSheets";
@@ -170,6 +171,7 @@ import { WaitingAsks } from "../surfaces/WaitingAsks";
 import { readingKey } from "./thread/readingPositions";
 import { useThreadReading } from "./thread/useThreadReading";
 import { CATCH_UP_HEIGHT, ThreadCatchUp } from "./thread/ThreadCatchUp";
+import { ConnectorAppStage, ConnectorAppViewport } from "./thread/ConnectorAppStage";
 import { TranscriptList } from "./thread/TranscriptList";
 import type { TranscriptListRef } from "./thread/transcriptListShape";
 import { ResumeBar, type ThreadNotice } from "./thread/ResumeBar";
@@ -199,8 +201,8 @@ import { QueuedMessages } from "./thread/QueuedMessages";
 import { threadQueueActions } from "./thread/queuedMessageRows";
 import { settledThreadNoticeText, threadPullRequestStatus } from "./threadRowState";
 import { isLiveWorkTurn, turnSubagents } from "./thread/turnActivity";
+import { runMutation } from "./thread/runMutation";
 import { useTurnControl } from "./thread/useTurnControl";
-import { declineThreadApprovalsForMessage } from "../approvals/declineForMessage";
 import { useChatThread } from "./thread/useChatThread";
 import { useCodeThread } from "./thread/useCodeThread";
 import { useThreadModelPicker } from "./thread/useThreadModelPicker";
@@ -250,6 +252,7 @@ export interface ThreadScreenProps {
   readonly onOpenPullRequest?: ((params: MobilePullRequestRouteParams) => void) | undefined;
   /** A turn a message search matched; the thread opens scrolled to it. */
   readonly focusTurnId?: string | undefined;
+  readonly focusVisualId?: string | undefined;
   readonly focusMessage?: ContinuationMessage | undefined;
   readonly focusDiff?: MobileDiffFocus | undefined;
   /** A design sent from the computer; its Canvas opens once, read under this pairing. */
@@ -1209,25 +1212,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
     attachmentIds: pendingAttachments.map((attachment) => attachment.id),
     onQueued: () => threadAttachments.attachmentsSent(),
     onStopped: () => void refresh({ quiet: true }),
-    ...(!mayAct || transport === undefined || threadId === undefined
-      ? {}
-      : mode === "code"
-        ? {
-            declineApprovals: (reason: string | undefined) =>
-              declineThreadApprovalsForMessage({ transport, mode: "code", threadId, reason }),
-          }
-        : mode === "work" && work.thread !== undefined
-          ? {
-              declineApprovals: (reason: string | undefined) =>
-                declineThreadApprovalsForMessage({
-                  transport,
-                  mode: "work",
-                  threadId,
-                  projectId: String(work.thread?.projectId),
-                  reason,
-                }),
-            }
-          : {}),
     unanswered: drafts.unanswered(draftKey),
     // The words too: without the queue, or with the files a reopened screen no
     // longer has, they would otherwise go another way as a new message.
@@ -1787,6 +1771,23 @@ export function ThreadScreen(props: ThreadScreenProps) {
       : undefined;
   // The pill speaks for a live page over its composer, and for no other.
   const pillHidden = historyOnly || unreached;
+  const visualTurns = useMemo(() => {
+    if (offlineDemo || transport === undefined) return [];
+    if (mode === "chat")
+      return (
+        shownChat?.turns.map((turn) => ({ id: String(turn.id), startedAt: turn.createdAt })) ?? []
+      );
+    if (mode === "work")
+      return (
+        work.turns?.map((turn) => ({ id: String(turn.turnId), startedAt: turn.acceptedAt })) ?? []
+      );
+    return (
+      code.conversation?.turns.map((turn) => ({
+        id: turn.operationId,
+        startedAt: turn.startedAt,
+      })) ?? []
+    );
+  }, [mode, offlineDemo, transport, shownChat?.turns, work.turns, code.conversation?.turns]);
   const transcriptRows = useThreadTranscriptRows({
     agentLabels: historyOnly ? undefined : library?.agentLabels,
     toolsOff,
@@ -1794,17 +1795,25 @@ export function ThreadScreen(props: ThreadScreenProps) {
     onContinueOnDesktop: continueTurn,
     ...(props.focusTurnId === undefined
       ? {}
-      : { focus: { turnId: props.focusTurnId, message: props.focusMessage, onReplyOffset } }),
+      : {
+          focus: {
+            turnId: props.focusTurnId,
+            message: props.focusMessage,
+            visualId: props.focusVisualId,
+            onReplyOffset,
+          },
+        }),
     // A read like the transcript's own, so the demo's sample thread draws its picture too.
     ...(historyOnly || transport === undefined || mode === undefined || threadId === undefined
       ? {}
       : { attachments: { transport, mode, threadId } }),
-    // A connector app's page loads from the computer's own address, so the
-    // offline demo, which has none, draws no app.
+    // A paired transport can deliver a connector app even when the phone
+    // reaches the computer only through its relay.
     ...(historyOnly ||
     offlineDemo ||
+    saved.shown !== undefined ||
+    props.onScreen === false ||
     transport === undefined ||
-    selectedOrigin === undefined ||
     threadId === undefined
       ? {}
       : { connectorApps: { transport, origin: selectedOrigin, threadId } }),
@@ -1866,13 +1875,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // A search hit lands on its turn once that turn has been read.
   const focusIndex = transcriptRows.findIndex((row) => row.focused);
   const replyTop =
-    props.focusMessage?.role === "assistant" && replyOffset?.turnId === props.focusTurnId
+    (props.focusVisualId !== undefined || props.focusMessage?.role === "assistant") &&
+    replyOffset?.turnId === props.focusTurnId
       ? (replyOffset?.offset ?? 0)
       : 0;
   const focusToken =
     props.focusTurnId === undefined
       ? undefined
-      : `${props.focusTurnId}:${String(props.focusNonce ?? 0)}:${props.focusMessage?.contentId ?? ""}:${replyTop}`;
+      : `${props.focusTurnId}:${String(props.focusNonce ?? 0)}:${props.focusMessage?.contentId ?? props.focusVisualId ?? ""}:${replyTop}`;
   const landed = useRef<string | undefined>(undefined);
   // The thread opened again from its row after a search hit (or tapped again
   // in an iPad column): once the newest page is in, the reader is taken to its
@@ -2254,6 +2264,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     changes !== undefined &&
     (changes.length > 0 || question || failingPull !== undefined);
   const onOpenThread = props.onOpenThread;
+  const [waitingForAnswer, setWaitingForAnswer] = useState(false);
   const [answerFocus, setAnswerFocus] = useState<AnswerFocus>();
   const answering = answerFocus === "keyboard";
   const [inserting, setInserting] = useState(false);
@@ -2733,6 +2744,46 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }
     });
   };
+  // Use the live version even when an older host omitted the mark from its list.
+  const reopenMarkedThread: ScreenHeaderAction | undefined =
+    mayAct &&
+    !unreachable &&
+    identity !== undefined &&
+    transport !== undefined &&
+    levelSubject !== undefined &&
+    levelSubject.thread.lifecycle !== "archived" &&
+    levelSubject.thread.completedAt === undefined &&
+    mobileThreadHasDoneMark(levelSubject.thread)
+      ? {
+          label: "Reopen",
+          icon: "arrow-undo-outline",
+          testID: "mobile-thread-reopen",
+          disabled: busy || loading,
+          onPress: () =>
+            void runMutation({
+              identity,
+              guard,
+              gate: staleGate,
+              ui,
+              failure: MOBILE_COPY.computerUnreached,
+              run: () =>
+                setMobileThreadRest({
+                  transport,
+                  row: {
+                    mode: levelSubject.mode,
+                    threadId: selected.threadId,
+                    version: levelSubject.thread.version,
+                  },
+                  action: { kind: "reopen" },
+                }),
+              onDone: (result) => {
+                if (result.status === "refused") setError(result.message);
+                void refresh({ quiet: true });
+                void refreshThreads();
+              },
+            }),
+        }
+      : undefined;
   const everyHeaderAction: ReadonlyArray<ScreenHeaderAction> =
     historyOnly || offlineDemo || transport === undefined
       ? []
@@ -2763,6 +2814,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   bar: true,
                 },
               ]),
+          ...(reopenMarkedThread === undefined ? [] : [reopenMarkedThread]),
           ...(continueOnDesktop === undefined
             ? []
             : [
@@ -3098,11 +3150,42 @@ export function ThreadScreen(props: ThreadScreenProps) {
     />
   );
 
+  const withVisuals = (screen: ReactNode) => (
+    <ThreadInlineCanvases
+      key={`${selected.hostId}:${selected.mode}:${selected.threadId}`}
+      canMutate={standing.actsAsHostPerson && !watchingOnly && staleGate.allowProductMutations}
+      mode={selected.mode}
+      onChoiceSent={() => {
+        if (selected.mode === "chat") void chat.refresh({ quiet: true });
+        else if (selected.mode === "work") void work.refresh({ quiet: true });
+        else void code.refresh({ quiet: true });
+      }}
+      onOpenCanvases={() => setCanvasesOpen(true)}
+      origin={selectedOrigin}
+      projectId={
+        selected.mode === "chat"
+          ? chat.view?.thread.projectId === undefined
+            ? null
+            : String(chat.view.thread.projectId)
+          : (routinesProjectId ?? null)
+      }
+      refreshKey={turnRefreshKey}
+      threadId={selected.threadId}
+      transport={offlineDemo || historyOnly || saved.shown !== undefined ? undefined : transport}
+      turns={visualTurns}
+      focusTurnId={props.focusTurnId}
+      focusVisualId={props.focusVisualId}
+      onVisualOffset={onReplyOffset}
+    >
+      {screen}
+    </ThreadInlineCanvases>
+  );
+
   // Keep the same keyed list when the live read adds the composer and
   // action cards. Remounting it would discard the restored scroll offset.
   if (fromMemory && !toolsOff) {
-    return (
-      <View style={{ flex: 1, flexDirection: "row" }}>
+    return withVisuals(
+      <ConnectorAppStage blocked top={Math.max(insets.top, transcriptTop)} bottom={insets.bottom}>
         <ScreenBody style={styles.shell} testID="mobile-thread-screen">
           {header}
           {props.stageBar === undefined ? next : null}
@@ -3122,7 +3205,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             </View>
           </KeyboardRoom>
         </ScreenBody>
-      </View>
+      </ConnectorAppStage>,
     );
   }
 
@@ -3176,8 +3259,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
       </ScreenBody>
     );
   }
-  return (
-    <View style={{ flex: 1, flexDirection: "row" }}>
+  const screen = (
+    <ConnectorAppStage
+      blocked={
+        waitingForAnswer ||
+        needsPerson ||
+        checkedRow?.waitingAsk !== undefined ||
+        props.onScreen === false
+      }
+      top={Math.max(insets.top, transcriptTop)}
+      bottom={insets.bottom}
+    >
       <ScreenBody style={styles.shell} testID="mobile-thread-screen">
         {header}
         {props.stageBar !== undefined && fullView ? (
@@ -3281,33 +3373,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       />
                     </>
                   ) : null}
-                  {offlineDemo || transport === undefined ? null : (
-                    <ThreadInlineCanvases
-                      canMutate={
-                        standing.actsAsHostPerson &&
-                        !watchingOnly &&
-                        staleGate.allowProductMutations
-                      }
-                      mode={selected.mode}
-                      onChoiceSent={() => {
-                        if (selected.mode === "chat") void chat.refresh({ quiet: true });
-                        else if (selected.mode === "work") void work.refresh({ quiet: true });
-                        else void code.refresh({ quiet: true });
-                      }}
-                      onOpenCanvases={() => setCanvasesOpen(true)}
-                      origin={selectedOrigin}
-                      projectId={
-                        selected.mode === "chat"
-                          ? chat.view?.thread.projectId === undefined
-                            ? null
-                            : String(chat.view.thread.projectId)
-                          : (routinesProjectId ?? null)
-                      }
-                      refreshKey={turnRefreshKey}
-                      threadId={selected.threadId}
-                      transport={transport}
-                    />
-                  )}
+                  <ThreadCanvasSlot />
                   {offlineDemo || transport === undefined || selected.mode === "chat" ? null : (
                     <InlineThreadPlan
                       canMutate={
@@ -3339,7 +3405,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   )}
                   {/* What waits on the person comes last, beside the composer,
                       one ask at a time. */}
-                  <WaitingAsks onAnswerFocus={setAnswerFocus}>
+                  <WaitingAsks onAnswerFocus={setAnswerFocus} onWaitingChange={setWaitingForAnswer}>
                     {offlineDemo || transport === undefined || selected.mode === "chat" ? null : (
                       <InlineThreadPlan
                         canMutate={
@@ -3670,6 +3736,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               </View>
             }
           />
+          <ConnectorAppViewport top={transcriptTop} />
           {topFade}
           {jumpToLatest}
           {viewFloating &&
@@ -4617,6 +4684,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           {inspectorPanel}
         </View>
       ) : null}
-    </View>
+    </ConnectorAppStage>
   );
+  return withVisuals(screen);
 }

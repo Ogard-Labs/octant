@@ -44,6 +44,17 @@ describe("a connector app page's calls on the phone", () => {
     expect(readWebViewAppCall(page, { url: page, data: call({ payload: big }) })).toBeUndefined();
   });
 
+  it.each(["about:blank", "null"])("accepts only the paired shell's own calls at %s", (url) => {
+    const shell = { relayId: "this-document" };
+    const read = (data: string) => readConnectorAppCall(readWebViewMessage(shell, { url, data }));
+    expect(read(call(shell))).toMatchObject({ id: 3, name: "save-note" });
+    expect(read(call())).toBeUndefined();
+    expect(read(call({ relayId: "previous-document" }))).toBeUndefined();
+    expect(
+      readWebViewMessage(shell, { url: "https://outside.example/", data: call(shell) }),
+    ).toBeUndefined();
+  });
+
   it("hands the page its answer as data it cannot run", () => {
     const script = appResultScript(3, '{"refused":"declined"}</script>');
     const dispatched: Array<unknown> = [];
@@ -100,6 +111,8 @@ describe("a connector app page's calls on the phone", () => {
         return true;
       },
       touchedAt: () => touchedAt,
+      confirmLink: async () => true,
+      displayMode: (mode) => (mode === "fullscreen" ? "fullscreen" : "inline"),
       openURL: async (url) => opened.push(url),
       now: () => 10_000,
     });
@@ -154,10 +167,46 @@ describe("a connector app page's calls on the phone", () => {
       ),
     ).toEqual({ kind: "refused", reason: "not-now" });
     expect(opened).toEqual(["https://example.test/"]);
-    // The phone draws an app inline only.
+    // The link already used that touch.
     expect(
       await answers({ id: 5, request: { kind: "display-mode", mode: "fullscreen" } }, signal),
     ).toEqual({ kind: "result", resultJson: '{"mode":"inline"}', isError: false });
+  });
+
+  it("asks before leaving the phone and drops a late confirmation after Stop", async () => {
+    let time = 8_000;
+    const openURL = vi.fn(async () => undefined);
+    const confirmLink = vi.fn(async () => false);
+    const displayMode = vi.fn((mode: "fullscreen" | "inline" | "pip") =>
+      mode === "fullscreen" ? ("fullscreen" as const) : ("inline" as const),
+    );
+    const answers = phoneConnectorAppAnswers({
+      tool: async () => ({ kind: "refused", reason: "failed" }),
+      host: async () => ({ kind: "refused", reason: "failed" }),
+      save: async () => true,
+      touchedAt: () => time,
+      now: () => 10_000,
+      confirmLink,
+      openURL,
+      displayMode,
+    });
+    const controller = new AbortController();
+    const link = { id: 1, request: { kind: "open-link", url: "https://example.test/" } } as const;
+    const mode = (mode: "inline" | "fullscreen") =>
+      answers({ id: 2, request: { kind: "display-mode", mode } }, controller.signal);
+    expect(await answers(link, controller.signal)).toMatchObject({ kind: "refused" });
+    expect(confirmLink).toHaveBeenCalledWith("https://example.test/");
+    expect(await mode("fullscreen")).toMatchObject({ resultJson: '{"mode":"inline"}' });
+    expect(displayMode).not.toHaveBeenCalled();
+    time += 1;
+    expect(await mode("fullscreen")).toMatchObject({ resultJson: '{"mode":"fullscreen"}' });
+    expect(await mode("inline")).toMatchObject({ resultJson: '{"mode":"inline"}' });
+    time += 1;
+    confirmLink.mockResolvedValue(true);
+    const late = answers(link, controller.signal);
+    controller.abort();
+    expect(await late).toMatchObject({ kind: "refused" });
+    expect(openURL).not.toHaveBeenCalled();
   });
 
   it("one touch in the app opens at most one link, and a scroll is not a touch", async () => {
@@ -169,6 +218,8 @@ describe("a connector app page's calls on the phone", () => {
       host: async () => ({ kind: "refused", reason: "failed" }),
       save: async () => true,
       touchedAt: touches.touchedAt,
+      confirmLink: async () => true,
+      displayMode: (mode) => (mode === "fullscreen" ? "fullscreen" : "inline"),
       openURL: async (url) => opened.push(url),
       now: () => clock,
     });

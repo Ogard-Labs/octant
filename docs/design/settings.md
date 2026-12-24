@@ -231,9 +231,9 @@ rendering scopes have no Settings control, saved preference or effect on
 the existing reveal action. General ends on a **Threads** group with **Settle threads automatically** (the master switch, setting id
 `put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
 rules existed; its id and deep link are unchanged and its earlier search words still match) followed by its rules:
-**When you mark it Done**, **When its agent reports it finished** and **When its pull request
-merges** (all on by default), **When its pull request closes without merging** and **Keep threads
-that have an open pull request** (off by default), then **Settle after no activity** (a select,
+**When its pull request merges** and **When its pull request closes without
+merging** (on by default), **Keep threads that have an open pull request**
+(off by default), then **Settle after no activity** (a select,
 setting id `put-away-when-inactive`, **After 7 days** on a new store and **Off** on an existing
 one (maintainer decision, 2026-12-13), or 1, 3, 7, 14 or 30 days; at start-up the host journals
 `threadSettleRules: {}` into a store that holds threads but never saved settings, so the choice
@@ -1955,9 +1955,8 @@ supports it. Its sources are named for what a person reads (maintainer
 request, 2026-11-29; they were Provider history, Octant records and
 Diagnostics): **Spending** is the providers' own history on this computer, with
 cost. **Requests** shows the requests and tokens Octant counted itself.
-**Turn health** is how turns went, and **Benchmarks** follows where the host
-offers it. Spending and Requests stay separate sources; the two totals are
-never added. How exact the Requests totals are is one meta line in words ("13
+**Turn health** shows how turns went. Spending and Requests stay separate.
+Their totals are never added. How exact the Requests totals are is one meta line in words ("13
 exact · 1 estimated"), not chips reading "Exact: 13", under **Total requests**,
 the count it qualifies (on a line of its own it read as a stray note); when every
 request was exact it says **All measured exactly**, since "4 exact" alone left the
@@ -2073,7 +2072,7 @@ and likely cache misses. Both groups keep sparklines where measured and, for a
 bounded range, each reading's change against the same span before, toned by
 which way is good. The charts use Canvas visuals with hover readings and a
 disclosed table, in the sans face with headers and names on one line and figures
-right-aligned under right-aligned headers, as Benchmarks by model has them (in the
+right-aligned under right-aligned headers, as Turn health by model has them (in the
 monospace face "Category" broke as "Catego/ry"). They cover How turns ended (its
 chart titled **Finished, stopped and failed, by day**, so it does not repeat the
 heading over it; finished, stopped, and failed stacked by day or hour, beside the share that failed or stopped; finished
@@ -2084,7 +2083,7 @@ comparison (ranked bars of typical and p95 first token and speed, full model
 names); and What fails most (failed turns by cause, failing tools). A tile's
 change is shown only beside the reading whose span it was measured against.
 The details follow under their own headings, with no Details heading stacked on
-the first of them: Benchmarks by model with p50 and p95 first-token, speed, and turn
+the first of them: Turn health by model with p50 and p95 first-token, speed, and turn
 length, its rarer figures (input cache hit, tool failures, retries, likely
 misses, cost) on a line under each model so six columns fit the group at every
 width; Turns by day or hour as a disclosed table of every bucket's turns,
@@ -2104,12 +2103,12 @@ and a disclosed table (Turns by day, Octant health's charts and table, More
 turn metrics) is that group's one fold row; the headline tiles take the same
 grey ground and hairline, not a white card; on the page ground they read as loose lines
 between the cards. A Settings table wraps its words rather than cut a column at
-the group's edge or scroll sideways. The header copies the whole report as JSON for offline analysis and benchmarking.
+the group's edge or scroll sideways. The header copies the whole report as JSON for offline analysis.
 Turns to investigate keeps each cell to one line instead: a date in three lines, a model id broken at
 its hyphen and a header in two read as a ragged list. Its date is short ("Dec 17, 10:37 PM", the year
 only when it is not this year) with the full date in the tooltip, the thread takes what the other
 columns leave, a long thread, model or reason ends in an ellipsis and is whole in its tooltip, and a
-window too narrow for that scrolls the table inside its group, never the page. Benchmarks by model's
+window too narrow for that scrolls the table inside its group, never the page. Turn health by model's
 rarer figures run under each model across the table as label and value pairs, the label in the
 secondary ink, parted by " · ": as one run in one ink they read as a sentence and the last wrapped alone.
 Every Usage table, chart and drill-down names a model in words, as the composer names one no

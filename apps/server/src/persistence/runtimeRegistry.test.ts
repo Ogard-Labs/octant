@@ -428,6 +428,9 @@ describe("createPhase1RuntimeRegistries", () => {
     for (const eventName of RETIRED_EVENT_NAMES) {
       expect(() => registry.events.decode(eventName, 1, { anyEarlierShape: true })).not.toThrow();
     }
+    expect(RETIRED_EVENT_NAMES).toContain("benchmark-run-started@1");
+    const suite = { suite: { name: "Earlier suite" } };
+    expect(registry.events.decodePersisted("benchmark-suite-saved@1", 2, suite)).toEqual(suite);
     expect(RETIRED_EVENT_NAMES).toContain("ssh-target.registered@1");
     expect(RETIRED_EVENT_NAMES).toContain("provider-runtime-egress.launch-started@1");
   });
@@ -475,7 +478,6 @@ describe("createPhase1RuntimeRegistries", () => {
       "image-jobs",
       "video-jobs",
       "scripted-workflows",
-      "benchmarks",
       "desktop-leases",
       "zen",
       "agent-profiles",
@@ -528,7 +530,6 @@ describe("createPhase1RuntimeRegistries", () => {
       "image-jobs",
       "video-jobs",
       "scripted-workflows",
-      "benchmarks",
       "desktop-leases",
       "zen",
       "agent-profiles",

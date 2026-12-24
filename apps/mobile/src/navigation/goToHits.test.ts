@@ -115,6 +115,29 @@ describe("Go to anything", () => {
     ]);
   });
 
+  it("keeps distinct visual matches beside a message in the same turn", () => {
+    const hit = {
+      hostId: "studio",
+      mode: "chat" as const,
+      threadId: "thread",
+      title: "Forecast",
+      turnId: "turn",
+      snippet: "Oslo",
+    };
+    const first = { ...hit, field: "canvas" as const, canvasId: "one" };
+    const second = { ...first, canvasId: "two" };
+    expect(
+      goToHits({
+        query: "Oslo",
+        rows: [],
+        projects: [],
+        actions: [],
+        hostLabel,
+        messages: [hit, first, second, second],
+      }),
+    ).toEqual([hit, first, second].map((item) => ({ kind: "message", hit: item })));
+  });
+
   it("answers with the actions before the threads, every typed word required", () => {
     const hits = goToHits({
       query: "sync work",

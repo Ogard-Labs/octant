@@ -418,7 +418,7 @@ describe("AutomationCenter detail disclosure", () => {
     expect(
       within(failedEntry).queryByRole("button", { name: "Open thread" }),
     ).not.toBeInTheDocument();
-    expect(within(failedEntry).getByText("The delivery target no longer matches.")).toBeVisible();
+    expect(within(failedEntry).getByText("The confirmed settings no longer match.")).toBeVisible();
   });
 
   it("asks for review before re-arming against the current GitLab account and repository", async () => {
@@ -693,9 +693,7 @@ describe("AutomationCenter detail disclosure", () => {
     const detail = await openDetail();
     expect(within(detail).getByText("The provider refused this run's sign-in.")).toBeVisible();
     expect(
-      within(detail).queryByText(
-        "The confirmed delivery is no longer valid. Edit and confirm it again.",
-      ),
+      within(detail).queryByText("Review the automation and confirm its settings again."),
     ).toBeNull();
   });
 
@@ -736,7 +734,7 @@ describe("AutomationCenter detail disclosure", () => {
   it("a paused routine with no recorded run for its pause keeps the generic label", async () => {
     const unrelated = automationRunFixture(definition, {
       lifecycle: "failed",
-      failureMessage: "The delivery target no longer matches.",
+      failureMessage: "The confirmed settings no longer match.",
     });
     const blocked = automationDefinitionFixture({
       lifecycle: "paused",
@@ -834,10 +832,7 @@ describe("AutomationCenter creation and editing", () => {
     fireEvent.change(within(form).getByLabelText("Run at"), {
       target: { value: "2026-09-01T09:00" },
     });
-    await userEvent.type(within(form).getByLabelText("Delivery"), "A summary exists.");
-    await userEvent.click(
-      within(form).getByLabelText("I confirm this delivery for every scheduled run"),
-    );
+    await userEvent.click(within(form).getByLabelText("I confirm these settings for every run"));
     await userEvent.click(within(form).getByRole("button", { name: "Save automation" }));
 
     await waitFor(() =>
@@ -872,9 +867,7 @@ describe("AutomationCenter creation and editing", () => {
     const form = await screen.findByRole("form", { name: "Edit automation" });
     expect(within(form).getByLabelText("Name")).toHaveValue("Weekly summary");
 
-    await userEvent.click(
-      within(form).getByLabelText("I confirm this delivery for every scheduled run"),
-    );
+    await userEvent.click(within(form).getByLabelText("I confirm these settings for every run"));
     await userEvent.click(within(form).getByRole("button", { name: "Save changes" }));
 
     await waitFor(() =>

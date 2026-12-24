@@ -1573,9 +1573,11 @@ function validateDesign(
     }
     assetIds.add(id);
     if (asset.source.kind === "generated-image") continue;
-    // A kept copy is made when an image block is written from a file; a
-    // design names its own images by file, so it never carries one.
+    // An inline reply freezes its screenshots when published. Ordinary
+    // designs keep their live file references.
     if (asset.source.kind === "kept-image") {
+      if (mode !== "chat" && block.blockId === "inline-visual" && block.size === "document")
+        continue;
       reject(
         "design-asset-refused",
         `Canvas design ${block.blockId} asset ${id} names a kept copy; a design names a Project file, a capture, or a generated image.`,

@@ -65,7 +65,7 @@ export type DiagnosticsPercentiles = typeof DiagnosticsPercentiles.Type;
 
 /**
  * One provider instance and model: how its turns ended, what failed inside
- * them, and how fast they ran. The benchmark row.
+ * them, and how fast they ran.
  */
 export const TurnDiagnosticsModelRow = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
@@ -271,7 +271,7 @@ export const TurnDiagnosticsReport = Schema.Struct({
   cacheMisses: Schema.Array(TurnDiagnosticsCacheMiss).check(
     Schema.isMaxLength(MAX_DIAGNOSTICS_CACHE_MISSES),
   ),
-  /** Newest first. */
+  /** Earlier hosts may return prompt comparisons. Current hosts always send an empty list. */
   samePrompt: Schema.Array(TurnDiagnosticsSamePrompt).check(
     Schema.isMaxLength(MAX_DIAGNOSTICS_SAME_PROMPTS),
   ),

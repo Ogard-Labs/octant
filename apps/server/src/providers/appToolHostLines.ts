@@ -41,7 +41,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "When the person mentions a Chat thread and wants something from it, ask it with octant_ask_thread and wait for its reply.",
   octant_browser: BROWSER_TOOL_HOST_LINE,
   octant_canvas:
-    "When findings carry numbers, a trend, or a comparison, or screenshots, or a visual answers the question, draw it inline with octant_canvas (metrics, a chart, a table, a diagram); it shows above your reply, which adds only what it does not.",
+    "When findings carry numbers, a trend, or a comparison, draw a chart, table, diagram or screenshots inline above your reply with octant_canvas. Keep reusable work as an artifact.",
   octant_code:
     "Ask the language server about a saved file with octant_code: its errors, where a name is defined, and where it is used.",
   octant_computer: COMPUTER_TOOL_HOST_LINE,
@@ -57,7 +57,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_github:
     "Read, create, comment, close, or link the repository's GitHub issues with octant_github.",
   octant_html:
-    "Preview and render interactive HTML visuals inline above your reply with octant_html.",
+    "For an interactive comparison, calculator or mockup in a reply, preview then render it inline with octant_html.",
   octant_linear:
     "Read, create, update, comment, or link this Project's Linear issues with octant_linear.",
   octant_look: LOOK_TOOL_HOST_LINE,
@@ -81,7 +81,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_remember_person:
     "When the person asks you to remember something about themself or how they work, save their exact words with octant_remember_person.",
   octant_report_finished:
-    "Reproduce bugs, test end to end and capture UI screenshots before octant_report_finished. Explain blockers. Only the person marks Done.",
+    "Reproduce bugs, test end to end and capture UI screenshots before octant_report_finished. Explain blockers. Reporting checks leaves the thread open.",
   octant_playbooks:
     "As a coordinator, save a multi-step plan as a playbook and run it step by step with octant_playbooks; start each step's helper with octant_agents.",
   octant_request_secret:

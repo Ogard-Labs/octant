@@ -44,7 +44,7 @@ describe("coordinator done-when condition policy", () => {
       status: "unmet",
       unmet: [
         "pull request Ogard-Labs/octant#42 is not merged (open)",
-        `thread ${String(THREAD_A)} is not Done`,
+        `thread ${String(THREAD_A)} is not settled`,
       ],
     });
 
@@ -92,7 +92,7 @@ describe("coordinator done-when condition policy", () => {
       status: "unmet" as const,
       unmet: [
         "pull request Ogard-Labs/octant#42 is not merged (open)",
-        `thread ${String(THREAD_A)} is not Done`,
+        `thread ${String(THREAD_A)} is not settled`,
       ],
     };
     const first = nextCoordinatorDoneWhenCheck({ now: 1_000, evaluation: unmetTwo });

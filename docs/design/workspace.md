@@ -235,7 +235,7 @@ worker keeps these commands when **Show workers** hides its sidebar row.
 The window must have loaded the thread's navigation data to offer its
 commands. The Project conversation keeps its own Project controls. A draft,
 a page or Settings covering the workspace leaves no thread in front.
-**Mark done** stays on the row menu. Group headings in the sidebar are 13px (at the default interface size) in the meta ink with a 14px
+Group headings in the sidebar are 13px (at the default interface size) in the meta ink with a 14px
 chevron and the count as a right-aligned number.
 
 Projects opens its searchable directory in the main workspace. Chat and Work Projects open their overview. Active Code Projects open
@@ -846,7 +846,7 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   Settings and **Project overview → Models** reaches overrides. Unavailable
   routing is shown as unavailable. This is a preference. The host selects an
   available candidate for each task when the worker starts.
-- **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Mark done, Settle (Un-settle once settled, or Reopen on a Code thread marked Done but not settled), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Pin to sidebar (Unpin from sidebar once pinned) and Archive are on a Chat, a Work and a Code row alike (maintainer request, 2026-12-19). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Mark done (a circled check) records the work as finished; Settle (the check list, as in the palette's Review finished threads) files the thread under Settled. Neither merges into the other, and each carries one line under its name in the menu detail, **Done on the board** and **Put away under Settled**: side by side with bare names the two read as one action. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
+- **Thread menus.** A thread's row menu keeps its everyday actions on top (Open beside, Pin to sidebar or Unpin from sidebar, Rename; Mark as read or unread, Settle (Un-settle once settled, or Reopen for a historical mark), Snooze; the pull-request destinations) and files the rest under **More**, with Archive last and alone (maintainer request, 2026-11-16). Pin to sidebar (Unpin from sidebar once pinned) and Archive are on a Chat, a Work and a Code row alike (maintainer request, 2026-12-19). Open beside (a split pane beside the current one, with the side-panel glyph) and Pin to sidebar (the pin) say where each places the thread, because two items both called Pin with one glyph read as the same action. Settle files a thread under Settled. More splits its items into groups with separators: opening and moving (Attach as context, Move to Project…), organising (follow-up), sharing (Copy, Share as link…, Export…, Hand off…), the coordinator items, and **Leave no trace in memory** last. More also carries the check item **Never settle automatically** beside **Continue after restart**. A Code thread's row menu has **Make coordinator**, a submenu
   with the same worker-level choice, or **Stop
   coordinating** on a coordinator (never on a worker); on a coordinator
   **Coordinator limits…**, which opens the same dialog with the three bounds,
@@ -914,10 +914,9 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   ([Coordinator threads: Playbooks](coordinator-threads.md#playbooks)). If
   the panel or the dialog cannot load, its slot says so in one line with
   **Retry**, and the rest of the pane keeps working.
-  Sections, in order: **Needs you**, **Working**, **In review** (delivered
-  with a pull request still open), **Done** (marked Done, or its pull request
-  merged or closed; folded as "Done · N" with **Show more**), and **Settled**
-  (settled without either, folded the same way; settling is not Done). The
+  Workers appear under **Needs you**, **Working**, **In review** and
+  **Settled**. Pull request results stay visible on the row. A closed or
+  merged pull request alone does not put a worker in Settled. The
   heading gives the group's state and count once. Idle workers in Working
   keep their own **Idle** label. Each row has the title, the model
   (with the same fallback or chosen note as the Agents dock's worker row), the
@@ -1142,8 +1141,7 @@ Saved folders, memberships, rules and the two choices stay on disk.
 A Chat, Work, or Code thread has two resting states beside archive, both fields
 on the thread aggregate rather than lifecycle values: **completed**, which
 every client and the user guide call **Settled** (`completedAt`, set by a
-person, by Mark done, or by the host when the thread's agent finished or a
-Code thread's pull request merged, and refused by each mode's service while a turn runs or the thread waits on the
+person, an explicit agent action, or the inactivity and pull request rules, and refused by each mode's service while a turn runs or the thread waits on the
 person) and **snoozed** (`snooze.until`, an overlay
 that hides the row until the wake time and wakes it early when the agent needs
 the person or a turn that was running at snooze time ends). The sidebar files
@@ -1388,28 +1386,31 @@ the rest continue. Read marks, Wake, Un-settle and wholly refused actions
 leave no Undo. The settle rules above are unchanged.
 
 **A thread is not settled before its side tasks and child work are done**
-(maintainer decision, 2026-11-25). The host decides this for every way of
-settling, in Chat, Work and Code: a person's Settle is refused with a sentence
-naming what is not done, Mark done marks without settling, and the finished
-report and merged pull request passes below leave the thread alone. Not done is
-a child run that still runs, Octant-managed or the provider's own; an agent
-started from a side task is such a child run and counts only as one, named in
-the refusal by the offer's title. For a thread a side task started before side
-tasks ran as agents, not done is also that thread working or needing the person
-(its receipt's Working and Needs you), or a report from it still owed here. A provider's child
-counts by its last report since this host started, because a report is not
-proof of a process and a host that stopped took its children along. A finished
-child run whose result is only unread does not refuse a person's Settle; the
-two passes still leave such a thread alone. Done is a child that is quiet with
-no report owed, or archived, deleted or purged. Only the thread's own
-children count, a side-task offer nobody started never holds it, and stopping a
-child's reports does not make a working child done. A report the parent's own state keeps from
-being delivered (a Work thread marked Done, a mode that is off, a Code worktree
-that was cleaned up) does not hold the settle, so there is always a way out; a
-report waiting only for the thread's running turn does, since that turn's end
-delivers it. A settle skipped for this is not tried again on a timer. A child
-the person continues after the parent settled brings the parent back with its
-report.
+(maintainer decision, 2026-11-25). While child work remains, the host refuses
+**Settle** in Chat, Work and Code and names the remaining work. Automatic
+settlement skips the thread. Restoring a legacy Done mark leaves the thread
+open while that work continues.
+
+Only the thread's own children count. An agent started from a side task counts
+once, as a child run. The refusal names it by the offer's title. An offer
+nobody started never blocks settlement. For a side task started as a separate
+thread in an older build, the parent stays open while the child is working,
+needs the person or still owes a report. Stopping reports does not make a
+working child done. Archived, deleted and purged children no longer count.
+
+A running child blocks settlement whether Octant or the provider manages it.
+For a provider's child, use its last report since this host started. A stopped
+host took its children with it. A person can settle the thread even if a
+finished child's result is unread. The pull request rules wait until the
+result is acknowledged.
+
+A pending report does not block settlement when the parent cannot receive it
+because a Work thread is marked Done, the mode is off or the Code worktree
+has been cleaned up. A report waiting only for the parent's turn to end
+blocks settlement until delivery. A refused **Settle** request must be made
+again. Automatic rules check eligibility on their next pass. If the person
+continues a child after the parent settles, the child's report brings the
+parent back.
 
 **A side task's report keeps the parent's snooze** (maintainer decision,
 2026-11-25). Reports come only from a thread a side task started before side
@@ -1463,25 +1464,19 @@ activity.
 A settle starts the archive window above, and the worktree cleanup rule that
 counts days since settling.
 
-**Settle when done** (Settings › General › Threads, **Settle threads
-automatically**, `putAwayThreadsWhenDone`, on by default; maintainer request,
-2026-11-24, made configurable by maintainer request, 2026-12-13) settles a
-thread once it is done, so finished work leaves the list without a second click.
-The switch keeps its setting id `put-away-when-done`, so a search or deep link
-written against its earlier label (**Settle threads when they're done**) still
-finds it. It is the master switch: with it off nothing settles on its own, and
-the host reads nothing for any rule below. With it on, the shell setting
-`threadSettleRules` chooses which events settle a thread, each its own switch
-under the master. An absent rule takes its default, so a store saved before the
-rules existed keeps exactly the three that always settled:
+**Settle threads automatically** in Settings › General › Threads controls
+automatic settlement. Turning it off leaves the individual choices intact.
+The stored key `putAwayThreadsWhenDone` and setting id `put-away-when-done`
+remain stable. A passing report stays visible for review, even on an old
+installation that saved `whenFinishedReport`. A person can still undo a
+legacy Done mark. Explicit settings for pull requests take precedence.
 
-| Rule (Settings label)                              | Field                           | Default |
-| -------------------------------------------------- | ------------------------------- | ------- |
-| When you mark it Done                              | `whenMarkedDone`                | on      |
-| When its agent reports it finished                 | `whenFinishedReport`            | on      |
-| When its pull request merges                       | `whenPullRequestMerges`         | on      |
-| When its pull request closes without merging       | `whenPullRequestClosesUnmerged` | off     |
-| Keep threads that have an open pull request (hold) | `keepWithOpenPullRequest`       | off     |
+| Rule                                         | Field                           | Default               |
+| -------------------------------------------- | ------------------------------- | --------------------- |
+| When its pull request merges                 | `whenPullRequestMerges`         | on                    |
+| When its pull request closes without merging | `whenPullRequestClosesUnmerged` | on                    |
+| Keep threads that have an open pull request  | `keepWithOpenPullRequest`       | off                   |
+| Settle after no activity                     | `afterInactiveDays`             | 7 days on a new store |
 
 A rule that is off reads nothing: with both pull-request rules off the merge
 pass looks at no thread. The rules are changed on the desktop only; the phone
@@ -1493,20 +1488,14 @@ stored rules. Defaults are one constant each in
 delivering pull request was closed unmerged, when it delivers no other open pull
 request and the closed one is not already on `putAwayForPullRequests` (an entry
 with `outcome` `closed`; absent means merged), so Un-settle sticks for that pull
-request as it does for a merge. It is off by default because an agent that closes
-a pull request to replace it can be settled in the gap before the new one opens,
-and a settle starts the archive timer and the worktree `settledDays` cleanup
-described below. **Keep threads that have an open pull request** is a hold on the
-host's finished-report settle while the cache shows an open pull request the
-thread delivers; it is a hold on an automatic settle, never a refusal, and a
-person's Mark done and Settle ignore it. No hard line applies to it: the person
-sets it and lifts it.
+request as it does for a merge. When a replacement pull request opens later,
+there can be a gap in which the old one qualifies. **Keep threads that have
+an open pull request** holds the inactivity rule while a thread owns an open
+pull request. A person may still settle it explicitly.
 
 **Never settle automatically** (row menu, command palette and the phone's row
 menu; maintainer request, 2026-12-13) is a per-thread choice, stored on the
-thread as `autoSettle` `never`, that every automatic settle skips (Mark done
-records Done and leaves the row, the finished-report and pull-request settles
-skip it). It is a standing choice rather than a resting state, so Settle,
+thread as `autoSettle` `never`, that every automatic settle skips. It is a standing choice rather than a resting state, so Settle,
 Un-settle and wake leave it; **Settle automatically by default** lifts it. A
 person's own Settle still works, and so does an agent's `octant_threads`
 `organize` `settle`, which goes through with an advisory note naming the
@@ -1522,41 +1511,20 @@ cleared with `completedAt` by Un-settle. The settled notice above the composer
 and the phone row say it ("Settled 2h ago · its pull request merged"); a person's
 own Settle and a settle from before the cause was recorded add nothing. A settle
 by any rule starts the archive timer above and, in Code, the worktree
-`settledDays` cleanup. The agent settles its own thread: when a Work or Code
-lead's `octant_report_finished` passes, the host settles the thread, as the
-`system` actor, once the turn that filed the report completes, since a thread
-cannot settle while its turn runs. An agent may also settle a thread with
-`octant_threads` `organize` `settle`
-([Thread messaging](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads)),
-which runs a person's Settle command under the same refusals. It acts on that completion, and again only as
-described under open follow-up suggestions below, and only
-when the completed turn is the one the thread's latest finished report names
-(the Work turn id or the Code operation id) and that report is still fresh (a
-later file change leaves its checks unproven), so a person who un-settles the
-thread keeps it. A turn that failed, was
-cancelled or stopped to wait settles nothing. The host retries for a few
-seconds while the runtime still reports the just-completed turn as live, and
-stops once a newer turn starts, the report goes stale or the switch is turned
-off. It leaves alone a coordinator, a thread with child work still running or
-unread (the provider's own children and Octant-managed helpers alike),
-and one whose finished turn left a decision for the person. A person's **Mark
-done** on a Work or Code thread also settles it in the same journaled update;
-**Un-settle** (the reopen command) brings it back, as does a new message (a
-Work thread marked Done takes no message until reopened, and its Done banner
-keeps its **Reopen**). A Code thread is also settled by the host, journaled as the
-`system` actor, once a pull request it delivers merged: one Octant's own
-pull-request operations recorded for it, or one on its delivery branch in its
-delivery repository (for a server thread, whose target is a placeholder, the
-repository those operations ran in). The merge counts from the thread's own
+`settledDays` cleanup. The older causes `marked-done` and `finished-report`
+are kept for history. An agent can explicitly request settlement through
+`octant_threads` under the [same refusals as a person](thread-messaging.md#agent-to-agent-messaging-and-sibling-reads).
+**Un-settle** or a new message brings a settled conversation back. A Work
+thread with a legacy Done mark requires **Reopen** first.
+
+The host reads a Code thread's own pull requests from cached evidence, using
+its recorded operations or the matching repository and branch. The merge counts from the thread's own
 evidence, or as the Pull requests refresh cache records it, since a merge made
 outside Octant reaches that cache and not the thread's history. A pull request a
 tool call of the thread only touched (reviewed, commented on, or merged for
 another thread) is linked to the thread, but its merge delivers nothing here and
 does not settle the thread. Both are cached reads; the host makes no GitHub call
-for this. An opened pull request, a
-finished investigation and a local commit are Done on the board but do not
-settle the thread by themselves: a merge or the agent's finished report is the
-evidence that the work is over. The host checks every
+for this. The host checks every
 two minutes and leaves alone a coordinator, a thread whose child work is still
 running or unread, and a thread whose finished turn left a decision for the
 person. It records on the thread every merged pull request it has accounted
@@ -1566,28 +1534,15 @@ Settled until a pull request merges that is not on that list. Pull request
 numbers order creation, not merging, so a lower number merging later still
 counts, and a merge one cache drops while another still shows (a GitHub
 sign-out empties the refresh cache) never reads as new. A thread whose turn runs or waits on the person, including an agent's
-approval that outlived a restart, keeps its row: Mark done still marks it, and
-the host tries again on its next pass. Settling never marks a thread Done;
-with the master switch off, or the rule for the event off, nothing settles on
-its own for it and the host reads nothing.
+approval that outlived a restart, keeps its row. The host checks again on
+its next pass.
 
-**The host does not settle a thread that holds an open follow-up suggestion**
-(maintainer request, 2026-11-29), because a thread left the list as soon as its
-work merged while its next step still waited. A suggestion is open while it is
-in the latest reply's set and the person has neither started it as a thread of
-its own nor dismissed the set; the predicted next message is not a suggestion, and a later reply
-replaces the set. This holds both of the host's own passes, finished report and
-merged pull request, and no other way of settling: a person's Settle and **Mark
-done** settle at once. Dismissing is journaled on the thread, so it reaches
-every window and survives a restart. When the person dismisses the set, or
-starts the last open suggestion as a thread of its own, the host looks again at
-once through the same settle path and rules: a merge the thread has not accounted for settles it, and so does a
-fresh finished report whose turn is still the latest one and completed, unless
-the thread has been settled since that report, which means the person brought it
-back. **Use prompt** puts a suggestion in this thread's composer, so the work
-goes on here: the suggestion stays open, and keeps holding the host's own
-settle, merge pass included, until the next reply replaces the set; the host
-does not look again for it.
+**Open follow-up suggestions** hold automatic settlement. The hold lasts
+until the person starts or dismisses the last suggestion, dismisses the set,
+or a later reply replaces it. The host rechecks eligible pull requests when
+the last suggestion closes. Using a suggestion as a draft keeps it open.
+The predicted next message never holds settlement. Dismissal is journaled
+and a person can always request Settle subject to the ordinary activity checks.
 
 A settled thread shows "Settled 19m ago" with an **Un-settle** button above its
 composer in Chat, Work and Code; a Work task marked Done shows its Done banner
@@ -1614,17 +1569,13 @@ has the row menu's item as its keyboard path, and the drag has no animation of
 its own to still under reduced motion.
 
 **Undo** (maintainer decision, 2026-11-26). Every sidebar state change the host
-accepts offers **Undo** in a notice for five seconds: pin, unpin, Settle, Mark
-done, Un-settle or Reopen, snooze and wake, Archive and Restore, whether it
+accepts offers **Undo** in a notice for five seconds: pin, unpin, Settle, Un-settle or Reopen, snooze and wake, Archive and Restore, whether it
 came from the row menu, a drag, the palette, the Archive page or an archived
 thread's notice. Undo is a new person command, never a rewrite: it sends
-the inverse command (Un-settle for a Settle or Mark done, the one for a Settle
+the inverse command (Un-settle for a Settle, the one for a Settle
 marked as its Undo so the row keeps its place and age; Mark done again for a
 reopened thread that was marked Done; Wake for a snooze), and the host may
-refuse it like any other, its sentence then showing. Mark done on a thread that
-was already settled is undone by Reopen, then Settle, and then Pin if the
-thread had been pinned (since Settle clears the pin); any refused step stops
-there. Undoing a wake restores an indefinite snooze or a time still ahead.
+refuse it and explain why. Undoing a wake restores an indefinite snooze or a time still ahead.
 If the time has passed, the thread stays awake and the notice says so.
 A newer change replaces the notice.
 
@@ -1633,7 +1584,7 @@ The confirmation explains that a pinned thread won’t settle from inactivity.
 Undo uses the original computer, mode and thread ID, the previous pin and
 the version the host returned. A batch takes back only pins that changed.
 Undo of a Settle reopens at the Settle version and restores a previous pin
-at the returned reopen version. Undo of Mark done or Reopen also restores a
+at the returned reopen version. Undo of Reopen also restores a
 previous pin if the host dropped it. Each step uses the version returned by
 the preceding step. Never substitute a newer version. A refusal
 or lost access stops that thread's Undo. Refresh the list and say what
@@ -1672,10 +1623,7 @@ threads the host accepted, in the order the sidebar draws them, restoring a pin 
 its thread's reopen. A refused inverse stops that thread's remaining steps, and
 its sentence shows. When the host refuses every thread there is no Undo.
 
-**Settled** is the only name people see for this state, beside the board's
-Done: the sidebar group, the row-menu actions (**Settle**, **Un-settle**), the
-Review page action, the Settings rows and the host's refusal sentences all use
-it. It is a name only.
+**Settled** is the name used across the sidebar, menus, Review and Settings.
 The stored `completedAt` field, the `complete-*-thread` commands, the
 `completedThreadArchiveAfterDays` setting and the `thread-completed` end reason
 keep their names, and it is a different state from a Work thread marked Done.
@@ -3045,8 +2993,8 @@ When the person selects computers, it reads, lists and names only those
 
 ## Boards and integrations
 
-The desktop **Board** combines the host's Work and Code cards in one
-set of Ready, In progress, Waiting and Done columns. The same Board opens
+The optional desktop **Board** shows Work and Code cards under Ready,
+In progress and Waiting. A Settled column is shown only for legacy marks. The same Board opens
 over an older Chat. Chat threads have no delivery state and appear in
 Home, Inbox and To review as applicable. The host decides each card's
 status. Dragging cannot move a thread between columns. Only Code cards
@@ -3093,19 +3041,13 @@ deleted, and the host keeps deriving the board data and status policy
 ([`threadBoardPolicy`](../../packages/domain/src/threadBoardPolicy.ts)) because the
 thread rows, the dock overview, the planner board read, the sibling-thread
 tools and side tasks read the same projections. Turning the plugin on again
-brings the Board back with no migration. A person marks a Work thread Done with **Mark done** in the
-add menu under attach, with no confirmation, and the card moves to Done and
-stays there until **Reopen** undoes it in one click (with **Settle threads
-automatically** and its **When you mark it Done** rule on, the default, the thread also settles and leaves the
-board, as [Thread visibility and completion](#thread-visibility-and-completion)
-describes); a Code thread reaches Done by its objectively satisfied
-delivery target, or when a person marks it Done whatever that target says,
-which is recorded as the person's override. An agent never marks a thread Done
-(maintainer request, 2026-11-12). While a Work task is marked, its composer
-says so and carries the Reopen button. A Code thread is marked with **Mark
-done** in its row's menus in the sidebar, where **Reopen** takes its place
-once it is marked
-([Architecture: modes](../architecture.md#modes-chat-work-and-code)). Code also has a Project-scoped Pull requests workspace that
+brings the Board back with no migration. The sidebar starts with Board and
+To-dos hidden. Each can be shown independently. A running turn, request or
+decision stays visible regardless of historical completion evidence.
+The current branch and base tell a person where changes go. They never
+decide whether the work meets the person's request.
+
+Code also has a Project-scoped Pull requests workspace that
 lists active open and draft pull requests from authorized connected Code
 Projects. The same cached read backs the right dock's Pull requests tool and
 each Code thread's Environment group, scoped to the active Code thread's

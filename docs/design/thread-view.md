@@ -904,8 +904,8 @@ follows the page's own size messages within the running tier's bounds; a page
 that loads a second page or floods the window stops with a note. A host that
 cannot serve the app shows its reason as a quiet note. The view is loaded
 only when a row draws one. The desktop app draws the page in its prototype host,
-on a canvas in the same place, with Stop outside it. The phone draws a Work or
-Code turn's apps in a WebView 360pt tall under the turn's calls once their run
+on a canvas in the same place, with Stop outside it. The phone draws a Chat, Work or
+Code turn's apps in a WebView 360pt tall when inline under the turn's calls once their run
 is open (a live run, one the reply-detail level opens, or one the person
 opens), so opening a long thread on the phone starts no WebView for a settled
 turn's folded calls, with the same quiet line, notes,
@@ -1983,12 +1983,12 @@ of an expanded list fades over the last 12px while more rows remain below.
 The popup is at most 456px wide and 352px tall. A short catalogue sizes
 to the longest unfiltered provider list plus its settings. At the default
 size, three models take 174px, or 224px with effort. A list past five models,
-grouped catalogues, a provider's unavailable note and benchmark advice use the
+grouped catalogues and a provider's unavailable note use the
 full frame, with the single-model exceptions below. The endpoint models' note
 and their group's name add their own room to a short list instead (given the
 full frame, three endpoint models stood over 120px of nothing). Each extra setting takes another
 row until the frame reaches its height limit.
-A single model without benchmark advice is as tall as its rows, with or
+A single model is as tall as its rows, with or
 without a runtime note, up to the full frame: a fixed floor left blank space
 under the model and down the rail whenever the note was shorter than the floor
 allowed for. Long notes scroll within half the pane to leave the model
@@ -2310,24 +2310,21 @@ host's current version; conflicting edits refresh the list and preserve the
 person's unsent text. A failed enqueue leaves the draft and attachments in the
 composer. Reopening a thread reads the accepted queue from the host without
 resending it. Queue controls remain keyboard accessible and wrap at narrow
-widths. Steering goes through the queue's own send. A message sent now (steered,
-or sent as the next turn) closes the thread's waiting [secret
-card](#secret-cards) when its sender may answer an approval card there; a
-message kept for the next turn, or sent into a paused or held queue, closes
-none. In Work and Code it also declines every approval card the thread shows,
-on the computer and on the phone, each through its own Deny; the first whose
-runtime takes a reason gets the message as its reason, and a message the
-runtime took that way is not sent again, though it still closes the waiting
-secret card, as a reason the runtime took from the card's own field does.
-A Chat message sent now declines no approval card; it closes only the waiting
-secret card, as before (maintainer decision, 2026-12-13).
-Otherwise the message follows the
-declines once. A message with files or added context passes no reason. If a
-denial is refused, a new approval arrives meanwhile, or the draft changed,
-nothing is sent and the message stays. Send now on a queued message does the
-same. A message kept for the next turn or sent into a paused or held queue, a
-queued message the queue sends later, a routine and a host service decline
-nothing.
+widths.
+
+Sending a follow-up or choosing **Send now** on the computer or phone leaves
+pending approvals unanswered. The person can still choose **Deny** or give
+feedback in the approval card's own field. Composer text never becomes a
+reason for denial. Steering goes through the queue. **Send now** acts on the
+existing message by ID in one queue command. The client never delivers its
+text separately or removes it after sending. If the host refuses the command,
+the message stays queued and the person can try again.
+
+In Work and Code a message sent now closes the thread's waiting
+[secret cards](#secret-cards) when its sender may answer an approval there.
+The host never treats the message as a secret. An explicit decline reason
+the runtime takes with a denial also closes those cards. A message kept for
+the next turn or sent into a paused or held queue leaves them open.
 
 Settings › General › Composer › **While a turn runs** chooses, for this client
 only, what a Chat, Work or Code message sent during a turn does: **Steer** (the
@@ -2387,10 +2384,10 @@ On the paired phone, a Work or Code thread's composer stays editable while a
 turn runs; what the person sends then joins the host's queue and waits for
 that turn to end, since the host never steers a paired device's message
 ([Drafts and accepted messages](thread-data.md#drafts-and-accepted-messages)
-says why, and why a decline reason from the device still reaches the agent
-with its denial). The
-queue shows above the phone's composer, and each message the host still holds
-unsent can be edited, removed or sent now there. A paired device's message
+says why, and why feedback on an explicit denial can reach the agent
+with that denial). The queue shows above the phone's composer. Each message
+the host still holds unsent can be edited, removed or sent now there.
+A paired device's message
 still never steers, so on the phone Send now moves it to the front for the
 next turn, and the phone has no Steer or Queue choice. A device paired by
 someone other than the host's own person may move only its own message: Send

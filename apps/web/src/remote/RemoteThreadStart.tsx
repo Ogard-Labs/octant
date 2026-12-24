@@ -31,7 +31,6 @@ import {
   defaultPermissionModeFor,
   resolveDraftProviderSelection,
   selectWorktreeRemote,
-  suggestCodeDeliveryOutcome,
   threadAccessOf,
   type PickerGroup,
   type ModelPickerSelection,
@@ -162,7 +161,7 @@ function RemoteSessionHandoffPicker(props: {
 }
 
 /**
- * The base branch a plain folder's delivery target records. The folder has no
+ * The base branch recorded for a plain folder. The folder has no
  * Git, so nothing reads it; the local composer records the same name.
  */
 const PLAIN_FOLDER_BASE_BRANCH = "development";
@@ -404,8 +403,7 @@ export interface RemoteCodeThreadStartProps {
  * steps a local window's start screen takes: prepare the Project's checkout,
  * create the thread on it at the Project's mode or the default (Full access
  * included; maintainer decision, 2026-11-12), then send the first message.
- * The delivery outcome is read from that message, as the composer reads it;
- * the repository, remote and base branch are the host's own reading.
+ * The repository, remote and base branch are the host's own reading.
  */
 export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
   const { controller } = props;
@@ -790,8 +788,8 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
     if (!plainFolder && prepared.checkout.head.kind !== "branch") {
       return "Create or select a branch before starting a thread.";
     }
-    // The delivery target is read by the host afterwards: the base branch for
-    // a pull-request draft's diff, the repository for GitHub reads. So each
+    // The host reads the base branch for a pull-request draft’s diff and
+    // the repository for GitHub reads. So each
     // part is what the host says of this repository, and where the host
     // cannot say, the thread is not started on an assumption.
     const remote = plainFolder
@@ -979,7 +977,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
               : `${chosen.connectedRepository.owner}/${chosen.connectedRepository.repository}`,
           // The thread is based on the branch the prepared checkout is on.
           proposedBaseBranch: baseBranch,
-          outcomeKind: suggestCodeDeliveryOutcome(text),
+          outcomeKind: "local-implementation",
         },
         ...(selectedSession === undefined ? {} : { terminalSession: selectedSession.request }),
       },

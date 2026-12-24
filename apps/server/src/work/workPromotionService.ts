@@ -316,13 +316,10 @@ export class WorkPromotionService {
       entry.proposal.targetCodeProjectId,
     );
     if (authoritativeDeliveryTarget === undefined) {
-      return failure(
-        "unavailable",
-        "The target Code Project has no authoritative delivery target.",
-      );
+      return failure("unavailable", "The target Code Project has no available Git branch.");
     }
     if (!sameDeliveryTarget(authoritativeDeliveryTarget, command.deliveryTarget)) {
-      return failure("stale", "The Code delivery target is stale; reload the promotion context.");
+      return failure("stale", "The Git branch or remote changed. Reload the project details.");
     }
 
     let created: { codeThreadId: CodeThreadId };
@@ -340,7 +337,7 @@ export class WorkPromotionService {
         targetCodeProjectId: entry.proposal.targetCodeProjectId,
         providerInstanceId: command.providerInstanceId,
         modelId: command.modelId,
-        deliveryTarget: authoritativeDeliveryTarget ?? command.deliveryTarget,
+        deliveryTarget: authoritativeDeliveryTarget,
         permissionPersistence: entry.proposal.proposedCodePermissionPersistence,
         originSummary: entry.proposal.selectedContext.summary,
         originArtifactRefs: entry.proposal.selectedContext.artifactRefs,

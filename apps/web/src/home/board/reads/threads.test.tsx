@@ -324,6 +324,7 @@ describe("Pinned threads on Home", () => {
             pinned: true,
             lifecycle: "active",
             executing: true,
+            markedDone: true,
             branch: "feature/home-widgets",
             updatedAt: new Date(NOW - 5 * 60_000).toISOString(),
           },
@@ -369,6 +370,7 @@ describe("Pinned threads on Home", () => {
             title: "Weekly brief",
             projectId: "proj-2",
             pinned: true,
+            markedDone: true,
             lifecycle: "active",
             updatedAt: new Date(NOW - 8 * 60_000).toISOString(),
           },
@@ -417,6 +419,7 @@ describe("Pinned threads on Home", () => {
     expect(working).toBeVisible();
     expect(working).toHaveAttribute("data-tone", "progress");
     expect(working).toHaveAttribute("data-glyph", "spinner");
+    expect(within(tile).getByRole("img", { name: "Settled" })).toBeVisible();
     expect(within(tile).queryByText("Unpinned thread")).toBeNull();
     expect(within(tile).queryByText("Archived pinned thread")).toBeNull();
     expect(within(tile).queryByText("Project conversation")).toBeNull();
@@ -578,7 +581,7 @@ describe("Pinned threads on Home", () => {
     expect(tile.querySelector(".home-tile__row-meta")?.textContent).toBe("1w");
   });
 
-  it("reads Finished on a Code thread the agent finished that waits for the person to confirm", async () => {
+  it("never infers a finished reply from an old waiting status", async () => {
     const base = boardSources();
     const card = (threadId: string, statusReason: string) =>
       ({
@@ -613,8 +616,8 @@ describe("Pinned threads on Home", () => {
       if (!(slot instanceof HTMLElement)) throw new Error(`No row for ${title}`);
       return slot;
     };
-    expect(within(row("Thread finished")).getByText("Finished")).toBeVisible();
-    expect(within(row("Thread finished")).queryByText("Waiting")).toBeNull();
+    expect(within(row("Thread finished")).getByText("Waiting")).toBeVisible();
+    expect(within(row("Thread finished")).queryByText("Finished")).toBeNull();
     expect(within(row("Thread asks")).getByText("Waiting")).toBeVisible();
   });
 

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Keyboard, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useTheme } from "../../design-system";
@@ -18,6 +18,7 @@ import { AskStackContext, type AnswerFocus } from "./AskSlot";
  */
 export function WaitingAsks(props: {
   readonly children: ReactNode;
+  readonly onWaitingChange?: (waiting: boolean) => void;
   readonly onAnswerFocus?: ((focus: AnswerFocus) => void) | undefined;
 }) {
   const { colors } = useTheme();
@@ -48,6 +49,12 @@ export function WaitingAsks(props: {
     [],
   );
   const { ids, shown } = waiting;
+  const { onWaitingChange } = props;
+  const pending = ids.length > 0;
+  useLayoutEffect(() => {
+    onWaitingChange?.(pending);
+    return () => onWaitingChange?.(false);
+  }, [onWaitingChange, pending]);
   const at = Math.max(0, shown === undefined ? 0 : ids.indexOf(shown));
   const stack = useMemo(() => {
     const step = (to: number) => {

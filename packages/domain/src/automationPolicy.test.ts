@@ -673,7 +673,7 @@ describe("follow-up fire-time decision", () => {
     ).toMatchObject({ reason: "thread-unavailable" });
   });
 
-  it("refuses a thread marked done", () => {
+  it("refuses a settled thread", () => {
     expect(decide({ done: true })).toMatchObject({ reason: "thread-done" });
   });
 
@@ -730,7 +730,7 @@ describe("follow-up fire-time decision", () => {
     });
     expect(decideInThread({ done: true })).toMatchObject({
       reason: "thread-done",
-      message: "The thread was marked done, so the run did not start.",
+      message: "The thread was settled, so the run did not start.",
     });
   });
 

@@ -395,7 +395,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
     if (review.state === "none") {
       return (
         <View style={styles.block} testID="mobile-pr-none">
-          <Text style={styles.help}>No linked pull request for this delivery branch.</Text>
+          <Text style={styles.help}>No linked pull request for this branch.</Text>
           {props.watchingOnly !== true &&
           loadedThread !== undefined &&
           loadedThread.executionPolicy !== "plan" ? (

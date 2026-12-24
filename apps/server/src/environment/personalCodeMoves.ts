@@ -486,12 +486,6 @@ export function personalCodeMoves(options: {
       return {
         revision: source.version,
         bundle: exported.bundle,
-        deliveryTarget: {
-          "investigation-result": "Report the investigation result.",
-          "local-implementation": "Finish the local implementation.",
-          "opened-pr": "Open a pull request.",
-          "merged-pr": "Deliver a merged pull request.",
-        }[source.deliveryTarget.outcomeKind],
         artifactCount: exported.bundle.evidence.artifacts.length,
         sourceCodeProject: source.projectId,
         checkout,

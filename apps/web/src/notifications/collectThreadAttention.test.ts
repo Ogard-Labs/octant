@@ -2,10 +2,26 @@ import { describe, expect, it } from "vitest";
 import type { CodeThread, CodeThreadId } from "@octant/contracts/code";
 import type { CodeApprovalId } from "@octant/contracts";
 import {
-  collectFailedThreads,
-  collectThreadAttentionSignals,
-  collectThreadStops,
+  collectThreadAttention as resolveAttention,
+  indexThreadAttention,
+  type ThreadAttentionSources,
 } from "./collectThreadAttention";
+
+const collectThreadAttention = (sources: ThreadAttentionSources, now = Date.now()) =>
+  resolveAttention(indexThreadAttention(sources), now);
+const collectThreadAttentionSignals = (sources: ThreadAttentionSources) =>
+  collectThreadAttention(sources).signals;
+const collectThreadStops = (sources: ThreadAttentionSources, now: number) =>
+  collectThreadAttention(sources, now).stops;
+const collectFailedThreads = (sources: ThreadAttentionSources, now: number) =>
+  collectThreadAttention(sources, now).failed;
+
+const codeBase = {
+  executionPolicy: "approval-gated" as const,
+  lifecycle: "active" as const,
+  providerInstanceId: "provider-one" as never,
+  projectId: "project-1" as CodeThread["projectId"],
+};
 
 describe("collecting thread attention", () => {
   it("reads a finished Chat turn as unread and a durable question as a follow-up", () => {
@@ -22,6 +38,28 @@ describe("collecting thread attention", () => {
     ).toEqual([
       { threadId: "chat-a", reason: "turn-finished", title: "Unread thread", source: "chat" },
       { threadId: "chat-b", reason: "question-asked", title: "Asked thread", source: "chat" },
+    ]);
+  });
+
+  it("puts live requests ahead of an unread turn in every mode", () => {
+    const row = { title: "Thread", unread: true, activity: "attention" as const };
+    const { signals } = collectThreadAttention({
+      chatThreads: [{ ...row, threadId: "chat", awaitingKind: "approval" }],
+      workThreads: [{ ...row, threadId: "work", awaitingKind: "user-input" }],
+      codeThreads: [
+        {
+          ...codeBase,
+          title: row.title,
+          threadId: "code" as CodeThreadId,
+          unread: true,
+          awaitingInput: true,
+        },
+      ],
+    });
+    expect(signals.map(({ reason }) => reason)).toEqual([
+      "approval-required",
+      "question-asked",
+      "approval-required",
     ]);
   });
 
@@ -422,12 +460,6 @@ describe("collecting thread attention", () => {
 
 describe("collecting thread stops", () => {
   const now = Date.parse("2026-12-07T12:00:00.000Z");
-  const codeBase = {
-    executionPolicy: "approval-gated" as const,
-    lifecycle: "active" as const,
-    providerInstanceId: "provider-one" as never,
-    projectId: "project-1" as CodeThread["projectId"],
-  };
   const at = (value: string) => value as NonNullable<CodeThread["completedAt"]>;
 
   it("raises a failed turn for a Chat, a Work and a Code thread whose row says so", () => {
@@ -532,6 +564,29 @@ describe("collecting thread stops", () => {
     ]);
   });
 
+  it("wakes early for the end of an active turn and never treats a limit reset as a reply", () => {
+    const snooze = { until: at("2026-12-08T09:00:00.000Z"), at: at("2026-12-07T11:00:00.000Z") };
+    const result = collectThreadAttention(
+      {
+        chatThreads: [
+          {
+            threadId: "ended",
+            title: "Ended",
+            unread: true,
+            snooze: { ...snooze, duringTurn: true },
+          },
+          { threadId: "held", title: "Held", unread: true, snooze },
+          { threadId: "limited", title: "Reset", unread: true, limited: { resetsAt: snooze.at } },
+        ],
+        workThreads: [],
+        codeThreads: [],
+      },
+      now,
+    );
+    expect(result.signals.map((signal) => signal.threadId)).toEqual(["ended"]);
+    expect(result.stops).toEqual([]);
+  });
+
   it("raises no stop for a snoozed or put-away thread", () => {
     const snooze = { until: at("2026-12-08T09:00:00.000Z"), at: at("2026-12-07T11:00:00.000Z") };
     expect(
@@ -572,11 +627,13 @@ describe("collecting thread stops", () => {
     ).toEqual([]);
   });
 
-  it("lists no failed or limited turn in the Inbox or the jump", () => {
+  it("keeps failed and limited turns out of Finished and only visits the failure in the jump", () => {
     const quiet = {
       chatThreads: [{ threadId: "chat-a", title: "Chat", unread: true }],
-      workThreads: [{ threadId: "work-a", title: "Work" }],
-      codeThreads: [{ ...codeBase, threadId: "code-a" as CodeThreadId, title: "Code" }],
+      workThreads: [{ threadId: "work-a", title: "Work", unread: true }],
+      codeThreads: [
+        { ...codeBase, threadId: "code-a" as CodeThreadId, title: "Code", unread: true },
+      ],
     };
     const stopped = {
       chatThreads: quiet.chatThreads.map((row) => ({ ...row, latestTurnFailed: true as const })),
@@ -587,7 +644,15 @@ describe("collecting thread stops", () => {
         limited: {},
       })),
     };
-    expect(collectThreadAttentionSignals(stopped)).toEqual(collectThreadAttentionSignals(quiet));
+    expect(collectThreadAttentionSignals(quiet)).toHaveLength(3);
+    const { signals, failed, stops } = collectThreadAttention(stopped, now);
+    expect(signals).toEqual([]);
+    expect(failed.map((row) => row.threadId)).toEqual(["chat-a"]);
+    expect(stops.map((row) => row.reason)).toEqual([
+      "turn-failed",
+      "usage-limited",
+      "usage-limited",
+    ]);
   });
 });
 

@@ -68,11 +68,7 @@ import type {
 import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCloneClient } from "@octant/client-runtime/github-clone-client";
-import type {
-  CodeCommand,
-  CodeCommandResult,
-  CodeDeliveryOutcomeKind,
-} from "@octant/contracts/code";
+import type { CodeCommand, CodeCommandResult } from "@octant/contracts/code";
 import type {
   GithubIssueContextRequest,
   LinearIssueContextRequest,
@@ -218,7 +214,6 @@ export interface DraftThreadWorkspaceProps {
   readonly onCreateThread: (
     prompt: string,
     draftProjectId?: ProjectId,
-    deliveryOutcome?: CodeDeliveryOutcomeKind,
     images?: ReadonlyArray<File>,
     threadMentionIds?: ReadonlyArray<MentionableThreadId>,
     issueContext?: GithubIssueContextRequest,
@@ -602,7 +597,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     if (workingFolder !== undefined && !workingFolderValid) return false;
     // A start that stays on the draft brings the Create from source captured
     // when it was submitted, because the draft's own was already cleared.
-    if (args[14] !== undefined || args[15] !== undefined) {
+    if (args[13] !== undefined || args[14] !== undefined) {
       return props.onCreateThread(
         args[0],
         args[1],
@@ -616,10 +611,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         args[9],
         args[10],
         args[11],
-        args[12],
-        args[13] ?? workingFolder,
-        args[14],
-        ...(args[15] === undefined ? ([] as const) : ([args[15]] as const)),
+        args[12] ?? workingFolder,
+        args[13],
+        ...(args[14] === undefined ? ([] as const) : ([args[14]] as const)),
       );
     }
     if (workingFolder === undefined && terminalSession === undefined)
@@ -636,8 +630,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       args[8],
       args[9],
       args[10],
-      args[11],
-      terminalSession ?? args[12],
+      terminalSession ?? args[11],
       ...(workingFolder === undefined ? ([] as const) : ([workingFolder] as const)),
     );
   };
@@ -1155,13 +1148,10 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               selectedProjectId,
             );
           }
-          // Carry the outcome the user confirmed in the composer, and the
-          // access posture they submitted with, so the fallback path never
-          // re-derives a suggestion or falls back to a Project default.
+          // Keep the access posture submitted with the draft on the fallback path.
           return createThread(
             submitted.prompt,
             selectedProjectId,
-            submitted.deliveryTarget.outcomeKind,
             submitted.images,
             submitted.threadMentionIds,
             submitted.issueContext,
@@ -1251,7 +1241,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               return createThread(
                 prompt,
                 selectedProjectId,
-                undefined,
                 images,
                 threadMentionIds,
                 source?.kind === "github" ? source.request : undefined,
@@ -1271,7 +1260,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               ? createThread(
                   prompt,
                   selectedProjectId,
-                  undefined,
                   images,
                   threadMentionIds,
                   issueContext,
@@ -1286,7 +1274,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                 ? createThread(
                     prompt,
                     selectedProjectId,
-                    undefined,
                     images,
                     threadMentionIds,
                     issueContext,
@@ -1298,7 +1285,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                   ? createThread(
                       prompt,
                       selectedProjectId,
-                      undefined,
                       images,
                       threadMentionIds,
                       issueContext,
@@ -1307,11 +1293,10 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                       extensionSelections,
                     )
                   : issueContext === undefined && linearIssueContext === undefined
-                    ? createThread(prompt, selectedProjectId, undefined, images, threadMentionIds)
+                    ? createThread(prompt, selectedProjectId, images, threadMentionIds)
                     : createThread(
                         prompt,
                         selectedProjectId,
-                        undefined,
                         images,
                         threadMentionIds,
                         issueContext,
@@ -1445,7 +1430,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               undefined,
               undefined,
               undefined,
-              undefined,
               issueContext,
               linearIssueContext,
               undefined,
@@ -1464,7 +1448,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               undefined,
               undefined,
               undefined,
-              undefined,
               issueContext,
               linearIssueContext,
               undefined,
@@ -1477,15 +1460,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           void claimedCreate(sent);
           return;
         }
-        void claimedCreate(
-          sent,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          issueContext,
-          linearIssueContext,
-        );
+        void claimedCreate(sent, undefined, undefined, undefined, issueContext, linearIssueContext);
         return;
       }
       const sentPrompt = sent;
@@ -1514,7 +1489,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               createThread(
                 sentPrompt,
                 sentProjectId,
-                undefined,
                 undefined,
                 undefined,
                 sentSource?.kind === "github" ? sentSource.request : undefined,

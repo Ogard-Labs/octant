@@ -156,7 +156,7 @@ export function revalidateAutomationAuthority(input: {
   ) {
     return blocked(
       "delivery-target-invalid",
-      "Automation delivery-target template is missing, stale, or unconfirmed.",
+      "The automation confirmation is missing or out of date. Review the settings and confirm again.",
     );
   }
   return { kind: "ok" };

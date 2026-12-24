@@ -25,7 +25,6 @@ import {
   Ban,
   BellRing,
   ChevronRight,
-  CircleCheck,
   Check,
   ListChecks,
   Clock,
@@ -321,14 +320,13 @@ export function ThreadRowActionsGutter(props: {
   readonly thread: ChatThreadNavigationItem;
 }) {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
-  const { pinned, snoozed } = threadRowRestState(props.thread);
+  const { pinned, closed, reopenLabel, snoozed } = threadRowRestState(props.thread);
   const pinLabel = pinned ? "Unpin thread" : "Pin thread";
   const PinIcon = pinned ? PinOff : Pin;
   const wake = snoozed ? props.actions.onWakeThread : undefined;
   // The gutter's second button settles or un-settles the thread, the action a
   // finished row most often wants; Archive moves to the menus for such rows,
   // since the slot holds two buttons and a third would cut every title short.
-  const settled = props.thread.completedAt !== undefined;
   // The overflow menu is flat, so it lists only the first few pull requests;
   // the right-click menu and the hover card reach the rest.
   const pullRequestDestinations = threadRowPullRequestDestinations(
@@ -370,22 +368,13 @@ export function ThreadRowActionsGutter(props: {
             value: "pin",
           } as const,
         ]),
-    ...(props.thread.markedDone === true || props.actions.onMarkThreadDone === undefined
-      ? []
-      : [
-          {
-            icon: <CircleCheck aria-hidden="true" size={16} />,
-            label: "Mark thread done",
-            value: "mark-done",
-          } as const,
-        ]),
-    ...(props.thread.completedAt !== undefined || props.thread.markedDone === true
+    ...(closed
       ? props.actions.onReopenThread === undefined
         ? []
         : [
             {
               icon: <RotateCcw aria-hidden="true" size={16} />,
-              label: "Un-settle thread",
+              label: `${reopenLabel} thread`,
               value: "reopen",
             } as const,
           ]
@@ -456,9 +445,9 @@ export function ThreadRowActionsGutter(props: {
       {wake
         ? inlineAction("Wake thread", BellRing, () => wake(threadId))
         : onPinThread && inlineAction(pinLabel, PinIcon, () => onPinThread(threadId, !pinned))}
-      {settled && onReopenThread
-        ? inlineAction("Un-settle thread", Undo2, () => onReopenThread(threadId))
-        : !settled && onCompleteThread
+      {closed && onReopenThread
+        ? inlineAction(`${reopenLabel} thread`, Undo2, () => onReopenThread(threadId))
+        : !closed && onCompleteThread
           ? inlineAction("Settle thread", ListChecks, () => onCompleteThread(threadId))
           : onArchiveThread &&
             inlineAction("Archive thread", Archive, () => onArchiveThread(threadId))}
@@ -491,7 +480,6 @@ export function ThreadRowActionsGutter(props: {
             if (value === "pin") props.actions.onPinThread?.(threadId, !pinned);
             if (value === "complete") props.actions.onCompleteThread?.(threadId);
             if (value === "reopen") props.actions.onReopenThread?.(threadId);
-            if (value === "mark-done") props.actions.onMarkThreadDone?.(threadId);
             if (value === "wake") props.actions.onWakeThread?.(threadId);
             if (value === "snooze")
               openSnooze?.({

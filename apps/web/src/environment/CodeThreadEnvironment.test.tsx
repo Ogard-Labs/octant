@@ -900,7 +900,6 @@ describe("CodeThreadEnvironment", () => {
     };
     render(
       <CodeThreadEnvironment
-        deliveryOutcome="opened-pr"
         environmentOpen
         onCreatePullRequest={vi.fn()}
         onExecute={onExecute}
@@ -967,38 +966,11 @@ describe("CodeThreadEnvironment", () => {
     expect(screen.queryByRole("button", { name: /^Working folder/ })).toBeNull();
   });
 
-  it("changes what the task delivers from one Delivers row's menu, with the version it read", async () => {
-    const user = userEvent.setup();
-    const onExecute = vi.fn(async () => ({ kind: "thread-updated" as const }));
-    render(
-      <CodeThreadEnvironment
-        deliveryOutcome="opened-pr"
-        environmentOpen
-        onExecute={onExecute as never}
-        project={codeProject()}
-        projectClient={projectClient(readyObservation())}
-        tab={codeTab()}
-      >
-        <div />
-      </CodeThreadEnvironment>,
-    );
-    await openEnvironment();
-
-    await user.click(await screen.findByRole("button", { name: "Delivers, Opened PR" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Local change" }));
-
-    expect(onExecute).toHaveBeenCalledWith({
-      kind: "confirm-code-delivery-outcome",
-      threadId: codeThreadId,
-      expectedVersion: 1,
-      outcomeKind: "local-implementation",
-    });
-  });
-
   it("ends a row that opens a menu in a 12px chevron and leaves a row that opens a tool bare", async () => {
     render(
       <CodeThreadEnvironment
-        deliveryOutcome="opened-pr"
+        onOpenWorktrees={vi.fn()}
+        onOpenChanges={vi.fn()}
         environmentOpen
         onExecute={vi.fn(async () => ({ kind: "thread-updated" as const })) as never}
         project={codeProject()}
@@ -1010,10 +982,10 @@ describe("CodeThreadEnvironment", () => {
     );
     await openEnvironment();
 
-    const delivers = await screen.findByRole("button", { name: "Delivers, Opened PR" });
-    const mark = delivers.querySelector("svg.environment-row__menu-mark");
+    const branch = await screen.findByRole("button", { name: "Branch feature/issue-204" });
+    const mark = branch.querySelector("svg.environment-row__menu-mark");
     expect(mark).toHaveAttribute("width", "12");
-    expect(delivers.lastElementChild).toBe(mark);
+    expect(branch.lastElementChild).toBe(mark);
     // A row that opens another tool says so by its fill alone.
     const changes = screen.queryByRole("button", { name: "View changes" });
     expect(changes?.querySelector(".environment-row__menu-mark") ?? null).toBeNull();
@@ -2340,7 +2312,6 @@ describe("CodeThreadEnvironment branch and move actions", () => {
             agentRunClient={agentRunClient}
             automationClient={automationClient}
             checkoutKind="existing-worktree"
-            deliveryOutcome="opened-pr"
             environmentOpen
             onCreatePullRequest={onCreatePullRequest}
             onExecute={onExecute as never}
@@ -2381,14 +2352,14 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     expect(screen.getByRole("button", { name: /^Extra folders/ })).toBeVisible();
     expect(screen.getByRole("button", { name: "Branch feature/issue-204" })).toBeVisible();
 
-    // Changes: files changed -> Review, the commits-to-push row -> Git, Delivers,
+    // Changes: files changed -> Review, the commits-to-push row -> Git,
     // Create pull request, and Changes' More menu holding Link an issue and New
     // thread in this Project.
     await user.click(screen.getByRole("button", { name: "View changes" }));
     expect(onOpenChanges).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "2 commits to push" }));
     expect(onOpenGit).toHaveBeenCalledOnce();
-    expect(screen.getByRole("button", { name: /^Delivers/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Delivers/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Create pull request" }));
     expect(onCreatePullRequest).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "More for changes" }));

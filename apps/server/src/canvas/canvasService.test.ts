@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
 import {
   CANVAS_SCHEMA_VERSION,
+  CANVAS_VISUAL_TEXT_MAX_CHARS,
   CanvasActionReceiptRecorded,
   CanvasCreated,
   CanvasRefreshReceiptRecorded,
@@ -17,6 +18,7 @@ import {
   type CanvasWorkspaceScope,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
+import { importCanvasHtmlPage } from "@octant/domain";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
@@ -545,6 +547,41 @@ describe("CanvasService", () => {
     const appended = batch.find((event) => event.eventName === CANVAS_VERSION_APPENDED);
     expect(appended).toBeDefined();
     expect(JSON.stringify(appended?.payload ?? {})).toContain("Add a summary section");
+  });
+
+  it("journals bounded Find text only with the original visual, outside the card and editable version", () => {
+    const { service, journal } = createService();
+    const imported = importCanvasHtmlPage("<p>Sales</p>", {
+      blockId: "inline-visual",
+      title: "Forecast",
+      theme: "workspace",
+    });
+    if (imported.status !== "imported") throw new Error("Expected an imported page.");
+    const result = service.createInlineVisual(
+      createRequest(),
+      { mode: "chat", projectId: ids.project },
+      { id: ids.project, type: "chat", lifecycle: "active" },
+      {
+        block: imported.block,
+        authoredBy: decodeCanvasActor({ kind: "agent", actorId: ids.actor }),
+        renderedText: "   Weekly\0  increase\n " + "x".repeat(CANVAS_VISUAL_TEXT_MAX_CHARS),
+      },
+    );
+    expect(result.kind).toBe("accepted");
+    if (result.kind !== "accepted") return;
+    expect(result.card.presentation).toBe("inline");
+    expect(result.card).not.toHaveProperty("renderedText");
+    const event = journal
+      .replay({ afterSequence: 0 as never, limit: 100 })
+      .find(
+        (entry) =>
+          entry.eventName === CANVAS_CREATED &&
+          String(entry.aggregateId) === String(result.card.canvasId),
+      );
+    const payload = Schema.decodeUnknownSync(CanvasCreated)(event?.payload);
+    expect(payload.renderedText).toHaveLength(CANVAS_VISUAL_TEXT_MAX_CHARS);
+    expect(payload.renderedText).toMatch(/^Weekly increase x/);
+    expect(JSON.stringify(payload.version)).not.toContain("Weekly increase");
   });
 
   it("creates a first version and returns a durable thread card", () => {

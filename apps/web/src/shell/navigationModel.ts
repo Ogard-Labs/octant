@@ -46,6 +46,9 @@ export type SidebarNavigationDescriptorId =
   | "projects";
 
 export type SidebarAppMenuDescriptorId =
+  | "decisions"
+  | "todos"
+  | "thread-board"
   | "agents"
   | "automations"
   | "artifact-library"
@@ -267,7 +270,7 @@ export interface ChatThreadNavigationItem {
   /** When the person completed the thread. Absent while it is in play. */
   readonly completedAt?: string;
   /**
-   * A person marked this Code thread Done whatever its delivery target says.
+   * A legacy Done mark on a Code thread.
    * Reopen clears it. Absent on Chat and Work rows.
    */
   readonly markedDone?: boolean;
@@ -480,27 +483,18 @@ export function buildSidebarNavigation(
       return [
         ...(input.createThread === "available" ? [descriptors["new-chat"]] : []),
         ...(input.inbox === "available" ? [descriptors.inbox] : []),
-        ...(input.decisions === "available" ? [descriptors.decisions] : []),
-        ...(input.todos === "available" ? [descriptors.todos] : []),
-        ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
         ...(input.projects === "available" ? [descriptors.projects] : []),
       ];
     case "work":
       return [
         ...(input.createThread === "available" ? [descriptors["new-work-thread"]] : []),
         ...(input.inbox === "available" ? [descriptors.inbox] : []),
-        ...(input.decisions === "available" ? [descriptors.decisions] : []),
-        ...(input.todos === "available" ? [descriptors.todos] : []),
-        ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
         ...(input.projects === "available" ? [descriptors.projects] : []),
       ];
     case "code":
       return [
         ...(input.createThread === "available" ? [descriptors["new-code-thread"]] : []),
         ...(input.inbox === "available" ? [descriptors.inbox] : []),
-        ...(input.decisions === "available" ? [descriptors.decisions] : []),
-        ...(input.todos === "available" ? [descriptors.todos] : []),
-        ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
         ...(input.githubIssues === "available" ? [descriptors["github-issues"]] : []),
         ...(input.pullRequests === "available" ? [descriptors["pull-requests"]] : []),
         ...(input.linearIssues === "available" ? [descriptors["linear-issues"]] : []),
@@ -518,6 +512,9 @@ export function buildSidebarAppMenu(
   input: SidebarNavigationInput,
 ): ReadonlyArray<SidebarNavigationDescriptor & { readonly id: SidebarAppMenuDescriptorId }> {
   return [
+    ...(input.decisions === "available" ? [descriptors.decisions] : []),
+    ...(input.todos === "available" ? [descriptors.todos] : []),
+    ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
     ...(input.agentsCenterEnabled ? [descriptors.agents] : []),
     ...(input.activeMode !== "chat" && input.automationsEnabled ? [descriptors.automations] : []),
     ...(input.artifactLibrary === "available" ? [descriptors["artifact-library"]] : []),
@@ -553,9 +550,9 @@ export interface SidebarDestination {
 export const SIDEBAR_DESTINATIONS: ReadonlyArray<SidebarDestination> = [
   { id: "new-thread", label: "New thread", placement: "primary" },
   { id: "inbox", label: "Inbox", placement: "primary" },
-  { id: "decisions", label: "Decisions", placement: "primary" },
-  { id: "todos", label: "To-dos", placement: "primary" },
-  { id: "board", label: "Board", placement: "primary" },
+  { id: "decisions", label: "Decisions", placement: "menu" },
+  { id: "todos", label: "To-dos", placement: "menu" },
+  { id: "board", label: "Board", placement: "menu" },
   { id: "github-issues", label: "Issues", placement: "primary" },
   { id: "pull-requests", label: "Pull requests", placement: "primary" },
   { id: "linear-issues", label: "Linear", placement: "primary" },
@@ -749,23 +746,6 @@ function destinationRowId(
   }
 }
 
-function menuDestinationRowId(id: SidebarDestinationId): SidebarAppMenuDescriptorId | undefined {
-  switch (id) {
-    case "agents":
-      return "agents";
-    case "automations":
-      return "automations";
-    case "artifact-library":
-      return "artifact-library";
-    case "image-library":
-      return "image-library";
-    case "plugins":
-      return "plugins";
-    default:
-      return undefined;
-  }
-}
-
 /**
  * Resolves the person's customization against what this host can offer right
  * now: a hidden destination is gone from rows, menu, and More alike, a
@@ -787,9 +767,10 @@ export function layoutSidebarDestinations({
   readonly moreEnabled: boolean;
 }): SidebarDestinationLayout {
   const availableRows = new Set(buildSidebarNavigation(input).map((row) => row.id));
-  const availableMenu = new Map(
-    buildSidebarAppMenu(input).map((descriptor) => [descriptor.id, descriptor] as const),
-  );
+  const availableMenu = new Map<
+    SidebarNavigationDescriptorId,
+    SidebarDestinationLayout["menu"][number]
+  >(buildSidebarAppMenu(input).map((descriptor) => [descriptor.id, descriptor] as const));
   const rows: SidebarNavigationDescriptorId[] = [];
   const menu: Array<SidebarNavigationDescriptor & { readonly id: SidebarAppMenuDescriptorId }> = [];
   const more: Array<SidebarNavigationDescriptor & { readonly id: SidebarAppMenuDescriptorId }> = [];
@@ -797,17 +778,10 @@ export function layoutSidebarDestinations({
   for (const destination of sidebarDestinationOrder(customization)) {
     const visibility = sidebarDestinationVisibility(customization, destination.id);
     if (visibility === "hidden") continue;
-    const menuId = menuDestinationRowId(destination.id);
-    if (menuId !== undefined) {
-      const descriptor = availableMenu.get(menuId);
-      if (descriptor !== undefined) {
-        if (visibility === "menu") menuDestinations.push(descriptor);
-        else rows.push(descriptor.id);
-      }
-      continue;
-    }
     const rowId = destinationRowId(destination.id, activeMode);
-    if (availableRows.has(rowId)) rows.push(rowId);
+    const descriptor = availableMenu.get(rowId);
+    if (descriptor !== undefined && visibility === "menu") menuDestinations.push(descriptor);
+    else if (descriptor !== undefined || availableRows.has(rowId)) rows.push(rowId);
   }
   return { rows, menu, more };
 }

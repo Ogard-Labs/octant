@@ -401,7 +401,7 @@ describe("CodeOverview", () => {
     expect(screen.getByText("This thread could not be read.")).toBeVisible();
   });
 
-  it("renders only authoritative thread, checkout, policy, and delivery facts", () => {
+  it("shows the thread, checkout, policy and Git facts without a delivery target", () => {
     const onOpenReview = vi.fn();
     const onOpenSurface = vi.fn();
     render(
@@ -589,7 +589,8 @@ describe("CodeOverview", () => {
       screen.getByRole("button", { name: "Controller foundation" }).closest("article"),
     ).toHaveTextContent("Ask for approvals");
     expect(screen.getByText("/opaque/worktree")).toBeVisible();
-    expect(screen.getByText("Opened pull request · Pending")).toBeVisible();
+    expect(screen.queryByText("Delivery")).toBeNull();
+    expect(screen.queryByText("Opened pull request · Pending")).toBeNull();
     expect(screen.getByText("Reviewing the checkout")).toBeVisible();
     expect(screen.getByRole("region", { name: "Project quick start" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Start a new thread" })).toBeVisible();
@@ -1368,7 +1369,7 @@ function controller(): CodeController {
     rememberListedThreads: vi.fn(),
     readUnlistedThread: vi.fn(async () => undefined),
     completeThread: vi.fn(async () => ({ status: "ok" }) as const),
-    markThreadDone: vi.fn(async () => ({ status: "ok" }) as const),
+    restoreThreadDoneMark: vi.fn(async () => ({ status: "ok" }) as const),
     unlinkPullRequest: vi.fn(),
     reopenThread: vi.fn(async () => ({ status: "ok" }) as const),
     loadPendingChecks: vi.fn(async () => []),

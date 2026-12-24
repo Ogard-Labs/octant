@@ -1,12 +1,9 @@
 import { Fragment, useSyncExternalStore } from "react";
 import { openGuidedTour, readGuidedTourRecord, subscribeGuidedTour } from "../tour/guidedTourState";
 import { OctantButton } from "../ui/base/OctantButton";
+import { attentionLabel, type HomeThreadCounts } from "../home/HomeStatusLine";
 
-export interface NewThreadFootProps {
-  /** Threads waiting on the person: the rail Inbox's own count of them. */
-  readonly needYou: number;
-  /** Every working thread that is not snoozed or settled, wherever the sidebar lists it. */
-  readonly working: number;
+export interface NewThreadFootProps extends HomeThreadCounts {
   /** Opens Home, as the rail's Home does. */
   readonly onOpenHome: () => void;
 }
@@ -32,7 +29,7 @@ export function NewThreadFoot(props: NewThreadFootProps) {
           {
             key: "need-you",
             count: props.needYou,
-            label: props.needYou === 1 ? "thread needs you" : "threads need you",
+            label: attentionLabel(props),
           },
         ]),
     ...(props.working === 0 ? [] : [{ key: "working", count: props.working, label: "working" }]),

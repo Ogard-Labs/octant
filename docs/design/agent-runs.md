@@ -863,11 +863,9 @@ quotes and attachments and a separate ordinary Code thread and managed worktree.
 Link origin, comparison and entrants both ways. From a new draft, use the first
 created thread as the return link. No coordinator or extra billed lead.
 
-Reuse the pinned `sourceRevision`, `startFromOrigin: false`, local delivery and
-turn lookup of [`benchmarkCodePort.ts`](../../apps/server/src/benchmarks/benchmarkCodePort.ts)
-under the caller's scope. The [benchmark runner](model-benchmarks.md#benchmarks-and-code-cases)
-uses host authority, permits a Plan default to become Ask first and archives
-settled cells. None of those choices carries over. Confirm the managed receipt,
+Use the pinned `sourceRevision`, `startFromOrigin: false`, local delivery and
+turn lookup under the caller's scope. Respect the Project's Plan default and
+keep each thread available after its turn. Confirm the managed receipt,
 binding, branch and starting commit before dispatch. Preserve existing setup
 and dependency-copy permissions. Record partial setup failures and every
 created resource. One provider failure leaves the other entrants running.
@@ -880,8 +878,7 @@ Capture the head, index and working tree identities with the diff. Label
 truncated lists and stale evidence.
 
 At admission enforce one optional single-line command of at most 500
-characters. The benchmark schema alone allows 1,000 and line breaks. Run
-once per completed entrant via [`benchmarkCheckCommand.ts`](../../apps/server/src/benchmarks/benchmarkCheckCommand.ts)
+characters. Run it once per completed entrant
 with confinement, network off, private home and temporary files, a ten-minute
 timeout and at most 4 KiB of redacted output. Never fall back to an unconfined
 shell. Distinguish no check, unavailable, timeout, failure and success.

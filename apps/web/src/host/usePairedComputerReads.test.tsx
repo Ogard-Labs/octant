@@ -1,84 +1,301 @@
+import type { RemoteSessionBridge } from "@octant/client-runtime";
 import { createHostReadModelCache } from "@octant/client-runtime/host-federation-merged-reads";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { createPairedComputerCodeClients } from "./pairedComputerCodeClients";
 import { createRefreshTicks, usePairedComputerReads } from "./usePairedComputerReads";
 
-const productRequests: string[] = [];
+function navigation(title: string) {
+  const now = "2026-11-20T09:00:00.000Z";
+  return Response.json(
+    {
+      threads: [
+        {
+          id: "60000000-0000-4000-8000-000000000001",
+          projectId: "20000000-0000-4000-8000-000000000001",
+          bindingRevisionId: "30000000-0000-4000-8000-000000000001",
+          repositoryId: `repo_${"a".repeat(64)}`,
+          checkoutId: "40000000-0000-4000-8000-000000000001",
+          title,
+          lifecycle: "active",
+          providerInstanceId: "50000000-0000-4000-8000-000000000001",
+          modelId: "model-a",
+          executionPolicy: "approval-gated",
+          permissionPersistence: "current-session",
+          deliveryTarget: {
+            branchIntent: "main",
+            remoteName: "origin",
+            proposedBaseRepository: "example/project",
+            proposedBaseBranch: "main",
+            outcomeKind: "local-implementation",
+            confirmedAt: now,
+          },
+          version: 1,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ],
+    },
+    { headers: { "x-octant-list-changes": "1" } },
+  );
+}
 
-vi.mock("@octant/client-runtime", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@octant/client-runtime")>()),
-  createRemoteProductFetch: () => async (input: RequestInfo | URL) => {
-    const url = String(input);
-    productRequests.push(url);
+function computer(number: number) {
+  const hostId = `00000000-0000-4000-8000-000000000a0${number}`;
+  const state = { kind: "ready" };
+  const read = vi.fn(async (_query?: string) => navigation(`Computer ${number}`));
+  const pending = vi.fn(async (query?: string) =>
     // An older computer's remote listener answers 404 to any query on this path.
-    return url.includes("?")
+    query
       ? Response.json({ code: "invalid", message: "No." }, { status: 404 })
-      : Response.json({ requests: [], truncated: false });
-  },
-}));
-const { createCodeClient } = vi.hoisted(() => ({
-  createCodeClient: vi.fn(() => ({ navigation: async () => ({ threads: [] }) })),
-}));
-vi.mock("@octant/client-runtime/code-client", () => ({ createCodeClient }));
-vi.mock("@octant/client-runtime/paired-computer-reads", () => ({
-  pairedComputerReadItems: () => [],
-}));
+      : Response.json({ requests: [], truncated: false }),
+  );
+  const connection = {
+    session: vi.fn().mockReturnValue({}),
+    renewIfSpent: async () => undefined,
+    authenticatedFetch: async ({ path, query }: { path: string; query?: string }) => {
+      if (path === "/api/code/navigation") return read(query);
+      if (path === "/api/pending-requests") return pending(query);
+      throw new Error("Unexpected read " + path);
+    },
+  };
+  const bridge = { connection: () => connection } as unknown as RemoteSessionBridge;
+  return {
+    hostId,
+    kind: "remote",
+    state,
+    displayName: "Computer",
+    bridge,
+    connection,
+    read,
+    pending,
+  };
+}
+
+function mount(...slots: ReturnType<typeof computer>[]) {
+  return mountWithCache(createHostReadModelCache(), ...slots);
+}
+
+function mountWithCache(
+  cache: ReturnType<typeof createHostReadModelCache>,
+  ...slots: ReturnType<typeof computer>[]
+) {
+  const ticks = createRefreshTicks();
+  const listeners = new Set<() => void>();
+  const transports = {
+    list: () => slots,
+    get: (id: string) => slots.find((slot) => slot.hostId === id),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  } as unknown as HostFederationTransports;
+  const hook = renderHook(() =>
+    usePairedComputerReads({ transports, cache, onRefreshStarted: ticks.tick }),
+  );
+  return {
+    ...hook,
+    cache,
+    ticks,
+    changed: () => act(() => listeners.forEach((listener) => listener())),
+    listeners,
+    remove: () => slots.pop(),
+  };
+}
+
+const advance = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
-  createCodeClient.mockClear();
-  productRequests.length = 0;
 });
 
-it("reuses navigation until reconnect and remembers an older computer's refusal of workflow questions", async () => {
+it("shares the navigation cursor until reconnect and remembers an older computer's refusal of workflow questions", async () => {
   vi.useFakeTimers();
-  let session = {};
-  const slot = {
-    hostId: "00000000-0000-4000-8000-000000000a01",
-    kind: "remote",
-    displayName: "Older",
-    state: { kind: "ready" },
-    bridge: {},
-    connection: { session: () => session },
-  };
-  const transports = {
-    fanOut: async (execute: (slot: unknown) => Promise<unknown>) => [
-      { hostId: slot.hostId, status: "fulfilled", value: await execute(slot) },
-    ],
-  } as unknown as HostFederationTransports;
-  const cache = createHostReadModelCache();
-  renderHook(() => usePairedComputerReads({ transports, cache }));
-  await act(() => vi.advanceTimersByTimeAsync(0));
-  const first = productRequests.filter((url) => url.includes("/api/pending-requests"));
-  expect(first).toHaveLength(2);
-  productRequests.length = 0;
-  await act(() => vi.advanceTimersByTimeAsync(15_000));
-  expect(productRequests.filter((url) => url.includes("/api/pending-requests"))).toHaveLength(1);
-  expect(createCodeClient).toHaveBeenCalledTimes(1);
-  session = {};
-  await act(() => vi.advanceTimersByTimeAsync(15_000));
-  expect(createCodeClient).toHaveBeenCalledTimes(2);
+  const slot = computer(1);
+  const { result, changed } = mount(slot);
+  await advance();
+  expect(result.current[0]?.title).toBe("Computer 1");
+  expect(slot.pending).toHaveBeenCalledTimes(2);
+  await advance(15_000);
+  expect(slot.pending).toHaveBeenCalledTimes(3);
+  expect(slot.read.mock.calls).toEqual([[undefined], ["?changes=start"]]);
+  slot.connection.session.mockReturnValue({});
+  changed();
+  await advance();
+  expect(slot.read).toHaveBeenLastCalledWith(undefined);
+  expect(slot.pending).toHaveBeenCalledTimes(4);
 });
 
-it("says when each refresh starts, even while a slow computer still holds the last one", async () => {
+it("the sidebar can join a paired Code read but command refreshes always reach the host", async () => {
   vi.useFakeTimers();
-  const transports = {
-    fanOut: () => new Promise(() => undefined),
-  } as unknown as HostFederationTransports;
-  const ticks = createRefreshTicks();
-  const heard = vi.fn();
-  const stop = ticks.subscribe(heard);
-  renderHook(() =>
-    usePairedComputerReads({
-      transports,
-      cache: createHostReadModelCache(),
-      onRefreshStarted: ticks.tick,
-    }),
-  );
-  expect(ticks.read()).toBe(1);
-  await act(() => vi.advanceTimersByTimeAsync(30_000));
+  const host = computer(1);
+  const { result } = mount(host);
+  const surface = createPairedComputerCodeClients(host.bridge);
+  await advance(14_000);
+  const active = Promise.withResolvers<Response>();
+  host.read.mockImplementationOnce(() => active.promise);
+  const read = surface.code.navigation();
+  await advance(1_000);
+  expect(host.read).toHaveBeenCalledTimes(2);
+  expect(host.pending).toHaveBeenCalledTimes(3);
+  active.resolve(navigation("Updated"));
+  await read;
+  await advance();
+  expect(result.current[0]?.title).toBe("Updated");
+
+  await advance(14_000);
+  await surface.code.navigation();
+  host.read.mockResolvedValueOnce(navigation("After a command"));
+  await surface.code.navigation();
+  await advance(1_000);
+  expect(host.read).toHaveBeenCalledTimes(4);
+  expect(result.current[0]?.title).toBe("After a command");
+
+  await surface.code.navigation();
+  await advance(15_000);
+  expect(host.read).toHaveBeenCalledTimes(6);
+});
+
+it("keeps healthy computers and live work current during a slow read and ignores the replaced session's answer", async () => {
+  vi.useFakeTimers();
+  const slow = computer(1);
+  const other = computer(2);
+  const delayed = Promise.withResolvers<Response>();
+  slow.read.mockImplementationOnce(() => delayed.promise);
+  const { result, ticks, changed, unmount, listeners } = mount(slow, other);
+  await advance(30_000);
   expect(ticks.read()).toBe(3);
-  expect(heard).toHaveBeenCalledTimes(3);
-  stop();
+  expect(other.read).toHaveBeenCalledTimes(3);
+  expect(slow.read).toHaveBeenCalledOnce();
+  expect(result.current.map((item) => item.title)).toEqual(["Computer 2"]);
+
+  slow.connection.session.mockReturnValue({});
+  changed();
+  await advance();
+  expect(slow.read).toHaveBeenCalledTimes(2);
+  expect(other.read).toHaveBeenCalledTimes(3);
+  delayed.resolve(navigation("Old session"));
+  await advance();
+  expect(result.current.map((item) => item.title)).toEqual(["Computer 1", "Computer 2"]);
+
+  slow.state.kind = "stale";
+  changed();
+  expect(result.current.map((item) => item.readOnly)).toEqual([true, false]);
+  await advance(15_000);
+  expect(other.read).toHaveBeenCalledTimes(4);
+  expect(slow.read).toHaveBeenCalledTimes(2);
+  unmount();
+  expect(listeners.size).toBe(0);
+});
+
+it("drops a removed pairing immediately and never republishes a late response", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  const { result, changed, remove } = mount(host);
+  await advance();
+  expect(result.current).toHaveLength(1);
+  const delayed = Promise.withResolvers<Response>();
+  host.read.mockImplementationOnce(() => delayed.promise);
+  await advance(15_000);
+  remove();
+  changed();
+  expect(result.current).toEqual([]);
+  delayed.resolve(navigation("Removed"));
+  await advance();
+  expect(result.current).toEqual([]);
+});
+
+it("recovers from failed surface reads and stale sidebar rows independently", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  const { result } = mount(host);
+  await advance(14_000);
+  const surface = createPairedComputerCodeClients(host.bridge);
+  host.read.mockRejectedValueOnce(new Error("offline"));
+  await expect(surface.code.navigation()).rejects.toThrow();
+  await advance(1_000);
+  expect(host.read).toHaveBeenCalledTimes(3);
+  expect(result.current[0]?.readOnly).toBe(false);
+
+  host.read.mockRejectedValueOnce(new Error("offline"));
+  await advance(15_000);
+  expect(result.current[0]?.readOnly).toBe(true);
+  await advance(15_000);
+  expect(result.current[0]?.readOnly).toBe(false);
+});
+
+it("keeps hidden windows quiet and resumes with a fresh read", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  const host = computer(1);
+  const { changed } = mount(host);
+  changed();
+  await advance(30_000);
+  expect(host.read).not.toHaveBeenCalled();
+  visibility.mockReturnValue("visible");
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await advance();
+  expect(host.read).toHaveBeenCalledOnce();
+});
+
+it("keeps an inherited cache read-only on a disconnected mount", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  const { cache, unmount } = mount(host);
+  await advance();
+  unmount();
+  host.state.kind = "stale";
+  const { result } = mountWithCache(cache, host);
+  expect(result.current[0]?.readOnly).toBe(true);
+  expect(host.read).toHaveBeenCalledOnce();
+});
+
+it("invalidates an earlier session in a hidden window and waits for visibility to read again", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const host = computer(1);
+  const { result, changed } = mount(host);
+  await advance();
+  const delayed = Promise.withResolvers<Response>();
+  host.read.mockImplementationOnce(() => delayed.promise);
+  await advance(15_000);
+  visibility.mockReturnValue("hidden");
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  host.connection.session.mockReturnValue({});
+  changed();
+  delayed.resolve(navigation("From first session"));
+  await advance();
+  expect(result.current[0]).toMatchObject({ readOnly: true, title: "Computer 1" });
+  expect(host.read).toHaveBeenCalledTimes(2);
+  visibility.mockReturnValue("visible");
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await advance();
+  expect(host.read).toHaveBeenCalledTimes(3);
+  expect(result.current[0]?.readOnly).toBe(false);
+});
+
+it("uses a newer command refresh that arrives while the sidebar waits for Inbox", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  const { result } = mount(host);
+  const surface = createPairedComputerCodeClients(host.bridge);
+  await advance(14_000);
+  await surface.code.navigation();
+  const delayed = Promise.withResolvers<Response>();
+  host.pending.mockImplementationOnce(() => delayed.promise);
+  await advance(1_000);
+  host.read.mockResolvedValueOnce(navigation("Updated by command"));
+  await surface.code.navigation();
+  delayed.resolve(Response.json({ requests: [], truncated: false }));
+  await advance();
+  expect(result.current[0]?.title).toBe("Updated by command");
+  expect(host.read).toHaveBeenCalledTimes(3);
 });

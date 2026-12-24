@@ -1,4 +1,4 @@
-import type { ThreadAttentionSignal } from "./threadAttention";
+import { inboxThreadKey, type ThreadAttentionSignal } from "./threadAttention";
 
 /**
  * A thread whose row reads Failed, which the jump visits after the threads that
@@ -31,23 +31,24 @@ const WAITING_PRIORITY: Partial<Record<WaitingThreadTarget["reason"], number>> =
 };
 
 /**
- * The thread to jump to after `currentThreadId`: every waiting thread once, at
+ * The thread to jump to after `currentThreadKey`: every waiting thread once, at
  * its strongest reason, strongest first and in list order within a reason,
  * wrapping at the end. When the open thread is not waiting, the jump starts at
  * the first. Nothing waits: `undefined`.
  */
 export function nextWaitingThread(
   signals: ReadonlyArray<ThreadAttentionSignal>,
-  currentThreadId: string | undefined,
+  currentThreadKey: string | undefined,
   failed: ReadonlyArray<FailedWaitingThread> = [],
 ): WaitingThreadTarget | undefined {
   const strongest = new Map<string, WaitingThreadTarget>();
   const consider = (target: WaitingThreadTarget): void => {
     const rank = WAITING_PRIORITY[target.reason];
     if (rank === undefined) return;
-    const held = strongest.get(target.threadId);
+    const key = inboxThreadKey(target);
+    const held = strongest.get(key);
     if (held === undefined || rank < (WAITING_PRIORITY[held.reason] ?? Infinity)) {
-      strongest.set(target.threadId, target);
+      strongest.set(key, target);
     }
   };
   for (const signal of signals) consider(signal);
@@ -57,6 +58,6 @@ export function nextWaitingThread(
       (WAITING_PRIORITY[left.reason] ?? Infinity) - (WAITING_PRIORITY[right.reason] ?? Infinity),
   );
   if (ordered.length === 0) return undefined;
-  const at = ordered.findIndex((signal) => signal.threadId === currentThreadId);
+  const at = ordered.findIndex((signal) => inboxThreadKey(signal) === currentThreadKey);
   return ordered[(at + 1) % ordered.length];
 }

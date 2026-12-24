@@ -392,7 +392,7 @@ export type SnoozeWorkThreadAtUsageResetCommand = typeof SnoozeWorkThreadAtUsage
 export const ConfirmWorkThreadCompletionCommand = Schema.Struct({
   kind: Schema.Literal("confirm-work-thread-completion"),
   ...WorkThreadCommandFields,
-  /** Must exactly identify the authoritative current delivery target. */
+  /** The thread title at the time of the legacy action. */
   deliveryTarget: NonEmptyTrimmedString,
   /**
    * An optional note on what was delivered. Clients before the mark became

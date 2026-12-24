@@ -851,7 +851,7 @@ list that cannot be read counts the group as still there. Windows has no process
 ended with `taskkill /T /F` at the stop, while the root still names it, and
 only the root is confirmed gone. Reads stop at two
 minutes and a removal, forced removal, leftover drop, `git worktree add`, the
-removal of a folder a restore made itself, an archive removal and a Benchmarks discard at fifteen, and a
+removal of a folder a restore made itself and an archive removal at fifteen, and a
 stopped call is interrupted, not failed, so the next pass settles it. A person's
 Restore waits at most 10 seconds in all, however many are queued, and says
 whether a cleanup or another restore holds the receipt; the ones that gave up
@@ -864,8 +864,8 @@ changes one step at a time: cleanup, resume, abandon and restore, and the
 archive cleanup of the same receipt, take turns on one in-memory lock per
 receipt in the service, so a restore of a row still cleaning up waits for the
 removal and then restores what it left. A restore never demotes `restoring` to
-`reclaimed` while a matching folder is there. Erasing a thread and a
-Benchmarks discard take the same lock, so a restore in flight cannot recreate a
+`reclaimed` while a matching folder is there. Erasing a thread takes
+the same lock, so a restore in flight cannot recreate a
 folder and branch for a thread being erased. The erase takes the locks of all
 the thread's receipts before it stops, releases or deletes anything, and holds
 them until it is done. It takes them in receipt order, every other operation
@@ -962,7 +962,7 @@ and never the base branch (a prefix that is not one is ignored). A branch or tag
 named like the prefix, or like a part of it, blocks every name below it, so the
 prefix's slashes then become dashes (`feature/` with a `feature` branch gives
 `feature-abc123`). The phone's start, which shows the
-name in its delivery target sheet when the person asks to check the branch
+name in its branch picker when the person asks to check the branch
 first, and the starts that show none (a paired browser, a worker) read the
 taken names too when the person chose a prefix; a
 host that cannot say leaves the name to its own check.
@@ -1010,7 +1010,7 @@ The prefix applies wherever a person starts a new Code thread: the composer on
 the host's start screen, a paired browser's thread start, the phone's thread
 start, and a worker approved from a paired browser or the phone or started by a
 coordinator on the host. Follow-up suggestion, checkpoint, automation,
-delegation, benchmark and other host-made threads keep their own names
+delegation and other host-made threads keep their own names
 (`octant/<short id>` and the like). The words of a prompt are used only on the
 host's start screen, where the taken names are known; the other starts use the
 prefix and an id. The `settings.worktrees` field is read by older clients as a
@@ -1536,7 +1536,7 @@ temporary tree IDs. An unavailable Git answer never counts as a clean result.
   through the Octant commit operation.
 
   Each command starts in the Work Project's bound folder or the Code thread's
-  checkout. It uses the offline benchmark check shell with a read-only
+  checkout. It uses an offline harness shell with a read-only
   workspace and a private writable temporary home. The runner never receives
   a request's tool grants, cloud or SSH credentials, or network access. This
   boundary protects host authority, secrets and the staged state the person

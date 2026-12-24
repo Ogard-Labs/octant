@@ -977,6 +977,35 @@ export function readChatThreadIdsWithRunningAttempts(
   return rows.map((row) => decodeChatThreadId(row.thread_id));
 }
 
+/**
+ * Bootstrap returns every visible active thread. An attachment or a resume
+ * can advance the head without rewriting the thread row, so keep the row's
+ * own version for decoding and read its command version in the same snapshot.
+ */
+export function readChatBootstrapThreads(
+  connection: SqliteConnection,
+  excludeIds: ReadonlyArray<string>,
+): ReadonlyArray<ChatThread> {
+  const rows = connection
+    .prepare(`
+      SELECT t.thread_id, t.aggregate_version, t.schema_version, t.thread_json,
+             coalesce(h.aggregate_version, 0) AS head_version,
+             r.resume_json AS ur_resume_json, r.status AS ur_status, r.detail AS ur_detail
+      FROM chat_thread_projection AS t
+      LEFT JOIN aggregate_heads AS h
+        ON h.aggregate_type = 'chat-thread' AND h.aggregate_id = t.thread_id
+      LEFT JOIN usage_resume_projection AS r
+        ON r.aggregate_type = 'chat-thread' AND r.aggregate_id = t.thread_id
+      WHERE t.lifecycle = 'active'
+        AND t.thread_id NOT IN (SELECT value FROM json_each(?))
+      ORDER BY t.updated_at DESC, t.thread_id ASC
+    `)
+    .all(JSON.stringify(excludeIds)) as ReadonlyArray<
+    ListedChatThreadRow & { readonly head_version: AggregateVersion }
+  >;
+  return rows.map((row) => ({ ...listedChatThread(connection, row), version: row.head_version }));
+}
+
 export function readChatThreads(connection: SqliteConnection): ReadonlyArray<ChatThread> {
   const rows = connection
     .prepare(`

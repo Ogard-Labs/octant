@@ -11,11 +11,10 @@ import {
   fetchMobileCodeProjects,
   loadMobileCodeConversation,
   MobileCodeCreationFailure,
-  type MobileCodeDeliveryTargetProposal,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { createCodeClient } from "@octant/client-runtime/code-client";
-import { decodeCodeDeliveryTarget, decodeCodeThreadId } from "@octant/contracts";
+import { decodeCodeThreadId } from "@octant/contracts";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
 import { makePersistenceLive } from "../persistence/persistenceService";
 import {
@@ -122,15 +121,6 @@ it(
           providerInstanceId,
           modelId: FIXTURE_MODEL,
           prompt,
-          confirmDeliveryTarget: async (proposal: MobileCodeDeliveryTargetProposal) =>
-            decodeCodeDeliveryTarget({
-              branchIntent: proposal.branchIntent,
-              remoteName: proposal.remoteName,
-              proposedBaseRepository: proposal.proposedBaseRepository,
-              proposedBaseBranch: proposal.proposedBaseBranch,
-              outcomeKind: proposal.suggestedOutcomeKind,
-              confirmedAt: new Date().toISOString(),
-            }),
         };
         // Lose only the successful reply. The real host has already accepted the turn.
         let lost = false;

@@ -102,7 +102,7 @@ vi.mock("../shell/DraftThreadWorkspace", async () => {
           </button>
           <button
             onClick={() =>
-              void props.onCreateThread("Do it", selectedProjectId, undefined, [
+              void props.onCreateThread("Do it", selectedProjectId, [
                 new File([new Uint8Array([1])], "first.png", { type: "image/png" }),
                 new File([new Uint8Array([2])], "second.png", { type: "image/png" }),
               ])

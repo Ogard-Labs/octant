@@ -898,6 +898,7 @@ describe("selected Google tool references", () => {
         isError: true,
       });
       const app = {
+        mode: "work" as const,
         thread: { id: threadOne, projectId: projectA },
         extensionId,
         componentId: "mcp-notes",
@@ -917,7 +918,7 @@ describe("selected Google tool references", () => {
           maxBytes: 1024,
           mark: true,
         }),
-      ).resolves.toMatchObject({ kind: "refused" });
+      ).resolves.toMatchObject({ kind: "refused", reason: "tool-not-offered-to-apps" });
       expect(host.server.requests).toEqual(["server/discover", "tools/list"]);
       for (const definition of tools.definitions.slice(1, -1)) {
         const reply = await tools.execute({ name: definition.name, inputJson: "{}" });

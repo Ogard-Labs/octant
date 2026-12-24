@@ -1,7 +1,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
-import { RESTRICTED_REMOTE_SESSION, type MobileInboxRow } from "@octant/client-runtime";
+import type { OpenThread } from "../navigation/routes";
+import { RESTRICTED_REMOTE_SESSION } from "@octant/client-runtime";
 import { presentStaleHostSecurity } from "@octant/domain";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { space } from "../../design-system";
@@ -69,7 +70,7 @@ export function ThreadsScreen(props: {
   /** Opens To-dos from the place's bar; absent where the list has no bar of its own. */
   readonly onOpenTodos?: (() => void) | undefined;
   /** Opens a thread; a message search hit also names the turn to scroll to. */
-  readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
+  readonly onOpenThread: OpenThread;
   /** Opens the Archived page: on the phone's stack, or the iPad's stage from its sidebar. */
   readonly onOpenArchived?: (() => void) | undefined;
   /** Rendered inside the iPad/tablet workbench sidebar (header and search live there). */
@@ -651,7 +652,7 @@ export function ThreadsScreen(props: {
                       .filter(Boolean)
                       .join(" · ")}
                     icon="chatbubble-outline"
-                    key={`${hit.hostId}:${hit.mode}:${hit.threadId}:${hit.turnId ?? hit.canvasId ?? "title"}`}
+                    key={`${hit.hostId}:${hit.mode}:${hit.threadId}:${hit.canvasId ?? hit.turnId ?? "title"}`}
                     label={formatScreenshotSafeLabel(hit.title)}
                     last={index === threadHits.length - 1}
                     onPress={() =>
@@ -670,6 +671,7 @@ export function ThreadsScreen(props: {
                           freshness: "",
                         },
                         hit.turnId,
+                        hit.turnId === undefined ? undefined : hit.canvasId,
                       )
                     }
                     testID={`mobile-agents-message-hit-${hit.mode}-${hit.threadId}`}

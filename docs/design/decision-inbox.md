@@ -6,8 +6,9 @@ across all threads, alongside other requests for attention.
 
 ## Finding a decision
 
-- Offer **Decisions** after Inbox in the sidebar and rail when an existing
-  Chat, Work or Code thread is active. It can move or be hidden. Both the
+- Offer **Decisions** under More, or in the account menu if More is disabled,
+  when an existing Chat, Work or Code thread is active. The person can give
+  it a sidebar or rail shortcut or hide the destination. Both the
   shortcut and the command palette open the thread's Decisions side panel
   tool. Match the focused pane's computer, mode and thread. The panel never
   opens by itself. Count individual due Open and Suggested cards here.
@@ -19,10 +20,19 @@ across all threads, alongside other requests for attention.
   questions and suggestions. Keep snoozed cards under **Later** in All.
 - Opening either surface clears nothing. The Inbox badge counts each waiting
   thread once per computer, plus questions without a thread and unseen assigned
-  work. Keep the usual suppression of ordinary attention for the watched
-  thread. Open decisions and suggestions still count there. Within Inbox the
+  work. Home and New thread use this same count. When it includes items
+  outside threads the label is “in Inbox”. Keep the usual suppression of
+  ordinary attention for the watched thread. Open decisions and suggestions
+  still count there. Within Inbox the
   filters count individual items. A paired computer must be connected for
   its requests to count.
+- The window derives attention, failure and stop notices from one reading
+  of the navigation lists. Keep modes distinct even when thread ids match.
+  An unanswered request takes priority over an unread turn. A deferred
+  question stays out of the jump and badge until due. The dock and browser
+  tab use the thread portion of the Inbox count. When the window loses focus,
+  its open thread can count again. A page covering the thread also ends the
+  suppression. A change in the count alone never causes another notification.
 - Read once for the window, with its enabled modes, Projects and host authority.
   Reuse that read in the panel. If a limit is reached, say so and fetch the
   thread directly with the same checks before applying the limit. Counts then
@@ -30,6 +40,11 @@ across all threads, alongside other requests for attention.
   records. Show paired computers’ current Code requests from the same
   feed as Home. Opening one goes to the owning computer. A disconnected
   computer keeps only the cached title, with no answer or count. A failed read offers retry and cannot imply everything is clear.
+- Refresh each paired computer independently. A sidebar refresh can use a
+  Code navigation response from the same session for up to five seconds.
+  It still asks for pending requests. Command refreshes need a fresh read.
+  Reconnecting replaces the reader and late replies from the previous
+  connection cannot change the current list.
 - Selecting a thread title opens that conversation in its Project. In Inbox,
   selecting a folded question expands its choices in place. These are separate
   keyboard controls. A disconnected computer's cached title stays plain.

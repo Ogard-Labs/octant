@@ -159,7 +159,7 @@ import {
   findCodeThread,
   pinCodeThread,
   renameCodeThread,
-  markCodeThreadDone,
+  restoreCodeThreadDoneMark,
   unlinkCodeThreadPullRequest,
   reopenCodeThread,
   setCodeThreadCoordinator,
@@ -3674,9 +3674,9 @@ export function useCodeController(options: CodeControllerOptions) {
     ) => restCommand(threadId, (thread) => reopenCodeThread(thread, options)),
     [restCommand],
   );
-  const markThreadDone = useCallback(
+  const restoreThreadDoneMark = useCallback(
     (threadId: CodeThreadId, expectedVersion?: CodeThread["version"]) =>
-      restCommand(threadId, (thread) => markCodeThreadDone(thread, expectedVersion)),
+      restCommand(threadId, (thread) => restoreCodeThreadDoneMark(thread, expectedVersion)),
     [restCommand],
   );
   const unlinkPullRequest = useCallback(
@@ -4918,7 +4918,7 @@ export function useCodeController(options: CodeControllerOptions) {
     restoreThread,
     completeThread,
     reopenThread,
-    markThreadDone,
+    restoreThreadDoneMark,
     unlinkPullRequest,
     snoozeThread,
     loadPendingChecks,

@@ -23,7 +23,7 @@ export function threadLeftTheLists(lifecycle: string): boolean {
  * An ask a thread's agent raised waits for the person with no expiry, and a
  * thread may be archived while its turn is still parked on that ask. The
  * journal is the one place every mode's archive passes through (a person's
- * Archive, a benchmark's own, a deletion), so the services that hold waiting
+ * Archive or a deletion), so the services that hold waiting
  * asks give them up from here rather than from each mode's command path.
  */
 export function threadsArchivedBy(append: CommittedAppend): ReadonlyArray<string> {

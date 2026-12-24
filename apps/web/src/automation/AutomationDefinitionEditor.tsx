@@ -59,7 +59,7 @@ export interface AutomationDefinitionEditorProps {
   ) => Promise<string | undefined>;
   /** Injectable strict-UTC clock for deterministic confirmation instants. */
   readonly now?: () => string;
-  /** Injectable UUID source for delivery-target revision identifiers. */
+  /** Injectable UUID source for run confirmation revisions. */
   readonly generateId?: () => string;
 }
 
@@ -105,7 +105,6 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     project: useId(),
     execution: useId(),
     authority: useId(),
-    target: useId(),
     confirm: useId(),
     runLevel: useId(),
     runLevelNote: useId(),
@@ -146,9 +145,8 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
   const [missedRunPolicy, setMissedRunPolicy] = useState<AutomationMissedRunPolicy>(
     initial?.missedRunPolicy ?? "skip",
   );
-  const [targetSummary, setTargetSummary] = useState(initial?.deliveryTarget.summary ?? "");
   // Editing always requires an explicit fresh confirmation; never carry it over.
-  const [targetConfirmed, setTargetConfirmed] = useState(false);
+  const [runConfirmed, setRunConfirmed] = useState(false);
   const [mergesItsPullRequests, setMergesItsPullRequests] = useState(
     initial?.agentMerge === "allowed",
   );
@@ -304,8 +302,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       authorityProfile: selectedAuthority?.receipt,
       trigger: routineScheduleFormValue(trigger),
       missedRunPolicy,
-      deliveryTargetSummary: targetSummary,
-      deliveryTargetConfirmed: targetConfirmed,
+      runConfirmed,
       runLevel: runLevelShown,
       targetPolicy,
       freshSessionEachRun,
@@ -313,7 +310,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       ...(initial?.playbookName === undefined ? {} : { playbookName: initial.playbookName }),
       ...(initial === undefined
         ? {}
-        : { previousDeliveryTargetRevision: initial.deliveryTarget.revision }),
+        : { previousConfirmationRevision: initial.deliveryTarget.revision }),
       actorId: catalog.actorId,
       now: (props.now ?? (() => new Date().toISOString()))(),
       generateId: props.generateId ?? (() => crypto.randomUUID()),
@@ -533,26 +530,6 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       {onServer ? <p className="automation-editor__note">{SERVER_FILE_TRIGGER_NOTE}</p> : null}
 
       <div className="automation-editor__field">
-        <label htmlFor={ids.target}>Delivery</label>
-        <OctantTextarea
-          className="textarea"
-          id={ids.target}
-          onChange={(event) => setTargetSummary(event.target.value)}
-          rows={2}
-          value={targetSummary}
-        />
-        <p className="automation-editor__note">
-          {inThread
-            ? "Each run is a new turn in its thread to deliver this."
-            : mode === "chat"
-              ? "Each run starts a new Chat thread to deliver this."
-              : mode === "work"
-                ? "Each run starts a new thread to deliver this. It is Done when you mark it Done."
-                : "Each run starts a new thread to deliver this. It is Done when this is delivered."}
-        </p>
-      </div>
-
-      <div className="automation-editor__field">
         <label htmlFor={ids.eachRun}>Each run</label>
         <OctantSelectField
           className="select"
@@ -652,15 +629,11 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
 
       <div className="automation-editor__field automation-editor__confirmation">
         <OctantCheckbox
-          checked={targetConfirmed}
+          checked={runConfirmed}
           id={ids.confirm}
-          onChange={(event) => setTargetConfirmed(event.target.checked)}
+          onChange={(event) => setRunConfirmed(event.target.checked)}
         />
-        <label htmlFor={ids.confirm}>
-          {trigger.kind === "file-arrival"
-            ? "I confirm this delivery for every file-triggered run"
-            : "I confirm this delivery for every scheduled run"}
-        </label>
+        <label htmlFor={ids.confirm}>I confirm these settings for every run</label>
       </div>
 
       <div className="automation-editor__actions">

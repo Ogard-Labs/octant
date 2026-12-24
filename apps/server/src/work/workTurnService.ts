@@ -159,7 +159,7 @@ import type {
   NativeHarnessTurnAdmission,
   NativeHarnessTurnScope,
 } from "../harness/nativeHarnessTurnObserver";
-import { withPromptDigest, type TurnEndSummary } from "../metrics/turnEnd";
+import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import type { ThreadToolCallRecorders } from "../threadToolCallRecorder";
@@ -789,8 +789,6 @@ export interface WorkTurnServiceDependencies {
     ) => NativePromptPrediction | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
-    /** The host's keyed prompt digest; absent when the host has no key. */
-    readonly promptDigest?: (text: string) => string;
     readonly titleFirstTurn?: ThreadTitleRequest;
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
@@ -4314,18 +4312,7 @@ export class WorkTurnService {
           ? {}
           : { onRequestSettled: this.#onRequestSettled }),
         onTurnEnded: (ended) => {
-          endedTurn = withPromptDigest(
-            ended,
-            this.#nativeHarness?.promptDigest,
-            input.command.prompt,
-            {
-              // A subagent result delivery is the host's text, never a task a person set.
-              firstTurn:
-                input.command.delivery === undefined &&
-                String(this.#projection.listForThread(input.command.threadId)[0]?.requestId) ===
-                  String(input.command.requestId),
-            },
-          );
+          endedTurn = ended;
         },
         ...(this.#liveTurns === undefined
           ? {}

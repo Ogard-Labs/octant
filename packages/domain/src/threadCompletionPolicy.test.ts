@@ -14,7 +14,6 @@ import {
   threadSnoozeChoices,
   threadShelf,
   threadWoke,
-  finishedReportStillStands,
   holdsHostSettle,
   effectiveThreadSettleRules,
   settledCauseText,
@@ -346,29 +345,6 @@ describe("follow-up suggestions and the host's own settle", () => {
       false,
     );
   });
-
-  it("lets an earlier finished report settle a thread only while nothing has happened since", () => {
-    const standing = {
-      reportTurnId: "turn-2",
-      latestTurn: { turnId: "turn-2", completed: true },
-      settledSinceReport: false,
-    };
-    expect(finishedReportStillStands(standing)).toBe(true);
-    expect(finishedReportStillStands({ ...standing, settledSinceReport: true })).toBe(false);
-    expect(
-      finishedReportStillStands({
-        ...standing,
-        latestTurn: { turnId: "turn-3", completed: true },
-      }),
-    ).toBe(false);
-    expect(
-      finishedReportStillStands({
-        ...standing,
-        latestTurn: { turnId: "turn-2", completed: false },
-      }),
-    ).toBe(false);
-    expect(finishedReportStillStands({ ...standing, latestTurn: undefined })).toBe(false);
-  });
 });
 
 describe("settledCauseText", () => {
@@ -381,12 +357,11 @@ describe("settledCauseText", () => {
 });
 
 describe("effectiveThreadSettleRules", () => {
-  it("settles on Mark done, a finished report and a merge for a store saved before the rules existed", () => {
+  it("settles on PR merge or close and retains legacy marks", () => {
     expect(effectiveThreadSettleRules({ putAwayThreadsWhenDone: true })).toEqual({
       markedDone: true,
-      finishedReport: true,
       merge: true,
-      closed: false,
+      closed: true,
       keepOpen: false,
     });
   });
@@ -399,20 +374,10 @@ describe("effectiveThreadSettleRules", () => {
       }),
     ).toEqual({
       markedDone: false,
-      finishedReport: false,
       merge: false,
       closed: false,
       keepOpen: false,
     });
-  });
-
-  it("leaves a finished report from settling a thread once that rule is off, while Mark done and a merge still do", () => {
-    expect(
-      effectiveThreadSettleRules({
-        putAwayThreadsWhenDone: true,
-        threadSettleRules: { whenFinishedReport: false },
-      }),
-    ).toMatchObject({ markedDone: true, finishedReport: false, merge: true });
   });
 
   it("lets one rule be turned off without changing the others", () => {
@@ -420,7 +385,7 @@ describe("effectiveThreadSettleRules", () => {
       putAwayThreadsWhenDone: true,
       threadSettleRules: { whenPullRequestMerges: false, keepWithOpenPullRequest: true },
     });
-    expect(rules).toMatchObject({ markedDone: true, finishedReport: true, merge: false });
+    expect(rules).toMatchObject({ markedDone: true, closed: true, merge: false });
     expect(rules.keepOpen).toBe(true);
   });
 });

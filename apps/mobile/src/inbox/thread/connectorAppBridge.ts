@@ -11,33 +11,58 @@ import {
  * The phone's message path to a connector app's page, and nothing else: the
  * page sends its tool calls as `app-call` text through the WebView's message
  * channel, and the phone answers each with an `app-result` dispatched into the
- * page. Every other message the page sends is dropped here.
+ * page. The device shell can also report the app leaving its frame.
  */
 
 /** Room for the call's payload once it is escaped inside the message's own text. */
 const MAX_MESSAGE_LENGTH = 2 * CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES + 1024;
 
 /**
- * A WebView message's data for the call relay, which reads only a well-formed
- * call from it; `undefined` for a message from any page but the ticketed one,
- * an oversized one, or text that is not JSON.
+ * Android can report an opaque origin for the local shell or the top URL
+ * for every frame. The per-document ID belongs only to the shell. A legacy
+ * page still needs to match its exact ticket URL.
  */
 export function readWebViewMessage(
-  pageUrl: string,
+  page: string | { readonly relayId: string },
   message: { readonly url: string; readonly data: string },
 ): unknown {
-  if (message.url !== pageUrl || message.data.length > MAX_MESSAGE_LENGTH) return undefined;
+  if (typeof message.data !== "string" || message.data.length > MAX_MESSAGE_LENGTH)
+    return undefined;
+  if (typeof page === "string") {
+    if (message.url !== page) return undefined;
+  } else if (message.url !== "about:blank" && message.url !== "null") {
+    return undefined;
+  }
   try {
-    return JSON.parse(message.data);
+    const data: unknown = JSON.parse(message.data);
+    if (typeof page === "string") return data;
+    return data !== null &&
+      typeof data === "object" &&
+      "relayId" in data &&
+      data.relayId === page.relayId
+      ? data
+      : undefined;
   } catch {
     return undefined;
   }
 }
 
+/** The device shell reports a second load instead of hosting the new page. */
+export function appLeftFrame(message: unknown): boolean {
+  return (
+    message !== null &&
+    typeof message === "object" &&
+    "channel" in message &&
+    message.channel === CONNECTOR_APP_BRIDGE_CHANNEL &&
+    "type" in message &&
+    message.type === "app-left"
+  );
+}
+
 /**
- * The script that hands the page the answer to one call, as a message event
- * with no source, which the adapter takes only in a page that is its own
- * parent. The answer is written as a JSON literal, so it can only be data.
+ * Dispatch the answer with no source, for the device shell to relay into
+ * the sandbox or for the adapter of a directly loaded legacy page.
+ * The answer is a JSON literal, so it can only be data.
  */
 export function appResultScript(id: number, payload: string): string {
   const message = JSON.stringify({
@@ -84,9 +109,9 @@ export function appTouches(now: () => number = Date.now) {
  * The phone's answers to an app's calls. A tool call, a read, a note, a
  * message and a save go to the computer, which checks and asks as it does for
  * its own windows; a saved file reaches the system's share sheet only after
- * the person allowed it there. A link opens in the system browser only while
- * a touch in the app is current, and one touch opens at most one link. The
- * phone draws an app inline only.
+ * the person allowed it there. One touch may ask to open a single link or
+ * expand the app. The page cannot use that touch again after the person
+ * declines the link or returns to the conversation.
  */
 export function phoneConnectorAppAnswers(options: {
   readonly tool: ConnectorAppSurface["tool"];
@@ -94,24 +119,32 @@ export function phoneConnectorAppAnswers(options: {
   readonly save: ConnectorAppSurface["save"];
   /** When the person last touched the app's page. */
   readonly touchedAt: () => number;
+  readonly confirmLink: (url: string) => Promise<boolean>;
   readonly openURL: (url: string) => Promise<unknown>;
+  readonly displayMode: ConnectorAppSurface["displayMode"];
   readonly now?: () => number;
 }) {
   const now = options.now ?? Date.now;
-  // The touch a link already used: the page could otherwise open a burst of
-  // links from one touch while it is current.
-  let spent = Number.NEGATIVE_INFINITY;
+  let spent = 0;
+  const takeTouch = () => {
+    const touchedAt = options.touchedAt();
+    if (now() - touchedAt >= TOUCH_CURRENT_MS || touchedAt <= spent) return false;
+    spent = touchedAt;
+    return true;
+  };
   return answerConnectorAppCalls({
     tool: options.tool,
     host: options.host,
     save: options.save,
-    openLink: (url) => {
-      const touchedAt = options.touchedAt();
-      if (now() - touchedAt >= TOUCH_CURRENT_MS || touchedAt <= spent) return false;
-      spent = touchedAt;
-      void options.openURL(url).catch(() => undefined);
-      return true;
+    openLink: async (url, signal) => {
+      if (signal.aborted || !takeTouch()) return false;
+      if (!(await options.confirmLink(url)) || signal.aborted) return false;
+      return options.openURL(url).then(
+        () => true,
+        () => false,
+      );
     },
-    displayMode: () => "inline",
+    displayMode: (mode) =>
+      mode === "fullscreen" && !takeTouch() ? "inline" : options.displayMode(mode),
   });
 }

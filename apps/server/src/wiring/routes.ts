@@ -33,7 +33,6 @@ import type { ContextWiring } from "./context";
 import type { WorkFilesWiring } from "./workFiles";
 import type { CanvasWiring } from "./canvas";
 import type { AutomationWiring } from "./automation";
-import type { BenchmarksWiring } from "./benchmarks";
 import type { WorkRequestsWiring } from "./workRequests";
 
 export type RoutesDependencies = {
@@ -177,7 +176,6 @@ export type RoutesDependencies = {
     "artifactLibraryRoutes" | "artifactMirrorRoutes" | "canvasRoutes" | "snapshotCanvas"
   > &
   Pick<AutomationWiring, "automationNotificationRoutes" | "automationRoutes"> &
-  Pick<BenchmarksWiring, "benchmarkRoutes"> &
   Pick<
     WorkRequestsWiring,
     | "activeWorkRoutes"
@@ -237,7 +235,6 @@ export function wireRoutes(deps: RoutesDependencies) {
     artifactMirrorRoutes,
     automationNotificationRoutes,
     automationRoutes,
-    benchmarkRoutes,
     browserAutomationRoutes,
     canvasRoutes,
     chatRoutes,
@@ -480,7 +477,6 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["artifacts"], handle: artifactMirrorRoutes },
     { segments: ["artifacts"], handle: syncedArtifactRoutes },
     { segments: ["automations"], handle: automationRoutes },
-    { segments: ["benchmarks"], handle: benchmarkRoutes },
     { segments: ["automation-notifications"], handle: automationNotificationRoutes },
     { segments: ["work"], handle: workPromotionRoutes },
     { segments: ["work"], handle: workRequestRoutes },

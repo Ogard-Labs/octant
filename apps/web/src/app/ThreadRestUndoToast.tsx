@@ -27,7 +27,7 @@ export function takesThreadRestUndoChord(
   );
 }
 
-/** The five-second Undo after a pin, settle, Mark done, reopen, snooze or wake. */
+/** The five-second Undo after a pin, settle, reopen, snooze or wake. */
 export function ThreadRestUndoToast(props: {
   readonly notice: ThreadRestUndoNotice;
   readonly onDismiss: () => void;

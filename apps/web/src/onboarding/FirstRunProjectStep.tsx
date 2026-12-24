@@ -31,7 +31,8 @@ export interface FirstRunProjectStepProps {
   /** Active folders the host has made available to this window. */
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
   readonly selectedProjectId: ProjectId | undefined;
-  readonly onSelectProject: (projectId: ProjectId) => void;
+  readonly allowNoProject?: boolean | undefined;
+  readonly onSelectProject: (projectId: ProjectId | undefined) => void;
   readonly onChooseFolder: () => void;
   /** Optional host-side read-only scan of folders local providers already used. */
   readonly providerFolderScan?: FirstRunProviderFolderScan | undefined;
@@ -354,8 +355,9 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
   return (
     <div className="first-run__step">
       <p className="first-run__intro">
-        Choose a folder for your first thread, or skip this step. Your access settings stay the
-        same.
+        {props.allowNoProject
+          ? "With No project, Octant creates a private folder when you send your first message."
+          : "Choose a folder for your first thread. Your access settings stay the same."}
       </p>
 
       {hasProjects ? (
@@ -364,6 +366,16 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
           className="settings-card-section settings-card-section--open"
         >
           <h2>First thread</h2>
+          {props.allowNoProject ? (
+            <OctantButton
+              disabled={importing || props.selectedProjectId === undefined}
+              onClick={() => props.onSelectProject(undefined)}
+              type="button"
+              variant="outline"
+            >
+              {props.selectedProjectId === undefined ? "No project" : "Use No project"}
+            </OctantButton>
+          ) : null}
           <div className="setgroup">
             <SettingRow
               description="The Project your first thread starts in."

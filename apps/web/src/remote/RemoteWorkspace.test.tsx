@@ -3296,6 +3296,7 @@ describe("RemoteWorkspace", () => {
     expect(
       await screen.findByRole("menuitem", { name: "Use Claude artifacts instead of Canvas" }),
     ).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Mark done" })).toBeNull();
     full.unmount();
 
     render(
@@ -3309,7 +3310,8 @@ describe("RemoteWorkspace", () => {
     );
     await screen.findByLabelText("Bound provider and model");
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
-    expect(await screen.findByRole("menuitem", { name: "Mark done" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Thread info" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Mark done" })).toBeNull();
     expect(
       screen.queryByRole("menuitem", { name: "Use Claude artifacts instead of Canvas" }),
     ).toBeNull();

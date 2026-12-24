@@ -185,8 +185,6 @@ function labels(s: ConnectThreadSettingsPart): Readonly<Record<string, string>> 
       const rules = s.threadSettleRules;
       return {
         "Settle automatically": on(s.putAwayThreadsWhenDone),
-        "Marked Done": on(rules.whenMarkedDone),
-        "Agent reports it finished": on(rules.whenFinishedReport),
         "Pull request merges": on(rules.whenPullRequestMerges),
         "Pull request closes without merging": on(rules.whenPullRequestClosesUnmerged),
         "Keep threads with an open pull request": on(rules.keepWithOpenPullRequest),

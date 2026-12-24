@@ -3687,10 +3687,10 @@ describe("canvas routes", () => {
       expect(forged.status).toBe(400);
     });
 
-    const pairedPhone = () =>
+    const pairedPhone = (device = String(remoteDeviceId)) =>
       createRemoteDevicePrincipal({
         hostId: "local" as never,
-        deviceId: remoteDeviceId as never,
+        deviceId: device as never,
         credentialGeneration: 1,
         origin: "https://octant.invalid",
         protocolVersion: 1,
@@ -3743,6 +3743,7 @@ describe("canvas routes", () => {
       threadId: string,
       platform: "web" | "desktop" | "mobile",
       from: "window" | "phone",
+      pairedPage = false,
     ) => {
       const request = new Request("http://127.0.0.1/api/canvas/connector-app-run", {
         method: "POST",
@@ -3754,6 +3755,7 @@ describe("canvas routes", () => {
           toolCallId: "call-app",
           run: true,
           platform,
+          ...(pairedPage ? { pairedPage: true } : {}),
         }),
       });
       if (from === "phone") {
@@ -3786,6 +3788,44 @@ describe("canvas routes", () => {
         }),
       );
       expect(page?.status).toBe(200);
+    });
+
+    it("only the requesting phone can fetch its single-use embedded app with policy intact", async () => {
+      const threadId = "abababab-abab-4bab-8bab-000000000905";
+      const route = createRevisionRoute(new CanvasProjection(), {
+        findConnectorApp: keptApp(threadId, ["https://api.weather.test"]),
+      });
+      const issue = async () => {
+        const app = await askApp(route, threadId, "mobile", "phone", true);
+        expect(app).toMatchObject({ kind: "ready", pairedPage: true });
+        return String(app.page);
+      };
+      const load = async (page: string, device = String(remoteDeviceId), dest = "empty") => {
+        const path = page.replace("/design-page?", "/design-page-document?");
+        const request = new Request(`http://127.0.0.1${path}`, {
+          headers: { "sec-fetch-dest": dest },
+        });
+        bindPrincipalRouteContext(request, {
+          principal: pairedPhone(device),
+          scopeId: device as never,
+        });
+        return route(request);
+      };
+      const page = await issue();
+      const ok = await load(page);
+      expect(ok?.status).toBe(200);
+      const body = await ok!.text();
+      expect(body).toMatch(
+        /^<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"/,
+      );
+      expect(body).toContain("connect-src https://api.weather.test");
+      expect(body).not.toContain(remoteDeviceId);
+      expect((await load(page))?.status).toBe(403);
+      expect((await load(await issue(), "88888888-8888-4888-8888-888888888888"))?.status).toBe(403);
+      expect((await load(await issue(), String(remoteDeviceId), "document"))?.status).toBe(403);
+      expect((await route(new Request(`http://127.0.0.1${await issue()}`)))?.status).toBe(403);
+      expect((await askApp(route, threadId, "web", "phone", true)).kind).toBe("unavailable");
+      expect((await askApp(route, threadId, "mobile", "window", true)).kind).toBe("unavailable");
     });
 
     it("an app that declares more hosts than the desktop routes runs on no platform", async () => {

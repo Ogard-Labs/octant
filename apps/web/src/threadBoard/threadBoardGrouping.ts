@@ -39,20 +39,18 @@ const STATUS_LABELS: Record<ThreadBoardStatus, string> = {
   ready: "Ready",
   "in-progress": "In progress",
   waiting: "Waiting",
-  done: "Done",
+  done: "Settled",
 };
 
 const STATUS_REASON_LABELS: Record<ThreadBoardReason, string> = {
-  "delivery-satisfied": "Done: what you asked for is finished",
+  "delivery-satisfied": "Previously marked done",
   executing: "An agent is working on it",
   "awaiting-input": "Waiting for a decision or answer",
   "decision-pending": "Asked you to decide how to continue",
   interrupted: "The agent stopped partway through",
   recovering: "Catching up after a restart",
-  // The agent says it is finished; Done waits for the person to confirm it,
-  // which is why the sidebar may already read Done while the board waits.
-  "delivery-waiting": "Finished, waiting for you to confirm",
-  "idle-unmet-delivery": "Paused before it was finished",
+  "delivery-waiting": "Waiting",
+  "idle-unmet-delivery": "Ready for another message",
 };
 
 export function threadBoardStatusLabel(status: ThreadBoardStatus): string {
@@ -114,7 +112,9 @@ function groupByStatus<TCard extends ThreadBoardGroupableCard>(
   cards: readonly TCard[],
   at: ActivityOf<TCard>,
 ): readonly ThreadBoardColumn<TCard>[] {
-  return THREAD_BOARD_STATUS_COLUMN_ORDER.map((status) => ({
+  return THREAD_BOARD_STATUS_COLUMN_ORDER.filter(
+    (status) => status !== "done" || cards.some((card) => card.status === "done"),
+  ).map((status) => ({
     key: `status:${status}`,
     label: threadBoardStatusLabel(status),
     kind: "status" as const,

@@ -22,6 +22,7 @@ import {
   type AutomationThreadTargetPolicy,
   type AutomationTrigger,
 } from "@octant/contracts";
+import { routineScheduleLabel } from "@octant/domain";
 
 /**
  * Pure presentation and form policy for the Automation Center. Everything the
@@ -95,15 +96,14 @@ const blockReasonLabels: Record<AutomationBlockReason, string> = {
   "provider-capability-mismatch":
     "The provider or model capability no longer matches. Edit and resume to revalidate.",
   "authority-mismatch": "The authority profile no longer matches. Edit and resume to revalidate.",
-  "delivery-target-invalid":
-    "The confirmed delivery is no longer valid. Edit and confirm it again.",
+  "delivery-target-invalid": "Review the automation and confirm its settings again.",
   "full-access-ineligible":
     "An earlier rule kept automations from Full access, so this run did not start.",
   "unsupported-mode": "This mode is not supported for automations.",
   "automation-recursion": "Automation-created work cannot manage automations.",
   "thread-unavailable":
     "The follow-up did not run: its thread was gone, archived, or in another Project.",
-  "thread-done": "The follow-up did not run: its thread was marked done.",
+  "thread-done": "The thread was settled, so the follow-up did not run.",
   "thread-busy": "The follow-up was skipped: a turn was already running in its thread.",
   "follow-up-missed": "The follow-up was more than a day late, so it was recorded as missed.",
 };
@@ -197,15 +197,8 @@ export function automationTriggerSummary(
         .join(", ");
       return `Weekly on ${days} at ${trigger.localTime} (${trigger.timeZone})`;
     }
-    case "thread-finished": {
-      const computerSuffix =
-        trigger.targetMemberId === undefined
-          ? ""
-          : ` on ${trigger.targetMemberName ?? String(trigger.targetMemberId).slice(0, 8)}`;
-      return trigger.condition === "done"
-        ? `When thread is marked done${computerSuffix}`
-        : `When thread finishes its turn${computerSuffix}`;
-    }
+    case "thread-finished":
+      return routineScheduleLabel(trigger, options);
   }
 }
 
@@ -373,8 +366,7 @@ export interface AutomationDraftFormInput {
   readonly authorityProfile: AutomationAuthorityProfileReceipt | undefined;
   readonly trigger: AutomationTriggerFormValue;
   readonly missedRunPolicy: AutomationMissedRunPolicy;
-  readonly deliveryTargetSummary: string;
-  readonly deliveryTargetConfirmed: boolean;
+  readonly runConfirmed: boolean;
   /**
    * What the person chose for the level of each run: the level the Project's
    * new threads start at, or a level of its own, Full access included. Absent
@@ -395,7 +387,7 @@ export interface AutomationDraftFormInput {
    * run. The editor has no field for it, so an edit keeps the routine's own.
    */
   readonly playbookName?: string;
-  readonly previousDeliveryTargetRevision?: number;
+  readonly previousConfirmationRevision?: number;
   readonly actorId: string;
   /** Strict UTC timestamp used as the confirmation instant. */
   readonly now: string;
@@ -408,7 +400,6 @@ export type AutomationDraftBuildResult =
 
 export const MAX_AUTOMATION_NAME_LENGTH = 255;
 export const MAX_AUTOMATION_PROMPT_LENGTH = 8_192;
-export const MAX_AUTOMATION_TARGET_LENGTH = 2_048;
 
 const CONTRACT_ISSUE =
   "The selection does not satisfy the automation contract. Match computer, mode, and Project across every choice.";
@@ -497,7 +488,6 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
   const issues: string[] = [];
   const displayName = input.displayName.trim();
   const taskPrompt = input.taskPrompt.trim();
-  const targetSummary = input.deliveryTargetSummary.trim();
 
   if (displayName.length === 0) issues.push("Name the automation.");
   if (displayName.length > MAX_AUTOMATION_NAME_LENGTH) {
@@ -514,11 +504,7 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
   issues.push(...automationTriggerIssues(input.trigger));
   if (input.trigger.kind === "file-arrival" && input.mode === "chat")
     issues.push("File arrivals start Work or Code automations, not Chat automations.");
-  if (targetSummary.length === 0) issues.push("Describe what each run delivers.");
-  if (targetSummary.length > MAX_AUTOMATION_TARGET_LENGTH) {
-    issues.push(`Keep the delivery under ${MAX_AUTOMATION_TARGET_LENGTH} characters.`);
-  }
-  if (!input.deliveryTargetConfirmed) issues.push("Confirm the delivery before saving.");
+  if (!input.runConfirmed) issues.push("Confirm the run settings before saving.");
 
   if (issues.length > 0) return { kind: "invalid", issues: dedupe(issues) };
 
@@ -538,9 +524,14 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
     authorityProfile: input.authorityProfile,
     deliveryTarget: {
       revisionId: input.generateId(),
-      revision: (input.previousDeliveryTargetRevision ?? 0) + 1,
+      revision: (input.previousConfirmationRevision ?? 0) + 1,
       mode: input.mode,
-      summary: targetSummary,
+      // Keep the versioned confirmation required by existing hosts. Record the
+      // destination the person chose, without inferring a goal from the task.
+      summary:
+        targetPolicy === "same-thread"
+          ? `Each run continues in the selected ${automationModeLabel(input.mode)} thread.`
+          : `Each run starts a new ${automationModeLabel(input.mode)} thread.`,
       confirmed: true,
       confirmedBy: input.actorId,
       confirmedAt: input.now,

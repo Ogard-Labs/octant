@@ -1698,7 +1698,7 @@ describe("design frames", () => {
     ).not.toThrow();
   });
 
-  it("lets an image block show a kept copy or a capture in Work and Code, never in Chat, and keeps kept copies out of designs", () => {
+  it("lets an image block show a kept copy or a capture in Work and Code, never in Chat, and reserves kept design assets for inline replies", () => {
     const shown = (
       picture: Readonly<Record<string, unknown>>,
       mode: "chat" | "work" | "code" = "work",
@@ -1725,6 +1725,21 @@ describe("design frames", () => {
     };
     const kept = { keptImage: { sha256: "a".repeat(64), byteLength: 2_048 } };
     const capture = { browserCaptureId: "66666666-6666-4666-8666-666666666666" };
+    const visual = {
+      ...design([{ frameId: "page", html: '<img src="octant-asset:shot" alt="Inbox">' }]),
+      blockId: "inline-visual",
+      size: "document",
+      theme: "workspace",
+      assets: [{ assetId: "shot", source: { kind: "kept-image", ...kept.keptImage } }],
+    };
+    const withVisual = (mode: string) =>
+      validateCanvasDefinition({
+        ...baseDefinition,
+        provenance: { ...baseDefinition.provenance, mode },
+        blocks: [visual],
+      });
+    expect(withVisual("work").blocks).toHaveLength(1);
+    expect(() => withVisual("chat")).toThrow(/kept copy/);
     expect(shown(kept)).toBe("accepted");
     expect(shown(kept, "code")).toBe("accepted");
     expect(shown(capture, "code")).toBe("accepted");

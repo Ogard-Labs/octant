@@ -5,7 +5,6 @@ import {
   decodeCodeDeliveryTarget,
   decodeCodeThread,
   MAX_CODE_OPERATION_TEXT_BYTES,
-  type CodeDeliveryOutcomeKind,
   type CodeDeliveryTarget,
   type CodeCheckoutIdentity,
   type CodeNewThreadWorkspace,
@@ -23,11 +22,7 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 import type { ServerProjectCloudMachine } from "@octant/contracts/server-projects";
-import {
-  deriveDeliveryBranch,
-  resolveCodeNewThreadWorkspace,
-  suggestCodeDeliveryOutcome,
-} from "@octant/domain";
+import { deriveDeliveryBranch, resolveCodeNewThreadWorkspace } from "@octant/domain";
 import { takenBranchNames } from "./takenBranchNames";
 import { fetchMobileServerProjects, type ServerProjectEntry } from "./mobileServerProjectsClient";
 import {
@@ -66,12 +61,14 @@ export function mobileCodeProjectWorkspace(
   return resolveMobileNewThreadWorkspace(project);
 }
 
-export interface MobileCodeDeliveryTargetProposal {
+export interface MobileCodeCheckoutFields {
   readonly branchIntent: string;
   readonly remoteName: string;
   readonly proposedBaseRepository: string;
   readonly proposedBaseBranch: string;
-  readonly suggestedOutcomeKind: CodeDeliveryOutcomeKind;
+}
+
+export interface MobileCodeCheckoutProposal extends MobileCodeCheckoutFields {
   /** Which checkout the new thread will bind, before anything is created. */
   readonly workspace: CodeNewThreadWorkspace;
   /** The Project root that checkout is resolved from. */
@@ -380,15 +377,14 @@ export async function createMobileCodeFromPrompt(input: {
   readonly retry?: MobileCodeCreationRetry;
   /** Where this thread starts, when the person chose; absent follows the Project's habit. */
   readonly workspace?: CodeNewThreadWorkspace;
-  /** The outcome the person chose; absent suggests one from the prompt. */
-  readonly outcomeKind?: CodeDeliveryOutcomeKind;
   /** Optional terminal session handoff (local Projects only). */
   readonly terminalSession?: TerminalSessionImportRequest;
   /** When true, marks the new Code thread as a coordinator before its first turn. */
   readonly coordinator?: boolean;
-  readonly confirmDeliveryTarget: (
-    proposal: MobileCodeDeliveryTargetProposal,
-  ) => Promise<CodeDeliveryTarget | undefined>;
+  /** Optional branch review. Returning undefined cancels before thread creation. */
+  readonly reviewCheckout?: (
+    proposal: MobileCodeCheckoutProposal,
+  ) => Promise<MobileCodeCheckoutFields | undefined>;
   readonly uuid?: () => string;
   /**
    * Told as soon as the host has made the thread, before its first turn: a
@@ -417,7 +413,6 @@ export async function createMobileCodeFromPrompt(input: {
   );
   let thread: CodeThread | undefined;
   let checkout: CodeCheckoutIdentity | undefined;
-  let deliveryTarget: CodeDeliveryTarget | undefined;
   const existing =
     input.retry === undefined
       ? undefined
@@ -432,7 +427,6 @@ export async function createMobileCodeFromPrompt(input: {
     }
     thread = existing.thread;
     checkout = existing.checkout;
-    deliveryTarget = existing.thread.deliveryTarget;
   } else {
     const prepared = await executeCodeCommand(input.transport, {
       kind: "prepare-code-project-checkout",
@@ -452,8 +446,9 @@ export async function createMobileCodeFromPrompt(input: {
     const workspace: CodeNewThreadWorkspace = noWorktreeCheckout
       ? "current-checkout"
       : (input.workspace ?? resolveMobileNewThreadWorkspace(input.project));
+    let fields: MobileCodeCheckoutFields;
     if (input.retry !== undefined) {
-      deliveryTarget = decodeCodeDeliveryTarget(input.retry.deliveryTarget);
+      fields = input.retry.deliveryTarget;
     } else {
       const remoteName = noWorktreeCheckout
         ? undefined
@@ -477,7 +472,7 @@ export async function createMobileCodeFromPrompt(input: {
               prefix,
             )
           : [];
-      const proposal: MobileCodeDeliveryTargetProposal = {
+      const proposal: MobileCodeCheckoutProposal = {
         // The prefix is the person's choice on the host; the phone's own words stay in the id.
         branchIntent:
           workspace === "managed-worktree"
@@ -496,39 +491,29 @@ export async function createMobileCodeFromPrompt(input: {
         proposedBaseRepository:
           input.project.connectedRepository ?? String(prepared.checkout.repositoryId),
         proposedBaseBranch: checkoutBranch,
-        suggestedOutcomeKind: input.outcomeKind ?? suggestCodeDeliveryOutcome(prompt),
         workspace,
         boundRoot: input.project.root,
       };
-      const confirmed = await input.confirmDeliveryTarget(proposal);
-      if (confirmed === undefined) {
-        throw new MobileInboxFailure(
-          "rejected",
-          "Confirm the Code delivery target before starting this task.",
-        );
+      const reviewed = input.reviewCheckout ? await input.reviewCheckout(proposal) : proposal;
+      if (reviewed === undefined) {
+        throw new MobileInboxFailure("rejected", "Check the branch before starting this task.");
       }
-      try {
-        deliveryTarget = decodeCodeDeliveryTarget(confirmed);
-      } catch {
-        throw new MobileInboxFailure(
-          "rejected",
-          "The Code delivery target confirmation is invalid.",
-        );
-      }
+      fields = reviewed;
     }
-    if (deliveryTarget === undefined) {
-      throw new MobileInboxFailure(
-        "unavailable",
-        "The Code delivery target could not be resolved.",
-      );
-    }
-    // Work in the current checkout delivers onto the branch that checkout is
-    // already on, never onto a branch intent invented for a new worktree.
-    if (workspace === "current-checkout") {
+    // Older hosts require this envelope even for a plain folder. Only checkout
+    // facts carry meaning. Never import an outcome or proposal from a retry.
+    let deliveryTarget: CodeDeliveryTarget;
+    try {
       deliveryTarget = decodeCodeDeliveryTarget({
-        ...deliveryTarget,
-        branchIntent: checkoutBranch,
+        branchIntent: workspace === "current-checkout" ? checkoutBranch : fields.branchIntent,
+        remoteName: fields.remoteName,
+        proposedBaseRepository: fields.proposedBaseRepository,
+        proposedBaseBranch: fields.proposedBaseBranch,
+        outcomeKind: "local-implementation",
+        confirmedAt: input.retry?.deliveryTarget.confirmedAt ?? new Date().toISOString(),
       });
+    } catch {
+      throw new MobileInboxFailure("rejected", "Check the repository, branch and remote.");
     }
     const sourceBranch = deliveryTarget.proposedBaseBranch;
     const timestamp = new Date().toISOString();
@@ -592,11 +577,9 @@ export async function createMobileCodeFromPrompt(input: {
     if (created.kind === "managed-thread-created") {
       thread = created.thread;
       checkout = created.checkout;
-      deliveryTarget = created.thread.deliveryTarget;
     } else if (created.kind === "thread-created") {
       thread = created.thread;
       checkout = prepared.checkout;
-      deliveryTarget = created.thread.deliveryTarget;
     } else {
       throw codeCreationFailure(
         new MobileInboxFailure("unavailable", "The host did not confirm Code task creation."),
@@ -605,9 +588,6 @@ export async function createMobileCodeFromPrompt(input: {
     }
   }
 
-  if (thread === undefined || checkout === undefined || deliveryTarget === undefined) {
-    throw new MobileInboxFailure("unavailable", "The Code task could not be reconciled.");
-  }
   if (
     String(thread.id) !== threadId ||
     String(thread.projectId) !== input.project.projectId ||
@@ -617,7 +597,12 @@ export async function createMobileCodeFromPrompt(input: {
   ) {
     throw new MobileInboxFailure("rejected", "The host returned a different thread or checkout.");
   }
-  const retry = { threadId: String(thread.id), deliveryTarget, operationId, sessionId };
+  const retry = {
+    threadId: String(thread.id),
+    deliveryTarget: thread.deliveryTarget,
+    operationId,
+    sessionId,
+  };
   if (input.coordinator === true && thread.coordinator !== true) {
     try {
       const promoted = await executeCodeCommand(input.transport, {

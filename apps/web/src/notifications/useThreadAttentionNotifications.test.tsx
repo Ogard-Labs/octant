@@ -1,4 +1,4 @@
-import { cleanup, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { writeDesktopNotificationMode, writeInAppNotices } from "./desktopNotificationMode";
@@ -59,9 +59,28 @@ afterEach(() => {
 });
 
 describe("useThreadAttentionNotifications", () => {
+  it("uses the Inbox count for badge-only updates and restores watched waits on blur", () => {
+    const hostBridge = desktopBridge();
+    const { rerender } = renderHook(
+      (input: ThreadAttentionNotificationsInput) => useThreadAttentionNotifications(input),
+      { initialProps: { hostBridge, signals: [], waitingThreads: { inbox: 0, unfocused: 0 } } },
+    );
+    rerender({ hostBridge, signals: [], waitingThreads: { inbox: 2, unfocused: 3 } });
+    expect(hostBridge.setAttentionBadge).toHaveBeenLastCalledWith(2);
+    act(() => {
+      vi.mocked(document.hasFocus).mockReturnValue(false);
+      window.dispatchEvent(new Event("blur"));
+    });
+    expect(hostBridge.setAttentionBadge).toHaveBeenLastCalledWith(3);
+    expect(hostBridge.notifyAttention).not.toHaveBeenCalled();
+    expect(played).toEqual([]);
+  });
+
   it("plays no sound and shows no notice for what was already waiting when the window loaded", () => {
     const hostBridge = desktopBridge();
+    const waitingThreads = { inbox: 0, unfocused: 0 };
     const loading: ThreadAttentionNotificationsInput = {
+      waitingThreads,
       hostBridge,
       signals: [],
       loadedSources: [],
@@ -71,12 +90,18 @@ describe("useThreadAttentionNotifications", () => {
       { initialProps: loading },
     );
     // Chat's and Work's first lists arrive.
-    rerender({ hostBridge, signals: [finished, approval], loadedSources: ["chat", "work"] });
+    rerender({
+      waitingThreads,
+      hostBridge,
+      signals: [finished, approval],
+      loadedSources: ["chat", "work"],
+    });
     expect(played).toEqual([]);
     expect(result.current.notices).toEqual([]);
 
     // Code's first read failed and its retry brings what was already waiting.
     rerender({
+      waitingThreads,
       hostBridge,
       signals: [finished, approval, question],
       loadedSources: ["chat", "work", "code"],
@@ -87,6 +112,7 @@ describe("useThreadAttentionNotifications", () => {
     // Something that happens after the load is announced as before.
     const later: ThreadAttentionSignal = { ...question, threadId: "thread-d" };
     rerender({
+      waitingThreads,
       hostBridge,
       signals: [finished, approval, question, later],
       loadedSources: ["chat", "work", "code"],
@@ -100,7 +126,13 @@ describe("useThreadAttentionNotifications", () => {
     const hostBridge = desktopBridge();
     renderHook(
       (input: ThreadAttentionNotificationsInput) => useThreadAttentionNotifications(input),
-      { initialProps: { hostBridge, signals: [approval] } },
+      {
+        initialProps: {
+          hostBridge,
+          signals: [approval],
+          waitingThreads: { inbox: 1, unfocused: 1 },
+        },
+      },
     );
     expect(played).toEqual([]);
     expect(hostBridge.notifyAttention).toHaveBeenCalledWith({

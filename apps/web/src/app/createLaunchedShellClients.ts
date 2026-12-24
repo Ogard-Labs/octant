@@ -31,10 +31,6 @@ import type {
   LocalUsageHistoryClientOptions,
 } from "@octant/client-runtime/provider-usage-history-client";
 import type {
-  BenchmarksClient,
-  BenchmarksClientOptions,
-} from "@octant/client-runtime/benchmarks-client";
-import type {
   AutomationClient,
   AutomationClientOptions,
 } from "@octant/client-runtime/automation-client";
@@ -322,7 +318,6 @@ export interface LaunchedShellClients {
   readonly replicaSyncStatusClient: ReplicaSyncStatusClient;
   readonly shipClient: ShipClient;
   readonly usageClient: UsageClient;
-  readonly benchmarksClient: BenchmarksClient;
   readonly localUsageHistoryClient: LocalUsageHistoryClient | undefined;
   readonly usageDashboardClient: UsageDashboardClient;
   readonly spendCeilingClient: SpendCeilingClient;
@@ -525,7 +520,6 @@ export function createLaunchedShellClients(
     replicaSyncStatusClient: createLazyReplicaSyncStatusClient(port),
     shipClient: options.shipClient ?? createShipClient(port),
     usageClient: createLazyUsageClient(port),
-    benchmarksClient: createLazyBenchmarksClient(port),
     usageDashboardClient: createLazyUsageDashboardClient(port),
     spendCeilingClient: createLazySpendCeilingClient(port),
     pullRequestReviewClient: createLazyPullRequestReviewClient(port),
@@ -671,37 +665,6 @@ function createLazyAndroidToolchainClient(
     readScreenshot: (request, signal) =>
       load().then((client) => client.readScreenshot(request, signal)),
     watchScreen: (request, signal) => load().then((client) => client.watchScreen(request, signal)),
-  };
-}
-
-/**
- * Loads the benchmarks client and its schemas on first benchmark read or run so
- * initial shell boot does not parse benchmark contracts until opened.
- */
-function createLazyBenchmarksClient(options: BenchmarksClientOptions): BenchmarksClient {
-  let clientPromise: Promise<BenchmarksClient> | undefined;
-  const load = (): Promise<BenchmarksClient> => {
-    clientPromise ??= import("@octant/client-runtime/benchmarks-client")
-      .then(({ createBenchmarksClient }) => createBenchmarksClient(options))
-      .catch((error: unknown) => {
-        clientPromise = undefined;
-        throw error;
-      });
-    return clientPromise;
-  };
-  return {
-    advice: (request) => load().then((client) => client.advice(request)),
-    listSuites: () => load().then((client) => client.listSuites()),
-    saveSuite: (request) => load().then((client) => client.saveSuite(request)),
-    deleteSuite: (request) => load().then((client) => client.deleteSuite(request)),
-    listRuns: (request) => load().then((client) => client.listRuns(request)),
-    readRun: (request) => load().then((client) => client.readRun(request)),
-    startRun: (request) => load().then((client) => client.startRun(request)),
-    cancelRun: (request) => load().then((client) => client.cancelRun(request)),
-    purgeRun: (request) => load().then((client) => client.purgeRun(request)),
-    rateCell: (request) => load().then((client) => client.rateCell(request)),
-    history: (request) => load().then((client) => client.history(request)),
-    exportRun: (request) => load().then((client) => client.exportRun(request)),
   };
 }
 

@@ -82,6 +82,7 @@ import { SentAttachments, type SentAttachment, type SentAttachmentSource } from 
 import { LoadEarlier, type LoadEarlierState } from "./LoadEarlier";
 import type { useChatThread } from "./useChatThread";
 import type { MarkedRow, TurnMark } from "./readingPositions";
+import { ThreadCanvasSlot } from "../../canvas/ThreadInlineCanvases";
 import type { ConnectorAppTurn } from "./connectorApp";
 
 type ChatThread = ReturnType<typeof useChatThread>;
@@ -123,6 +124,7 @@ export interface ThreadTranscriptProps {
    */
   readonly focus?: {
     readonly turnId: string;
+    readonly visualId?: string | undefined;
     readonly message?: ContinuationMessage | undefined;
     readonly onReplyOffset?: (offset: number) => void;
   };
@@ -238,7 +240,7 @@ function appsFor(
   turnId: string,
 ): ConnectorAppTurn | undefined {
   const { appTransport: transport, appOrigin: origin } = shared;
-  return transport === undefined || origin === undefined || threadId === undefined
+  return transport === undefined || threadId === undefined
     ? undefined
     : { transport, origin, mode, threadId, turnId };
 }
@@ -429,6 +431,7 @@ const WorkTurnRow = memo(function WorkTurnRow(
       {props.strict === undefined ? null : (
         <TurnNote testID={`mobile-work-strict-${id}`}>{props.strict}</TurnNote>
       )}
+      <ThreadCanvasSlot turnId={id} />
       {reply.length === 0 ? null : (
         <MessageBubble
           actionRow={props.newest}
@@ -534,6 +537,7 @@ const CodeTurnRow = memo(function CodeTurnRow(
       {props.strict === undefined ? null : (
         <TurnNote testID={`mobile-code-strict-${id}`}>{props.strict}</TurnNote>
       )}
+      <ThreadCanvasSlot turnId={id} />
       {turn.reply.length > 0 ? (
         <MessageBubble
           actionRow={props.newest}
@@ -745,6 +749,7 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
   readonly content: ChatContentBody;
   /** The reply joined from its parts, where its own content holds only the first. */
   readonly joined: string | undefined;
+  readonly showVisuals: boolean;
   readonly targets: MobileTurnTargets | undefined;
   readonly turnId: string | undefined;
   readonly at: string | undefined;
@@ -788,6 +793,9 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
       style={[styles.message, props.question ? styles.nextTurn : null]}
     >
       <ChatAnnotations annotations={props.before} id={id} shared={shared} />
+      {props.showVisuals && !user && props.turnId ? (
+        <ThreadCanvasSlot turnId={props.turnId} />
+      ) : null}
       {props.delivery !== undefined ? (
         <DeliveredMessage
           delivery={props.delivery}
@@ -838,6 +846,9 @@ const ChatMessageRow = memo(function ChatMessageRow(props: {
           user
         />
       )}
+      {props.showVisuals && user && props.turnId ? (
+        <ThreadCanvasSlot turnId={props.turnId} />
+      ) : null}
       {props.ends === undefined ? null : (
         <ChatAttemptEnd
           attempt={props.ends}
@@ -1008,6 +1019,7 @@ export function useThreadTranscriptRows(
   const hasOpenReview = props.onOpenReview !== undefined;
   const hasOpenCitedFile = props.onOpenCitedFile !== undefined;
   const focusTurnId = props.focus?.turnId;
+  const focusVisualId = props.focus?.visualId;
   const appTransport = props.connectorApps?.transport;
   const appOrigin = props.connectorApps?.origin;
   const appThreadId = props.connectorApps?.threadId;
@@ -1429,13 +1441,22 @@ export function useThreadTranscriptRows(
         retryableAttempt !== undefined &&
         attempt !== undefined &&
         attempt.id === retryableAttempt.id;
+      const lastMessage = new Map<string, string>();
+      for (const { content } of messages) {
+        const id = String(content.contentId);
+        const owner = turnByContentId.get(id);
+        if (owner !== undefined) lastMessage.set(String(owner.id), id);
+      }
       messages.forEach(({ content, targets, reply }, index) => {
         const id = String(content.contentId);
-        const focused =
-          id === focusContentId ||
-          (focusContentId !== undefined &&
-            reply?.refs.some((ref) => ref.contentId === focusContentId) === true);
         const turn = turnByContentId.get(id);
+        const showVisuals = turn !== undefined && lastMessage.get(String(turn.id)) === id;
+        const focused =
+          focusVisualId !== undefined
+            ? showVisuals && String(turn?.id) === focusTurnId
+            : id === focusContentId ||
+              (focusContentId !== undefined &&
+                reply?.refs.some((ref) => ref.contentId === focusContentId) === true);
         const question = turn !== undefined && String(turn.userMessageRef.contentId) === id;
         const started = attempts.starts.get(id);
         const ended = attempts.ends.get(id);
@@ -1469,6 +1490,7 @@ export function useThreadTranscriptRows(
             fallbackNote={fallbackByContentId.get(id)}
             focused={focused}
             joined={reply?.body}
+            showVisuals={showVisuals}
             limitNote={ended === undefined ? undefined : limitNotes.get(String(ended.id))}
             newestReply={index === newestReply}
             question={(index > 0 || hasEarlier) && content.role.toLowerCase() === "user"}
@@ -1534,6 +1556,7 @@ export function useThreadTranscriptRows(
     earlierState,
     focusContentId,
     focusTurnId,
+    focusVisualId,
     hasEarlier,
     history,
     limitNotes,

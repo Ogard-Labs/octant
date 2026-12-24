@@ -145,7 +145,11 @@ import { createLaunchedShellClients } from "./app/createLaunchedShellClients";
 import { DockContainer, type DockOverviewThread } from "./app/DockContainer";
 import { dockToolReads } from "./shell/dockModuleRegistry";
 import type { HomeSources } from "./app/homeStart";
-import { ThreadPlacementContext, useThreadPlacement } from "./host/useThreadPlacement";
+import {
+  ThreadPlacementContext,
+  usePlacementPreferences,
+  useThreadPlacement,
+} from "./host/useThreadPlacement";
 import { homeAtLaunch, launchThreadList } from "./home/homeAtLaunch";
 import { homeBoardOutline } from "./home/homeBoardOutline";
 import type { HomeThreadCounts } from "./home/HomeStatusLine";
@@ -231,7 +235,6 @@ import {
   decodeCodeRelativePath,
   decodeCodeTestRunId,
   decodeCodeThreadId,
-  type CodeDeliveryOutcomeKind,
   type CodeTerminalId,
   type CodeThreadId,
 } from "@octant/contracts/code";
@@ -259,7 +262,6 @@ import {
   traceLaunchControl,
 } from "./polling/interactionTrace";
 import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./projects/ThreadSnooze";
-import { useSnoozeClock } from "./polling/useSnoozeClock";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import { useThreadFolders, type ThreadFoldersController } from "./projects/useThreadFolders";
 import { ListedThreadActivityContext } from "./projects/threadRowShortAge";
@@ -384,21 +386,15 @@ import {
 } from "./code/PullRequestReferenceCatalog";
 import { githubPullRequestUrl, projectRepositoryHost } from "./threadBoard/githubPullRequestUrl";
 import { useDesktopWindowAuthority } from "./shell/useDesktopWindowAuthority";
-import { buildInboxAttentionItems, inboxWaitingThreadIds } from "./inbox/inboxModel";
+import { buildInboxAttentionItems } from "./inbox/inboxModel";
 import {
   loadAssignedLinearIssues as fetchAssignedLinearIssues,
   loadAssignedLinearIssuesAcrossAccounts,
 } from "./inbox/loadAssignedLinearIssues";
 import { useInboxAssignedWork } from "./inbox/useInboxAssignedWork";
-import {
-  collectFailedThreads,
-  collectThreadAttentionSignals,
-  collectThreadStops,
-} from "./notifications/collectThreadAttention";
+import { useWindowThreadAttention } from "./notifications/useWindowThreadAttention";
+import { inboxThreadKey } from "./notifications/threadAttention";
 import { AttentionNotices } from "./notifications/AttentionNotices";
-import { nextWaitingThread } from "./notifications/nextWaitingThread";
-import { evaluateThreadAttention } from "./notifications/threadAttention";
-import { useThreadAttentionNotifications } from "./notifications/useThreadAttentionNotifications";
 import { useShellController, type NativeShellHost } from "./shell/useShellController";
 import { useHostObservation } from "./shell/useHostObservation";
 import {
@@ -627,7 +623,6 @@ import { providerSetupProps } from "./providers/providerSetupProps";
 import { useProviderController } from "./providers/useProviderController";
 import { ToolsOffStartContext, toolsOffGroups } from "./composer/toolsOffStart";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";
-import { BenchmarkAdviceContext } from "./usage/benchmarks/BenchmarkAdviceContext";
 import { useDiscoveryController } from "./providers/useDiscoveryController";
 import { useProviderBootstrap } from "./providers/useProviderBootstrap";
 import { useArchivedChatThreadSearch } from "./chat/useArchivedChatThreadSearch";
@@ -801,6 +796,7 @@ import { createWorkReadCursorStore } from "./work/workReadCursors";
 import { resolveThreadExportClient } from "./thread/threadExport";
 import {
   drawnThreadToOpen,
+  sidebarDestinationVisibility,
   type ChatThreadNavigationItem,
   type SidebarNavigationDescriptorId,
   type ThreadProviderIdentity,
@@ -861,8 +857,6 @@ import {
   createDecisionAccess,
   currentPendingRead,
   decisionCount,
-  decisionWakeTimes,
-  inboxNeedsYouCount,
 } from "./decisions/decisionAccess";
 import { coordinatorTitleByWorker } from "./code/codeBoardGrouping";
 import { useDebouncedValue } from "./lib/useDebouncedValue";
@@ -1877,12 +1871,14 @@ function LaunchedShell(
     const hitProjectId = hit.projectId === undefined ? undefined : decodeProjectId(hit.projectId);
     const find = {
       ...(findText === undefined ? {} : { findText }),
+      ...(hit.canvasId === undefined ? {} : { focusVisualId: hit.canvasId }),
       ...(message ? { message } : {}),
     };
-    // A Canvas hit opens the Canvas, in its thread's mode and Project (none
+    // A measured visual opens in its turn with Find. Other Canvas hits
+    // open the Canvas, in its thread's mode and Project (none
     // for a Chat Canvas owned by a thread outside a Project), through the same
     // open every Canvas card uses.
-    if (hit.field === "canvas" && hit.canvasId !== undefined) {
+    if (hit.field === "canvas" && hit.canvasId !== undefined && hit.turnId === undefined) {
       setRevealTurn(undefined);
       void controller.openCanvas({
         mode: hit.mode,
@@ -3931,21 +3927,6 @@ function LaunchedShell(
   );
   const activeCodeThreadView = activeCodeThreadFacts?.activeView;
   const activeCodeThreadDisplayReady = activeCodeThreadFacts?.displayReady === true;
-  // The Apple projects the host lists at the root of the Code thread in view.
-  // The window's own Code reader binds to no thread, so the root comes from
-  // that thread's own controller. Nothing is inferred from the Project name: a
-  // checkout with no Xcode project simply offers no workbench entry point.
-  const appleProjects = useAppleProjects({
-    ...(!activeCodeThreadDisplayReady || activeCodeThreadView === undefined
-      ? {}
-      : {
-          threadId: activeCodeThreadView.thread.id,
-          checkoutId: activeCodeThreadView.checkout.id,
-          checkoutAvailability: activeCodeThreadView.checkout.availability,
-        }),
-    serverUrl: props.launch.serverUrl,
-    windowCapability: props.projectWindowCapability,
-  });
   const watchedThreadId =
     activeMode === "code"
       ? activeCodeThreadId === undefined
@@ -3958,51 +3939,6 @@ function LaunchedShell(
         : activeChatThreadId === undefined
           ? undefined
           : String(activeChatThreadId);
-  const attentionSignals = useMemo(
-    () =>
-      collectThreadAttentionSignals({
-        chatThreads: chatController.navigation,
-        workThreads: workNavigation.navigation,
-        codeProviderRequestsByThreadId,
-        codeThreads: codeController.navigation,
-      }),
-    [
-      chatController.navigation,
-      workNavigation.navigation,
-      codeProviderRequestsByThreadId,
-      codeController.navigation,
-    ],
-  );
-  // The jump reads the signals the sidebar and Inbox already render, so it
-  // opens exactly the threads they mark as waiting.
-  const failedThreads = useMemo(
-    () =>
-      collectFailedThreads({
-        chatThreads: chatController.navigation,
-        workThreads: workNavigation.navigation,
-        codeThreads: codeController.navigation,
-      }),
-    [chatController.navigation, workNavigation.navigation, codeController.navigation],
-  );
-  const nextWaiting = nextWaitingThread(attentionSignals, watchedThreadId, failedThreads);
-  // True when it moved to another thread: with nothing waiting, or only the
-  // open thread, a send that goes on to the next thread stays where it is.
-  const jumpToNextWaiting = (): boolean => {
-    // A send can finish while Settings covers the workspace.
-    if (controller.settingsOpen) return false;
-    if (nextWaiting === undefined || nextWaiting.threadId === watchedThreadId) return false;
-    openCommandThread({
-      threadId: nextWaiting.threadId,
-      title: nextWaiting.title,
-      mode: nextWaiting.source,
-      ...(nextWaiting.projectId === undefined ? {} : { projectId: nextWaiting.projectId }),
-    });
-    return true;
-  };
-  useJumpToWaitingShortcut(() => void jumpToNextWaiting());
-  const latestJumpToNextWaiting = useRef(jumpToNextWaiting);
-  latestJumpToNextWaiting.current = jumpToNextWaiting;
-  useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
   // Next, previous and numbered shortcuts follow the drawn row's own route.
   useThreadSequenceShortcuts({
     currentThread:
@@ -4048,35 +3984,37 @@ function LaunchedShell(
   const automationCenterVisible =
     automationCenterOpen && (activeMode === "code" || activeMode === "work");
   const agentsCenterVisible = agentsCenterOpen;
-  const workspaceHidden =
-    homeOpen ||
-    projectsListOpen ||
-    railPlaceholder !== undefined ||
-    threadBoardOpen ||
-    codePullRequestsOpen ||
-    inboxOpen ||
-    todosOpen ||
-    reviewOpen ||
-    githubIssuesOpen ||
-    linearIssuesOpen ||
-    archiveOpen ||
-    automationCenterVisible ||
-    agentsCenterVisible ||
-    // These two cover the workspace like every page above, but
-    // were left out of this list, so the thread underneath
-    // stayed in the tab order and the page had two h1s.
-    artifactLibraryOpen ||
-    imageLibraryOpen ||
-    navigatorWorkspaceOpen;
+  // Keep the dock, pane visibility, phone drawer and reader error boundary in
+  // sync. Switching between two readers need not pass through an empty state.
+  const readerPages = [
+    homeOpen,
+    projectsListOpen,
+    railPlaceholder !== undefined,
+    threadBoardOpen,
+    codePullRequestsOpen,
+    inboxOpen,
+    todosOpen,
+    reviewOpen,
+    githubIssuesOpen,
+    linearIssuesOpen,
+    archiveOpen,
+    automationCenterVisible,
+    agentsCenterVisible,
+    artifactLibraryOpen,
+    imageLibraryOpen,
+    navigatorWorkspaceOpen,
+  ];
+  const readerOpen = readerPages.some(Boolean);
+  const readerKey = readerPages.map(Number).join("");
   // The threads whose panes are on screen, for the sidebar's inline answers.
   // A page that covers the workspace keeps the panes behind it, so their
   // threads stay open in the sidebar while none of their cards can be seen.
   const shownSidebarThreadIds = useMemo(
     () =>
-      workspaceHidden || controller.settingsOpen || usageOpen
+      readerOpen || controller.settingsOpen || usageOpen
         ? NO_SHOWN_THREADS
         : (openSidebarThreadIds ?? NO_SHOWN_THREADS),
-    [controller.settingsOpen, openSidebarThreadIds, usageOpen, workspaceHidden],
+    [controller.settingsOpen, openSidebarThreadIds, usageOpen, readerOpen],
   );
   // Only a thread on screen: Settings, Usage, Zen, and the pages that cover
   // the workspace leave its active thread ids behind them.
@@ -4085,7 +4023,23 @@ function LaunchedShell(
     chatThreadId: activeChatThreadId === undefined ? undefined : String(activeChatThreadId),
     workThreadId: activeWorkThreadId === undefined ? undefined : String(activeWorkThreadId),
     codeThreadId: activeCodeThreadId === undefined ? undefined : String(activeCodeThreadId),
-    covered: workspaceHidden || controller.settingsOpen || usageOpen || zen.active,
+    covered: readerOpen || controller.settingsOpen || usageOpen || zen.active,
+  });
+  // The Apple projects the host lists at the root of the Code thread in view.
+  // The window's own Code reader binds to no thread, so the root comes from
+  // that thread's own controller. Nothing is inferred from the Project name: a
+  // checkout with no Xcode project simply offers no workbench entry point.
+  const appleProjects = useAppleProjects({
+    covered: replyDetailThread?.mode !== "code",
+    ...(!activeCodeThreadDisplayReady || activeCodeThreadView === undefined
+      ? {}
+      : {
+          threadId: activeCodeThreadView.thread.id,
+          checkoutId: activeCodeThreadView.checkout.id,
+          checkoutAvailability: activeCodeThreadView.checkout.availability,
+        }),
+    serverUrl: props.launch.serverUrl,
+    windowCapability: props.projectWindowCapability,
   });
   const setCurrentThreadReplyDetail = (level: ReplyDetailLevel | undefined): void => {
     if (replyDetailThread === undefined) return;
@@ -4093,7 +4047,7 @@ function LaunchedShell(
   };
   // The composer pickers' chords reach a composer on screen, never one a
   // covering page hides, unless that composer itself holds focus.
-  const composersCovered = workspaceHidden || controller.settingsOpen || usageOpen || zen.active;
+  const composersCovered = readerOpen || controller.settingsOpen || usageOpen || zen.active;
   useEffect(() => noteWorkspaceCovered(composersCovered), [composersCovered]);
   useReplyDetailShortcut(() => {
     if (controller.settingsOpen) return false;
@@ -4110,38 +4064,9 @@ function LaunchedShell(
     });
     return true;
   });
-  // A failed or usage-limited turn raises its own notification but stays out
-  // of the signals above, so the Inbox, the badge and the jump never list it.
-  const threadStops = useMemo(
-    () =>
-      collectThreadStops({
-        chatThreads: chatController.navigation,
-        workThreads: workNavigation.navigation,
-        codeThreads: codeController.navigation,
-      }),
-    [chatController.navigation, workNavigation.navigation, codeController.navigation],
-  );
-  const attentionNotifications = useThreadAttentionNotifications({
-    ...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge }),
-    signals: attentionSignals,
-    stops: threadStops,
-    ...(watchedThreadId === undefined ? {} : { watchedThreadId }),
-    // What each mode's first loaded list holds was already waiting when the
-    // window loaded: it gets no sound and no in-app notice.
-    loadedSources: [
-      ...(chatController.status === "ready" ? (["chat"] as const) : []),
-      ...(workNavigation.status === "ready" ? (["work"] as const) : []),
-      ...(codeController.status === "ready" ? (["code"] as const) : []),
-    ],
-  });
-  // The row count mirrors the dock badge: distinct threads waiting, minus the
-  // one the user is looking at, whose signal the open thread already answers.
-  // A thread whose subagent, or whose agent itself, waits on the person counts
-  // too, once, as does a thread holding an ask a host service keeps (a tool
-  // approval, a proposal, a Browser ask). A subagent's ask or settle and the
-  // agent's own approval move the Work and Code topics; an ask moves the
-  // tool-approvals topic. Chat navigation moves on every streaming delta, so
-  // following it would re-read pending requests for every token. The sidebar's
+  // Work and Code navigation changes include subagent requests. Host
+  // services publish approvals on the tool-approvals topic. Debounce Chat
+  // navigation to avoid reading requests for every token. The sidebar's
   // Needs-you rows list from this same read instead of reading on their own.
   const pendingRequestSettingsKey = useMemo(
     () => (controller.settings === undefined ? "" : enabledModes(controller.settings).join(",")),
@@ -4166,6 +4091,45 @@ function LaunchedShell(
     },
     "window",
   );
+  const currentThreadKey =
+    watchedThreadId === undefined
+      ? undefined
+      : inboxThreadKey({ mode: activeMode, threadId: watchedThreadId });
+  const { attentionSignals, attentionNotifications, waitingCount, nextWaiting, snoozeClockNow } =
+    useWindowThreadAttention({
+      chatThreads: chatController.navigation,
+      workThreads: workNavigation.navigation,
+      codeThreads: codeController.navigation,
+      codeProviderRequestsByThreadId,
+      pending: decisionRead.read,
+      paired: otherComputerAsks,
+      visible: replyDetailThread,
+      currentThreadKey,
+      hostBridge: props.hostBridge,
+      loadedSources: [
+        ...(chatController.status === "ready" ? (["chat"] as const) : []),
+        ...(workNavigation.status === "ready" ? (["work"] as const) : []),
+        ...(codeController.status === "ready" ? (["code"] as const) : []),
+      ],
+    });
+  // True when it moved to another thread: with nothing waiting, or only the
+  // open thread, a send that goes on to the next thread stays where it is.
+  const jumpToNextWaiting = (): boolean => {
+    // A send can finish while Settings covers the workspace.
+    if (controller.settingsOpen) return false;
+    if (nextWaiting === undefined) return false;
+    openCommandThread({
+      threadId: nextWaiting.threadId,
+      title: nextWaiting.title,
+      mode: nextWaiting.source,
+      ...(nextWaiting.projectId === undefined ? {} : { projectId: nextWaiting.projectId }),
+    });
+    return true;
+  };
+  useJumpToWaitingShortcut(() => void jumpToNextWaiting());
+  const latestJumpToNextWaiting = useRef(jumpToNextWaiting);
+  latestJumpToNextWaiting.current = jumpToNextWaiting;
+  useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
   const windowPendingRequestRead = useMemo(() => currentPendingRead(decisionRead), [decisionRead]);
   const threadFoldersController = useThreadFolders({
     enabled: (presentedShellSettings ?? controller.settings)?.threadFoldersEnabled === true,
@@ -4201,23 +4165,6 @@ function LaunchedShell(
     }
     // The helpers read the lists named here; nothing else decides when to look again.
   }, [awaitedSubagentOpen, workNavigation.navigation, codeController.navigation]);
-  const waitingThreadIds = useMemo(
-    () =>
-      subagentWaitRead.status === "ready"
-        ? inboxWaitingThreadIds(subagentWaitRead.requests, subagentWaitRead.asks)
-        : [],
-    [subagentWaitRead],
-  );
-  const threadsNeedingYouCount = useMemo(
-    () =>
-      evaluateThreadAttention({
-        signals: attentionSignals,
-        waitingThreadIds,
-        windowFocused: true,
-        ...(watchedThreadId === undefined ? {} : { watchedThreadId }),
-      }).badgeCount,
-    [attentionSignals, waitingThreadIds, watchedThreadId],
-  );
   const inboxAssignedWork = useInboxAssignedWork({
     loadGithub: loadAssignedGithubWork,
     loadLinear: loadAssignedLinearIssues,
@@ -4395,7 +4342,28 @@ function LaunchedShell(
   // person chose in Settings › Data & storage, reached through this window's own
   // pairing with it. No to-do is sent anywhere else, and nothing is queued
   // for a computer that cannot be reached.
-  const todoListHost = useTodoListHost(launchedClients.todoListHostClient, machineChanges.todos);
+  const [remoteTodo, setRemoteTodo] = useState<{
+    readonly hostId: string;
+    readonly destination?: RemoteTodoProject;
+    readonly todo?: Todo;
+    readonly todoListHostId?: string;
+    readonly thread?: TodoThreadLink;
+  }>();
+  const [todoQuickAddOpen, setTodoQuickAddOpen] = useState(false);
+  const showTodoBadge =
+    controller.settings !== undefined &&
+    sidebarDestinationVisibility(controller.settings.sidebarDestinations, "todos") === "shown";
+  const todoListActive =
+    showTodoBadge ||
+    todosOpen ||
+    todoQuickAddOpen ||
+    todoStart !== undefined ||
+    remoteTodo !== undefined;
+  const todoListHost = useTodoListHost(
+    launchedClients.todoListHostClient,
+    machineChanges.todos,
+    todoListActive || controller.settingsOpen,
+  );
   const todoListChoice =
     todoListHost.read.status === "ready" ? todoListHost.read.view.choice : undefined;
   const todoListChoiceKey =
@@ -4489,6 +4457,7 @@ function LaunchedShell(
     todoListSource.remote ? undefined : machineChanges.todos,
     {
       key: todoListChoiceKey,
+      active: todoListActive,
       unpaired: todoListChoice?.kind === "other-host" && !todoRemoteKnown,
       ...(todoListSource.waitForChange === undefined
         ? {}
@@ -4524,21 +4493,27 @@ function LaunchedShell(
     todoList.read.status === "loading" || todoList.read.view === undefined
       ? 0
       : countTodos(todoList.read.view.todos).waiting;
-  const remoteTodoData = useRemoteTodoProjects(hostFederationTransports, federationRevision);
+  // Load balancing also needs remote Project choices. Only the open list needs
+  // navigation, and only for the computers and modes its linked threads use.
+  const placementPreferences = usePlacementPreferences();
+  const placementHost =
+    props.hostBridge?.requestPairedComputer === undefined ? undefined : federation;
+  const readRemoteProjects =
+    (todosOpen && todoList.read.status !== "loading") ||
+    (placementHost !== undefined && placementPreferences.preferences.enabled);
+  const remoteTodoData = useRemoteTodoProjects(
+    readRemoteProjects ? hostFederationTransports : undefined,
+    federationRevision,
+    todosOpen && todoList.read.status !== "loading" ? todoList.read.view?.todos : undefined,
+  );
   const remoteTodoProjects = remoteTodoData.projects;
   const placement = useThreadPlacement(
-    props.hostBridge?.requestPairedComputer === undefined ? undefined : federation,
+    placementHost,
     hostResourceClient,
     projectController.allProjects,
     remoteTodoProjects,
+    placementPreferences,
   );
-  const [remoteTodo, setRemoteTodo] = useState<{
-    readonly hostId: string;
-    readonly destination?: RemoteTodoProject;
-    readonly todo?: Todo;
-    readonly todoListHostId?: string;
-    readonly thread?: TodoThreadLink;
-  }>();
   const remoteTodoSlot =
     remoteTodo === undefined ? undefined : hostFederationTransports?.get(remoteTodo.hostId);
   const todoProjects = useMemo(
@@ -4548,7 +4523,6 @@ function LaunchedShell(
         .map((project) => ({ id: project.id, name: project.name })),
     [projectController.allProjects],
   );
-  const [todoQuickAddOpen, setTodoQuickAddOpen] = useState(false);
   // The look or template generator, open on the kind it was asked for.
   const [canvasGeneratorKind, setCanvasGeneratorKind] = useState<CanvasGeneratorKind | undefined>(
     undefined,
@@ -4579,17 +4553,23 @@ function LaunchedShell(
   useNewTodoShortcut(openTodoQuickAdd);
   const todoThreadRows = useMemo(
     () =>
-      todoThreadStates(todoThisHostId, [
-        { mode: "chat", rows: chatController.navigation },
-        { mode: "work", rows: workNavigation.navigation },
-        { mode: "code", rows: listedCodeThreads },
-        ...remoteTodoData.threadRows.flatMap((host) => [
-          { hostId: host.hostId, mode: "chat" as const, rows: host.chat },
-          { hostId: host.hostId, mode: "work" as const, rows: host.work },
-          { hostId: host.hostId, mode: "code" as const, rows: host.code },
-        ]),
-      ]),
+      todoThreadStates(
+        todoThisHostId,
+        !todosOpen
+          ? []
+          : [
+              { mode: "chat", rows: chatController.navigation },
+              { mode: "work", rows: workNavigation.navigation },
+              { mode: "code", rows: listedCodeThreads },
+              ...remoteTodoData.threadRows.flatMap((host) => [
+                { hostId: host.hostId, mode: "chat" as const, rows: host.chat },
+                { hostId: host.hostId, mode: "work" as const, rows: host.work },
+                { hostId: host.hostId, mode: "code" as const, rows: host.code },
+              ]),
+            ],
+      ),
     [
+      todosOpen,
       todoThisHostId,
       chatController.navigation,
       workNavigation.navigation,
@@ -7797,48 +7777,10 @@ function LaunchedShell(
       void controller.openDraftThread("chat");
     });
   }
-  // This model is rebuilt only when its inputs change. It used to be recomputed
-  // by every App render — including the once-a-minute clock tick and every
-  // machine-change revision — and handed fresh array identities to the sidebar.
-  // Snoozed rows wake on the clock with no journal event, so the shell reads
-  // the clock at each wake (and label or day change) instead of every minute.
-  const snoozeUntil = useMemo(
-    () =>
-      [
-        ...chatController.navigation,
-        ...(codeController.status === "ready" ? codeController.navigation : []),
-        ...workNavigation.navigation,
-      ].flatMap((thread) => (thread.snooze === undefined ? [] : [thread.snooze.until])),
-    [
-      chatController.navigation,
-      codeController.navigation,
-      codeController.status,
-      workNavigation.navigation,
-    ],
-  );
-  const snoozeClockNow = useSnoozeClock([
-    ...snoozeUntil,
-    ...decisionWakeTimes(decisionRead.read, otherComputerAsks),
-  ]);
-  const inboxCount = useMemo(
-    () =>
-      inboxNeedsYouCount(
-        decisionRead.read,
-        attentionSignals,
-        snoozeClockNow.getTime(),
-        otherComputerAsks,
-        watchedThreadId === undefined ? undefined : { mode: activeMode, threadId: watchedThreadId },
-      ) + inboxAssignedWork.unseenCount,
-    [
-      activeMode,
-      watchedThreadId,
-      attentionSignals,
-      decisionRead.read,
-      inboxAssignedWork.unseenCount,
-      otherComputerAsks,
-      snoozeClockNow,
-    ],
-  );
+  const nonThreadInboxCount =
+    inboxAssignedWork.unseenCount +
+    (decisionRead.read.status === "ready" ? decisionRead.read.workflowQuestions.length : 0);
+  const inboxCount = waitingCount + nonThreadInboxCount;
   const navigationModel = useMemo(() => {
     // A worker names its coordinator by title only while that coordinator is
     // still in the list; an archived one leaves the worker an ordinary row.
@@ -8284,20 +8226,8 @@ function LaunchedShell(
           )?.surface.id ?? "",
         ),
     searchOpen,
-    homeOpen,
-    projectsListOpen,
+    readerKey,
     selectedProjectTabId ?? "",
-    inboxOpen,
-    todosOpen,
-    reviewOpen,
-    threadBoardOpen,
-    codePullRequestsOpen,
-    githubIssuesOpen,
-    linearIssuesOpen,
-    automationCenterOpen,
-    agentsCenterOpen,
-    artifactLibraryOpen,
-    imageLibraryOpen,
   ].join(":");
   const lastDrawerDestination = useRef(drawerDestination);
   useEffect(() => {
@@ -8500,7 +8430,7 @@ function LaunchedShell(
       renameCodeThread,
       renameProject: projectController.rename,
       reopenChatThread: chatController.reopenThread,
-      markCodeThreadDone: codeController.markThreadDone,
+      restoreCodeThreadDoneMark: codeController.restoreThreadDoneMark,
       reopenCodeThread: codeController.reopenThread,
       resetNewTaskDraft,
       retryChat: () => void chatController.retry(),
@@ -8764,10 +8694,11 @@ function LaunchedShell(
   // the rail's own, so the two never disagree.
   const threadCounts = useMemo(
     (): HomeThreadCounts => ({
-      needYou: threadsNeedingYouCount,
+      needYou: inboxCount,
+      includesNonThreads: nonThreadInboxCount > 0,
       working: runningThreadCount,
     }),
-    [runningThreadCount, threadsNeedingYouCount],
+    [runningThreadCount, inboxCount, nonThreadInboxCount],
   );
   const homeActiveCodeProjects = useMemo(
     () =>
@@ -8843,48 +8774,6 @@ function LaunchedShell(
 
   // Derived before the loading and recovery returns below: the window history
   // is a hook, and it must run on every render.
-  // A reader (Board, Inbox, pull requests, issues, archive) is a page about
-  // many threads, and the dock is about the one active thread; while a reader
-  // is up the dock steps aside so the page gets the pane. With the dock kept
-  // open the Board's four columns squeezed to about 90px each.
-  const readerOpen =
-    homeOpen ||
-    projectsListOpen ||
-    railPlaceholder !== undefined ||
-    inboxOpen ||
-    todosOpen ||
-    reviewOpen ||
-    threadBoardOpen ||
-    codePullRequestsOpen ||
-    githubIssuesOpen ||
-    linearIssuesOpen ||
-    archiveOpen ||
-    automationCenterOpen ||
-    agentsCenterOpen ||
-    artifactLibraryOpen ||
-    imageLibraryOpen ||
-    navigatorWorkspaceOpen;
-  // Names the open reader, so a failed reader boundary clears when the sidebar
-  // switches readers: that switch never renders with none open.
-  const readerKey = [
-    homeOpen,
-    projectsListOpen,
-    railPlaceholder !== undefined,
-    inboxOpen,
-    todosOpen,
-    reviewOpen,
-    threadBoardOpen,
-    codePullRequestsOpen,
-    githubIssuesOpen,
-    linearIssuesOpen,
-    archiveOpen,
-    automationCenterOpen,
-    agentsCenterOpen,
-    artifactLibraryOpen,
-    imageLibraryOpen,
-  ]
-    .map(Number)
-    .join("");
   // Readers hide unrelated thread tools. Selecting a pull request explicitly
   // opens its Review beside that list, so the detail must remain visible.
   const dockSplit = splitEnvironmentCard(displayedDockState);
@@ -9428,14 +9317,6 @@ function LaunchedShell(
       ? (project.extraFolders ?? []).map((folder) => folder.canonicalRoot)
       : NO_PROJECT_EXTRA_FOLDERS;
   }, [projectController.projects, activeProjectId]);
-  const benchmarkAdviceValue = useMemo(
-    () => ({
-      client: launchedClients.benchmarksClient,
-      projects: projectController.allProjects,
-    }),
-    [launchedClients.benchmarksClient, projectController.allProjects],
-  );
-
   // What the window opens on, decided once: Home when it puts back no thread
   // and the host has threads, New thread when it has none. Decided before
   // paint once the lists are read, so New thread is not drawn and then
@@ -9483,15 +9364,7 @@ function LaunchedShell(
     }),
     [projectController.allProjects, providerController.instances],
   );
-  const canRestoreTodoSource = useCallback(
-    (source: ComposerStashTodo): boolean =>
-      todoList.read.status === "ready" &&
-      String(todoList.read.view.hostId) === source.listHostId &&
-      todoList.read.view.todos.some(
-        (todo) => String(todo.id) === source.todoId && todo.state === "open",
-      ),
-    [todoList.read],
-  );
+  const canRestoreTodoSource = todoList.canRestore;
   const settlePendingSavedDraft = useCallback(() => setPendingSavedDraft(undefined), []);
   const pendingSavedDraftProp = useMemo(
     () =>
@@ -9717,24 +9590,9 @@ function LaunchedShell(
           controller.workspace.activePaneIds[activeMode],
           navigationModel.liveThreadTitles,
         );
-  const visibleComputerUseSessions =
-    controller.settingsOpen ||
-    zen.active ||
-    homeOpen ||
-    navigatorWorkspaceOpen ||
-    railPlaceholder !== undefined ||
-    threadBoardOpen ||
-    codePullRequestsOpen ||
-    inboxOpen ||
-    todosOpen ||
-    reviewOpen ||
-    githubIssuesOpen ||
-    linearIssuesOpen ||
-    archiveOpen ||
-    automationCenterVisible ||
-    agentsCenterVisible
-      ? new Map<string, ReadonlySet<string>>()
-      : representedComputerUseSessions;
+  const visibleComputerUseSessions = composersCovered
+    ? new Map<string, ReadonlySet<string>>()
+    : representedComputerUseSessions;
   const contextSidebarWidth = previewContextWidth ?? controller.settings.contextSidebarWidth;
   const sidebarWidth = previewSidebarWidth ?? controller.settings.sidebarWidth;
 
@@ -10395,11 +10253,11 @@ function LaunchedShell(
     mode: OctantMode,
     coordinator = false,
   ): ReadonlyArray<NewThreadProjectChoice> {
-    return projectController.allProjects.flatMap((project) =>
-      !enabledProjectTypes.has(project.type) ||
-      (project.type !== mode && !(mode === "code" && !coordinator && project.type === "work")) ||
-      project.lifecycle !== "active" ||
-      isScratchProject(project)
+    const accepts = (kind: OctantMode) =>
+      enabledProjectTypes.has(kind) &&
+      (kind === mode || (mode === "code" && !coordinator && kind === "work"));
+    const local = projectController.allProjects.flatMap((project) =>
+      !accepts(project.type) || project.lifecycle !== "active" || isScratchProject(project)
         ? []
         : [
             {
@@ -10410,6 +10268,21 @@ function LaunchedShell(
             },
           ],
     );
+    // Use the same creation-capable catalog as the composer. Work entries
+    // without a binding revision are only available to Project-level tools.
+    const servers = [
+      ...(accepts("code") ? serverCodeProjects.projects : []),
+      ...(accepts("work") ? serverCodeProjects.workProjects : []),
+    ];
+    return [
+      ...local,
+      ...servers.map((project) => ({
+        id: project.projectId,
+        name: project.name,
+        location: project.serverName ?? "Server",
+        folder: project.folder ?? project.location,
+      })),
+    ];
   }
 
   /** Opens a ready draft in the Project picked from New thread's list, or with none. */
@@ -10495,7 +10368,6 @@ function LaunchedShell(
     return handleDraftCreateThread(
       "chat",
       prompt,
-      undefined,
       undefined,
       attachments,
       undefined,
@@ -11179,7 +11051,6 @@ function LaunchedShell(
       { fromProject: "work", modelOptionValues },
       prompt,
       projectId,
-      undefined,
       images,
       threadMentionIds,
     );
@@ -11794,10 +11665,6 @@ function LaunchedShell(
         },
     prompt: string,
     draftProjectId?: ProjectId,
-    // The confirmed delivery outcome from the composer. It is only ever set by
-    // explicit user confirmation in the composer UI; this handler never derives
-    // or auto-confirms a heuristic suggestion of its own.
-    deliveryOutcome?: CodeDeliveryOutcomeKind,
     images?: ReadonlyArray<File>,
     threadMentionIds?: ReadonlyArray<import("@octant/contracts").MentionableThreadId>,
     issueContext?: import("@octant/contracts").GithubIssueContextRequest,
@@ -12103,12 +11970,6 @@ function LaunchedShell(
           setDraftError("No provider is available. Configure a provider before starting a thread.");
           return false;
         }
-        // The composer reads the outcome from the prompt and always sends one;
-        // a thread never starts without a delivery target to be Done against.
-        if (deliveryOutcome === undefined) {
-          setDraftError("Confirm a delivery outcome before starting a thread.");
-          return false;
-        }
         const timestamp = new Date().toISOString();
         const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
         const operationId = decodeCodeOperationId(crypto.randomUUID());
@@ -12144,7 +12005,7 @@ function LaunchedShell(
             remoteName: "origin",
             proposedBaseRepository: `local/${project.name}`,
             proposedBaseBranch: "development",
-            outcomeKind: deliveryOutcome,
+            outcomeKind: "local-implementation",
             confirmedAt: timestamp,
           },
           version: 1,
@@ -13391,7 +13252,7 @@ function LaunchedShell(
                         : { effectiveDraftProviderInstanceId })}
                       environmentNames={environmentNames}
                       githubClient={githubClient}
-                      hidden={workspaceHidden}
+                      hidden={readerOpen}
                       settingsOpen={controller.settingsOpen}
                       {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
                       hosts={hosts}
@@ -13409,8 +13270,7 @@ function LaunchedShell(
                       pendingRequestSettingsKey={pendingRequestSettingsKey}
                       pendingRequestWorkspaceKey={pendingRequestWorkspaceKey}
                       navigation={navigationModel}
-                      threadsNeedingYou={threadCounts.needYou}
-                      threadsWorking={threadCounts.working}
+                      threadCounts={threadCounts}
                       {...(pendingDraftBranch === undefined ? {} : { pendingDraftBranch })}
                       {...(draftStartFrom === undefined ? {} : { draftStartFrom })}
                       {...(pendingDraftCoordinator === undefined
@@ -13607,7 +13467,7 @@ function LaunchedShell(
             whatsNew={whatsNew}
             firstRunStatus={controller.settings?.firstRunOnboarding}
             tourBlocked={controller.settingsOpen}
-            tourOfferBlocked={threadsNeedingYouCount > 0}
+            tourOfferBlocked={inboxCount > 0}
             mode={projectCreateMode ?? controller.workspace.activeMode}
             onCloseCreate={() => {
               setCreateOpen(false);
@@ -13690,7 +13550,10 @@ function LaunchedShell(
             }}
             onOpenSearchHit={(hit) => {
               closeThreadSearch();
-              openSearchHit(hit);
+              openSearchHit(
+                hit,
+                hit.field === "canvas" && hit.turnId !== undefined ? searchQuery : undefined,
+              );
             }}
             zenActive={zen.active}
             {...(activeCodeThreadView === undefined ? {} : { activeCodeThreadView })}
@@ -13781,12 +13644,23 @@ function LaunchedShell(
               // read Chat's draft as the Code model.
               codeModel: codeController.bootstrap?.settings.defaultModel,
               projects: firstRunProjects,
+              // Wait for the host and Project list before offering a private
+              // draft. A missing answer says nothing about folder support.
+              allowNoProject:
+                hostPlatform !== undefined &&
+                hostPlatform !== "win32" &&
+                projectController.status === "ready" &&
+                codeController.bootstrap?.settings.requireGitRepository === false,
               ...(firstRunProviderFolderScan === undefined
                 ? {}
                 : { providerFolderScan: firstRunProviderFolderScan }),
               sessionImport: firstRunSessionImport,
               onCreateProject: (mode) => openProjectCreate(mode),
               onStartThread: ({ mode, projectId, prompt }) => {
+                if (projectId === undefined) {
+                  openNewThreadIn(mode, undefined);
+                  return;
+                }
                 const project = firstRunProjects.find(
                   (candidate) => String(candidate.id) === String(projectId),
                 );
@@ -14689,60 +14563,54 @@ function LaunchedShell(
                                                                                                 paneDockTools
                                                                                               }
                                                                                             >
-                                                                                              <BenchmarkAdviceContext.Provider
+                                                                                              <TerminalShellContext.Provider
                                                                                                 value={
-                                                                                                  benchmarkAdviceValue
+                                                                                                  terminalShell
                                                                                                 }
                                                                                               >
-                                                                                                <TerminalShellContext.Provider
+                                                                                                <CodeTurnAttributionRevealContext.Provider
                                                                                                   value={
-                                                                                                    terminalShell
+                                                                                                    codeTurnAttributionReveal
                                                                                                   }
                                                                                                 >
-                                                                                                  <CodeTurnAttributionRevealContext.Provider
+                                                                                                  <TerminalOpenerInputsContext
                                                                                                     value={
-                                                                                                      codeTurnAttributionReveal
+                                                                                                      terminalOpeners
                                                                                                     }
                                                                                                   >
-                                                                                                    <TerminalOpenerInputsContext
+                                                                                                    <ThreadPlacementContext.Provider
                                                                                                       value={
-                                                                                                        terminalOpeners
+                                                                                                        placement
                                                                                                       }
                                                                                                     >
-                                                                                                      <ThreadPlacementContext.Provider
+                                                                                                      <PrepareShutdownContext.Provider
                                                                                                         value={
-                                                                                                          placement
+                                                                                                          prepareShutdown
                                                                                                         }
                                                                                                       >
-                                                                                                        <PrepareShutdownContext.Provider
+                                                                                                        <CodeDraftComputerContext.Provider
                                                                                                           value={
-                                                                                                            prepareShutdown
+                                                                                                            draftComputers
                                                                                                           }
                                                                                                         >
-                                                                                                          <CodeDraftComputerContext.Provider
+                                                                                                          <ListedThreadActivityContext
                                                                                                             value={
-                                                                                                              draftComputers
+                                                                                                              listedThreadActivity
                                                                                                             }
                                                                                                           >
-                                                                                                            <ListedThreadActivityContext
-                                                                                                              value={
-                                                                                                                listedThreadActivity
-                                                                                                              }
-                                                                                                            >
-                                                                                                              {
-                                                                                                                shell
-                                                                                                              }
-                                                                                                            </ListedThreadActivityContext>
-                                                                                                          </CodeDraftComputerContext.Provider>
-                                                                                                        </PrepareShutdownContext.Provider>
-                                                                                                      </ThreadPlacementContext.Provider>
-                                                                                                    </TerminalOpenerInputsContext>
-                                                                                                  </CodeTurnAttributionRevealContext.Provider>
-                                                                                                  {
-                                                                                                    rootNotices
-                                                                                                  }
-                                                                                                </TerminalShellContext.Provider>
-                                                                                              </BenchmarkAdviceContext.Provider>
+                                                                                                            {
+                                                                                                              shell
+                                                                                                            }
+                                                                                                          </ListedThreadActivityContext>
+                                                                                                        </CodeDraftComputerContext.Provider>
+                                                                                                      </PrepareShutdownContext.Provider>
+                                                                                                    </ThreadPlacementContext.Provider>
+                                                                                                  </TerminalOpenerInputsContext>
+                                                                                                </CodeTurnAttributionRevealContext.Provider>
+                                                                                                {
+                                                                                                  rootNotices
+                                                                                                }
+                                                                                              </TerminalShellContext.Provider>
                                                                                             </PaneDockToolsContext.Provider>
                                                                                           </QuestionnaireDraftsProvider>
                                                                                         </CodeDebugWindowProvider>

@@ -489,6 +489,7 @@ function buildHomeBoardSources(
       ...(threadRowActivity(thread) === "working" ? { executing: true } : {}),
       ...(thread.awaitingKind === undefined ? {} : { awaitingKind: thread.awaitingKind }),
       ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+      ...(thread.workDone === true ? { markedDone: true } : {}),
       ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
     }));
   const pinnedCodeThreads: ReadonlyArray<PinnedThreadEntry> = (input.codeNavigation ?? []).map(

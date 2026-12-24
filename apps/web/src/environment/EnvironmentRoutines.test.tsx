@@ -679,9 +679,7 @@ describe("EnvironmentRoutines", () => {
 
     // Open the picker and submit a new thread-finish follow-up.
     await userEvent.click(screen.getByRole("button", { name: "Add an automation" }));
-    await userEvent.click(
-      await screen.findByRole("menuitem", { name: "Follow up when a thread finishes" }),
-    );
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Wait for another thread" }));
     expect(await screen.findByText(/already finished its last turn/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Wait for thread" }));
     expect(fake.followUp).toHaveBeenCalledWith(

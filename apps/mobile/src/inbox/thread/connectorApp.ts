@@ -1,4 +1,8 @@
-import type { MobileRemoteTransport } from "@octant/client-runtime";
+import {
+  carriedByRelay,
+  fetchMobileCanvasDesignPageHtml,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
 import { decodeHostAnswer } from "@octant/contracts";
 import type { ConnectorAppToolCall } from "@octant/client-runtime/connector-app-calls";
 import {
@@ -23,8 +27,8 @@ export type KeptConnectorApp = Extract<ConnectorAppRunOutcome, { readonly kind: 
 /** The turn whose calls' apps the phone draws, and the host it asks. */
 export interface ConnectorAppTurn {
   readonly transport: MobileRemoteTransport;
-  /** The paired computer's address, which the app's page is loaded from. */
-  readonly origin: string;
+  /** Older hosts serve their page directly at this address. A relay needs none. */
+  readonly origin?: string | undefined;
   readonly mode: "chat" | "work" | "code";
   readonly threadId: string;
   /** A Chat attempt id, Work turn's request id, or Code operation id. */
@@ -43,6 +47,7 @@ export async function askForConnectorApp(
   toolCallId: string,
   run: boolean,
   scheme: "light" | "dark",
+  signal?: AbortSignal,
 ): Promise<ConnectorAppRunOutcome> {
   const request: ConnectorAppRunRequest = {
     mode: turn.mode,
@@ -54,13 +59,37 @@ export async function askForConnectorApp(
     ...(run ? { scheme } : {}),
   };
   try {
-    const response = await turn.transport.authenticatedFetch({
-      method: "POST",
-      path: "/api/canvas/connector-app-run",
-      body: JSON.stringify(request),
-    });
+    const send = (input: ConnectorAppRunRequest) =>
+      turn.transport.authenticatedFetch({
+        method: "POST",
+        path: "/api/canvas/connector-app-run",
+        body: JSON.stringify(input),
+        ...(signal === undefined ? {} : { signal }),
+      });
+    let response = await send(run ? { ...request, pairedPage: true } : request);
+    // Only a direct host that rejected the new request shape before issuing
+    // a ticket can be asked again with the old shape.
+    if (
+      run &&
+      response.status === 400 &&
+      !carriedByRelay(response) &&
+      turn.origin !== undefined &&
+      ORIGIN.test(turn.origin.replace(/\/$/, "")) &&
+      !signal?.aborted
+    ) {
+      response = await send(request);
+    }
     if (!response.ok) return { kind: "unavailable", reason: UNREACHABLE };
-    return decodeHostAnswer(ConnectorAppRunOutcome)(await response.json());
+    const app = decodeHostAnswer(ConnectorAppRunOutcome)(await response.json());
+    // A relayed connection can still have a saved direct address. It was
+    // unavailable for this request, so never send a legacy ticket to it.
+    if (run && app.kind === "ready" && !app.pairedPage && carriedByRelay(response)) {
+      return {
+        kind: "unavailable",
+        reason: "Update Octant on the computer to run this app through the relay.",
+      };
+    }
+    return app;
   } catch {
     return { kind: "unavailable", reason: UNREACHABLE };
   }
@@ -155,6 +184,35 @@ export function connectorAppPageUrl(origin: string, page: string): string | unde
   return `${base}${page}`;
 }
 
+export type ConnectorAppSource =
+  | { readonly kind: "paired"; readonly html: string; readonly relayId: string }
+  | { readonly kind: "direct"; readonly uri: string };
+
+/** No ticket or paired address reaches the WebView for a paired page. */
+export async function loadConnectorAppSource(
+  turn: ConnectorAppTurn,
+  app: KeptConnectorApp,
+  signal: AbortSignal,
+): Promise<ConnectorAppSource | undefined> {
+  if (app.page === undefined || signal.aborted) return undefined;
+  if (app.pairedPage !== true) {
+    const uri = turn.origin === undefined ? undefined : connectorAppPageUrl(turn.origin, app.page);
+    return uri === undefined ? undefined : { kind: "direct", uri };
+  }
+  try {
+    const document = await fetchMobileCanvasDesignPageHtml(
+      turn.transport,
+      app.page,
+      signal,
+      "paired-app",
+    );
+    if (signal.aborted || document.kind !== "ready") return undefined;
+    return { kind: "paired", html: document.html, relayId: globalThis.crypto.randomUUID() };
+  } catch {
+    return undefined;
+  }
+}
+
 /** The page the WebView shows and the origins its policy lets it frame. */
 export interface ConnectorAppShownPage {
   readonly url: string;
@@ -193,7 +251,7 @@ export function connectorAppAllowsLoad(
   requested: ConnectorAppLoadRequest,
 ): boolean {
   if (requested.url === page.url || requested.url === "about:blank") return true;
-  if (requested.isTopFrame) return false;
+  if (requested.isTopFrame !== false) return false;
   if (LOCAL_FRAME.test(requested.url)) return true;
   const origin = httpsOrigin(requested.url);
   return (
@@ -229,4 +287,29 @@ export function connectorAppLeftOutNote(leftOut: KeptConnectorApp["leftOut"]): s
   if (input) return LEFT_OUT_WORDS.input;
   if (result) return LEFT_OUT_WORDS.result;
   return undefined;
+}
+
+interface ScreenFrame {
+  readonly pageX: number;
+  readonly pageY: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** Clip the native page at the transcript edges without resizing its document.
+ * The stage and the transcript have different origins in a tablet split view. */
+export function connectorAppFrame(stage: ScreenFrame, viewport: ScreenFrame, slot: ScreenFrame) {
+  "worklet";
+  const left = Math.max(viewport.pageX, slot.pageX);
+  const top = Math.max(viewport.pageY, slot.pageY);
+  return {
+    left: left - stage.pageX,
+    top: top - stage.pageY,
+    width: Math.max(0, Math.min(viewport.pageX + viewport.width, slot.pageX + slot.width) - left),
+    height: Math.max(0, Math.min(viewport.pageY + viewport.height, slot.pageY + slot.height) - top),
+    pageLeft: slot.pageX - left,
+    pageTop: slot.pageY - top,
+    pageWidth: slot.width,
+    pageHeight: slot.height,
+  };
 }

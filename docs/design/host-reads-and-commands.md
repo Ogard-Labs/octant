@@ -608,8 +608,10 @@ while it ran joins that turn's prompt too. A Canvas is one `canvas` document fil
 thread its provenance names: its title and the text, titles, labels and cells
 of its blocks, read by field name (never an id, URL or colour); each version
 replaces the words, and a Canvas hit names its `canvasId` and `canvasTitle`
-and no turn. Who may
-read a Canvas is who may open that thread, so the listing rule above covers
+and, when available for a published visual, the turn that hosts it.
+The visible words captured at publication are a separate indexed part of that
+document. A revision removes that part. The host derives the turn from the
+last prompt in that thread at creation. Who may read a Canvas is who may open that thread, so the listing rule above covers
 it. A title, prompt, or Work reply keeps at most its
 first 256 KB, and a turn's joined tool steps their newest 32 KB.
 The projection is derived and rebuilt from the journal; Chat and Code text is

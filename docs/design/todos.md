@@ -20,10 +20,13 @@ for every caller but the person. The To-dos destination is built on that host:
 the page, quick add, filters, editing in place, reordering, the sidebar row and
 its badge, and New to-do in the command palette and on a shortcut. Start is
 built for this host's and paired computers' Projects and Chat: the draft with its source, the link,
-Link again, the thread state on a row, and Tick off. Every window on the list
-host follows changes as they happen: each change publishes the host's `todos`
-change topic, and a window reads the list again on it (and every 30 seconds
-while visible, for a feed that is reconnecting). Settings › Data & storage › Keep the
+Link again, the thread state on a row, and Tick off. While the list, quick add, a to-do draft
+or its sidebar badge is in use, a window reads the list on the host's
+`todos` change notices and every 30 seconds while visible. Closing the last
+of those views stops the reads and any paired list wait. Restoring a saved
+draft checks its source on demand. The local list host choice follows change
+notices without a periodic read while the list and Settings are closed.
+Settings › Data & storage › Keep the
 list on is built: this host, or a computer this window is paired with, saved
 on this host and refused once this host keeps a to-do. A window reaches a list
 on another computer through its own pairing with it, shows the last list
@@ -223,23 +226,26 @@ option.
    that fails to start still leaves a linked thread. If the list host refuses or cannot
    be reached, the row says "Thread started, not linked" with a Link button;
    the thread itself is unaffected.
-5. **State.** The row shows the newest linked thread's state (Running,
-   Waiting on you, PR #n, Done) by joining the link to that host's read model
-   in the client. No host projects another host's threads. Done wins, then a
-   running turn, then a wait on the person, then the first pull request of a
-   Code thread; otherwise the row says Started. The state opens the thread; a
-   thread this window does not list reads Started.
+5. **State.** The row shows the newest linked thread's state by joining its
+   link to the owning host's navigation rows in the client. Show Waiting on
+   you or Running ahead of an old completion mark. An idle thread that was
+   settled or marked done reads Settled. Otherwise show the first pull
+   request of a Code thread or Started. The state opens the thread. A thread
+   this window does not list reads Started.
+   Only the open list reads paired thread status for to-dos, and only for
+   computers and modes referenced by the newest links. Automatic placement
+   can still read the remote Project catalog independently.
 6. **Done.** Only the person ticks a to-do off. When its newest thread is
-   Done the row offers Tick off. An agent never changes a to-do, as it never
-   marks a thread Done.
+   settled the row offers Tick off. Settling a thread leaves the to-do open.
 
 A to-do may be started again; each start adds a link.
 
 ## The To-dos destination
 
-- **Rail and sidebar.** To-dos is a sidebar destination like Board or Inbox,
-  shown or hidden by Settings › Sidebar › Sidebar destinations, after Inbox
-  in the canonical order. Its mark is a checked box. The sidebar row counts
+- **Rail and sidebar.** To-dos starts under More, or in the account menu if
+  More is disabled. In Settings › Sidebar › Sidebar destinations the person
+  can show a dedicated row, return it to the menu or hide it entirely.
+  Its mark is a checked box. The sidebar row counts
   open to-dos that have yet to start. The rail shows this total in the tooltip
   and accessible name, with no unread dot for the total alone.
 - **Page.** Flat on the page, like Agents, Artifacts and Automations: no card.
