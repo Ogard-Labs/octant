@@ -95,13 +95,16 @@ export function createCloudDocumentJournal(journal: Journal): CloudDocumentJourn
       const { record } = latest("cloud-receipt:" + operationId);
       if (
         record?.operationId !== operationId ||
-        record.outcome !== "saved" ||
-        !record.verifiedRevision ||
         record.scopeDigest !== scopeDigest ||
         (record.bindingDigest !== bindingDigest && record.originalBindingDigest !== bindingDigest)
       )
         return undefined;
-      return { kind: record.kind, verifiedRevision: record.verifiedRevision };
+      // Creation has no original selection to retain. Its destination receipt
+      // can resolve a lost conflict reply without keeping the proposed content.
+      if (record.kind === "create" && record.outcome === "conflict")
+        return { kind: "create", outcome: "conflict" };
+      if (record.outcome !== "saved" || !record.verifiedRevision) return undefined;
+      return { kind: record.kind, outcome: "saved", verifiedRevision: record.verifiedRevision };
     },
     claim(input) {
       return journal.transaction(() => {

@@ -2049,9 +2049,14 @@ Do not expose unrestricted MCP calls under a document grant.
    until that same source is authorized again. When the person reopens the
    file without specifying a region, read the region of their unconfirmed
    edit while that draft is available in the same window and thread.
-   **Check result** waits for the save and uses the latest evidence for that
-   operation. Return a known conflict for comparison even if the original
-   response was lost. Require an authorized read and provider evidence to
+   If that region is gone, recheck the same grant and open the file's
+   default region so **Check result** stays available. Never move a draft
+   to another region or substitute an explicit selection.
+   **Check result** waits for the matching save, including its baseline
+   read, and uses the latest evidence for that operation. Return a known
+   conflict even if the original response was lost. For creation, recover
+   that status from the journal only under the original thread binding and
+   destination grant. Require an authorized read and provider evidence to
    confirm success. Block further writes until the outcome is known.
    Never replay a write.
    After **Back**, reopening **New document** at the same authorized

@@ -141,6 +141,19 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
   const selections = new Map<string, Selection>();
   const drafts = new Map<string, Retained>();
   const writes = new Map<string, Promise<void>>();
+  const inFlight = new Map<string, Change>();
+
+  // A check can arrive before the baseline read has produced a draft or a
+  // journal claim. Let it join the same queue without disclosing the edit.
+  async function serializeWrite(change: Change, task: () => Promise<CloudDocumentResult>) {
+    if (inFlight.has(change.operationId)) return refused;
+    inFlight.set(change.operationId, change);
+    try {
+      return await serial(change, task);
+    } finally {
+      inFlight.delete(change.operationId);
+    }
+  }
 
   // Reserve both sides before waiting. Concurrent copies must respect a pending original
   // even when they choose different destination folders.
@@ -171,6 +184,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     ref: string,
     access: CloudDocumentAccess,
     anchor: string | undefined,
+    allowDefault?: () => boolean,
   ) {
     const { source } = access;
     if (
@@ -180,7 +194,21 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       !stillAllowed(options, scope, ref, "read", access)
     )
       return undefined;
-    const result = await boundedOperation((signal) => adapter.read(access, anchor, signal));
+    const result = await boundedOperation(async (signal) => {
+      const selected = await adapter.read(access, anchor, signal);
+      if (selected)
+        return anchor === undefined || anchorOf(selected.content) === anchor ? selected : undefined;
+      // Only an inferred pending region can fall back to the same item's default.
+      // Keep both reads inside one deadline and recheck the original grant.
+      if (
+        anchor === undefined ||
+        signal.aborted ||
+        !allowDefault?.() ||
+        !stillAllowed(options, scope, ref, "read", access)
+      )
+        return undefined;
+      return adapter.read(access, undefined, signal);
+    });
     if (
       !result ||
       !stillAllowed(options, scope, ref, "read", access) ||
@@ -191,7 +219,6 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     )
       return undefined;
     const { content, version } = result;
-    if (anchor !== undefined && anchorOf(content) !== anchor) return undefined;
     if (content.kind === "message") {
       if (source.kind !== "message") return undefined;
       return {
@@ -299,11 +326,17 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       opaqueRef,
       access,
       interrupted ? anchorOf(interrupted.change.edit) : anchor,
+      interrupted &&
+        (() => owns(interrupted.change) && journal.pending(key) === interrupted.change.operationId),
     );
     if (!snapshot || !stillAllowed(options, scope, opaqueRef, "read", access)) return refused;
     const { version, content, format } = snapshot;
+    const pending = journal.pending(key);
     const retained = Array.from(drafts.values()).findLast(
-      ({ change }) => owns(change) && anchorOf(change.edit) === anchorOf(content),
+      ({ change }) =>
+        (!pending || change.operationId === pending) &&
+        owns(change) &&
+        anchorOf(change.edit) === anchorOf(content),
     );
     let proposal = retained && asDraft(retained);
     if (retained && proposal && retained.change.version && retained.change.format === format) {
@@ -328,7 +361,6 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
         };
       }
     }
-    const pending = journal.pending(key);
     const change = pending ? drafts.get(pending)?.change : undefined;
     // The write barrier applies across grants. Only disclose an operation to
     // its owner, or to its exact journaled binding after a host restart.
@@ -596,7 +628,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       stillAllowed(options, scope, opaqueRef, action, original) &&
       stillAllowed(options, scope, opaqueRef, "read", original) &&
       (!destination || stillAllowed(options, scope, targetRef, "create", target));
-    return serial<CloudDocumentResult>(change, async () => {
+    return serializeWrite(change, async () => {
       if (
         !authorized() ||
         journal.pending(targetKey) !== undefined ||
@@ -676,7 +708,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       edit,
     };
     const authorized = () => stillAllowed(options, scope, destinationRef, "create", target);
-    return serial<CloudDocumentResult>(change, async () => {
+    return serializeWrite(change, async () => {
       if (!authorized() || journal.pending(targetKey) !== undefined) return refused;
       return dispatch(scope, destinationRef, change, {
         kind: "create",
@@ -722,6 +754,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       }) === operationId
         ? unconfirmed
         : refused;
+    if (completed.outcome === "conflict") return conflict;
     const selection = selections.get(completed.verifiedRevision);
     if (selection && selection.scope === owner(scope)) {
       const item = resolve(options, scope, selection.opaqueRef, "read");
@@ -775,10 +808,9 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
   ): Promise<CloudDocumentReconciliation> {
     if (!isGuid(operationId)) return refused;
     const scope = { ...caller };
-    const saved = drafts.get(operationId);
-    if (!saved) return recordedResult(scope, opaqueRef, operationId);
-    if (saved.change.scope !== owner(scope)) return refused;
-    const { change } = saved;
+    const change = drafts.get(operationId)?.change ?? inFlight.get(operationId);
+    if (!change) return recordedResult(scope, opaqueRef, operationId);
+    if (change.scope !== owner(scope)) return refused;
     const action = change.kind === "replace" ? "read" : "create";
     const pair = change.kind === "copy" ? copyPair(scope, opaqueRef, change) : undefined;
     if (change.kind === "copy" && !pair) return refused;

@@ -187,7 +187,12 @@ export interface CloudDocumentJournal {
     scopeDigest: string,
     bindingDigest: string,
   ) =>
-    | { readonly kind: CloudDocumentMutation["kind"]; readonly verifiedRevision: string }
+    | { readonly kind: "create"; readonly outcome: "conflict" }
+    | {
+        readonly kind: CloudDocumentMutation["kind"];
+        readonly outcome: "saved";
+        readonly verifiedRevision: string;
+      }
     | undefined;
   readonly finish: (
     sourceKey: string,

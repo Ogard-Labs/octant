@@ -296,6 +296,28 @@ describe("authority and interrupted saves", () => {
     expect(file.write).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the matching baseline check and returns its conflict without dispatch", async () => {
+    const file = documentCase();
+    const command = await file.prepare();
+    const baseline = Promise.withResolvers<CloudDocumentSnapshot>();
+    file.read.mockReturnValueOnce(baseline.promise);
+    const saving = file.service.save(file.scope, command);
+    expect(file.read).toHaveBeenCalledTimes(2);
+    const checking = file.service.reconcile(file.scope, command);
+    expect(
+      await file.service.reconcile({ ...file.scope, threadId: randomUUID() }, command),
+    ).toEqual({ outcome: "refused" });
+    expect(
+      await file.service.reconcile(file.scope, { ...command, operationId: randomUUID() }),
+    ).toEqual({ outcome: "refused" });
+    baseline.resolve({ ...file.current(), version: "changed" });
+    expect(await saving).toEqual({ outcome: "conflict" });
+    expect(await checking).toEqual({ outcome: "conflict" });
+    expect(file.write).not.toHaveBeenCalled();
+    expect(file.journal.claim).not.toHaveBeenCalled();
+    expect(file.evidence).not.toHaveBeenCalled();
+  });
+
   it("uses the receipt that arrived while Check result waited for the save", async () => {
     const file = documentCase();
     const command = await file.prepare();
@@ -371,11 +393,21 @@ describe("authority and interrupted saves", () => {
     const selected = await file.service.open(file.scope, { opaqueRef, anchor: "2" });
     expect(selected).toMatchObject({ content: { anchor: "2" }, pendingOperationId: operationId });
     expect(selected).not.toHaveProperty("draft");
-    file.read.mockImplementationOnce(async () => {
-      file.authorize.mockReturnValue(undefined);
-      return file.current();
+    file.read.mockClear().mockImplementationOnce(async () => {
+      file.authorize.mockReturnValue({ ...file.access, generation: 2 });
+      return undefined;
     });
     expect(await file.service.open(file.scope, { opaqueRef })).toEqual({ outcome: "refused" });
+    expect(file.read).toHaveBeenCalledTimes(1);
+    file.read
+      .mockClear()
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(async () => {
+        file.authorize.mockReturnValue(undefined);
+        return { ...file.current(), content: { ...paragraph, anchor: "1" } };
+      });
+    expect(await file.service.open(file.scope, { opaqueRef })).toEqual({ outcome: "refused" });
+    expect(file.read).toHaveBeenCalledTimes(2);
     file.authorize.mockReturnValue({ ...file.access, generation: 2 });
     expect(await file.service.open(file.scope, { opaqueRef })).toMatchObject({
       content: { anchor: "3", text: "Current 3" },
