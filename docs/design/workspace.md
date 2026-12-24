@@ -1842,6 +1842,21 @@ unconfirmed operation without sending it again. Changing the active pane,
 binding or grant retires the previous view. Cloud documents stay out of
 Canvas, artifacts and replicas.
 
+Show an opened Google Sheets range as a read-only table. Use only the
+returned anchor and text. Typing another address or moving between cells
+does not open a selection. Keep the original column letters and row numbers,
+including empty cells. The host pads empty cells and refuses embedded tabs
+and line breaks. Require the exact row and column counts of one bounded A1
+rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
+and show the available text without assigning addresses. Show formulas as
+entered. Never calculate them or follow links.
+
+Use the [workbook controls](workspace-presentation.md#content-tabs)
+for keyboard navigation and reading the full selected value. Keep the table
+on the opened version. Where editing is already available, **Edit as text**
+reveals the separate proposal. On conflict the table shows the current
+version beside the retained proposal. A single cell keeps its formula field.
+
 In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 `.pdf` file in Files or following a citation the host places in the same
 authorized folders opens **Document** beside the conversation. **Open in tab**

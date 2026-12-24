@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCodeCheckoutId } from "@octant/contracts/code";
 import { decodeProjectId } from "@octant/contracts/projects";
@@ -96,6 +96,85 @@ function setup(items: ReadonlyArray<CloudDocumentEntry> = [file]) {
 
 describe("cloud documents in the Document tool", () => {
   for (const mode of ["work", "code"] as const) {
+    it(
+      "reads the opened Sheet coordinates by keyboard and drops them with the grant in " + mode,
+      async () => {
+        const { user, client, open, dock, documents } = setup();
+        const anchor = "'Q1! Lee''s costs'!Z27:AB28";
+        const formula = '=HYPERLINK("https://example.test","<b>Open</b>")';
+        const long = "note ".repeat(500);
+        client.open
+          .mockResolvedValueOnce({
+            ...opened,
+            content: { kind: "formula", anchor: "A1", text: "Draft" },
+            canSave: false,
+            canCopy: false,
+          })
+          .mockResolvedValueOnce({
+            ...opened,
+            content: { kind: "formula", anchor, text: "Food\t\t" + formula + "\n\t" + long + "\t" },
+            canSave: false,
+            canCopy: false,
+          });
+        const view = await open(mode);
+        fireEvent.change(screen.getByRole("textbox", { name: "Cell or range" }), {
+          target: { value: anchor },
+        });
+        await user.click(button("Open selection"));
+        const grid = await screen.findByRole("grid", { name: anchor });
+        expect(grid).toHaveAttribute("aria-readonly", "true");
+        expect(
+          within(grid)
+            .getAllByRole("columnheader")
+            .map((cell) => cell.textContent),
+        ).toEqual(["", "Z", "AA", "AB"]);
+        expect(
+          within(grid)
+            .getAllByRole("rowheader")
+            .map((cell) => cell.textContent),
+        ).toEqual(["27", "28"]);
+        expect(
+          within(grid)
+            .getAllByRole("gridcell")
+            .map((cell) => cell.textContent),
+        ).toEqual(["Food", "", formula, "", long, ""]);
+        expect(screen.queryByRole("link")).toBeNull();
+        expect(view.container.querySelector("textarea")).toBeNull();
+        expect(screen.getByText(/Formulas are not calculated/)).toBeVisible();
+        const typed = screen.getByRole("textbox", { name: "Cell or range" });
+        fireEvent.change(typed, { target: { value: "A1:B2" } });
+        expect(grid).toHaveAccessibleName(anchor);
+        const contents = (cell: string) =>
+          screen.getByRole("region", { name: "Cell " + cell + " contents" });
+        contents("Z27").focus();
+        await user.tab();
+        expect(screen.getByRole("gridcell", { name: "Z27 Food" })).toHaveFocus();
+        await user.keyboard("{ArrowRight}");
+        expect(contents("AA27")).toHaveTextContent("Empty cell");
+        await user.keyboard("{End}");
+        expect(contents("AB27").textContent).toBe(formula);
+        await user.keyboard("{ArrowDown}{ArrowLeft}");
+        expect(contents("AA28").textContent).toBe(long);
+        await user.keyboard("{Control>}{End}{/Control}");
+        expect(screen.getByRole("gridcell", { name: "AB28 Empty cell" })).toHaveFocus();
+        expect(grid.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+        await user.tab({ shift: true });
+        expect(contents("AB28")).toHaveFocus();
+        expect(client.open.mock.calls.map(([request]) => request)).toEqual([
+          { opaqueRef: file.opaqueRef },
+          { opaqueRef: file.opaqueRef, anchor },
+        ]);
+        expect(client.save).not.toHaveBeenCalled();
+        expect(client.saveCopy).not.toHaveBeenCalled();
+        view.rerender(dock({ ...documents, roots: documents.roots.slice(1) }, mode));
+        expect(screen.queryByRole("grid")).toBeNull();
+        expect(view.container.textContent).not.toContain(formula);
+        await user.click(button(/OneDrive/));
+        expect(screen.queryByRole("status", { name: "Formula bar" })).toBeNull();
+        expect(client.open).toHaveBeenCalledTimes(2);
+      },
+    );
+
     it.each([
       [paragraph, "Revised paragraph"],
       [{ kind: "shape", anchor: "title", text: "Draft" }, "Revised heading"],
@@ -121,6 +200,45 @@ describe("cloud documents in the Document tool", () => {
       },
     );
   }
+
+  it("keeps copy-only text edits separate from the opened range and compares a conflicting draft", async () => {
+    const { user, client, dock, documents } = setup();
+    const content = { kind: "formula", anchor: "Costs!C8:D8", text: "Rent\t=E8" };
+    const sheet = { ...opened, content, canSave: false, copyFormat: "sheets" };
+    client.open.mockResolvedValueOnce(sheet).mockResolvedValueOnce({
+      ...sheet,
+      revision: next,
+      content: { ...content, text: "Rent\t100" },
+    });
+    client.saveCopy.mockResolvedValueOnce({ outcome: "conflict" });
+    render(dock(documents));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    await screen.findByRole("grid", { name: content.anchor });
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    await user.click(screen.getByText("Edit as text"));
+    const editor = screen.getByRole("textbox", { name: /Formula/ });
+    expect(editor).toHaveValue(content.text);
+    const text = "Rent\t=E8+1";
+    fireEvent.change(editor, { target: { value: text } });
+    expect(screen.getByRole("gridcell", { name: "D8 =E8" })).toBeVisible();
+    expect(editor).toBeVisible();
+    expect(button("Open selection")).toBeDisabled();
+    await user.click(button("Save a copy"));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /Reports/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Costs");
+    await user.click(button("Create copy"));
+    expect(await screen.findByRole("gridcell", { name: "D8 100" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /Formula/ })).toHaveValue(text);
+    expect(client.saveCopy).toHaveBeenCalledTimes(1);
+    expect(client.saveCopy.mock.calls[0]?.[0]).toMatchObject({
+      revision,
+      opaqueRef: file.opaqueRef,
+      edit: { ...content, text },
+    });
+    expect(client.save).not.toHaveBeenCalled();
+  });
 
   it("scopes navigation, search and paging to the selected folder and account", async () => {
     const { user, dock, documents, client } = setup();

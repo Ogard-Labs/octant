@@ -22,7 +22,7 @@ import { revealWorkbookCell, useWorkbookPane } from "./useWorkbookPane";
 import { useFileDisplay } from "../privacy/displayMask";
 import { PreviewFidelityNotice } from "./PreviewFidelityNotice";
 import { DocumentQuote } from "./DocumentQuote";
-import { buildWorkbookViewModel } from "./previewChunkModel";
+import { buildWorkbookViewModel, type WorkbookViewModel } from "./previewChunkModel";
 
 const WORKBOOK_VIRTUALIZE_THRESHOLD = 50;
 const WORKBOOK_ROW_ESTIMATE_PX = 32;
@@ -93,7 +93,6 @@ export function WorkbookViewer(props: {
   const title = useFileDisplay().text(props.manifest.target.displayName);
   const model = useMemo(() => buildWorkbookViewModel(props.chunks), [props.chunks]);
   const [activeName, setActiveName] = useState(model.worksheets[0]?.name);
-  const panelRef = useRef<HTMLDivElement>(null);
   const safeActive = Math.max(
     0,
     model.worksheets.findIndex((entry) => entry.name === activeName),
@@ -102,14 +101,136 @@ export function WorkbookViewer(props: {
   useLayoutEffect(() => {
     setActiveName(sheet?.name);
   }, [sheet?.name]);
+
   const rows = sheet?.rows ?? [];
+  const { panelProps, grid, formulaBar, paneNotice, unsupportedMerges, selection } =
+    useSheetGrid(sheet);
+  if (model.worksheets.length === 0) {
+    return (
+      <section className="preview-viewer" aria-label="Workbook preview">
+        <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
+        <div className="preview-empty" role="status">
+          No worksheets decoded.
+        </div>
+      </section>
+    );
+  }
+
+  const { selectedValue, selectedDetail, row, column, address, range } = selection;
+  const formula = selectedDetail?.formula;
+  const cellQuote = [
+    formula === null ? "Formula unavailable" : formula ? "=" + formula : "",
+    selectedDetail?.result === "missing"
+      ? "No cached result"
+      : selectedDetail?.result === "cached"
+        ? "Cached result (may be stale): " + (selectedValue || "(empty text)")
+        : selectedDetail?.result === "error"
+          ? "Error: " + selectedValue
+          : selectedValue,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return (
+    <section className="preview-viewer" aria-label="Workbook preview">
+      <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
+      <div className="preview-viewer__chrome">
+        <h2 className="preview-viewer__title" title={title}>
+          {title}
+        </h2>
+        <div className="preview-viewer__meta">
+          <span>
+            {model.worksheets.length} {model.worksheets.length === 1 ? "sheet" : "sheets"}
+          </span>
+          <span>
+            {rows.length} {rows.length === 1 ? "row" : "rows"}
+          </span>
+        </div>
+        {paneNotice && (
+          <span className="oct-meta" role="status">
+            {paneNotice}
+          </span>
+        )}
+        {unsupportedMerges && (
+          <span className="oct-meta" role="status">
+            This sheet’s merged cells are shown separately.
+          </span>
+        )}
+        {sheet && selection.hasCells ? (
+          <DocumentQuote
+            manifest={props.manifest}
+            region={{
+              kind: "workbook",
+              worksheet: sheet.number,
+              startRow: row,
+              endRow: range?.endRow ?? row,
+              startColumn: column,
+              endColumn: range?.endColumn ?? column,
+            }}
+            label={address}
+            location={`sheet ${sheet.number}, ${address} (${sheet.name})`}
+            text={cellQuote}
+          />
+        ) : null}
+      </div>
+      <OctantTabs
+        className="preview-workbook"
+        onValueChange={(value) => {
+          const next = Number(value);
+          if (Number.isInteger(next) && next >= 0 && next < model.worksheets.length) {
+            setActiveName(model.worksheets[next]?.name);
+          }
+        }}
+        value={safeActive}
+      >
+        <OctantTabsList activateOnFocus aria-label="Worksheets" className="preview-workbook__tabs">
+          {model.worksheets.map((entry, index) => (
+            <OctantTabsTab key={index} value={index}>
+              {entry.name}
+            </OctantTabsTab>
+          ))}
+        </OctantTabsList>
+        {formulaBar}
+        <OctantTabsPanel key={sheet?.name} {...panelProps} value={safeActive}>
+          {grid}
+        </OctantTabsPanel>
+      </OctantTabs>
+    </section>
+  );
+}
+
+interface SheetRange {
+  readonly name: string;
+  readonly firstRow: number;
+  readonly firstColumn: number;
+  readonly rows: ReadonlyArray<ReadonlyArray<string>>;
+}
+
+/** A bounded rectangle with no file manifest, workbook actions or calculated results. */
+export function SheetRangeGrid(props: SheetRange) {
+  const { panelProps, grid, formulaBar } = useSheetGrid(props);
+  return (
+    <div className="preview-workbook min-w-0">
+      {formulaBar}
+      <div {...panelProps}>{grid}</div>
+    </div>
+  );
+}
+
+function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRange | undefined) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const sheet = source && "details" in source ? source : undefined;
+  const origin = source && "firstRow" in source ? source : undefined;
+  const firstColumn = origin?.firstColumn ?? 1;
+  const firstRow = origin?.firstRow ?? 1;
+  const name = source?.name;
+  const rows = source?.rows ?? [];
   const columnCount = useMemo(
     () => rows.reduce((max, row) => Math.max(max, row.length), 0),
     [rows],
   );
   const columns = useMemo(
-    () => Array.from({ length: columnCount }, (_, i) => indexToColumnLetters(i)),
-    [columnCount],
+    () => Array.from({ length: columnCount }, (_, i) => indexToColumnLetters(firstColumn + i - 1)),
+    [columnCount, firstColumn],
   );
   const merges = useMemo(
     () =>
@@ -122,13 +243,13 @@ export function WorkbookViewer(props: {
   const { activeCell, setActiveCell, pendingFocusRef, range } = usePreviewGridCell(
     rows.length,
     columnCount,
-    sheet?.name,
+    name,
     merges?.cells,
   );
   const virtualize = rows.length > WORKBOOK_VIRTUALIZE_THRESHOLD;
   const { layout: pane, visibleFocus } = useWorkbookPane(
     panelRef,
-    sheet?.name,
+    name,
     sheet?.frozenPane,
     rows.length,
     columnCount,
@@ -248,38 +369,14 @@ export function WorkbookViewer(props: {
     }
   };
 
-  if (model.worksheets.length === 0) {
-    return (
-      <section className="preview-viewer" aria-label="Workbook preview">
-        <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
-        <div className="preview-empty" role="status">
-          No worksheets decoded.
-        </div>
-      </section>
-    );
-  }
-
   const selectedValue = formatCell(rows[activeCell.row]?.[activeCell.col] ?? "");
   const selectedDetail = sheet?.details.get(`${activeCell.row}:${activeCell.col}`);
-  const row = activeCell.row + 1;
-  const column = activeCell.col + 1;
+  const row = firstRow + activeCell.row;
+  const column = firstColumn + activeCell.col;
   const address =
-    indexToColumnLetters(activeCell.col) +
+    indexToColumnLetters(column - 1) +
     String(row) +
     (range ? ":" + indexToColumnLetters(range.endColumn - 1) + String(range.endRow) : "");
-  const formula = selectedDetail?.formula;
-  const cellQuote = [
-    formula === null ? "Formula unavailable" : formula ? "=" + formula : "",
-    selectedDetail?.result === "missing"
-      ? "No cached result"
-      : selectedDetail?.result === "cached"
-        ? "Cached result (may be stale): " + (selectedValue || "(empty text)")
-        : selectedDetail?.result === "error"
-          ? "Error: " + selectedValue
-          : selectedValue,
-  ]
-    .filter(Boolean)
-    .join("\n");
   const renderBodyRow = (r: number) => {
     const top = r < pane.rows ? (r + 1) * pane.rowHeight : undefined;
     const frozenRow = frozenMarker(r, pane.rows);
@@ -296,7 +393,7 @@ export function WorkbookViewer(props: {
           data-frozen-row={frozenRow}
           style={top === undefined ? undefined : { top }}
         >
-          {r + 1}
+          {firstRow + r}
         </th>
         {columns.map((letter, c) => {
           const coord = `${r}:${c}`;
@@ -311,6 +408,9 @@ export function WorkbookViewer(props: {
           return (
             <td
               role="gridcell"
+              aria-label={
+                origin ? letter + (firstRow + r) + " " + (value || "Empty cell") : undefined
+              }
               ref={selected ? trackSelection : undefined}
               rowSpan={rowSpan}
               colSpan={colSpan}
@@ -347,130 +447,81 @@ export function WorkbookViewer(props: {
       </tr>
     ) : null;
 
-  return (
-    <section className="preview-viewer" aria-label="Workbook preview">
-      <PreviewFidelityNotice fidelity={props.manifest.fidelity} />
-      <div className="preview-viewer__chrome">
-        <h2 className="preview-viewer__title" title={title}>
-          {title}
-        </h2>
-        <div className="preview-viewer__meta">
-          <span>
-            {model.worksheets.length} {model.worksheets.length === 1 ? "sheet" : "sheets"}
-          </span>
-          <span>
-            {rows.length} {rows.length === 1 ? "row" : "rows"}
-          </span>
-        </div>
-        {pane.notice && (
-          <span className="oct-meta" role="status">
-            {pane.notice}
-          </span>
-        )}
-        {sheet?.mergedCells && !merges && (
-          <span className="oct-meta" role="status">
-            This sheet’s merged cells are shown separately.
-          </span>
-        )}
-        {sheet && columnCount > 0 ? (
-          <DocumentQuote
-            manifest={props.manifest}
-            region={{
-              kind: "workbook",
-              worksheet: sheet.number,
-              startRow: row,
-              endRow: range?.endRow ?? row,
-              startColumn: column,
-              endColumn: range?.endColumn ?? column,
-            }}
-            label={address}
-            location={`sheet ${sheet.number}, ${address} (${sheet.name})`}
-            text={cellQuote}
-          />
-        ) : null}
+  const formulaBar =
+    columnCount > 0 ? (
+      <FormulaBar address={address} value={selectedValue} detail={selectedDetail} />
+    ) : null;
+  const panelProps = {
+    className: "preview-viewer__body preview-viewer__body--flush mt-0",
+    ref: panelRef,
+    style: pane.rowHeight
+      ? { scrollPaddingLeft: pane.paddingLeft, scrollPaddingTop: pane.paddingTop }
+      : undefined,
+    tabIndex: columnCount === 0 ? 0 : -1,
+  };
+  const grid =
+    columnCount === 0 ? (
+      <div role="status" className="preview-empty">
+        Empty worksheet.
       </div>
-      <OctantTabs
-        className="preview-workbook"
-        onValueChange={(value) => {
-          const next = Number(value);
-          if (Number.isInteger(next) && next >= 0 && next < model.worksheets.length) {
-            setActiveName(model.worksheets[next]?.name);
-          }
-        }}
-        value={safeActive}
+    ) : (
+      <table
+        role="grid"
+        aria-readonly="true"
+        aria-rowcount={rows.length + 1}
+        aria-colcount={columnCount + 1}
+        aria-label={name ?? "Worksheet"}
+        className="preview-table datatable"
+        onKeyDown={handleTableKeyDown}
       >
-        <OctantTabsList activateOnFocus aria-label="Worksheets" className="preview-workbook__tabs">
-          {model.worksheets.map((entry, index) => (
-            <OctantTabsTab key={index} value={index}>
-              {entry.name}
-            </OctantTabsTab>
-          ))}
-        </OctantTabsList>
-        {columnCount > 0 && (
-          <FormulaBar address={address} value={selectedValue} detail={selectedDetail} />
-        )}
-        <OctantTabsPanel
-          key={sheet?.name}
-          className="preview-viewer__body preview-viewer__body--flush mt-0"
-          ref={panelRef}
-          style={
-            pane.rowHeight
-              ? { scrollPaddingLeft: pane.paddingLeft, scrollPaddingTop: pane.paddingTop }
-              : undefined
-          }
-          tabIndex={columnCount === 0 ? 0 : -1}
-          value={safeActive}
-        >
-          {columnCount === 0 ? (
-            <div role="status" className="preview-empty">
-              Empty worksheet.
-            </div>
+        <thead>
+          <tr aria-rowindex={1}>
+            <th className="rownum" aria-label="Row" scope="col" />
+            {columns.map((letter, c) => (
+              <th
+                key={letter}
+                scope="col"
+                data-frozen-column={frozenMarker(c, pane.left.length)}
+                style={pane.left[c] === undefined ? undefined : { left: pane.left[c] }}
+              >
+                {letter}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {lastItem ? (
+            <>
+              {virtualItems.map((item, i) => (
+                <Fragment key={item.index}>
+                  {spacer(item.start - (virtualItems[i - 1]?.end ?? pane.rowHeight))}
+                  {renderBodyRow(item.index)}
+                </Fragment>
+              ))}
+              {spacer(virtualizer.getTotalSize() + pane.rowHeight - lastItem.end)}
+            </>
+          ) : virtualize ? (
+            completeRows([]).map(renderBodyRow)
           ) : (
-            <table
-              role="grid"
-              aria-readonly="true"
-              aria-rowcount={rows.length + 1}
-              aria-colcount={columnCount + 1}
-              aria-label={`${sheet?.name ?? "Worksheet"}`}
-              className="preview-table datatable"
-              onKeyDown={handleTableKeyDown}
-            >
-              <thead>
-                <tr aria-rowindex={1}>
-                  <th className="rownum" aria-label="Row" scope="col" />
-                  {columns.map((letter, c) => (
-                    <th
-                      key={letter}
-                      scope="col"
-                      data-frozen-column={frozenMarker(c, pane.left.length)}
-                      style={pane.left[c] === undefined ? undefined : { left: pane.left[c] }}
-                    >
-                      {letter}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {lastItem ? (
-                  <>
-                    {virtualItems.map((item, i) => (
-                      <Fragment key={item.index}>
-                        {spacer(item.start - (virtualItems[i - 1]?.end ?? pane.rowHeight))}
-                        {renderBodyRow(item.index)}
-                      </Fragment>
-                    ))}
-                    {spacer(virtualizer.getTotalSize() + pane.rowHeight - lastItem.end)}
-                  </>
-                ) : virtualize ? (
-                  completeRows([]).map(renderBodyRow)
-                ) : (
-                  rows.map((_, index) => renderBodyRow(index))
-                )}
-              </tbody>
-            </table>
+            rows.map((_, index) => renderBodyRow(index))
           )}
-        </OctantTabsPanel>
-      </OctantTabs>
-    </section>
-  );
+        </tbody>
+      </table>
+    );
+  return {
+    panelProps,
+    grid,
+    formulaBar,
+    paneNotice: pane.notice,
+    unsupportedMerges: sheet?.mergedCells && !merges,
+    selection: {
+      hasCells: columnCount > 0,
+      selectedValue,
+      selectedDetail,
+      row,
+      column,
+      address,
+      range,
+    },
+  };
 }
