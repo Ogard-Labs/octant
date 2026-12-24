@@ -45,7 +45,6 @@ import {
   rememberModelChoice,
 } from "./providers/modelChoiceMemory";
 import {
-  createNewTaskDrafts,
   discardNewTaskDraftForPane,
   discardNewThreadDraft,
   NewTaskDraftsContext,
@@ -53,11 +52,7 @@ import {
   newThreadDraftScope,
   type NewTaskCreateFromSelection,
 } from "./composer/useNewTaskPrompt";
-import {
-  afterDraftKept,
-  keepNewThreadDraft,
-  type KeepNewThreadDraftResult,
-} from "./composer/newThreadDrafts";
+import { afterDraftKept } from "./composer/newThreadDrafts";
 import type { SavedComposerDraft } from "./composer/composerStashStore";
 import type { ComposerStashTodo } from "./composer/composerStashDraft";
 import { StreamRepliesContext } from "./transcript/streamReplies";
@@ -105,6 +100,9 @@ import {
   WorkThreadClientFailure,
   type WorkThreadClient,
 } from "@octant/client-runtime/work-thread-client";
+import { threadPaneActions } from "./app/threadPaneActions";
+import { useNewThreadDraftSession } from "./app/useNewThreadDraftSession";
+import { readerPresentation, useWorkspaceReaders } from "./app/useWorkspaceReaders";
 import { useWorkSettings } from "./work/useWorkSettings";
 import { recordFirstRunMode } from "./onboarding/recordFirstRunMode";
 import { createFirstRunSessionImportClient } from "./onboarding/firstRunSessionImportClient";
@@ -278,7 +276,6 @@ import type {
 import type {
   CodeBoardQuery,
   CodeProjectPullRequestDetailObserved,
-  CodeProjectPullRequestDetailQuery,
   CodeProjectPullRequestMergeMethod,
   CodeProjectPullRequestMergeOutcome,
   CodeProjectPullRequestRow,
@@ -1522,165 +1519,44 @@ function LaunchedShell(
     setProjectCreateInitialRepository(options?.initialRepository);
     setCreateOpen(true);
   }
-  const [draftCreating, setDraftCreating] = useState(false);
-  const [draftError, setDraftError] = useState<string>();
-  const [draftResetRevisions, setDraftResetRevisions] = useState<Readonly<Record<string, number>>>(
-    {},
-  );
-  const firstSendHostRef = useRef(readFirstSendHost);
-  firstSendHostRef.current = readFirstSendHost;
-  const newTaskDrafts = useMemo(
-    () => ({
-      ...createNewTaskDrafts(String(props.launch.windowId)),
-      firstSendHost: () => firstSendHostRef.current(),
-    }),
-    [props.launch.serverUrl, props.launch.windowId],
-  );
-  /**
-   * Start the mode's New thread draft over. A draft that holds words is kept
-   * among the sidebar's Saved drafts first, since a draft stays until it is sent or
-   * discarded (maintainer decision, 2026-12-05); `discarded` drops it, and
-   * `sent` does when `paneId` is the New thread pane that sent it.
-   * `takeIn` is a kept draft for the composer that starts over to take in.
-   */
-  function resetNewTaskDraft(
-    mode: OctantMode,
-    paneId?: PaneId,
-    outcome: "keep" | "sent" | "discarded" = "keep",
-    takeIn?: SavedComposerDraft,
-    expectedGeneration?: number,
-  ): KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult> {
-    const scope = newThreadDraftScope(mode);
-    const clearCodeDraftState = () => {
-      if (mode === "code") {
-        setPairedProject((previous) => (previous?.fromDraft ? undefined : previous));
-        setDraftPermissionMode(undefined);
-        setDraftPermissionPersistence(undefined);
-        setPendingDraftBranch(undefined);
-        setPendingDraftCoordinator(undefined);
-        setPendingDraftCoordinatorChoices({});
-      }
-    };
-    const clear = () => {
-      if (todoStartRef.current !== undefined) setTodoStart(undefined);
-      // Chat's welcome keeps its own text per pane, and only the pane that sent
-      // or started over loses it. The draft is the window's, so the active pane
-      // says nothing about it: discarding the draft from its Drafts row while a
-      // welcome was active emptied that welcome.
-      if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
-      // Save draft leaves an empty revision for the next move. A separate
-      // deletion can race the new composer's read or erase its restored text.
-      discardNewThreadDraft(newTaskDrafts, mode, takeIn === undefined ? "discard" : "replace");
-      setDraftResetRevisions((current) => ({ ...current, [scope]: (current[scope] ?? 0) + 1 }));
-      // Handed over with the clear, the kept draft reaches only the composer
-      // that starts over. Handed over at once, it reached the one being left
-      // while its words were still being kept, and landed under them.
-      setPendingSavedDraft(takeIn);
-      clearCodeDraftState();
-      setLinkedModels((current) => ({ ...current, [mode]: undefined }));
-    };
-    if (outcome === "keep") {
-      // Kept drafts predate isolated conversations. Saving these words as a
-      // normal Code prompt would silently restore them with tools available.
-      if (newTaskDrafts.readToolsOff(scope) && newTaskDrafts.read(scope).trim()) {
-        closeWorkspaceReaders();
-        setDraftError("Send or discard your Tools off draft before starting another thread.");
-        void controller.openDraftThread(mode);
-        return { status: "unavailable" };
-      }
-      if (!newThreadDraftHasContent(newTaskDrafts, mode)) {
-        clear();
-        return { status: "nothing" };
-      }
-      // Wait for the saved copy to commit before clearing so a failed or
-      // unavailable keep never overwrites an open draft with a handover seed.
-      return keepNewThreadDraft({
-        drafts: newTaskDrafts,
-        mode,
-        host: String(LOCAL_HOST_ID),
-        projectId: draftProjectSelectionRef.current[mode] ?? null,
-        clear,
-        deferClear: true,
-      }).then((result) => {
-        if (result.status === "unavailable" || result.status === "failed") {
-          closeWorkspaceReaders();
-          setDraftError(
-            result.status === "unavailable"
-              ? "This browser profile cannot keep drafts. Send or discard your open draft first."
-              : "Your open draft could not be saved on this client. Send or discard it before starting another.",
-          );
-          void controller.openDraftThread(mode, draftProjectSelectionRef.current[mode]);
-        } else if (result.status === "changed") {
-          if (result.retracked) {
-            setDraftResetRevisions((current) => ({
-              ...current,
-              [scope]: (current[scope] ?? 0) + 1,
-            }));
-          }
-          setDraftError("Your open draft changed while it was being saved, so it was kept open.");
-        }
-        return result;
-      });
-    }
-    // Only New thread's own composer sends the window's draft. A welcome sends
-    // its own words: clearing the draft then deleted one written in a New
-    // thread pane closed before, with its record. When a newer draft replaced
-    // the submitted one while creation was in flight, leave that newer draft
-    // and its to-do link intact.
-    const sentDraft =
-      paneId !== undefined &&
-      controller.workspace !== undefined &&
-      findWorkspacePane(controller.workspace.layouts[mode], paneId)?.surface.kind ===
-        "draft-thread";
-    const draftStillCurrent =
-      expectedGeneration === undefined || newTaskDrafts.generation(scope) === expectedGeneration;
-    if (outcome === "discarded" || (sentDraft && draftStillCurrent)) {
-      clear();
-    } else if (!sentDraft) {
-      if (todoStartRef.current !== undefined) setTodoStart(undefined);
-      if (paneId !== undefined) discardNewTaskDraftForPane(newTaskDrafts, mode, String(paneId));
-      clearCodeDraftState();
-    }
-    return { status: "nothing" };
-  }
-  // The Project an unbound draft composer targets, per mode. The draft lives
-  // in local state and unmounts while Settings covers the workspace; this is
-  // what lets it come back with the same Project instead of "Choose a Project".
-  /**
-   * The in-flight round trip that records a chosen Project on the draft
-   * surface. Sending is what asks the host for a checkout, and the host only
-   * authorizes one for a Project the window's persisted workspace already
-   * names — so a send that overtakes this binding asks for a checkout the
-   * window is not yet allowed to have, which is the refusal this whole path
-   * exists to remove.
-   */
   const projectOpenRequest = useRef(0);
   const failedProjectAutoOpens = useRef(new Set<ProjectId>());
-  const draftProjectBinding = useRef<Promise<void> | undefined>(undefined);
-  const [draftProjectSelection, setDraftProjectSelection] = useState<
-    Partial<Readonly<Record<OctantMode, ProjectId>>>
-  >({});
-  const draftProjectSelectionRef = useRef(draftProjectSelection);
-  draftProjectSelectionRef.current = draftProjectSelection;
-  // New thread's list of Projects, open for this mode.
-  const [newThreadProjectList, setNewThreadProjectList] = useState<{
-    readonly mode: OctantMode;
-    readonly coordinator: boolean;
-  }>();
-  // A Draft row's saved draft, waiting for New thread's composer to take it in.
-  const [pendingSavedDraft, setPendingSavedDraft] = useState<SavedComposerDraft>();
-  const [draftPendingMessage, setDraftPendingMessage] = useState<string>();
-  const [railPlaceholder, setRailPlaceholder] = useState<{
-    readonly title: string;
-    readonly message: string;
-  }>();
-  const [threadBoardRequested, setThreadBoardOpen] = useState(false);
-  const [codePullRequestsOpen, setCodePullRequestsOpen] = useState(false);
-  // Deliberately not cleared on mode switch: what waits on the user spans
-  // every mode, so the Inbox survives moving between them.
-  const [inboxOpen, setInboxOpen] = useState(false);
-  // The person's to-do list spans every mode, as the Inbox does.
-  const [todosOpen, setTodosOpen] = useState(false);
+  const {
+    draftCreating,
+    setDraftCreating,
+    draftError,
+    setDraftError,
+    draftResetRevisions,
+    resetComposer,
+    newTaskDrafts,
+    resetNewTaskDraft,
+    draftProjectBinding,
+    draftProjectSelection,
+    setDraftProjectSelection,
+    newThreadProjectList,
+    setNewThreadProjectList,
+    pendingSavedDraftProp,
+    draftPendingMessage,
+    setDraftPendingMessage,
+  } = useNewThreadDraftSession({
+    serverUrl: props.launch.serverUrl,
+    windowId: String(props.launch.windowId),
+    controller,
+    readFirstSendHost,
+    closeWorkspaceReaders: () => closeWorkspaceReaders(),
+    clearCodeSelection() {
+      setPairedProject((previous) => (previous?.fromDraft ? undefined : previous));
+      setDraftPermissionMode(undefined);
+      setDraftPermissionPersistence(undefined);
+      setPendingDraftBranch(undefined);
+      setPendingDraftCoordinator(undefined);
+      setPendingDraftCoordinatorChoices({});
+    },
+    clearTodoStart() {
+      if (todoStartRef.current !== undefined) setTodoStart(undefined);
+    },
+    clearLinkedModel: (mode) => setLinkedModels((current) => ({ ...current, [mode]: undefined })),
+  });
   // The to-do the open new-thread draft was started from. Any other new draft
   // clears it (resetNewTaskDraft), and the thread that draft creates is linked
   // to the to-do. Held in a ref too: the create handlers are async and read it
@@ -1694,10 +1570,6 @@ function LaunchedShell(
   const [unlinkedTodoStarts, setUnlinkedTodoStarts] = useState<
     ReadonlyMap<string, TodoUnlinkedStart>
   >(() => new Map());
-  // Like the Inbox, what finished and waits for a look spans the window, so
-  // moving between modes keeps the page; its list follows the active mode's
-  // To review count.
-  const [reviewOpen, setReviewOpen] = useState(false);
   // Home is one page in every mode, opened over the workspace like the pages
   // above, so New thread's unsent text waits under it; moving between modes
   // keeps it, as it keeps the Inbox.
@@ -1719,8 +1591,33 @@ function LaunchedShell(
     document.addEventListener("focusin", remember);
     return () => document.removeEventListener("focusin", remember);
   }, []);
-  const [projectsListOpen, setProjectsListOpen] = useState(false);
-  const [githubIssuesOpen, setGithubIssuesOpen] = useState(false);
+  const { destination, actions: readerActions } = useWorkspaceReaders(homeOpen, setHomeOpen);
+  const {
+    closeWorkspaceReaders,
+    setProjectsListOpen,
+    setThreadBoardOpen,
+    setCodePullRequestsOpen,
+    setInboxOpen,
+    setTodosOpen,
+    setReviewOpen,
+    setGithubIssuesOpen,
+    setLinearIssuesOpen,
+    setArchiveOpen,
+    setAutomationCenterOpen,
+    setAgentsCenterOpen,
+    setArtifactLibraryOpen,
+    setImageLibraryOpen,
+    setNavigatorOpen,
+    setRailPlaceholder,
+    setSelectedProjectPullRequest,
+  } = readerActions;
+  const railPlaceholder = destination.page === "placeholder" ? destination.placeholder : undefined;
+  const codePullRequestsOpen = destination.page === "pull-requests";
+  const inboxOpen = destination.page === "inbox";
+  const todosOpen = destination.page === "todos";
+  const reviewOpen = destination.page === "review";
+  const projectsListOpen = destination.page === "projects";
+  const githubIssuesOpen = destination.page === "github-issues";
   const [pendingIssue, setPendingIssue] = useState<RepositoryIssueRow>();
   // A Linear issue a row on Home handed to New thread with its words.
   const [pendingCreateFrom, setPendingCreateFrom] = useState<NewTaskCreateFromSelection>();
@@ -1756,18 +1653,17 @@ function LaunchedShell(
   const [githubRepositoryCatalogueCapability, setGithubRepositoryCatalogueCapability] = useState<
     RepositoryCatalogueCapability | undefined
   >(undefined);
-  const [linearIssuesOpen, setLinearIssuesOpen] = useState(false);
+  const linearIssuesOpen = destination.page === "linear-issues";
   const [linearIssuesRead, setLinearIssuesRead] = useState(false);
   const [linearAccounts, setLinearAccounts] = useState<ReadonlyArray<IntegrationAccountEntry>>([]);
   const linearAvailabilityGenerationRef = useRef(0);
-  const [selectedProjectPullRequest, setSelectedProjectPullRequest] = useState<
-    CodeProjectPullRequestDetailQuery | undefined
-  >();
+  const selectedProjectPullRequest =
+    destination.page === "workspace" ? destination.review : undefined;
   const selectedProjectPullRequestKey =
     selectedProjectPullRequest === undefined
       ? undefined
       : projectPullRequestKey(selectedProjectPullRequest);
-  const [automationCenterOpen, setAutomationCenterOpen] = useState(false);
+  const automationCenterOpen = destination.page === "automations";
   const [automationCenterFocusId, setAutomationCenterFocusId] = useState<string>();
   const [workflowRunFocus, setWorkflowRunFocus] = useState<WorkflowRunTarget | "history">();
   // The focus is a one-shot request; keeping it past closing would reselect
@@ -1779,10 +1675,10 @@ function LaunchedShell(
       setWorkflowRunFocus(undefined);
     }
   }, [automationCenterOpen]);
-  const [agentsCenterOpen, setAgentsCenterOpen] = useState(false);
-  const [archiveOpen, setArchiveOpen] = useState(false);
-  const [artifactLibraryOpen, setArtifactLibraryOpen] = useState(false);
-  const [imageLibraryOpen, setImageLibraryOpen] = useState(false);
+  const agentsCenterOpen = destination.page === "agents";
+  const archiveOpen = destination.page === "archive";
+  const artifactLibraryOpen = destination.page === "artifact-library";
+  const imageLibraryOpen = destination.page === "image-library";
   const [draftProviderInstanceId, setDraftProviderInstanceId] = useState<
     import("@octant/contracts/providers").ProviderInstanceId | undefined
   >(() => readLastModelChoice()?.providerInstanceId);
@@ -1993,7 +1889,7 @@ function LaunchedShell(
     [setDockVisible],
   );
   const [previewBottomPanelHeight, setPreviewBottomPanelHeight] = useState<number>();
-  const [navigatorOpen, setNavigatorOpen] = useState(false);
+  const navigatorOpen = destination.page === "navigator";
   const navigatorOpener = useRef<HTMLElement | null>(null);
   const navigatorReturnsFocus = useRef(false);
   // Focus goes back once the commit that hides Navigator has shown the pane it
@@ -2681,7 +2577,6 @@ function LaunchedShell(
   // the request flags keep their value so a board that was open closes with
   // the plugin and the thread data underneath is untouched.
   const threadBoardAvailable = isThreadBoardAvailable("code", firstPartyPluginsEffective);
-  const threadBoardOpen = threadBoardAvailable && threadBoardRequested;
   useEffect(() => {
     if (threadBoardAvailable) return;
     setThreadBoardOpen(false);
@@ -2718,9 +2613,16 @@ function LaunchedShell(
   // A window with no Navigator client has nothing to open; every other state,
   // the one with no model chosen included, is somewhere the person can act.
   const navigatorAvailable = navigatorAssistant.state.kind !== "unsupported";
+  const reader = readerPresentation(
+    destination,
+    activeMode,
+    threadBoardAvailable,
+    navigatorAvailable,
+  );
+  const threadBoardOpen = reader.page === "thread-board";
   // By default Navigator opens as a full-width primary thread in the main
   // workspace; it can also be added as a tab inside any thread's side dock.
-  const navigatorWorkspaceOpen = navigatorAvailable && navigatorOpen;
+  const navigatorWorkspaceOpen = reader.page === "navigator";
   // The one Zen plugin switch. Every Zen entry point below reads `zen.enabled`
   // (derived from `zenSwitchedOn`) rather than the plugin map again.
   const zen = useZenController({
@@ -7592,7 +7494,6 @@ function LaunchedShell(
   }, [isNarrow]);
 
   function selectProjectPullRequestIdentity(identity: PullRequestIdentity, title?: string): void {
-    closeWorkspaceReaders();
     setSelectedProjectPullRequest({
       projectId: identity.projectId,
       repositoryOwner: identity.repositoryOwner,
@@ -8218,6 +8119,33 @@ function LaunchedShell(
       ),
     [providerController.instances],
   );
+  const {
+    pinChatThreadInPane,
+    pinCodeThreadInPane,
+    pinWorkThreadInPane,
+    selectChatThread,
+    selectCodeThread,
+    selectWorkThread,
+  } = threadPaneActions({
+    controller,
+    closeWorkspaceReaders,
+    rows: {
+      chat: chatController.status === "ready" ? chatController.navigation : [],
+      code: codeController.navigation,
+      work: workNavigation.navigation,
+    },
+    wakeIfDue: {
+      chat(threadId) {
+        if (navigationModel.markedChatNavigation.find((row) => row.threadId === threadId)?.woke)
+          void chatController.wakeThread(decodeChatThreadId(threadId));
+      },
+      code(threadId) {
+        if (navigationModel.codeProjectThreads.find((row) => row.threadId === threadId)?.woke)
+          void codeController.wakeThread(decodeCodeThreadId(threadId));
+      },
+      work: wakeWorkThreadIfDue,
+    },
+  });
   useMenuBarThread({
     bridge: props.hostBridge,
     ready: controller.status === "ready",
@@ -9216,29 +9144,7 @@ function LaunchedShell(
   const projectsDestinationActive =
     projectsListOpen || (selectedProjectTabId !== undefined && !readerOpen);
   const activeSidebarDestination: SidebarNavigationDescriptorId | undefined =
-    projectsDestinationActive
-      ? "projects"
-      : inboxOpen
-        ? "inbox"
-        : todosOpen
-          ? "todos"
-          : threadBoardOpen || (reviewOpen && threadBoardAvailable)
-            ? "thread-board"
-            : codePullRequestsOpen
-              ? "pull-requests"
-              : githubIssuesOpen
-                ? "github-issues"
-                : linearIssuesOpen
-                  ? "linear-issues"
-                  : automationCenterOpen
-                    ? "automations"
-                    : agentsCenterOpen
-                      ? "agents"
-                      : artifactLibraryOpen
-                        ? "artifact-library"
-                        : imageLibraryOpen
-                          ? "image-library"
-                          : undefined;
+    projectsDestinationActive ? "projects" : reader.sidebar;
   // Back and forward step through the pages and tabs this window opened.
   // A window still loading or recovering has no workspace yet, so no place.
   const historyPane =
@@ -9280,15 +9186,7 @@ function LaunchedShell(
     }
     if (frontDraft !== start.draft || activeMode !== start.mode) setTodoStart(undefined);
   }, [frontPlace, todoStart]);
-  // Home, Review and the archive are reader pages too, opened from elsewhere
-  // than the sidebar; without their own place, Back skipped straight past them.
-  const historyPage: WindowPage | undefined = homeOpen
-    ? "home"
-    : reviewOpen
-      ? "review"
-      : archiveOpen
-        ? "archive"
-        : activeSidebarDestination;
+  const historyPage = reader.history ?? activeSidebarDestination;
   const currentWindowPlace = useMemo<WindowPlace | undefined>(
     () =>
       historyPage !== undefined
@@ -9434,17 +9332,6 @@ function LaunchedShell(
     [projectController.allProjects, providerController.instances],
   );
   const canRestoreTodoSource = todoList.canRestore;
-  const settlePendingSavedDraft = useCallback(() => setPendingSavedDraft(undefined), []);
-  const pendingSavedDraftProp = useMemo(
-    () =>
-      pendingSavedDraft === undefined
-        ? undefined
-        : {
-            entry: pendingSavedDraft,
-            onSettled: settlePendingSavedDraft,
-          },
-    [pendingSavedDraft, settlePendingSavedDraft],
-  );
   const changeDraftTodoSource = useCallback(
     (source: ComposerStashTodo | undefined) =>
       setTodoStart(
@@ -9667,11 +9554,6 @@ function LaunchedShell(
 
   const { codeProjectThreads, markedChatNavigation, workProjectThreads } = navigationModel;
 
-  // Work and Code start screens share one shape: tiles, then the card area.
-  // Code reads the host's activity line off the board; Work has no board card to
-  // read, so its rows come from the navigation rows that already say a turn is
-  // executing. Work counts its Chat and Work threads together, as its list does.
-
   // Work has no controller of its own for thread metadata: a rest command
   // goes straight to the client with the version the sidebar last saw, and
   // the host's answer is folded back into the navigation list.
@@ -9741,104 +9623,7 @@ function LaunchedShell(
     if (outcome.status === "refused") setWindowNotice(couldNotDo(outcome.message));
   }
 
-  function pinChatThreadInPane(threadId: string): void {
-    if (chatController.status !== "ready") return;
-    const thread = chatController.navigation.find((candidate) => candidate.threadId === threadId);
-    if (thread === undefined) return;
-    void controller.pinInPane(
-      threadDragSurface("chat", {
-        rowId: threadId,
-        threadId,
-        title: thread.title,
-        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
-      }),
-      thread.projectId === undefined ? undefined : decodeProjectId(thread.projectId),
-    );
-  }
-
-  function pinCodeThreadInPane(threadId: string): void {
-    const thread = codeController.navigation.find(
-      (candidate) => String(candidate.threadId) === threadId,
-    );
-    if (thread === undefined) return;
-    void controller.pinInPane(
-      threadDragSurface("code", {
-        rowId: threadId,
-        threadId,
-        title: thread.title,
-        projectId: String(thread.projectId),
-      }),
-      thread.projectId,
-    );
-  }
-
-  function pinWorkThreadInPane(threadId: string): void {
-    const thread = workNavigation.navigation.find(
-      (candidate) => String(candidate.threadId) === threadId,
-    );
-    if (thread === undefined) return;
-    void controller.pinInPane(
-      threadDragSurface("work", {
-        rowId: threadId,
-        threadId,
-        title: thread.title,
-        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
-      }),
-      thread.projectId === undefined ? undefined : decodeProjectId(thread.projectId),
-    );
-  }
-
-  // One thread-selection handler per mode. The sidebar and every Project
-  // Overview call the same one, so a row opens the same thread wherever it is
-  // rendered.
-  function selectChatThread(threadId: string) {
-    if (chatController.status !== "ready") return;
-    const thread = chatController.navigation.find((candidate) => candidate.threadId === threadId);
-    if (thread === undefined) return;
-    // Opening a thread whose snooze ended is the acknowledgement; the host
-    // drops the stale snooze so the row stops saying "Woke".
-    if (markedChatNavigation.find((row) => row.threadId === threadId)?.woke === true) {
-      void chatController.wakeThread(decodeChatThreadId(threadId));
-    }
-    // Picking a thread means "show me this thread": a Board or Inbox that was
-    // open stays out of the way rather than keeping the pane while the row
-    // highlights underneath it.
-    closeWorkspaceReaders();
-    markInteraction("renderer", "thread-open-requested");
-    markInteractionAfterPaint("thread-open");
-    void controller.openChatThread(
-      decodeChatThreadId(threadId),
-      thread.title,
-      thread.projectId === undefined ? undefined : decodeProjectId(thread.projectId),
-    );
-  }
-
-  function selectCodeThread(navigationId: string) {
-    const thread = codeController.navigation.find(
-      (candidate) => String(candidate.threadId) === navigationId,
-    );
-    if (thread === undefined) return;
-    // Opening a thread whose snooze ended is the acknowledgement: the host
-    // drops the stale snooze so the row stops saying "Woke". A thread opened
-    // from inside the Snoozed shelf keeps its snooze; peeking is not waking.
-    const row = codeProjectThreads.find((candidate) => candidate.threadId === navigationId);
-    if (row?.woke === true) void codeController.wakeThread(decodeCodeThreadId(navigationId));
-    closeWorkspaceReaders();
-    markInteraction("renderer", "thread-open-requested");
-    markInteractionAfterPaint("thread-open");
-    void controller.openCodeThread(
-      decodeCodeThreadId(navigationId),
-      thread.title,
-      undefined,
-      thread.projectId,
-    );
-  }
-
-  function selectWorkThread(navigationId: string) {
-    const thread = workNavigation.navigation.find(
-      (candidate) => String(candidate.threadId) === navigationId,
-    );
-    if (thread === undefined) return;
+  function wakeWorkThreadIfDue(navigationId: string) {
     if (workProjectThreads.find((row) => row.threadId === navigationId)?.woke === true) {
       void runWorkRestCommand(navigationId, (expectedVersion) => ({
         kind: "wake-work-thread",
@@ -9846,15 +9631,6 @@ function LaunchedShell(
         expectedVersion,
       }));
     }
-    closeWorkspaceReaders();
-    markInteraction("renderer", "thread-open-requested");
-    markInteractionAfterPaint("thread-open");
-    void controller.openWorkThread(
-      decodeWorkThreadId(navigationId),
-      thread.title,
-      undefined,
-      thread.projectId === undefined ? undefined : decodeProjectId(thread.projectId),
-    );
   }
 
   function openArchivedThread(entry: ArchivedThreadEntry) {
@@ -9993,7 +9769,6 @@ function LaunchedShell(
   }
 
   function openProjects() {
-    closeWorkspaceReaders();
     setProjectsListOpen(true);
   }
 
@@ -10043,32 +9818,6 @@ function LaunchedShell(
       "image-library": openImageLibrary,
       projects: openProjects,
     };
-  }
-
-  /**
-   * Global workspace destinations are mutually exclusive. A reader may hide
-   * the workspace while it is open, so any navigation that targets a draft or
-   * thread dismisses the reader first instead of opening the destination
-   * invisibly behind it.
-   */
-  function closeWorkspaceReaders() {
-    setHomeOpen(false);
-    setProjectsListOpen(false);
-    setRailPlaceholder(undefined);
-    setAutomationCenterOpen(false);
-    setAgentsCenterOpen(false);
-    setArtifactLibraryOpen(false);
-    setImageLibraryOpen(false);
-    setSelectedProjectPullRequest(undefined);
-    setThreadBoardOpen(false);
-    setCodePullRequestsOpen(false);
-    setInboxOpen(false);
-    setTodosOpen(false);
-    setReviewOpen(false);
-    setGithubIssuesOpen(false);
-    setLinearIssuesOpen(false);
-    setArchiveOpen(false);
-    setNavigatorOpen(false);
   }
 
   /** New coordinator: an ordinary Code draft whose thread becomes a coordinator. */
@@ -10521,7 +10270,6 @@ function LaunchedShell(
   }
 
   function openAgentsCenter() {
-    closeWorkspaceReaders();
     setAgentsCenterOpen(true);
   }
 
@@ -10529,7 +10277,6 @@ function LaunchedShell(
   // Center it is not dismissed when the mode changes: a person who opened it
   // in Work is looking for the same artifacts in Code.
   function openArtifactLibrary() {
-    closeWorkspaceReaders();
     setArtifactLibraryOpen(true);
   }
 
@@ -10774,12 +10521,10 @@ function LaunchedShell(
   }
 
   function openImageLibrary() {
-    closeWorkspaceReaders();
     setImageLibraryOpen(true);
   }
 
   function openArchive() {
-    closeWorkspaceReaders();
     setArchiveOpen(true);
   }
 
@@ -10816,10 +10561,9 @@ function LaunchedShell(
   // what works, with no composer. New thread is a different screen (Chat's is
   // its welcome), and its unsent text waits under the page for Back.
   function openHome() {
-    closeWorkspaceReaders();
     // Asked for again over Home, the first answer stands.
     if (!homeOpen) homeReturnFocus.current = lastWorkspaceFocus.current;
-    setHomeOpen(true);
+    readerActions.showHome();
   }
 
   // Back from Home. Focus was on the page, which unmounting dropped on the
@@ -10887,7 +10631,6 @@ function LaunchedShell(
         ? active
         : (document.querySelector<HTMLElement>('[data-rail-item="navigator"]') ??
           document.querySelector<HTMLElement>(".sidebar-profile .sidebar-item"));
-    closeWorkspaceReaders();
     setNavigatorOpen(true);
   }
   function closeNavigator() {
@@ -10913,12 +10656,10 @@ function LaunchedShell(
   }
 
   function openInbox() {
-    closeWorkspaceReaders();
     setInboxOpen(true);
   }
 
   function openTodos() {
-    closeWorkspaceReaders();
     setTodosOpen(true);
   }
 
@@ -11036,7 +10777,6 @@ function LaunchedShell(
   // The start screen's review card and the palette land on the one page that
   // lists the threads waiting for review.
   function openReview() {
-    closeWorkspaceReaders();
     setReviewOpen(true);
   }
   async function readFirstSendHost() {
@@ -11087,11 +10827,7 @@ function LaunchedShell(
             attempt.finish();
             // The managed-worktree progress belongs to the mounted composer.
             // Reset its local controls only after that progress has moved.
-            if (cleared === source.drafts.generation(source.scope))
-              setDraftResetRevisions((current) => ({
-                ...current,
-                [source.scope]: (current[source.scope] ?? 0) + 1,
-              }));
+            if (cleared === source.drafts.generation(source.scope)) resetComposer(source.scope);
           },
         };
       }
