@@ -147,7 +147,7 @@ it(
     const status = { action: "status", requestId: id } as const;
     const actor = decodeEventActor({ kind: "local-user", actorId: randomUUID() });
 
-    // A fleet operation may use the same correlation ID on independent hosts.
+    // A fleet operation may use the same request ID on independent hosts.
     // Supply runner files and use the in-process listener so pairings survive a restart.
     async function prepare(name: string, fromVersion: string, toVersion: string) {
       const directory = join(home, name);
