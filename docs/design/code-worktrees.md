@@ -1021,10 +1021,11 @@ The host reads a worktree's changes outside any sandbox, so it runs nothing a
 repository configured: Git starts with `core.fsmonitor=false`,
 `GIT_OPTIONAL_LOCKS=0`, no global or system config, and
 `--ignore-submodules=dirty`, and a repository whose local or worktree config
-gives a filter a clean or process command is not read at all (its worktree is
-never found clean). Checked with a fixture whose fsmonitor and clean filter
-write a marker file: plain `git status` runs both, the host's read runs
-neither.
+gives a filter a clean, smudge or process command is not read at all (its worktree is
+never found clean). Archive and timer cleanup also disable file monitors and
+hooks during the final removal, including Git's own check in the linked
+checkout. This applies with Strict off because permission to reclaim a folder
+does not authorize programs chosen by that folder.
 
 Settings › Code › Worktrees on this computer lists the Git worktrees other
 tools and agents made, found without an index: a bounded walk of the home
