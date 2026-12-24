@@ -68,7 +68,7 @@ function ExcelPreview({ preview }: { readonly preview: ExcelReview }) {
         {preview.sheets.length === 1 ? "worksheet" : "worksheets"}
       </p>
       <div
-        className="max-h-64 overflow-auto overscroll-contain wrap-anywhere"
+        className="max-h-[min(40vh,20rem)] overflow-auto overscroll-contain wrap-anywhere"
         role="region"
         aria-label="Excel preview"
         tabIndex={0}
