@@ -450,6 +450,7 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
   }
 
   const renderCap = input.budget.maxRenderBytes;
+  let mergeBytesLeft = input.includeCellDetails ? mergeAllowance(parsed, renderCap) : 0;
   let renderedBytes = 0;
   let sequence = 0;
   let hitCap = false;
@@ -474,8 +475,7 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
         const row = sheet.rows[rowIndex];
         if (row === undefined) break;
         const details = input.includeCellDetails ? sheet.details.get(rowIndex + 1) : undefined;
-        let rowBytes = details ? Buffer.byteLength(JSON.stringify(details)) : 0;
-        for (const cell of row) rowBytes += estimateCellBytes(cell);
+        const rowBytes = estimateRowBytes(row, details);
         if (window.length > 0 && windowBytes + rowBytes > MAX_PREVIEW_CHUNK_TEXT_BYTES) break;
         if (
           rowBytes > MAX_PREVIEW_CHUNK_TEXT_BYTES ||
@@ -499,24 +499,28 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
       const isLastSheet = sheetIndex === parsed.worksheets.length - 1;
       const isFinal =
         (hitCap || (rowIndex >= sheet.rows.length && isLastSheet)) && !parsed.truncated;
-      // Keep data and pane priority. Charge both hints against both limits.
-      const fits = (hint: object) => {
-        const bytes = Buffer.byteLength(JSON.stringify(hint));
-        if (
-          windowBytes + bytes > MAX_PREVIEW_CHUNK_TEXT_BYTES ||
-          (renderCap !== undefined && renderedBytes + bytes > renderCap)
-        )
-          return false;
-        windowBytes += bytes;
-        renderedBytes += bytes;
-        return true;
-      };
       const layout = input.includeCellDetails && startRow === 1 ? sheet : undefined;
-      const frozenPane = layout?.frozenPane;
+      let frozenPane = layout?.frozenPane;
+      if (frozenPane) {
+        const bytes = Buffer.byteLength(JSON.stringify({ frozenPane }));
+        if (
+          windowBytes + bytes <= MAX_PREVIEW_CHUNK_TEXT_BYTES &&
+          (renderCap === undefined || renderedBytes + bytes <= renderCap)
+        ) {
+          windowBytes += bytes;
+          renderedBytes += bytes;
+        } else frozenPane = undefined;
+      }
       let mergedCells = layout?.mergedCells;
-      const includePane = frozenPane && fits({ frozenPane });
-      if (mergedCells && !fits({ mergedCells })) {
-        mergedCells = fits({ mergedCells: "unsupported" }) ? "unsupported" : undefined;
+      if (mergedCells) {
+        const available = Math.min(mergeBytesLeft, MAX_PREVIEW_CHUNK_TEXT_BYTES - windowBytes);
+        let bytes = Buffer.byteLength(JSON.stringify({ mergedCells }));
+        if (bytes > available) {
+          mergedCells = "unsupported";
+          bytes = Buffer.byteLength(JSON.stringify({ mergedCells }));
+        }
+        if (bytes <= available) mergeBytesLeft -= bytes;
+        else mergedCells = undefined;
       }
       const chunk = decodePreviewChunk({
         chunkId: input.chunkId,
@@ -537,7 +541,7 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
           worksheetName: sheet.name,
           rows: window,
           ...(cellDetails.length ? { cellDetails } : {}),
-          ...(includePane ? { frozenPane } : {}),
+          ...(frozenPane ? { frozenPane } : {}),
           ...(mergedCells ? { mergedCells } : {}),
         },
         isFinal,
@@ -547,6 +551,33 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
       if (hitCap) break;
     } while (rowIndex < sheet.rows.length);
   }
+}
+
+// The first window may describe the last row. Reserve the original data and
+// pane costs across all sheets before spending any bytes on merges, including
+// fallback markers. Keep this allowance separate so hints cannot end paging.
+function mergeAllowance(workbook: ParsedWorkbook, cap: number | undefined): number {
+  if (cap === undefined) return Infinity;
+  if (!workbook.worksheets.some((sheet) => sheet.mergedCells)) return 0;
+  let remaining = cap;
+  for (const sheet of workbook.worksheets) {
+    if (sheet.frozenPane)
+      remaining -= Buffer.byteLength(JSON.stringify({ frozenPane: sheet.frozenPane }));
+    for (const [index, row] of sheet.rows.entries()) {
+      remaining -= estimateRowBytes(row, sheet.details.get(index + 1));
+      if (remaining <= 0) return 0;
+    }
+  }
+  return Math.max(0, remaining);
+}
+
+function estimateRowBytes(
+  row: readonly WorkbookCellValue[],
+  details: readonly WorkbookCellDetail[] | undefined,
+): number {
+  let bytes = details ? Buffer.byteLength(JSON.stringify(details)) : 0;
+  for (const cell of row) bytes += estimateCellBytes(cell);
+  return bytes;
 }
 
 function estimateCellBytes(cell: WorkbookCellValue): number {

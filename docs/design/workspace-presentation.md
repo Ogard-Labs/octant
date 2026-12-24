@@ -207,7 +207,8 @@ value at the top left so it stays visible when a range is larger than the
 scrolling area. Keep every row in a span together across row windows,
 including the focused and frozen cells. Mark the frozen edge at the end
 of the span. If a refresh merges the focused cell, move focus to the
-top-left cell. Leave focus elsewhere alone.
+top-left cell. Leave focus elsewhere alone, including in the formula bar.
+Reset the formula bar's scroll position when the selected address changes.
 
 In slide previews, show simple tables between the surrounding text shapes.
 Give each table a name, mark the indicated row and column headers, wrap cell

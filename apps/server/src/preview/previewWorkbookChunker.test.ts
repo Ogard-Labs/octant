@@ -226,17 +226,89 @@ describe("local workbook merges", () => {
     }
   });
 
-  it("counts the hint against the budget and falls back to a warning or just the data", () => {
+  it("spends only the bytes left after every window on a range or its warning", () => {
+    const dataBytes = 7 + 5 + 8; // Budget, Cost and Revenue.
     const bytes = Buffer.byteLength(JSON.stringify({ mergedCells: [range] }));
-    const limited = chunks(valid, 7 + bytes);
-    expect(limited).toHaveLength(1);
-    expect(limited[0]).toHaveProperty("mergedCells", [range]);
-    expect(chunks(valid, 7 + bytes - 1)[0]).toHaveProperty("mergedCells", "unsupported");
-    expect(chunks(valid, 7)[0]).toEqual({
-      kind: "workbook",
-      worksheetName: "Sheet1",
-      rows: [["Budget"]],
-    });
+    const full = chunks(valid, dataBytes + bytes);
+    expect(full).toHaveLength(3);
+    expect(full[0]).toHaveProperty("mergedCells", [range]);
+    const warning = chunks(valid, dataBytes + bytes - 1);
+    expect(warning).toHaveLength(3);
+    expect(warning[0]).toHaveProperty("mergedCells", "unsupported");
+    expect(chunks(valid, dataBytes)).toEqual(chunks("", dataBytes));
+  });
+
+  it("keeps row 8192 when a merge spanning the final two rows would exceed 4 MiB", () => {
+    // Each row costs 512 bytes except the last, which leaves 32 for a warning.
+    const rows = Array.from({ length: 8191 }, () => ["x".repeat(511)]);
+    rows.push(["", "y".repeat(478)]);
+    writeFileSync(
+      filePath,
+      buildXlsxFixture(rows, {
+        sharedStrings: true,
+        merges: '<mergeCells><mergeCell ref="A8191:A8192"/></mergeCells>',
+      }),
+    );
+    const windows = [
+      ...produceWorkbookChunks({
+        filePath,
+        chunkId,
+        targetId,
+        sourceVersion: versionOfFile(),
+        includeCellDetails: true,
+        budget: { ...DEFAULT_WORKBOOK_BUDGET, maxRenderBytes: 4 * 1024 * 1024 },
+      }),
+    ];
+    expect(windows.at(-1)?.descriptor).toMatchObject({ endRow: 8192 });
+    expect(windows.at(-1)?.isFinal).toBe(true);
+    expect(windows[0]?.payload).toHaveProperty("mergedCells", "unsupported");
+  });
+
+  it("reserves later sheets' pane counts, formulas and rows before any merge hints", () => {
+    writeFileSync(filePath, buildXlsxFixture(grid, { merges: valid }));
+    const sourceVersion = versionOfFile();
+    const frozenPane = { rows: 1, columns: 0 };
+    const formula = [{ row: 2, column: 1, formula: "1-1", result: "cached" as const }];
+    const cellBytes = 20 + 7 + 8; // First grid, Total plus its blank, and cached zero.
+    const dataBytes =
+      cellBytes +
+      Buffer.byteLength(JSON.stringify(formula)) +
+      Buffer.byteLength(JSON.stringify({ frozenPane }));
+    const warningBytes = Buffer.byteLength(JSON.stringify({ mergedCells: "unsupported" }));
+    for (const spare of [0, warningBytes - 1, warningBytes, 2 * warningBytes]) {
+      const windows = [
+        ...produceWorkbookChunks({
+          filePath,
+          chunkId,
+          targetId,
+          sourceVersion,
+          includeCellDetails: true,
+          parsed: {
+            truncated: false,
+            worksheets: [
+              { name: "Budget", rows: grid, mergedCells: [range], details: new Map() },
+              {
+                name: "Sales",
+                rows: [["Total", ""], [0]],
+                frozenPane,
+                mergedCells: [{ ...range, endRow: 1 }],
+                details: new Map([[2, formula]]),
+              },
+            ],
+          },
+          budget: { ...DEFAULT_WORKBOOK_BUDGET, maxRenderBytes: dataBytes + spare },
+        }),
+      ];
+      expect(windows[1]?.payload).toMatchObject({
+        frozenPane,
+        rows: [["Total", ""], [0]],
+        cellDetails: formula,
+      });
+      for (const [index, { payload }] of windows.entries()) {
+        if (spare < (index + 1) * warningBytes) expect(payload).not.toHaveProperty("mergedCells");
+        else expect(payload).toHaveProperty("mergedCells", "unsupported");
+      }
+    }
   });
 
   it("ignores foreign and nested containers and never infers a merge from blanks", () => {

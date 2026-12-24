@@ -143,6 +143,27 @@ describe("Workbook merged cells", () => {
     expect(screen.getByRole("gridcell", { selected: true })).toHaveTextContent("A1");
   });
 
+  it("keeps keyboard focus in the formula bar and resets its scroll only when the address changes", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(workbook(undefined));
+    await user.click(screen.getByRole("gridcell", { name: "A1" }));
+    await user.tab({ shift: true });
+    const contents = screen.getByRole("region", { name: "Cell A1 contents" });
+    expect(contents).toHaveFocus();
+    contents.scrollTop = 72;
+    contents.scrollLeft = 20;
+    rerender(workbook(undefined));
+    expect(contents.scrollTop).toBe(72);
+    rerender(workbook(undefined, [corner]));
+    expect(screen.getByRole("region", { name: "Cell A1:B2 contents" })).toHaveFocus();
+    expect(contents.scrollTop).toBe(0);
+    expect(contents.scrollLeft).toBe(0);
+    rerender(workbook(undefined));
+    expect(contents).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("gridcell", { selected: true })).toHaveFocus();
+  });
+
   it("keeps cells separate for unsupported layouts, missing rows and spans across frozen edges", () => {
     size(420);
     const { rerender } = render(workbook(undefined, "unsupported"));

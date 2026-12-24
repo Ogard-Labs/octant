@@ -45,6 +45,13 @@ function FormulaBar(props: {
   readonly detail: WorkbookCellDetail | undefined;
 }) {
   const { address, value, detail } = props;
+  const contents = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const region = contents.current;
+    if (!region) return;
+    region.scrollTop = 0;
+    region.scrollLeft = 0;
+  }, [address]);
   const formula = detail?.formula;
   const expression = formula === null ? "Formula unavailable" : formula ? "=" + formula : undefined;
   let result: string | undefined;
@@ -60,7 +67,7 @@ function FormulaBar(props: {
     >
       <span className="preview-workbook__address">{address}</span>
       <div
-        key={address}
+        ref={contents}
         className="preview-workbook__contents"
         role="region"
         aria-label={`Cell ${address} contents`}

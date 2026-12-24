@@ -1909,9 +1909,10 @@ most 32 consecutive rows together so scrolling stays bounded.
 
 Show separate cells and explain the fallback for a malformed or over-limit
 list, an overlap, a span across a frozen edge, an incomplete range in the
-delivered grid or a second value, formula or error inside a range. Prefer
-cell data and pane counts when the remaining byte budget cannot fit the
-ranges. Send an unsupported marker if it fits. The workbook fidelity notice
+delivered grid or a second value, formula or error inside a range. Reserve
+cell data, formula details and pane counts for all windows of every sheet
+before spending any bytes on merge ranges or an unsupported marker.
+Send the marker when only it fits. The workbook fidelity notice
 also warns that merged cells may differ.
 
 Select a merged cell as one range. Use its top-left value, date, expression
