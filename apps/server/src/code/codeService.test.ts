@@ -6867,6 +6867,41 @@ describe("CodeService managed thread creation", () => {
     };
   }
 
+  it("keeps a managed creation exclusive until it finishes and allows a retry after refusal", async () => {
+    const preparing = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const port = {
+      prepare: vi
+        .fn<ManagedCodeThreadCreationPort["prepare"]>()
+        .mockImplementationOnce(async () => {
+          preparing.resolve();
+          await release.promise;
+          return { status: "refused", reason: "branch-collision" };
+        })
+        .mockResolvedValue({ status: "prepared", preparation: preparation() }),
+      commit: vi
+        .fn<ManagedCodeThreadCreationPort["commit"]>()
+        .mockResolvedValue({ status: "created", receiptId, expectedHead: resolvedHead }),
+      cleanup: vi.fn<ManagedCodeThreadCreationPort["cleanup"]>(),
+    };
+    const { service } = serviceFixture({ threads: [], managedThreadCreation: port });
+    const create = () => service.execute(ids.window, managedCommand);
+    const first = create();
+    await preparing.promise;
+    try {
+      // Rejecting a duplicate must not release the original request's hold.
+      await expect(create()).rejects.toMatchObject({ failure: { category: "conflict" } });
+      await expect(create()).rejects.toMatchObject({ failure: { category: "conflict" } });
+      expect(port.prepare).toHaveBeenCalledTimes(1);
+      expect(port.commit).not.toHaveBeenCalled();
+    } finally {
+      release.resolve();
+      await expect(first).rejects.toMatchObject({ failure: { category: "conflict" } });
+    }
+    await expect(create()).resolves.toMatchObject({ kind: "managed-thread-created" });
+    expect(port.commit).toHaveBeenCalledTimes(1);
+  });
+
   it("reports the host creation boundary before managed commit and after source validation", async () => {
     for (const stage of ["prepare", "commit"] as const) {
       const boundary = vi.fn();
@@ -12001,6 +12036,41 @@ describe("a Code snooze until checks finish", () => {
     } finally {
       host.connection.close();
       rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps an intervening rename and records the check wait only on a fresh retry", async () => {
+    const host = open(":memory:");
+    try {
+      await host.execute({ kind: "create-code-thread", thread: thread() });
+      host.observe.mockImplementationOnce(async () => {
+        await host.execute({
+          kind: "rename-code-thread",
+          threadId: ids.thread,
+          expectedVersion: 1,
+          title: "Review the importer",
+        });
+        return pending;
+      });
+
+      await expect(host.execute(command)).rejects.toMatchObject({ failure: { category: "stale" } });
+      expect(host.waits.pending).toBe(false);
+      expect(host.read(ids.thread)).toMatchObject({ title: "Review the importer", version: 2 });
+      expect(host.read(ids.thread)).not.toHaveProperty("snooze");
+
+      await host.execute({ ...command, expectedVersion: 2 });
+      expect(host.read(ids.thread)).toMatchObject({
+        title: "Review the importer",
+        version: 3,
+        snooze: { until: INDEFINITE_SNOOZE_UNTIL },
+      });
+      expect(
+        host.connection
+          .prepare("SELECT actor_kind FROM event_journal WHERE aggregate_type = 'code-check-wait'")
+          .all(),
+      ).toEqual([{ actor_kind: "local-user" }]);
+    } finally {
+      host.connection.close();
     }
   });
 

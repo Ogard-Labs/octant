@@ -1,20 +1,20 @@
 import { execFile } from "node:child_process";
 import { existsSync, readdirSync, statSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  createReleaseFeedVerifier,
-  decodeHeadlessArtifactManifest,
-  HEADLESS_ARTIFACT_MANIFEST_FILENAME,
-  HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
-  inspectHeadlessArtifact,
-  type ReleaseRing,
-  verifyHeadlessArtifactSignature,
-} from "@octant/host-runtime";
+import { checkLinuxPackage } from "./headless-linux-package";
+import type { LinuxHeadlessTarget } from "./package-headless-deb";
 import { hostHeadlessTarget } from "./package-headless";
+import { findNodeModulesAncestor, verifyDownloadedBuild } from "./verify-headless-build";
+
+export {
+  findNodeModulesAncestor,
+  verifyDownloadedBuild,
+  type DownloadedBuildCheck,
+} from "./verify-headless-build";
 
 // Installs a built headless artifact into an empty prefix and drives the
 // installed `octant` through `server start`, `server status` and
@@ -29,20 +29,6 @@ import { hostHeadlessTarget } from "./package-headless";
 
 const repositoryRoot = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const COMMAND_TIMEOUT_MS = 90_000;
-
-/** The nearest directory at or above `path` that holds a node_modules entry. */
-export function findNodeModulesAncestor(
-  path: string,
-  exists: (candidate: string) => boolean = existsSync,
-): string | undefined {
-  let directory = resolve(path);
-  while (true) {
-    if (exists(join(directory, "node_modules"))) return directory;
-    const parent = dirname(directory);
-    if (parent === directory) return undefined;
-    directory = parent;
-  }
-}
 
 /** Where `octant server start` writes the per-user service descriptor. */
 export function serviceDescriptorPath(platform: NodeJS.Platform, home: string): string {
@@ -136,14 +122,20 @@ function defaultTarball(): string {
 }
 
 const USAGE =
-  "Usage: smoke-headless-install.ts [--tarball <path>] [--prefix <empty dir>] [--self-built]";
+  "Usage: smoke-headless-install.ts [--tarball <path>] [--prefix <empty dir>] [--self-built | --linux-target linux-x64|linux-arm64]";
 
-function parseArguments(argv: readonly string[]): {
+export function parseArguments(argv: readonly string[]): {
   readonly tarball?: string;
   readonly prefix?: string;
   readonly selfBuilt: boolean;
+  readonly linuxTarget?: LinuxHeadlessTarget;
 } {
-  const parsed: { tarball?: string; prefix?: string; selfBuilt: boolean } = { selfBuilt: false };
+  const parsed: {
+    tarball?: string;
+    prefix?: string;
+    linuxTarget?: LinuxHeadlessTarget;
+    selfBuilt: boolean;
+  } = { selfBuilt: false };
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
     if (flag === "--self-built") {
@@ -151,116 +143,28 @@ function parseArguments(argv: readonly string[]): {
       continue;
     }
     const value = argv[index + 1];
-    if (value === undefined || (flag !== "--tarball" && flag !== "--prefix")) {
+    if (flag === "--linux-target" && (value === "linux-x64" || value === "linux-arm64")) {
+      if (parsed.linuxTarget) throw new Error(USAGE);
+      parsed.linuxTarget = value;
+      index += 1;
+      continue;
+    }
+    if (!value || value.startsWith("--") || (flag !== "--tarball" && flag !== "--prefix")) {
       throw new Error(USAGE);
     }
     if (flag === "--tarball") parsed.tarball = resolve(value);
     else parsed.prefix = resolve(value);
     index += 1;
   }
+  if (parsed.selfBuilt && parsed.linuxTarget) throw new Error(USAGE);
   return parsed;
-}
-
-export type DownloadedBuildCheck =
-  | { readonly status: "verified" }
-  | { readonly status: "refused"; readonly reason: string };
-
-/**
- * Checks an unpacked build against this checkout's release keys before the
- * smoke runs anything from it. The install command would check the signature
- * too, but that command is the build's own CLI: a replaced download would
- * already be running as the operator by the time it reported.
- */
-export async function verifyDownloadedBuild(
-  artifactRoot: string,
-  trustedKeys?: Readonly<Record<ReleaseRing, ReadonlyArray<string>>>,
-): Promise<DownloadedBuildCheck> {
-  let manifestText: string;
-  try {
-    manifestText = await readFile(join(artifactRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME), "utf8");
-  } catch {
-    return { status: "refused", reason: "the build has no readable manifest" };
-  }
-  let declared;
-  try {
-    declared = decodeHeadlessArtifactManifest(manifestText);
-  } catch {
-    return { status: "refused", reason: "the build's manifest is malformed" };
-  }
-  const inspection = await inspectHeadlessArtifact({
-    artifactRoot,
-    runtime: {
-      platform: declared.target.platform,
-      arch: declared.target.arch,
-      wireVersion: declared.wireVersion,
-    },
-  });
-  if (!inspection.ok) {
-    return {
-      status: "refused",
-      reason: `the build does not match its manifest (${inspection.rejection.code})`,
-    };
-  }
-  const unlisted = await firstUnlistedEntry(
-    artifactRoot,
-    new Set([
-      HEADLESS_ARTIFACT_MANIFEST_FILENAME,
-      HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
-      ...inspection.manifest.components.map((component) => component.path),
-    ]),
-  );
-  if (unlisted !== undefined) {
-    return {
-      status: "refused",
-      reason: `the build carries ${unlisted}, which its manifest does not list`,
-    };
-  }
-  let signatureText: string | undefined;
-  try {
-    signatureText = await readFile(
-      join(artifactRoot, HEADLESS_ARTIFACT_SIGNATURE_FILENAME),
-      "utf8",
-    );
-  } catch {
-    signatureText = undefined;
-  }
-  const check = verifyHeadlessArtifactSignature({
-    manifest: inspection.manifest,
-    signatureText,
-    verifier: createReleaseFeedVerifier(trustedKeys),
-  });
-  return check.status === "refused"
-    ? { status: "refused", reason: `the signature is ${check.reason}` }
-    : { status: "verified" };
-}
-
-/**
- * The first entry under `root` that is neither a listed file nor a directory
- * holding one. The signature covers listed files only, and the launcher runs
- * from this tree, so an unlisted module beside them could be loaded unsigned.
- */
-async function firstUnlistedEntry(
-  root: string,
-  listed: ReadonlySet<string>,
-  prefix = "",
-): Promise<string | undefined> {
-  for (const name of await readdir(join(root, prefix))) {
-    const path = prefix === "" ? name : `${prefix}/${name}`;
-    const entry = await lstat(join(root, path));
-    if (entry.isDirectory()) {
-      const holdsListed = [...listed].some((listedPath) => listedPath.startsWith(`${path}/`));
-      if (!holdsListed) return path;
-      const nested = await firstUnlistedEntry(root, listed, path);
-      if (nested !== undefined) return nested;
-    } else if (!listed.has(path)) {
-      return path;
-    }
-  }
-  return undefined;
 }
 
 async function smokeHeadlessInstall(argv: readonly string[]): Promise<void> {
   const options = parseArguments(argv);
+  if (options.linuxTarget && options.linuxTarget !== `${process.platform}-${process.arch}`) {
+    throw new Error("The Linux smoke needs the requested native target.");
+  }
   const tarball = options.tarball ?? defaultTarball();
   const prefix = options.prefix ?? (await mkdtemp(join(tmpdir(), "octant-headless-smoke-")));
   await mkdir(prefix, { recursive: true });
@@ -301,6 +205,12 @@ async function smokeHeadlessInstall(argv: readonly string[]): Promise<void> {
     const check = await verifyDownloadedBuild(artifactRoot);
     if (check.status === "refused") {
       throw new Error(`Refusing to run ${artifactName}: ${check.reason}.`);
+    }
+    if (options.linuxTarget) {
+      const facts = checkLinuxPackage(artifactRoot, check.manifest, options.linuxTarget);
+      process.stdout.write(
+        `Verified ${facts.nativeFiles} native files for ${options.linuxTarget} on glibc ${facts.glibc}. Boot evidence unavailable in a one-shot smoke.\n`,
+      );
     }
   }
 

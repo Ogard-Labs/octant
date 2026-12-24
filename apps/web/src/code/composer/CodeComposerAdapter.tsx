@@ -37,6 +37,7 @@ import {
 import { StartPlanUsageStrip } from "../../usage/ComposerPlanUsage";
 import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
+import { CodeComparisonAction } from "./CodeComparisonAction";
 import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
 import type { CodeCheckoutId, CodeRepositoryId } from "@octant/contracts/code";
 import type { HostId, HostIdentity } from "@octant/contracts/host";
@@ -1162,6 +1163,20 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     props.fixedPrompt === undefined &&
     primaryModel !== undefined;
   const fanningOut = fanOutOffered && extraModels.length > 0;
+  // Use only evidence the start screen already has. Opening the preview must
+  // never prompt a new checkout read, fetch or provider probe.
+  const comparisonProject =
+    startsInBackground &&
+    props.fixedPrompt === undefined &&
+    !isServer &&
+    !withoutGit &&
+    props.projectAvailable !== false &&
+    props.draftProject?.lifecycle === "active" &&
+    props.draftProject.id === projectId &&
+    props.draftProject.origin !== "scratch" &&
+    (worktreeRemoteFacts.remotes.length > 0 || (worktreeRefs?.length ?? 0) > 0)
+      ? props.draftProject
+      : undefined;
   const modelLabel = (selection: ModelPickerSelection | undefined): string =>
     draftStartModelLabel(providerGroups, selection);
 
@@ -1961,6 +1976,18 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                       "This model cannot read images. Pick one that can.",
                     )
                   }
+                />
+              ),
+              leading: comparisonProject && (
+                <CodeComparisonAction
+                  key={JSON.stringify([
+                    hostId,
+                    comparisonProject.id,
+                    comparisonProject.bindingRevisionId,
+                  ])}
+                  project={comparisonProject}
+                  groups={providerGroups}
+                  models={primaryModel ? [primaryModel, ...extraModels] : extraModels}
                 />
               ),
               trailing: (

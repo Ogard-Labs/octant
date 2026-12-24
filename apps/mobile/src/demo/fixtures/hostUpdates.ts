@@ -5,12 +5,12 @@ import {
   type HostUpdateManagementSnapshot,
   type HostUpdateStatus,
 } from "@octant/contracts/host-update";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import type { MobileMockScenario } from "../../dev/mobileMockScenarioId";
 import { createInMemoryMobileHostRegistryStorage } from "../../hosts/HostRegistry";
 import { createHostUpdateRequestStore } from "../../hosts/hostUpdateRequestStore";
 
-// Only the disposable Simulator factory and tests import this file.
+// Only the disposable native test builds and component tests import this file.
 export function withHostUpdates(demo: MobileMockScenario): MobileMockScenario {
   const studio = demo.hosts.find((host) => host.label === "Studio Mac");
   const original = demo.transports.find((entry) => entry.hostId === studio?.hostId);
@@ -68,6 +68,8 @@ function simulatedLinux(
   const initial = { hostKind: "headless", fromVersion: "1.0.0", ring: "stable" } as const;
   let status: HostUpdateStatus = { ...initial, state: "idle" };
   let restarting = false;
+  let inspection: "poll" | "retry" | "done" = "done";
+  let invalidSequence = false;
 
   function inspect(): HostUpdateManagementSnapshot {
     return {
@@ -126,7 +128,24 @@ function simulatedLinux(
       if (request.path !== "/api/host-control/update") return original.authenticatedFetch(request);
       if (request.method !== "POST") return new Response(null, { status: 405 });
       const command = decodeHostUpdateRequest(JSON.parse(String(request.body)));
-      if (restarting || !connected()) throw new Error("Linux Studio is restarting");
+      // A duplicate start or an unrelated request must fail the whole
+      // rehearsal, even if the app ignores the error and polls again.
+      if (invalidSequence) return new Response(null, { status: 409 });
+      if (restarting || !connected()) {
+        if (restarting && command.action === "inspect") {
+          // A changed session stops automatic polling. Only Retry status
+          // can perform the next inspection before the app backgrounds.
+          if (inspection === "poll") {
+            inspection = "retry";
+            return new Response(null, { status: 401 });
+          }
+          inspection = "done";
+        }
+        invalidSequence =
+          command.action !== "inspect" &&
+          !(command.action === "status" && command.requestId === status.requestId);
+        throw new Error("Linux Studio is restarting");
+      }
       if (command.action === "inspect") return reply(inspect());
       if (
         command.action === "prepare" &&
@@ -152,12 +171,14 @@ function simulatedLinux(
         command.ring === initial.ring
       ) {
         // The host accepted the request but its reply was lost. No amount of
-        // foreground polling can substitute for actually backgrounding iOS.
+        // foreground polling can substitute for actually backgrounding the app.
         status = { ...status, state: "running" };
         restarting = true;
+        inspection = Platform.OS === "android" ? "poll" : "done";
         const subscription = AppState.addEventListener("change", (state) => {
           if (state !== "background") return;
           subscription.remove();
+          if (inspection !== "done") invalidSequence = true;
           // Stay offline when the phone returns. Only the real Reconnect
           // action on this computer can make the same request observable.
           loseConnection();
@@ -183,6 +204,7 @@ function simulatedLinux(
         }
         return reply(observed);
       }
+      invalidSequence = true;
       return new Response(null, { status: 409 });
     },
   };

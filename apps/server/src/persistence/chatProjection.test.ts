@@ -181,6 +181,42 @@ describe("Chat authority on replay", () => {
   );
 });
 
+it("projects Chat sidebar choices and only the parent identity of a branch", () => {
+  const connection = openConnection();
+  const store = journal(connection);
+  const restricted = thread({ toolsOff: true, restartContinuationOff: true });
+  const branch = thread({
+    id: ids.threadB,
+    autoSettle: "never",
+    branchedFrom: {
+      threadId: ids.actor,
+      turnId: ids.turn,
+      sourceVersion: 1,
+      carriedTurnCount: 0,
+      omittedAttachmentCount: 0,
+      branchedAt: now,
+    },
+  });
+  for (const created of [restricted, branch]) {
+    store.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+      expectedVersion: 0,
+      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+    });
+  }
+  const rows = readChatNavigation(connection);
+  expect(rows.find((row) => row.id === restricted.id)).toMatchObject({
+    toolsOff: true,
+    restartContinuationOff: true,
+  });
+  const ordinary = readChatNavigation(connection, { excludeToolsOff: true });
+  expect(ordinary).toHaveLength(1);
+  expect(ordinary[0]?.autoSettle).toBe("never");
+  expect(ordinary[0]?.branchedFrom).toEqual({ threadId: ids.actor });
+  expect(ordinary[0]).not.toHaveProperty("personalityInstructions");
+  connection.close();
+});
+
 describe("ChatProjection at scale", () => {
   const seedThreads = (connection: SqliteConnection, from: number, to: number) => {
     const template = JSON.stringify(thread());

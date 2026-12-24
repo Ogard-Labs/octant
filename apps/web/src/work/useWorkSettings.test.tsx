@@ -25,12 +25,33 @@ function client(overrides: { settings?: unknown; execute?: () => Promise<unknown
 
 describe("useWorkSettings", () => {
   it("says Work settings are unavailable when the host has none, instead of loading forever", async () => {
-    const { result } = renderHook(() => useWorkSettings(client({ settings: undefined })));
+    const work = client({ settings: undefined });
+    const { result } = renderHook(() => useWorkSettings(work));
 
     await waitFor(() => expect(result.current.status).toBe("unsupported"));
     expect(result.current.message).toBe(
       "Settings for older folder threads are unavailable on this computer.",
     );
+  });
+
+  it("refreshes defaults without listing threads and ignores reads older than the latest save", async () => {
+    const pending = Promise.withResolvers<typeof settings>();
+    const work = {
+      ...client(),
+      settings: vi.fn().mockResolvedValueOnce(settings).mockReturnValueOnce(pending.promise),
+    };
+    const { result, rerender } = renderHook(({ revision }) => useWorkSettings(work, revision), {
+      initialProps: { revision: 1 },
+    });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    rerender({ revision: 2 });
+    expect(work.settings).toHaveBeenCalledTimes(2);
+    expect(work.bootstrap).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.update({ defaultAccess: "auto-accept-edits" });
+      pending.resolve(settings);
+    });
+    expect(result.current.settings?.version).toBe(4);
   });
 
   it("reads the settings again when another window's save is announced", async () => {
@@ -42,6 +63,36 @@ describe("useWorkSettings", () => {
 
     rerender({ revision: 2 });
     await waitFor(() => expect(work.bootstrap).toHaveBeenCalledTimes(2));
+  });
+
+  it("preserves the defaults on unrelated changes and accepts a newer save from another window", async () => {
+    const save = Promise.withResolvers<unknown>();
+    const refresh = Promise.withResolvers<unknown>();
+    const work = {
+      ...client({ execute: () => save.promise }),
+      settings: vi
+        .fn()
+        .mockResolvedValueOnce(settings)
+        .mockResolvedValueOnce({ ...settings })
+        .mockReturnValueOnce(refresh.promise),
+    };
+    const { result, rerender } = renderHook(({ revision }) => useWorkSettings(work, revision), {
+      initialProps: { revision: 1 },
+    });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await act(async () => rerender({ revision: 2 }));
+    expect(result.current.settings).toBe(settings);
+    act(() => {
+      void result.current.update({ defaultAccess: "auto-accept-edits" });
+    });
+    rerender({ revision: 3 });
+    await act(async () => {
+      save.resolve({ kind: "settings-updated", settings: { ...settings, version: 4 } });
+    });
+    await act(async () => {
+      refresh.resolve({ ...settings, version: 5 });
+    });
+    expect(result.current.settings?.version).toBe(5);
   });
 
   it("sends one save at a time, so a quick second change cannot reuse a stale version", async () => {

@@ -16,6 +16,7 @@ import {
   decodeConnectThreadSettingsCopy,
 } from "@octant/contracts/octant-connect";
 import { CONNECT_CIRCLE_ROUTES } from "@octant/contracts/octant-connect-circle";
+import type { DeviceAccessLevel } from "@octant/contracts/remote-access";
 import {
   connectThreadSettingsOf,
   connectThreadSettingsPart,
@@ -60,6 +61,7 @@ function computer(options: Partial<ConnectHostServiceOptions> = {}, name = "Stud
   const origin = "https://100.101.104.2:13774";
   const keys = new Map<string, string>();
   const devices: ConnectPairedDevice[] = [];
+  const levels = new Map<string, DeviceAccessLevel>();
   const announced: string[] = [];
   const served: Array<{ readonly stream: Duplex; readonly facts: RequestTransportFacts }> = [];
   const held = {
@@ -91,8 +93,10 @@ function computer(options: Partial<ConnectHostServiceOptions> = {}, name = "Stud
       platform: "macos",
       devices: {
         list: () => (held.remoteAccess === "off" ? [] : devices),
-        admit: ({ label, publicKeyPem }) => {
+        accessLevel: (deviceId) => levels.get(deviceId) ?? "full",
+        admit: ({ accessLevel, label, publicKeyPem }) => {
           const deviceId = randomUUID();
+          levels.set(deviceId, accessLevel);
           const der = createPublicKey(publicKeyPem).export({ format: "der", type: "spki" });
           const fingerprint = createHash("sha256").update(der).digest("hex");
           devices.push({ deviceId, label, fingerprint, origin, state: "active" });
@@ -136,7 +140,10 @@ function computer(options: Partial<ConnectHostServiceOptions> = {}, name = "Stud
     return connect;
   };
   const connect = make();
-  return { identity, keys, devices, announced, served, held, connect, make, origin, setDevice };
+  return {
+    ...{ identity, keys, devices, levels, announced, served, held, connect, make, origin },
+    setDevice,
+  };
 }
 type Computer = ReturnType<typeof computer>;
 
@@ -464,11 +471,19 @@ describe("signing a computer in", () => {
       await vi.waitFor(() => expect(host.connect.status().signedIn?.contact).toBe("ended"), 10_000);
       expect((await signIn(host, at)).standing).toEqual({ kind: "in" });
       expect(host.held.state.circle).toEqual(circle);
+      expect(host.connect.status().reachable).toBe(true);
+      await connected(host);
+      // What the person turned off since the first time stays off.
+      await run(host, { kind: "reach", reachable: false });
+      host.held.remoteAccess = "off";
+      expect(await signIn(host, at)).toMatchObject({ reachable: false, remoteAccess: "off" });
       await connected(host);
       // Another account is another matter: nothing carries over to it.
       expect(await signIn(host, at, OTHER)).toMatchObject({
         signedIn: { email: OTHER },
         standing: { kind: "in" },
+        reachable: true,
+        remoteAccess: "on",
       });
       expect(host.held.state.circle?.[0]?.signature).not.toBe(circle?.[0]?.signature);
       // The entry it leaves is signed out behind it.
@@ -967,7 +982,10 @@ describe("accept once", () => {
       const { first, phone, second } = await phoneOnBoth();
       expect(await phone.signOut()).toBeUndefined();
       await vi.waitFor(() => expect(states(first)).toEqual([["revoked"]]), 10_000);
-      await vi.waitFor(() => expect(second.held.state.added).toEqual([]), 10_000);
+      await vi.waitFor(
+        () => expect(second.held.state.added).toMatchObject([{ paired: true, stayed: true }]),
+        10_000,
+      );
       expect(states(second)).toEqual([["active"]]);
       const account = await first.connect.account();
       expect(account).toMatchObject({ status: "ok", leftBehind: [] });
@@ -1504,6 +1522,342 @@ describe("accept once", () => {
       expect(await add()).toMatchObject({ status: "added" });
       first.setDevice(first.devices[2]?.deviceId ?? "", "left");
       expect(await add()).toMatchObject({ status: "added" });
+      expect(first.devices).toHaveLength(4);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "adds a device while its connections are not to be carried, and says where to find it",
+    async () => {
+      const { at, first } = await twoComputers();
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      await run(first, { kind: "reach", reachable: false });
+      const key = pairingKey();
+      const hostId = first.identity.hostId as never;
+      const add = () => phone.add({ hostId, devicePublicKey: key.spki as never });
+      const added = await add();
+      expect(added).toMatchObject({ status: "added", computer: { origin: first.origin } });
+      const listed = await phone.computers();
+      expect(listed.status === "ok" ? listed.value : []).toContainEqual(
+        expect.objectContaining({ hostId, online: true, reachable: false }),
+      );
+      expect(await reach(phone, first, key)).toBeUndefined();
+      expect(first.served).toHaveLength(0);
+      expect(await add()).toEqual(added);
+      expect(first.devices).toHaveLength(1);
+      await run(first, { kind: "reach", reachable: true });
+      await vi.waitFor(async () => expect(await reach(phone, first, key)).toBeDefined(), 10_000);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "gives a device that is added again the access the person last left it with",
+    async () => {
+      const { at, first } = await twoComputers();
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const newest = () => first.devices.at(-1)?.deviceId ?? "";
+      const add = async () => {
+        const answer = await phone.add({
+          hostId: first.identity.hostId as never,
+          devicePublicKey: pairingKey().spki as never,
+        });
+        expect(answer).toMatchObject({ status: "added" });
+        return first.levels.get(newest());
+      };
+      expect(await add()).toBe("full");
+      first.levels.set(newest(), "read-only");
+      first.setDevice(newest(), "expired");
+      expect(await add()).toBe("read-only");
+      first.setDevice(newest(), "left");
+      expect(await add()).toBe("read-only");
+      // Also under a new key while the old one still works, and after it was taken off.
+      expect(await add()).toBe("read-only");
+      first.levels.set(newest(), "approve-and-steer");
+      first.setDevice(newest(), "revoked");
+      const account = await first.connect.account();
+      if (account.status !== "ok") throw new Error(account.kind);
+      await run(first, { kind: "let-back-in", entryId: account.removedHere[0] as never });
+      expect(await add()).toBe("approve-and-steer");
+      first.levels.set(newest(), "full");
+      expect(await add()).toBe("full");
+    },
+    TEST_MS,
+  );
+
+  it(
+    "knows a device paired with a code at an earlier address by its key, and what was raised since",
+    async () => {
+      const { at, first } = await twoComputers();
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const paired = pairingKey();
+      const deviceId = randomUUID();
+      first.devices.push({
+        deviceId,
+        label: "Phone",
+        fingerprint: paired.fingerprint,
+        origin: "https://192.168.1.20:13774",
+        state: "active",
+      });
+      first.levels.set(deviceId, "read-only");
+      const newest = () => first.devices.at(-1)?.deviceId ?? "";
+      const add = async (key = pairingKey()) => {
+        const hostId = first.identity.hostId as never;
+        await phone.add({ hostId, devicePublicKey: key.spki as never });
+        return first.levels.get(newest());
+      };
+      expect(await add(paired)).toBe("read-only");
+      expect(first.devices).toHaveLength(2);
+      first.levels.set(newest(), "full");
+      first.setDevice(newest(), "expired");
+      expect(await add()).toBe("full");
+      expect(first.devices).toHaveLength(3);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "remembers what was chosen for a device while the computer was signed out",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const newest = () => first.devices.at(-1)?.deviceId ?? "";
+      const add = async () => {
+        await phone.follow();
+        const answer = await phone.add({
+          hostId: first.identity.hostId as never,
+          devicePublicKey: pairingKey().spki as never,
+        });
+        return answer.status === "added" ? first.levels.get(newest()) : answer.kind;
+      };
+      const signOutAndIn = async () => {
+        await run(first, { kind: "sign-out" });
+        await signIn(first, at);
+        await acceptComputer(second, first);
+        await connected(first);
+      };
+      expect(await add()).toBe("full");
+      first.levels.set(newest(), "read-only");
+      await signOutAndIn();
+      expect(first.devices.map(({ state }) => state)).toEqual(["revoked"]);
+      // Signing out took it off, and not the person, so nothing keeps it out.
+      expect(await add()).toBe("read-only");
+      first.setDevice(newest(), "revoked");
+      expect(await add()).toBe("removed-there");
+      await signOutAndIn();
+      expect(await add()).toBe("removed-there");
+      const account = await first.connect.account();
+      if (account.status !== "ok") throw new Error(account.kind);
+      await run(first, { kind: "let-back-in", entryId: account.removedHere[0] as never });
+      expect(await add()).toBe("read-only");
+      // At Full there is nothing to remember.
+      first.levels.set(newest(), "full");
+      await run(first, { kind: "sign-out" });
+      expect(first.held.state.added).toEqual([]);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "remembers which device a code paired while the computer was signed out, and what became of it",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const paired = pairingKey();
+      const deviceId = randomUUID();
+      first.devices.push({
+        deviceId,
+        label: "Phone",
+        fingerprint: paired.fingerprint,
+        origin: first.origin,
+        state: "active",
+      });
+      first.levels.set(deviceId, "read-only");
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const add = async (key: PairingKey) => {
+        await phone.follow();
+        const answer = await phone.add({
+          hostId: first.identity.hostId as never,
+          devicePublicKey: key.spki as never,
+        });
+        if (answer.status !== "added") return answer.kind;
+        return first.levels.get(first.devices.at(-1)?.deviceId ?? "");
+      };
+      const backIn = async () => {
+        await signIn(first, at);
+        await acceptComputer(second, first);
+        await connected(first);
+      };
+      expect(await add(paired)).toBe("read-only");
+      expect(first.devices).toHaveLength(1);
+
+      // Under a new key it still is that device, and gets no more than it had.
+      await run(first, { kind: "sign-out" });
+      expect(first.devices.map(({ state }) => state)).toEqual(["active"]);
+      await backIn();
+      expect(await add(pairingKey())).toBe("read-only");
+      expect(first.devices).toHaveLength(2);
+
+      // Taken off by the person while nothing here was signed in.
+      await run(first, { kind: "sign-out" });
+      first.setDevice(deviceId, "revoked");
+      await backIn();
+      expect(await add(pairingKey())).toBe("removed-there");
+      expect(await add(paired)).toBe("removed-there");
+      expect(first.devices).toHaveLength(2);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "keeps a pairing by code under another account, and lets go of it when its member is taken off",
+    async () => {
+      const { at, first, second } = await twoComputers();
+      const paired = pairingKey();
+      const deviceId = randomUUID();
+      first.devices.push({
+        deviceId,
+        label: "Phone",
+        fingerprint: paired.fingerprint,
+        origin: first.origin,
+        state: "active",
+      });
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const hostId = first.identity.hostId as never;
+      await phone.add({ hostId, devicePublicKey: paired.spki as never });
+      const state = () => first.devices[0]?.state;
+
+      // The listener is off as it signs out, so nothing is known of the device then.
+      first.held.remoteAccess = "off";
+      await run(first, { kind: "sign-out" });
+      await signIn(first, at, OTHER);
+      first.held.remoteAccess = "on";
+      await first.connect.look();
+      expect(first.connect.status().standing).toEqual({ kind: "in" });
+      expect(state()).toBe("active");
+
+      await run(first, { kind: "sign-out" });
+      await signIn(first, at);
+      await acceptComputer(second, first);
+      await connected(first);
+      expect(state()).toBe("active");
+      const account = await second.connect.account();
+      if (account.status !== "ok") throw new Error(account.kind);
+      const entry = account.entries.find(({ role }) => role === "device");
+      await run(second, { kind: "sign-out-entry", entryId: entry?.entryId as never });
+      await vi.waitFor(() => expect(state()).toBe("revoked"), 10_000);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "takes a device off once remote access is on again, though its sign-in ended or waits",
+    async () => {
+      for (const how of ["ended", "waiting"] as const) {
+        const { at, first, second } = await twoComputers();
+        const phone = await signPhoneIn(at, ME);
+        await acceptPhone(first, phone);
+        await phone.add({
+          hostId: second.identity.hostId as never,
+          devicePublicKey: pairingKey().spki as never,
+        });
+        second.held.remoteAccess = "off";
+        if (how === "ended") {
+          await run(first, { kind: "sign-out-everywhere" });
+          await vi.waitFor(
+            () => expect(second.connect.status().signedIn?.contact).toBe("ended"),
+            10_000,
+          );
+        } else {
+          await run(second, { kind: "sign-out" });
+        }
+        expect(second.devices).toMatchObject([{ state: "active" }]);
+        if (how === "ended") second.held.remoteAccess = "on";
+        // Signing in turns it on again.
+        else expect((await signIn(second, at)).standing.kind).toBe("waiting");
+        await second.connect.look();
+        expect(second.devices).toMatchObject([{ state: "revoked" }]);
+      }
+    },
+    TEST_MS,
+  );
+
+  it(
+    "keeps the pairing of a phone that signed in twice until the last of the two is taken off",
+    async () => {
+      const { at, first } = await twoComputers();
+      const paired = pairingKey();
+      first.devices.push({
+        deviceId: randomUUID(),
+        label: "Phone",
+        fingerprint: paired.fingerprint,
+        origin: first.origin,
+        state: "active",
+      });
+      const hostId = first.identity.hostId as never;
+      const takeOff = async (entryId: string | undefined) =>
+        await run(first, { kind: "sign-out-entry", entryId: entryId as never });
+      const entries: Array<string | undefined> = [];
+      for (let time = 0; time < 2; time += 1) {
+        const phone = await signPhoneIn(at, ME);
+        await acceptPhone(first, phone);
+        entries.push((await phone.status()).signedIn?.entryId);
+        const answer = await phone.add({ hostId, devicePublicKey: paired.spki as never });
+        expect(answer).toMatchObject({ status: "added" });
+      }
+      expect(first.devices).toHaveLength(1);
+      await takeOff(entries[0]);
+      expect(first.devices).toMatchObject([{ state: "active" }]);
+      const account = await first.connect.account();
+      expect(account).toMatchObject({ status: "ok", removedHere: [] });
+      await takeOff(entries[1]);
+      await vi.waitFor(() => expect(first.devices).toMatchObject([{ state: "revoked" }]), 10_000);
+    },
+    TEST_MS,
+  );
+
+  it(
+    "notes a device the person paired with a code after Connect added it, and goes by its access",
+    async () => {
+      const { at, first } = await twoComputers();
+      const phone = await signPhoneIn(at, ME);
+      await acceptPhone(first, phone);
+      const hostId = first.identity.hostId as never;
+      const add = async (key: PairingKey) => {
+        const answer = await phone.add({ hostId, devicePublicKey: key.spki as never });
+        return answer.status === "added" ? "added" : answer.kind;
+      };
+      const pairByCode = (origin = first.origin) => {
+        const key = pairingKey();
+        const deviceId = randomUUID();
+        const { fingerprint } = key;
+        first.devices.push({ deviceId, label: "Phone", fingerprint, origin, state: "active" });
+        first.levels.set(deviceId, "read-only");
+        return { key, deviceId };
+      };
+      expect(await add(pairingKey())).toBe("added");
+      // It moved since, so only its key says that it is the Read only one.
+      const moved = pairByCode("https://192.168.1.20:13774");
+      expect(await add(moved.key)).toBe("added");
+      expect(first.levels.get(first.devices.at(-1)?.deviceId ?? "")).toBe("read-only");
+
+      // Taken off, and then let in again by the person with a code.
+      first.setDevice(first.devices.at(-1)?.deviceId ?? "", "revoked");
+      expect(await add(pairingKey())).toBe("removed-there");
+      const back = pairByCode();
+      expect(await add(back.key)).toBe("added");
+      expect(first.devices.at(-1)).toMatchObject({ deviceId: back.deviceId, state: "active" });
+      expect(first.held.state.added).toContainEqual(
+        expect.objectContaining({ deviceId: back.deviceId, paired: true }),
+      );
+      first.setDevice(back.deviceId, "revoked");
+      expect(await add(pairingKey())).toBe("removed-there");
     },
     TEST_MS,
   );

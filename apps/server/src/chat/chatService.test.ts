@@ -2938,7 +2938,7 @@ describe("ChatService", () => {
       title: "Side task",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-    const turnsWhenAccepted: number[] = [];
+    const turnsWhenAccepted: Array<{ owned: boolean; sent: number }> = [];
 
     await service.execute(
       {
@@ -2949,11 +2949,16 @@ describe("ChatService", () => {
       },
       {
         windowId: "84000000-0000-4000-8000-000000000099" as WindowId,
-        onTurnAccepted: () => turnsWhenAccepted.push(fakeDriver.sentTurns.length),
+        onTurnAccepted: () => {
+          turnsWhenAccepted.push({
+            owned: service.turnUnderWay(created.thread.id),
+            sent: fakeDriver.sentTurns.length,
+          });
+        },
       },
     );
 
-    expect(turnsWhenAccepted).toEqual([0]);
+    expect(turnsWhenAccepted).toEqual([{ owned: true, sent: 0 }]);
     expect(fakeDriver.sentTurns).toHaveLength(1);
   });
 
@@ -4944,6 +4949,40 @@ describe("ChatService", () => {
     expect(selectionEntries?.[0]?.posture).toBe("compressible");
     expect(selectionEntries?.[0]?.label).toBe("report.pdf");
     expect(fakeDriver.acquireInputs[0]).toMatchObject({ mode: "chat" });
+  });
+
+  it("releases a Chat turn and the host drain if setup fails after acceptance", async () => {
+    const drain = new HostDrain({ now: Date.now });
+    const { service, fakeDriver } = openFixture({
+      runtimeScratch: {
+        forLaunch: async () => {
+          throw new Error("scratch unavailable");
+        },
+      },
+      nativeHarness: {
+        contextFor: () => [],
+        acceptTurn: (scope) => drain.accept(scope),
+        turnStarted: (scope) => drain.turnStarted(scope),
+        turnCompleted: async () => undefined,
+        turnEnded: (scope) => drain.turnEnded(scope),
+      },
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Scratch",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Hello",
+    });
+    expect(fakeDriver.sentTurns).toHaveLength(0);
+    expect(service.read(created.thread.id).turns[0]?.attempts[0]?.outcome).toBe("interrupted");
+    expect(service.isTurnActive(created.thread.id)).toBe(false);
+    expect(drain.enter(10)).toEqual({ state: "drained" });
   });
 
   it("hands the thread's runtime scratch to the turn's runtime", async () => {

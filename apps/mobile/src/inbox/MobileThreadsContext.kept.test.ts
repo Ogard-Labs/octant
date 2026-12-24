@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, useContext } from "react";
 import { createRoot } from "react-dom/client";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { WorkThread } from "@octant/contracts";
+import type { HostNotices } from "../runtime/hostNotices";
 import type { MobileThreads } from "./MobileThreadsContext";
 
 const phone = vi.hoisted(() => {
@@ -35,7 +36,7 @@ const phone = vi.hoisted(() => {
     followers: [] as Array<{
       readonly client: { readonly hostId: string };
       readonly signal: AbortSignal;
-      readonly onOpen: () => void;
+      readonly onOpen: (resumed?: boolean) => void;
       readonly onDrop: () => void;
       readonly onRefused: () => void;
       readonly onChange: (change: unknown) => void;
@@ -292,9 +293,12 @@ function pairedWith(hostKeyFingerprint: string, alsoLaptop = false) {
 async function launch() {
   vi.resetModules();
   const { MobileThreadsProvider, useMobileThreads } = await import("./MobileThreadsContext");
+  const { HostNoticesContext } = await import("../runtime/hostNotices");
   let seen: MobileThreads | undefined;
+  let notices: HostNotices | undefined;
   const Reader = () => {
     seen = useMobileThreads();
+    notices = useContext(HostNoticesContext);
     return null;
   };
   const root = createRoot(document.createElement("div"));
@@ -311,6 +315,7 @@ async function launch() {
       if (seen === undefined) throw new Error("The threads were never read.");
       return seen;
     },
+    notices: () => notices,
     /** The session changed while the app runs. */
     again: show,
     quit: () => act(() => root.unmount()),
@@ -1093,6 +1098,42 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     expect(feed.signal.aborted).toBe(false);
     await act(async () => releaseThread());
     expect(feed.signal.aborted).toBe(true);
+    app.quit();
+  });
+
+  it("tells an open thread's cards when its stream is open, and what the stream says", async () => {
+    pairedWith("key-1");
+    const app = await launch();
+    const notices = app.notices();
+    await act(async () => app.threads().noteStanding(studio, standing));
+    let release: () => void = () => undefined;
+    await act(async () => {
+      release = app.threads().follow();
+    });
+    const feed = await feedOf(studio);
+    const heard = vi.fn();
+    notices?.subscribe(studio, heard);
+    expect(notices?.isOpen(studio)).toBe(false);
+
+    const ask = { modes: "all", projects: false, asks: true } as const;
+    await act(async () => {
+      feed.onOpen(true);
+      feed.onChange(ask);
+    });
+    expect(notices?.isOpen(studio)).toBe(true);
+    expect(heard.mock.calls).toEqual([[ask]]);
+
+    await act(async () => feed.onDrop());
+    expect(notices?.isOpen(studio)).toBe(false);
+
+    await act(async () => {
+      feed.onOpen(true);
+      release();
+    });
+    expect(notices?.isOpen(studio)).toBe(false);
+    // A stream let go says nothing more, however late it ends.
+    feed.onOpen(false);
+    expect(notices?.isOpen(studio)).toBe(false);
     app.quit();
   });
 

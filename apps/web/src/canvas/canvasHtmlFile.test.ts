@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { decodeCanvasBlockId, decodeCanvasVersionId } from "@octant/contracts/canvas";
+import {
+  decodeCanvasBlockId,
+  decodeCanvasDefinition,
+  decodeCanvasVersionId,
+} from "@octant/contracts/canvas";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { CANVAS_DOCX_MIME_TYPE, CANVAS_PPTX_MIME_TYPE } from "@octant/contracts/canvas-export";
 import { expect, it, vi } from "vitest";
 import {
@@ -8,8 +13,11 @@ import {
 } from "../projects/canvasInventoryFixtures";
 import {
   buildCanvasDocx,
+  buildCanvasEditablePptx,
   buildCanvasSpreadsheetXlsx,
   canvasDocxPreview,
+  canvasEditableDeck,
+  canvasEditablePptxPreview,
   canvasSpreadsheetXlsxPreview,
 } from "@octant/domain";
 import { bytesToBase64 } from "../preview/renderedFileKind";
@@ -76,24 +84,58 @@ it("refuses a missing Excel review or a substituted workbook before browser hand
   }
 });
 
-it("downloads only an editable PowerPoint response for the requested Canvas and version", async () => {
+it("rejects a same-size deck from the same version before handing PowerPoint to the browser", async () => {
   const versionId = decodeCanvasVersionId("33333333-3333-4333-8333-333333333333");
+  const createdAt = decodeUtcTimestamp("2026-09-09T15:01:22.000Z");
+  const definition = decodeCanvasDefinition({
+    ...canvasFixture,
+    title: "Results",
+    blocks: ["East", "West"].flatMap((region) => [
+      { schemaVersion: 1, kind: "rich-text", blockId: `intro-${region}`, text: region },
+      { schemaVersion: 1, kind: "metric", blockId: `cost-${region}`, label: "Cost", value: 50 },
+      {
+        schemaVersion: 1,
+        kind: "deck",
+        title: "Results",
+        blockId: region,
+        slides: [
+          { slideId: `a-${region}`, blockId: `intro-${region}` },
+          { slideId: `b-${region}`, blockId: `cost-${region}` },
+        ],
+      },
+    ]),
+  });
+  const file = (region: string) => {
+    const deck = canvasEditableDeck(definition.blocks, decodeCanvasBlockId(region));
+    if (deck.kind !== "ready") throw new Error(deck.message);
+    return buildCanvasEditablePptx(deck, new Date(createdAt), {});
+  };
+  const bytes = file("East");
+  const other = file("West");
+  expect(bytes.byteLength).toBe(other.byteLength);
   const request = {
     schemaVersion: 1,
     kind: "canvas-html-file",
     form: "pptx",
     canvasId,
     versionId,
-    pptx: { blockId: decodeCanvasBlockId("deck") },
+    pptx: { blockId: decodeCanvasBlockId("East") },
   } as const;
+  const preview = canvasEditablePptxPreview({ definition, createdAt }, request.pptx.blockId);
+  if (preview.kind !== "ready") throw new Error("Expected a PowerPoint preview");
+  expect(preview.text).toContain("East");
+  expect(preview.text).not.toContain("West");
   const result = {
     kind: "ready-binary",
     canvasId,
     versionId,
     fileName: "Results.pptx",
     mimeType: CANVAS_PPTX_MIME_TYPE,
-    base64: btoa("slides"),
+    base64: bytesToBase64(bytes),
   } as const;
+  const load = vi.fn(async () => result);
+  expect(await saveCanvasHtmlFile(load, request)).toContain("Review the PowerPoint file");
+  expect(load).not.toHaveBeenCalled();
   const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   const create = vi.fn((_blob: Blob) => "blob:pptx");
   const original = URL.createObjectURL;
@@ -105,26 +147,29 @@ it("downloads only an editable PowerPoint response for the requested Canvas and 
       { mimeType: "image/png" },
       { versionId: decodeCanvasVersionId("44444444-4444-4444-8444-444444444444") },
       { canvasId: roadmapCanvasId },
+      { fileName: "Other.pptx" },
+      { base64: bytesToBase64(bytes.slice(0, -1)) },
+      { base64: bytesToBase64(other) },
     ]) {
-      expect(await saveCanvasHtmlFile(async () => ({ ...result, ...mismatch }), request)).toContain(
-        "selected version",
-      );
+      expect(
+        await saveCanvasHtmlFile(async () => ({ ...result, ...mismatch }), request, preview),
+      ).toMatch(/selected version|differs from the preview/);
     }
     expect(create).not.toHaveBeenCalled();
     click.mockImplementationOnce(() => {
       throw new Error("Download blocked");
     });
-    expect(await saveCanvasHtmlFile(async () => result, request)).toContain("Check Downloads");
+    expect(await saveCanvasHtmlFile(load, request, preview)).toContain("Check Downloads");
     expect(click).toHaveBeenCalledOnce();
     expect(document.querySelector("a[download]")).toBeNull();
     expect(URL.revokeObjectURL).toHaveBeenCalledOnce();
-    expect(await saveCanvasHtmlFile(async () => result, request)).toBe(
+    expect(await saveCanvasHtmlFile(load, request, preview)).toBe(
       "Download requested for Results.pptx.",
     );
     expect(click).toHaveBeenCalledTimes(2);
     const blob = create.mock.calls[0]?.[0];
     expect(blob?.type).toBe(CANVAS_PPTX_MIME_TYPE);
-    expect(await blob?.text()).toBe("slides");
+    expect(await blob?.arrayBuffer()).toEqual(bytes.buffer);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:pptx");
   } finally {
     click.mockRestore();

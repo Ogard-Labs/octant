@@ -47,6 +47,7 @@ it.runIf(["darwin-arm64", "linux-arm64", "linux-x64"].includes(target))(
         platform: process.platform,
         arch: process.arch,
         target,
+        nativePackageEvidence: "unavailable",
         installer: "offline upgrade coordinator with signed fixtures",
         passed: 3,
         failed: 0,

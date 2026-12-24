@@ -726,11 +726,17 @@ export function createManagedWorktreeNodePorts(): {
       return { status: "fetched", remoteHead };
     },
     removeWorktree: async (input, signal) => {
+      // Git checks status again in the linked checkout. Carry the same
+      // switches into that child, including on forced recovery paths.
       const result = await run(
         "git",
         [
           "-C",
           input.repositoryRoot,
+          "-c",
+          "core.fsmonitor=false",
+          "-c",
+          "core.hooksPath=" + devNull,
           "worktree",
           "remove",
           ...(input.force === true ? ["--force"] : []),

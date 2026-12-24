@@ -1515,6 +1515,10 @@ export type ChatTranscriptSearch = typeof ChatTranscriptSearch.Type;
  */
 export const ChatNavigationThread = Schema.Struct({
   id: ChatThreadId,
+  /** Sidebar actions and lineage, without the thread's model or instructions. */
+  toolsOff: Schema.optional(Schema.Literal(true)),
+  restartContinuationOff: Schema.optional(Schema.Literal(true)),
+  branchedFrom: Schema.optional(Schema.Struct({ threadId: ChatThreadId })),
   projectId: Schema.optional(ProjectId),
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
   providerInstanceId: ProviderInstanceId,

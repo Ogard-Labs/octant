@@ -62,6 +62,7 @@ import {
   buildCanvasSpreadsheetXlsx,
   canvasChoiceQuestionFingerprint,
   canvasDocxPreview,
+  canvasEditablePptxPreview,
   canvasLookDesignSystem,
   canvasPaperLook,
   canvasSpreadsheetXlsxPreview,
@@ -6114,7 +6115,7 @@ describe("editable Canvas downloads", () => {
     expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
   });
 
-  it("reopens only the selected historical deck and keeps edits to the download independent", async () => {
+  function setupPresentation(title?: string) {
     const schemaVersion = CANVAS_SCHEMA_VERSION;
     const blocks = [
       { kind: "rich-text", blockId: "intro", text: "Sales & support" },
@@ -6140,6 +6141,21 @@ describe("editable Canvas downloads", () => {
         ],
       },
     ].map((block) => decodeCanvasBlock({ schemaVersion, ...block }));
+    return setup(blocks, title);
+  }
+
+  it("uses the reviewed PowerPoint name when normalizing the title reveals a credential", async () => {
+    const { download, selected } = setupPresentation("Bearer:abcdefghijklm");
+    const pptx = { blockId: decodeCanvasBlockId("deck") };
+    const preview = canvasEditablePptxPreview(selected, pptx.blockId);
+    expect(preview).toMatchObject({ kind: "ready", fileName: "canvas.pptx" });
+    expect(await download("pptx", selected.versionId, { pptx })).toMatchObject({
+      kind: "ready-binary",
+      fileName: "canvas.pptx",
+    });
+  });
+
+  it("reopens only the selected historical deck and keeps edits to the download independent", async () => {
     const {
       download,
       selected,
@@ -6148,15 +6164,18 @@ describe("editable Canvas downloads", () => {
       journal,
       refreshCanvasExportTargets,
       switchProject,
-    } = setup(blocks);
+    } = setupPresentation();
     const before = journal.headSequence();
-    const choice = { pptx: { blockId: "deck" } };
+    const choice = { pptx: { blockId: decodeCanvasBlockId("deck") } };
+    const preview = canvasEditablePptxPreview(selected, choice.pptx.blockId);
+    if (preview.kind !== "ready") throw new Error("Expected a PowerPoint preview.");
+    expect(preview.fileName).toBe("Costs Q3.pptx");
     const file = await download("pptx", selected.versionId, choice);
     if (file.kind !== "ready-binary") throw new Error("Expected an editable deck.");
     expect(file).toMatchObject({
       canvasId,
       versionId: selected.versionId,
-      fileName: "Costs Q3.pptx",
+      fileName: preview.fileName,
       mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     });
     const folder = mkdtempSync(join(realpathSync(tmpdir()), "octant-deck-"));
@@ -6164,6 +6183,8 @@ describe("editable Canvas downloads", () => {
     const path = join(folder, file.fileName);
     writeFileSync(path, Buffer.from(file.base64, "base64"), { flag: "wx" });
     const bytes = readFileSync(path);
+    expect(preview.byteLength).toBe(bytes.byteLength);
+    expect(preview.matches(bytes)).toBe(true);
     for (const omitted of [
       "Other deck",
       "Old ratio",
@@ -6191,6 +6212,7 @@ describe("editable Canvas downloads", () => {
       pptx: { blockId: "other-deck" },
     });
     if (replacement.kind !== "ready-binary") throw new Error("Expected a second deck.");
+    expect(preview.matches(Buffer.from(replacement.base64, "base64"))).toBe(false);
     writeFileSync(path, Buffer.from(replacement.base64, "base64"));
     expect(readFileSync(path).includes("Other deck")).toBe(true);
     expect(await download("pptx", selected.versionId, choice)).toEqual(file);
@@ -6202,7 +6224,7 @@ describe("editable Canvas downloads", () => {
     const mixedDeck = selected.definition.blocks.map((block) =>
       block.blockId === "ratio"
         ? decodeCanvasBlock({
-            schemaVersion,
+            schemaVersion: CANVAS_SCHEMA_VERSION,
             kind: "progress",
             blockId: "ratio",
             label: "Volume",

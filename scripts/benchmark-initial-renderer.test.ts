@@ -45,6 +45,15 @@ describe("modules kept off the first load", () => {
     ).toEqual(["packages/contracts/src/automation.ts"]);
   });
 
+  it("allows subagent rows at startup and flags the observed child controls", () => {
+    expect(
+      keptOffModulesInFirstLoad([
+        "/checkout/apps/web/src/agents/subagentRows.ts",
+        "/checkout/apps/web/src/agents/ObservedChildActivity.tsx",
+      ]),
+    ).toEqual(["apps/web/src/agents/ObservedChildActivity.tsx"]);
+  });
+
   it("names the Canvas contract when the first load renders it", () => {
     expect(
       keptOffModulesInFirstLoad([

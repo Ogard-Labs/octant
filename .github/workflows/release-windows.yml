@@ -84,10 +84,10 @@ jobs:
       # tag from before Windows installers does not have it.
       SOURCE_DIR: ${{ inputs.source_commit != '' && 'release-source' || '.' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Check out the rollback source
         if: inputs.source_commit != ''
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: ${{ inputs.source_commit }}
           path: release-source
@@ -105,11 +105,11 @@ jobs:
             Write-Output '::notice title=No Windows installer::This rollback source predates Windows packaging, so this release carries no Windows installer.'
             'windows=false' | Out-File -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Append
           }
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: steps.support.outputs.windows == 'true'
         with:
           bun-version: 1.4.4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         if: steps.support.outputs.windows == 'true'
         with:
           node-version: 26
@@ -148,7 +148,7 @@ jobs:
           Move-Item -LiteralPath (Join-Path $env:SOURCE_DIR "out/$env:PRODUCT-win32-x64") -Destination (Join-Path $octantSigning 'package')
           bun scripts/package-windows-installer.ts uninstaller --package out/windows-signing/package --out "out/windows-signing/Uninstall $env:PRODUCT.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.support.outputs.windows == 'true'
         with:
           name: windows-unsigned
@@ -173,7 +173,7 @@ jobs:
     steps:
       # This workflow's own commit: the scripts that sign and verify are never
       # the built source's.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Refuse to build a release that cannot be signed
         env:
           AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
@@ -185,13 +185,13 @@ jobs:
           $octantMissing = @('AZURE_CLIENT_ID', 'AZURE_TENANT_ID', 'AZURE_ARTIFACT_SIGNING_ENDPOINT', 'AZURE_ARTIFACT_SIGNING_ACCOUNT', 'AZURE_ARTIFACT_SIGNING_PROFILE') |
             Where-Object { -not [Environment]::GetEnvironmentVariable($_) }
           if ($octantMissing) { throw ('Windows releases are signed or not built; unset: ' + ($octantMissing -join ', ')) }
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
       - name: Fetch the pinned NSIS
         run: ./scripts/windows-installer/install-nsis.ps1
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: windows-unsigned
           path: out/windows-signing
@@ -201,13 +201,13 @@ jobs:
           bun scripts/windows-authenticode.ts list-unsigned --root "$env:SIGNING_ROOT" --catalog "$env:SIGNING_ROOT\..\sign-package.txt"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Sign in to Azure with this workflow's OIDC token
-        uses: azure/login@v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
       - name: Sign the package's programs and the uninstaller
-        uses: azure/artifact-signing-action@v2
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
           endpoint: ${{ vars.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
@@ -239,7 +239,7 @@ jobs:
           "INSTALLER=$($octantInstaller[0].FullName)" | Out-File -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Append
           [IO.File]::WriteAllText("$env:INSTALLER_ROOT\sign-installer.txt", $octantInstaller[0].Name + "`r`n")
       - name: Sign the installer
-        uses: azure/artifact-signing-action@v2
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
         with:
           endpoint: ${{ vars.AZURE_ARTIFACT_SIGNING_ENDPOINT }}
           signing-account-name: ${{ vars.AZURE_ARTIFACT_SIGNING_ACCOUNT }}
@@ -275,7 +275,7 @@ jobs:
           $octantRelease = Join-Path $env:RUNNER_TEMP 'release'
           [void](New-Item -ItemType Directory -Path $octantRelease)
           Copy-Item -LiteralPath $env:INSTALLER -Destination (Join-Path $octantRelease "$env:ASSET_PREFIX-$env:VERSION-win32-x64-setup.exe")
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release-win32-x64
           path: ${{ runner.temp }}/release/*-win32-x64-setup.exe
@@ -290,7 +290,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-win32-x64
           path: ${{ runner.temp }}/release
@@ -347,12 +347,12 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version: 1.4.4
       - run: bun install --frozen-lockfile
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release-win32-x64
           path: ${{ runner.temp }}/release

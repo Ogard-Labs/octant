@@ -55,7 +55,6 @@ export interface ThreadMessageQueuePortDependencies {
   readonly journal: Pick<Journal, "replayAggregate">;
   readonly chat: {
     readonly read: ChatService["read"];
-    readonly isTurnActive: ChatService["isTurnActive"];
     readonly execute: (command: unknown, context?: ChatServiceExecutionContext) => Promise<unknown>;
   };
   readonly work: {
@@ -68,6 +67,9 @@ export interface ThreadMessageQueuePortDependencies {
     ) => Promise<WorkTurnLookupResult>;
   };
   readonly code: Pick<CodeRouteService, "stageEvidence" | "executeOperation">;
+  /** A send can be preparing before its journal entry, or cleaning up after
+   * its final one. Neither interval is free for another send. */
+  readonly turnUnderWay: (scope: ThreadMessageQueueScope) => boolean;
   readonly isModeEnabled: (mode: OctantMode) => boolean;
   readonly isWindowLive: (windowId: WindowId) => boolean;
   readonly canAccess: (
@@ -245,7 +247,6 @@ function readFacts(
     const attempt = turn?.attempts.at(-1);
     return {
       thread,
-      executing: deps.chat.isTurnActive(id),
       binding: {
         providerInstanceId: thread.providerInstanceId,
         modelId: thread.modelId,
@@ -385,7 +386,7 @@ export function createThreadMessageQueuePort(
     return {
       status:
         facts.tail?.status === "active" ||
-        ("executing" in facts && facts.executing) ||
+        deps.turnUnderWay(input.scope) ||
         deps.recoveryRequired?.(String(input.scope.threadId)) === true ||
         deps.compacting?.(input.scope) === true
           ? "busy"
@@ -417,11 +418,17 @@ export function createThreadMessageQueuePort(
       const id = decodeWorkThreadId(scope.threadId);
       const workThread = deps.work.readThread(id);
       if (workThread === undefined) return { status: "unknown" };
-      const turn = deps.work
-        .listTurns(id)
-        .find((candidate) => String(candidate.requestId) === String(messageId));
+      const turns = deps.work.listTurns(id);
+      const turn = turns.find((candidate) => String(candidate.requestId) === String(messageId));
       if (turn === undefined) return { status: "not-admitted" };
-      if (parkedStopReleased(workThread, String(turn.turnId)))
+      // Resuming after a usage reset starts a new Work turn. The original
+      // refusal stays waiting in history. Release that head and let inspect
+      // decide whether the current turn permits dispatch of the next message.
+      const supersededLimit =
+        turn.status === "waiting" &&
+        turn.failure?.usageLimit !== undefined &&
+        turn !== turns.at(-1);
+      if (supersededLimit || parkedStopReleased(workThread, String(turn.turnId)))
         return { status: "failed", ordinaryFailure: true };
       return settledAs(workOutcome(turn));
     }

@@ -133,6 +133,8 @@ describe("Machine change route", () => {
       const response = await route(remoteRequest(device({ admittedBy: "host-person" })));
       expect(response?.status).toBe(200);
       const reader = response?.body?.getReader();
+      // An empty line comes at once, since the headers wait for the first bytes.
+      expect(new TextDecoder().decode((await reader?.read())?.value)).toBe("\n");
       const first = reader?.read();
       feed.publish(["code-navigation"]);
       const chunk = await first;
@@ -160,6 +162,7 @@ describe("Machine change route", () => {
         remoteRequest(device({ admittedBy: "host-person" }), revoke.signal),
       );
       const reader = response?.body?.getReader();
+      await reader?.read();
       const pending = reader?.read();
       revoke.abort();
       expect((await pending)?.done).toBe(true);

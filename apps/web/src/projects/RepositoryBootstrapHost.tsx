@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type Dispatch,
   type ReactNode,
@@ -42,20 +43,24 @@ export interface RepositoryBootstrapHostProps {
 }
 
 export default function RepositoryBootstrapHost(props: RepositoryBootstrapHostProps): ReactNode {
-  const [refreshKey, setRefreshKey] = useState(0);
+  const completionSequence = useRef(0);
   const [request, setRequest] = useState<RepositoryBootstrapRequest | undefined>(undefined);
-  const destinations = useBootstrapDestinations(props.transports, refreshKey);
+  const { canOpen, loading, destinations } = useBootstrapDestinations(props.transports, {
+    open: request !== undefined,
+    // A move or draft must never fall back to an unrelated computer.
+    pinnedHostId: request?.onAdded ? request.destinationHostId : undefined,
+    rankByProject: request?.projectId !== undefined,
+  });
 
   const openBootstrap = useCallback<OpenRepositoryBootstrap>((target) => {
     setRequest(typeof target === "object" ? target : { projectId: target });
   }, []);
 
-  const hasDestinations = destinations.length > 0;
   const { onReady } = props;
   useEffect(() => {
-    onReady(() => (hasDestinations ? openBootstrap : undefined));
+    onReady(() => (canOpen ? openBootstrap : undefined));
     return () => onReady(undefined);
-  }, [hasDestinations, onReady, openBootstrap]);
+  }, [canOpen, onReady, openBootstrap]);
 
   const sourceBootstrapPort = useMemo(
     () => ({
@@ -88,20 +93,12 @@ export default function RepositoryBootstrapHost(props: RepositoryBootstrapHostPr
     [request?.projectId, localActiveCodeProjects],
   );
 
-  // A move or draft must never fall back to another computer or local repository
-  // when the reviewed one disappears while the dialog is open.
-  const choices = useMemo(
-    () =>
-      request?.onAdded
-        ? destinations.filter((target) => target.hostId === request.destinationHostId)
-        : destinations,
-    [destinations, request],
-  );
   return (
     <OctantDialogPresence>
       {request === undefined ? null : (
         <AddRepositoryToComputerDialog
-          destinations={choices}
+          destinations={destinations}
+          loadingDestinations={loading}
           {...(request.destinationHostId === undefined
             ? {}
             : { initialDestinationHostId: request.destinationHostId })}
@@ -110,8 +107,7 @@ export default function RepositoryBootstrapHost(props: RepositoryBootstrapHostPr
             : { localProjects: localActiveCodeProjects })}
           onClose={() => setRequest(undefined)}
           onCompleted={(result) => {
-            const nextSequence = refreshKey + 1;
-            setRefreshKey(nextSequence);
+            completionSequence.current += 1;
             if (request.onAdded) {
               if (result.destinationHostId === request.destinationHostId)
                 request.onAdded(result.projectId);
@@ -120,7 +116,7 @@ export default function RepositoryBootstrapHost(props: RepositoryBootstrapHostPr
             props.onCompleted({
               hostId: result.destinationHostId,
               projectId: String(result.projectId),
-              sequence: nextSequence,
+              sequence: completionSequence.current,
             });
           }}
           open

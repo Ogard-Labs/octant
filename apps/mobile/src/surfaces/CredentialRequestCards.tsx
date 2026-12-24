@@ -21,6 +21,7 @@ import type {
 import { radii, useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
+import { UNANNOUNCED_ASKS_QUIET_MS, useAskFollow } from "../runtime/hostNotices";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
@@ -67,7 +68,10 @@ export function CredentialRequestCards(props: CredentialRequestCardsProps) {
     () => listMobileCredentialRequests({ transport, threadId }),
     [transport, threadId],
   );
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
+  const resource = usePolledResource(load, {
+    intervalMs: props.refreshIntervalMs ?? 2_000,
+    follow: useAskFollow(transport.hostId, { quietMs: UNANNOUNCED_ASKS_QUIET_MS }),
+  });
   const { colors } = useTheme();
   return (
     <>
@@ -268,7 +272,10 @@ export function CommandCredentialCards(props: CommandCredentialCardsProps) {
     () => readMobileCommandCredentials({ transport, projectId, threadId }),
     [transport, projectId, threadId],
   );
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
+  const resource = usePolledResource(load, {
+    intervalMs: props.refreshIntervalMs ?? 2_000,
+    follow: useAskFollow(transport.hostId, { quietMs: UNANNOUNCED_ASKS_QUIET_MS }),
+  });
   const deviceAuthenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
   const authenticator = props.authenticator ?? deviceAuthenticator;
   const { colors } = useTheme();

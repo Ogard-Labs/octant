@@ -4,6 +4,7 @@ import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import DecisionsModule from "../dockModules/DecisionsModule";
+import { inboxThreadKey } from "../notifications/threadAttention";
 import { NewThreadFoot } from "../shell/NewThreadFoot";
 import { HomeStatusLine } from "../home/HomeStatusLine";
 import {
@@ -11,6 +12,7 @@ import {
   decisionIds,
   pendingIds,
   workChildApproval,
+  workLeadQuestion,
 } from "../palette/pendingRequests.test-fixtures";
 import { usePendingRequests } from "../pendingRequests/usePendingRequests";
 import {
@@ -19,6 +21,7 @@ import {
   decisionCount,
   decisionWakeTimes,
   inboxWaitingThreads,
+  windowWaitingThreads,
 } from "./decisionAccess";
 import { decision, decisionsFixture, suggestion } from "./decisions.test-fixtures";
 
@@ -48,7 +51,7 @@ describe("the window's decisions", () => {
       title: "Work",
       reason: "approval-required",
     } as const;
-    const seen = { mode: "work", threadId: child.threadId } as const;
+    const seen = inboxThreadKey(child);
     const paired = { hostId: "other", computer: "Paired", request: child, readOnly: false };
     expect(inboxWaitingThreads(read, [], decisions.now, [], seen)).toMatchObject({
       inbox: 0,
@@ -87,10 +90,22 @@ describe("the window's decisions", () => {
     } as const;
     expect(inboxWaitingThreads(read, [signal], decisions.now)).toEqual({
       signals: [],
+      pairedTargets: [],
+      pairedWaiting: [],
+      requestTimes: new Map(),
       inbox: 0,
       unfocused: 0,
     });
-    const due = { signals: [signal], inbox: 1, unfocused: 1 };
+    const due = {
+      signals: [signal],
+      pairedTargets: [],
+      pairedWaiting: [],
+      inbox: 1,
+      unfocused: 1,
+      requestTimes: new Map([
+        ["chat:" + deferred.threadId + ":question-asked", Date.parse(deferred.requestedAt)],
+      ]),
+    };
     expect(inboxWaitingThreads(read, [signal], Date.parse(deferredUntil))).toEqual(due);
     expect(
       inboxWaitingThreads(
@@ -99,6 +114,24 @@ describe("the window's decisions", () => {
         decisions.now,
       ),
     ).toEqual(due);
+  });
+
+  it("routes a Work lead's question while keeping inferred suggestions in Inbox only", () => {
+    const question = workLeadQuestion();
+    const { decisions } = decisionsFixture({ requests: [question], suggestions: [suggestion] });
+    const read = decisions.shared?.read;
+    if (!read) throw new Error("Expected a loaded read.");
+    const waiting = windowWaitingThreads(read, [], decisions.now, []);
+    expect(waiting.inbox).toBe(2);
+    expect(waiting.signals).toEqual([
+      {
+        source: "work",
+        threadId: question.threadId,
+        title: question.threadTitle,
+        projectId: question.projectId,
+        reason: "question-asked",
+      },
+    ]);
   });
 
   it("counts cards in the active thread and distinct waiting threads across Inbox", () => {
@@ -110,6 +143,11 @@ describe("the window's decisions", () => {
     const { decisions } = decisionsFixture();
     const shared = decisions.shared;
     if (shared?.read.status !== "ready") throw new Error("Expected a loaded read.");
+    const historical = { ...shared.read, requests: [earlier], asks: [], suggestions: [] };
+    expect(windowWaitingThreads(historical, [], decisions.now, [])).toMatchObject({
+      inbox: 1,
+      signals: [],
+    });
     const read = { ...shared.read, requests: [...shared.read.requests, earlier] };
     const code = { mode: "code", threadId: pendingIds.codeThread } as const;
     const work = { mode: "work", threadId: pendingIds.workThread } as const;
@@ -124,8 +162,8 @@ describe("the window's decisions", () => {
       ),
     ).toBe(2);
     // The watched thread suppresses ordinary attention but its decisions stay in Inbox.
-    expect(inboxWaitingThreadCount(read, [], decisions.now, [], work)).toBe(1);
-    expect(inboxWaitingThreadCount(read, [], decisions.now, [], code)).toBe(2);
+    expect(inboxWaitingThreadCount(read, [], decisions.now, [], inboxThreadKey(work))).toBe(1);
+    expect(inboxWaitingThreadCount(read, [], decisions.now, [], inboxThreadKey(code))).toBe(2);
     expect(
       inboxWaitingThreadCount(
         read,

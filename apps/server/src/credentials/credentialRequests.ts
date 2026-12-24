@@ -38,6 +38,7 @@ export class CredentialRequests {
       ) => Promise<CredentialRequestResolution>)
     | undefined;
   readonly #now: () => number;
+  readonly #onChanged: () => void;
   readonly #timer: ReturnType<typeof setInterval>;
 
   constructor(
@@ -48,11 +49,14 @@ export class CredentialRequests {
       ) => Promise<CredentialRequestResolution>;
       readonly fetch?: (request: Request) => Promise<Response>;
       readonly now?: () => number;
+      /** Told when a card appears, changes state or goes away. */
+      readonly onChanged?: () => void;
     } = {},
   ) {
     this.#resolveLinked = options.resolveLinked;
     this.#fetch = options.fetch ?? fetch;
     this.#now = options.now ?? (() => performance.now());
+    this.#onChanged = options.onChanged ?? (() => undefined);
     this.#timer = setInterval(() => this.#sweep(), 1000);
     this.#timer.unref();
   }
@@ -105,6 +109,7 @@ export class CredentialRequests {
         },
       };
       this.#requests.set(id, entry);
+      this.#onChanged();
       input.signal.addEventListener("abort", cancelled, { once: true });
       if (input.signal.aborted) cancelled();
     });
@@ -136,6 +141,7 @@ export class CredentialRequests {
     if (answer.action === "allow" && !validSecret(answer.secret)) return false;
     // Synchronous claim precedes every await, including the network launch.
     entry.state = "using";
+    this.#onChanged();
     const timeout = setTimeout(() => this.#settle(entry, "failed"), 15_000);
     try {
       if (!entry.current()) {
@@ -206,6 +212,7 @@ export class CredentialRequests {
     entry.state = state;
     entry.controller.abort();
     entry.finish({ status: state });
+    this.#onChanged();
   }
 
   #sweep(): void {
@@ -214,7 +221,10 @@ export class CredentialRequests {
       if (this.#now() >= entry.expires) {
         this.#settle(entry, "expired");
         // Keep a bounded status briefly so the card can explain expiry.
-        if (this.#now() >= entry.expires + 60_000) this.#requests.delete(entry.card.id);
+        if (this.#now() >= entry.expires + 60_000) {
+          this.#requests.delete(entry.card.id);
+          this.#onChanged();
+        }
       }
     }
   }

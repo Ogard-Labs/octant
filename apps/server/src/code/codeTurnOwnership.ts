@@ -5,6 +5,7 @@ import type {
   CodeThreadId,
 } from "@octant/contracts";
 import { turnBlocksInPlaceRestore } from "@octant/domain/code-policy";
+import { TurnOwnership } from "../turnOwnership";
 import type { CodeTurnOutcome } from "./codeTurnRunner";
 
 type StartCommand = Extract<CodeOperationCommand, { kind: "start-provider-turn" }>;
@@ -23,38 +24,32 @@ interface OwnedTurn {
  * Journal state, grants, and resource cleanup stay with the runtime.
  */
 export class CodeTurnOwnership<Turn extends OwnedTurn> {
-  readonly #checking = new Map<string, number>();
+  readonly #turns: TurnOwnership<CodeThreadId, CodeOperationId, Turn>;
   readonly #pending = new Map<string, StartCommand[]>();
-  readonly #active: Map<string, Turn>;
 
   constructor(active: Map<string, Turn> = new Map()) {
-    this.#active = active;
+    this.#turns = new TurnOwnership({ active, executionId: (turn) => turn.operationId });
   }
 
   get active(): ReadonlyMap<string, Turn> {
-    return this.#active;
+    return this.#turns.active;
   }
 
   /** Compaction and session adoption must wait even during the model probe. */
   holdAdmission(threadId: CodeThreadId): () => void {
-    this.#checking.set(threadId, (this.#checking.get(threadId) ?? 0) + 1);
-    let held = true;
-    return () => {
-      if (!held) return;
-      held = false;
-      const count = this.#checking.get(threadId);
-      if (count === undefined || count <= 1) this.#checking.delete(threadId);
-      else this.#checking.set(threadId, count - 1);
-    };
+    return this.#turns.admissions.hold(threadId);
   }
 
   turnUnderWay(threadId: string): boolean {
-    return this.#checking.has(threadId) || this.holdsTurn(threadId);
+    return this.#turns.turnUnderWay(threadId) || this.#pendingInThread(threadId);
   }
 
   /** A service operation holds the thread only once it passes admission. */
   holdsTurn(threadId: string): boolean {
-    if (this.#active.has(threadId)) return true;
+    return this.#turns.active.has(threadId) || this.#pendingInThread(threadId);
+  }
+
+  #pendingInThread(threadId: string): boolean {
     for (const commands of this.#pending.values()) {
       if (commands.some((command) => command.threadId === threadId)) return true;
     }
@@ -86,15 +81,13 @@ export class CodeTurnOwnership<Turn extends OwnedTurn> {
   /** Recovery scans many frames for one thread. It must skip pending starts too. */
   liveInThread(threadId: CodeThreadId, operationId: CodeOperationId): boolean {
     return (
-      this.#active.get(threadId)?.operationId === operationId || this.pending(threadId, operationId)
+      this.#turns.current(threadId, operationId) !== undefined ||
+      this.pending(threadId, operationId)
     );
   }
 
   running(operationId: string): Turn | undefined {
-    for (const turn of this.#active.values()) {
-      if (turn.operationId === operationId) return turn;
-    }
-    return undefined;
+    return this.#turns.executions.get(operationId);
   }
 
   operationLive(operationId: string): boolean {
@@ -113,29 +106,27 @@ export class CodeTurnOwnership<Turn extends OwnedTurn> {
   }
 
   accept(turn: Turn, launch: () => void): void {
+    this.#turns.accept(turn.thread.id, turn.operationId, turn);
     turn.launch = launch;
-    this.#active.set(turn.thread.id, turn);
   }
 
   /** Only the exact operation's result may launch or abandon its accepted turn.
    * A replay on the same thread can also return a journaled running result. */
   takeUnlaunched(threadId: CodeThreadId, operationId: CodeOperationId) {
-    const turn = this.#active.get(threadId);
-    if (turn?.operationId !== operationId || turn.launch === undefined) return undefined;
+    const turn = this.#turns.current(threadId, operationId);
+    if (turn?.launch === undefined) return undefined;
     const launch = turn.launch;
     delete turn.launch;
     return { turn, launch };
   }
 
   release(turn: Turn): void {
-    if (this.#active.get(turn.thread.id) === turn) this.#active.delete(turn.thread.id);
+    this.#turns.release(turn.thread.id, turn.operationId, turn);
   }
 
   detachAll(): ReadonlyArray<Turn> {
-    const active = [...this.#active.values()];
-    this.#active.clear();
     this.#pending.clear();
-    return active;
+    return this.#turns.detachAll();
   }
 }
 

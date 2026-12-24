@@ -145,10 +145,35 @@ export function PairedDecisionCards({
   readonly paired: PairedDecisions;
   readonly now: number;
 }) {
+  const { retry } = paired;
   return (
     <section aria-label="Other computers" className="decisions-view__group">
       <h2 className="oct-section-label">Other computers</h2>
-      {paired.asks.map(({ hostId, computer, request, readOnly }) => {
+      {paired.failures?.map(({ hostId, computer }) => (
+        <OctantEmpty
+          key={hostId}
+          state="warning"
+          title={`Could not load requests from ${computer}`}
+          {...(retry ? { action: { label: "Try again", onClick: () => retry(hostId) } } : {})}
+        />
+      ))}
+      {paired.waiting?.map(({ hostId, computer, threadId, title }) => (
+        <OctantCard key={hostId + ":" + threadId} className="inbox-card decisions-view__card">
+          <div className="decisions-view__origin oct-meta">
+            <DecisionThreadLabel title={title} onOpen={() => paired.onOpen(hostId, threadId)} />
+            <span className="decisions-view__context" title={computer}>
+              {computer}
+            </span>
+          </div>
+          <p className="oct-meta">Needs you</p>
+        </OctantCard>
+      ))}
+      {paired.asks.map(({ hostId, computer, request, readOnly, unavailable }) => {
+        if (
+          readOnly &&
+          paired.waiting?.some((row) => row.hostId === hostId && row.threadId === request.threadId)
+        )
+          return null;
         const id = "askId" in request ? waitingAskKey(request) : pendingRequestKey(request);
         const until = "deferredUntil" in request ? request.deferredUntil : undefined;
         const openThread = () => paired.onOpen(hostId, request.threadId);
@@ -164,7 +189,7 @@ export function PairedDecisionCards({
               </span>
             </div>
             {readOnly ? (
-              <p className="oct-meta">Not connected</p>
+              <p className="oct-meta">{unavailable ? "Requests unavailable" : "Not connected"}</p>
             ) : (
               <>
                 <p className="oct-row-label">{request.text}</p>

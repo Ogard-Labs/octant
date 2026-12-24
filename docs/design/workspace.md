@@ -178,6 +178,14 @@ keep their places. The server retains the thread kinds and their layouts
 ([architecture](../architecture.md#modes-chat-work-and-code)). Opening a
 row activates its original route and permissions.
 
+A window has one foreground page over its workspace. Opening a page replaces
+the previous one and clears a selected pull request review. A late dismissal
+from a page that has already closed cannot dismiss its successor. The page
+determines pane coverage, sidebar selection and the place recorded in window
+history. A new page preserves the draft and split layout underneath it.
+Selecting a thread dismisses the page. Pinning a thread in another pane
+does not acknowledge a snooze.
+
 **Continue from phone** appears in the receiving desktop window’s notice
 stack when the person chooses [Continue on desktop](remote-client-authority.md#remote-client-authority)
 on a paired phone. The window keeps its focus and drafts. Dismissing the notice
@@ -731,7 +739,11 @@ command **Jump to the next thread that needs you** open the next thread waiting
 on the person. The renderer reads the attention signals the sidebar and Inbox
 already render and adds no host read. Each thread counts once, at its strongest
 reason, in this order: approval, question, failed turn, finished turn not yet
-looked at; within a reason, in the order the signals are listed. The jump goes to the entry
+looked at. Within each reason, the oldest outstanding request comes first
+across local and paired computers. Use the earliest due request for that reason,
+falling back to the navigation row's last activity when the request has no time.
+Undated threads come last. Ties preserve list order, local before paired.
+The jump goes to the entry
 after the open thread and wraps from the last to the first; when the open thread
 is not waiting it goes to the first, and when nothing waits it does nothing and
 the command is absent from the palette. A failed turn is in the order after
@@ -742,6 +754,15 @@ replaces it or the thread rests, and a status is never inferred from silence.
 A usage-limited turn is a wait for a reset and is not in the order.
 A due follow-up is a reminder, not a waiting thread, and is left out.
 A Code follow-up that only offers Auto-fix is also left out.
+Each computer's Code thread counts separately and opens on
+that computer. The jump skips read-only and deferred requests and follows
+the current selection when the person switches threads on a paired computer.
+A pending local approval or question supplies its own jump target even if
+the thread list still reports an executing turn. It does not create a second
+notification. When only a paired computer's request read fails, a live wait
+confirmed by navigation opens the thread without exposing a cached approval.
+An explicit approval keeps its priority. An unspecified wait ranks alongside
+questions. See [Inbox](decision-inbox.md#finding-a-decision).
 The list's **Needs you** and **Finished** status headings are the
 list-side counterpart, so no second priority group is added to the Projects tree.
 
@@ -1790,6 +1811,21 @@ unconfirmed operation without sending it again. Changing the active pane,
 binding or grant retires the previous view. Cloud documents stay out of
 Canvas, artifacts and replicas.
 
+Show an opened Google Sheets range as a read-only table. Use only the
+returned anchor and text. Typing another address or moving between cells
+does not open a selection. Keep the original column letters and row numbers,
+including empty cells. The host pads empty cells and refuses embedded tabs
+and line breaks. Require the exact row and column counts of one bounded A1
+rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
+and show the available text without assigning addresses. Show formulas as
+entered. Never calculate them or follow links.
+
+Use the [workbook controls](workspace-presentation.md#content-tabs)
+for keyboard navigation and reading the full selected value. Keep the table
+on the opened version. Where editing is already available, **Edit as text**
+reveals the separate proposal. On conflict the table shows the current
+version beside the retained proposal. A single cell keeps its formula field.
+
 In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 `.pdf` file in Files or following a citation the host places in the same
 authorized folders opens **Document** beside the conversation. **Open in tab**
@@ -2385,11 +2421,17 @@ existing positions and patches only the corresponding XML in memory.
   formulas and unsupported dependencies block the edit. This includes formula
   cells with metadata references whose cached data the host cannot invalidate.
   Charts and pivot data are preserved without refreshing their own caches.
-- **PowerPoint** follows presentation order. Each changed paragraph in a
-  title, centered title or body placeholder must have one unambiguous stretch
-  of text that can account for the edit. Adjacent plain runs count as one
-  stretch when their `a:rPr` properties are byte-for-byte identical or all
-  absent. The host keeps each run and its formatting. It refuses changes to
+- **PowerPoint** follows presentation order. A title or centered title supplies
+  the heading. Each nonempty paragraph in a subtitle (`subTitle`) or body
+  placeholder supplies one `-` line in slide shape order. An empty subtitle
+  takes no line, even if its shape has no text body. Grouped text and text
+  containing line breaks remain read-only. A line break inside a text run
+  appears as a space in the text view. The host matches lines
+  by position and keeps each placeholder's type and formatting.
+  Each changed paragraph must have one unambiguous stretch of text that can
+  account for the edit. Adjacent plain runs count as one stretch when their
+  `a:rPr` properties are byte-for-byte identical or all absent. The host
+  keeps each run and its formatting. It refuses changes to
   text-locked shapes, shapes with character-range animations and paragraphs
   with fields or line breaks. Edits cannot cross styles, hyperlinks (including
   paragraph and text-body list defaults) or extensions. The slide count, masters, notes,

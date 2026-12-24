@@ -212,6 +212,14 @@ export function selectVisualScope(files: ReadonlyArray<string>) {
       (path) =>
         path.startsWith("apps/web/src/remote/") ||
         path.startsWith("apps/web/src/canvas/") ||
+        /^apps\/server\/src\/canvas\/(htmlVisual|canvas(ConnectorApp|DesignPage|NetworkProxy|PreviewRenderer))/.test(
+          path,
+        ) ||
+        path === "apps/server/src/browser/hostChromium.ts" ||
+        path === "packages/client-runtime/src/connectorAppCalls.ts" ||
+        path === "packages/contracts/src/connectorApps.ts" ||
+        path === "packages/domain/src/canvasHtmlImport.ts" ||
+        path === "packages/domain/src/canvasNetworkPolicy.ts" ||
         path === "packages/client-runtime/src/canvasClient.ts",
     );
   const baselineOnly =

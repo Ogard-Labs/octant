@@ -6,6 +6,7 @@ import type { MovedThreadReference } from "@octant/contracts";
 import type { ThreadMoveRequestCommand } from "@octant/contracts/thread-move-requests";
 import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
+import { UNANNOUNCED_ASKS_QUIET_MS, useAskFollow } from "../runtime/hostNotices";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
@@ -39,7 +40,10 @@ export function ThreadMoveRequestCards(props: {
     if (read === "unavailable") throw new Error("The computer link card could not be read.");
     return read;
   }, [client, mode, threadId]);
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 3_000 });
+  const resource = usePolledResource(load, {
+    intervalMs: props.refreshIntervalMs ?? 3_000,
+    follow: useAskFollow(props.transport.hostId, { quietMs: UNANNOUNCED_ASKS_QUIET_MS }),
+  });
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string>();
 
@@ -135,7 +139,12 @@ export function IncomingMoveCards({
     const response = await transport.authenticatedFetch({ method: "GET", path: MOVE_PHONE_PATH });
     return response.ok ? decodeMovePhoneCards(await response.json()) : [];
   }, [transport]);
-  const cards = usePolledResource(load, { intervalMs: 10000 });
+  const cards = usePolledResource(load, {
+    intervalMs: 10_000,
+    // Every tick reads: the timer already is the pace for an unannounced ask,
+    // and a quiet time as long as it would drop each tick that ran a little early.
+    follow: useAskFollow(transport.hostId, { quietMs: 0 }),
+  });
   async function decide(requestId: string, approve: boolean) {
     if (busy) return;
     setBusy(true);

@@ -6,6 +6,7 @@ import type {
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import { useEffect, useRef, useState } from "react";
+import { watchThreadCanvasCards } from "./watchThreadCanvasCards";
 
 export interface ThreadCanvasCardsInput {
   readonly client: CanvasClient | undefined;
@@ -38,30 +39,34 @@ export function useThreadCanvasCards(input: ThreadCanvasCardsInput): ThreadCanva
   const onCardsObserved = useRef(input.onCardsObserved);
   onCardsObserved.current = input.onCardsObserved;
   const { client, mode, projectId, refreshKey, threadId } = input;
+  const previousProject = useRef(projectId);
   // Another thread's Canvases must never show in this one's transcript while
   // its own are read, or stay there if that read fails. The same thread keeps
   // what it has, whether a settled turn refreshes it or its Project resolves
   // after the first read, so its rows do not blink or move under a click.
   useEffect(() => {
     setCards(NO_CARDS);
-  }, [mode, threadId]);
+  }, [client, mode, threadId]);
   useEffect(() => {
-    if (client === undefined || threadId === undefined) return;
-    let cancelled = false;
+    if (previousProject.current !== null && previousProject.current !== projectId)
+      setCards(NO_CARDS);
+    previousProject.current = projectId;
     setError(null);
-    void client
-      .threadReferenceCards({ mode, threadId: String(threadId), projectId })
-      .then((outcome) => {
-        if (cancelled) return;
-        setCards(outcome.cards);
-        onCardsObserved.current?.(outcome.cards);
-      })
-      .catch(() => {
-        if (!cancelled) setError("Canvas references are unavailable.");
-      });
-    return () => {
-      cancelled = true;
-    };
+    if (client === undefined || threadId === undefined) return;
+    return watchThreadCanvasCards(
+      client,
+      { mode, threadId: String(threadId), projectId },
+      refreshKey,
+      (next) => {
+        if (next === undefined) {
+          setError("Canvas references are unavailable.");
+          return;
+        }
+        setError(null);
+        setCards(next);
+        onCardsObserved.current?.(next);
+      },
+    );
   }, [client, mode, projectId, refreshKey, threadId]);
   return { cards, error };
 }

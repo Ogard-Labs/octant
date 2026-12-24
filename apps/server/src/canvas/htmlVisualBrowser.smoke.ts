@@ -2,36 +2,64 @@
 // Only local fixtures are used, including the approved preview asset.
 import { strict as assert } from "node:assert";
 import { importCanvasHtmlPage } from "@octant/domain";
+import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/hostChromium";
+import { CanvasNetworkProxy } from "./canvasNetworkProxy";
 import { createPlaywrightCanvasPreviewRenderer } from "./canvasPreviewRenderer";
-import { publishedVisualText } from "./htmlVisualPreview";
+import { previewHtmlForThread, publishedVisualText } from "./htmlVisualPreview";
 
-const renderer = createPlaywrightCanvasPreviewRenderer({ webAssetsPath: "." });
-const chart = "https://cdn.example.org/chart.js";
-const input = {
-  html: `<div>Chart</div><script src="${chart}"></script><script src="https://other.example.org/other.js"></script>`,
-  appearance: "dark" as const,
-  width: 390,
-};
-const preview = await renderer.previewStandaloneHtml?.({
-  ...input,
-  publicAssets: new Map([
-    [
-      chart,
-      {
-        contentType: "text/javascript",
-        bytes: new TextEncoder().encode("console.log('Loaded chart')"),
-      },
-    ],
-  ]),
+const renderer = createPlaywrightCanvasPreviewRenderer({
+  webAssetsPath: ".",
+  executableCandidates: DEFAULT_BROWSER_EXECUTABLE_CANDIDATES,
 });
-assert.ok(preview?.kind === "rendered", "Set OCTANT_BROWSER_EXECUTABLE to a Chromium executable.");
-assert.ok(
-  preview.consoleOutput.includes("log: Loaded chart"),
-  JSON.stringify(preview.consoleOutput),
-);
-assert.ok(preview.png.byteLength > 100);
-const offline = await renderer.previewStandaloneHtml?.(input);
-assert.ok(offline?.kind === "rendered" && !offline.consoleOutput.includes("log: Loaded chart"));
+assert.ok(await renderer.available(), "Set OCTANT_BROWSER_EXECUTABLE to a Chromium executable.");
+const chart = "https://cdn.example.org/chart.js";
+const html = `<div>Chart</div><script src="${chart}"></script>
+  <script src="https://other.example.org/other.js"></script>
+  <script>console.log(innerWidth, matchMedia("(prefers-color-scheme: dark)").matches)</script>`;
+const requests: string[] = [];
+const preview = previewHtmlForThread({
+  threadId: "11111111-1111-4111-8111-111111111111",
+  renderer,
+  allowed: () => true,
+  ask: async (detail) => {
+    assert.equal(detail, chart);
+    requests.push("ask");
+    return requests.length === 1 ? "denied" : "approved";
+  },
+  network: new CanvasNetworkProxy({
+    reserved: () => ({ addresses: [], hosts: [] }),
+    resolveAll: async (hostname) => {
+      requests.push(hostname);
+      return ["93.184.216.34"];
+    },
+    connect: async (url) => {
+      requests.push(url.href);
+      return new Response("console.log('Loaded chart')", {
+        headers: { "Content-Type": "text/javascript" },
+      });
+    },
+  }),
+});
+
+const mobile = { html, appearance: "dark" as const, width: 390, publicAssets: [chart] };
+assert.equal((await preview(mobile)).status, "unavailable");
+assert.deepEqual(requests, ["ask"]);
+const approved = await preview(mobile);
+assert.equal(approved.status, "previewed");
+assert.ok(approved.consoleOutput?.includes("log: Loaded chart"));
+assert.ok(approved.consoleOutput?.includes("log: 390 true"));
+// The PNG's IHDR width starts at byte 16. Check the screenshot as well as the CSS viewport.
+assert.ok(approved.image);
+assert.equal(Buffer.from(approved.image.data, "base64").readUInt32BE(16), 390);
+assert.equal(approved.warnings, undefined);
+
+// The next preview must not inherit the permission or the approved bytes.
+const offline = await preview({ html, appearance: "light", width: 728 });
+assert.equal(offline.status, "previewed");
+assert.ok(offline.consoleOutput?.includes("log: 728 false"));
+assert.ok(!offline.consoleOutput?.includes("log: Loaded chart"));
+assert.deepEqual(requests, ["ask", "ask", "cdn.example.org", chart]);
+
 const source = importCanvasHtmlPage(
   '<h2>Budget</h2><div hidden>Private draft</div><output id="total"></output>' +
     '<script>document.querySelector("#total").textContent = "Monthly " + (15 * 4)</script>',
@@ -42,5 +70,5 @@ const text = await publishedVisualText(renderer, source.block);
 assert.match(text ?? "", /Monthly 60/);
 assert.doesNotMatch(text ?? "", /Private draft|querySelector/);
 console.log(
-  "Passed mobile-width rendering, approved preview assets, offline isolation and visible text at publication.",
+  "Passed viewport and theme, asset refusal and approval, offline isolation and visible text at publication.",
 );

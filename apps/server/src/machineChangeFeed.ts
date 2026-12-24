@@ -157,8 +157,10 @@ export class MachineChangeFeed {
     }>;
   }): void {
     const topics = new Set<MachineChangeTopic>();
+    let workSettingsChanged = false;
     let wakeChatWaiters = false;
     for (const event of input.events) {
+      if (event.aggregateType === "work-settings") workSettingsChanged = true;
       const mode = this.#onlyModeChanged(event);
       const changes = (topic: MachineChangeTopic) =>
         mode === undefined || !topic.endsWith("-navigation") || topic === `${mode}-navigation`;
@@ -180,7 +182,7 @@ export class MachineChangeFeed {
         topics.add("code-navigation");
       }
     }
-    this.publish([...topics]);
+    this.publish([...topics], workSettingsChanged);
     if (wakeChatWaiters && !topics.has("chat-navigation")) {
       this.#wakeWaiters(["chat-navigation"]);
     }
@@ -309,12 +311,13 @@ export class MachineChangeFeed {
     return event.eventName === names.questionAsked || event.eventName === names.questionSettled;
   }
 
-  publish(topics: ReadonlyArray<MachineChangeTopic>): void {
+  publish(topics: ReadonlyArray<MachineChangeTopic>, workSettingsChanged = false): void {
     if (this.#closed || topics.length === 0) return;
     const frame = decodeMachineChangeFrame({
       kind: "changed",
       sequence: this.#nextSequence,
       topics: [...new Set(topics)],
+      ...(topics.includes("work-navigation") ? { workSettingsChanged } : {}),
       epoch: this.#epoch,
     });
     this.#nextSequence += 1;
@@ -590,7 +593,10 @@ const CODE_NAVIGATION_EVENT_KINDS = new Set([
   "operation-state",
   "terminal-state-changed",
   "approval-requested",
+  "approval-answered",
+  "owner-approval-settled",
   "input-requested",
+  "input-settled",
   "operation-result",
 ]);
 

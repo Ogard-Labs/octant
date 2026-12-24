@@ -225,6 +225,8 @@ describe.skipIf(process.platform === "darwin" && verifier === undefined)(
       execFileSync("/bin/sh", ["-n", scriptPath]);
     });
 
+    // Three sequential installer processes share one test deadline, including
+    // the first cold launch of the verification tools on macOS.
     it("installs verified stable, repeats idempotently, and refuses unrelated launcher files", async () => {
       const home = join(workRoot, "h-stable");
       mkdirSync(home, { recursive: true });
@@ -283,7 +285,7 @@ describe.skipIf(process.platform === "darwin" && verifier === undefined)(
       expect(conflict.code).toBe(1);
       expect(JSON.parse(conflict.stdout).code).toBe("launcher-conflict");
       expect(readFileSync(join(conflictBin, "octant"), "utf8")).toBe("unrelated");
-    });
+    }, 15_000);
 
     it("supports preview, nightly and exact retained versions without running untrusted payloads", async () => {
       const home = join(workRoot, "h-channels");

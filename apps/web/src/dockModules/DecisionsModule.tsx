@@ -19,11 +19,13 @@ export default function DecisionsModule({ subject, decisionAccess }: Props) {
         item.request.mode === subject.mode &&
         item.request.threadId === subject.threadId,
     );
-    if (asks.length > 0)
+    const failures =
+      decisionAccess.paired.failures?.filter((row) => row.hostId === subject.hostId) ?? [];
+    if (asks.length > 0 || failures.length > 0)
       return (
         <div className="decisions-view__dock">
           <PairedDecisionCards
-            paired={{ ...decisionAccess.paired, asks }}
+            paired={{ ...decisionAccess.paired, asks, failures, waiting: [] }}
             now={decisionAccess.decisions.now}
           />
         </div>

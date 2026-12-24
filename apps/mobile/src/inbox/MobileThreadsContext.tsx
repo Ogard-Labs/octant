@@ -71,6 +71,7 @@ import {
   type FeedPosition,
   type HostChange,
 } from "./hostChangeFollower";
+import { HostNoticeBoard, HostNoticesContext } from "../runtime/hostNotices";
 import { createRequestGuard, type RequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
 import { threadRowKey as rowKey } from "./threadArrangement";
@@ -1065,6 +1066,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   // While a list or a thread is in front, each computer whose session acts as
   // the person is followed, and what its notices name is read again.
   const [following, setFollowing] = useState(0);
+  const [notices] = useState(() => new HostNoticeBoard());
   const follow = useCallback(() => {
     setFollowing((current) => current + 1);
     let released = false;
@@ -1112,6 +1114,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         signal: controller.signal,
         position,
         onOpen: (resumed) => {
+          if (controller.signal.aborted) return;
           // A stream that resumed from what it had read missed nothing, so the
           // read that said what the computer holds still holds.
           if (!resumed || !feedOpened.current.has(host.hostId)) {
@@ -1119,9 +1122,19 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             feedOpened.current.set(host.hostId, step.current);
           }
           feedOpen.current.set(host.hostId, true);
+          notices.opened(host.hostId, resumed);
         },
-        onDrop: () => feedOpen.current.set(host.hostId, false),
-        onChange: (change) => coalescer.push(change),
+        // A follower that was let go can end after the next one opened, and
+        // says nothing of that one's stream.
+        onDrop: () => {
+          if (controller.signal.aborted) return;
+          feedOpen.current.set(host.hostId, false);
+          notices.dropped(host.hostId);
+        },
+        onChange: (change) => {
+          notices.told(host.hostId, change);
+          coalescer.push(change);
+        },
         onRefused: () => refusedBy.current.set(host.hostId, pairingKey(host)),
       });
       stops.push(() => {
@@ -1130,13 +1143,14 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         // following again would resume after it: it is read now instead.
         const pending = coalescer.stop();
         feedOpen.current.set(host.hostId, false);
+        notices.dropped(host.hostId);
         if (pending !== undefined) void refreshHost(host.hostId, pending);
       });
     }
     return () => {
       for (const stop of stops) stop();
     };
-  }, [followed, hosts, personHosts, refreshHost, transports]);
+  }, [followed, hosts, notices, personHosts, refreshHost, transports]);
 
   const loadOlderSettled = useCallback(
     async (hostIds?: ReadonlySet<string>) => {
@@ -1654,7 +1668,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
 
   return (
     <ActionsContext.Provider value={actions}>
-      <Context.Provider value={value}>{props.children}</Context.Provider>
+      <Context.Provider value={value}>
+        <HostNoticesContext.Provider value={notices}>{props.children}</HostNoticesContext.Provider>
+      </Context.Provider>
     </ActionsContext.Provider>
   );
 }

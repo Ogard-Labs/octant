@@ -1523,8 +1523,10 @@ export class ThreadSecretService {
   }
 
   #dropAnswered(which: (caller: ThreadSecretCaller) => boolean): void {
-    for (const entry of this.#answered.filter(({ caller }) => which(caller)))
-      this.#answered.splice(this.#answered.indexOf(entry), 1);
+    const dropped = this.#answered.filter(({ caller }) => which(caller));
+    if (dropped.length === 0) return;
+    for (const entry of dropped) this.#answered.splice(this.#answered.indexOf(entry), 1);
+    this.#changed();
   }
 
   #cancel(pending: PendingRequest): void {

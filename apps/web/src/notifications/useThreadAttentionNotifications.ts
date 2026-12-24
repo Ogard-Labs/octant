@@ -46,6 +46,7 @@ export interface AttentionNotice {
 }
 
 export interface ThreadAttentionNotifications {
+  readonly badgeCount: number;
   readonly notices: ReadonlyArray<AttentionNotice>;
   readonly dismissNotice: (id: string) => void;
 }
@@ -194,5 +195,5 @@ export function useThreadAttentionNotifications(
     setNotices((current) => current.filter((notice) => notice.id !== id));
   }, []);
 
-  return { notices, dismissNotice };
+  return { badgeCount, notices, dismissNotice };
 }

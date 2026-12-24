@@ -1280,6 +1280,12 @@ export function readChatNavigation(
     const stoppedAttemptId = limited?.attemptId ?? row.latest_failed_attempt ?? undefined;
     return decodeChatNavigationThread({
       id: thread.id,
+      ...(thread.toolsOff === true ? { toolsOff: true } : {}),
+      ...(thread.restartContinuationOff === true ? { restartContinuationOff: true } : {}),
+      ...(thread.autoSettle === undefined ? {} : { autoSettle: thread.autoSettle }),
+      ...(thread.branchedFrom === undefined
+        ? {}
+        : { branchedFrom: { threadId: thread.branchedFrom.threadId } }),
       ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
       title: thread.title,
       providerInstanceId: thread.providerInstanceId,

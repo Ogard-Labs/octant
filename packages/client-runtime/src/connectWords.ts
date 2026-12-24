@@ -68,7 +68,7 @@ const ADD_REFUSALS: Readonly<Partial<Record<ConnectAddRefusal, string>>> = {
   "removed-there":
     "This device was removed there. Let it back in there, in Settings › Octant Connect.",
   "clock-differs": "The time there differs from the time here. Set both automatically.",
-  "not-reachable": "Remote access or reaching it through Connect is off there.",
+  "not-reachable": "Remote access is off or paused there, or its Octant needs an update.",
   "own-certificate":
     "It uses a certificate of its own, so pair with it once, in its Remote access.",
 };

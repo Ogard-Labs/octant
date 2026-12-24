@@ -9299,7 +9299,7 @@ describe("App", () => {
     ).toBe(false);
   });
 
-  it("does not report usable interaction while Chat is ready but the workspace is still loading", async () => {
+  it("does not report usable interaction while Chat navigation is ready but the workspace is still loading", async () => {
     const shell = deferred<ShellBootstrap>();
     const value = workDraftShellBootstrap();
     const chatApi = chats();
@@ -9323,8 +9323,9 @@ describe("App", () => {
       />,
     );
     try {
-      await waitFor(() => expect(chatApi.bootstrap).toHaveBeenCalled());
+      await waitFor(() => expect(chatApi.navigation).toHaveResolvedTimes(1));
       await act(painted);
+      expect(chatApi.bootstrap).not.toHaveBeenCalled();
       expect(screen.getByRole("status")).toHaveTextContent("Loading Octant workspace");
       expect(usable()).toHaveLength(0);
       await act(async () => shell.resolve(value));
