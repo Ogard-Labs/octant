@@ -326,6 +326,9 @@ export class AppleToolchainService {
   #sequence = 0;
   #lastToolchain: AppleToolchainDiscovery;
   #lastSimulators: ReadonlyArray<AppleSimulatorRecord> = [];
+  // A list started before a state change cannot retire a later boot's claim
+  // or cleanup record. Tests can boot a Simulator without changing the cache.
+  #simulatorRevision = 0;
   #simulatorListReadAt = 0;
   #simulatorListRefresh: Promise<void> | undefined;
   readonly #captureDirectory: string;
@@ -497,6 +500,7 @@ export class AppleToolchainService {
     const swift = await this.#command(["swift", "--version"], context, DISCOVERY_TIMEOUT_MS);
     const sdks = await this.#command(["xcodebuild", "-showsdks"], context, DISCOVERY_TIMEOUT_MS);
     const changesBeforeDeviceList = this.#stateChangesDuringDiscovery.length;
+    const revision = this.#simulatorRevision;
     const devices = await this.#command(
       ["xcrun", "simctl", "list", "devices", "available", "--json"],
       context,
@@ -554,7 +558,10 @@ export class AppleToolchainService {
     );
     this.#lastToolchain = toolchain;
     this.#lastSimulators = simulators;
-    this.#observeSimulators(simulators);
+    if (revision === this.#simulatorRevision) {
+      this.#simulatorRevision += 1;
+      this.#observeSimulators(simulators);
+    }
     this.#sequence += 1;
     return { kind: "discovered", ...entry };
   }
@@ -1000,8 +1007,9 @@ export class AppleToolchainService {
     context: AppleExecutionContext,
     signal: AbortSignal,
   ) {
+    const revision = this.#simulatorRevision;
     const simulators = await this.#listAvailableSimulators(context, signal);
-    if (simulators === undefined) return undefined;
+    if (simulators === undefined || revision !== this.#simulatorRevision) return undefined;
     this.#observeSimulators(simulators);
     const state = simulators.find((device) => device.simulatorId === simulatorId)?.state;
     // Only a settled state is written back. A passing one (booting, shutting
@@ -1026,8 +1034,9 @@ export class AppleToolchainService {
 
   /** Adds Simulators the device list names that no cached list has; known ones keep their state. */
   async #addListedSimulators(context: AppleExecutionContext, signal: AbortSignal): Promise<void> {
+    const revision = this.#simulatorRevision;
     const fresh = await this.#listAvailableSimulators(context, signal);
-    if (fresh === undefined) return;
+    if (fresh === undefined || revision !== this.#simulatorRevision) return;
     this.#observeSimulators(fresh);
     let added = false;
     const addMissing = (records: ReadonlyArray<AppleSimulatorRecord>) => {
@@ -2259,6 +2268,7 @@ export class AppleToolchainService {
 
   #record(value: AppleBuildEvidence, context: AppleExecutionContext): AppleBuildEvidence {
     if (value.simulatorId !== undefined) {
+      if (value.kind === "test") this.#simulatorRevision += 1;
       if (value.kind === "shutdown" && value.outcome === "succeeded")
         this.ownership.stopped(value.simulatorId);
       if (
@@ -2311,6 +2321,7 @@ export class AppleToolchainService {
     simulatorId: AppleSimulatorRecord["simulatorId"],
     state: AppleSimulatorRecord["state"],
   ): void {
+    this.#simulatorRevision += 1;
     const update = (records: ReadonlyArray<AppleSimulatorRecord>) =>
       withSimulatorState(records, { simulatorId, state });
     if (this.#discoveriesReading > 0) {
