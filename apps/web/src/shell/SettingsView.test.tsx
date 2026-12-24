@@ -18,6 +18,7 @@ import { HostPlatformContext } from "../platform";
 import { SettingsView, type SettingsViewProps } from "./SettingsView";
 import { TodoListHostSettingsContext } from "../todos/todoListHostSettingsContext";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import type { DiscoveryController } from "../providers/useDiscoveryController";
@@ -347,6 +348,67 @@ describe("SettingsView", () => {
     expect(
       screen.queryByRole("switch", { name: "Let threads start agents" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("puts Review flows between Model roles and Agents on Orchestration, with a link on the page's row", async () => {
+    const nativeHarnessClient = {
+      routing: vi.fn(async () => ({
+        configuration: { slots: [], jobSlots: [] },
+        version: 1 as never,
+        updatedAt: now as never,
+      })),
+      updateRouting: vi.fn(),
+    } as unknown as NativeHarnessClient;
+    const agentRunSettingsClient = {
+      current: vi.fn(async () => ({
+        creationPosture: "automatic" as const,
+        version: 1 as never,
+        updatedAt: now as never,
+      })),
+      update: vi.fn(),
+    };
+    const flows: ReviewFlowsView = {
+      kind: "review-flows",
+      document: {
+        flows: [
+          {
+            name: "Normal",
+            when: "Most changes.",
+            default: true,
+            steps: [[{ kind: "build", modelRole: "default" as never }]],
+          },
+        ],
+        otherChecks: [],
+      },
+      version: 1,
+      canChange: true,
+    };
+    const reviewFlowsClient = { read: vi.fn(async () => flows), change: vi.fn() };
+    renderSettings({
+      agentRunSettingsClient,
+      nativeHarnessClient,
+      providerController: providerControllerFixture(),
+      reviewFlowsClient,
+      // A search result for one limit opens the fold that holds it.
+      initialDeepLink: { section: "orchestration", setting: "review-flows-limit-steps" },
+    });
+
+    expect(await screen.findByRole("group", { name: "Normal" })).toBeVisible();
+    await screen.findByRole("switch", { name: "Let threads start agents" });
+    const sections = within(screen.getByRole("main"))
+      .getAllByRole("heading", { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(sections.indexOf("Model roles")).toBeGreaterThanOrEqual(0);
+    expect(sections.indexOf("Review flows")).toBe(sections.indexOf("Model roles") + 1);
+    expect(sections.indexOf("Agents")).toBe(sections.indexOf("Review flows") + 1);
+    const outline = screen.getByRole("navigation", { name: "On this page" });
+    expect(
+      within(outline)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(sections);
+    expect(reviewFlowsClient.read).toHaveBeenCalledOnce();
+    expect(screen.getByRole("spinbutton", { name: "Steps in a flow" })).toBeVisible();
   });
 
   it("offers the put-away archive window in General and reports Never as off", async () => {

@@ -11,8 +11,8 @@ import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-syn
 import { LOCAL_HOST_ID, type CodeSettings, type SettingsSettingId } from "@octant/contracts";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import { createAgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
-import { AgentRunSettingsPanel } from "../agents/AgentRunSettingsPanel";
-import { NativeHarnessRoutingPanel } from "../harness/NativeHarnessRoutingPanel";
+import { createReviewFlowsClient } from "@octant/client-runtime/review-flows-client";
+import { OrchestrationRolesAndFlows } from "../reviewFlows/OrchestrationRolesAndFlows";
 import { modelRolePickerGroups, modelRoleProviderOptions } from "../harness/modelRoleOptions";
 import { NavigatorAssistantSettingsView } from "../settings/NavigatorAssistantSettingsView";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -91,7 +91,7 @@ interface RemoteModelsProps extends RemoteRolesProps {
   readonly codeClient: Pick<CodeClient, "bootstrap" | "execute">;
 }
 
-/** The paired browser's Orchestration: this computer's model roles and agents. */
+/** The paired browser's Orchestration: this computer's model roles, review flows and agents. */
 export function RemoteHostOrchestration(
   props: RemoteRolesProps & { readonly providerClient: ProviderClient },
 ) {
@@ -108,14 +108,17 @@ export function RemoteHostAutomaticModels(
 }
 
 /**
- * Model roles and agents on the selected computer. Coordinators and playbooks
- * are left out: each is set on the computer it runs on.
+ * Model roles, review flows and agents on the selected computer. Coordinators
+ * and playbooks are left out: each is set on the computer it runs on.
  */
 export function RemoteOrchestrationSettings(
   props: RemoteRolesProps & { readonly providerController: ProviderController },
 ) {
   const { port, providerController, onOpenProviders, focusedSetting } = props;
   const routing = useMemo(() => createNativeHarnessClient(port), [port]);
+  // That computer's flows, through its own route, under the rule its model
+  // roles follow: its person at Full access reads and changes them.
+  const reviewFlows = useMemo(() => createReviewFlowsClient(port), [port]);
   const agents = useMemo(() => {
     // Playbook settings require additional routes on the host.
     const { current, update } = createAgentRunSettingsClient(port);
@@ -125,19 +128,16 @@ export function RemoteOrchestrationSettings(
   return (
     <div className="settings-section-stack" id="settings-remote-orchestration">
       {/* The routing table is evaluated by the selected computer, where its own endpoints are local. */}
-      <NativeHarnessRoutingPanel
-        client={routing}
-        hostId={LOCAL_HOST_ID}
+      <OrchestrationRolesAndFlows
+        agentRunSettingsClient={agents}
+        focusedSetting={focusedSetting}
         groups={modelRolePickerGroups(providerController)}
-        providers={modelRoleProviderOptions(providerController)}
+        hostId={LOCAL_HOST_ID}
         onOpenModelEndpoints={onOpenProviders}
         onVerifyTools={providerController.verifyModelTools}
-        focused={focusedSetting === "model-roles"}
-        focusedHelpers={focusedSetting === "helpers-of-started-threads"}
-      />
-      <AgentRunSettingsPanel
-        client={agents}
-        focused={focusedSetting === "subagent-creation-posture"}
+        providers={modelRoleProviderOptions(providerController)}
+        reviewFlowsClient={reviewFlows}
+        routingClient={routing}
       />
     </div>
   );

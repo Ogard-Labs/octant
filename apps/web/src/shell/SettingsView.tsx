@@ -56,6 +56,7 @@ import { isMediaProfileDriverKind, resolveAppBackground } from "@octant/domain";
 import { resolveEffectiveThemeMode } from "@octant/domain/theme-policy";
 import type { RemoteProviderControllers } from "../settings/RemoteComputerProviders";
 import { createNativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import { createReviewFlowsClient } from "@octant/client-runtime/review-flows-client";
 import { ProviderRuntimeSettings, ThreadLifecycleSettings } from "../settings/ComputerPreferences";
 import type { ProviderController } from "../providers/useProviderController";
 import type { DiscoveryController, LocateBinaryOutcome } from "../providers/useDiscoveryController";
@@ -254,6 +255,8 @@ import { ProviderToolingPanel } from "../extensions/ProviderToolingPanel";
 import type { ThemeController } from "../theme/useThemeController";
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
 import { AgentRunSettingsPanel } from "../agents/AgentRunSettingsPanel";
+import { OrchestrationRolesAndFlows } from "../reviewFlows/OrchestrationRolesAndFlows";
+import type { ReviewFlowsRecordClient } from "../reviewFlows/useReviewFlowsRecord";
 import {
   NativeHarnessRoutingPanel,
   nativeHarnessSlotsUsing,
@@ -469,6 +472,8 @@ export interface SettingsViewProps {
   readonly backgroundImageLibrary?: BackgroundImageLibrary;
   readonly agentRunSettingsClient?: AgentRunSettingsClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
+  /** Stands in for this computer's review flows client, which the page otherwise makes itself. */
+  readonly reviewFlowsClient?: ReviewFlowsRecordClient;
   readonly automationNotificationClient?: AutomationNotificationClient;
   /**
    * Stand-in override for first-party plugin effectiveness. Production uses
@@ -490,7 +495,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   "chat-work": "Shared instructions, reply preferences and defaults for earlier threads.",
   voice: "Speech, text-to-speech, and image providers.",
   providers: "Accounts, API providers and model endpoints, and the models each offers.",
-  orchestration: "Coordinators, helpers, model roles, and the checks a change gets.",
+  orchestration: "Coordinators, agents, model roles, and the checks a change gets.",
   navigator: "The models for Navigator and for Octant's background tasks.",
   skills: "Review skills, then trust and enable only what you want.",
   background: "What Octant draws behind your work.",
@@ -1156,6 +1161,14 @@ function ActiveSectionContent({
   // Add endpoint can assign Octant Harness roles; the roles panel then reads
   // them again rather than keep a table whose version the host has moved past.
   const [rolesRevision, setRolesRevision] = useState(0);
+  // Review flows load with the page from this computer, as the playbook
+  // limits do; a stand-in is handed in by a test or a drawn scene.
+  const reviewFlowsHost = props.agentRunSettingsClient?.playbookHost;
+  const hostReviewFlowsClient = useMemo(
+    () => (reviewFlowsHost === undefined ? undefined : createReviewFlowsClient(reviewFlowsHost)),
+    [reviewFlowsHost],
+  );
+  const reviewFlowsClient = props.reviewFlowsClient ?? hostReviewFlowsClient;
   // Voice, image sources, and the harness model roles all run on model
   // endpoints, so their "connect one" actions land on the add-endpoint row,
   // which is on Providers & Models with every other provider.
@@ -1678,25 +1691,27 @@ function ActiveSectionContent({
                   settings={props.codeController.bootstrap.settings}
                 />
               )}
-              {props.nativeHarnessClient === undefined ? null : (
-                <NativeHarnessRoutingPanel
-                  client={props.nativeHarnessClient}
-                  focused={focusedSetting === settingId("model-roles")}
-                  focusedHelpers={focusedSetting === settingId("helpers-of-started-threads")}
+              {props.nativeHarnessClient === undefined ? (
+                props.agentRunSettingsClient === undefined ? null : (
+                  <AgentRunSettingsPanel
+                    client={props.agentRunSettingsClient}
+                    focused={focusedSetting === settingId("subagent-creation-posture")}
+                  />
+                )
+              ) : (
+                <OrchestrationRolesAndFlows
+                  agentRunSettingsClient={props.agentRunSettingsClient}
+                  focusedSetting={focusedSetting}
                   groups={modelRolePickerGroups(props.providerController)}
-                  key={rolesRevision}
                   hostId={LOCAL_HOST_ID}
+                  key={rolesRevision}
                   onOpenModelEndpoints={openModelEndpoints}
                   providers={modelRoleProviderOptions(props.providerController)}
+                  reviewFlowsClient={reviewFlowsClient}
+                  routingClient={props.nativeHarnessClient}
                   {...(props.providerController === undefined
                     ? {}
                     : { onVerifyTools: props.providerController.verifyModelTools })}
-                />
-              )}
-              {props.agentRunSettingsClient === undefined ? null : (
-                <AgentRunSettingsPanel
-                  client={props.agentRunSettingsClient}
-                  focused={focusedSetting === settingId("subagent-creation-posture")}
                 />
               )}
             </>

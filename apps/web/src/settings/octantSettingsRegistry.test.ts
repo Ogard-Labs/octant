@@ -749,6 +749,15 @@ describe("octantSettingsRegistry", () => {
       "code-coordinator-open-workers",
       "model-roles",
       "helpers-of-started-threads",
+      "review-flows",
+      "review-flows-use-in",
+      "review-flows-limits",
+      "review-flows-limit-flows",
+      "review-flows-limit-steps",
+      "review-flows-limit-stages",
+      "review-flows-limit-other-checks",
+      "review-flows-limit-size",
+      "review-flows-limit-fixes",
       "subagent-creation-posture",
       "subagent-concurrency-on-host",
       "subagent-concurrency-per-thread",
@@ -814,7 +823,7 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
-  it("finds Helpers of threads you start by its name and by either of its choices", () => {
+  it("finds Agents in threads you start by its name and by either of its choices", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     for (const query of [
       "helpers of threads you start",
@@ -826,6 +835,41 @@ describe("octantSettingsRegistry", () => {
           sectionId: "orchestration",
           settingId: "helpers-of-started-threads",
         }),
+      );
+    }
+  });
+
+  it("finds Review flows by flow, review, check, stage and the name of an example flow", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    for (const query of [
+      "flow",
+      "review",
+      "check",
+      "stage",
+      "trivial",
+      "security",
+      "review flows",
+    ]) {
+      expect(searchSettings(sections, capabilities, query), query).toContainEqual(
+        expect.objectContaining({ sectionId: "orchestration", settingId: "review-flows" }),
+      );
+    }
+  });
+
+  it("finds Use flows in and each limit of the flows by its own label", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    for (const [query, settingId] of [
+      ["use flows in", "review-flows-use-in"],
+      ["every code thread", "review-flows-use-in"],
+      ["review flow limits", "review-flows-limits"],
+      ["steps in a flow", "review-flows-limit-steps"],
+      ["stages in a step", "review-flows-limit-stages"],
+      ["checks outside the flows", "review-flows-limit-other-checks"],
+      ["size of the flows", "review-flows-limit-size"],
+      ["fixes after a failed check", "review-flows-limit-fixes"],
+    ] as const) {
+      expect(searchSettings(sections, capabilities, query), query).toContainEqual(
+        expect.objectContaining({ sectionId: "orchestration", settingId }),
       );
     }
   });

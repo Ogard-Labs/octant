@@ -120,11 +120,6 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "packages/provider-sdk/src/outsideDriver.ts",
     "The author-facing re-export of the outside driver protocol schemas, whose only in-repository consumer is outsideDriverConformance.ts; the host reads the same schemas from @octant/contracts directly. Remove once a product module imports it or the conformance kit leaves the islands.",
   ],
-  // ── A client that lands before the page that calls it ──
-  [
-    "packages/client-runtime/src/reviewFlowsClient.ts",
-    "Reads and changes the host's review flows over /api/review-flows, which the server already answers; the Review flows section in Settings is its caller and is not built yet, so only its own test reaches it. Remove once Settings imports it.",
-  ],
   // ── Rule D: re-exported by a package barrel, used by nobody ──
   [
     "packages/provider-sdk/src/conformance.ts",

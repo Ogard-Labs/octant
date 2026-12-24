@@ -155,6 +155,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },
+  // Orchestration scrolled to its review flows: the four example flows as
+  // strips, with the last flow's last stage pressed open under its strip.
+  {
+    id: "settings-review-flows",
+    narrow: true,
+    open: '[data-stage="flow-3-2-0"]',
+    waitFor: ".review-flow__stage",
+  },
   // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
     id: "settings-octant-connect",

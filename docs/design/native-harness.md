@@ -686,7 +686,7 @@ the model at another size.
   ([Model endpoints: Model roles](model-endpoints.md#model-roles)). Cooldowns,
   the slot's breaker and the two flags apply to both. Where model roles do not
   route a thread's helper (a thread a person started, under the default of
-  **Helpers of threads you start**), the delegation asks for the thread's own
+  **Agents in threads you start**), the delegation asks for the thread's own
   model alone (`parentOnly` on `resolve`): no role is walked and no role's
   breaker or flags are read, the model is judged the same way with its own
   cooldown, and the decision is `inherited-parent` or a refusal with its

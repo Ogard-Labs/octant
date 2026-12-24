@@ -188,7 +188,7 @@ and carried in the block of every session that reads it.
   apply as they do in the provider's own app.
 - **Three settings open them to those threads.** In Model roles, **Helpers of
   threads you start** is **Use the thread's model** (the default) or **Use
-  model roles**, for every such thread. **Choose helpers per thread** (off by
+  model roles**, for every such thread. **Choose agent models per thread** (off by
   default) lets one thread differ ([A thread's helper choice](#a-threads-helper-choice)).
   In Review flows, **Use flows in** is **Coordinator threads** (the default) or
   **Every Code thread**; a thread the person starts then reads flows only while
@@ -532,15 +532,17 @@ for this coordinator instead:
 
 A person can give one thread they start its own answer to which model its
 helpers use (maintainer decision, 2026-12-23). The feature is a setting the
-person turns on or off.
+person turns on or off. The interface calls a helper an agent, as
+[DESIGN.md](../../DESIGN.md) asks of every screen, so the labels here say
+Agents.
 
-- **The switch.** **Choose helpers per thread**, in Model roles, is off by
-  default. On, the model picker of a thread the person starts gains a
-  **Helpers** row. Off, the row is not shown and every such thread follows
-  **Helpers of threads you start**. A choice stored on a thread is kept while
+- **The switch.** **Choose agent models per thread**, in Model roles, is off by
+  default. On, the model picker of a thread the person starts gains an
+  **Agents** row. Off, the row is not shown and every such thread follows
+  **Agents in threads you start**. A choice stored on a thread is kept while
   the switch is off and is not read, so no thread behaves by a choice the
   person cannot see; turning the switch on again restores it.
-- **The row.** **Helpers** is a row in the picker's footer, above the model's
+- **The row.** **Agents** is a row in the picker's footer, above the model's
   own settings, in the footer's row pattern: the name, then the value and a
   chevron, opening a menu
   ([Thread view: Model picker](thread-view.md#model-picker)). The row is the
@@ -553,7 +555,7 @@ person turns on or off.
     options, also after the person changes the thread's model;
   - **Model roles**, offered once roles are set up: a helper is routed by the
     role for its job, with a Project's choice per role first;
-  - **Choose a model…**: the picker's list opens titled "Helpers' model" with a
+  - **Choose a model…**: the picker's list opens titled "Agents' model" with a
     Back control, and choosing a row returns to the footer. The row then names
     that model and its reasoning level, which is set in that list's own
     footer. It holds one provider account, one model and a reasoning level, as
@@ -641,7 +643,7 @@ decision, 2026-12-23):
 
 - **Orchestration** is a new page in the AI group, after Providers & Models,
   since its roles choose among those models ([Settings](settings.md)). Its line
-  under the title says: "Coordinators, helpers, model roles, and the checks a
+  under the title says: "Coordinators, agents, model roles, and the checks a
   change gets." It is a list of what the page holds, short enough to show whole
   in a narrow window, where a page's line is cut to one row. It holds, in order,
   Coordinators, Model roles, Review flows, Agents and Coordinator playbooks.
@@ -705,12 +707,12 @@ rule for a single row.
 The section's line under its title says what uses the roles: coordinators,
 their workers and the helpers of both. It gains two rows:
 
-- **Helpers of threads you start**, with the select **Use the thread's model**
+- **Agents in threads you start**, with the select **Use the thread's model**
   or **Use model roles**. Its sentence says a helper there otherwise runs on
   the model picked in the thread, and that a model tagged in a message always
   wins.
-- **Choose helpers per thread**, a switch. Its sentence says what on does: the
-  model picker of a thread you start gains a Helpers row.
+- **Choose agent models per thread**, a switch. Its sentence says what on does: the
+  model picker of a thread you start gains an Agents row.
 
 Both are fields on the model roles' own settings record, saved through its
 versioned command and journaled with their principal, as a change to a role
@@ -805,21 +807,21 @@ Each slice lands on its own:
 3. **Built.** Which models a helper may run on: a routed helper, and a helper
    on its thread's model, on any provider's model that passes a named target's
    checks. This slice changes built behavior.
-4. **Built.** Where roles apply: **Helpers of threads you start**, and a
+4. **Built.** Where roles apply: **Agents in threads you start**, and a
    helper of such a thread on the thread's model. This slice changes built
    behavior too.
 5. **Built.** `flow` on `start` with its two refusal reasons, recorded on the
    worker and shown on its row in the Workers panel; the coordinator's and the
    worker's blocks; the Project's **Review flows** choice; the inspector label
    and Export my data.
-6. `modelRole` on `delegate` with its three refusal codes, `modelRoles` in
+6. **Built.** `modelRole` on `delegate` with its three refusal codes, `modelRoles` in
    `capabilities`, and a role's name.
-7. The Review flows section in Settings, its examples, its limits and the role
+7. **Built.** The Review flows section in Settings, its examples, its limits and the role
    edited from a stage.
 8. A coordinator's own choices: the Model routing dialog and the resolution
    order.
-9. A thread's helper choice: **Choose helpers per thread**, the picker's
-   Helpers row, and the resolution order.
+9. A thread's helper choice: **Choose agent models per thread**, the picker's
+   Agents row, and the resolution order.
 10. Flows in ordinary Code threads: the **Use flows in** row and the ordinary
     thread's block.
 
@@ -847,7 +849,7 @@ these says something else today:
 | [Provider sessions and continuation](provider-sessions.md#held-standing-context) | `review-flows` among the standing blocks                                                                                                       | 5          |
 | [Octant instructions](octant-instructions.md#how-a-turn-receives-them)           | The block's place after the person's texts, and its page in Export my data                                                                     | 5          |
 | [Remote client authority](remote-client-authority.md)                            | `/api/review-flows` among the routes a paired computer's own person may use                                                                    | 1          |
-| [Thread view: Model picker](thread-view.md#model-picker)                         | The Helpers row, and a footer for a model with no settings                                                                                     | 9          |
+| [Thread view: Model picker](thread-view.md#model-picker)                         | The Agents row, and a footer for a model with no settings                                                                                      | 9          |
 
 ## Not in this design
 
@@ -957,8 +959,8 @@ When built:
   dialog shows the role card, saves a coordinator's choice, refuses a model
   Settings does not list, uses Settings' default where its default flow is
   gone, is read-only on the Project conversation and a designated planner, and
-  is gone after Stop coordinating. The model picker shows the Helpers row only
+  is gone after Stop coordinating. The model picker shows the Agents row only
   with the switch on and only on a thread the person started, on a start
   screen and for a model with no settings of its own, saves each choice, and
-  opens and leaves the "Helpers' model" list by keyboard. Render all three at
+  opens and leaves the "Agents' model" list by keyboard. Render all three at
   desktop and narrow widths, with a keyboard-only pass.

@@ -1152,7 +1152,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.orchestration,
       keywords:
-        "orchestration coordinators workers helpers helper agents subagents model roles main model backup model slots default plan slow task smol vision routing fallback cooldown delegate children follow-ups chips child creation posture off on automatic bounded hierarchy playbooks octant harness",
+        "orchestration coordinators workers helpers helper agents subagents model roles main model backup model slots default plan slow task smol vision routing fallback cooldown delegate children follow-ups chips child creation posture off on automatic bounded hierarchy playbooks octant harness review flows flow check checks stage stages",
       settings: [
         {
           id: settingId("orchestration-computer"),
@@ -1189,10 +1189,66 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("helpers-of-started-threads"),
-          label: "Helpers of threads you start",
+          label: "Agents in threads you start",
           scope: "host",
           keywords:
             "helpers helper agents subagents threads you start own thread use the thread's model use model roles which model a helper runs on picked model tagged model coordinators workers",
+        },
+        {
+          id: settingId("review-flows"),
+          label: "Review flows",
+          scope: "host",
+          keywords:
+            "review flows flow review check checks stage stages step steps build diff review design review second review fact check live qa trivial normal security ui default flow roles lead thread examples outside the flows",
+        },
+        {
+          id: settingId("review-flows-use-in"),
+          label: "Use flows in",
+          scope: "host",
+          keywords:
+            "review flows flow review check stage use flows in coordinator threads every code thread which threads read flows",
+        },
+        {
+          id: settingId("review-flows-limits"),
+          label: "Review flow limits",
+          scope: "host",
+          keywords: "review flows flow review check stage limits bounds maximum how many defaults",
+        },
+        {
+          id: settingId("review-flows-limit-flows"),
+          label: "Flows",
+          scope: "host",
+          keywords: "review flows flow limit bound maximum how many flows",
+        },
+        {
+          id: settingId("review-flows-limit-steps"),
+          label: "Steps in a flow",
+          scope: "host",
+          keywords: "review flows flow stage steps per flow limit bound maximum",
+        },
+        {
+          id: settingId("review-flows-limit-stages"),
+          label: "Stages in a step",
+          scope: "host",
+          keywords: "review flows flow stage stages per step side by side limit bound maximum",
+        },
+        {
+          id: settingId("review-flows-limit-other-checks"),
+          label: "Checks outside the flows",
+          scope: "host",
+          keywords: "review flows flow check other checks outside the flows limit bound maximum",
+        },
+        {
+          id: settingId("review-flows-limit-size"),
+          label: "Size of the flows",
+          scope: "host",
+          keywords: "review flows flow size characters block limit bound maximum",
+        },
+        {
+          id: settingId("review-flows-limit-fixes"),
+          label: "Fixes after a failed check",
+          scope: "host",
+          keywords: "review flows flow check failed fix rerun retries limit bound",
         },
         {
           id: settingId("subagent-creation-posture"),

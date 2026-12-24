@@ -437,11 +437,12 @@ catalog, installation and account setup, key entry, model endpoints, stalled
 turns and provider channels against the selected host. It can adopt a binary
 from that host's latest scan. The native file picker, secret store setup and
 desktop-managed OpenCode updater stay local. **Orchestration** edits that
-computer's model roles, its **Helpers of threads you start** choice (one
-record with the roles) and agent creation; Coordinators and Coordinator
-playbooks are this computer's own and are hidden while another computer is
-selected. **Navigator & background tasks** edits that computer's Navigator
-models and automatic model calls.
+computer's model roles, its **Agents in threads you start** choice (one
+record with the roles), its review flows (through the flows' own route, under
+the rule its model roles follow) and agent creation; Coordinators and
+Coordinator playbooks are this computer's own and are hidden while another
+computer is selected. **Navigator & background tasks** edits that computer's
+Navigator models and automatic model calls.
 **Compaction** uses its defaults and provider accounts. No credential, model
 or local desktop bridge follows a change of computer. A settings replacement
 uses the version the person edited. If it has changed, offer **Reload
@@ -485,7 +486,7 @@ sign-ins and updates on that server and replace the password through
 which Projects can connect. **Orchestration**
 holds what a coordinator, a worker and a helper run on, whichever provider
 runs them: it opens with **Coordinators** (Starting workers, Show workers,
-Open workers per coordinator), then model roles with **Helpers of threads you start**, the choice of whether a helper of a thread the person starts uses the thread's model (the default) or the roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, and **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Step result size, 32 KB, shown and typed in KB since a bare 32768 read as a count; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)). **Navigator & background tasks** holds Navigator's
+Open workers per coordinator), then model roles with **Agents in threads you start**, the choice of whether a helper of a thread the person starts uses the thread's model (the default) or the roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), **Review flows** (which checks a change gets and which role does each: the flows as strips of stages, the checks outside the flows, **Use flows in** and a **Limits** fold of six bounds; it follows Model roles because a stage names a role and edits that role's models in place, [Review flows: Settings](review-flows.md#review-flows-1)), helper agents, and **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Step result size, 32 KB, shown and typed in KB since a bare 32768 read as a count; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)). **Navigator & background tasks** holds Navigator's
 models and Automatic model calls. No page is named after the built-in harness:
 a page under that name held settings that reach every provider, and a person
 who runs Claude Code or Codex did not look there (maintainer decision,
