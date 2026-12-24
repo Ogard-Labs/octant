@@ -31,17 +31,25 @@ function hasWordRevision(node: OfficeNode): boolean {
   );
 }
 
-// A compatibility choice may supply different properties to different
-// readers. Do not guess which branch an Office installation will select.
-function alternateContent(node: OfficeNode): boolean {
-  return node.name === "AlternateContent" || node.name.endsWith(":AlternateContent");
+// An Office reader may process the contents of an extension or choose
+// either compatibility branch. Check every alternative, but stop at the
+// next Word element so a sibling row or paragraph stays independent.
+function* tableProperties(node: OfficeNode): Generator<OfficeNode> {
+  for (const child of node.children) {
+    if (["w:tblPr", "w:tblGrid", "w:tblPrEx", "w:trPr", "w:tcPr"].includes(child.name)) {
+      yield child;
+    } else if (!child.name.startsWith("w:")) {
+      yield* tableProperties(child);
+    }
+  }
 }
 
 function isWordCellMerge(property: OfficeNode): boolean {
   return (
     property.name === "w:vMerge" ||
     property.name === "w:hMerge" ||
-    (property.name === "w:gridSpan" && property.attributes.get("w:val") !== "1")
+    (property.name === "w:gridSpan" && property.attributes.get("w:val") !== "1") ||
+    property.children.some(isWordCellMerge)
   );
 }
 
@@ -242,17 +250,13 @@ export function reviseWord(file: OfficePackage, content: string): void {
     }
     // A revision in the enclosing structure also covers nested cells.
     // Inspect only its properties so a tracked sibling stays independent.
-    const protectedContent =
-      readOnly ||
-      (["w:tbl", "w:tr", "w:tc"].includes(node.name) && node.children.some(alternateContent)) ||
-      node.children.some(
-        (child) =>
-          ["w:tblPr", "w:tblGrid", "w:tblPrEx", "w:trPr", "w:tcPr"].includes(child.name) &&
-          (hasWordRevision(child) || child.children.some(alternateContent)),
-      );
+    const properties = ["w:tbl", "w:tr", "w:tc"].includes(node.name)
+      ? [...tableProperties(node)]
+      : [];
+    const protectedContent = readOnly || properties.some(hasWordRevision);
     const path = parentPath ? parentPath + "/" + node.name : node.name;
-    const merged = node.children.some(
-      (child) => child.name === "w:tcPr" && child.children.some(isWordCellMerge),
+    const merged = properties.some(
+      (property) => property.name === "w:tcPr" && isWordCellMerge(property),
     );
     for (const child of node.children) {
       // A nested edit needs an unmerged cell at every level. Keep the

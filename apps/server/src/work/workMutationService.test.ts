@@ -975,7 +975,40 @@ describe("WorkMutationService", () => {
         "</mc:Fallback></mc:AlternateContent>"
       );
     }
+    function compatibilityBox(value: string) {
+      return (
+        '<x:box xmlns:x="urn:example" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x" mc:ProcessContent="x:box">' +
+        value +
+        "</x:box>"
+      );
+    }
+
+    it("preserves an unrelated alternate paragraph while editing an ordinary table cell", async () => {
+      const parts = wordParts();
+      const sibling = alternateProperties("<w:p/>");
+      substitute(parts, "word/document.xml", "</w:tc>", sibling + "</w:tc>");
+      const file = await open("docx", parts);
+      const original = getWorkFormatAdapter("docx")?.decode(file.original);
+      expect(original).toContain("Annual Draft\nDraft");
+      expect(
+        await file.revise((original ?? "").replace("Annual Draft\nDraft", "Annual Draft\nReport")),
+      ).toBe("revised");
+      expect(
+        new TextDecoder().decode(readWorkZip(await file.bytes()).get("word/document.xml")),
+      ).toContain(sibling);
+    });
+
     it.each([
+      [
+        "an extension-wrapped span",
+        '<w:shd w:val="clear" w:fill="EEEEEE"/>',
+        compatibilityBox('<w:gridSpan w:val="2"/>'),
+      ],
+      [
+        "an extension-wrapped tracked row",
+        "<w:tr>",
+        "<w:tr>" + compatibilityBox('<w:trPr><w:ins w:id="6" w:author="Sam"/></w:trPr>'),
+      ],
       [
         "a tracked row in alternate content",
         "<w:tr>",
