@@ -47,6 +47,48 @@ function setup(
   };
 }
 describe("private credential requests", () => {
+  it("tells of a card that appears, is answered or expires, and of nothing when one is read", async () => {
+    let now = 0;
+    const onChanged = vi.fn();
+    const service = new CredentialRequests({
+      fetch: async () => new Response('{"ok":true}'),
+      now: () => now,
+      onChanged,
+    });
+    const ask = () =>
+      service.request({
+        windowId: "window",
+        threadId: "thread",
+        operation,
+        current: () => true,
+        signal: new AbortController().signal,
+      });
+    const cardId = () => service.view("window", "thread").requests[0]?.id ?? "missing";
+
+    void ask();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    service.view("window", "thread");
+    service.view("window", "thread");
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(await service.answer("window", { id: cardId(), action: "allow", secret: "" })).toBe(
+      false,
+    );
+    expect(onChanged).toHaveBeenCalledTimes(1);
+
+    // In use, and then used.
+    await service.answer("window", { id: cardId(), action: "allow", secret: "token" });
+    expect(onChanged).toHaveBeenCalledTimes(3);
+
+    void ask();
+    expect(onChanged).toHaveBeenCalledTimes(4);
+    now = 600_001;
+    expect(service.view("window", "thread").requests[0]?.state).toBe("expired");
+    expect(onChanged).toHaveBeenCalledTimes(5);
+    now = 660_001;
+    expect(service.view("window", "thread").requests).toEqual([]);
+    expect(onChanged).toHaveBeenCalledTimes(6);
+    service.close();
+  });
   it("uses a submitted token once without returning it to the agent or card", async () => {
     const h = setup();
     expect(h.service.view("other", "thread").requests).toEqual([]);

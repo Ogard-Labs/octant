@@ -18,6 +18,7 @@ import {
 } from "../approvals/questionnaireDraft";
 import { pendingWorkRequestsInOrder, workRequestCard } from "../approvals/workRequestPresentation";
 import { MOBILE_COPY } from "../copy";
+import { useAskFollow } from "../runtime/hostNotices";
 import { usePolledResource } from "../runtime/usePolledResource";
 import {
   decideWithConfirmation,
@@ -78,8 +79,12 @@ export function WorkRequestCards(props: WorkRequestCardsProps) {
       }),
     [props.transport, props.threadId, props.projectId],
   );
-  // A waiting ask holds the turn, so it is read often while the screen is open.
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
+  // A waiting ask holds the turn, so it is read often while the screen is open
+  // unless the computer's change stream says when to.
+  const resource = usePolledResource(load, {
+    intervalMs: props.refreshIntervalMs ?? 2_000,
+    follow: useAskFollow(props.transport.hostId, { mode: "work" }),
+  });
   const requests = pendingWorkRequestsInOrder(resource.value ?? []);
   const loaded = resource.value !== undefined;
   const waitingKeys = requests.map((request) => workDraftKey(props.transport, request)).join("\n");

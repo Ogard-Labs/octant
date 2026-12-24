@@ -7,6 +7,7 @@ import {
   type MobileInboxMode,
 } from "@octant/client-runtime";
 import type { MachineChangeFrame, MachineChangeTopic } from "@octant/contracts/machine-changes";
+import type { HostNotice } from "../runtime/hostNotices";
 import { waitForForeground } from "./thread/foregroundWaits";
 
 /**
@@ -25,12 +26,12 @@ const NAVIGATION_MODES: Readonly<Partial<Record<MachineChangeTopic, MobileInboxM
   "code-navigation": "code",
 };
 
-function changeOf(frame: MachineChangeFrame): HostChange | undefined {
-  if (frame.kind === "snapshot-required") return { modes: "all", projects: true };
+function changeOf(frame: MachineChangeFrame): (HostChange & HostNotice) | undefined {
+  if (frame.kind === "snapshot-required") return { modes: "all", projects: true, asks: true };
   // An approval or question moves a thread's mark in every mode, and the asks
   // are read with the list, so the whole computer is read again.
   if (frame.topics.includes("tool-approvals")) {
-    return { modes: "all", projects: frame.topics.includes("projects") };
+    return { modes: "all", projects: frame.topics.includes("projects"), asks: true };
   }
   const modes = new Set<MobileInboxMode>();
   for (const topic of frame.topics) {
@@ -38,7 +39,7 @@ function changeOf(frame: MachineChangeFrame): HostChange | undefined {
     if (mode !== undefined) modes.add(mode);
   }
   const projects = frame.topics.includes("projects");
-  return modes.size === 0 && !projects ? undefined : { modes, projects };
+  return modes.size === 0 && !projects ? undefined : { modes, projects, asks: false };
 }
 
 /** The one change that asks for everything either asks for. */
@@ -137,7 +138,8 @@ export async function followHostChanges(input: {
   readonly position?: FeedPosition;
   /** The stream is not open: a read of this computer cannot be skipped. */
   readonly onDrop: () => void;
-  readonly onChange: (change: HostChange) => void;
+  /** One notice as it came: what the lists re-read, and whether an ask moved. */
+  readonly onChange: (change: HostChange & HostNotice) => void;
   /** The computer will not let this session follow; it is read by focus and pull until that changes. */
   readonly onRefused: () => void;
   readonly random?: () => number;

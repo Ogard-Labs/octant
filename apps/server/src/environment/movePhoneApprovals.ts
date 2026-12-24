@@ -14,6 +14,8 @@ interface PhoneOptions {
   readonly sourceName: (id: string) => string | undefined;
   readonly destinationName: () => string;
   readonly now: () => number;
+  /** Told when a phone's card appears or goes away. */
+  readonly onChanged?: () => void;
 }
 
 interface Waiting {
@@ -48,7 +50,11 @@ export class MovePhoneApprovals {
     );
   }
   #prune() {
-    for (const [id, entry] of this.#waiting) if (!this.#current(entry)) this.#waiting.delete(id);
+    for (const [id, entry] of this.#waiting) if (!this.#current(entry)) this.#remove(id, entry);
+  }
+  #remove(id: string, entry: Waiting) {
+    this.#waiting.delete(id);
+    if (entry.decision === "waiting") this.#options.onChanged?.();
   }
   check(request: Extract<PersonalMoveRequest, { kind: "phone" }>, selection: string) {
     this.#prune();
@@ -67,7 +73,7 @@ export class MovePhoneApprovals {
     const name = this.#options.sourceName(source);
     if (!deviceId || !registration || !name) return "denied";
     for (const [id, entry] of this.#waiting) {
-      if (entry.source === source && entry.card.threadId === threadId) this.#waiting.delete(id);
+      if (entry.source === source && entry.card.threadId === threadId) this.#remove(id, entry);
     }
     this.#waiting.set(moveId, {
       source,
@@ -87,6 +93,7 @@ export class MovePhoneApprovals {
         expiresAt: decodeUtcTimestamp(new Date(this.#options.now() + 300_000).toISOString()),
       },
     });
+    this.#options.onChanged?.();
     return "waiting";
   }
   list(deviceId: string) {
@@ -104,6 +111,7 @@ export class MovePhoneApprovals {
         entry.decision === "waiting"
       ) {
         entry.decision = approve ? "approved" : "denied";
+        this.#options.onChanged?.();
         return true;
       }
     }
@@ -119,6 +127,7 @@ export class MovePhoneApprovals {
     );
   }
   finish(move: PersonalMove) {
-    if (this.#waiting.get(move.moveId)?.source === move.source) this.#waiting.delete(move.moveId);
+    const entry = this.#waiting.get(move.moveId);
+    if (entry?.source === move.source) this.#remove(move.moveId, entry);
   }
 }

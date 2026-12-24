@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { askFollow, HostNoticeBoard } from "../runtime/hostNotices";
 import type { AppActivity } from "../runtime/pollWhileActive";
 import { SharedThreadAsks } from "./useThreadAsks";
 import type { ThreadPendingRequestsSnapshot } from "./threadPendingRequests";
@@ -59,6 +60,49 @@ describe("a thread's asks", () => {
     expect(asks.snapshot().value?.requests).toHaveLength(1);
     expect(heard).toHaveBeenCalled();
     stop();
+  });
+
+  it("wait for the computer's stream while it is open, and are read every cadence again once it drops", async () => {
+    const board = new HostNoticeBoard();
+    board.opened("studio", true);
+    let answer: (() => void) | undefined;
+    const read = vi.fn(async () => {
+      if (answer !== undefined) await new Promise<void>((resolve) => (answer = resolve));
+      return empty;
+    });
+    const asks = new SharedThreadAsks({
+      read,
+      intervalMs: 2_000,
+      activity: activity(),
+      follow: askFollow(board, "studio", { mode: "code" }),
+    });
+    const stop = asks.subscribe(() => undefined);
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    // A busy turn moves its thread many times a second.
+    answer = () => undefined;
+    for (let step = 0; step < 50; step += 1) {
+      board.told("studio", { asks: false, modes: new Set(["code"]) });
+    }
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(read).toHaveBeenCalledTimes(2);
+    // The notices that came while that read ran are owed one more.
+    const settle = answer;
+    answer = undefined;
+    settle();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(read).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(read).toHaveBeenCalledTimes(3);
+
+    board.dropped("studio");
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(read).toHaveBeenCalledTimes(6);
+    stop();
+    board.told("studio", { asks: true, modes: "all" });
+    await vi.advanceTimersByTimeAsync(6_000);
+    expect(read).toHaveBeenCalledTimes(6);
   });
 
   it("stop being read once the last card leaves, and keep the last answer while a read fails", async () => {

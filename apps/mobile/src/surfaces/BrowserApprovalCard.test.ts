@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { BiometricAuthenticator } from "../security/BiometricGate";
 import { ThemeProvider } from "../../design-system/theme";
+import { HostNoticeBoard, HostNoticesContext } from "../runtime/hostNotices";
 import { BrowserApprovalCard } from "./BrowserApprovalCard";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -70,7 +71,7 @@ function authenticator(result: "confirmed" | "denied" = "confirmed"): BiometricA
   };
 }
 
-async function mount(props: Record<string, unknown>) {
+async function mount(props: Record<string, unknown>, notices?: HostNoticeBoard) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -80,11 +81,15 @@ async function mount(props: Record<string, unknown>) {
       createElement(ThemeProvider, {
         preference: "light",
         surfaceStyle: "flat",
-        children: createElement(BrowserApprovalCard, {
-          threadId,
-          refreshIntervalMs: 60_000,
-          ...props,
-        } as never),
+        children: createElement(
+          HostNoticesContext.Provider,
+          { value: notices ?? new HostNoticeBoard() },
+          createElement(BrowserApprovalCard, {
+            threadId,
+            refreshIntervalMs: 60_000,
+            ...props,
+          } as never),
+        ),
       }),
     );
   });
@@ -239,6 +244,39 @@ describe("Browser prompt on the phone", () => {
     const container = await mount({ transport, actsAsHostPerson: true });
     const card = container.querySelector('[data-testid="mobile-browser-approval"]');
     expect(card?.querySelector("[data-icon]")?.getAttribute("data-icon")).toBe(icon);
+  });
+
+  it("waits for the computer to say an ask moved while its stream is open, and looks every two seconds once it drops", async () => {
+    vi.useFakeTimers();
+    try {
+      const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+      const waiting: Array<typeof upload> = [];
+      const read = vi.fn(async () => Response.json(waiting));
+      const transport: MobileRemoteTransport = {
+        hostId: "00000000-0000-4000-8000-0000000000aa",
+        authenticatedFetch: read,
+      };
+      const card = () => container.querySelector('[data-testid="mobile-browser-approval"]');
+      const notices = new HostNoticeBoard();
+      notices.opened(transport.hostId, true);
+      const container = await mount({ transport, refreshIntervalMs: undefined }, notices);
+      await pass(20_000);
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(card()).toBeNull();
+
+      waiting.push(upload);
+      await act(async () => notices.told(transport.hostId, { asks: true, modes: "all" }));
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(card()).not.toBeNull();
+
+      notices.dropped(transport.hostId);
+      expect(card()).not.toBeNull();
+      await pass(6_000);
+      expect(read).toHaveBeenCalledTimes(5);
+      expect(card()).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("words and limits a program in a terminal's request as the web does", async () => {

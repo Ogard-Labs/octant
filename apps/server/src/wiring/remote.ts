@@ -362,6 +362,7 @@ export type RemoteDependencies = {
     AuthorityWiring,
     | "browserCaptureStore"
     | "browserCaptures"
+    | "machineChangeFeed"
     | "personMemory"
     | "octantInstructions"
     | "windowAuthorityStore"
@@ -2344,6 +2345,7 @@ export function wireRemote(deps: RemoteDependencies) {
         ? `${device.device_key_fingerprint}:${device.credential_generation}`
         : undefined;
     },
+    onChanged: () => deps.machineChangeFeed.publish(["tool-approvals"]),
   });
   const personalMoves = new PersonalThreadMoves({
     threadHandOffProvider,
@@ -2608,6 +2610,7 @@ export function wireRemote(deps: RemoteDependencies) {
       return started.status === "busy" ? { status: "busy" } : started;
     },
     now: Date.now,
+    onChanged: () => deps.machineChangeFeed.publish(["tool-approvals"]),
   });
   backgroundStops.push(() => computerLinks.close());
   // A thread started by another computer's agent — or one that historically

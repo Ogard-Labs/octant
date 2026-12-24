@@ -10,6 +10,7 @@ import {
 import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
+import { useAskFollow } from "../runtime/hostNotices";
 import { usePolledResource } from "../runtime/usePolledResource";
 import {
   decideWithConfirmation,
@@ -50,7 +51,10 @@ export function ExtensionToolApprovalCard(props: ExtensionToolApprovalCardProps)
   );
   // A waiting call holds the turn, so the prompt is read often while the
   // phone is in front of someone and not at all from a pocket.
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
+  const resource = usePolledResource(load, {
+    intervalMs: props.refreshIntervalMs ?? 2_000,
+    follow: useAskFollow(props.transport.hostId),
+  });
   const pendingList = resource.value ?? [];
   if (pendingList.length === 0) return null;
 

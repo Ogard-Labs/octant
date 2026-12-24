@@ -99,7 +99,7 @@ describe("following a computer's changes", () => {
     coalescer.stop();
   });
 
-  it("maps a notice to the modes it names and an approvals notice to all of them", async () => {
+  it("maps a notice to the modes it names, and says an ask moved only for an approvals notice", async () => {
     const controller = new AbortController();
     const changes: HostChange[] = [];
     void followHostChanges({
@@ -113,10 +113,30 @@ describe("following a computer's changes", () => {
     await vi.advanceTimersByTimeAsync(0);
     controller.abort();
     expect(changes).toEqual([
-      { modes: new Set(["code"]), projects: false },
-      { modes: "all", projects: false },
-      { modes: new Set(), projects: true },
+      { modes: new Set(["code"]), projects: false, asks: false },
+      { modes: "all", projects: false, asks: true },
+      { modes: new Set(), projects: true, asks: false },
     ]);
+  });
+
+  it("says every ask may have moved when the computer cannot tell what was missed", async () => {
+    const controller = new AbortController();
+    const changes: HostChange[] = [];
+    void followHostChanges({
+      client: {
+        subscribe: async function* () {
+          yield { kind: "snapshot-required", sequence: 40 } as never;
+        },
+      },
+      signal: controller.signal,
+      onOpen: () => undefined,
+      onDrop: () => undefined,
+      onRefused: () => undefined,
+      onChange: (change) => changes.push(change),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    expect(changes).toEqual([{ modes: "all", projects: true, asks: true }]);
   });
 
   it("reopens from the position it held and says the stream resumed", async () => {
