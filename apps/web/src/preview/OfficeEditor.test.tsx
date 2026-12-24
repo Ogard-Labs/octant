@@ -411,7 +411,6 @@ function availableDocuments(): CloudDocuments {
   return {
     scopeKey: "available",
     client: {
-      roots: vi.fn(),
       create: vi.fn(),
       browse: vi.fn(),
       open: vi.fn(),
