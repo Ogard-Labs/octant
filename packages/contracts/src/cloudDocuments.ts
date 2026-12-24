@@ -83,12 +83,12 @@ export const CloudDocumentResult = Schema.Union([
   Schema.Struct({ outcome: NotSaved }),
 ]);
 export type CloudDocumentResult = typeof CloudDocumentResult.Type;
+const CheckedOperation = Schema.Literals(["replace", "copy", "create"]);
 export const CloudDocumentReconciliation = Schema.Union([
   CloudDocumentResult,
-  Schema.Struct({
-    outcome: Schema.Literal("confirmed"),
-    operation: Schema.Literals(["replace", "copy", "create"]),
-  }),
+  Schema.Struct({ outcome: Schema.Literal("confirmed"), operation: CheckedOperation }),
+  // A refused check gives no evidence about whether the original write went through.
+  Schema.Struct({ outcome: Schema.Literal("write-refused"), operation: CheckedOperation }),
 ]);
 export type CloudDocumentReconciliation = typeof CloudDocumentReconciliation.Type;
 
