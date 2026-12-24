@@ -80,6 +80,10 @@ function delegationPair(
     parentHelperRunRefusal?: string;
     /** The child's provider is an Antigravity instance, which refuses helper runs. */
     antigravityChild?: boolean;
+    /** The runtime that carries no Octant tools at the helper's level. */
+    toolsUnsupported?: "parent" | "child";
+    /** The child's provider is a target, but not for the model the role lists. */
+    childModelWithheld?: boolean;
   } = {},
 ) {
   const commands: AgentRunCommand[] = [];
@@ -218,6 +222,8 @@ function delegationPair(
     ],
     resultText: () => options.resultText ?? "prior reply",
   };
+  const harnessRuns = (candidate: NativeHarnessSlotCandidate) =>
+    candidate.providerInstanceId === routeLead.providerInstanceId;
   const router = new NativeHarnessRouter({
     store: {
       host: () =>
@@ -250,11 +256,10 @@ function delegationPair(
             } as never)
           : undefined,
     },
-    isReady: (candidate) =>
-      !(
-        options.unavailableChild && candidate.providerInstanceId === routeChild.providerInstanceId
-      ) &&
-      !(options.unavailableParent && candidate.providerInstanceId === routeLead.providerInstanceId),
+    // As in production, Octant Harness itself runs only its own endpoint's
+    // model, here the lead's. A helper's route is judged by the targets below.
+    isReady: harnessRuns,
+    canRunInHarness: harnessRuns,
     now: () => Date.parse("2026-10-03T10:00:00.000Z"),
   });
   if (options.circuitOpen) {
@@ -265,31 +270,72 @@ function delegationPair(
         reason: "server-error",
       });
   }
+  // Why `agentRunTargetAvailability` would leave each provider out of the targets.
+  const parentLeftOut = options.excludedParent
+    ? ("project-policy" as const)
+    : options.unavailableParent
+      ? ("not-ready" as const)
+      : options.toolsUnsupported === "parent"
+        ? ("tools-unsupported" as const)
+        : undefined;
+  const childLeftOut = options.antigravityChild
+    ? ("helper-runs-refused" as const)
+    : options.excludedChild
+      ? ("project-policy" as const)
+      : options.unavailableChild
+        ? ("not-ready" as const)
+        : options.toolsUnsupported === "child"
+          ? ("tools-unsupported" as const)
+          : undefined;
   const listTargets = () =>
     [
-      ...(options.excludedParent ? [] : [routeLead]),
-      ...(options.excludedChild || options.antigravityChild ? [] : [routeChild]),
-    ].map((candidate) => ({
-      providerInstanceId: String(candidate.providerInstanceId),
-      modelIds: [String(candidate.modelId)],
-      displayName: String(candidate.modelId),
-      driverKind: candidate === routeLead ? "openai" : "claude",
-      reasoningByModel: { [String(candidate.modelId)]: ["high", "low"] },
-    }));
-  // What `agentRunTargetAvailability` lists for a provider that refuses helper runs.
+      ...(parentLeftOut === undefined ? [routeLead] : []),
+      ...(childLeftOut === undefined ? [routeChild] : []),
+    ].map((candidate) => {
+      const modelId =
+        candidate === routeChild && options.childModelWithheld
+          ? "another-model"
+          : String(candidate.modelId);
+      return {
+        providerInstanceId: String(candidate.providerInstanceId),
+        modelIds: [modelId],
+        displayName: String(candidate.modelId),
+        driverKind: candidate === routeLead ? "openai" : "claude",
+        reasoningByModel: { [modelId]: ["high", "low"] },
+      };
+    });
   const listUnavailableTargets = (executionPolicy?: ProviderExecutionPolicy) => {
     unavailableJudgedAt.push(executionPolicy);
-    return options.antigravityChild
-      ? [
-          {
-            providerInstanceId: String(routeChild.providerInstanceId),
-            displayName: "Google Antigravity",
-            driverKind: "antigravity",
-            reason: "helper-runs-refused" as const,
-            message: ANTIGRAVITY_HELPER_REFUSAL,
-          },
-        ]
-      : [];
+    return [
+      ...(parentLeftOut === undefined
+        ? []
+        : [
+            {
+              providerInstanceId: String(routeLead.providerInstanceId),
+              displayName: "Direct endpoint",
+              driverKind: "openai",
+              reason: parentLeftOut,
+            },
+          ]),
+      ...(childLeftOut === undefined
+        ? []
+        : [
+            options.antigravityChild
+              ? {
+                  providerInstanceId: String(routeChild.providerInstanceId),
+                  displayName: "Google Antigravity",
+                  driverKind: "antigravity",
+                  reason: childLeftOut,
+                  message: ANTIGRAVITY_HELPER_REFUSAL,
+                }
+              : {
+                  providerInstanceId: String(routeChild.providerInstanceId),
+                  displayName: "Provider runtime",
+                  driverKind: "claude",
+                  reason: childLeftOut,
+                },
+          ]),
+    ];
   };
   const common = {
     admission,
@@ -449,6 +495,55 @@ describe("octant_agents delegation routing", () => {
       candidate: routeLead,
     });
   });
+  it("octant_agents routes a helper to a role's model on a provider Octant Harness cannot run itself", async () => {
+    const pair = delegationPair({ configuredChildOnly: true });
+    expect(await pair.start({ role: "research", task: "Look" })).toMatchObject({
+      status: "accepted",
+      target: { providerInstanceId: routeChild.providerInstanceId, modelId: routeChild.modelId },
+      route: { kind: "primary", candidate: routeChild, rejected: [] },
+    });
+    expect(pair.decisions).toMatchObject([{ kind: "primary", candidate: routeChild }]);
+    expect(pair.commands[0]).toMatchObject({
+      routingReceipt: {
+        selectedProviderInstanceId: routeChild.providerInstanceId,
+        selectedModelId: routeChild.modelId,
+      },
+    });
+  });
+  it("octant_agents steps past a role's model that fails a named target's check and journals which", async () => {
+    for (const [options, reason] of [
+      [{ unavailableChild: true }, "provider-not-ready"],
+      [{ excludedChild: true }, "project-incompatible"],
+      [{ toolsUnsupported: "child" }, "capability-incompatible"],
+      [{ antigravityChild: true }, "authority-incompatible"],
+      [{ childModelWithheld: true }, "model-unavailable"],
+    ] as const) {
+      const pair = delegationPair(options);
+      expect(await pair.start({ role: "research", task: "Look" })).toMatchObject({
+        status: "accepted",
+        target: { providerInstanceId: routeLead.providerInstanceId, modelId: routeLead.modelId },
+      });
+      expect(pair.decisions).toHaveLength(1);
+      expect(pair.decisions[0]).toMatchObject({ kind: "failure-fallback", candidate: routeLead });
+      expect(pair.decisions[0]?.rejected).toEqual([{ candidate: routeChild, reasons: [reason] }]);
+      expect(decodeNativeHarnessRouteDecision(pair.decisions[0])).toEqual(pair.decisions[0]);
+    }
+  });
+  it("octant_agents steps past a role's model that does not offer the reasoning level asked for", async () => {
+    const pair = delegationPair({ configuredChildOnly: true });
+    expect(
+      await pair.start({ role: "research", task: "Look", reasoning: "not-supported" }),
+    ).toEqual({
+      status: "refused",
+      reason: "delegate-route-no-eligible-candidate",
+      message:
+        'No model can run this helper. provider-model on provider-model: it does not offer the reasoning level "not-supported". Name a model from capabilities with providerInstanceId and modelId.',
+    });
+    expect(pair.decisions[0]?.rejected).toEqual([
+      { candidate: routeChild, reasons: ["capability-incompatible"] },
+    ]);
+    expect(pair.commands).toEqual([]);
+  });
   it(`octant_agents inherits its authorized parent when no role or default slot is configured`, async () => {
     const pair = delegationPair({ emptySlot: true });
     expect(await pair.start({ role: "research", task: "Look" })).toMatchObject({
@@ -493,22 +588,58 @@ describe("octant_agents delegation routing", () => {
     });
   });
   it(`octant_agents cannot inherit an unavailable or policy-excluded parent or unsupported reasoning`, async () => {
-    for (const options of [{ excludedParent: true }, { unavailableParent: true }, {}]) {
+    for (const [options, reason, words] of [
+      [
+        { excludedParent: true },
+        "project-incompatible",
+        "this Project's provider policy does not allow it",
+      ],
+      [{ unavailableParent: true }, "provider-not-ready", "its provider is not ready"],
+      [{}, "capability-incompatible", 'it does not offer the reasoning level "not-supported"'],
+    ] as const) {
       const pair = delegationPair({ ...options, emptySlot: true });
       const input =
-        options.excludedParent || options.unavailableParent
+        "excludedParent" in options || "unavailableParent" in options
           ? { role: "research" as const, task: "Look" }
           : { role: "research" as const, task: "Look", reasoning: "not-supported" };
       expect(await pair.start(input)).toMatchObject({
         status: "refused",
         reason: "delegate-route-no-eligible-candidate",
+        message: expect.stringContaining(words),
       });
       expect(pair.decisions[0]).toMatchObject({
         kind: "unroutable",
-        rejected: [{ candidate: { modelId: routeLead.modelId } }],
+        rejected: [{ candidate: { modelId: routeLead.modelId }, reasons: [reason] }],
       });
       expect(pair.commands).toEqual([]);
     }
+  });
+  it("octant_agents starts no helper on a thread's own model when its runtime carries no Octant tools, inherited or named, and says why", async () => {
+    const pair = delegationPair({ emptySlot: true, toolsUnsupported: "parent" });
+    expect(await pair.start({ role: "research", task: "Look" })).toEqual({
+      status: "refused",
+      reason: "delegate-route-no-eligible-candidate",
+      message:
+        "No model can run this helper. direct-model on Direct endpoint: its runtime does not carry Octant's tools at this helper's level. Name a model from capabilities with providerInstanceId and modelId.",
+    });
+    expect(pair.decisions).toMatchObject([
+      {
+        kind: "unroutable",
+        reason: "no-eligible-candidate",
+        rejected: [
+          { candidate: { modelId: routeLead.modelId }, reasons: ["capability-incompatible"] },
+        ],
+      },
+    ]);
+    expect(
+      await pair.start({
+        role: "research",
+        task: "Look",
+        providerInstanceId: String(routeLead.providerInstanceId),
+        modelId: String(routeLead.modelId),
+      }),
+    ).toMatchObject({ status: "error", error: "delegate-target-unavailable" });
+    expect(pair.commands).toEqual([]);
   });
   it(`octant_agents never escapes a configured unavailable, denied or circuit-open route through its parent`, async () => {
     for (const options of [

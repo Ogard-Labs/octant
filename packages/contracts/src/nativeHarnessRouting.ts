@@ -280,10 +280,12 @@ export const NativeHarnessRouteFailureReason = Schema.Literals([
 export type NativeHarnessRouteFailureReason = typeof NativeHarnessRouteFailureReason.Type;
 
 /**
- * Why the harness skipped a role's candidate. A role may hold any connected
- * provider's model, because coordinator workers run as ordinary Code threads;
- * the harness runs only its own endpoints, so it steps past the rest with
- * `not-harness-runnable` and never runs them itself.
+ * Why a walk of a role's models stepped past a candidate. A role may hold any
+ * connected provider's model, because coordinator workers run as ordinary Code
+ * threads and a helper runs on its own provider's runtime; the harness runs
+ * only its own endpoints, so in its own model calls it steps past the rest
+ * with `not-harness-runnable` and never runs them itself. A helper's route
+ * never carries that reason.
  */
 export const NativeHarnessCandidateRejectionReason = Schema.Union([
   MultiModelCandidateRejectionReason,

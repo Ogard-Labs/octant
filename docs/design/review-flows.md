@@ -234,10 +234,11 @@ helper with no named model does not. This section lifts that for helpers
 - **On the thread's model.** A helper that takes its thread's model takes it
   on any provider, judged the same way. One that cannot run is refused with
   the reason, and the thread's agent may name a model.
-- **What keeps today's rule.** Everything Octant Harness resolves that is not a
-  helper: the Advisor, a harness thread carrying on with Builder once its own
-  model stopped, and its other model calls. The harness runs those itself, and
-  still steps past a model it cannot run.
+- **What keeps today's rule.** The model calls Octant Harness makes itself:
+  the Advisor, and a harness thread carrying on with Builder once its own
+  model stopped. The harness runs those, and still steps past a model it cannot
+  run. A summary, an image description and repository lessons keep their own
+  checks, which this does not change.
 - **A runtime that cannot carry Octant's tools** starts no helper and is no
   helper's target, as today.
 
@@ -797,8 +798,8 @@ Each slice lands on its own:
    Models, and the page goes. The Coordinators section joins Orchestration, and
    old links land on the new pages. It needs no other slice and lands before
    any slice that adds a setting (4, 7 and 9).
-3. Which models a helper may run on: a routed helper, and a helper on its
-   thread's model, on any provider's model that passes a named target's
+3. **Built.** Which models a helper may run on: a routed helper, and a helper
+   on its thread's model, on any provider's model that passes a named target's
    checks. This slice changes built behavior.
 4. Where roles apply: **Helpers of threads you start**, and a helper of such a
    thread on the thread's model. This slice changes built behavior too.

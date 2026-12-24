@@ -20,7 +20,9 @@ export interface NativeHarnessCandidateFacts {
   /**
    * Whether the harness can run this candidate itself. A role may list any
    * connected provider's model; absent means runnable, and a candidate that
-   * is not is skipped like an ineligible one, never run in the harness.
+   * is not is skipped like an ineligible one, never run in the harness. A
+   * caller that runs the candidate on its own provider's runtime, as a helper
+   * does, leaves it absent and judges the candidate through `refusals`.
    */
   readonly harnessRunnable?: boolean;
   /**

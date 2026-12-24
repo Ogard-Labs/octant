@@ -58,6 +58,8 @@ function fixture(input: {
   readonly host: NativeHarnessRoutingConfiguration;
   readonly overrides?: ReadonlyMap<string, NativeHarnessRoutingConfiguration>;
   readonly endpoints?: ReadonlyMap<string, NativeHarnessEndpoint>;
+  /** A role's models on a provider that is not an Octant Harness endpoint. */
+  readonly outsideHarness?: ReadonlyArray<ReturnType<typeof candidate>>;
 }) {
   const decisions: Array<{ threadId: string; decision: NativeHarnessRouteDecision }> = [];
   const session = {} as NativeHarnessTransportSession;
@@ -82,6 +84,10 @@ function fixture(input: {
       },
     },
     isReady: () => true,
+    canRunInHarness: (entry) =>
+      input.outsideHarness?.some(
+        (outside) => outside.providerInstanceId === entry.providerInstanceId,
+      ) !== true,
   });
   const service = new NativeHarnessLeadFallbackService({
     router,
@@ -195,6 +201,37 @@ describe("the lead's fallback", () => {
     refusing.service.turnStarted(scopeOf());
     expect(await ask(refusing.service)).toEqual({ status: "none", reason: "refused" });
     expect(refusing.opened).toEqual([]);
+  });
+
+  it("steps past a role's model the harness cannot run and continues on the next one", async () => {
+    const { service, decisions, opened } = fixture({
+      host: configuration([lead, backup, third]),
+      outsideHarness: [backup],
+    });
+    service.turnStarted(scopeOf());
+
+    expect(await ask(service)).toMatchObject({
+      status: "switched",
+      target: { providerInstanceId: third.providerInstanceId, modelId: third.modelId },
+    });
+    expect(opened).toEqual(["third-model"]);
+    expect(decisions).toMatchObject([
+      {
+        decision: {
+          kind: "failure-fallback",
+          candidate: third,
+          rejected: [
+            { candidate: lead, reasons: ["provider-not-ready"] },
+            { candidate: backup, reasons: ["not-harness-runnable"] },
+          ],
+        },
+      },
+    ]);
+
+    const none = fixture({ host: configuration([lead, backup]), outsideHarness: [backup] });
+    none.service.turnStarted(scopeOf());
+    expect(await ask(none.service)).toEqual({ status: "none", reason: "no-eligible-candidate" });
+    expect(none.opened).toEqual([]);
   });
 
   it("takes a Project's narrower slot table over the host's", async () => {

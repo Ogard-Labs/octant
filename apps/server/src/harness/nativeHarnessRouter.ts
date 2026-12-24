@@ -1,6 +1,7 @@
 import {
   decodeUtcTimestamp,
   nativeHarnessSlotCandidateKey,
+  type NativeHarnessCandidateRejectionReason,
   type NativeHarnessJob,
   type NativeHarnessRouteDecision,
   type NativeHarnessRouteFailureReason,
@@ -18,10 +19,24 @@ const CIRCUIT_OPEN_MS = 60_000;
 
 export interface NativeHarnessRouterOptions {
   readonly store: Pick<NativeHarnessRoutingStore, "host" | "projectOverride">;
+  /** Whether the candidate is ready for a model call the harness makes itself. */
   readonly isReady: (candidate: NativeHarnessSlotCandidate) => boolean;
   /** Whether the harness itself can run the candidate (a role may list any provider's model). */
   readonly canRunInHarness?: (candidate: NativeHarnessSlotCandidate) => boolean;
   readonly now?: () => number;
+}
+
+/**
+ * How a caller that does not run the chosen model in the harness judges a
+ * candidate. A helper is a managed child run on its own provider's runtime,
+ * so its delegation judges each candidate as it judges a model the agent
+ * names.
+ */
+export interface NativeHarnessOwnRuntimeJudgment {
+  /** Why this caller cannot run the candidate, journaled with it; empty when it can. */
+  readonly refusals: (
+    candidate: NativeHarnessSlotCandidate,
+  ) => ReadonlyArray<NativeHarnessCandidateRejectionReason>;
 }
 
 interface Cooldown {
@@ -49,7 +64,16 @@ export class NativeHarnessRouter {
   resolve(input: {
     readonly job: NativeHarnessJob;
     readonly projectId?: ProjectId | undefined;
-    readonly isEligible?: (candidate: NativeHarnessSlotCandidate) => boolean;
+    /**
+     * Set by a caller that runs the chosen candidate on that candidate's own
+     * provider runtime, not in the harness. Its judgment stands in for the
+     * harness's own two checks, `isReady` and `canRunInHarness`, which ask
+     * what the harness can run, so a model of any provider may be chosen.
+     * Absent, the harness runs the candidate itself and steps past one it
+     * cannot run. Cooldowns, the slot's breaker and the role's two choices
+     * apply to every caller.
+     */
+    readonly ownRuntime?: NativeHarnessOwnRuntimeJudgment;
     /** Current authorized parent, used only when neither role nor default slot exists. */
     readonly inheritParent?: NativeHarnessSlotCandidate;
     /** Whether the person confirmed using a role whose `askBeforeUsing` flag is on. */
@@ -63,12 +87,17 @@ export class NativeHarnessRouter {
         ? undefined
         : this.#options.store.projectOverride(input.projectId);
     const now = decodeUtcTimestamp(new Date(nowMs).toISOString());
+    const { ownRuntime } = input;
     const facts = (candidate: NativeHarnessSlotCandidate): NativeHarnessCandidateFacts => {
       const cooldown = this.#cooldowns.get(nativeHarnessSlotCandidateKey(candidate));
       const active = cooldown !== undefined && cooldown.untilMs > nowMs;
       return {
-        ready: this.#options.isReady(candidate) && (input.isEligible?.(candidate) ?? true),
-        harnessRunnable: this.#options.canRunInHarness?.(candidate) ?? true,
+        ...(ownRuntime === undefined
+          ? {
+              ready: this.#options.isReady(candidate),
+              harnessRunnable: this.#options.canRunInHarness?.(candidate) ?? true,
+            }
+          : { ready: true, refusals: ownRuntime.refusals(candidate) }),
         ...(active
           ? {
               coolingDown: {
@@ -98,15 +127,16 @@ export class NativeHarnessRouter {
       return decision;
     if (circuitOpen(decision.slotId)) return { ...decision, reason: "circuit-open" };
     const parentFacts = facts(parent);
-    const parentReasons: Array<"not-harness-runnable" | "provider-not-ready"> = [];
+    const parentReasons: NativeHarnessCandidateRejectionReason[] = [];
     if (parentFacts.harnessRunnable === false) parentReasons.push("not-harness-runnable");
+    parentReasons.push(...(parentFacts.refusals ?? []));
     if (!parentFacts.ready || parentFacts.coolingDown !== undefined)
       parentReasons.push("provider-not-ready");
     if (parentReasons.length > 0)
       return {
         ...decision,
         reason: "no-eligible-candidate",
-        rejected: [{ candidate: parent, reasons: parentReasons }],
+        rejected: [{ candidate: parent, reasons: [...new Set(parentReasons)] }],
       };
     return {
       kind: "inherited-parent",

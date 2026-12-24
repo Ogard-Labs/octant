@@ -122,6 +122,102 @@ describe("native harness router", () => {
     });
   });
 
+  it("routes a caller that runs the model on its own runtime to any provider's model, by that caller's judgment", () => {
+    const settings: NativeHarnessRoutingSettings = {
+      configuration: {
+        slots: [{ id: "default" as never, candidates: [big, spare] }],
+        jobSlots: [],
+      },
+      version: 1 as never,
+      updatedAt: "2026-09-05T12:00:00.000Z" as never,
+    };
+    // Nothing here is a model the harness could run or call itself.
+    const subject = new NativeHarnessRouter({
+      store: { host: () => settings, projectOverride: () => undefined },
+      isReady: () => false,
+      canRunInHarness: () => false,
+      now: () => 1_000_000,
+    });
+    expect(
+      subject.resolve({ job: "implementer", ownRuntime: { refusals: () => [] } }),
+    ).toMatchObject({ kind: "primary", candidate: big, rejected: [] });
+    const decision = subject.resolve({
+      job: "implementer",
+      ownRuntime: {
+        refusals: (candidate) =>
+          candidate.modelId === big.modelId ? ["project-incompatible"] : [],
+      },
+    });
+    expect(decision).toMatchObject({ kind: "failure-fallback", candidate: spare, from: big });
+    expect(decision.rejected).toEqual([{ candidate: big, reasons: ["project-incompatible"] }]);
+    // A recent failure still keeps a model out of that caller's walk.
+    subject.reportFailure({ slotId: "default" as never, candidate: big, reason: "rate-limited" });
+    expect(
+      subject.resolve({ job: "implementer", ownRuntime: { refusals: () => [] } }),
+    ).toMatchObject({
+      kind: "failure-fallback",
+      candidate: spare,
+      rejected: [{ candidate: big, reasons: ["provider-not-ready"] }],
+    });
+    expect(subject.resolve({ job: "implementer" })).toMatchObject({ kind: "unroutable" });
+  });
+
+  it("lets a caller that runs the model on its own runtime inherit a parent on any provider, or refuses it with that caller's reason", () => {
+    const subject = new NativeHarnessRouter({
+      store: {
+        host: () => ({
+          ...DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS,
+          updatedAt: decodeUtcTimestamp("2026-10-03T10:00:00.000Z"),
+        }),
+        projectOverride: () => undefined,
+      },
+      isReady: () => false,
+      canRunInHarness: () => false,
+    });
+    expect(
+      subject.resolve({
+        job: "researcher",
+        inheritParent: big,
+        ownRuntime: { refusals: () => [] },
+      }),
+    ).toMatchObject({ kind: "inherited-parent", candidate: big, rejected: [] });
+    expect(
+      subject.resolve({
+        job: "researcher",
+        inheritParent: big,
+        ownRuntime: { refusals: () => ["capability-incompatible"] },
+      }),
+    ).toMatchObject({
+      kind: "unroutable",
+      reason: "no-eligible-candidate",
+      rejected: [{ candidate: big, reasons: ["capability-incompatible"] }],
+    });
+  });
+
+  it("keeps stepping past a model the harness cannot run for the Advisor and for a thread continuing on a fallback", () => {
+    const settings: NativeHarnessRoutingSettings = {
+      configuration: {
+        slots: [
+          { id: "default" as never, candidates: [big, spare] },
+          { id: "advisor" as never, candidates: [big, spare] },
+        ],
+        jobSlots: [],
+      },
+      version: 1 as never,
+      updatedAt: "2026-09-05T12:00:00.000Z" as never,
+    };
+    const subject = new NativeHarnessRouter({
+      store: { host: () => settings, projectOverride: () => undefined },
+      isReady: () => true,
+      canRunInHarness: (candidate) => candidate.modelId === spare.modelId,
+    });
+    for (const input of [{ job: "advisor" }, { job: "lead", fallbackOnly: true }] as const) {
+      const decision = subject.resolve(input);
+      expect(decision).toMatchObject({ kind: "failure-fallback", candidate: spare });
+      expect(decision.rejected).toEqual([{ candidate: big, reasons: ["not-harness-runnable"] }]);
+    }
+  });
+
   it("steps around a candidate that just failed and reverts once its cooldown expires", () => {
     let clock = 1_000_000;
     const subject = router(() => clock);
@@ -146,15 +242,23 @@ describe("native harness router", () => {
     const subject = router(() => 1_000_000);
     expect(
       subject.resolve({
-        job: "lead",
-        isEligible: (candidate) => candidate.modelId === spare.modelId,
+        job: "implementer",
+        ownRuntime: {
+          refusals: (candidate) =>
+            candidate.modelId === spare.modelId ? [] : ["project-incompatible"],
+        },
       }),
     ).toMatchObject({ kind: "failure-fallback", candidate: spare });
-    expect(subject.resolve({ job: "lead", isEligible: () => false })).toMatchObject({
-      kind: "unroutable",
-      reason: "no-eligible-candidate",
+    expect(
+      subject.resolve({
+        job: "implementer",
+        ownRuntime: { refusals: () => ["project-incompatible"] },
+      }),
+    ).toMatchObject({ kind: "unroutable", reason: "no-eligible-candidate" });
+    expect(subject.resolve({ job: "implementer" })).toMatchObject({
+      kind: "primary",
+      candidate: big,
     });
-    expect(subject.resolve({ job: "lead" })).toMatchObject({ kind: "primary", candidate: big });
   });
 
   it("opens the slot's breaker after repeated failures so a tight loop cannot burn the chain", () => {

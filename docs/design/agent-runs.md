@@ -282,9 +282,20 @@ Link thread actions (`thread.member-action-sent@1`), supporting `status`, `wait`
 and non-secret `answer` with outside-content marking and framing. A provider that can answer counts even when its catalog is
 degraded (a Foundry deployment its models route does not list); a direct
 endpoint model is a target only once its tools are verified. With no explicit target, both harnesses use the same role-to-slot
-mapping and host/Project model slots (Settings names them model roles: Planner, Scout, Quick edit, Builder, Hard problems, Reviewer, Sees images and Small jobs, with Advisor kept as it was). An unconfigured route can inherit the
-authorized parent target; a configured but unavailable or disallowed route does
-not bypass its settings. The selected target and routing decisions remain
+mapping and host/Project model slots (Settings names them model roles: Planner, Scout, Quick edit, Builder, Hard problems, Reviewer, Sees images and Small jobs, with Advisor kept as it was). A helper
+with no explicit target runs on any enabled provider's model, as one with an
+explicit target does (maintainer decision, 2026-12-23): the walk of the role's
+models judges each by an explicit target's checks (its provider ready, allowed
+by the Project's policy, carrying Octant's tools at the helper's level, and the
+model offering the reasoning level asked for) and steps past one that fails,
+with its reason in the journaled route decision. Octant Harness's own rule,
+which skips a model the harness cannot run itself, does not apply, since a
+helper is a managed child run on its own provider's runtime
+([Model endpoints: Model roles](model-endpoints.md#model-roles)). An unconfigured route inherits the
+authorized parent target on any provider, judged the same way; a configured but unavailable or disallowed route does
+not bypass its settings. When no model can run the helper the delegation is
+refused (`delegate-route-no-eligible-candidate`) with each model and the check
+it failed, and the agent may name a model. The selected target and routing decisions remain
 visible. Off, paused, and unauthorized parents cannot start helpers. A parent
 that read outside content can: at Full access delegation is not refused and
 the mark follows into the child; outside Strict it is not refused at any
