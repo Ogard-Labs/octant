@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { Schema } from "effect";
+import { indexWorkbookMerges } from "@octant/domain/preview-policy";
 import {
+  MAX_PREVIEW_WORKBOOK_MERGES,
   PreviewChunkSequence,
   decodePreviewChunk,
   type PreviewChunk,
@@ -11,6 +13,8 @@ import {
   type WorkbookCellValue,
   type WorkbookCellDetail,
   type WorkbookFrozenPane,
+  type WorkbookMergedCells,
+  type WorkbookMergedRange,
 } from "@octant/contracts/previews";
 import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
 import {
@@ -49,13 +53,14 @@ export interface ProduceWorkbookChunksInput {
   readonly budget: WorkbookChunkBudget;
   /** Pre-verified parsed workbook from a caller that already checked `sourceVersion`. */
   readonly parsed?: ParsedWorkbook;
-  /** Only local Document reads include stored formula details and frozen panes. */
+  /** Only local Document reads include formula details and worksheet layout. */
   readonly includeCellDetails?: boolean;
 }
 
 export interface WorkbookWorksheet {
   readonly name: string;
   readonly frozenPane?: WorkbookFrozenPane;
+  readonly mergedCells?: WorkbookMergedCells;
   readonly rows: ReadonlyArray<ReadonlyArray<WorkbookCellValue>>;
   readonly details: ReadonlyMap<number, readonly WorkbookCellDetail[]>;
 }
@@ -166,6 +171,30 @@ function readFrozenPane(attrs: ReadonlyMap<string, string>): WorkbookFrozenPane 
   return { rows, columns };
 }
 
+function columnNumber(letters: string) {
+  let column = 0;
+  for (const letter of letters) column = column * 26 + letter.charCodeAt(0) - 64;
+  return column;
+}
+
+function readMerge(ref: string): WorkbookMergedRange | undefined {
+  const match = /^([A-Z]{1,3})([1-9]\d{0,5}):([A-Z]{1,3})([1-9]\d{0,5})$/.exec(ref);
+  if (!match) return undefined;
+  const startColumn = columnNumber(match[1] ?? "");
+  const endColumn = columnNumber(match[3] ?? "");
+  const startRow = Number(match[2]);
+  const endRow = Number(match[4]);
+  if (
+    startRow > endRow ||
+    startColumn > endColumn ||
+    (startRow === endRow && startColumn === endColumn) ||
+    endRow > MAX_PREVIEW_WORKBOOK_ROWS ||
+    endColumn > MAX_PREVIEW_WORKBOOK_COLUMNS
+  )
+    return undefined;
+  return { startRow, startColumn, endRow, endColumn };
+}
+
 function decodeWorksheet(
   bytes: Uint8Array,
   sharedStrings: readonly string[],
@@ -184,8 +213,27 @@ function decodeWorksheet(
   let viewCount = 0;
   let unsupportedView = false;
   let frozenPane: WorkbookFrozenPane | undefined;
+  let inMerges = false;
+  let mergeCount: string | undefined;
+  let mergedCells: WorkbookMergedRange[] | "unsupported" | undefined;
   visitOfficeXml(bytes, "x:worksheet", {
     open(name, attrs, parent, depth) {
+      if (document && depth === 1 && name === "x:mergeCells") {
+        inMerges = true;
+        mergeCount = attrs.get("count");
+        mergedCells = mergedCells === undefined ? [] : "unsupported";
+        return;
+      }
+      if (inMerges) {
+        if (mergedCells && mergedCells !== "unsupported") {
+          const range =
+            depth === 2 && name === "x:mergeCell" ? readMerge(attrs.get("ref") ?? "") : undefined;
+          if (!range || mergedCells.length >= MAX_PREVIEW_WORKBOOK_MERGES)
+            mergedCells = "unsupported";
+          else mergedCells.push(range);
+        }
+        return;
+      }
       if (document && depth === 2) {
         inSheetView = name === "x:sheetView" && parent === "x:sheetViews";
         if (inSheetView) {
@@ -215,8 +263,7 @@ function decodeWorksheet(
         const cellRow = Number(match[2]);
         if (implicitRow && cells.length === 0 && cellRow > rows.length) row = cellRow;
         if (cellRow !== row) throw new Error("Mismatched cell row");
-        column = 0;
-        for (const letter of match[1] ?? "") column = column * 26 + letter.charCodeAt(0) - 64;
+        column = columnNumber(match[1] ?? "");
       }
       if (column > budget.maxColumns || row > budget.maxRows) {
         truncated = true;
@@ -226,6 +273,11 @@ function decodeWorksheet(
       cell = { type: attrs.get("t") ?? "n", column, style: attrs.get("s") };
     },
     close(name, text, parent) {
+      if (inMerges) {
+        if (text.trim()) mergedCells = "unsupported";
+        if (name === "x:mergeCells" && parent === "x:worksheet") inMerges = false;
+        return;
+      }
       if (name === "x:row" && parent === "x:sheetData") {
         if (row <= budget.maxRows) {
           while (rows.length < row - 1) rows.push([]);
@@ -294,7 +346,20 @@ function decodeWorksheet(
     )
       frozenPane = "unsupported";
   }
-  return { rows, details, truncated, frozenPane };
+  if (mergedCells && mergedCells !== "unsupported") {
+    if (
+      (mergeCount !== undefined &&
+        (!/^\d+$/.test(mergeCount) || Number(mergeCount) !== mergedCells.length)) ||
+      !indexWorkbookMerges(
+        mergedCells,
+        rows,
+        frozenPane,
+        (r, c) => details.get(r)?.some((entry) => entry.column === c) ?? false,
+      )
+    )
+      mergedCells = "unsupported";
+  }
+  return { rows, details, truncated, frozenPane, mergedCells };
 }
 
 /** Decode stored values and formula text only. Never calculate or follow links. */
@@ -321,6 +386,7 @@ export function parseWorkbook(
         rows: decoded.rows,
         details: decoded.details,
         ...(decoded.frozenPane ? { frozenPane: decoded.frozenPane } : {}),
+        ...(decoded.mergedCells ? { mergedCells: decoded.mergedCells } : {}),
       });
       truncated ||= decoded.truncated;
     }
@@ -433,16 +499,24 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
       const isLastSheet = sheetIndex === parsed.worksheets.length - 1;
       const isFinal =
         (hitCap || (rowIndex >= sheet.rows.length && isLastSheet)) && !parsed.truncated;
-      // Prefer the data window if even the small view hint would overflow it.
-      let frozenPane = input.includeCellDetails && startRow === 1 ? sheet.frozenPane : undefined;
-      if (frozenPane) {
-        const bytes = Buffer.byteLength(JSON.stringify({ frozenPane }));
+      // Keep data and pane priority. Charge both hints against both limits.
+      const fits = (hint: object) => {
+        const bytes = Buffer.byteLength(JSON.stringify(hint));
         if (
-          windowBytes + bytes <= MAX_PREVIEW_CHUNK_TEXT_BYTES &&
-          (renderCap === undefined || renderedBytes + bytes <= renderCap)
+          windowBytes + bytes > MAX_PREVIEW_CHUNK_TEXT_BYTES ||
+          (renderCap !== undefined && renderedBytes + bytes > renderCap)
         )
-          renderedBytes += bytes;
-        else frozenPane = undefined;
+          return false;
+        windowBytes += bytes;
+        renderedBytes += bytes;
+        return true;
+      };
+      const layout = input.includeCellDetails && startRow === 1 ? sheet : undefined;
+      const frozenPane = layout?.frozenPane;
+      let mergedCells = layout?.mergedCells;
+      const includePane = frozenPane && fits({ frozenPane });
+      if (mergedCells && !fits({ mergedCells })) {
+        mergedCells = fits({ mergedCells: "unsupported" }) ? "unsupported" : undefined;
       }
       const chunk = decodePreviewChunk({
         chunkId: input.chunkId,
@@ -463,7 +537,8 @@ export function* produceWorkbookChunks(input: ProduceWorkbookChunksInput): Gener
           worksheetName: sheet.name,
           rows: window,
           ...(cellDetails.length ? { cellDetails } : {}),
-          ...(frozenPane ? { frozenPane } : {}),
+          ...(includePane ? { frozenPane } : {}),
+          ...(mergedCells ? { mergedCells } : {}),
         },
         isFinal,
       });

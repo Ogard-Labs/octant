@@ -9,6 +9,7 @@ import {
   type PreviewTargetId,
 } from "@octant/contracts/previews";
 import { computePreviewSourceVersion } from "./previewSourceVersion";
+import { MAX_PREVIEW_CHUNK_TEXT_BYTES } from "./previewFormatBudget";
 import {
   computeWorkbookBounds,
   parseWorkbook,
@@ -185,6 +186,143 @@ describe("local worksheet panes", () => {
       "<customSheetViews><customSheetView>" + frozen + "</customSheetView></customSheetViews>",
     ]) {
       expect(chunks(views)[0]).not.toHaveProperty("frozenPane");
+    }
+  });
+});
+
+describe("local workbook merges", () => {
+  const range = { startRow: 1, startColumn: 1, endRow: 2, endColumn: 2 };
+  const valid =
+    '<mergeCells count="1"><s:mergeCell xmlns:s="http://purl.oclc.org/ooxml/spreadsheetml/main" ref="A1:B2"/></mergeCells>';
+  const grid = [["Budget"], [], ["Cost", "Revenue"]];
+  function chunks(merges: string, maxRenderBytes = 4096, includeCellDetails = true) {
+    writeFileSync(filePath, buildXlsxFixture(grid, { merges }));
+    return [
+      ...produceWorkbookChunks({
+        filePath,
+        chunkId,
+        targetId,
+        sourceVersion: versionOfFile(),
+        includeCellDetails,
+        budget: { ...DEFAULT_WORKBOOK_BUDGET, maxRowsPerChunk: 1, maxRenderBytes },
+      }),
+    ].map((chunk) => chunk.payload);
+  }
+
+  it("preserves sparse rows and sends only the first local window the normalized range", () => {
+    const local = chunks(valid);
+    expect(local).toMatchObject([
+      { rows: [["Budget"]], mergedCells: [range] },
+      { rows: [[]] },
+      { rows: [["Cost", "Revenue"]] },
+    ]);
+    expect(computeWorkbookBounds(buildXlsxFixture(grid, { merges: valid }))).toEqual({
+      worksheets: 1,
+      rows: 3,
+      columns: 2,
+    });
+    for (const payload of [...local.slice(1), ...chunks(valid, 4096, false)]) {
+      expect(payload).not.toHaveProperty("mergedCells");
+    }
+  });
+
+  it("counts the hint against the budget and falls back to a warning or just the data", () => {
+    const bytes = Buffer.byteLength(JSON.stringify({ mergedCells: [range] }));
+    const limited = chunks(valid, 7 + bytes);
+    expect(limited).toHaveLength(1);
+    expect(limited[0]).toHaveProperty("mergedCells", [range]);
+    expect(chunks(valid, 7 + bytes - 1)[0]).toHaveProperty("mergedCells", "unsupported");
+    expect(chunks(valid, 7)[0]).toEqual({
+      kind: "workbook",
+      worksheetName: "Sheet1",
+      rows: [["Budget"]],
+    });
+  });
+
+  it("ignores foreign and nested containers and never infers a merge from blanks", () => {
+    for (const xml of [
+      "",
+      "<extLst>" + valid + "</extLst>",
+      '<mergeCells xmlns="urn:other"><mergeCell ref="A1:B1"/></mergeCells>',
+    ]) {
+      expect(chunks(xml)[0]).not.toHaveProperty("mergedCells");
+    }
+  });
+
+  it("charges pane counts and merged cells together at the chunk limit", () => {
+    const frozenPane = { rows: 2, columns: 0 };
+    const bytes =
+      Buffer.byteLength(JSON.stringify({ frozenPane })) +
+      Buffer.byteLength(JSON.stringify({ mergedCells: [range] }));
+    const title = "a".repeat(MAX_PREVIEW_CHUNK_TEXT_BYTES - bytes);
+    writeFileSync(
+      filePath,
+      buildXlsxFixture([[title], [], ["Cost", "Revenue"]], {
+        views: '<sheetViews><sheetView><pane state="frozen" ySplit="2"/></sheetView></sheetViews>',
+        merges: valid,
+      }),
+    );
+    const [first] = produceWorkbookChunks({
+      filePath,
+      chunkId,
+      targetId,
+      sourceVersion: versionOfFile(),
+      includeCellDetails: true,
+      budget: { ...DEFAULT_WORKBOOK_BUDGET, maxRowsPerChunk: 1 },
+    });
+    expect(first?.payload).toMatchObject({
+      frozenPane,
+      mergedCells: "unsupported",
+      rows: [[title]],
+    });
+  });
+
+  it("keeps the ordinary cells for malformed, overlapping, out-of-grid or excessive ranges", () => {
+    for (const xml of [
+      ...[
+        "",
+        "A1",
+        "A1:A1",
+        "B2:A1",
+        "A0:B1",
+        "A1:B3",
+        "A1:C1",
+        "A1:A4",
+        "A1:XFD1048576",
+        "A1:B2 C4:D4",
+        "Sheet!A1:B2",
+      ].map((ref) => valid.replace("A1:B2", ref)),
+      valid + valid,
+      valid.replace('count="1"', 'count="2"'),
+      "<mergeCells><mergeCell/></mergeCells>",
+      '<mergeCells><mergeCell ref="A1:B2"/><mergeCell ref="B1:B2"/></mergeCells>',
+      "<mergeCells>" + '<mergeCell ref="A1:B1"/>'.repeat(1025) + "</mergeCells>",
+    ]) {
+      expect(chunks(xml), xml.slice(0, 160)).toMatchObject([
+        { rows: [["Budget"]], mergedCells: "unsupported" },
+        { rows: [[]] },
+        { rows: [["Cost", "Revenue"]] },
+      ]);
+    }
+  });
+
+  it("never hides a formula without a cached result, zero, false or an error", () => {
+    for (const covered of [
+      "<c><f>1+1</f></c>",
+      "<c><v>0</v></c>",
+      '<c t="b"><v>0</v></c>',
+      '<c t="e"/>',
+    ]) {
+      const xml =
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c/>' +
+        covered +
+        '</row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>';
+      const bytes = writeWorkZip([
+        { name: "xl/worksheets/sheet1.xml", data: new TextEncoder().encode(xml) },
+      ]);
+      expect(
+        parseWorkbook(bytes, DEFAULT_WORKBOOK_BUDGET, "document")?.worksheets[0],
+      ).toHaveProperty("mergedCells", "unsupported");
     }
   });
 });

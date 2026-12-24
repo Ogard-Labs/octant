@@ -20,11 +20,51 @@ import {
   classifyPreviewTabAuthority,
   classifySourceAvailability,
   classifyViewerStateRestore,
+  indexWorkbookMerges,
   resolvePreviewCapabilities,
   validatePreviewSelection,
   authorizePreviewHandoff,
   authorizePreviewTarget,
 } from "./previewPolicy";
+
+describe("worksheet merge layout", () => {
+  const rows = Array.from({ length: 40 }, () => ["", "", ""]);
+  const range = { startRow: 1, endRow: 2, startColumn: 1, endColumn: 2 };
+
+  it("keeps spans that end on a frozen edge and rejects spans across either edge", () => {
+    const index = indexWorkbookMerges([range], rows, { rows: 2, columns: 2 }, () => false);
+    expect(index?.cells.get("1:1")).toBe(range);
+    expect(index?.cells.get("0:0")).toBe(range);
+    expect(index?.cells.has("0:2")).toBe(false);
+    for (const pane of [
+      { rows: 1, columns: 0 },
+      { rows: 0, columns: 1 },
+    ]) {
+      expect(indexWorkbookMerges([range], rows, pane, () => false)).toBeUndefined();
+    }
+  });
+
+  it("bounds all rows joined by staggered spans regardless of source order", () => {
+    const first = { ...range, endRow: 18 };
+    const last = { ...range, startRow: 18, endRow: 32, startColumn: 3, endColumn: 3 };
+    const index = indexWorkbookMerges([last, first], rows, undefined, () => false);
+    for (const r of [0, 17, 31]) expect(index?.bands.get(r)).toEqual({ first: 0, last: 31 });
+    expect(
+      indexWorkbookMerges([{ ...last, endRow: 33 }, first], rows, undefined, () => false),
+    ).toBeUndefined();
+  });
+
+  it("caps combined area and refuses missing windows and covered details", () => {
+    const wide = Array.from({ length: 18 }, () => Array<string>(1000).fill(""));
+    const top = { ...range, endRow: 16, endColumn: 1000 };
+    const bottom = { ...top, startRow: 17, endRow: 18 };
+    expect(indexWorkbookMerges([top, bottom], wide, undefined, () => false)).toBeUndefined();
+    expect(indexWorkbookMerges([range], rows.slice(0, 1), undefined, () => false)).toBeUndefined();
+    expect(
+      indexWorkbookMerges([range], rows, undefined, (r, c) => r === 2 && c === 2),
+    ).toBeUndefined();
+  });
+});
 
 const ids = {
   target: decodePreviewTargetId("11111111-1111-4111-8111-111111111111"),

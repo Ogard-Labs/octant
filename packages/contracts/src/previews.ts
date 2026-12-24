@@ -363,12 +363,35 @@ const WorkbookFrozenPane = Schema.Union([
 ]);
 export type WorkbookFrozenPane = typeof WorkbookFrozenPane.Type;
 
+// One-based, inclusive worksheet coordinates. A range may cross row windows.
+export const MAX_PREVIEW_WORKBOOK_MERGES = 1024;
+const WorkbookMergedRange = Schema.Struct({
+  ...RowRangeFields,
+  ...ColumnRangeFields,
+}).check(
+  Schema.makeFilter(
+    ({ startRow, endRow, startColumn, endColumn }) =>
+      startRow <= endRow &&
+      endRow <= MAX_PREVIEW_WORKBOOK_ROWS &&
+      startColumn <= endColumn &&
+      endColumn <= MAX_PREVIEW_WORKBOOK_COLUMNS &&
+      (startRow !== endRow || startColumn !== endColumn),
+  ),
+);
+export type WorkbookMergedRange = typeof WorkbookMergedRange.Type;
+const WorkbookMergedCells = Schema.Union([
+  Schema.Literal("unsupported"),
+  Schema.Array(WorkbookMergedRange).check(Schema.isMaxLength(MAX_PREVIEW_WORKBOOK_MERGES)),
+]);
+export type WorkbookMergedCells = typeof WorkbookMergedCells.Type;
+
 const WorkbookPayload = Schema.Struct({
   kind: Schema.Literal("workbook"),
   worksheetName: NonEmptyTrimmedString,
   rows: Schema.Array(Schema.Array(WorkbookCellValue)),
   cellDetails: Schema.optional(Schema.Array(WorkbookCellDetail)),
   frozenPane: Schema.optional(WorkbookFrozenPane),
+  mergedCells: Schema.optional(WorkbookMergedCells),
 });
 
 const DocumentPayload = Schema.Struct({
@@ -465,7 +488,7 @@ export const PreviewChunk = Schema.Struct({
       descriptor.kind === kind &&
       payload.kind === kind &&
       (payload.kind !== "workbook" ||
-        payload.frozenPane === undefined ||
+        (payload.frozenPane === undefined && payload.mergedCells === undefined) ||
         (descriptor.kind === "workbook" &&
           descriptor.startRow === 1 &&
           descriptor.startColumn === 1)),

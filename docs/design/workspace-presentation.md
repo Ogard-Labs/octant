@@ -201,6 +201,14 @@ resizes. Leave room for a scrolling row and at least half the data width
 when scrolling horizontally. If one axis needs more space, let it scroll
 and say which one. Keep the other axis frozen when it fits.
 
+Use one grid cell for a supported [merged range](workspace.md#panes-and-content-navigation).
+Expose its row and column spans and frame the whole selection. Keep the
+value at the top left so it stays visible when a range is larger than the
+scrolling area. Keep every row in a span together across row windows,
+including the focused and frozen cells. Mark the frozen edge at the end
+of the span. If a refresh merges the focused cell, move focus to the
+top-left cell. Leave focus elsewhere alone.
+
 In slide previews, show simple tables between the surrounding text shapes.
 Give each table a name, mark the indicated row and column headers, wrap cell
 text and let a wide table scroll within the slide. Tab moves focus into a

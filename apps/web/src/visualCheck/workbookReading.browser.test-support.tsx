@@ -43,18 +43,36 @@ window.showWorkbook = (mode) => {
     },
     readChunks: async (_target, sourceVersion) => {
       const revised = sourceVersion.contentSha256.startsWith("1");
+      const frozenPane = { rows: revised ? 1 : 2, columns: mode === "work" ? 1 : 2 };
+      const mergedCells = [
+        { startRow: 500, endRow: 502, startColumn: 3, endColumn: 4 },
+        ...(!revised
+          ? [{ startRow: 1, endRow: 2, startColumn: 1, endColumn: frozenPane.columns }]
+          : []),
+      ];
       const chunks = [0, 1].map((sequence) => {
         const startRow = sequence * 500 + 1;
         const endRow = sequence === 0 ? 500 : 600;
         const rows = Array.from({ length: endRow - startRow + 1 }, (_, index) => {
           const row = startRow + index;
-          return Array.from({ length: 26 }, (_, column) =>
-            row === 600 && column === 2
+          return Array.from({ length: 26 }, (_, column) => {
+            if (
+              mergedCells.some(
+                (range) =>
+                  row >= range.startRow &&
+                  row <= range.endRow &&
+                  column + 1 >= range.startColumn &&
+                  column + 1 <= range.endColumn &&
+                  (row !== range.startRow || column + 1 !== range.startColumn),
+              )
+            )
+              return "";
+            return row === 600 && column === 2
               ? revised
                 ? 3
                 : 2
-              : String.fromCharCode(65 + column) + row,
-          );
+              : String.fromCharCode(65 + column) + row;
+          });
         });
         return {
           ...buildChunk({
@@ -74,7 +92,7 @@ window.showWorkbook = (mode) => {
               worksheetName: mode === "work" ? "Costs" : "Forecast",
               rows,
               ...(sequence === 0
-                ? { frozenPane: { rows: revised ? 1 : 2, columns: mode === "work" ? 1 : 2 } }
+                ? { frozenPane, mergedCells }
                 : {
                     cellDetails: [
                       {

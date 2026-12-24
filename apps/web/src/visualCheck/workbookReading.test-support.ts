@@ -35,6 +35,10 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       const grid = probe.getByRole("grid", { name: mode === "work" ? "Costs" : "Forecast" });
       const corner = grid.locator('[data-cell-coord="0:0"][data-frozen-row][data-frozen-column]');
       await corner.click();
+      expect(await corner.getAttribute("rowspan")).toBe("2");
+      expect(await corner.getAttribute("colspan")).toBe(mode === "work" ? "1" : "2");
+      await page.keyboard.press("ArrowDown");
+      await reachable(page, "2:0");
       await page.keyboard.press("Control+End");
       await reachable(page, "599:25");
       const panel = probe.getByRole("tabpanel");
@@ -68,6 +72,33 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       await probe.getByText("Cached result 3", { exact: true }).waitFor();
       await reachable(page, "599:2");
       expect(await grid.locator('td[data-frozen-row][data-cell-coord="1:0"]').count()).toBe(0);
+      expect(await corner.getAttribute("rowspan")).toBeNull();
+      // The next span starts in the first chunk and ends in the second.
+      await panel.evaluate((el) => {
+        const height = el.querySelector("thead tr")?.getBoundingClientRect().height ?? 0;
+        el.scrollTo(0, height * 496);
+      });
+      await grid.getByRole("gridcell", { name: "C500", exact: true }).click();
+      await reachable(page, "499:2");
+      await probe.getByRole("region", { name: "Cell C500:D502 contents" }).waitFor();
+      expect(await grid.locator('[data-cell-coord="501:3"]').count()).toBe(0);
+      const merged = grid.locator('[data-cell-coord="499:2"]');
+      expect(
+        await merged.evaluate((cell) => {
+          const after = cell.closest("table")?.querySelector('[data-cell-coord="502:4"]');
+          if (!after) return false;
+          const { right, bottom } = cell.getBoundingClientRect();
+          const { left, top } = after.getBoundingClientRect();
+          return Math.abs(right - left) < 1 && Math.abs(bottom - top) < 1;
+        }),
+      ).toBe(true);
+      await page.screenshot({ path: resolve(artifacts, `workbook-${mode}-${scheme}-merged.png`) });
+      await page.keyboard.press("ArrowDown");
+      await reachable(page, "502:2");
+      await page.keyboard.press("ArrowUp");
+      await reachable(page, "499:2");
+      await page.keyboard.press("ArrowRight");
+      await reachable(page, "499:4");
       await corner.click();
       await page.keyboard.press("ArrowDown");
       await reachable(page, "1:0");
