@@ -68,20 +68,6 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     () => collectThreadAttention(index, snoozeClockNow.getTime()),
     [index, snoozeClockNow],
   );
-  const mode = input.visible?.mode;
-  const threadId = input.visible?.threadId;
-  const waiting = useMemo(
-    () =>
-      windowWaitingThreads(
-        pending,
-        signals,
-        snoozeClockNow.getTime(),
-        paired,
-        mode && threadId ? { mode, threadId } : undefined,
-        pairedWaitsWithoutDetails,
-      ),
-    [pending, signals, snoozeClockNow, paired, mode, threadId, pairedWaitsWithoutDetails],
-  );
   const cursor = currentPaired
     ? waitingThreadKey({ ...currentPaired, source: "code" })
     : currentThreadKey;
@@ -90,6 +76,18 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
       ? undefined
       : cursor
     : input.visible && inboxThreadKey(input.visible);
+  const waiting = useMemo(
+    () =>
+      windowWaitingThreads(
+        pending,
+        signals,
+        snoozeClockNow.getTime(),
+        paired,
+        visibleKey,
+        pairedWaitsWithoutDetails,
+      ),
+    [pending, signals, snoozeClockNow, paired, visibleKey, pairedWaitsWithoutDetails],
+  );
   const nextWaiting = useMemo(
     () =>
       nextWaitingThread(waiting.signals, cursor, failed, waiting.pairedTargets, {
@@ -103,13 +101,13 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
     signals: waiting.notificationSignals,
     stops,
     waitingThreads: waiting,
-    ...(input.visible === undefined ? {} : { watchedThreadKey: inboxThreadKey(input.visible) }),
+    ...(visibleKey === undefined ? {} : { watchedThreadKey: visibleKey }),
     loadedSources: input.loadedSources,
   });
   return {
     attentionSignals: waiting.notificationSignals,
     attentionNotifications,
-    waitingCount: waiting.inbox,
+    waitingCount: attentionNotifications.badgeCount,
     pairedWaiting: waiting.pairedWaiting,
     nextWaiting:
       nextWaiting && waitingThreadKey(nextWaiting) === visibleKey ? undefined : nextWaiting,

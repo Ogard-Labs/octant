@@ -114,9 +114,9 @@ export function inboxWaitingThreads(
   signals: readonly ThreadAttentionSignal[],
   now: number,
   paired: readonly OtherComputerAsk[] = [],
-  watched?: Pick<ThreadUtilityDockSubject, "mode" | "threadId">,
+  watchedKey?: string,
+  waitsWithoutDetails: readonly PairedWaitingRow[] = [],
 ) {
-  const watchedKey = watched && inboxThreadKey(watched);
   const threads = new Set<string>();
   // Only a due request of the same kind can date a thread's jump target.
   // A much older question must not move a new approval ahead in the queue.
@@ -170,10 +170,14 @@ export function inboxWaitingThreads(
     if (needsThePerson(signal)) threads.add(inboxThreadKey(signal));
   }
   const pairedTargets: PairedWaitingThread[] = [];
+  const pairedDue = waitsWithoutDetails.length ? new Map<string, boolean>() : undefined;
   for (const { hostId, request, readOnly } of paired) {
-    if (readOnly || !due(request, now)) continue;
     const key = waitingThreadKey({ hostId, source: request.mode, threadId: request.threadId });
+    const isDue = due(request, now);
+    if (pairedDue && !pairedDue.get(key)) pairedDue.set(key, isDue);
+    if (readOnly || !isDue) continue;
     threads.add(key);
+    if (request.kind === "decision" && key === watchedKey) watchedDecision = true;
     // Paired computers expose Code threads through the desktop's Code surface.
     if (request.mode !== "code") continue;
     pairedTargets.push({
@@ -183,10 +187,26 @@ export function inboxWaitingThreads(
       reason: recordRequest(key, request),
     });
   }
+  const pairedWaiting: PairedWaitingRow[] = [];
+  for (const row of waitsWithoutDetails) {
+    const key = waitingThreadKey({ ...row, source: "code" });
+    if (threads.has(key)) continue;
+    // A cached deferred question cannot suppress a new live approval.
+    if (row.awaitingKind !== "approval" && pairedDue?.get(key) === false) continue;
+    threads.add(key);
+    pairedWaiting.push(row);
+    pairedTargets.push({
+      hostId: row.hostId,
+      threadId: row.threadId,
+      source: "code",
+      reason: row.awaitingKind === "approval" ? "approval-required" : "needs-input",
+    });
+  }
   const watching = watchedKey !== undefined && threads.has(watchedKey) && !watchedDecision;
   return {
     signals: current,
     pairedTargets,
+    pairedWaiting,
     requestTimes,
     inbox: threads.size - (watching ? 1 : 0),
     unfocused: threads.size,
@@ -201,10 +221,10 @@ export function windowWaitingThreads(
   signals: readonly ThreadAttentionSignal[],
   now: number,
   paired: readonly OtherComputerAsk[],
-  watched?: Pick<ThreadUtilityDockSubject, "mode" | "threadId">,
+  watchedKey?: string,
   waitsWithoutDetails: readonly PairedWaitingRow[] = [],
 ) {
-  const inbox = inboxWaitingThreads(read, signals, now, paired, watched);
+  const inbox = inboxWaitingThreads(read, signals, now, paired, watchedKey, waitsWithoutDetails);
   const targets = [...inbox.signals];
   if (read.status === "ready" && !read.unavailable) {
     for (const request of read.requests) {
@@ -213,39 +233,10 @@ export function windowWaitingThreads(
     }
     for (const ask of read.asks) targets.push(localTarget(ask));
   }
-  const pairedWaiting: PairedWaitingRow[] = [];
-  if (waitsWithoutDetails.length) {
-    const listed = new Set(inbox.pairedTargets.map(waitingThreadKey));
-    const pairedDue = new Map<string, boolean>();
-    for (const { hostId, request } of paired) {
-      const key = waitingThreadKey({ hostId, source: request.mode, threadId: request.threadId });
-      if (!pairedDue.get(key)) pairedDue.set(key, due(request, now));
-    }
-    for (const row of waitsWithoutDetails) {
-      const key = waitingThreadKey({ ...row, source: "code" });
-      if (listed.has(key)) continue;
-      // A cached deferred question cannot suppress a new live approval.
-      if (row.awaitingKind !== "approval" && pairedDue.get(key) === false) continue;
-      listed.add(key);
-      pairedWaiting.push(row);
-    }
-  }
-  const pairedTargets = pairedWaiting.map(
-    ({ hostId, threadId, awaitingKind }): PairedWaitingThread => ({
-      hostId,
-      threadId,
-      source: "code",
-      reason: awaitingKind === "approval" ? "approval-required" : "needs-input",
-    }),
-  );
   return {
     ...inbox,
     notificationSignals: inbox.signals,
     signals: targets,
-    pairedTargets: [...inbox.pairedTargets, ...pairedTargets],
-    pairedWaiting,
-    inbox: inbox.inbox + pairedWaiting.length,
-    unfocused: inbox.unfocused + pairedWaiting.length,
   };
 }
 

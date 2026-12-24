@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { decisionsFixture } from "../decisions/decisions.test-fixtures";
 import {
   codeApproval,
+  codeDecision,
   codeQuestion,
   workApproval,
   workChildApproval,
@@ -51,11 +52,14 @@ it("shares the visible thread, pending asks and paired requests between the wind
 });
 
 it("jumps to the paired approval counted by the badge without announcing it as local", () => {
+  const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  const setAttentionBadge = vi.fn(async () => undefined);
+  const notifyAttention = vi.fn(async () => undefined);
   const request = codeApproval();
   const { threadId } = request;
   const paired = { hostId: "office", computer: "Office", request, readOnly: false };
   const input: Parameters<typeof useWindowThreadAttention>[0] = {
-    hostBridge: undefined,
+    hostBridge: { setAttentionBadge, notifyAttention },
     chatThreads: [],
     workThreads: [],
     codeThreads: [],
@@ -80,14 +84,35 @@ it("jumps to the paired approval counted by the badge without announcing it as l
   const currentPaired = { hostId: "office", threadId, covered: false };
   rerender({ ...input, currentPaired });
   expect(result.current.nextWaiting).toBeUndefined();
+  expect(result.current.waitingCount).toBe(0);
+  expect(setAttentionBadge).toHaveBeenLastCalledWith(0);
+  act(() => {
+    focus.mockReturnValue(false);
+    window.dispatchEvent(new Event("blur"));
+  });
+  expect(result.current.waitingCount).toBe(1);
+  expect(setAttentionBadge).toHaveBeenLastCalledWith(1);
+  act(() => {
+    focus.mockReturnValue(true);
+    window.dispatchEvent(new Event("focus"));
+  });
+  expect(result.current.waitingCount).toBe(0);
+  expect(setAttentionBadge).toHaveBeenLastCalledWith(0);
   rerender({ ...input, currentPaired: { ...currentPaired, covered: true } });
+  expect(result.current.waitingCount).toBe(1);
+  expect(setAttentionBadge).toHaveBeenLastCalledWith(1);
   expect(result.current.nextWaiting).toMatchObject({ hostId: "office", threadId });
   rerender({ ...input, currentPaired, paired: [paired, { ...paired, hostId: "home" }] });
   expect(result.current.nextWaiting).toMatchObject({ hostId: "home", threadId });
-  expect(result.current.waitingCount).toBe(2);
+  expect(result.current.waitingCount).toBe(1);
+  rerender({ ...input, currentPaired, paired: [paired, { ...paired, request: codeDecision() }] });
+  expect(result.current.nextWaiting).toBeUndefined();
+  expect(result.current.waitingCount).toBe(1);
+  expect(notifyAttention).not.toHaveBeenCalled();
 });
 
 it("cycles oldest first across computers within a reason using the oldest due request", () => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const local = workApproval();
   const approval = codeApproval();
   const paired = { hostId: "office", computer: "Office", readOnly: false };
@@ -143,7 +168,7 @@ it("cycles oldest first across computers within a reason using the oldest due re
   });
   rerender({ ...input, currentPaired: { ...currentPaired, hostId: "office" } });
   expect(result.current.nextWaiting).toMatchObject({ hostId: "home" });
-  expect(result.current.waitingCount).toBe(3);
+  expect(result.current.waitingCount).toBe(2);
   const toolAsk = (requestedAt: string) =>
     decodeWaitingAsk({
       kind: "tool-approval",

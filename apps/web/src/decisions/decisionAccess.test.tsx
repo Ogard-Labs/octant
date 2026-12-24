@@ -4,6 +4,7 @@ import { render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import DecisionsModule from "../dockModules/DecisionsModule";
+import { inboxThreadKey } from "../notifications/threadAttention";
 import { NewThreadFoot } from "../shell/NewThreadFoot";
 import { HomeStatusLine } from "../home/HomeStatusLine";
 import {
@@ -50,7 +51,7 @@ describe("the window's decisions", () => {
       title: "Work",
       reason: "approval-required",
     } as const;
-    const seen = { mode: "work", threadId: child.threadId } as const;
+    const seen = inboxThreadKey(child);
     const paired = { hostId: "other", computer: "Paired", request: child, readOnly: false };
     expect(inboxWaitingThreads(read, [], decisions.now, [], seen)).toMatchObject({
       inbox: 0,
@@ -90,6 +91,7 @@ describe("the window's decisions", () => {
     expect(inboxWaitingThreads(read, [signal], decisions.now)).toEqual({
       signals: [],
       pairedTargets: [],
+      pairedWaiting: [],
       requestTimes: new Map(),
       inbox: 0,
       unfocused: 0,
@@ -97,6 +99,7 @@ describe("the window's decisions", () => {
     const due = {
       signals: [signal],
       pairedTargets: [],
+      pairedWaiting: [],
       inbox: 1,
       unfocused: 1,
       requestTimes: new Map([
@@ -159,8 +162,8 @@ describe("the window's decisions", () => {
       ),
     ).toBe(2);
     // The watched thread suppresses ordinary attention but its decisions stay in Inbox.
-    expect(inboxWaitingThreadCount(read, [], decisions.now, [], work)).toBe(1);
-    expect(inboxWaitingThreadCount(read, [], decisions.now, [], code)).toBe(2);
+    expect(inboxWaitingThreadCount(read, [], decisions.now, [], inboxThreadKey(work))).toBe(1);
+    expect(inboxWaitingThreadCount(read, [], decisions.now, [], inboxThreadKey(code))).toBe(2);
     expect(
       inboxWaitingThreadCount(
         read,

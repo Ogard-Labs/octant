@@ -19,6 +19,7 @@ afterEach(() => {
 });
 
 it("jumps to a local Browser approval while Code still reports a running turn", () => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const ask = decodeWaitingAsk({
     kind: "browser-approval",
     askId: pendingIds.approval,
@@ -81,13 +82,24 @@ it("jumps to a local Browser approval while Code still reports a running turn", 
   expect(result.current.waitingCount).toBe(2);
   expect(result.current.nextWaiting).toEqual(local);
   rerender({ ...watching, pending: overlap, paired });
+  expect(result.current.waitingCount).toBe(1);
   expect(result.current.nextWaiting).toMatchObject({ hostId: "office", threadId: ask.threadId });
   rerender({
-    ...input,
+    ...watching,
     pending: overlap,
     paired,
     currentPaired: { hostId: "office", threadId: ask.threadId, covered: false },
   });
+  expect(result.current.waitingCount).toBe(1);
+  expect(result.current.nextWaiting).toEqual(local);
+  // The paired pane can keep the same local selection behind it.
+  rerender({
+    ...watching,
+    pending: overlap,
+    paired: [],
+    currentPaired: { hostId: "office", threadId: ask.threadId, covered: false },
+  });
+  expect(result.current.waitingCount).toBe(1);
   expect(result.current.nextWaiting).toEqual(local);
 });
 
@@ -131,6 +143,7 @@ it("restores a deferred local question to the jump when due without a navigation
 });
 
 it("keeps a live paired wait reachable while the request read fails and drops it on disconnect", () => {
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
   const request = codeApproval();
   const row = {
     hostId: "office",
@@ -159,6 +172,14 @@ it("keeps a live paired wait reachable while the request read fails and drops it
     reason: "needs-input",
   });
   expect(result.current.attentionSignals).toEqual([]);
+  const currentPaired = { hostId: row.hostId, threadId: row.threadId, covered: false };
+  rerender({ ...input, currentPaired });
+  expect(result.current.waitingCount).toBe(0);
+  expect(result.current.nextWaiting).toBeUndefined();
+  expect(result.current.pairedWaiting).toEqual([row]);
+  rerender({ ...input, currentPaired: { ...currentPaired, covered: true } });
+  expect(result.current.waitingCount).toBe(1);
+  expect(result.current.nextWaiting).toMatchObject({ hostId: row.hostId, threadId: row.threadId });
   rerender({ ...input, pairedWaitsWithoutDetails: [] });
   expect(result.current.waitingCount).toBe(0);
   expect(result.current.nextWaiting).toBeUndefined();
