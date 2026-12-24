@@ -8,7 +8,7 @@ import {
   NativeHarnessClientFailure,
   type NativeHarnessClient,
 } from "@octant/client-runtime/native-harness-client";
-import { notifyAgentsModelSettingsChanged } from "../providers/agentsModelSettings";
+import { notifyAgentsModelSettingsChanged } from "../providers/agentsModelSettingsReading";
 
 /**
  * One change as it is sent. The choice for helpers of started threads is

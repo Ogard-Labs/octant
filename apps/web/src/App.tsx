@@ -624,7 +624,7 @@ import {
   AgentsModelSettingsContext,
   draftAgentsModelToSend,
   setDraftAgentsModel,
-  useAgentsModelSettingsReading,
+  type AgentsModelSettings,
 } from "./providers/agentsModelSettings";
 import { useDiscoveryController } from "./providers/useDiscoveryController";
 import { useProviderBootstrap } from "./providers/useProviderBootstrap";
@@ -993,6 +993,12 @@ const FederatedHostsLifecycleStrip = lazy(() =>
 );
 const RepositoryBootstrapHost = lazy(() =>
   import("./projects/RepositoryBootstrapHost").catch(() => ({ default: () => null })),
+);
+// What Settings says about agents' models is read after the first paint: a
+// model picker's Agents row is the first thing that needs it. A load that
+// fails leaves the row out, as an unread record does.
+const AgentsModelSettingsReader = lazy(() =>
+  import("./providers/agentsModelSettingsReading").catch(() => ({ default: () => null })),
 );
 const PrepareShutdown = lazy(() =>
   import("./environment/threadMove/PrepareShutdown").then(({ PrepareShutdown }) => ({
@@ -9292,7 +9298,7 @@ function LaunchedShell(
   }, [projectController.projects, activeProjectId]);
   // What Settings says about the model a thread's agents run on, read once
   // for every model picker in the window.
-  const agentsModelSettings = useAgentsModelSettingsReading(launchedClients.nativeHarnessClient);
+  const [agentsModelSettings, setAgentsModelSettings] = useState<AgentsModelSettings>();
 
   // What the window opens on, decided once: Home when it puts back no thread
   // and the host has threads, New thread when it has none. Decided before
@@ -13811,7 +13817,15 @@ function LaunchedShell(
   );
   // Every model picker under the shell reads the same answer from Settings.
   const shellWithAgentsModel = (
-    <AgentsModelSettingsContext value={agentsModelSettings}>{shell}</AgentsModelSettingsContext>
+    <AgentsModelSettingsContext value={agentsModelSettings}>
+      {shell}
+      <Suspense fallback={null}>
+        <AgentsModelSettingsReader
+          client={launchedClients.nativeHarnessClient}
+          onRead={setAgentsModelSettings}
+        />
+      </Suspense>
+    </AgentsModelSettingsContext>
   );
 
   const rootNotices = (

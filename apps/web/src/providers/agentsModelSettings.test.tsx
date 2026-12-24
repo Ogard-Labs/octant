@@ -1,16 +1,18 @@
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type { ThreadHelperModel } from "@octant/contracts";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   draftAgentsModelToSend,
-  notifyAgentsModelSettingsChanged,
   readDraftAgentsModel,
   setDraftAgentsModel,
-  useAgentsModelSettingsReading,
   useDraftAgentsChoice,
   type AgentsModelSettings,
 } from "./agentsModelSettings";
+import AgentsModelSettingsReader, {
+  notifyAgentsModelSettingsChanged,
+  useAgentsModelSettingsReading,
+} from "./agentsModelSettingsReading";
 
 const on: AgentsModelSettings = { perThread: true, settings: "thread-model", rolesSetUp: false };
 const off: AgentsModelSettings = { ...on, perThread: false };
@@ -146,6 +148,26 @@ describe("what a model picker reads from the model roles' record", () => {
       window.dispatchEvent(new Event("focus"));
     });
     await waitFor(() => expect(result.current?.perThread).toBe(false));
+  });
+
+  it("reports each reading to the window, which loads the reader after its first paint", async () => {
+    let saved = record({ helperModelsPerThread: true });
+    const reader = client(vi.fn(async () => saved));
+    const onRead = vi.fn();
+    render(<AgentsModelSettingsReader client={reader} onRead={onRead} />);
+    await waitFor(() =>
+      expect(onRead).toHaveBeenLastCalledWith({
+        perThread: true,
+        settings: "thread-model",
+        rolesSetUp: false,
+      }),
+    );
+
+    saved = record({});
+    act(() => notifyAgentsModelSettingsChanged());
+    await waitFor(() =>
+      expect(onRead).toHaveBeenLastCalledWith(expect.objectContaining({ perThread: false })),
+    );
   });
 
   it("offers no row where the window cannot read the record", async () => {
