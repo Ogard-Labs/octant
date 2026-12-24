@@ -257,14 +257,14 @@ function ReviewOfficeEdit({
             )}
             <div>
               <p className="oct-meta">Original</p>
-              <p className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">
+              <p className="max-h-[6lh] overflow-auto whitespace-pre-wrap wrap-anywhere">
                 {field.value || "Empty"}
               </p>
             </div>
             {latest !== undefined && (
               <div>
                 <p className="oct-meta">Current file</p>
-                <p className="max-h-32 overflow-auto whitespace-pre-wrap wrap-anywhere">
+                <p className="max-h-[6lh] overflow-auto whitespace-pre-wrap wrap-anywhere">
                   {latest || "Empty"}
                 </p>
               </div>
