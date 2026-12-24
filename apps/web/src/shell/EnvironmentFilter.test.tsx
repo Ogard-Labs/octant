@@ -66,7 +66,7 @@ describe("choosing which environments a list gathers from", () => {
   it("unticking the master selects none rather than silently meaning everything", async () => {
     const { user, onSelectionChange } = await openFilter();
 
-    await user.click(await screen.findByRole("menuitemcheckbox", { name: "All environments" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "All computers" }));
 
     expect(onSelectionChange).toHaveBeenCalledWith({ kind: "some", hostIds: new Set() });
   });

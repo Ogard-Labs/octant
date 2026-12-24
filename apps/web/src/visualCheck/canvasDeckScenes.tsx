@@ -12,6 +12,7 @@ import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { chatProvenance } from "../canvas/test-fixtures";
 import {
+  CANVAS_DECK_COPY_BUTTON,
   CANVAS_DECK_COPY_SCENE,
   CANVAS_DECK_PRESENT_BUTTON,
   CANVAS_DECK_PRESENT_SCENE,
@@ -311,8 +312,9 @@ export const CANVAS_DECK_RENDERERS = [
   },
   {
     id: CANVAS_DECK_COPY_SCENE,
-    // Where the host draws slides, each row ends in its Copy as PNG; the
-    // picture rests the pointer on the first slide's.
+    // Where the host draws slides, a slide's Copy as PNG shows on its picture
+    // while the slide is pointed at or holds focus. No scripted event can
+    // point at it, so the scene puts focus on the first slide's.
     render: () => (
       <div className="visual-check__look">
         <CanvasDocument
@@ -325,6 +327,7 @@ export const CANVAS_DECK_RENDERERS = [
       await drawn(".canvas-deck__tools button")();
       await drawn('.canvas-deck__thumb [data-layout="split"] table')();
       await drawn('.canvas-deck__thumb [data-layout="headline"] svg')();
+      document.querySelector<HTMLElement>(CANVAS_DECK_COPY_BUTTON)?.focus();
     },
   },
 ];

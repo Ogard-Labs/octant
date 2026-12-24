@@ -318,7 +318,7 @@ export function CoordinatorPlaybooksSheet(props: {
                       testID={`mobile-playbook-stop-${String(run.playbookRunId)}`}
                     >
                       <Text style={[styles.compactLabel, { color: colors.textPrimary }]}>
-                        Stop run
+                        Stop run…
                       </Text>
                     </Pressable>
                   ) : null}

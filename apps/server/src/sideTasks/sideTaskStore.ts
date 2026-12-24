@@ -7,6 +7,7 @@ import {
   MAX_OPEN_SIDE_TASKS,
   MAX_SIDE_TASK_VIEW_ENTRIES,
   MAX_STARTED_SIDE_TASK_RECEIPTS,
+  SideTaskAgentStarted,
   SideTaskContinuedHere,
   SideTaskContinuationRefused,
   SideTaskDismissed,
@@ -15,6 +16,7 @@ import {
   THREAD_SIDE_TASKS_AGGREGATE_TYPE,
   THREAD_SIDE_TASK_EVENT_NAMES,
   decodeThreadSideTasks,
+  type AgentRun,
   type SideTask,
   type ThreadSideTasks,
 } from "@octant/contracts";
@@ -35,18 +37,26 @@ export function registerSideTaskEvents(registry: EventRegistry): EventRegistry {
   return registry
     .register(THREAD_SIDE_TASK_EVENT_NAMES.offered, 1, SideTaskOffer)
     .register(THREAD_SIDE_TASK_EVENT_NAMES.started, 1, SideTaskStarted)
+    .register(THREAD_SIDE_TASK_EVENT_NAMES.agentStarted, 1, SideTaskAgentStarted)
     .register(THREAD_SIDE_TASK_EVENT_NAMES.dismissed, 1, SideTaskDismissed)
     .register(THREAD_SIDE_TASK_EVENT_NAMES.continuationRefused, 1, SideTaskContinuationRefused)
     .register(THREAD_SIDE_TASK_EVENT_NAMES.continuedHere, 1, SideTaskContinuedHere);
 }
 
+/**
+ * What settles an offer. `agent-started` is the start a person makes now: an
+ * agent of the offering thread. `started` is the thread a start created before
+ * side tasks ran as agents; it is still applied so those journals replay.
+ */
 export type SideTaskSettlement =
+  | { readonly kind: "agent-started"; readonly payload: SideTaskAgentStarted }
   | { readonly kind: "started"; readonly payload: SideTaskStarted }
   | { readonly kind: "continued-here"; readonly payload: SideTaskContinuedHere }
   | { readonly kind: "continuation-refused"; readonly payload: SideTaskContinuationRefused }
   | { readonly kind: "dismissed"; readonly payload: SideTaskDismissed };
 
 const SETTLEMENT_EVENT_NAMES = {
+  "agent-started": THREAD_SIDE_TASK_EVENT_NAMES.agentStarted,
   started: THREAD_SIDE_TASK_EVENT_NAMES.started,
   "continued-here": THREAD_SIDE_TASK_EVENT_NAMES.continuedHere,
   "continuation-refused": THREAD_SIDE_TASK_EVENT_NAMES.continuationRefused,
@@ -79,6 +89,22 @@ export class SideTaskStore {
     string,
     { readonly parentThreadId: string; readonly offer: SideTaskOffer; readonly startedAt: string }
   >();
+  /**
+   * The offer behind every started agent, keyed by its run id. An agent's
+   * receipt can age out of the view while the run still works or still owes
+   * its result, and whoever names the run for a person or words its result for
+   * the thread's agent reads this index instead of the capped list.
+   */
+  readonly #agentOffers = new Map<
+    string,
+    { readonly parentThreadId: string; readonly offer: SideTaskOffer }
+  >();
+  /**
+   * The order offers were started in, by side task id, for both kinds of
+   * start. Receipts age by it, so one clock reading shared by several starts
+   * cannot reorder them.
+   */
+  readonly #startOrder = new Map<string, number>();
 
   constructor(options: {
     readonly journal: JournalPort;
@@ -116,6 +142,25 @@ export class SideTaskStore {
     return entry !== undefined && String(entry.parentThreadId) === parentThreadId
       ? entry.offer
       : undefined;
+  }
+
+  /**
+   * The offer an agent run was started from, or `undefined` for a run the
+   * thread's own agent delegated. The run's request id is the side task's id,
+   * so a run whose start was admitted but not yet journaled here is still
+   * recognized by the open offer it names. Answers only for the thread the
+   * run belongs to.
+   */
+  offerOfAgentRun(
+    run: Pick<AgentRun, "id" | "parentThreadId" | "requestId">,
+  ): SideTaskOffer | undefined {
+    const parentThreadId = String(run.parentThreadId);
+    const started = this.#agentOffers.get(String(run.id));
+    if (started !== undefined) {
+      return started.parentThreadId === parentThreadId ? started.offer : undefined;
+    }
+    const named = this.find(parentThreadId, String(run.requestId));
+    return named?.status === "offered" ? named.offer : undefined;
   }
 
   /** Every child this thread's offers started, receipts that aged out included. */
@@ -225,18 +270,15 @@ export class SideTaskStore {
   /**
    * Drops the oldest receipts past the view's bounds, started ones against
    * their own. Those age from their start, not their offer, so starting an old
-   * offer never drops the receipt it just made.
+   * offer never drops the receipt it just made, whether the start was an
+   * agent or a thread.
    */
   #boundView(record: ThreadRecord): void {
     if (record.tasks.length <= MAX_SIDE_TASK_VIEW_ENTRIES) return;
-    const startOrder = [...this.#startedOffers.keys()];
+    const startedAs = (task: SideTask) => this.#startOrder.get(String(task.offer.id)) ?? 0;
     const started = record.tasks
       .filter((task) => task.status === "started")
-      .toSorted(
-        (left, right) =>
-          startOrder.indexOf(String(left.startedThreadId)) -
-          startOrder.indexOf(String(right.startedThreadId)),
-      );
+      .toSorted((left, right) => startedAs(left) - startedAs(right));
     const others = record.tasks.filter((task) => task.status !== "started");
     const kept = new Set([
       ...started.slice(-MAX_STARTED_SIDE_TASK_RECEIPTS),
@@ -259,6 +301,15 @@ export class SideTaskStore {
         startedAt: settlement.payload.startedAt,
       });
     }
+    if (settlement.kind === "agent-started") {
+      this.#agentOffers.set(String(settlement.payload.runId), {
+        parentThreadId: String(task.offer.threadId),
+        offer: task.offer,
+      });
+    }
+    if (settlement.kind === "started" || settlement.kind === "agent-started") {
+      this.#startOrder.set(String(task.offer.id), this.#startOrder.size + 1);
+    }
     record.tasks[index] = settledTask(task, settlement);
     this.#boundView(record);
   }
@@ -273,6 +324,11 @@ export class SideTaskStore {
       record.version += 1;
       if (envelope.eventName === THREAD_SIDE_TASK_EVENT_NAMES.offered) {
         this.#applyOffer(record, envelope.payload as SideTaskOffer);
+      } else if (envelope.eventName === THREAD_SIDE_TASK_EVENT_NAMES.agentStarted) {
+        this.#applySettlement(record, {
+          kind: "agent-started",
+          payload: envelope.payload as SideTaskAgentStarted,
+        });
       } else if (envelope.eventName === THREAD_SIDE_TASK_EVENT_NAMES.started) {
         this.#applySettlement(record, {
           kind: "started",
@@ -299,11 +355,21 @@ export class SideTaskStore {
 }
 
 /**
- * A start journaled before forks existed carries no context; every such start
- * was fresh, so it reads as one.
+ * A started task names the agent a start began or the thread an older start
+ * created, never both. A thread start journaled before a context could be
+ * chosen carries none; every such start was fresh, so it reads as one.
  */
 function settledTask(task: SideTask, settlement: SideTaskSettlement): SideTask {
   if (settlement.kind === "continuation-refused") return { offer: task.offer, status: "offered" };
+  if (settlement.kind === "agent-started") {
+    return {
+      ...task,
+      status: "started",
+      startedRunId: settlement.payload.runId,
+      startedWith: settlement.payload.startedWith,
+      settledAt: settlement.payload.startedAt,
+    };
+  }
   if (settlement.kind === "started") {
     return {
       ...task,

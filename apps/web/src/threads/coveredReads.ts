@@ -36,8 +36,11 @@ export function createCoveredReads(): CoveredReads {
       }
       // A Side Chat is on screen without a pane of its own, so only a thread
       // that had one and lost it was never seen.
-      for (const [threadId, read] of waiting)
+      for (const [key, read] of waiting) {
+        // A coordinator's reports are read in its own pane.
+        const threadId = key.replace(/^project-reports:/, "");
         if (open.includes(threadId) || !behind.has(threadId)) read();
+      }
       waiting.clear();
       behind.clear();
     },

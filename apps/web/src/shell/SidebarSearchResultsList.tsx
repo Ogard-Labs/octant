@@ -160,6 +160,30 @@ export function projectMarks(
   return matchedElsewhere ? [] : projectNameMatches(row.folderLabel, query);
 }
 
+/**
+ * The state as the thread's own row in the list draws it: its short word, with
+ * the time beside Working, Waiting and Limited. The longer words stay in the
+ * tooltip and in what a screen reader hears.
+ */
+function ResultState({ state }: { readonly state: SidebarThreadRowState }) {
+  const drawn =
+    state.age === undefined || state.status === "attention"
+      ? state.word
+      : `${state.word} ${state.age}`;
+  return (
+    <span className="sidebar-search-result__state" data-status={state.status} title={state.text}>
+      {drawn === state.text ? (
+        drawn
+      ) : (
+        <>
+          <span aria-hidden="true">{drawn}</span>
+          <span className="sr-only">{state.text}</span>
+        </>
+      )}
+    </span>
+  );
+}
+
 function SidebarSearchResult(props: {
   readonly query: string;
   readonly row: SidebarSearchRow;
@@ -201,9 +225,7 @@ function SidebarSearchResult(props: {
             <span className="sidebar-search-result__age">{age}</span>
           )
         ) : (
-          <span className="sidebar-search-result__state" data-status={state.status}>
-            {state.text}
-          </span>
+          <ResultState state={state} />
         )}
       </span>
       <span className="sidebar-search-result__title">

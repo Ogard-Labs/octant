@@ -91,10 +91,12 @@ function runList(): ReactNode {
   );
 }
 
-export const WORKFLOW_RUN_RENDERERS: ReadonlyArray<{
+interface Renderer {
   readonly id: string;
   readonly render: () => ReactNode;
-}> = [
+}
+
+const PARTS: ReadonlyArray<Renderer> = [
   { id: "workflow-runs-list", render: runList },
   { id: "workflow-run-running", render: () => detail(workflowRunFixture("running")) },
   {
@@ -170,3 +172,19 @@ export const WORKFLOW_RUN_RENDERERS: ReadonlyArray<{
     },
   },
 ];
+
+/**
+ * Each part on the page's gutter, as the page draws it: a table's row lines
+ * and wash reach into the gutter, and a run's cards end before the window.
+ */
+export const WORKFLOW_RUN_RENDERERS: ReadonlyArray<Renderer> = PARTS.map(({ id, render }) => ({
+  id,
+  render: () => (
+    <div
+      className="visual-check__pane visual-check__pane--padded"
+      style={{ paddingBlock: "var(--oct-space-4)" }}
+    >
+      {render()}
+    </div>
+  ),
+}));

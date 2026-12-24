@@ -7,8 +7,8 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { WorkflowCommandOutcome, WorkflowFoundRun, WorkflowStepLoad } from "./workflowLoads";
 import {
-  WORKFLOW_BUTTON_WORDS,
   WORKFLOW_PAUSE_WORDS,
+  workflowButtonLabel,
   workflowRunState,
 } from "./workflowPresentation";
 import { WorkflowRunDetail, type WorkflowRunDetailProps } from "./WorkflowRunDetail";
@@ -75,7 +75,7 @@ describe("the workflow run detail", () => {
         ),
       ).toBeTruthy();
       expect(buttonNames()).toEqual(
-        (answer.run.admits ?? []).map((button) => WORKFLOW_BUTTON_WORDS[button].label),
+        (answer.run.admits ?? []).map((button) => workflowButtonLabel(button, answer.run.pause)),
       );
     },
   );
@@ -156,7 +156,9 @@ describe("the workflow run detail", () => {
         .filter((button) => button.className.includes("octant-button-ink"))
         .map((button) => button.textContent);
       const first = (answer.run.admits ?? []).find((button) => button !== "cancel");
-      expect(filled).toEqual(first === undefined ? [] : [WORKFLOW_BUTTON_WORDS[first].label]);
+      expect(filled).toEqual(
+        first === undefined ? [] : [workflowButtonLabel(first, answer.run.pause)],
+      );
     },
   );
 
@@ -231,7 +233,7 @@ describe("the workflow run detail", () => {
   it("Run again says the step may repeat before it sends", async () => {
     const user = userEvent.setup();
     const props = renderDetail(workflowPausedRunFixture("unknown-outcome"));
-    await user.click(screen.getByRole("button", { name: "Run again" }));
+    await user.click(screen.getByRole("button", { name: "Run again…" }));
     expect(props.onButton).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/step may repeat/i)).toBeTruthy();
@@ -239,10 +241,19 @@ describe("the workflow run detail", () => {
     expect(props.onButton).toHaveBeenCalledWith("run-again");
   });
 
+  it("Retry says it asks first only where a cut-off turn may have done part of the work", () => {
+    expect(workflowButtonLabel("retry", workflowPausedRunFixture("cut-off").run.pause)).toBe(
+      "Retry…",
+    );
+    expect(workflowButtonLabel("retry", workflowPausedRunFixture("step-failed").run.pause)).toBe(
+      "Retry",
+    );
+  });
+
   it("Stop run says it ends the run and sends only once that is confirmed", async () => {
     const user = userEvent.setup();
     const props = renderDetail(workflowPausedRunFixture("step-failed"));
-    await user.click(screen.getByRole("button", { name: "Stop run" }));
+    await user.click(screen.getByRole("button", { name: "Stop run…" }));
     const dialog = screen.getByRole("dialog", { name: "Stop run?" });
     expect(within(dialog).getByText("Ends the run. Nothing more of it runs.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Stop run" })).toHaveAttribute(
@@ -252,7 +263,7 @@ describe("the workflow run detail", () => {
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(props.onButton).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Stop run" }));
+    await user.click(screen.getByRole("button", { name: "Stop run…" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop run" }));
     expect(props.onButton).toHaveBeenCalledExactlyOnceWith("cancel");
   });
@@ -260,8 +271,8 @@ describe("the workflow run detail", () => {
   it("Stop run stands last and quiet, whatever order the host lists its buttons in", () => {
     const answer = workflowPausedRunFixture("step-failed");
     renderDetail({ ...answer, run: { ...answer.run, admits: ["cancel", "retry"] } });
-    expect(buttonNames()).toEqual(["Retry", "Stop run"]);
-    expect(screen.getByRole("button", { name: "Stop run" })).toHaveAttribute(
+    expect(buttonNames()).toEqual(["Retry", "Stop run…"]);
+    expect(screen.getByRole("button", { name: "Stop run…" })).toHaveAttribute(
       "data-variant",
       "ghost",
     );
@@ -270,14 +281,14 @@ describe("the workflow run detail", () => {
   it("a limit pause links to Settings to raise it, and offers Stop run beside Continue", async () => {
     const user = userEvent.setup();
     const first = renderDetail(workflowPausedRunFixture("limit"));
-    expect(buttonNames()).toEqual(["Continue", "Stop run"]);
+    expect(buttonNames()).toEqual(["Continue", "Stop run…"]);
     await user.click(screen.getByRole("button", { name: "Open Limits in Settings" }));
     expect(first.onOpenLimits).toHaveBeenCalledOnce();
   });
 
   it("a limit pause at its maximum offers Stop run alone and no link", () => {
     renderDetail(workflowPausedRunFixture("limit", { limitAtMaximum: true }));
-    expect(buttonNames()).toEqual(["Stop run"]);
+    expect(buttonNames()).toEqual(["Stop run…"]);
     expect(screen.queryByRole("button", { name: "Open Limits in Settings" })).toBeNull();
     expect(screen.getByText(/only Stop run is left/i)).toBeTruthy();
   });
@@ -298,7 +309,7 @@ describe("the workflow run detail", () => {
         "Its workflow was disabled after this run started, so nothing new starts in it. Reauthorize it to let it go on.",
       ),
     ).toBeTruthy();
-    expect(buttonNames()).toEqual(["Reauthorize", "Stop run"]);
+    expect(buttonNames()).toEqual(["Reauthorize", "Stop run…"]);
   });
 
   it("answers a question in place, asking for a reason where the choice needs one", async () => {

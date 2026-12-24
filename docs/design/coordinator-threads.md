@@ -74,8 +74,8 @@ unanswered request until the person answers it.
   the host's own person paired. A new thread's creation command may not carry
   the role, lineage, switches, bounds, done-when condition, or workers' level.
 - **Several per Project.** A Code Project may have as many coordinators at
-  once as Settings › Limits › Coordinators per Project allows (default 4,
-  1 to 32), for separate lines of work (one for the backlog, one for a
+  once as Settings › Agents & coordinators › Coordinators per Project allows
+  (default 4, 1 to 32), for separate lines of work (one for the backlog, one for a
   dependency audit). Each coordinator has its own workers. The host reads the
   setting when a person makes a coordinator or designates a planner; lowering
   it stops none that exist (maintainer decision, 2026-11-16; built, under
@@ -96,9 +96,9 @@ unanswered request until the person answers it.
 - **Code and Work.** Both Code Projects and Work Projects support coordinator
   threads while preserving strict mode and Project boundaries
   ([Architecture: modes](../architecture.md#modes-chat-work-and-code)). A Code
-  Project allows multiple coordinators (up to Settings › Limits › Coordinators
-  per Project) with Code worktree/checkout and model-role options. A Work
-  Project allows one designated coordinator thread at a time (person-designated
+  Project allows multiple coordinators (up to Settings › Agents & coordinators ›
+  Coordinators per Project) with Code worktree/checkout and model-role options.
+  A Work Project allows one designated coordinator thread at a time (person-designated
   or cleared on the Project overview). Local Work workers stay inside that
   Project's confined folders. [Linked workers](#workers-on-linked-computers)
   stay in their destination Work Project. Both keep their Work thread kind
@@ -822,7 +822,7 @@ never starts work the coordinator's agent did not start.
   the device for a paired device. Opening the routes to a person-paired
   device is a ruling reported to the maintainer for veto (2026-12-09). The
   phone shows Playbooks runs, step statuses, waiting-step ask cards, Retry
-  step, Stop run, and Saved playbooks delete (`CoordinatorPlaybooksSheet.tsx`,
+  step, Stop run…, and Saved playbooks delete (`CoordinatorPlaybooksSheet.tsx`,
   `useCoordinatorPlaybooks.ts`); the paired browser does not show Playbooks
   yet, and the client takes either the paired browser's session port or the
   phone's authenticated transport.

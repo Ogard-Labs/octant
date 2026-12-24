@@ -53,6 +53,12 @@
   text-align: start;
 }
 
+/* The body's own margin is the room under the name. In a column the header's
+   does not fold into it, so the two would count that room twice. */
+.attachment-file-dialog--pdf > .octant-dialog__header {
+  --octant-dialog-part-margin: 0px;
+}
+
 .attachment-file-dialog--pdf > .attachment-file-dialog__body {
   flex: 1 1 auto;
   grid-template-rows: minmax(0, 1fr) auto;

@@ -376,6 +376,8 @@ export function useShellController(options: ShellControllerOptions) {
     };
     setContentTabs((current) => new Map(current));
   }, []);
+  // Changes to the panes asked for and not yet answered by the host.
+  const [paneChanges, setPaneChanges] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string>();
   const [crossContextOffer, setCrossContextOffer] = useState<
     | {
@@ -558,6 +560,10 @@ export function useShellController(options: ShellControllerOptions) {
       () => undefined,
       () => undefined,
     );
+    if (mutation.kind === "workspace") {
+      setPaneChanges((count) => count + 1);
+      void mutationQueue.current.then(() => setPaneChanges((count) => count - 1));
+    }
     return queued;
   }
 
@@ -1534,6 +1540,7 @@ export function useShellController(options: ShellControllerOptions) {
     openCodeThread,
     openCodeWorkerBeside,
     openWorkThread,
+    panesChanging: paneChanges > 0,
     openCodeSurface,
     openPreview,
     openCanvas,

@@ -31,6 +31,7 @@ import {
   VISUAL_NOW,
 } from "./fixtures";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
+import { BUSY_HOME_READY } from "./surfaceScenes";
 
 /**
  * The application ground under a slice of the shell: the sidebar column and
@@ -92,12 +93,11 @@ interface Ground {
   /** A Tint the person set; absent, the Glass level's own coat. */
   readonly tint?: number;
   /**
-   * What the workspace column shows: the start screen, a destination page, a
-   * quiet Home, or a thread with the Environment section open beside it.
+   * What the workspace column shows: the start screen, a destination page,
+   * Home with work on it or with nothing to list, or a thread with the
+   * Environment section open beside it.
    */
-  readonly column: "start" | "page" | "home" | "thread";
-  /** The column shows Home's sections in place of New thread. */
-  readonly cards?: boolean;
+  readonly column: "start" | "page" | "home" | "quiet-home" | "thread";
   /** A thread's Environment section is open beside it. */
   readonly environment?: boolean;
   /** The thread's composer also carries the model picker, for a scene that opens it. */
@@ -316,31 +316,29 @@ const GROUNDS: ReadonlyArray<Ground> = [
     id: "ground-characters-quiet-home",
     background: { kind: "characters", ...welcome },
     glass: "off",
-    column: "home",
+    column: "quiet-home",
   },
-  // Home's sections under Glass: rows and hairlines, flat on the page, over the
-  // field of characters, over a photo at the thinnest coat, and with no ground.
+  // Home with work on it under Glass: rows and hairlines, flat on the page's
+  // veil, over the field of characters, over a photo at the thinnest coat, and
+  // with no ground. A ground shows here only where it is behind everything.
   {
     id: "cards-ground-characters-strong",
-    background: { kind: "characters", ...welcome },
+    background: { kind: "characters", ...everywhere },
     glass: "strong",
-    column: "start",
-    cards: true,
+    column: "home",
   },
   {
     id: "cards-ground-photo-subtle-tint-floor",
-    background: { kind: "photo", backgroundId: PHOTO_ID, effect: "none", ...welcome },
+    background: { kind: "photo", backgroundId: PHOTO_ID, effect: "none", ...everywhere },
     glass: "subtle",
     tint: 20,
-    column: "start",
-    cards: true,
+    column: "home",
   },
   {
     id: "cards-ground-none-subtle",
     background: { kind: "none" },
     glass: "subtle",
-    column: "start",
-    cards: true,
+    column: "home",
   },
   // The fallbacks a person or the system can ask for.
   {
@@ -540,7 +538,9 @@ function Column(props: {
           <AgentsCenter client={agentRunClient()} />
         </div>
       ) : null}
-      {column === "home" ? <div className="inbox-layer">{props.home}</div> : null}
+      {column === "home" || column === "quiet-home" ? (
+        <div className="inbox-layer">{props.home}</div>
+      ) : null}
       <main
         className="workspace"
         hidden={column !== "start"}
@@ -631,8 +631,8 @@ export interface GroundRenderer {
 
 /** What a ground scene draws in its workspace column, by what the column shows. */
 export interface GroundColumns {
-  readonly start: (options: { readonly cards: boolean }) => ReactNode;
-  readonly home: () => ReactNode;
+  readonly start: () => ReactNode;
+  readonly home: (options: { readonly quiet: boolean }) => ReactNode;
   readonly thread: (options: { readonly modelPicker: boolean }) => ReactNode;
   readonly environment: () => ReactNode;
 }
@@ -645,12 +645,12 @@ export function groundRenderers(columns: GroundColumns): ReadonlyArray<GroundRen
       <GroundScene
         environment={ground.environment === true ? columns.environment() : null}
         ground={ground}
-        home={ground.column === "home" ? columns.home() : null}
-        start={
-          ground.column === "start" || ground.column === "page"
-            ? columns.start({ cards: ground.cards === true })
+        home={
+          ground.column === "home" || ground.column === "quiet-home"
+            ? columns.home({ quiet: ground.column === "quiet-home" })
             : null
         }
+        start={ground.column === "start" || ground.column === "page" ? columns.start() : null}
         thread={
           ground.column === "thread"
             ? columns.thread({ modelPicker: ground.modelPicker === true })
@@ -667,11 +667,9 @@ export function groundRenderers(columns: GroundColumns): ReadonlyArray<GroundRen
         ground,
         resolvedGround(ground, window.matchMedia("(prefers-reduced-motion: reduce)").matches),
       );
-      if (ground.column === "home") await drawn(".home-columns[data-quiet]");
-      // The sections read their rows after the first frames.
-      if (ground.cards === true) {
-        await drawn('.home-section[data-widget="ci-failures"][data-state="ready"]');
-      }
+      if (ground.column === "quiet-home") await drawn(".home-columns[data-quiet]");
+      // The sections read their rows, and the composer arrives, after the first frames.
+      if (ground.column === "home") await drawn(BUSY_HOME_READY);
     },
   }));
 }

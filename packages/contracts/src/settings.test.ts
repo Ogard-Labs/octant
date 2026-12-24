@@ -109,7 +109,7 @@ describe("SettingsDeepLink", () => {
       section: "host",
       setting: "reset-layout",
     });
-    expect(decode({ section: "agents" })).toEqual({ section: "harness" });
+    expect(decode({ section: "agents" })).toEqual({ section: "coordinators" });
     // Pages folded into another by the 2026-10 regrouping.
     expect(decode({ section: "provider-catalog" })).toEqual({ section: "providers" });
     expect(decode({ section: "navigator-assistant", setting: "default-model" })).toEqual({

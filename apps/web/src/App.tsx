@@ -2824,11 +2824,16 @@ function LaunchedShell(
     () => (threadsCovered ? NO_SHOWN_THREADS : (openSidebarThreadIds ?? NO_SHOWN_THREADS)),
     [openSidebarThreadIds, threadsCovered],
   );
-  // A reply that lands behind a page is read when the page closes on it.
+  // A reply that lands behind a page is read when the page closes on it. A
+  // page closes in the step that opens another thread, a moment before the
+  // panes leave the one it covered, so that thread stays behind until they do.
+  const behindPage = useRef(false);
+  behindPage.current = threadsCovered || (behindPage.current && controller.panesChanging);
+  const readsWait = behindPage.current;
   const [coveredReads] = useState(createCoveredReads);
   useLayoutEffect(
-    () => coveredReads.show(openSidebarThreadIds ?? NO_SHOWN_THREADS, threadsCovered),
-    [coveredReads, openSidebarThreadIds, threadsCovered],
+    () => coveredReads.show(openSidebarThreadIds ?? NO_SHOWN_THREADS, readsWait),
+    [coveredReads, openSidebarThreadIds, readsWait],
   );
   // This window's reads go to the host that keeps them for its person, so a
   // thread read here stops reading Ready for review in their other windows and
@@ -2838,9 +2843,15 @@ function LaunchedShell(
     () => createThreadReadSync({ send: (request) => threadReadPositionClient.send(request) }),
     [threadReadPositionClient],
   );
+  // Zen's cards and Navigator are on screen while they cover the panes, so
+  // they read through the store itself.
+  const chatReads = useMemo(
+    () => createChatReadCursorStore(undefined, threadReadSync),
+    [threadReadSync],
+  );
   const chatReadCursorStore = useMemo(
-    () => coveredReads.over(createChatReadCursorStore(undefined, threadReadSync)),
-    [coveredReads, threadReadSync],
+    () => coveredReads.over(chatReads),
+    [chatReads, coveredReads],
   );
   const chatSearchEnabled = controller.settings?.chatEnabled === true;
   const workSearchEnabled = controller.settings?.workEnabled === true;
@@ -3958,9 +3969,13 @@ function LaunchedShell(
   }
   // Read cursors are the window's, not a thread's: the sidebar's unread marks
   // have to agree no matter which thread's controller cleared them.
+  const codeReads = useMemo(
+    () => createCodeReadCursorStore(undefined, threadReadSync),
+    [threadReadSync],
+  );
   const codeReadCursorStore = useMemo(
-    () => coveredReads.over(createCodeReadCursorStore(undefined, threadReadSync)),
-    [coveredReads, threadReadSync],
+    () => coveredReads.over(codeReads),
+    [codeReads, coveredReads],
   );
   const codeThreadControllers = useMemo(() => createCodeThreadControllers(), []);
   // The window's own Code reader: the thread list, settings, and the commands
@@ -4009,9 +4024,9 @@ function LaunchedShell(
   // already in front keeps its dot until they leave and come back.
   const markCodeThreadRead = codeController.markThreadRead;
   useEffect(() => {
-    if (activeCodeThreadId === undefined || threadsCovered) return;
+    if (activeCodeThreadId === undefined || readsWait) return;
     markCodeThreadRead(activeCodeThreadId);
-  }, [activeCodeThreadId, markCodeThreadRead, threadsCovered]);
+  }, [activeCodeThreadId, markCodeThreadRead, readsWait]);
   const openCodeThreadIds = useMemo(
     () =>
       controller.workspace === undefined
@@ -4063,7 +4078,7 @@ function LaunchedShell(
           : String(activeChatThreadId);
   // The open thread answers for itself only while the person can see it. Behind
   // a page it notifies, counts and waits its turn like every other thread.
-  const watchedThreadId = threadsCovered ? undefined : openThreadId;
+  const watchedThreadId = readsWait ? undefined : openThreadId;
   const attentionSignals = useMemo(
     () =>
       collectThreadAttentionSignals({
@@ -5645,9 +5660,9 @@ function LaunchedShell(
   const zenLiveThreadClients = useMemo<ZenLiveThreadClients>(
     () => ({
       chatClient,
-      chatReadCursorStore,
+      chatReadCursorStore: chatReads,
       codeClient,
-      codeReadCursorStore,
+      codeReadCursorStore: codeReads,
       providerController,
       serverUrl: props.launch.serverUrl,
       ...(props.projectWindowCapability === undefined
@@ -5660,9 +5675,9 @@ function LaunchedShell(
     }),
     [
       chatClient,
-      chatReadCursorStore,
+      chatReads,
       codeClient,
-      codeReadCursorStore,
+      codeReads,
       providerController,
       props.launch.serverUrl,
       props.projectWindowCapability,
@@ -5936,7 +5951,7 @@ function LaunchedShell(
         ? undefined
         : {
             chatClient,
-            readCursorStore: chatReadCursorStore,
+            readCursorStore: chatReads,
             modelGroups: chatProviderGroups,
             ...(providerController.snapshot === undefined
               ? {}
@@ -5959,7 +5974,7 @@ function LaunchedShell(
     [
       chatClient,
       chatProviderGroups,
-      chatReadCursorStore,
+      chatReads,
       navigatorActiveWorkClient,
       navigatorAssistantClient,
       navigatorMentionClient,
@@ -8226,7 +8241,7 @@ function LaunchedShell(
     if (selected === undefined || merge === undefined || headSha === "") {
       return Promise.resolve({ status: "unavailable", reason: "unavailable" });
     }
-    // The Confirm merge click is the person's confirmation of this head and of
+    // The confirming merge click is the person's confirmation of this head and of
     // the required checks; the host verifies both before it merges.
     return merge({ ...selected, method, headSha, confirmed: true });
   }
@@ -10084,7 +10099,7 @@ function LaunchedShell(
           `open ${project.name}'s conversation`,
           codeController.lastExecuteError.current?.message ?? "This computer did not answer.",
           {
-            label: "Open provider settings",
+            label: "Provider settings",
             onSelect: () => void openSettings({ section: "providers" }),
           },
         ),

@@ -1422,9 +1422,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     readonly text: string;
   }>();
   const harnessAsk = useThreadHarnessAsk();
-  // What the card above the composer asks, which holds the running turn.
+  // What the card above the composer asks, which holds the running turn. Of
+  // several, the stack shows the first and a later one waits behind it.
   const heldOn =
-    pendingRequests.findLast((request) => request.status === "pending")?.detail.kind ?? harnessAsk;
+    pendingRequests.find((request) => request.status === "pending")?.detail.kind ?? harnessAsk;
   const [providerChanging, setProviderChanging] = useState(false);
   const [completing, setCompleting] = useState(false);
   const changeDriven = props.changeRevision !== undefined;

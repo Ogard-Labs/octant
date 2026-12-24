@@ -492,6 +492,16 @@ describe("PreviewService.readChunks", () => {
       text: "B2*10",
     },
     {
+      fileName: "frozen.xlsx",
+      build: () =>
+        buildXlsxFixture([["Plan"], ["Budget"]], {
+          views:
+            '<sheetViews><sheetView workbookViewId="0"><pane state="frozen" ySplit="1"/></sheetView></sheetViews>',
+        }),
+      field: "frozenPane",
+      text: '"frozenPane"',
+    },
+    {
       fileName: "dates.xlsx",
       build: () =>
         buildDateWorkbookFixture({

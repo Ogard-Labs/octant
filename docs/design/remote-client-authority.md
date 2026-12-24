@@ -1481,10 +1481,10 @@ person's, where Tailscale already knows whose each computer is.
   ([Hub and spokes: messaging between members](hub-and-spokes.md#messaging-between-members)). An all-hosts list keeps every registered host;
   an unreachable host's cached items stay listed as stale and read-only, and
   an authority-bearing mutation is allowed only on a host whose read model is
-  ready. A host shows as an environment under the person's name for it, and
-  the window's own host is always "Local"; a row names its environment only
-  when it is not this one, filtering and ordering by environment are client
-  view state, and "All environments" includes hosts that connect later. The
+  ready. A list's filter calls each host a computer, under the person's name for it, and
+  the window's own host is always "Local"; a row names its computer only
+  when it is not this one, filtering and ordering by computer are client
+  view state, and "All computers" includes hosts that connect later. The
   hub-and-spoke design keeps this rule: a hub introduces hosts and
   devices to each other, an introduction grants only what the receiving host's
   person allowed when it joined the hub (by default full membership, which

@@ -95,7 +95,7 @@ const RetiredSettingsSectionId = Schema.Literals([
   "navigator-assistant",
   "image-generation",
   "ssh-targets",
-]).transform(["host", "harness", "providers", "providers", "harness", "voice", "host"]);
+]).transform(["host", "coordinators", "providers", "providers", "harness", "voice", "host"]);
 
 export const SettingsDeepLink = Schema.Struct({
   sandboxScope: Schema.optional(SandboxRestrictionsScope),

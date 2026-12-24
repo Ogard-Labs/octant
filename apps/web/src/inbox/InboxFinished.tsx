@@ -13,6 +13,7 @@ import {
   type BoardEntry,
   type ThreadBoardSource,
 } from "../threadBoard/readThreadBoard";
+import { revealRows } from "../threadBoard/revealRows";
 import {
   groupThreadBoardCards,
   threadBoardCardGroup,
@@ -147,7 +148,12 @@ export function InboxFinishedSection(props: {
         ))}
       </ul>
       {shown.length === count ? null : (
-        <OctantButton onClick={() => setAll(true)} size="sm" type="button" variant="ghost">
+        <OctantButton
+          onClick={(event) => revealRows(event.currentTarget, () => setAll(true))}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
           {`Show all ${String(count)}`}
         </OctantButton>
       )}

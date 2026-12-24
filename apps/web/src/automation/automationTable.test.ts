@@ -87,7 +87,7 @@ describe("the state cell", () => {
         { lifecycle: "failed" as const, at: at(3) },
       ],
     };
-    const failed = { state: { label: "Failed", tone: "negative" }, note: "3h 0m ago" };
+    const failed = { state: { label: "Failed", tone: "negative" }, note: "3h ago" };
     expect(routineStateCell({ ...ran, lifecycle: "enabled" }, NOW)).toMatchObject(failed);
     expect(routineStateCell({ ...ran, lifecycle: "paused" }, NOW)).toMatchObject(failed);
     expect(routineStateCell({ ...scheduled, lifecycle: "enabled" }, NOW)).toEqual({});
@@ -138,6 +138,8 @@ describe("the totals line", () => {
   it("writes short spans the way a table cell has room for", () => {
     expect(compactSpan(30_000)).toBe("now");
     expect(compactSpan(12 * 60_000)).toBe("12m");
+    expect(compactSpan(2 * 3_600_000)).toBe("2h");
+    expect(compactSpan((21 * 60 + 55) * 60_000)).toBe("21h 55m");
     expect(compactSpan((2 * 24 + 8) * 3_600_000)).toBe("2d 8h");
   });
 });

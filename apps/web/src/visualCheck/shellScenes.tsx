@@ -64,6 +64,7 @@ import {
   codeProjectClient,
   planUsageClient,
   RAIL_ACCOUNTS,
+  STOREFRONT,
   threadRoutinesClient,
   threadUsageClient,
   VISUAL_NOW,
@@ -85,7 +86,6 @@ import {
   SHELL_THREADS,
   SHELL_WINDOW_CONTROLS,
   SHELL_WORKSPACE,
-  STOREFRONT,
 } from "./shellFixtures";
 import { OPEN_IN_MENU } from "./sceneList";
 import { desktopBehindGlass } from "./groundScenes";

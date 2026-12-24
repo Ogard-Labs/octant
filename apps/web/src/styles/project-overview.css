@@ -485,6 +485,14 @@
   display: contents;
 }
 
+/* Its row is the last in that place but not in the group, so the line between
+   it and the row after stays. */
+.project-overview[data-project-type]
+  .project-overview__mode-rows:not(:last-child)
+  > .project-overview-inspector {
+  border-bottom: 1px solid var(--oct-hairline);
+}
+
 /* The place is there on every Code Project's page, so a group holding only an
    empty place is not drawn, as a group with no rows is not. */
 .project-overview__group:has(

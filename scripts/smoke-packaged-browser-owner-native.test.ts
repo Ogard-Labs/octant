@@ -186,10 +186,10 @@ describe("packaged Browser owner native smoke", () => {
     expect(endpointNextReady("AXButton | Continue |  |  | readiness:true")).toBe(false);
   });
 
-  it("waits for a single No project picker after Chat's starter ideas leave", () => {
+  it("waits for a single No Project picker after Chat's starter ideas leave", () => {
     for (const row of [
-      "AXPopUpButton |  | Project: No project | ",
-      "AXPopUpButton | Project: No project | Project: No project | ",
+      "AXPopUpButton |  | Project: No Project | ",
+      "AXPopUpButton | Project: No Project | Project: No Project | ",
     ]) {
       expect(noProjectPickerReady(`${row}\nAXButton | Write |  | `)).toBe(false);
       expect(noProjectPickerReady(`${row}\nAXButton | Create thread |  | `)).toBe(true);
@@ -202,17 +202,17 @@ describe("packaged Browser owner native smoke", () => {
     for (const row of [
       "AXPopUpButton | More destinations | More destinations | ",
       "AXPopUpButton | Project: Alpha | Project: Alpha | ",
-      "AXPopUpButton |  | Project: No Project | ",
+      "AXPopUpButton |  | Project: No project | ",
       "AXPopUpButton |  | Project: Choose a Project | ",
-      "AXButton | Project: No project | Project: No project | ",
-      "AXPopUpButton | Project | Project: No project | ",
+      "AXButton | Project: No Project | Project: No Project | ",
+      "AXPopUpButton | Project | Project: No Project | ",
     ])
       expect(noProjectPickerReady(row)).toBe(false);
   });
 
   it("sees the Project menu's create row as a menu item on Electron 43 and as static text on Electron 45", () => {
     const option = "Add Project from folder…";
-    const picker = "AXPopUpButton | Project: No project | Project: No project | ";
+    const picker = "AXPopUpButton | Project: No Project | Project: No Project | ";
     expect(projectFolderOptionShown(`${picker}\nAXMenuItem | ${option} |  | `)).toBe(true);
     expect(projectFolderOptionShown(`${picker}\nAXStaticText | ${option} |  | `)).toBe(true);
     expect(projectFolderOptionShown(`AXButton | ${option} |  | `)).toBe(false);

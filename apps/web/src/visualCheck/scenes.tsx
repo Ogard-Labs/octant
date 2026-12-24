@@ -37,7 +37,6 @@ import {
 } from "../shell/threadNotices";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
-import type { ProjectId } from "@octant/contracts/projects";
 import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -99,12 +98,15 @@ import {
   CODE_SOURCES,
   CODE_TAB,
   CODE_THREAD_PULL_REQUESTS,
+  FIELD_NOTES,
   FIRST_RUN_READINESS,
   FIRST_RUN_SETUP,
   codeProjectClient,
   localUsageHistoryFixture,
   modelPickerCatalog,
   modelPickerGroups,
+  NOTES,
+  OCTANT_SITE,
   PICKER_USAGE_ACCOUNTS,
   pickerUsageClient,
   planUsageClient,
@@ -112,6 +114,7 @@ import {
   RAIL_USAGE_ACCOUNTS,
   railUsageClient,
   SIDEBAR_THREADS,
+  STOREFRONT,
   codeSourceClient,
   pullRequestReviewClient,
   threadRoutinesClient,
@@ -141,7 +144,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
 import { SHELL_WINDOW_CONTROLS } from "./shellFixtures";
 import { shellRenderers } from "./shellScenes";
-import { drawn, HomeGallerySections, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
+import { BusyHome, drawn, QuietHome, SURFACE_RENDERERS } from "./surfaceScenes";
 import { QuestionnaireCard } from "../transcript/QuestionnaireCard";
 
 export interface VisualScene extends SceneMeta {
@@ -185,19 +188,19 @@ const WINDOW_ID = "00000000-0000-4000-8000-000000000301";
 const PROJECT_ENTRIES = [
   {
     kind: "saved-project" as const,
-    projectId: "00000000-0000-4000-8000-000000000101" as ProjectId,
+    projectId: CODE_PROJECT.id,
     displayName: "Octant",
     rootPath: "/Users/example/Dev/Repos/octant",
   },
   {
     kind: "saved-project" as const,
-    projectId: "00000000-0000-4000-8000-000000000102" as ProjectId,
+    projectId: STOREFRONT.id,
     displayName: "Storefront",
     rootPath: "/Users/example/Dev/Repos/storefront",
   },
   {
     kind: "saved-project" as const,
-    projectId: "00000000-0000-4000-8000-000000000103" as ProjectId,
+    projectId: FIELD_NOTES.id,
     displayName: "Field notes",
     rootPath: "/Users/example/Documents/field-notes",
   },
@@ -206,7 +209,7 @@ const PROJECT_ENTRIES = [
 ];
 
 const PROJECT_SELECTION = {
-  projectId: "00000000-0000-4000-8000-000000000101" as ProjectId,
+  projectId: CODE_PROJECT.id,
   displayName: "Octant",
 };
 
@@ -369,13 +372,13 @@ function NewThreadProjectsScene() {
             folder: "/Users/example/Dev/Repos/octant",
           },
           {
-            id: "00000000-0000-4000-8000-00000000f0a2" as ProjectId,
+            id: OCTANT_SITE.id,
             name: "octant-site",
             location: "Local",
             folder: "/Users/example/Dev/Repos/octant-site",
           },
           {
-            id: "00000000-0000-4000-8000-00000000f0a3" as ProjectId,
+            id: NOTES.id,
             name: "Notes",
             location: "Local",
             folder: "/Users/example/Documents/Notes",
@@ -768,11 +771,13 @@ function RailScene() {
           onOpenProjects={noop}
           onOpenSettings={noop}
           pinnedProjects={[
-            { id: "p1", name: "Octant", active: true, onOpen: noop },
-            { id: "p2", name: "Storefront", active: false, onOpen: noop },
+            { id: String(CODE_PROJECT.id), name: "Octant", active: true, onOpen: noop },
+            { id: String(STOREFRONT.id), name: "Storefront", active: false, onOpen: noop },
           ]}
           placement="collapsed"
-          projects={[{ id: "p3", name: "Field notes", active: false, onOpen: noop }]}
+          projects={[
+            { id: String(FIELD_NOTES.id), name: "Field notes", active: false, onOpen: noop },
+          ]}
         />
       </div>
     </PlanUsageProvider>
@@ -1414,8 +1419,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   { id: "rail-usage", render: () => <RailUsageScene /> },
   { id: "subagent-progress", render: () => <SubagentProgressScene /> },
   ...groundRenderers({
-    start: (options) => (options.cards ? <HomeGallerySections /> : <NewThreadScene />),
-    home: () => <QuietHome />,
+    start: () => <NewThreadScene />,
+    home: (options) => (options.quiet ? <QuietHome /> : <BusyHome />),
     thread: (options) => <ThreadScene modelPicker={options.modelPicker} />,
     environment: () => <ThreadEnvironmentScene />,
   }),

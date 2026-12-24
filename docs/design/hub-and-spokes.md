@@ -1490,7 +1490,7 @@ from membership across restarts.
 
 **Existing group provisioning** offers are data with closed fields, never code paths, served
 behind the hub's own window-only switch (`octant hub provision on|off`,
-Settings › Hub, off by default; turning it off forgets offers and stops any
+Settings › Computers & devices › Hub, off by default; turning it off forgets offers and stops any
 mirror). Only the hub offers (never a standing-in standby, peer, or guest),
 and a spoke without **Provision** ticked refuses `provision-not-granted`. Five
 strict offer shapes exist: an update channel (the hub may mirror the signed
@@ -4995,7 +4995,7 @@ self-hosted wake service for spokes whose hub grant includes Wake:
   anything else is ignored and journaled. A standby's nudge also requires
   Standby ticked and hub silence for the full failover time.
 - **The switch is the hub's own, and a stand-in obeys it.** `octant hub wake
-on|off` and Settings › Hub (loopback window only; desktop bridge allow-lists
+on|off` and Settings › Computers & devices › Hub (loopback window only; desktop bridge allow-lists
   `wake` and `wake-hardware-address`) control the hub's wake service. Turning
   it off clears held times, tells standbys to clear theirs, and refuses
   reports. The hub sends standbys revisioned copies (`stale-copy` 409 for older

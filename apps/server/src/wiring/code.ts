@@ -617,7 +617,7 @@ export function createExistingWorktreeCodeCheckoutObservation(options: {
           observation.status !== "unavailable" ||
           observation.reason !== "not-repository"
         )
-          throw new Error("The private folder changed. Choose No project again.");
+          throw new Error("The private folder changed. Choose No Project again.");
       }
       const discoverLinked = async (
         excludeRepositoryId?: string,

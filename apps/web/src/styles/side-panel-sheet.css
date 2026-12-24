@@ -67,6 +67,14 @@
   }
 }
 
+/* A phone is hardly wider than the width Environment's rows keep, so they run
+   to the edge its header runs to: short of it they read as cut off. */
+@media (max-width: 480px) {
+  .floating-environment .floating-environment__body > * {
+    max-width: none;
+  }
+}
+
 /* The docked panel draws its leading line from the stage's top edge; the
    sheet's own border is its edge. */
 .workspace-layer > .right-utility-dock[data-sheet="true"]::after,

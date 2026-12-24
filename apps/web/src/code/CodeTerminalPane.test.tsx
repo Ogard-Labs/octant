@@ -13,6 +13,7 @@ import { workspaceSurfaceTitle } from "../shell/workspaceTabLifecycle";
 import { useRunningPrograms } from "./terminalRunningPrograms";
 import { publishRunningProgram } from "./terminalShellPrograms";
 import { TerminalSettings } from "./TerminalSettings";
+import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
 import { codeClient, ids, scope, terminalResult } from "./CodeDeliveryPane.test-fixtures";
 import { MarkdownFileActionsContext } from "../markdown/markdownLinkActions";
 import { TerminalEditorContext } from "./terminalEditor";
@@ -35,6 +36,16 @@ describe("CodeTerminalPane", () => {
       '.code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {\n  min-height: 0;\n  flex: 1;\n  padding: var(--oct-space-3)',
     );
     expect(codeStyles).toContain("overflow: hidden;");
+  });
+
+  it("gives the emulator a box its padding is not part of, so no line or row runs into it", () => {
+    // The engine fits its columns and rows to the box's computed width and
+    // height, which hold the padding when the box is sized to its border.
+    const box = codeStyles.match(
+      /\n\.code-terminal-pane > :is\(\[aria-label="Repository terminal"\][^{]*\{[^}]+\}/,
+    )?.[0];
+    expect(box).toContain("box-sizing: content-box;");
+    expect(box).toContain("flex: 1;");
   });
 
   it("puts the terminal canvas directly under the tool tabs and groups secondary actions", async () => {
@@ -1711,6 +1722,11 @@ describe("CodeTerminalPane running program", () => {
     await chooseStop();
     const dialog = await screen.findByRole("dialog", { name: "Stop terminal while npm runs?" });
     expect(within(dialog).getByText(/This stops npm/)).toBeVisible();
+    // It names the page the switch is on, whichever page that is.
+    const page = octantSettingsRegistry.sections.find((section) =>
+      section.settings.some((setting) => String(setting.id) === "terminal-confirm-stop"),
+    );
+    expect(dialog).toHaveTextContent(`under Settings › ${String(page?.label)}.`);
     expect(stopSent(live.client)).toBe(false);
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));

@@ -9,7 +9,7 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, type Mock } from "vitest";
 import { WorkflowsView, type WorkflowsViewProps } from "./WorkflowsView";
-import { WORKFLOW_BUTTON_WORDS } from "./workflowPresentation";
+import { WORKFLOW_BUTTON_WORDS, workflowButtonLabel } from "./workflowPresentation";
 import {
   WORKFLOW_FIXTURE_NOW,
   workflowDefinitionFixture,
@@ -447,14 +447,16 @@ describe("the Workflows page", () => {
       const names = within(group)
         .getAllByRole("button")
         .map((button) => button.textContent);
-      expect(names).toEqual((paused.run.admits ?? []).map((b) => WORKFLOW_BUTTON_WORDS[b].label));
+      expect(names).toEqual(
+        (paused.run.admits ?? []).map((button) => workflowButtonLabel(button, paused.run.pause)),
+      );
       const version = paused.run.pause?.version;
       for (const button of paused.run.admits ?? []) {
         if (button === "reauthorize" || button === "run-again") continue;
         client.command.mockClear();
         await user.click(
           within(screen.getByRole("group", { name: "Run actions" })).getByRole("button", {
-            name: WORKFLOW_BUTTON_WORDS[button].label,
+            name: workflowButtonLabel(button, paused.run.pause),
           }),
         );
         if (button === "cancel" || (button === "retry" && reason === "cut-off")) {

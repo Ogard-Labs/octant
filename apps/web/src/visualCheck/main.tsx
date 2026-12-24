@@ -3,9 +3,12 @@ import { GEIST_UI_FAMILY } from "@octant/theme";
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { followInputModality } from "../lib/inputModality";
+import { ProjectHuesContext } from "../projects/ProjectIcon";
+import { projectMarkHues } from "../projects/projectMarkHues";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { ThemeTypographyProvider } from "../theme/TypographyProvider";
 import { IconDefaults } from "../ui/IconDefaults";
+import { SCENE_PROJECTS } from "./fixtures";
 import { SCENES, sceneById } from "./scenes";
 import "../styles.css";
 import "../styles/canvas-forms.css";
@@ -114,6 +117,8 @@ function press(target: Element): void {
   target.dispatchEvent(new MouseEvent("click", at));
 }
 
+const SCENE_HUES = projectMarkHues(SCENE_PROJECTS);
+
 function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }) {
   const scene = sceneById(props.id);
   useEffect(() => {
@@ -214,7 +219,9 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
               scene.desktop === "glass" ? "visual-check visual-check--desktop" : "visual-check"
             }
           >
-            {scene.render(settings)}
+            <ProjectHuesContext.Provider value={SCENE_HUES}>
+              {scene.render(settings)}
+            </ProjectHuesContext.Provider>
           </div>
         </ThemeTypographyProvider>
       </IconDefaults>

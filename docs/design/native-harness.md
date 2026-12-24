@@ -1182,7 +1182,7 @@ Haiku wrote no block on any of three ordinary prompts and Sonnet on one of
 three; worded as required, the two wrote one on seven of eight, the miss a
 conversation that had ended (measured 2026-11-18). So the empty composer
 usually has something to offer at no extra request; an unreadable suggestion
-list leaves the prediction standing. Settings › General › Composer's **Suggest
+list leaves the prediction standing. Settings › Threads › Composer's **Suggest
 my next message** (`nextMessageSuggestions` in shell settings) defaults to **In reply**
 in every mode. **Off** or switching off a mode asks only for action cards and
 discards any prediction returned for that mode.
@@ -1241,61 +1241,121 @@ creation command on the confirming window, on the model that suggested it; the
 prompt is never sent on the person's behalf. The web shows the set as chips at
 the top of the composer of each local thread pane.
 
+### Side tasks
+
 Side tasks are the mid-turn counterpart (`apps/server/src/sideTasks`). On any
 provider that runs app-managed tools, every Chat, Work, and Code turn's tool
 set includes `octant_offer_side_task`; Work and Code turns also carry browser
 and computer use. The model offers work that should run as a task of its own:
 out-of-scope work it noticed, a piece the person asked to split off or run
 separately, or a real next step its reply recommends. An offer carries a
-title, a one-sentence reason, a standalone prompt, a suggested context
-(`fresh`, the prompt alone, or `fork`, this conversation through the offering
-turn and then the prompt), and in a Code thread in a Project a worktree or the
-current checkout. The host stamps the offering turn's own identity (`turnId`:
-a Chat turn, a Work turn, or a Code operation). The call only journals the
-offer (`thread-side-tasks`, at most five open per thread) and returns at once;
-it grants nothing, and the model is told not to wait for the answer or do the
-work itself. In a Code thread a `fork` offer always targets a worktree.
+title, a one-sentence reason, a prompt that stands alone for a reader who has
+none of this conversation, and a suggested context (`fresh`, the default, the
+prompt alone, or `fork`, which adds a recent excerpt of this conversation).
+The tool's description tells the model that the card lets the person choose
+whether an agent of this thread runs the task or this thread does it, that it
+must neither wait for the answer nor do the work itself, and that an agent's
+result comes back to this thread as a child result. One sentence for the mode
+says what such an agent can do: in Chat it only reads and researches and
+changes nothing, in Work it works in this thread's Project folder, and in Code
+it works in its own worktree from the last commit. The host stamps the
+offering turn's own identity (`turnId`: a Chat turn, a Work turn, or a Code
+operation). The call only journals the offer (`thread-side-tasks`, at most five
+open per thread) and returns at once; it grants nothing. The tool takes no
+target except the designated planner's `board`
+([Coordinator and planner threads](coordinator-threads.md#coordinator-and-planner-threads));
+an offer journaled while a start created a thread keeps the `new-thread` or
+`new-worktree` it named, and a start ignores it.
 `GET /api/side-tasks/:threadId` lists offers; `POST` to its `start`,
 `continue`, and `dismiss` actions answers one, each refused before anything
-is created or sent unless the window may act on the offering thread.
+is started or sent unless the window may act on the offering thread.
 
 The web renders each offer inline in the transcript, after the reply of the
 turn that made it (offers without a `turnId` sit after the last reply), as a
-card that asks one question: start this in a new thread, or do it here. The
-card shows the title, the reason, and the exact prompt behind a disclosure,
-and a settled offer shrinks to a one-line receipt (started, with a link to the
-thread; done here; dismissed). A started receipt also names the child thread's
-live state beside that link — working, needs input, or finished — which the
-`GET` read enriches from the same mode navigation projections the sidebar rows
-read, so receipt and row never disagree; a child the window's navigation does
-not list carries no state rather than a guessed one. The state is passive: it
-never enters the parent agent's context. Three answers are possible, and each is the
-person's confirmation:
+card that asks one question: start an agent for this, or do it here
+([Thread view](thread-view.md#side-tasks-in-the-transcript)). The card shows
+the title, the reason, and the exact prompt behind a disclosure, and a settled
+offer shrinks to a one-line receipt (agent started, done here, dismissed). For
+a started agent the `GET` read adds the run's lifecycle status
+(`agentStatus`) and, once the host settled it, how its result reached the
+thread (`agentResultDelivery`). Neither is journaled, both are absent once the
+host no longer holds the run, and neither ever enters the parent agent's
+context. Three answers are possible, and each is the person's confirmation:
 
-- **New thread.** The host creates the thread on the offering model and sends
-  the prompt as its first message through the mode's ordinary turn command on
-  the confirming window (`send-chat-turn`, `start-work-thread-turn`, or staged
-  evidence plus `start-provider-turn`); a Code thread still starts
-  approval-gated. The started thread joins the same parent link a confirmed
-  follow-up carries: the journaled `side-task-started` settlement already
-  names parent and child, and `ThreadFollowUpSuggestionStore` replays it into
-  the lineage the sidebar and Project overview nest by, remembering which
-  origin each link has. A `fresh` start goes through `createFollowUp`. A `fork`
-  start goes through the mode's own fork: `branch-chat-thread` through the
-  offering Chat turn, `fork-code-thread` through the offering Code operation
-  (always its own worktree, carrying the checkout as that turn left it), and
-  `fork-work-thread` through the offering Work turn. The person may switch
-  the context on the card; a fork whose offering turn has not finished is
-  refused `turn-running` before anything is created, by the rule the mode's
-  fork applies (a Chat branch waits for every reply in the thread, a Work fork
-  for every turn it carries, a Code fork for the named operation), and the
-  card holds the fork choice until the reply ends. An offer without a `turnId`
-  can only start fresh. The fork's own rules apply unchanged: its handoff,
-  marks, and refusals, and the prompt is sent only while the fork runs on the
-  model that made the offer.
+- **Start agent** (maintainer decision, 2026-12-24).
+  `POST /api/side-tasks/:threadId/start` with
+  `{ sideTaskId, confirmed: true, context?, allowOutsideContent? }` starts one
+  agent of the offering thread: a managed child run, the same thing the
+  thread's agent starts with `octant_agents` `delegate`
+  ([Agent runs: a side task the person starts](agent-runs.md#a-side-task-the-person-starts)).
+  No thread is created. The run takes the mode's default role (the first that
+  `allowedAgentRunRolesForMode` lists), no provider or model, so the ordinary
+  role route decides as for a delegation that names none, and no level, so it
+  runs at the offering thread's current level. The route is read for the
+  Project the thread is in at the click, which an offer made before a move no
+  longer names. Its task is the title, a blank line and the prompt when that
+  fits the run's task bound of 8,192 characters, otherwise the prompt alone,
+  so an agent surface shows the title first wherever the title fits. The host
+  checks before it starts anything, and the click passes the gates the
+  thread's agent would meet at that moment: Agents off in Settings, a paused
+  or `recovery-required` session, a provider or profile that refuses helper
+  runs, capacity, the outside-content gate, and the window's authority over
+  the offering thread. A click starts nothing the thread's own agent could not
+  have started then.
+  - _Context._ `fresh` gives the agent the title and prompt alone. `fork` sets
+    `includeParentContext`, the bounded excerpt of the thread's recent
+    conversation a delegation can carry
+    ([Agent runs](agent-runs.md#delegation-and-managed-child-runs)), read at
+    the click. It is not a fork of the session and carries no files. The
+    person may switch the context on the card. A `fork` is refused
+    `turn-running` only while the offering turn the offer names is still
+    running, so the excerpt holds that reply, and the card holds the choice
+    until the reply ends; an offer with no `turnId`, or whose turn is no
+    longer found, may still include the conversation.
+  - _Outside content._ Under Strict below Full access a thread that has read
+    outside content starts agents only once its person said yes. When that
+    gate refuses, the start answers `side-task-refused` with reason
+    `outside-content` and, as its message, the question the thread's agent
+    would have put to the person (one shared constant, so the words never
+    drift); the offer stays open. The card shows that question and repeats
+    the start with `allowOutsideContent: true` when the person agrees. The
+    host then records the same standing answer the agent's ask records
+    (`threadStandingAnswers.record(threadId, "delegation", true)`, journaled
+    as `thread.standing-answer-recorded@1`) and goes on to start. The yes is
+    journaled when it is given, so it stands for the thread even when a later
+    check then refuses that start, as after the agent's own ask. The host
+    records it only where that gate applies, and from no other field. A Work
+    or Code thread in Plan is offered no yes: its own agent asks nobody there
+    and is refused, so the start answers `target-unavailable` with a sentence
+    that says so, and an `allowOutsideContent` sent anyway is not taken and
+    records nothing. A Chat thread's person is asked at every level, as its
+    agent asks.
+  - _Other refusals._ Every other refusal leaves the offer open and answers
+    `side-task-refused` with reason `target-unavailable` and a sentence a
+    person can act on (at most 512 characters), written by the side-task
+    service where the admission refusal carries none of its own
+    (`unauthorized`, `unsupported`, routing and workspace refusals).
+  - _Idempotency._ The run's request id is the side task's id. Before
+    anything else, start, "Do it here" and dismiss each look for a run with
+    that request id under the offering thread. When one exists they journal
+    the agent-started settlement if it is missing; start then answers started
+    with that run and the other two refuse `already-settled`. A host that
+    stopped between admitting the run and journaling the settlement therefore
+    never starts a second agent or sends the prompt here as well. The
+    settlement is `side-task-agent-started@1` (`SideTaskAgentStarted`: the
+    side task, the run, the context, the time) on the offering thread's
+    `thread-side-tasks` aggregate, and the task reads as `started` with
+    `startedRunId`.
+  - _Result._ The agent's result reaches the offering thread through the
+    ordinary agent-result delivery, once per finished run, with that
+    delivery's rules for steering, batching, deferral and retry. Only its
+    heading says where the run came from; the exact words are in
+    [Agent runs](agent-runs.md#a-side-task-the-person-starts).
 - **Do it here.** The prompt goes to the offering thread itself: as its next
-  turn through the same ordinary turn command when the thread is idle, or into
-  its message queue behind the running turn, with the queue's usual holds.
+  turn through the mode's ordinary turn command on the confirming window
+  (`send-chat-turn`, `start-work-thread-turn`, or staged evidence plus
+  `start-provider-turn`) when the thread is idle, or into its message queue
+  behind the running turn, with the queue's usual holds.
   The queue answers where the thread stands for the window and holds its
   ordering while an idle thread is sent the prompt; a thread whose last
   message may not have gone out is sent nothing. Before dispatch the offer
@@ -1311,11 +1371,37 @@ person's confirmation:
   until a fresh authoritative read confirms its state.
 - **Dismiss.** The offer closes and nothing is sent.
 
-These are the only places a prompt is sent for the person, and only on their
-click. If a new thread's first message does not go out, the thread stays and
-the prompt waits in its composer.
+Start agent and Do it here are the only answers that hand the prompt on, and
+only on the person's click: an agent takes it as its task, and only Do it here
+sends it as a message for the person.
 
-A thread started from a side task reports back. The `thread-side-task-reports`
+A side-task agent is an agent of the offering thread, not a thread of its own,
+and it can do less than a thread. In Chat it only reads and
+researches and changes nothing. In Work it works in the thread's Project
+folder, beside the thread and its other agents. In Code it always works in its
+own managed worktree from the last commit (or the current-edits snapshot the
+person selected for the thread's agents), has no pull-request or finish tools
+of its own, and its work comes home through the thread. Its conversation is
+bounded, a `fork` excerpt is bounded and read at the click, and it has no row,
+Done, snooze or settle of its own. Otherwise it is an ordinary agent of the
+thread: it holds the thread's settle while it runs, shows in Background work
+with Stop, its approvals and questions stand above the thread's composer, and
+the thread's agent sees it in `octant_agents` `status`. Where the host composes
+a sentence or row label from the run's task (the settle refusal, the Background
+work row), it names the offer's title. End-of-turn suggested follow-ups, above,
+still start threads.
+
+A thread started from a side task before side tasks ran as agents keeps what
+that start gave it. Its `side-task-started@1` settlement still replays, naming
+parent and child, and `ThreadFollowUpSuggestionStore` replays it into the
+lineage the sidebar and Project overview nest by. Its receipt keeps the link to
+the thread, the child's live state (working, needs input, or finished, read
+from the same mode navigation projections the sidebar rows read, so receipt
+and row never disagree, and absent for a child the window's navigation does not
+list), and the Stop reporting / Resume reporting control. A started task names
+`startedRunId` or `startedThreadId`, never both.
+
+Such a thread reports back. The `thread-side-task-reports`
 aggregate, keyed by the child thread, records every turn that ends there as a
 `side-task-report-owed` event: detection in the harness's turn hooks owes a
 completion report carrying the reply (bounded and marked truncated when cut)
@@ -1352,7 +1438,8 @@ snooze stays (`restAfterReport`), and a refused retry changes neither.
 snooze when the turn a report started failed. Every settle asks
 `createThreadUnfinishedWork` first: the host's own read of the started children
 (the facts the receipt shows, past the bounds a window's list keeps), the
-reports still owed, and the running child runs. The delivery service tells it
+reports still owed, and the running child runs, side-task agents among them.
+The delivery service tells it
 which reports the parent's own state keeps out (`heldFor`), so they hold no
 settle; the rule is in
 [Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion).

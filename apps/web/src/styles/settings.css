@@ -803,6 +803,16 @@
   scroll-margin-top: 16px;
 }
 
+/* A setting reached by search or a deep link is focused as a whole. Its
+   control ends on the row's own edge, so the box grows by the rows' bleed and
+   the focus edge clears it; the edge ran through the end of the switch. A
+   clear border grows it, so its words and its hairline stay where they are. */
+.settings-view [data-setting-id][tabindex="-1"]:focus-visible {
+  margin-inline: calc(-1 * var(--oct-settings-row-bleed));
+  border-inline: var(--oct-settings-row-bleed) solid transparent;
+  border-radius: var(--oct-radius-sm);
+}
+
 /* The scope belongs to assistive technology, not to the page. Printed, it
    repeated "This app" on every row of every section it appeared in — the same
    answer each time — and read as part of the setting's own description. It
@@ -2190,6 +2200,12 @@ textarea.settings-view__text-input {
   padding: var(--oct-space-2);
   border-inline-end: 1px solid var(--oct-hairline);
   background: var(--octant-sidebar);
+}
+
+/* The sample's own padding is the list's room; the sidebar's gutter around a
+   thread list would let the drawing's ground show beside it. */
+.settings-appearance-preview__threads.project-nav {
+  margin: 0;
 }
 
 .settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"])
@@ -5871,8 +5887,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view .settings-card-section--open > .setgroup .setfold__body .setrow,
 .setfold__body:not(:has(> :is(.setrow, .setgroup))),
 .setfold__body .setfold > .setfold__body:not(:has(> :is(.setrow, .setgroup))),
-.setfold__body:has(> :is(.setrow, .setgroup)) > p,
-.setfold__body .setempty {
+.setfold__body:has(> :is(.setrow, .setgroup)) > p {
   padding-inline-start: var(--oct-settings-row-start);
 }
 
@@ -5947,7 +5962,8 @@ html[data-octant-increased-contrast="true"]
 .settings-view .settings-card-section--open > .setgroup > .setempty {
   min-height: 44px;
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset) var(--oct-space-3)
+    var(--oct-settings-row-start, var(--oct-settings-row-inset));
   border: 0;
   color: var(--octant-text-secondary);
   font-size: var(--oct-type-row-label);

@@ -278,12 +278,15 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
   // The host applies saved protections only while Strict is on, so having some
   // is not the same as using them.
   const inUse = saved.some((read) => read?.strict === true);
+  const unread = loadFailed || general.failed || folder.failed;
   // Protections someone saved, a refusal waiting for an answer and a link that
-  // names a Project or a thread are why someone is here, so each opens the
-  // fold; the person's own click then decides.
+  // names a Project or a thread are why someone is here, and a failed read
+  // offers Retry inside, so each opens the fold; the person's own click then
+  // decides.
   const open =
     foldOpen ??
-    (saved.length > 0 ||
+    (loadFailed ||
+      saved.length > 0 ||
       waiting > 0 ||
       savedDraft !== undefined ||
       props.initialScope !== undefined);
@@ -333,9 +336,13 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   ? "In use"
                   : saved.length > 0
                     ? "Saved, but not used while Strict is off"
-                    : snapshot?.enrollmentEnabled === false
-                      ? "Custom protections can't be saved on this computer yet"
-                      : "Standard"
+                    : unread
+                      ? "Could not be read"
+                      : snapshot === undefined
+                        ? "Reading…"
+                        : snapshot.enrollmentEnabled === false
+                          ? "Custom protections can't be saved on this computer yet"
+                          : "Standard"
             }
             title="Configure protections"
           >

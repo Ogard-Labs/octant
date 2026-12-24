@@ -77,9 +77,12 @@ export type AgentRunControlAdmission =
   | { readonly kind: "invalid"; readonly message: string; readonly status: number };
 
 /**
- * The one path that turns a control request into an admitted child: the
- * thread's agent asking through `octant_agents`. Parent
- * authority, workspace admission, routing, and posture are all
+ * The one path that turns a control request into an admitted child. Two
+ * callers reach it: the thread's agent asking through `octant_agents`, and a
+ * person starting one agent from an open side-task offer of the thread, with
+ * the task that thread's agent wrote. A child a person started any other way
+ * would have no agent to hand its result back to, so nothing else calls
+ * this. Parent authority, workspace admission, routing, and posture are all
  * decided here from the server's own records; the request supplies a role, a
  * task, and an idempotency key.
  *

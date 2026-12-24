@@ -198,7 +198,7 @@ function StudioScene(props: { readonly block?: CanvasDesignBlock; readonly runVi
   );
 }
 
-/** The expanded studio on two frames of a look with a dark ground, on the board. */
+/** The expanded studio on two frames of an unthemed design with a dark ground, on the board. */
 function ExpandedScene() {
   return (
     <div className="visual-check__tool">
@@ -218,10 +218,28 @@ function ExpandedScene() {
   );
 }
 
+/** The whole of a brand's own page: unthemed, a design has none of the app's classes. */
+const DARK_STYLES = `
+  html, body { background: black; }
+  body { color: white; font: 18px/1.5 sans-serif; }
+  .oct-page { padding: 96px 80px; }
+  .oct-section + .oct-section { margin-top: 72px; }
+  h1, h3, p { margin: 0; }
+  .oct-hero__title { font-size: 56px; line-height: 1.1; }
+  .oct-lede { margin-top: 20px; font-size: 22px; color: silver; }
+  .oct-hero__actions { display: flex; gap: 16px; margin-top: 32px; }
+  .oct-button { padding: 12px 20px; border: 1px solid gray; border-radius: 8px; color: white; text-decoration: none; }
+  .oct-button--primary { border-color: white; background: white; color: black; }
+  .oct-features, .oct-pricing { display: flex; gap: 32px; }
+  .oct-feature, .oct-plan { flex: 1; padding-top: 16px; border-top: 1px solid gray; }
+  .oct-feature p, .oct-plan p { margin-top: 8px; color: silver; }
+  .oct-plan__price { margin-top: 8px; font-size: 40px; }
+`;
+
 const DARK_DESIGN = block({
   title: "Trip planner site for the autumn launch",
   theme: "none",
-  styles: `${PAGE_STYLES} body { background: black; color: white; font-family: sans-serif; }`,
+  styles: DARK_STYLES,
 });
 
 const LANDING_SIZE = { width: 1200, height: 760 } as const;

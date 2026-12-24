@@ -7,15 +7,25 @@
  * card the person reads; it carries no authority. A Code Project's designated
  * planner may also offer one to the Project board (target `board`), which
  * records a pending planner proposal the person confirms in the planner
- * instead of a card (see `codePlanner.ts`). Starting it is the
- * person's confirmation: the host creates the thread through the mode's
- * ordinary creation command and sends the offer's prompt as its first
- * message, under the new thread's own authority.
+ * instead of a card (see `codePlanner.ts`). Starting it is the person's
+ * confirmation: the host starts one agent of the offering thread with the
+ * offer's title and prompt as its task, at that thread's own level and
+ * through the same admission the thread's agent meets when it delegates. No
+ * thread is created, and the agent's result comes back to the offering thread.
+ *
+ * Until side tasks ran as agents a start created a thread instead. Those
+ * starts stay in the journal (`side-task-started@1`), and their threads keep
+ * their receipts, their parent link and the reports they owe.
  */
 
 import { Schema } from "effect";
 import { GuidString, NonEmptyTrimmedString, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { AgentRunId, AgentRunResultDeliveryMark } from "./agentRun";
+import {
+  AgentRunId,
+  AgentRunLifecycleStatus,
+  AgentRunResultDeliveryMark,
+  AgentRunResultDeliveryOutcome,
+} from "./agentRun";
 import { FollowUpSuggestedBy } from "./followUpSuggestions";
 import { UtcTimestamp } from "./events";
 import { personDecides } from "./hostAnswer";
@@ -38,8 +48,10 @@ export const MAX_OPEN_SIDE_TASKS = 5;
 /** Offered, dismissed and continued-here entries a thread's view keeps, newest last. */
 export const MAX_SIDE_TASK_VIEW_ENTRIES = 10;
 /**
- * Started receipts a thread's view keeps beside them. A started child goes on
- * reporting, so its Stop reporting control must outlive the offers around it.
+ * Started receipts a thread's view keeps beside them. A started agent's
+ * receipt is the way back to it, and a thread started before side tasks ran
+ * as agents goes on reporting, so its Stop reporting control must outlive the
+ * offers around it.
  */
 export const MAX_STARTED_SIDE_TASK_RECEIPTS = 50;
 
@@ -49,15 +61,21 @@ export const SideTaskId = Schema.String.pipe(
 );
 export type SideTaskId = typeof SideTaskId.Type;
 
-/** A worktree needs a checkout, so only a Code thread can offer one. */
+/**
+ * Where an offer said its thread would start, while a start created a thread.
+ * An offer names none any more: a start is always an agent of the offering
+ * thread, whatever an older offer says here.
+ */
 export const SideTaskTarget = Schema.Literals(["new-thread", "new-worktree"]);
 export type SideTaskTarget = typeof SideTaskTarget.Type;
 
 /**
- * What a new thread starts with: only the offer's prompt, or this thread's
- * conversation through the offering turn followed by the prompt. A fork
- * needs the offering turn to have finished; in Code it always gets its own
- * worktree, because a fork carries the checkout as that turn left it.
+ * What the agent starts with: only the offer's title and prompt (`fresh`), or
+ * also a bounded excerpt of the offering thread's recent conversation
+ * (`fork`). The excerpt is read when the person starts the agent and waits
+ * for the offering reply to finish, so it holds that reply. It is not a fork
+ * of the session and carries no files. A thread started before side tasks
+ * ran as agents was forked through the offering turn instead.
  */
 export const SideTaskContext = Schema.Literals(["fresh", "fork"]);
 export type SideTaskContext = typeof SideTaskContext.Type;
@@ -85,19 +103,20 @@ export const SideTaskOffer = Schema.Struct({
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_SIDE_TASK_REASON_LENGTH),
   ),
-  /** Standalone: the new thread starts with this and nothing else. */
+  /** Standalone: whoever runs the task starts with this and the title. */
   prompt: Schema.Trimmed.check(
     Schema.isNonEmpty(),
     Schema.isMaxLength(MAX_SIDE_TASK_PROMPT_LENGTH),
   ),
-  target: SideTaskTarget,
-  /** Absent on offers made before forks existed; those start fresh. */
+  /** Present only on offers made while a start created a thread. */
+  target: Schema.optional(SideTaskTarget),
+  /** Absent on offers made before a context could be chosen; those start fresh. */
   context: Schema.optional(SideTaskContext),
   /**
    * The turn that made the offer, in the mode's own identity (a Chat turn,
    * a Work turn, or a Code operation): where the card sits in the
-   * transcript and the point a fork is taken through. Absent on offers made
-   * before cards were placed inline.
+   * transcript, and the reply the conversation excerpt waits for. Absent on
+   * offers made before cards were placed inline.
    */
   turnId: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(128))),
   offeredAt: UtcTimestamp,
@@ -117,13 +136,28 @@ export type SideTaskChildState = typeof SideTaskChildState.Type;
 export const SideTask = Schema.Struct({
   offer: SideTaskOffer,
   status: SideTaskStatus,
-  /** The thread a start created, present once started. */
+  /** The agent a start began in the offering thread, present once started. */
+  startedRunId: Schema.optional(AgentRunId),
+  /**
+   * The thread a start created before side tasks ran as agents. A started
+   * task names this or `startedRunId`, never both.
+   */
   startedThreadId: Schema.optional(GuidString),
-  /** Whether a new thread was forked from this conversation; present once started. */
+  /** Whether the start included this conversation; present once started. */
   startedWith: Schema.optional(SideTaskContext),
   /** Confirmed delivery or a durable claim whose outcome is still unknown. */
   continuedDelivery: Schema.optional(SideTaskHereDelivery),
   settledAt: Schema.optional(UtcTimestamp),
+  /**
+   * The started agent's lifecycle at read time, never journaled here; absent
+   * when the host no longer holds the run.
+   */
+  agentStatus: Schema.optional(AgentRunLifecycleStatus),
+  /**
+   * How the agent's result reached the offering thread, once the host settled
+   * that, at read time. Absent while a result is still owed or none exists.
+   */
+  agentResultDelivery: Schema.optional(AgentRunResultDeliveryOutcome),
   /** The child thread's live state at read time; absent when it cannot be read. */
   childState: Schema.optional(SideTaskChildState),
   /**
@@ -143,6 +177,7 @@ export const ThreadSideTasks = Schema.Struct({
 });
 export type ThreadSideTasks = typeof ThreadSideTasks.Type;
 
+/** A start that created a thread, journaled before side tasks ran as agents. */
 export const SideTaskStarted = Schema.Struct({
   sideTaskId: SideTaskId,
   startedThreadId: GuidString,
@@ -151,6 +186,19 @@ export const SideTaskStarted = Schema.Struct({
   startedAt: UtcTimestamp,
 });
 export type SideTaskStarted = typeof SideTaskStarted.Type;
+
+/**
+ * The person started the offer as an agent of the offering thread. The run's
+ * request id is the side task's id, so the run and this record name each
+ * other even when a restart falls between admitting one and writing the other.
+ */
+export const SideTaskAgentStarted = Schema.Struct({
+  sideTaskId: SideTaskId,
+  runId: AgentRunId,
+  startedWith: SideTaskContext,
+  startedAt: UtcTimestamp,
+});
+export type SideTaskAgentStarted = typeof SideTaskAgentStarted.Type;
 
 /** The person chose to have the offering thread do the work itself. */
 export const SideTaskContinuedHere = Schema.Struct({
@@ -177,12 +225,20 @@ export type SideTaskDismissed = typeof SideTaskDismissed.Type;
 /**
  * A person confirms; there is no shape in which a start is implicit. The
  * person may override the model's suggested context; the host still refuses
- * a fork it cannot take.
+ * an excerpt whose reply has not finished.
  */
 export const StartSideTask = Schema.Struct({
   sideTaskId: SideTaskId,
   confirmed: Schema.Literal(true),
   context: Schema.optional(SideTaskContext),
+  /**
+   * The person's yes to the outside-content question, sent only after a start
+   * was refused `outside-content` and the card showed that question. It is the
+   * same standing answer the thread's own agent asks for before it starts an
+   * agent on a thread that has read outside content, and it is recorded only
+   * where that question applies.
+   */
+  allowOutsideContent: Schema.optional(Schema.Literal(true)),
 });
 export type StartSideTask = typeof StartSideTask.Type;
 
@@ -207,18 +263,13 @@ export type SetSideTaskReporting = typeof SetSideTaskReporting.Type;
 
 export const SideTaskResult = Schema.Union([
   Schema.Struct({
-    kind: Schema.Literal("side-task-started"),
+    kind: Schema.Literal("side-task-agent-started"),
     sideTaskId: SideTaskId,
-    mode: OctantMode,
+    /** The offering thread, which the agent belongs to. */
     threadId: GuidString,
+    runId: AgentRunId,
     title: NonEmptyTrimmedString,
-    projectId: Schema.optional(ProjectId),
     startedWith: SideTaskContext,
-    /**
-     * False when the thread exists but its first message did not go out; the
-     * prompt then waits in the new thread's composer for the person to send.
-     */
-    sent: Schema.Boolean,
   }),
   Schema.Struct({
     kind: Schema.Literal("side-task-continued-here"),
@@ -234,10 +285,19 @@ export const SideTaskResult = Schema.Union([
     kind: Schema.Literal("side-task-refused"),
     sideTaskId: Schema.String,
     /**
-     * `turn-running`: a fork waits for the offering turn to finish, because
-     * a fork point must be a settled turn.
+     * `turn-running`: the conversation excerpt waits for the offering reply
+     * to finish. `outside-content`: the thread has read outside content and
+     * its person has not yet allowed it to start agents; the message is the
+     * question to show, and a start that carries `allowOutsideContent`
+     * answers it.
      */
-    reason: Schema.Literals(["not-found", "already-settled", "target-unavailable", "turn-running"]),
+    reason: Schema.Literals([
+      "not-found",
+      "already-settled",
+      "target-unavailable",
+      "turn-running",
+      "outside-content",
+    ]),
     message: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
   }),
   Schema.Struct({
@@ -252,6 +312,7 @@ export const THREAD_SIDE_TASKS_AGGREGATE_TYPE = "thread-side-tasks";
 export const THREAD_SIDE_TASK_EVENT_NAMES = {
   offered: "side-task-offered@1",
   started: "side-task-started@1",
+  agentStarted: "side-task-agent-started@1",
   dismissed: "side-task-dismissed@1",
   continuedHere: "side-task-continued-here@1",
   continuationRefused: "side-task-continuation-refused@1",
@@ -279,6 +340,9 @@ export const decodeSetSideTaskReporting = Schema.decodeUnknownSync(
 export const decodeSideTaskResult = Schema.decodeUnknownSync(SideTaskResult, STRICT_DECODE_OPTIONS);
 
 // ── Completion reports back to the offering thread ──────────────────────────
+//
+// These cover only a thread started before side tasks ran as agents. An
+// agent's result reaches the offering thread as an agent result instead.
 //
 // A thread started from a side task owes its offering thread a report of
 // every turn that ends in it — completed, failed, or cancelled — delivered as
@@ -397,8 +461,9 @@ export const decodeSideTaskReportingResumed = Schema.decodeUnknownSync(
  * The idempotency mark a delivery turn carries when it entered the parent:
  * which reports it delivered, so replaying or retrying the admission never
  * mints a second turn. Mirrors the agent-result delivery mark but keyed by
- * report rather than run — a side-task child is a person-confirmed thread,
- * not a managed run, and the journal says so honestly.
+ * report rather than run: the child it reports for is a thread a person
+ * started before side tasks ran as agents, not a managed run, and the journal
+ * says so honestly.
  */
 export const SideTaskReportDeliveryMark = Schema.Struct({
   kind: Schema.Literal("side-task-report"),

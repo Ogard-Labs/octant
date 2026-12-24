@@ -532,6 +532,14 @@ describe("the shell's edges and gaps", () => {
     expect(shell).not.toContain(".sidebar__primary > .sidebar__application-identity");
     expect(shell).not.toContain(".sidebar__footer-button");
     expect(rule(shell, ".sidebar-rail__column")).toContain("padding: 0 0 var(--oct-space-2);");
+    // With no foot the list scrolls to the window's edge; ending 8px above it,
+    // it cut its last row in two over an empty strip.
+    const last =
+      ".sidebar__browse:last-child > .sidebar-navigation:has(.project-nav__list:last-child)";
+    expect(rule(shell, last)).toContain("margin-bottom: calc(-1 * var(--oct-space-2));");
+    expect(rule(shell, last)).toMatch(
+      /\.project-nav__list \{\s*padding-bottom: var\(--oct-space-2\);/,
+    );
   });
 
   it("draws the rule beside reasoning at 1px in the strong border, which reads where the hairline did not", () => {

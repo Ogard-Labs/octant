@@ -18,6 +18,10 @@
 .code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]) {
   min-height: 0;
   flex: 1;
+  /* The engine counts its columns and rows from this box's computed width and
+     height. With the padding in them the text ran on into the padding, under
+     the floating menu, and the last row was cut at some heights. */
+  box-sizing: content-box;
   padding: var(--oct-space-2) var(--oct-space-4) var(--oct-space-3);
   overflow: hidden;
   /* The engine themes its cells on the terminal well; the padding around

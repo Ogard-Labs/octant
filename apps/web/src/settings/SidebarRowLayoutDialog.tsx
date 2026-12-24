@@ -315,14 +315,7 @@ export function SidebarRowPreviewList(props: {
               : { runningSubagentCount: sample.runningSubagentCount })}
             {...(sample.provider === undefined ? {} : { provider: sample.provider })}
             {...(showsTimeAndStatus && sample.age !== undefined ? { age: sample.age } : {})}
-            {...(sample.state === undefined
-              ? {}
-              : {
-                  state:
-                    activityFeed && sample.state.status === "attention"
-                      ? { ...sample.state, word: sample.state.text }
-                      : sample.state,
-                })}
+            {...(sample.state === undefined ? {} : { state: sample.state })}
             {...(sample.activity === undefined ? {} : { activity: sample.activity })}
             {...(sample.host === undefined ? {} : { host: sample.host })}
           />

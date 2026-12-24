@@ -26,6 +26,8 @@ import {
   WORKFLOW_PAUSE_WORDS,
   isRecord,
   workflowButtonEffect,
+  workflowButtonAsks,
+  workflowButtonLabel,
   workflowButtonNote,
   workflowOverlayWords,
   workflowPauseMessage,
@@ -82,21 +84,6 @@ const POSITION_WORDS: Readonly<Partial<Record<string, string>>> = {
   created: "Thread created, nothing sent",
   sent: "Sent",
 };
-
-/**
- * Buttons that ask first: Stop run, because an ended run cannot go on, and the
- * two whose work may repeat.
- */
-function needsConfirmation(
-  button: ScriptedWorkflowRouteButton,
-  pause: ScriptedWorkflowRouteRunSummary["pause"],
-): boolean {
-  return (
-    button === "cancel" ||
-    button === "run-again" ||
-    (button === "retry" && pause?.reason === "cut-off")
-  );
-}
 
 const PULL_REQUEST_CONDITIONS = {
   merged: "a merge",
@@ -252,7 +239,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
                   disabled={pending}
                   key={button}
                   onClick={() => {
-                    if (needsConfirmation(button, pause)) setConfirming(button);
+                    if (workflowButtonAsks(button, pause)) setConfirming(button);
                     else void press(button);
                   }}
                   type="button"
@@ -260,7 +247,7 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
                     button === "cancel" ? "ghost" : button === primaryButton ? "default" : "outline"
                   }
                 >
-                  {WORKFLOW_BUTTON_WORDS[button].label}
+                  {workflowButtonLabel(button, pause)}
                 </OctantButton>
               ))}
             </div>

@@ -194,6 +194,17 @@ Wrap long expressions within a bounded area. Keep lettered columns and
 numbered rows visible while scrolling. Frame the selected cell in the accent
 and keep keyboard focus visible.
 
+In a [local workbook](workspace.md#panes-and-content-navigation), keep frozen
+rows below the letters and frozen columns beside the row numbers. Their
+intersection stays in place when scrolling in either direction. Set the
+frozen edges on whole pixels, each starting where the one before it ends, so
+no scrolling text shows in a gap between two frozen columns. Keep one
+selectable copy of each cell and preserve the sheet, selection and scroll
+position across refresh where possible. Recheck the layout when the pane
+resizes. Leave room for a scrolling row and at least half the data width
+when scrolling horizontally. If one axis needs more space, let it scroll
+and say which one. Keep the other axis frozen when it fits.
+
 In slide previews, show simple tables between the surrounding text shapes.
 Give each table a name, mark the indicated row and column headers, wrap cell
 text and let a wide table scroll within the slide. Tab moves focus into a
@@ -445,9 +456,12 @@ title's line instead.
    remote computer's name, on a row layout the person saved that lists
    Computer too. This computer is never named on a row. Let the name shorten
    before dropping a reference.
-   Show the working agent count, pull request, issue and provider mark at
-   the trailing edge when present and enabled. A branch explicitly enabled
-   in older preferences stays beside the computer.
+   The working agent count, pull request and issue follow it, so on this
+   computer they start at the line's left edge; the provider mark ends the
+   line. A branch explicitly enabled in older preferences stays beside the
+   computer. A line a person arranged themselves keeps their order, except
+   that a spacer with nothing left before it moves to the marks that end the
+   line (the age, the provider); a line they start with a spacer keeps it.
 
 At the default interface size and density, selected and unselected titles in
 the list use 15px medium type on a 21px line. The Project and computer use
@@ -807,7 +821,8 @@ saved choice wins over the default. Without them the list keeps the **Pinned**
 heading alone: the rest follows 16px further down, what waits on the person
 first and then every other thread newest first, and Working (with the threads
 that wait on a pull request), Snoozed and Settled stay fixed at the foot. With
-nothing pinned, the upper list is one run of rows with no heading.
+nothing pinned, the upper list is one run of rows with no heading. With no
+foot under it the list scrolls to the window's bottom edge.
 
 **Every group folds** (maintainer decision, 2026-12-23), in every arrangement
 and by one control: the group's whole heading, with its label at the start and
@@ -890,7 +905,9 @@ repeatable `project` key before the host's cap
 ([Host reads and commands](host-reads-and-commands.md#search-across-modes)).
 Typing on abandons the request in flight. Each thread is one row, and the
 whole row is one target. The Project mark and name share the first line
-with the state or, in its absence, the age. The title is one line at full
+with the state or, in its absence, the age. The state is the word the
+thread's own row draws (Permission, Working 9m); the longer words stay in its
+tooltip and the result's accessible name, as they do on that row. The title is one line at full
 width in the List row's title size and weight, cut at its end as the list's
 rows cut it (wrapped to two, a result stood three lines among results of two;
 a smaller title made the same thread read two ways in the list and in its
@@ -1126,7 +1143,7 @@ the sidebar is hidden.
 
 **Account face.** The last thing in either rail is one round face: the person's
 picture, else the initials of the name they gave on the avatar colour they chose
-in Settings › Profile, else a person glyph (16px), in a 24px avatar on the
+in Settings › General, else a person glyph (16px), in a 24px avatar on the
 36px face. Its accessible name is
 "Account menu" and the person's name.
 It opens the account menu beside the rail, headed by their name, with Settings
@@ -1300,10 +1317,10 @@ square, with no outline, between lines the panel already draws; a curve beside
 a straight divider read as a card inside a column. In any column wider than it
 needs, its rows stop at a phone's whole width (31rem, about 430px at the
 default size) from the leading edge, and the rest stays empty: a value half a
-window from its label had to be followed with a finger. The card's 8px comes
-out of its own width, never the
-thread's. Why: both stood full height in the same track, so the pin moved
-one hairline and read as doing nothing. Close dismisses the inspector
+window from its label had to be followed with a finger. On a phone, hardly
+wider than that, they run to the sheet's edge. The card's 8px comes out of its
+own width, never the thread's. Why: both stood full height in the same track,
+so the pin moved one hairline and read as doing nothing. Close dismisses the inspector
 without changing that choice.
 Pinned as the pane's column, the region also holds the thread's Browser
 picture-in-picture cards at its foot, under the body and in view while it
@@ -3257,10 +3274,10 @@ otherwise follows has none, and it adds no restriction (maintainer decision,
 2026-12-07).
 
 A terminal keeps 10,000 lines of output above the screen by default, which
-Settings › Text › Terminal scrollback changes from 1,000 to 100,000 for this
-client ([Settings](settings.md#groups-and-pages)). The default is about the
-10 MB the terminal Octant follows keeps at ordinary widths; the engine's own
-1,000 lost the start of a build log before the build ended (maintainer
+Settings › Editor & terminal › Terminal scrollback changes from 1,000 to
+100,000 for this client ([Settings](settings.md#groups-and-pages)). The default
+is about the 10 MB the terminal Octant follows keeps at ordinary widths; the
+engine's own 1,000 lost the start of a build log before the build ended (maintainer
 decision, 2026-12-07).
 
 Inactive terminal tabs retain a readable secondary label. Where the starting
@@ -3293,10 +3310,11 @@ closing all its tabs. A tab behind another keeps its program's name, so its
 close asks too; the side and bottom panels' own Terminal is one tab in every
 thread, so it names, and asks about, only the program of the thread the panel
 shows. A close that leaves the shell running (the thread's own Terminal,
-leaving a thread, closing the window) has nothing to ask. Settings › Text › Ask before stopping a busy terminal, on by default,
-turns the question off for this client. The question protects the person's
-own work from a slip, the way the terminal Octant follows asks, and is theirs
-to turn off (maintainer decision, 2026-12-07).
+leaving a thread, closing the window) has nothing to ask. Settings › Editor &
+terminal › Ask before stopping a busy terminal, on by default, turns the
+question off for this client. The question protects the person's own work from
+a slip, the way the terminal Octant follows asks, and is theirs to turn off
+(maintainer decision, 2026-12-07).
 
 A web address or a file path in the output is a link: it underlines under the
 pointer and opens on a plain click, and Shift+click or a drag selects text
@@ -3414,7 +3432,7 @@ A surface that takes Tab and Escape for its own use is never a keyboard trap.
 The terminal sends every key to its shell, so it has one documented way out:
 `Mod+Escape` moves focus to the next control and `Mod+Shift+Escape` to the
 previous one (Command on Apple hardware, Control elsewhere), sending nothing
-to the shell, and both are remappable under Settings › Keyboard shortcuts.
+to the shell, and both are remappable under Settings › Keybindings.
 Chosen because a shell reads a bare Escape and Control letters but nothing
 distinctive from a modified Escape, Command chords never reach a shell on
 Apple hardware, and no application-menu accelerator claims it; Windows and
@@ -3432,7 +3450,7 @@ With several terminals open for one thread, `Mod+Shift+ArrowDown`
 pressed in a terminal, put the caret in the next or previous one, wrapping at
 the ends. In a split Terminal tab they first step through the tab's shells,
 left before right and top before bottom, and past either end move on to the
-next terminal. Both are remappable under Settings › Keyboard shortcuts, send nothing
+next terminal. Both are remappable under Settings › Keybindings, send nothing
 to the shell, and never move focus out of the terminals; with one terminal they
 do nothing. The order is the panes as laid out, then the bottom panel's
 Terminal, then the dock's Terminal sessions in tab order. Provider program

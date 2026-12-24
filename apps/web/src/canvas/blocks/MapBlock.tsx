@@ -14,6 +14,7 @@ import {
   projectWebMercator,
   unprojectWebMercator,
   wrapMapLongitude,
+  type CanvasMapLayout,
   type CanvasMapProjectedMarker,
   type CanvasMapViewport,
 } from "@octant/domain/canvas-map-layout";
@@ -58,6 +59,10 @@ const MAX_CONCURRENT_TILE_LOADS = Math.min(4, CANVAS_MAP_TILE_MAX_CONCURRENT);
 const MAX_TILE_RETRIES = 2;
 const TILE_RETRY_BASE_MS = 250;
 const KEYBOARD_PAN_PX = 48;
+/** How far up from the stage's bottom edge the scale and its margin reach. */
+const SCALE_REACH_PX = 40;
+/** The shortest bar the scale draws. */
+const MIN_SCALE_BAR_PX = 24;
 
 interface PendingTileLoad {
   readonly key: string;
@@ -85,6 +90,15 @@ function toneClass(tone: CanvasStatusTone | undefined): string {
 
 function tileCacheKey(z: number, x: number, y: number): string {
   return `${String(z)}/${String(x)}/${String(y)}`;
+}
+
+/**
+ * Where a coordinate's label may start beside the scale at the stage's bottom
+ * left: past its margin and padding, its bar, and its words in the small mono
+ * face, with a little room after them.
+ */
+function scaleEndPx(scaleBar: CanvasMapLayout["scaleBar"]): number {
+  return 38 + Math.max(MIN_SCALE_BAR_PX, scaleBar.widthPx) + scaleBar.label.length * 8;
 }
 
 function clampZoom(zoom: number): number {
@@ -584,6 +598,8 @@ export function MapBlock(props: {
           height={layout.height}
           aria-hidden="true"
         >
+          {/* The scale stands over the bottom left corner: a line there keeps
+              its place and leaves its label out rather than run under it. */}
           <g className="canvas-map__graticule">
             {layout.graticule.latitudes.map((lat) => (
               <g key={`lat-${String(lat.value)}`}>
@@ -594,9 +610,11 @@ export function MapBlock(props: {
                   x2={layout.width}
                   y2={lat.position}
                 />
-                <text className="canvas-map__grid-label" x={6} y={Math.max(12, lat.position - 3)}>
-                  {lat.label}
-                </text>
+                {lat.position > layout.height - SCALE_REACH_PX ? null : (
+                  <text className="canvas-map__grid-label" x={6} y={Math.max(12, lat.position - 3)}>
+                    {lat.label}
+                  </text>
+                )}
               </g>
             ))}
             {layout.graticule.longitudes.map((lng) => (
@@ -608,13 +626,15 @@ export function MapBlock(props: {
                   x2={lng.position}
                   y2={layout.height}
                 />
-                <text
-                  className="canvas-map__grid-label"
-                  x={Math.min(layout.width - 42, lng.position + 4)}
-                  y={layout.height - 6}
-                >
-                  {lng.label}
-                </text>
+                {lng.position + 4 < scaleEndPx(layout.scaleBar) ? null : (
+                  <text
+                    className="canvas-map__grid-label"
+                    x={Math.min(layout.width - 42, lng.position + 4)}
+                    y={layout.height - 6}
+                  >
+                    {lng.label}
+                  </text>
+                )}
               </g>
             ))}
           </g>
@@ -731,7 +751,7 @@ export function MapBlock(props: {
         <div className="canvas-map__scale" aria-hidden="true">
           <span
             className="canvas-map__scale-bar"
-            style={{ width: `${String(Math.max(24, layout.scaleBar.widthPx))}px` }}
+            style={{ width: `${String(Math.max(MIN_SCALE_BAR_PX, layout.scaleBar.widthPx))}px` }}
           />
           <span className="canvas-map__scale-label">{layout.scaleBar.label}</span>
         </div>

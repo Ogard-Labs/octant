@@ -1,0 +1,124 @@
+import type { PreviewClient } from "@octant/client-runtime/preview-client";
+import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodePreviewSourceVersion } from "@octant/contracts/previews";
+import { decodeWorkspaceTabId } from "@octant/contracts/shell";
+import { createRoot } from "react-dom/client";
+import DocumentModule from "../dockModules/DocumentModule";
+import { PreviewWorkspaceTab } from "../preview/PreviewWorkspaceTab";
+import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
+import { IconDefaults } from "../ui/IconDefaults";
+
+const host = document.createElement("div");
+host.className = "visual-check";
+host.dataset.workbookProbe = "";
+document.getElementById("root")?.setAttribute("hidden", "");
+document.body.append(host);
+const root = createRoot(host);
+
+declare global {
+  interface Window {
+    showWorkbook: (mode: "work" | "code") => void;
+  }
+}
+
+// A Work dock and a Code tab reading the same two-window worksheet.
+// On refresh the second row unfreezes and the selected calculation changes.
+window.showWorkbook = (mode) => {
+  const base = buildManifest({
+    kind: "workbook",
+    displayName: "Costs.xlsx",
+    bounds: { worksheets: 1, rows: 600, columns: 26 },
+  });
+  const threadId = decodeCodeThreadId("20000000-0000-4000-8000-000000000002");
+  const target = { ...base.target, ...(mode === "code" ? { boundCodeThreadId: threadId } : {}) };
+  let opened = false;
+  const client: PreviewClient = {
+    open: async () => {
+      const sourceVersion = decodePreviewSourceVersion({
+        ...base.sourceVersion,
+        contentSha256: (opened ? "1" : "0").repeat(64),
+      });
+      opened = true;
+      return { kind: "limited-fidelity", manifest: { ...base, target, sourceVersion } };
+    },
+    readChunks: async (_target, sourceVersion) => {
+      const revised = sourceVersion.contentSha256.startsWith("1");
+      const chunks = [0, 1].map((sequence) => {
+        const startRow = sequence * 500 + 1;
+        const endRow = sequence === 0 ? 500 : 600;
+        const rows = Array.from({ length: endRow - startRow + 1 }, (_, index) => {
+          const row = startRow + index;
+          return Array.from({ length: 26 }, (_, column) =>
+            row === 600 && column === 2
+              ? revised
+                ? 3
+                : 2
+              : String.fromCharCode(65 + column) + row,
+          );
+        });
+        return {
+          ...buildChunk({
+            kind: "workbook",
+            sequence,
+            isFinal: sequence === 1,
+            descriptor: {
+              kind: "workbook",
+              worksheet: 1,
+              startRow,
+              endRow,
+              startColumn: 1,
+              endColumn: 26,
+            },
+            payload: {
+              kind: "workbook",
+              worksheetName: mode === "work" ? "Costs" : "Forecast",
+              rows,
+              ...(sequence === 0
+                ? { frozenPane: { rows: revised ? 1 : 2, columns: mode === "work" ? 1 : 2 } }
+                : {
+                    cellDetails: [
+                      {
+                        row: 600,
+                        column: 3,
+                        result: "cached" as const,
+                        formula: revised ? "1+2" : "1+1",
+                      },
+                    ],
+                  }),
+            },
+          }),
+          sourceVersion,
+        };
+      });
+      return { kind: "chunks", chunks };
+    },
+    refresh: async () => ({ kind: "limited-fidelity", manifest: base }),
+    cancel: async () => ({ kind: "cancelled" }),
+    handoff: async () => ({ kind: "unauthorized", targetId: target.targetId }),
+  };
+  root.render(
+    <IconDefaults>
+      {mode === "work" ? (
+        <DocumentModule
+          subject={{ mode, threadId, projectId: target.projectId }}
+          previewClient={client}
+          localDocuments={[{ target, origin: "Reports" }]}
+          onOpenFile={() => undefined}
+          onOpenPreview={() => undefined}
+        />
+      ) : (
+        <PreviewWorkspaceTab
+          tab={{
+            ...target,
+            kind: "preview",
+            mode,
+            targetKind: target.kind,
+            title: target.displayName,
+            id: decodeWorkspaceTabId("20000000-0000-4000-8000-000000000004"),
+          }}
+          client={client}
+        />
+      )}
+    </IconDefaults>,
+  );
+};

@@ -2366,6 +2366,20 @@ describe("CodeProjectPullRequests", () => {
     expect(selection).not.toContain("background-image");
   });
 
+  it("ends the page's header on the edge the column under it ends on", () => {
+    // Both take the column's own end inset, and both keep the scroll bar's room,
+    // so Refresh stands over the search field's end with a bar drawn or without.
+    const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
+    expect(ruleBody(page, ".pr-page__frame > .surface__head > .surface__inner")).toMatch(
+      /width:\s*calc\(100% - var\(--oct-surface-gutter\) - var\(--oct-space-4\)\)/,
+    );
+    const list = ruleBody(page, ".pr-page__list");
+    expect(list).toMatch(/scrollbar-gutter:\s*stable/);
+    expect(list).toMatch(
+      /padding:\s*var\(--oct-space-4\) var\(--oct-space-4\) var\(--oct-space-6\) var\(--oct-surface-gutter\)/,
+    );
+  });
+
   it("keeps merge status beside the description and stacks it under the title at 760px", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
     const wide = ruleBody(page, ".pr-detail__tabs .pr-detail__body");

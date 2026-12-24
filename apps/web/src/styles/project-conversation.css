@@ -15,7 +15,7 @@
   flex-direction: column;
 }
 /* The switch between a Code Project's Conversation and Overview, in the pane's
-   header where a thread's title stands: two 20px segments in a 24px well, so
+   header where a thread's title stands: two 24px segments in a 28px well, so
    the header keeps the height a thread's has. Its press chooses a view, so it
    takes the plain pointer inside the header's drag handle. */
 .project-destinations {
@@ -27,6 +27,11 @@
   border-radius: var(--oct-radius-sm);
   background: var(--oct-fill-4);
   cursor: default;
+}
+/* The chosen view wears a tray's chosen wash, not a button's own fill, which
+   stands hardly off the well. */
+.project-destinations > [aria-current="page"] {
+  background: var(--oct-fill-2);
 }
 .project-conversation
   .code-thread-workspace__conversation:has(:is(.shell-state, .code-project-empty-hero)) {

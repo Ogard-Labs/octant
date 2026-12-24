@@ -522,7 +522,7 @@ boundary and a compact tab row without a second horizontal divider.
 ## Reply detail
 
 **Reply detail** chooses how much of a turn's work the transcript shows open.
-Settings › Text › Reading › Reply detail (`replyDetail`) is the default
+Settings › Threads › Replies › Reply detail (`replyDetail`) is the default
 every thread starts at: one `OctantToggleGroup` of five levels whose
 description reads "Where every thread starts unless it sets its own." followed
 by the chosen level's sentence. A thread may set its own level, which then
@@ -670,7 +670,7 @@ level shows no menu (a paired browser the host's own person paired changes it
 as a local window does; any other paired browser shows none).
 
 **Change reply detail in this thread** (`reply-detail-cycle`, Mod+Alt+R by
-default, remappable in Settings › Keyboard shortcuts) steps the thread in front
+default, remappable in Settings › Keybindings) steps the thread in front
 through Answers only, Failures only, Low, Medium, High and back to Answers
 only, setting its own level, and says so
 in a passing line in that thread, above its composer ("Reply detail: Medium.
@@ -1083,10 +1083,10 @@ pairs them in that order, renamed threads included; otherwise an id takes the
 text its thread's title reads as now, unless an unlisted or renamed thread could
 stand there instead. A chip only ever opens a thread the message mentioned.
 A mention of a thread the window does not list, text no id
-claims, and a message sent before ids were stored stay the text they were. A
-side task's receipt and its "Report from side task" row open the same card from
-the task's title, for the thread it started, while the window lists that
-thread. As on a sent chip, no line says what a turn reads. A report carries the
+claims, and a message sent before ids were stored stay the text they were. The
+receipt of a side task that started a thread, and its "Report from side task"
+row, open the same card from the task's title, for the thread it started, while
+the window lists that thread. As on a sent chip, no line says what a turn reads. A report carries the
 id of the thread that reported, so side tasks sharing a title never stand in for
 one another; a report journaled before reports carried it is delivered with the
 id of the thread it is filed under, and one already delivered without it stays
@@ -1330,7 +1330,13 @@ child's report back renders the same way but honestly attributed: a
 left-aligned "Report from side task" card naming the task and its outcome
 (finished, failed, or cancelled), the reply as Markdown when one was kept,
 and a note that it was cut short when the host truncated it — never the
-person's own right-aligned message.
+person's own right-aligned message. Only a thread a side task started reports
+this way; an agent started from a side task delivers the ordinary child-result
+card, whose task line reads "From a side task: <title>" with the full task
+behind Details. The title is the task's first paragraph when that is one line
+of at most 80 characters, which is the offer's title wherever the title and
+prompt fit the task together. A task sent as the prompt alone reads after the
+same label, a short first line of its own standing where the title would.
 
 Subagents the provider runtime started itself are rows in the same card,
 counted and previewed by the same rules as managed runs, finished ones
@@ -1449,22 +1455,11 @@ under the thread that suggested it in the sidebar, joined by a thin hairline
 elbow, even when it runs on its own worktree; the host remembers that link
 past later replies and restarts, and answers it to a window only for threads
 its sidebar already lists. A task whose parent is not in the same list stays
-where it is. A thread started from a side task joins the same nesting: the
-host replays the journaled start into the same link a suggested follow-up
-carries. Side-task offers stack above them as hairline cards: a target icon
-(branch for a worktree, new-message otherwise), the title, a dismiss control,
-the one-line reason, a collapsed "Prompt" disclosure, and one primary
-**Start in new worktree** / **Start in new thread** button. Once started, the
-receipt names where the work went and, beside its Open link, the child
-thread's live state in the sidebar rows' own vocabulary — **Working**,
-**Needs you**, or **Finished** — read from the same navigation facts those
-rows use, so receipt and row never disagree. A child the window cannot read
-shows no state rather than a guessed one. Beside the state the receipt
-carries a link-variant **Stop reporting** / **Resume reporting** control
-that switches whether the child's ended turns are owed back to this thread;
-the switch is journaled on the child's report record and reads back on the
-next list. A started receipt stays in the list while the child may still
-report, past the ten newest other offers (the fifty newest starts are kept).
+where it is. A thread a side task started before side tasks ran as agents
+joins the same nesting: the host replays the journaled start into the same
+link a suggested follow-up carries. Side tasks themselves are not follow-up
+cards; they sit inline in the transcript
+([Side tasks in the transcript](#side-tasks-in-the-transcript)).
 
 On the phone an Octant Harness reply's suggestions are chips at the end of the
 transcript. A tap shows where one runs and its prompt, and a button named for
@@ -1474,6 +1469,59 @@ already there or the new thread's. A start whose answer never reached the phone
 stays on screen as not confirmed, also after a reconnect, with **Try again**,
 until the computer answers for it or a later reply takes its place. The computer
 gives a repeat the first start's answer, so nothing starts twice.
+
+## Side tasks in the transcript
+
+A side task the agent offers mid-turn is a hairline card inline in the
+transcript, after the reply of the turn that offered it (an offer without a
+turn sits after the last reply), never above the composer
+([Native harness: side tasks](native-harness.md#side-tasks)). It shows the
+title, a dismiss control, the one-line reason, a collapsed "Prompt"
+disclosure, and one question: "Start an agent for this, or do it here?"
+(maintainer decision, 2026-12-24).
+
+- **Context.** Two choices, "Fresh" and "Include this conversation", start on
+  the one the agent suggested. "Include this conversation" is held while the
+  offering reply is still running, with the hint "Available when this reply
+  finishes."
+- **Actions.** A primary **Start agent** (reading "Starting…" while busy) and
+  an outline **Do it here**. One hint line says what an agent can do in the
+  mode: Chat "An agent researches and reports back here. It cannot change
+  anything.", Work "An agent works in this Project's folder and reports back
+  here.", Code "An agent works in its own worktree from the last commit and
+  reports back here."
+- **Outside content.** When the host refuses the start because the thread has
+  read outside content and its person has not yet let it start agents, the
+  card shows the host's question and the primary button reads **Allow and
+  start agent**; the offer stays open until the person answers. A Work or
+  Code thread in Plan is offered no such yes: the host's sentence says the
+  thread cannot be allowed to start agents in Plan. Any other refusal shows
+  the host's sentence on the card and leaves the offer open.
+- **Focus.** Starting an agent moves no focus and opens nothing.
+
+Once answered, the card shrinks to a one-line receipt. A started agent's
+receipt reads its title, "Agent started", the agent's status in the words the
+agent rows use, and **Open**, which opens the agent's pane beside the thread
+([A subagent as a thread](#a-subagent-as-a-thread)). When the agent's result
+could not be delivered to the thread (delivery `failed` or `invalidated`), the
+receipt says "Result not delivered here", so nothing is lost silently; Open
+still shows the agent and its result. An agent's receipt has no reporting
+control: its result comes back to the thread as a child result.
+
+The receipt of a thread a side task started before side tasks ran as agents
+keeps its form: where the work went and, beside its Open link, the child
+thread's live state in the sidebar rows' own vocabulary — **Working**,
+**Needs you**, or **Finished** — read from the same navigation facts those
+rows use, so receipt and row never disagree. A child the window cannot read
+shows no state rather than a guessed one. Beside the state the receipt
+carries a link-variant **Stop reporting** / **Resume reporting** control
+that switches whether the child's ended turns are owed back to this thread;
+the switch is journaled on the child's report record and reads back on the
+next list.
+
+Started receipts stay in the list past the ten newest other offers (the fifty
+newest starts are kept): an agent's receipt is the way back to it, and a
+thread started earlier may still report.
 
 ## Turn figures and plan usage
 
@@ -2417,7 +2465,7 @@ same. A message kept for the next turn or sent into a paused or held queue, a
 queued message the queue sends later, a routine and a host service decline
 nothing.
 
-Settings › General › Composer › **While a turn runs** chooses, for this client
+Settings › Threads › Composer › **While a turn runs** chooses, for this client
 only, what a Chat, Work or Code message sent during a turn does: **Steer** (the
 default) offers it to the running turn where its runtime steers, **Queue**
 keeps it for the next turn (maintainer decision D1, 2026-11-26). The other
@@ -2589,8 +2637,9 @@ that action is unambiguous. A single entry reads after the state as
   ("Missed Thu 2:30 PM") held for the thread.
 - **Working subagents** (Work and Code; maintainer decision, 2026-11-26):
   managed runs still queued, starting, or running, provider-started children
-  observed as working since the host started, and started side-task child
-  threads whose turn is currently working. While this row shows, the folded
+  observed as working since the host started (an agent started from a side
+  task is a managed run), and threads a side task started before side tasks
+  ran as agents whose turn is currently working. While this row shows, the folded
   subagents card yields its "Waiting on…" head line to counts so the two never
   repeat each other.
 
@@ -2621,8 +2670,9 @@ aligned columns:
 - **Wake-ups:** fire time and prompt, with **Cancel**, plus **Run now** for a
   missed wake-up.
 - **Working subagents:** first line of the task and kind ("Managed agent",
-  "Started by provider", or "Side task"), with **Open** for every kind and
-  **Stop** for managed runs only.
+  "Started by provider", or "Side task" for a thread a side task started),
+  with **Open** for every kind and **Stop** for managed runs only. An agent
+  started from a side task is a managed agent named by the offer's title.
 
 When the last entry ends while the dialog is open it says so and stays until
 closed. Showing the row or the dialog vouches for nothing: a watch a restart

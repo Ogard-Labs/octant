@@ -590,7 +590,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
                   type="button"
                   variant="destructive"
                 >
-                  Confirm merge
+                  Merge {reference}
                 </OctantButton>
               </div>
             </div>

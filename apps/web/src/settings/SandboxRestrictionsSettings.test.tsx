@@ -155,6 +155,18 @@ describe("sandbox restrictions settings", () => {
     expect(screen.getByText(/Strict is off here, by default\./)).toBeVisible();
   });
 
+  it("shows the failure and Retry when the protections cannot be read, and calls none of them standard", async () => {
+    const client = fixture();
+    client.settings.mockRejectedValue(new Error("offline"));
+    render(<SandboxRestrictionsSettings client={client} />);
+    expect(await screen.findByText("Could not be read")).toBeVisible();
+    expect(screen.queryByText("Standard")).toBeNull();
+    const fold = screen.getByText("Configure protections").closest("details");
+    expect(fold).toHaveAttribute("open");
+    expect(screen.getByText("Could not read sandbox restrictions.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+  });
+
   it("holds Remove back with the other fields while the computer cannot save a policy", async () => {
     const client = fixture();
     client.settings.mockImplementation(async (scope) => ({

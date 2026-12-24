@@ -54,13 +54,15 @@ const FRAME_POLICY =
 
 /**
  * One frame is shown at a time: the one the address names, the one holding
- * the section it names, or else the start frame.
+ * the section it names, or else the start frame. It holds its children's
+ * margins, so the page starts at the frame's top edge: a heading's margin
+ * let the page's white ground show over a design with a dark one.
  */
 const DEVICE_FRAME_RULES = [
   "html, body { margin: 0; min-height: 100%; }",
   ".octant-frame { display: none; min-height: 100vh; }",
-  ".octant-frame:target, .octant-frame:has(:target) { display: block; }",
-  "body:not(:has(.octant-frame:target, .octant-frame :target)) .octant-frame[data-start] { display: block; }",
+  ".octant-frame:target, .octant-frame:has(:target) { display: flow-root; }",
+  "body:not(:has(.octant-frame:target, .octant-frame :target)) .octant-frame[data-start] { display: flow-root; }",
 ].join("\n");
 
 /**

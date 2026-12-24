@@ -28,6 +28,10 @@ import { controlsTheWindowTakes, runsTheWindowMisses } from "./topRowDrag.test-s
 
 const sharedStylesheet = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
 const dockStylesheet = readFileSync(resolve(import.meta.dirname, "../styles/dock.css"), "utf8");
+const sheetStylesheet = readFileSync(
+  resolve(import.meta.dirname, "../styles/side-panel-sheet.css"),
+  "utf8",
+);
 
 const ICON =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -767,6 +771,10 @@ describe("the Environment card", () => {
     // is, and a phone's whole width is filled.
     expect(ruleBody(dockStylesheet, ".floating-environment__body > *")).toMatch(
       /max-width:\s*31rem/,
+    );
+    // A phone is hardly wider, so there they end where the header does.
+    expect(sheetStylesheet).toMatch(
+      /@media \(max-width: 480px\) \{\s*\.floating-environment \.floating-environment__body > \* \{\s*max-width: none;/,
     );
   });
 

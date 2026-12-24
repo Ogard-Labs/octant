@@ -177,7 +177,7 @@ function OnThisComputer(
   );
 }
 
-const NO_HOSTS: ReadonlySet<string> = new Set();
+const NOT_PAIRED = () => undefined;
 
 function Layout(
   props: PageProps & {
@@ -196,6 +196,7 @@ function Layout(
   const [hubRevision, setHubRevision] = useState(0);
   const paired = (remote.pairedDevices ?? 0) + (computers?.count ?? 0);
   const listed = connect?.list?.count ?? 0;
+  const nameOfPaired = computers?.nameOfHost ?? NOT_PAIRED;
   const known =
     remote.pairedDevices !== undefined &&
     (computers === undefined || computers.count !== undefined);
@@ -212,8 +213,8 @@ function Layout(
         {remote.newDevices}
         <div className="setgroup" data-setting-id="computers-list" ref={list} tabIndex={-1}>
           {remote.rows}
-          {computers?.rows((hostId) => connect?.list?.onConnect(hostId))}
-          {connect?.list?.rows(computers?.hostIds ?? NO_HOSTS)}
+          {computers?.rows((hostId) => connect?.list?.onConnect(hostId, nameOfPaired))}
+          {connect?.list?.rows(nameOfPaired)}
           {servers.rows("Server")}
           {remote.pairedDevices === undefined && remote.status?.enabled === false ? (
             <SettingsEmptyRow>

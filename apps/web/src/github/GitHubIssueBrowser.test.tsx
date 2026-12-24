@@ -916,6 +916,14 @@ describe("GitHubIssueBrowser", () => {
     expect(stylesheet).not.toMatch(/box-shadow:\s*inset 0 0 0 2px/);
   });
 
+  it("gives the repository beside the title its own width, not the filter's", () => {
+    // The list filter's trigger is a fixed 148px, which cut an ordinary name here.
+    const stylesheet = readFileSync(resolve(import.meta.dirname, "../styles/github.css"), "utf8");
+    expect(stylesheet).toMatch(
+      /\.surface-header \.work-list__repository-trigger\s*\{[^}]*?flex:\s*0 1 auto;/,
+    );
+  });
+
   describe("closed issues", () => {
     const closedRows = [
       issueRow(1, { title: "Shipped", state: "closed", stateReason: "completed" }),

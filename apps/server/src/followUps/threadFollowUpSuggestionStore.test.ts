@@ -287,10 +287,34 @@ describe("thread follow-up suggestions", () => {
     expect(restarted.sideTaskParentOf(threadId)).toBeUndefined();
   });
 
-  it("notes a started side task at runtime and does not confuse it with a follow-up child", () => {
-    const store = storeOn(openConnection());
+  it("does not confuse a side-task child thread with a follow-up child", () => {
+    const connection = openConnection();
+    // One id sequence for both stores: they write to the same journal.
+    const uuid = uuidFactory();
+    const sideTasks = new SideTaskStore({
+      journal: journalFor(connection),
+      uuid,
+      actor,
+      clock: () => now,
+    });
     const child = "00000000-0000-4000-8000-000000000095";
-    store.noteSideTaskStarted(threadId, child);
+    const offerId = "00000000-0000-4000-8000-000000000093";
+    sideTasks.offer({
+      id: offerId,
+      threadId,
+      mode: "chat",
+      suggestedBy: claude,
+      title: "Fix stale install docs",
+      reason: "reason",
+      prompt: "prompt",
+      target: "new-thread",
+      offeredAt: now,
+    } as never);
+    sideTasks.settle(threadId, {
+      kind: "started",
+      payload: { sideTaskId: offerId, startedThreadId: child, startedAt: now } as never,
+    });
+    const store = storeOn(connection, uuid);
     expect(store.links()).toEqual([{ threadId: child, parentThreadId: threadId }]);
     expect(store.sideTaskParentOf(child)).toBe(threadId);
     // The parent itself is nobody's side-task child.

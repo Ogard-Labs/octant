@@ -236,6 +236,15 @@ const TAINTED_DELEGATION_MESSAGE =
   "This thread has taken in outside content (a helper's reply counts), so it cannot start more helpers unless its person allows that for the thread. A person can review what it read and clear that from the Outside content row in Environment, or the work can continue in a new thread.";
 
 /**
+ * What a thread that has read outside content asks its person before it
+ * starts a helper. One wording wherever it is put: in the thread's own
+ * approval when its agent delegates, and on a side-task card when the person
+ * starts an agent from an offer of that thread.
+ */
+export const MARKED_DELEGATION_QUESTION =
+  "Let this thread start helper agents? It has read outside content (a helper's reply counts), which may be steering what it asks a helper to do. Approving covers this thread's later helpers.";
+
+/**
  * Whether outside content stops this delegation. A thread that can ask its
  * person does, once: their yes is kept for the thread, so the next call finds
  * the thread no longer gated and asks nobody.
@@ -470,7 +479,7 @@ export async function startAgentRunDelegation(
     return {
       status: "refused",
       reason: "creation-posture-off",
-      message: "Subagents are turned off in Settings → Agents & coordinators → Helper agents.",
+      message: "Subagents are turned off in Settings → Agents & coordinators → Agents.",
     };
   // A paused run starts nothing, so nobody is asked on its behalf.
   if (options.isPaused?.())

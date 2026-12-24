@@ -68,7 +68,7 @@ Treat the states independently:
    the secret file variable `GOOGLE_SERVICES_JSON`. The `android-internal` and
    `production` Android builders require a matching client. A local configuration
    check cannot read that secret. Rebuild after changing the file.
-2. **Register.** Enable **Settings › General › Phone notifications** on the sending
+2. **Register.** Enable **Settings › Notifications › Phone notifications** on the sending
    host or grant Push to a configured hub. The host or hub needs the publisher's
    permission to send for this build. For Android, enable the Firebase Cloud
    Messaging API and store the matching project's sending service account on

@@ -1206,7 +1206,7 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   A paired client must send `confirmed: true` for the head
   it reviewed, and the server then reads the repository's required checks and
   refuses unless they pass (`checks-not-passing`, or `checks-unknown` when
-  they cannot be read). The local window's Confirm merge sends the same
+  they cannot be read). The local window's confirmed merge sends the same
   confirmation. No provider, plugin, routine, hub or peer host reaches the
   routes. Merge when ready from a paired device is built, under its own rule
   below. An agent's merge on a Project setting or routine is built, under the
@@ -1363,9 +1363,11 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   open, mergeable observation. A check or a review that speaks against it makes Merge the
   quieter button with the reason beside it and never disables it
   ([Tool lifecycles](workspace-tool-lifecycles.md)). Merge opens an inline confirmation that names the reviewed head
-  and focuses Cancel; nothing merges until the person chooses Confirm merge.
-  Turning Merge when ready on asks the same way (Confirm Merge when ready);
-  turning it off is immediate.
+  and focuses Cancel; nothing merges until the person confirms. The confirm
+  button names the act and its request, Merge #13 (GitLab: Merge !13), in the
+  list's dialog, on the page, in the review pane and on the phone alike.
+  Turning Merge when ready on asks the same way, and its confirm button says
+  Merge when ready; turning it off is immediate.
 - **The phone.** The [phone review](mobile-maturity.md) refreshes the
   pull or merge request before confirmation. The person confirms the
   method and the reviewed commit. A change to the head requires a fresh
@@ -1848,8 +1850,9 @@ CI or reviewers should be woken, not left polling; maintainer request,
   alone), Code pull-request waits (the agent's own watch and the Auto-fix or
   babysitting this thread repairs, read through the separable pull-request
   port), pending or missed wake-ups, and working subagents (managed runs in
-  `queued`/`starting`/`running`, provider-started children observed since the
-  host started, and started side-task child threads whose turn is working). It
+  `queued`/`starting`/`running`, an agent started from a side task among them,
+  provider-started children observed since the host started, and threads a
+  side task started before side tasks ran as agents whose turn is working). It
   reads local state only: no forge call, no new journal event shapes, and
   unlike a pull request's own view it vouches for nothing. A pull-request wait
   reads paused while no window vouches for it, while GitHub access is revoked

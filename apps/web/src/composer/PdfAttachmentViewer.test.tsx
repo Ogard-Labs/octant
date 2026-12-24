@@ -218,6 +218,10 @@ describe("PDF attachment viewer", () => {
     expect(rule(".attachment-file-dialog--pdf > :not(.attachment-file-dialog__body)")).toMatch(
       /flex:\s*none;/,
     );
+    // The body's margin is the room under the name; the header adds none to it.
+    expect(rule(".attachment-file-dialog--pdf > .octant-dialog__header")).toMatch(
+      /--octant-dialog-part-margin:\s*0px;/,
+    );
     const region = rule(".attachment-file-dialog__body > .pdf-attachment");
     expect(region).toMatch(/overflow:\s*auto;/);
     expect(region).not.toMatch(/max-height/);

@@ -6,6 +6,7 @@ import {
   decodeCanvasVersion,
   type CanvasVersion,
 } from "@octant/contracts/canvas";
+import { CHART_SCALE_ROLE_IDS, getDefaultToken } from "@octant/theme";
 import {
   admitCanvasDesignSystemApply,
   canvasDesignSystemProperties,
@@ -187,6 +188,15 @@ describe("a Canvas's design system", () => {
     const plain = canvasDesignSystemSeries({ "color-scheme": "dark" });
     expect(plain[0]).toMatch(/^#[0-9a-f]{6}$/i);
     expect(plain.every((value) => value !== undefined && !value.includes("var("))).toBe(true);
+  });
+
+  it("draws ordered data in the scale of the look's scheme, whatever the window's", () => {
+    const scale = (scheme: "light" | "dark") =>
+      new Map(canvasDesignSystemProperties(canvasLookDesignSystem("editorial", scheme)));
+    for (const id of CHART_SCALE_ROLE_IDS) {
+      expect(scale("dark").get(`--octant-${id}`)).toBe(getDefaultToken(id, "dark"));
+      expect(scale("light").get(`--octant-${id}`)).toBe(getDefaultToken(id, "light"));
+    }
   });
 
   it("draws a workspace-themed design in the look, and leaves other design systems to the window", () => {

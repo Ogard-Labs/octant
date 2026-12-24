@@ -145,7 +145,7 @@ describe("ProviderUsageLimitsPanel", () => {
           name: "Primary provider · Mini, 5-hour window remaining, stale",
         }),
       ).toHaveValue(25);
-      await user.click(screen.getByRole("button", { name: "All environments" }));
+      await user.click(screen.getByRole("button", { name: "All computers" }));
       await user.click(await screen.findByRole("menuitemcheckbox", { name: /Mini/ }));
       expect(screen.queryByText("Mini · Stale")).toBeNull();
       expect(screen.queryByRole("meter", { name: /Primary provider · Mini/ })).toBeNull();

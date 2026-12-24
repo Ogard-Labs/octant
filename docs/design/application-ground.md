@@ -7,8 +7,8 @@ The picture or drawn field behind the start screens, or behind every page, and h
 The screen sits on the application ground, set as two plain
 choices. What: one of the first-party Zen pictures, a person's photo, a field
 of pulsing characters (the ASCII field), the pixel ground, a flowing color field, or
-the plain page. A fresh install starts on the ASCII field, behind the start
-screens only: the glow it replaces competed with the heading. Soft glow, Graphite
+the plain page. A fresh install starts on the pixel ground's Ridges, behind the start
+screens only: they keep the sky behind the heading empty. Soft glow, Graphite
 and Sunset stay in the catalog as three Gradient pictures that each carry a light
 and a dark print, so the ground follows the window's scheme; the stylesheet
 swaps them by `data-octant-theme-mode`. A settings row written before the ground
@@ -130,8 +130,7 @@ the ground is off-screen, and falls back to a few blurred radial gradients
 that use the same stops when that path is unavailable. A static grain at a few
 percent of opacity and a quiet vignette sit on top of either path so the wash
 does not band. It answers no clicks. Motion Still holds it on one frame; Wave
-lets the colour keep drifting. Reduced motion holds it still. The ASCII field (Pulsing characters) is the default drawn ground, and the one a start screen
-shows on a fresh install: a canvas of small monospace letters and digits in the
+lets the colour keep drifting. Reduced motion holds it still. The ASCII field (Pulsing characters) is a canvas of small monospace letters and digits in the
 theme's primary ink, at most 15% opaque, that shows only inside slowly drifting
 patches and leaves the rest empty. Three patterns (round blotches, long
 horizontal currents, rings) take turns every twenty seconds and cross-fade over
@@ -180,7 +179,7 @@ The cells a ring crosses take the accent at the ring's strength (up to 90%
 opaque) and scramble their glyphs faster, and the ring fades within two seconds.
 Under the whole shell the field answers only a click on a start screen, never one
 in a thread or a list. While a ring is alive the field runs at about forty frames
-a second, and falls back to fifteen once it is gone. A saved choice always wins: only a fresh install and Reset take this default. Behind a
+a second, and falls back to fifteen once it is gone. A saved choice always wins: only a fresh install and Reset take the default, the pixel ground's Ridges. Behind a
 start screen every ground, the ASCII field and the dithered scenes included,
 fades toward the foot of the window: full strength down to 55% of the stage,
 then easing smoothly to the stage's own colour across the lower 45%, as a mask

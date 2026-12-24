@@ -99,6 +99,96 @@ describe("parseWorkbook", () => {
   });
 });
 
+describe("local worksheet panes", () => {
+  const frozen = '<pane state="frozen" ySplit="1"/>';
+  const view = (pane: string) =>
+    '<sheetViews><sheetView workbookViewId="0">' + pane + "</sheetView></sheetViews>";
+  function chunks(views: string, maxRenderBytes = 4096, includeCellDetails = true) {
+    writeFileSync(
+      filePath,
+      buildXlsxFixture(
+        [
+          ["A", "B"],
+          ["1", "2"],
+          ["3", "4"],
+        ],
+        { views },
+      ),
+    );
+    return [
+      ...produceWorkbookChunks({
+        filePath,
+        chunkId,
+        targetId,
+        sourceVersion: versionOfFile(),
+        includeCellDetails,
+        budget: { ...DEFAULT_WORKBOOK_BUDGET, maxRowsPerChunk: 1, maxRenderBytes },
+      }),
+    ].map((chunk) => chunk.payload);
+  }
+
+  it.each([
+    [frozen, { rows: 1, columns: 0 }],
+    ['<pane state="frozenSplit" xSplit="1.0"/>', { rows: 0, columns: 1 }],
+    [
+      '<s:pane xmlns:s="http://purl.oclc.org/ooxml/spreadsheetml/main" state="frozen" xSplit="1" ySplit="2" topLeftCell="G89"/>',
+      { rows: 2, columns: 1 },
+    ],
+  ] as const)("keeps only the counts on the first local window for %s", (xml, frozenPane) => {
+    const local = chunks(view(xml));
+    expect(local[0]).toEqual({
+      kind: "workbook",
+      worksheetName: "Sheet1",
+      rows: [["A", "B"]],
+      frozenPane,
+    });
+    expect(local).toHaveLength(3);
+    for (const payload of [...local.slice(1), ...chunks(view(xml), 4096, false)]) {
+      expect(payload).not.toHaveProperty("frozenPane");
+    }
+  });
+
+  it("keeps cells when optional pane data cannot fit and counts it toward the total when it can", () => {
+    expect(chunks(view(frozen), 4)).toEqual([
+      { kind: "workbook", worksheetName: "Sheet1", rows: [["A", "B"]] },
+    ]);
+    const size = Buffer.byteLength(JSON.stringify({ frozenPane: { rows: 1, columns: 0 } }));
+    const limited = chunks(view(frozen), size + 4);
+    expect(limited).toHaveLength(1);
+    expect(limited[0]).toHaveProperty("frozenPane");
+  });
+
+  it("keeps the grid but marks ambiguous, out-of-range and non-frozen views unsupported", () => {
+    for (const views of [
+      view(frozen + frozen),
+      view(frozen + '</sheetView><sheetView workbookViewId="1">'),
+      view(frozen).replace('workbookViewId="0"', 'rightToLeft="1"'),
+      view('<pane xSplit="1" state="split"/>'),
+      view('<pane ySplit="1"/>'),
+      view('<pane state="frozen" topLeftCell="B2"/>'),
+      ...["-1", "0.75", "1.00000000000000001", "Infinity", "0x1", "1e1000", "3", "1001", ""].map(
+        (value) => view('<pane state="frozen" ySplit="1" xSplit="' + value + '"/>'),
+      ),
+    ]) {
+      expect(chunks(views)[0], views).toMatchObject({
+        rows: [["A", "B"]],
+        frozenPane: "unsupported",
+      });
+    }
+  });
+
+  it("ignores lookalikes outside the sheet's own view", () => {
+    for (const views of [
+      frozen,
+      view('<pane xmlns="urn:other" state="frozen" xSplit="1"/>'),
+      "<extLst>" + view(frozen) + "</extLst>",
+      "<customSheetViews><customSheetView>" + frozen + "</customSheetView></customSheetViews>",
+    ]) {
+      expect(chunks(views)[0]).not.toHaveProperty("frozenPane");
+    }
+  });
+});
+
 describe("local workbook dates", () => {
   const styles = '<cellXfs><xf/><xf numFmtId="14"/><xf numFmtId="22"/></cellXfs>';
   function chunks(options: Parameters<typeof buildDateWorkbookFixture>[0], maxRenderBytes = 4096) {

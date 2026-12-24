@@ -14,6 +14,7 @@ import {
   type CanvasDesignSystemApplyCommand,
 } from "@octant/contracts/canvas-board";
 import type { UtcTimestamp } from "@octant/contracts";
+import { CHART_SCALE_ROLE_IDS, getDefaultToken } from "@octant/theme";
 import {
   DESIGN_FRAME_THEME_TOKENS,
   designBrandRoleValues,
@@ -213,6 +214,9 @@ export function canvasLookProperties(
       const name = `--oct-series-${String(index + 1)}`;
       return [name, role(name)] as const;
     }),
+    // A look names no scale for ordered data, so a sheet's bars, a heat
+    // column and a heatmap take the app's own for the look's scheme.
+    ...CHART_SCALE_ROLE_IDS.map((id) => [`--octant-${id}`, getDefaultToken(id, scheme)] as const),
     ["--oct-font-body", role("--oct-font-body")],
     ["--oct-font-mono", role("--oct-font-mono")],
     ["--oct-radius-sm", role("--oct-radius-sm")],

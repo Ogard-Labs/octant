@@ -464,7 +464,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                     sentence:
                       found.kind === "gone"
                         ? found.sentence
-                        : "This widget is off. Settings → Plugins says why.",
+                        : "This widget is off. Settings → Skills & Extensions says why.",
                   }}
                   view={{ piece: "list" }}
                 />

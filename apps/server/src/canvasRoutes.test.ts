@@ -61,6 +61,7 @@ import {
   buildCanvasDocx,
   buildCanvasSpreadsheetXlsx,
   canvasChoiceQuestionFingerprint,
+  canvasDocxPreview,
   canvasLookDesignSystem,
   canvasPaperLook,
   defaultShellSettings,
@@ -4810,6 +4811,8 @@ describe("paired device Canvas reads", () => {
     },
   };
 
+  const wordFile = { ...htmlFile, body: { ...htmlFile.body, form: "docx" } };
+
   it("serves a paired device with no active Project the cards, Canvas, history, and public links of a thread it can open", async () => {
     const route = createRevisionRoute(undefined, {
       activeContextResolver: pairedReaderContexts,
@@ -4838,6 +4841,12 @@ describe("paired device Canvas reads", () => {
 
     const file = JSON.parse(await (await route(paired("html-file", htmlFile)))!.text());
     expect(file).toMatchObject({ kind: "ready", fileName: "Quarterly summary.html" });
+    const word = await route(paired("html-file", wordFile));
+    expect(decodeCanvasHtmlFileResult(await word?.json())).toMatchObject({
+      kind: "ready-binary",
+      versionId: wordFile.body.versionId,
+      fileName: "Quarterly summary.docx",
+    });
   });
 
   it("serves a paired device nothing of a thread it cannot open, and never says whether a Canvas exists", async () => {
@@ -4865,6 +4874,11 @@ describe("paired device Canvas reads", () => {
     expect(links?.status).toBe(403);
     const file = JSON.parse(await (await route(paired("html-file", htmlFile)))!.text());
     expect(file).toMatchObject({ kind: "refused" });
+    const word = await route(paired("html-file", wordFile));
+    expect(decodeCanvasHtmlFileResult(await word?.json())).toMatchObject({
+      kind: "refused",
+      code: "unauthorized",
+    });
 
     const missing = "12121212-1212-4212-8212-121212121212";
     const readable = createRevisionRoute(undefined, {
@@ -5899,6 +5913,17 @@ describe("editable Canvas downloads", () => {
         look,
       ),
     );
+    const preview = canvasDocxPreview(selected.definition);
+    if (preview.kind !== "ready") throw new Error("Expected a Word preview.");
+    expect(preview.fileName).toBe("Costs Q3.docx");
+    expect(preview.byteLength).toBe(docx.byteLength);
+    expect(preview.matches(docx)).toBe(true);
+    expect(preview.discarded).toBe(1);
+    // This version has only plain paragraphs and tables. Compare every visible
+    // run in the downloaded package, including the redaction and cached total.
+    const runs = [...docx.toString("utf8").matchAll(/<w:t xml:space="preserve">([^<]*)<\/w:t>/g)];
+    expect(preview.text.split(/\n| \| /)).toEqual(runs.map((match) => match[1]));
+    expect(preview.text).toContain("=literal | 42\n[redacted] | 0");
     const word = readCanvasWordImport(docx, undefined);
     if (!word.ok) throw new Error(word.message);
     expect(word.parts).toContainEqual({ kind: "heading", level: 1, text: "A bounded Canvas" });

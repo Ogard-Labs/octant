@@ -2408,16 +2408,24 @@
 }
 
 /* What a table, a chart or a sheet offers for reading its data keeps its row
-   and shows while the block is pointed at, holds focus, or is filtered or
+   and shows while the block is pointed at, holds focus, has a menu or a list
+   of its own open (which takes both outside the block), or is filtered or
    opened: at rest a document is its content alone, and nothing in it moves
-   when the tools come. Where nothing can hover they are always drawn. */
+   when the tools come. The cells a sheet's formula reads are outlined with
+   the bar that shows the formula. Where nothing can hover they are always
+   drawn. */
 @media (hover: hover) {
   .canvas-block__tools {
     transition: opacity var(--oct-motion-fast) ease;
   }
 
-  .canvas-block:not(:hover, :focus-within) .canvas-block__tools:not([open], [data-in-use="true"]) {
+  .canvas-block:not(:hover, :focus-within, :has([aria-haspopup][aria-expanded="true"]))
+    .canvas-block__tools:not([open], [data-in-use="true"]) {
     opacity: 0;
+
+    & ~ * {
+      --canvas-sheet-read: none;
+    }
   }
 }
 
@@ -3363,13 +3371,16 @@
   fill: var(--oct-chart-axis);
 }
 
+/* The halo is wide enough to close the spaces between the words, so the line
+   never shows through the label it runs under. */
 .canvas-whiteboard__connector-label {
   font-size: var(--oct-text-xs);
   text-anchor: middle;
   fill: var(--oct-meta);
   paint-order: stroke;
   stroke: var(--oct-bg);
-  stroke-width: 4;
+  stroke-width: 6;
+  stroke-linejoin: round;
   pointer-events: none;
 }
 
@@ -3845,10 +3856,13 @@
   text-wrap: pretty;
 }
 
+/* The row is the body's own height, so a block taller than it, which is drawn
+   scaled down about its centre, is centred on the slide and not cut below. */
 .canvas-deck-slide__body {
   position: relative;
   flex: 1 1 auto;
   display: grid;
+  grid-template-rows: minmax(0, 1fr);
   place-items: center;
   min-height: 0;
   overflow: hidden;
@@ -3906,6 +3920,7 @@
 
 /* Big number: one figure, as large as the scale goes, with what it means. */
 .canvas-deck-slide__body--number {
+  grid-template-rows: none;
   place-items: center start;
   align-content: center;
   gap: var(--oct-space-2);
@@ -5726,6 +5741,15 @@
   overflow-wrap: anywhere;
 }
 
+/* In the side panel the bar is the panel's own, so a notice is a row under it:
+   as tall as its words, on the bar's inset, with the older version's line. */
+.canvas-workspace-tab > .canvas-suggestion-notice,
+.canvas-workspace-tab > .canvas-workspace-tab__notice {
+  flex: none;
+  padding: var(--oct-space-2) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-border-soft);
+}
+
 .octant-dialog__popup.canvas-suggestion-dialog {
   --octant-dialog-width: var(--oct-dialog-md);
   display: flex;
@@ -5779,6 +5803,7 @@
 
 .canvas-suggestion-review__head {
   display: flex;
+  flex-wrap: wrap;
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-2);
@@ -5803,9 +5828,11 @@
   color: var(--oct-danger-fg);
 }
 
+/* What the answer is about. It keeps room for its first words, so on a phone
+   the answers take the next line: on one line they left it none of the row. */
 .canvas-suggestion-review__label {
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 12ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5836,6 +5863,7 @@
 .canvas-suggestion-review__actions {
   display: inline-flex;
   flex: none;
+  margin-inline-start: auto;
   gap: var(--oct-space-1);
 }
 
@@ -7212,9 +7240,15 @@
   border-radius: var(--oct-radius-md);
 }
 
+/* The outgoing text, in the well a command sits in: the inset keeps the focus
+   edge, which the Word review opens with, off the first letters. */
 .canvas-export__payload {
   max-height: 12rem;
   margin: var(--oct-space-2) 0 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-well);
   overflow: auto;
   white-space: pre-wrap;
   font-size: var(--oct-text-xs);
@@ -8425,7 +8459,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-spreadsheet__cell--read {
-  outline: 1px dashed var(--oct-muted);
+  outline: 1px var(--canvas-sheet-read, dashed) var(--oct-muted);
   outline-offset: -2px;
 }
 

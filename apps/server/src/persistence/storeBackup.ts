@@ -374,7 +374,9 @@ export function backupPathFor(databasePath: string, label: string): string {
   return `${databasePath}.backup-${label}`;
 }
 
-const BACKUP_FILE = /^octant\.sqlite3\.backup-(?!tmp2?-|pre-migration$)[a-z0-9][a-z0-9-]*$/;
+// A reader that did not close leaves `-wal` and `-shm` beside a backup.
+const BACKUP_FILE =
+  /^octant\.sqlite3\.backup-(?!tmp2?-|pre-migration$)[a-z0-9][a-z0-9-]*(?<!-(wal|shm))$/;
 
 /**
  * When the newest finished backup in the data directory was written and how

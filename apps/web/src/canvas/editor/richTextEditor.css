@@ -89,7 +89,8 @@
 }
 
 /* The frame reads as a field while the caret is in it, as a text field's
-   border does; keyboard focus on the content draws the shared edge. */
+   border does; keyboard focus on the content draws the shared edge, which
+   follows the inside of the frame's corners. */
 .rich-text-editor__surface:focus-within {
   border-color: color-mix(in srgb, var(--octant-text-strong) 30%, transparent);
 }
@@ -98,6 +99,7 @@
 .rich-text-editor__content {
   min-height: calc(var(--oct-space-6) * 3);
   padding: var(--oct-space-2) var(--oct-space-3);
+  border-radius: calc(var(--oct-radius-md) - 1px);
   white-space: pre-wrap;
   word-wrap: break-word;
   font-variant-ligatures: none;

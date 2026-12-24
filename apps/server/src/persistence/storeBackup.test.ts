@@ -61,6 +61,9 @@ describe("newestStoreBackup", () => {
     file(directory, "octant.sqlite3.backup-tmp-4321", 56, "2026-07-11T10:00:00.000Z");
     file(directory, "octant.sqlite3.backup-tmp2-4321", 56, "2026-07-11T10:00:00.000Z");
     file(directory, "octant.sqlite3.backup-pre-migration", 78, "2026-07-12T10:00:00.000Z");
+    file(directory, "octant.sqlite3.backup-manual-wal", 0, "2026-07-12T11:00:00.000Z");
+    file(directory, "octant.sqlite3.backup-manual-shm", 91, "2026-07-12T11:00:00.000Z");
+    file(directory, "octant.sqlite3.backup-pre-migration-wal", 0, "2026-07-12T11:00:00.000Z");
     file(directory, "octant.sqlite3", 90, now);
     file(directory, "notes.backup-manual", 90, now);
     mkdirSync(join(directory, "octant.sqlite3.backup-folder"));

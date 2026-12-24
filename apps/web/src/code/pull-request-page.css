@@ -27,13 +27,13 @@
 }
 
 /* The page's header spans the columns, at the full width a page with a reader
-   beside its list takes. */
+   beside its list takes. It ends on the edge the column under it ends on. */
 .pr-page__frame > .surface__head {
   grid-column: 1 / -1;
 }
 
 .pr-page__frame > .surface__head > .surface__inner {
-  width: calc(100% - var(--oct-surface-gutter) * 2);
+  width: calc(100% - var(--oct-surface-gutter) - var(--oct-space-4));
 }
 
 .pr-page[data-detail="off"] .pr-page__frame {
@@ -68,6 +68,8 @@
   flex-direction: column;
   gap: var(--oct-space-2);
   overflow: hidden auto;
+  /* The room of the scroll bar, which the header over it keeps too. */
+  scrollbar-gutter: stable;
   /* The column starts on the page gutter every destination starts on
      (surface.css), so its title stands where theirs do: at 16px it stood 8px
      left of To-dos, Board and Projects. */

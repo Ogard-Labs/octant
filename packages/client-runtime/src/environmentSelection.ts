@@ -5,7 +5,7 @@ import type {
 } from "./hostFederationMergedReads";
 
 /**
- * Environments: the user-facing name for a connected host.
+ * Environments: the connected hosts a view gathers from, which a person sees as computers.
  *
  * It is a view concept and nothing more. Filtering by environment changes what
  * a list shows and never what anything may do — an item is still owned and
@@ -125,7 +125,7 @@ export function isEnvironmentSelected(selection: EnvironmentSelection, hostId: s
   return selection.kind === "all" || selection.hostIds.has(hostId);
 }
 
-/** Whether the "All environments" master checkbox reads as ticked. */
+/** Whether the "All computers" master checkbox reads as ticked. */
 export function allEnvironmentsSelected(
   selection: EnvironmentSelection,
   knownHostIds: ReadonlyArray<string>,
@@ -219,9 +219,9 @@ export function environmentSelectionSummary(
   rows: ReadonlyArray<EnvironmentRow>,
   selection: EnvironmentSelection,
 ): string {
-  if (selection.kind === "all") return "All environments";
+  if (selection.kind === "all") return "All computers";
   const chosen = rows.filter((row) => row.checked);
-  if (chosen.length === 0) return "No environments";
+  if (chosen.length === 0) return "No computers";
   if (chosen.length <= 2) return chosen.map((row) => row.label).join(", ");
-  return `${String(chosen.length)} environments`;
+  return `${String(chosen.length)} computers`;
 }

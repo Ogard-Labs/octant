@@ -278,4 +278,28 @@ describe("MapBlock", () => {
       expect(renderedTiles.length).toBeGreaterThanOrEqual(initialEntries.length);
     });
   });
+
+  it("leaves out a coordinate's label where the scale stands over it, and keeps its line", () => {
+    const depots = decodeCanvasBlock({
+      blockId: "depots",
+      schemaVersion: 34,
+      kind: "map",
+      height: 180,
+      markers: [
+        { markerId: "north", label: "North depot", lat: 59.95, lng: 10.75 },
+        { markerId: "south", label: "South depot", lat: 58.15, lng: 8 },
+      ],
+    }) as CanvasMapBlock;
+    const { container } = render(<MapBlock block={depots} />);
+
+    const lines = [...container.querySelectorAll(".canvas-map__grid-line")];
+    const upright = lines.filter((line) => line.getAttribute("y1") === "0");
+    const labels = [...container.querySelectorAll(".canvas-map__grid-label")];
+    const along = labels.filter((label) => label.getAttribute("y") === "174");
+    expect(along).toHaveLength(upright.length - 1);
+    const scale = container.querySelector<HTMLElement>(".canvas-map__scale-bar");
+    for (const label of along) {
+      expect(Number(label.getAttribute("x"))).toBeGreaterThan(Number.parseInt(scale!.style.width));
+    }
+  });
 });

@@ -113,6 +113,19 @@ describe("the active-work overview", () => {
     expect(within(paused).getByText("Coordinator")).toBeVisible();
   });
 
+  it("draws the rest on Show all and moves the focus to the first of them", async () => {
+    const rows = Array.from({ length: 27 }, (_, at) =>
+      row({ threadId: id(String(at + 30)), title: `Thread ${String(at + 1)}` }),
+    );
+    render(view([host({ hostId: String(LOCAL_HOST_ID), client: client(answered(rows)) })]));
+    const more = await screen.findByRole("button", { name: "Show all 27" });
+    more.focus();
+    await userEvent.keyboard("{Enter}");
+    const listed = screen.getAllByRole("listitem");
+    expect(listed).toHaveLength(27);
+    expect(document.activeElement?.closest("li")).toBe(listed[25]);
+  });
+
   it("parts finished threads from asks in the Board's order, and marks one of this computer's done", async () => {
     const studio = client(
       answered([
@@ -167,7 +180,8 @@ describe("the active-work overview", () => {
       expect.any(Function),
     );
     // Its computer is asked again, so the row leaves with the host's own answer.
-    await waitFor(() => expect(studio.read).toHaveBeenCalledTimes(2));
+    // Reads of one computer are kept a second apart, as long as waitFor waits.
+    await waitFor(() => expect(studio.read).toHaveBeenCalledTimes(2), { timeout: 5_000 });
   });
 
   it("names a computer that is not connected with when it last was, and shows none of its rows", async () => {

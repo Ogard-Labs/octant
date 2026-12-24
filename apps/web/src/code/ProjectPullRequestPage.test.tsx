@@ -602,7 +602,7 @@ describe("the pull-request reading pane", () => {
       expect(screen.getByText(reason)).toBeVisible();
       // Merging stays the person's call: it asks once, as ever.
       await userEvent.click(merge);
-      expect(screen.getByRole("button", { name: "Confirm merge" })).toBeVisible();
+      expect(screen.getByRole("button", { name: "Merge #12" })).toBeVisible();
     });
 
     it("steps back while the forge is set to merge it by itself", async () => {
@@ -856,7 +856,7 @@ describe("the pull-request reading pane", () => {
     const confirmation = screen.getByRole("region", { name: "Confirm pull-request merge" });
     expect(confirmation).toHaveTextContent("feature/manual-refresh → development");
     expect(confirmation).toHaveTextContent("Rebase and merge");
-    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await user.click(screen.getByRole("button", { name: "Merge #12" }));
     expect(onMerge).toHaveBeenCalledWith("rebase", "9".repeat(40));
   });
 
@@ -2094,7 +2094,7 @@ describe("merging a GitLab merge request", () => {
       expect(confirmation).toHaveTextContent(
         "If GitLab still requires a rebase, Octant rebases the branch and stops for review.",
       );
-      await user.click(within(confirmation).getByRole("button", { name: "Confirm merge" }));
+      await user.click(within(confirmation).getByRole("button", { name: "Merge !12" }));
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "Review the new head, then merge again.",
       );
@@ -2132,7 +2132,7 @@ describe("merging a GitLab merge request", () => {
     await user.click(screen.getByRole("button", { name: "Create merge commit" }));
     const confirmation = screen.getByRole("region", { name: "Confirm merge request merge" });
     expect(confirmation).toHaveTextContent("Create merge commit · !12");
-    await user.click(within(confirmation).getByRole("button", { name: "Confirm merge" }));
+    await user.click(within(confirmation).getByRole("button", { name: "Merge !12" }));
     expect(onMerge).toHaveBeenCalledWith("merge", head);
   });
 
@@ -2321,9 +2321,7 @@ describe("merging a GitLab merge request", () => {
     expect(confirmation).toHaveTextContent(
       "GitLab merges the head you reviewed (9999999) once its pipeline passes, using squash and merge. A new push turns it off.",
     );
-    await user.click(
-      within(confirmation).getByRole("button", { name: "Confirm Merge when ready" }),
-    );
+    await user.click(within(confirmation).getByRole("button", { name: "Merge when ready" }));
     expect(setMergeWhenReady).toHaveBeenCalledWith({
       kind: "enable",
       target: gitlabQuery,
@@ -2341,7 +2339,7 @@ describe("merging a GitLab merge request", () => {
       { onMerge: async () => ({ status: "queued", number: 12 }) as const },
     );
     await user.click(await screen.findByRole("button", { name: "Create merge commit" }));
-    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await user.click(screen.getByRole("button", { name: "Merge !12" }));
     expect(
       await screen.findByText(
         "GitLab added !12 to its merge train. It lands when the train reaches it.",
@@ -2356,7 +2354,7 @@ describe("merging a GitLab merge request", () => {
       { onMerge: async () => ({ status: "refused", reason: "stale" }) as const },
     );
     await user.click(await screen.findByRole("button", { name: "Rebase and merge" }));
-    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await user.click(screen.getByRole("button", { name: "Merge !12" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Nothing merged: !12 has a new head, pushed since this review or rebased by Octant. Review the new head, then merge again.",
     );

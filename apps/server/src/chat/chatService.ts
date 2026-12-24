@@ -1190,6 +1190,12 @@ export interface ChatServiceOptions {
   readonly agentRuns?: {
     readonly getById: (runId: AgentRunId) => AgentRun | undefined;
     readonly resultText: (runId: AgentRunId) => string | undefined;
+    /**
+     * Whether the person started this run from a side task this thread
+     * offered, so its result is not worded as one the thread's agent
+     * delegated. Absent reads every run as delegated.
+     */
+    readonly startedFromSideTask?: (run: AgentRun) => boolean;
   };
   /**
    * Read access to journaled side-task reports. A `deliver-chat-side-task-report`
@@ -4263,8 +4269,10 @@ export class ChatService {
       this.#admitHarnessTurn(thread);
       this.#assertExpectedThreadVersion(thread, command.expectedVersion);
       const timestamp = decodeTimestamp(this.#clock());
-      const prompt = agentResultDeliveryBatchPrompt(validation.runs, (id) =>
-        this.#agentRuns?.resultText(id),
+      const prompt = agentResultDeliveryBatchPrompt(
+        validation.runs,
+        (id) => this.#agentRuns?.resultText(id),
+        this.#agentRuns?.startedFromSideTask,
       );
       const userMessage = this.#prepareContent(thread.id, "user", prompt);
       const userMessageRef = userMessage.reference;

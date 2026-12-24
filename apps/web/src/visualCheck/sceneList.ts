@@ -287,7 +287,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   // A quiet Home, which is open to the ground as a start screen is.
   { id: "ground-characters-quiet-home", tolerance: GROUND_TOLERANCE },
-  // Home's sections over a ground: flat on the page with their hairlines.
+  // A busy Home over a ground: its rows and hairlines flat on the page's veil.
   { id: "cards-ground-characters-strong", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-photo-subtle-tint-floor", tolerance: GROUND_TOLERANCE },
   { id: "cards-ground-none-subtle", tolerance: GROUND_TOLERANCE },
@@ -425,8 +425,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     scrollTo: ".pr-redraft",
   },
   { id: "pull-request-menu", open: 'button[aria-label="More pull request actions"]' },
-  // A pull request on the Project's Enterprise host, with the menu that holds
-  // its link open.
+  // A pull request on the Project's Enterprise host, with the menu that opens
+  // it in a browser and copies its link.
   {
     id: "pull-request-enterprise",
     open: 'button[aria-label="More pull request actions"]',

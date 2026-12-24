@@ -23,6 +23,7 @@ export function SidebarFoldButton(props: {
   readonly title?: string;
   readonly children: ReactNode;
 }) {
+  const countId = useId();
   const fold = (button: HTMLElement) => {
     // The rows about to leave must not take the focus with them.
     if (
@@ -37,6 +38,8 @@ export function SidebarFoldButton(props: {
   return (
     <OctantButton
       aria-controls={props.controls}
+      // A spoken name of its own leaves out the count the row shows.
+      aria-describedby={props.label === undefined || props.count === 0 ? undefined : countId}
       aria-expanded={!props.folded}
       aria-label={props.label}
       className={`sidebar-fold ${props.className ?? ""}`}
@@ -52,7 +55,11 @@ export function SidebarFoldButton(props: {
       variant="bare"
     >
       {props.children}
-      {props.count === 0 ? null : <span className="sidebar-fold__count">{props.count}</span>}
+      {props.count === 0 ? null : (
+        <span className="sidebar-fold__count" id={countId}>
+          {props.count}
+        </span>
+      )}
       <ChevronRight aria-hidden="true" className="sidebar-fold__chevron" size={12} />
     </OctantButton>
   );

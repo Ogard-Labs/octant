@@ -262,7 +262,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
                     type="button"
                     variant="destructive"
                   >
-                    Revoke
+                    Revoke…
                   </OctantButton>
                 ) : null}
               </DeviceRow>
@@ -319,7 +319,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             type="button"
             variant="destructive"
           >
-            Revoke all devices
+            Revoke all…
           </OctantButton>
           <OctantButton
             disabled={busy || devices.length === 0 || otherCount === 0}
@@ -328,7 +328,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             type="button"
             variant="secondary"
           >
-            Sign out all other devices
+            Sign out all other devices…
           </OctantButton>
           {/* Pausing refuses this browser too, and only the computer itself resumes it. */}
           <OctantButton
@@ -338,7 +338,7 @@ export function RemotePairedDevices(props: RemotePairedDevicesProps) {
             type="button"
             variant="secondary"
           >
-            Pause remote access
+            Pause remote access…
           </OctantButton>
         </DeviceRow>
       </DeviceRows>

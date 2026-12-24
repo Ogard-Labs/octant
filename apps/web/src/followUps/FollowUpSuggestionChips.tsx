@@ -96,7 +96,8 @@ export function ComposerFollowUpSuggestions() {
 
 /**
  * Loads the pane thread's side-task offers and finished receipts once for the
- * transcript's inline cards, and opens the thread a start creates. It always
+ * transcript's inline cards, and opens the thread an older side-task start
+ * created from its receipt. It always
  * renders its children, so a pane with none keeps its tree.
  */
 export function PaneSideTasks(props: {
@@ -110,7 +111,7 @@ export function PaneSideTasks(props: {
       client={context?.sideTaskClient}
       threadId={context?.threadId}
       navigationRevision={props.sideTaskNavigationRevision}
-      onStarted={(started, unsentPrompt) =>
+      onOpenThread={(started) =>
         context?.onCreated({
           mode: started.mode,
           created: {
@@ -120,7 +121,7 @@ export function PaneSideTasks(props: {
             title: started.title,
             threadId: started.threadId,
           },
-          prompt: unsentPrompt ?? "",
+          prompt: "",
         })
       }
     >

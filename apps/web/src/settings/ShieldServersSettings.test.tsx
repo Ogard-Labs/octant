@@ -386,6 +386,32 @@ describe("ShieldServersSettings", () => {
     expect(onOpenServers).toHaveBeenCalledOnce();
   });
 
+  it("says on Permissions why sharing the SSH config was refused", async () => {
+    render(
+      <ServerPermissionsSettings
+        client={{
+          read: async () => view(),
+          command: async () => ({
+            kind: "shield-servers-refused",
+            reason: "unavailable",
+            message: "The server list could not be saved on this computer.",
+          }),
+        }}
+        onOpenServers={vi.fn()}
+      />,
+    );
+    const share = await screen.findByRole("switch", {
+      name: "Share local SSH config with agents",
+    });
+
+    await userEvent.setup().click(share);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The server list could not be saved on this computer.",
+    );
+    expect(share).not.toBeChecked();
+  });
+
   it("removes a server", async () => {
     const { command, user } = setup({
       answer: () => ({ kind: "shield-servers-updated", view: view({ servers: [] }) }),
@@ -436,6 +462,26 @@ describe("ShieldServersSettings", () => {
       servers: [WEB_FIELDS],
     });
     expect(await screen.findByRole("group", { name: "Atlas servers" })).toBeVisible();
+  });
+
+  it("says why a Project could not be given a list of its own", async () => {
+    const { user } = setup({
+      projectViews: { [PROJECT_ID]: projectView(PROJECT_ID, null) },
+      answer: () => ({
+        kind: "shield-servers-refused",
+        reason: "unavailable",
+        message: "The server list could not be saved on this computer.",
+      }),
+    });
+
+    await chooseProject(user, "Atlas");
+    await user.click(
+      await screen.findByRole("button", { name: "Use servers for this Project only" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The server list could not be saved on this computer.",
+    );
   });
 
   it("sends the Project's whole list when a server is added to it", async () => {

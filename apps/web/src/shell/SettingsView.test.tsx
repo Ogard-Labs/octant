@@ -1360,7 +1360,7 @@ describe("SettingsView", () => {
     const header = screen.getByRole("heading", { level: 1, name: "General" }).closest("header")!;
     expect(
       within(header).getByText(
-        /^Applies to this app, except .*Default folder, which apply to this computer\.$/,
+        "Applies to this app, except Default folder, which applies to this computer.",
       ),
     ).toBeVisible();
     const general = screen.getByRole("heading", { name: "General" }).closest("section")!;

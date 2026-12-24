@@ -1,30 +1,17 @@
 import {
   decodeUtcTimestamp,
+  type AgentRunId,
   type MessageSender,
-  type NativeHarnessFollowUpCreation,
   type OctantMode,
+  type SideTask,
   type SideTaskContext,
   type SideTaskOffer,
   type SideTaskResult,
 } from "@octant/contracts";
-import type {
-  FollowUpCreationOutcome,
-  FollowUpOrigin,
-} from "../followUps/followUpSuggestionCreation";
 import type { SideTaskStore } from "./sideTaskStore";
 
-/** Where the offering turn stands for a fork through it, as that mode's fork reads it. */
+/** Where the offering turn stands: whether its reply has finished arriving. */
 export type OfferingTurnStanding = "settled" | "running" | "not-found";
-
-export type SideTaskForkOutcome =
-  | {
-      readonly kind: "forked";
-      readonly mode: OctantMode;
-      readonly threadId: string;
-      /** False when the fork runs on another model than the card named; nothing is sent then. */
-      readonly onSuggestingModel: boolean;
-    }
-  | { readonly kind: "refused"; readonly message: string };
 
 /** How "do it here" reached the offering thread, or why it did not. */
 export type SideTaskHereOutcome =
@@ -43,157 +30,156 @@ export interface SideTaskTurnInput {
   readonly sender?: MessageSender;
 }
 
+/** The agent an offer started, as the host's run records hold it. */
+export interface SideTaskStartedAgent {
+  readonly runId: AgentRunId;
+  /** Whether the run was admitted with an excerpt of the offering conversation. */
+  readonly startedWith: SideTaskContext;
+}
+
+/**
+ * How starting an agent for an offer ended. `outside-content` is the one
+ * refusal the person can lift from the card: its message is the question the
+ * thread's own agent would have put to them. Every other refusal carries a
+ * sentence the person can act on.
+ */
+export type SideTaskAgentStart =
+  | { readonly kind: "started"; readonly runId: AgentRunId }
+  | {
+      readonly kind: "refused";
+      readonly reason: "outside-content" | "unavailable";
+      readonly message: string;
+    };
+
 export interface SideTaskStartDependencies {
   readonly store: Pick<SideTaskStore, "find" | "settle">;
-  /** The same creation path a confirmed follow-up takes. */
-  readonly create: (input: {
-    readonly windowId: string;
-    readonly view: FollowUpOrigin;
-    readonly creation: NativeHarnessFollowUpCreation;
-  }) => Promise<FollowUpCreationOutcome>;
-  /**
-   * The mode's own fork through the offering turn, on the confirming window:
-   * a Chat branch, a Code fork onto its own worktree, or a Work fork.
-   */
-  readonly fork: (input: {
-    readonly windowId: string;
-    readonly offer: SideTaskOffer;
-    readonly turnId: string;
-  }) => Promise<SideTaskForkOutcome>;
   readonly offeringTurn: (input: {
     readonly mode: OctantMode;
     readonly threadId: string;
     readonly turnId: string;
   }) => OfferingTurnStanding;
   /**
-   * Sends the prompt as the thread's next message through the mode's ordinary
-   * turn command, on the confirming window. False when it did not go out.
+   * The run this offer already started under the offering thread, if the host
+   * holds one. A run's request id is the side task's id, so this finds a run
+   * whose start was admitted before the host could journal it here.
    */
-  readonly sendTurn: (input: SideTaskTurnInput) => Promise<boolean>;
+  readonly startedAgent: (input: {
+    readonly threadId: string;
+    readonly sideTaskId: string;
+  }) => SideTaskStartedAgent | undefined;
+  /**
+   * Starts one agent of the offering thread on the confirming window, through
+   * the same admission the thread's own agent meets when it delegates. The
+   * run's request id is the side task's id. `allowOutsideContent` is the
+   * person's yes to the outside-content question and is used only where that
+   * question applies.
+   */
+  readonly startAgent: (input: {
+    readonly windowId: string;
+    readonly offer: SideTaskOffer;
+    readonly task: string;
+    readonly includeConversation: boolean;
+    readonly allowOutsideContent: boolean;
+  }) => Promise<SideTaskAgentStart>;
   /**
    * Gives the prompt to the offering thread itself: its next turn when it is
    * idle, or its message queue behind the turn that is running.
    */
   readonly continueHere: (input: SideTaskTurnInput) => Promise<SideTaskHereOutcome>;
-  /**
-   * Records that the started thread came from the offering thread, so it nests
-   * under it and owes it a report. The journaled fact is the start settlement
-   * itself; this only mirrors it into the lineage projection without waiting
-   * for a restart.
-   */
-  readonly noteStarted?: (input: {
-    readonly parentThreadId: string;
-    readonly childThreadId: string;
-  }) => void;
   readonly clock: () => string;
 }
 
 /**
  * Offers being started or continued right now, so a second click is refused
- * rather than creating twice or sending twice.
+ * rather than starting twice or sending twice.
  */
 const settling = new Set<string>();
 
-function creationFor(offer: SideTaskOffer): NativeHarnessFollowUpCreation | undefined {
-  if (offer.target === "new-worktree") {
-    if (offer.mode !== "code" || offer.projectId === undefined) return undefined;
-    return { kind: "new-worktree", mode: "code", projectId: offer.projectId, title: offer.title };
-  }
-  return {
-    kind: "new-thread",
-    mode: offer.mode,
-    ...(offer.projectId === undefined ? {} : { projectId: offer.projectId }),
-    title: offer.title,
-  };
-}
-
-type Created =
-  | {
-      readonly kind: "created";
-      readonly mode: OctantMode;
-      readonly threadId: string;
-      readonly onSuggestingModel: boolean;
-    }
-  | { readonly kind: "refused"; readonly result: SideTaskResult };
-
-async function createFresh(
-  dependencies: SideTaskStartDependencies,
-  windowId: string,
-  offer: SideTaskOffer,
-): Promise<Created> {
-  const id = String(offer.id);
-  const creation = creationFor(offer);
-  if (creation === undefined) return { kind: "refused", result: refused(id, "target-unavailable") };
-  const created = await dependencies.create({
-    windowId,
-    view: {
-      threadId: String(offer.threadId),
-      mode: offer.mode,
-      ...(offer.projectId === undefined ? {} : { projectId: offer.projectId }),
-      suggestedBy: offer.suggestedBy,
-    },
-    creation,
-  });
-  if (created.kind === "refused" || created.created.kind === "same-thread") {
-    return {
-      kind: "refused",
-      result: refused(
-        id,
-        "target-unavailable",
-        created.kind === "refused" ? created.message : "The side task has no thread.",
-      ),
-    };
-  }
-  const threadId = created.created.threadId;
-  if (threadId === undefined) return { kind: "refused", result: refused(id, "target-unavailable") };
-  return {
-    kind: "created",
-    mode: created.created.mode,
-    threadId,
-    onSuggestingModel: created.onSuggestingModel,
-  };
-}
+/** The longest task an agent run takes. */
+const MAX_AGENT_TASK_LENGTH = 8_192;
 
 /**
- * Checks a fork can be taken before anything exists: the offer must name its
- * turn, and that turn must have finished, because a fork point is a settled
- * turn. The card holds a fork choice until the reply ends.
+ * The agent's task: the offer's title, a blank line and its prompt, so every
+ * surface that shows a run's task shows the title first. A prompt too long to
+ * share the run's task bound with its title goes alone.
  */
-function forkRefusal(
-  dependencies: SideTaskStartDependencies,
+export function sideTaskAgentTask(offer: Pick<SideTaskOffer, "title" | "prompt">): string {
+  const titled = `${offer.title}\n\n${offer.prompt}`;
+  return titled.length <= MAX_AGENT_TASK_LENGTH ? titled : offer.prompt;
+}
+
+type AgentSettlementPorts = Pick<SideTaskStartDependencies, "store" | "startedAgent" | "clock">;
+
+/**
+ * Journals that an offer started its agent. A journal that cannot be written
+ * leaves the run as the record: the next start, "do it here" or dismissal
+ * finds it by request id and journals it then.
+ */
+function recordAgentStarted(
+  dependencies: Pick<SideTaskStartDependencies, "store" | "clock">,
   offer: SideTaskOffer,
-): SideTaskResult | undefined {
-  const id = String(offer.id);
-  if (offer.turnId === undefined) {
-    return refused(
-      id,
-      "target-unavailable",
-      "This offer does not name the turn it came from, so it can only start fresh.",
-    );
+  agent: SideTaskStartedAgent,
+): void {
+  try {
+    dependencies.store.settle(String(offer.threadId), {
+      kind: "agent-started",
+      payload: {
+        sideTaskId: offer.id,
+        runId: agent.runId,
+        startedWith: agent.startedWith,
+        startedAt: decodeUtcTimestamp(dependencies.clock()),
+      },
+    });
+  } catch {
+    // The run exists either way; see above.
   }
-  const standing = dependencies.offeringTurn({
-    mode: offer.mode,
-    threadId: String(offer.threadId),
-    turnId: offer.turnId,
-  });
-  if (standing === "running") return refused(id, "turn-running");
-  if (standing === "not-found") {
-    return refused(
-      id,
-      "target-unavailable",
-      "The turn this offer came from is no longer in the thread, so it can only start fresh.",
-    );
-  }
-  return undefined;
 }
 
 /**
- * Starts an offered side task: the person's click is the confirmation, so the
- * thread is created and its first message sent in one step. A fresh start
- * creates the thread the way a confirmed follow-up does; a fork goes through
- * the mode's own fork through the offering turn. The offer is marked started
- * once the thread exists, even when the message could not be sent, so a
- * retry never creates a second thread.
+ * The agent an offer already started, checked before anything else an action
+ * does. The journal names it once the start was recorded. The run is admitted
+ * before that, so a host that stopped in between holds a run its offer still
+ * reads as open: finding that run by its request id settles the offer as
+ * started.
+ */
+function agentAlreadyStarted(
+  dependencies: AgentSettlementPorts,
+  task: SideTask,
+): SideTaskStartedAgent | undefined {
+  if (task.status === "started") {
+    return task.startedRunId === undefined
+      ? undefined
+      : { runId: task.startedRunId, startedWith: task.startedWith ?? "fresh" };
+  }
+  if (task.status !== "offered") return undefined;
+  const agent = dependencies.startedAgent({
+    threadId: String(task.offer.threadId),
+    sideTaskId: String(task.offer.id),
+  });
+  if (agent !== undefined) recordAgentStarted(dependencies, task.offer, agent);
+  return agent;
+}
+
+function agentStarted(offer: SideTaskOffer, agent: SideTaskStartedAgent): SideTaskResult {
+  return {
+    kind: "side-task-agent-started",
+    sideTaskId: offer.id,
+    threadId: offer.threadId,
+    runId: agent.runId,
+    title: offer.title,
+    startedWith: agent.startedWith,
+  };
+}
+
+/**
+ * Starts an offered side task as one agent of the offering thread. The
+ * person's click is the confirmation, and it starts nothing the thread's own
+ * agent could not have started at that moment: the agent runs at the thread's
+ * level and passes the same admission. No thread is created, and the agent's
+ * result comes back to the offering thread.
+ *
+ * A refused start leaves the offer open. A repeated start answers with the run
+ * the first one made.
  */
 export async function startSideTask(
   dependencies: SideTaskStartDependencies,
@@ -203,77 +189,64 @@ export async function startSideTask(
     readonly sideTaskId: string;
     /** The person's choice on the card; the model's suggestion otherwise. */
     readonly context?: SideTaskContext | undefined;
+    readonly allowOutsideContent?: boolean | undefined;
   },
 ): Promise<SideTaskResult> {
   const task = dependencies.store.find(input.threadId, input.sideTaskId);
   if (task === undefined) return refused(input.sideTaskId, "not-found");
+  const offer = task.offer;
+  const existing = agentAlreadyStarted(dependencies, task);
+  if (existing !== undefined) return agentStarted(offer, existing);
   const key = `${input.threadId}:${input.sideTaskId}`;
   if (task.status !== "offered" || settling.has(key)) {
     return refused(input.sideTaskId, "already-settled");
   }
-  const offer = task.offer;
   const context = input.context ?? offer.context ?? "fresh";
-  const turnId = offer.turnId;
-  if (context === "fork") {
-    const refusal = forkRefusal(dependencies, offer);
-    if (refusal !== undefined) return refusal;
+  // The excerpt is read now, so it waits for the offering reply to finish and
+  // then holds it. An offer that names no turn, or one whose turn is gone,
+  // has no reply to wait for.
+  if (
+    context === "fork" &&
+    offer.turnId !== undefined &&
+    dependencies.offeringTurn({
+      mode: offer.mode,
+      threadId: String(offer.threadId),
+      turnId: offer.turnId,
+    }) === "running"
+  ) {
+    return refused(input.sideTaskId, "turn-running");
   }
   settling.add(key);
   try {
-    let created: Created;
-    if (context === "fork" && turnId !== undefined) {
-      const forked = await dependencies.fork({ windowId: input.windowId, offer, turnId });
-      created =
-        forked.kind === "refused"
-          ? {
-              kind: "refused",
-              result: refused(String(offer.id), "target-unavailable", forked.message),
-            }
-          : { ...forked, kind: "created" };
-    } else {
-      created = await createFresh(dependencies, input.windowId, offer);
+    const started = await dependencies
+      .startAgent({
+        windowId: input.windowId,
+        offer,
+        task: sideTaskAgentTask(offer),
+        includeConversation: context === "fork",
+        allowOutsideContent: input.allowOutsideContent === true,
+      })
+      .catch(
+        (): SideTaskAgentStart => ({
+          kind: "refused",
+          reason: "unavailable",
+          message: REFUSAL_MESSAGES["target-unavailable"],
+        }),
+      );
+    if (started.kind === "started") {
+      const agent = { runId: started.runId, startedWith: context };
+      recordAgentStarted(dependencies, offer, agent);
+      return agentStarted(offer, agent);
     }
-    if (created.kind === "refused") return created.result;
-    const settled = dependencies.store.settle(input.threadId, {
-      kind: "started",
-      payload: {
-        sideTaskId: offer.id,
-        startedThreadId: created.threadId,
-        startedWith: context,
-        startedAt: decodeUtcTimestamp(dependencies.clock()),
-      },
-    });
-    if (settled === "settled") {
-      dependencies.noteStarted?.({
-        parentThreadId: input.threadId,
-        childThreadId: created.threadId,
-      });
-    }
-    // Sending is only for the model the person saw on the card, and only
-    // while the journal agrees the offer is the one being started. Otherwise
-    // the thread still opens, with the prompt waiting for the person.
-    const sent =
-      settled === "settled" &&
-      created.onSuggestingModel &&
-      (await dependencies
-        .sendTurn({
-          windowId: input.windowId,
-          mode: created.mode,
-          threadId: created.threadId,
-          prompt: offer.prompt,
-          sender: offeredBy(input.threadId, offer),
-        })
-        .catch(() => false));
-    return {
-      kind: "side-task-started",
-      sideTaskId: offer.id,
-      mode: created.mode,
-      threadId: created.threadId,
-      title: offer.title,
-      ...(offer.projectId === undefined ? {} : { projectId: offer.projectId }),
-      startedWith: context,
-      sent,
-    };
+    // A start that failed after its run was admitted still made the agent:
+    // it is in the thread's Agents with its own state, and the offer is spent.
+    const admitted = agentAlreadyStarted(dependencies, task);
+    if (admitted !== undefined) return agentStarted(offer, admitted);
+    return refused(
+      input.sideTaskId,
+      started.reason === "outside-content" ? "outside-content" : "target-unavailable",
+      started.message,
+    );
   } finally {
     settling.delete(key);
   }
@@ -296,11 +269,18 @@ function offeredBy(threadId: string, offer: SideTaskOffer): MessageSender {
  * must never leave the offer available to deliver twice, even after restart.
  */
 export async function continueSideTaskHere(
-  dependencies: Pick<SideTaskStartDependencies, "store" | "continueHere" | "clock">,
+  dependencies: Pick<
+    SideTaskStartDependencies,
+    "store" | "startedAgent" | "continueHere" | "clock"
+  >,
   input: { readonly threadId: string; readonly windowId: string; readonly sideTaskId: string },
 ): Promise<SideTaskResult> {
   const task = dependencies.store.find(input.threadId, input.sideTaskId);
   if (task === undefined) return refused(input.sideTaskId, "not-found");
+  // An agent already runs this task; doing it here too would do it twice.
+  if (agentAlreadyStarted(dependencies, task) !== undefined) {
+    return refused(input.sideTaskId, "already-settled");
+  }
   const key = `${input.threadId}:${input.sideTaskId}`;
   const unconfirmed = (): SideTaskResult => ({
     kind: "side-task-continued-here",
@@ -380,13 +360,17 @@ export async function continueSideTaskHere(
 }
 
 export function dismissSideTask(
-  dependencies: Pick<SideTaskStartDependencies, "store" | "clock">,
+  dependencies: Pick<SideTaskStartDependencies, "store" | "startedAgent" | "clock">,
   input: { readonly threadId: string; readonly sideTaskId: string },
 ): SideTaskResult {
   const task = dependencies.store.find(input.threadId, input.sideTaskId);
   if (task === undefined) return refused(input.sideTaskId, "not-found");
+  // An agent already runs this task, so there is no offer left to dismiss.
+  if (agentAlreadyStarted(dependencies, task) !== undefined) {
+    return refused(input.sideTaskId, "already-settled");
+  }
   // A start in flight owns the offer; dismissing under it would journal a
-  // dismissal for a thread that is about to exist.
+  // dismissal for an agent that is about to exist.
   if (settling.has(`${input.threadId}:${input.sideTaskId}`)) {
     return refused(input.sideTaskId, "already-settled");
   }
@@ -402,8 +386,12 @@ export function dismissSideTask(
 const REFUSAL_MESSAGES = {
   "not-found": "That side task is no longer offered on this thread.",
   "already-settled": "That side task was already started, continued here, or dismissed.",
-  "target-unavailable": "That side task cannot be started here.",
-  "turn-running": "The reply this offer came from is still running. Fork it once the reply ends.",
+  "target-unavailable":
+    "An agent could not be started for this side task. Try again, or do it here.",
+  "turn-running":
+    "The reply this offer came from is still running. Include this conversation once the reply ends.",
+  "outside-content":
+    "This thread has read outside content, and its person has not yet allowed it to start agents.",
 } as const;
 
 function refused(

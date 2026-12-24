@@ -11,7 +11,7 @@ by" on threads and in Needs you, push labels, and the paired-device view and
 revoke), with each turn an agent sent named for it, and local MCP clients.
 OAuth sign-in (the fourth way to connect) is built on the host: its routes,
 sign-in codes, the sign-in page, tokens and the paired-browser approval
-routes; Settings › Agent access's **Sign in an app**, signed-in apps and
+routes; Settings › Computers & devices › Agent access's **Sign in an app**, signed-in apps and
 **Connect an app**, the web app's approval screen and
 `octant agent-access sign-in-code` are built on top of it.
 The built rules live here, in
@@ -463,7 +463,7 @@ included, as the endpoint does.
   regardless. After an answer the browser goes to the address the host
   returns. An expired or unknown request shows the host's short reason and no
   buttons.
-- **Connect an app** in Settings › Agent access lists the clients that sign in
+- **Connect an app** in Settings › Computers & devices › Agent access lists the clients that sign in
   with OAuth, each with the client's own documented command or config for a
   remote Streamable HTTP server: Claude Code (`claude mcp add --transport http`,
   `claude mcp login`), Codex (`codex mcp add --url`, `codex mcp login`),
@@ -691,7 +691,7 @@ maintainer decision and its own threat review.
 ## 7. Build plan
 
 1. **Grants:** contracts (principal arm, grant schema, events, tool schemas),
-   journal aggregate and projection, Settings › Agent access, and
+   journal aggregate and projection, Settings › Computers & devices › Agent access, and
    `octant agent-access create|list|show|change|revoke`. No reach yet.
 2. **Endpoint:** the `agent-access` listener surface, the server-hosted MCP
    handler, grant and remote checks, limits, outside-content marking, journal

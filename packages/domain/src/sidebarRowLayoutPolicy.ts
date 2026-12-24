@@ -136,7 +136,6 @@ const DETAILED_SIDEBAR_ROW_LAYOUTS: Readonly<Record<SidebarRowLayoutView, Sideba
       ],
       bottom: [
         { kind: "field", field: "environment", display: "icon-and-name" },
-        { kind: "spacer" },
         { kind: "field", field: "running-terminals" },
         { kind: "field", field: "running-subagents" },
         { kind: "field", field: "live-step" },
@@ -158,11 +157,11 @@ const DETAILED_SIDEBAR_ROW_LAYOUTS: Readonly<Record<SidebarRowLayoutView, Sideba
       ],
       bottom: [
         { kind: "field", field: "environment", display: "icon-and-name" },
-        { kind: "spacer" },
         { kind: "field", field: "running-terminals" },
         { kind: "field", field: "running-subagents" },
         { kind: "field", field: "pull-request", display: "with-checks" },
         { kind: "field", field: "linked-issues" },
+        { kind: "spacer" },
         { kind: "field", field: "provider" },
       ],
     },
@@ -217,13 +216,38 @@ function sameSidebarRowLayout(a: SidebarRowLayout, b: SidebarRowLayout): boolean
   return true;
 }
 
+/** `layout` with the bottom line's spacer straight after the computer. */
+function withSpacerAfterComputer(layout: SidebarRowLayout): SidebarRowLayout {
+  const [computer, ...carried] = layout.lines.bottom;
+  if (computer === undefined) return layout;
+  return {
+    ...layout,
+    lines: {
+      ...layout.lines,
+      bottom: [computer, { kind: "spacer" }, ...carried.filter((item) => item.kind !== "spacer")],
+    },
+  };
+}
+
+/**
+ * Whether `layout` is the built-in row `preset`. Settings hold a full copy of
+ * the row, and copies made while the bottom line's spacer stood after the
+ * computer are still that preset.
+ */
+function isPresetRow(layout: SidebarRowLayout, preset: SidebarRowLayout): boolean {
+  return (
+    sameSidebarRowLayout(layout, preset) ||
+    sameSidebarRowLayout(layout, withSpacerAfterComputer(preset))
+  );
+}
+
 /** Identifies the built-in preset that matches `layout`, or undefined when customized. */
 export function matchingSidebarRowLayoutPreset(
   layout: SidebarRowLayout,
   view: SidebarRowLayoutView,
 ): SidebarRowLayoutPresetId | undefined {
   for (const preset of SIDEBAR_ROW_LAYOUT_PRESET_IDS) {
-    if (sameSidebarRowLayout(layout, sidebarRowLayoutPreset(view, preset))) return preset;
+    if (isPresetRow(layout, sidebarRowLayoutPreset(view, preset))) return preset;
   }
   return undefined;
 }
@@ -297,16 +321,30 @@ function collapseLineSpacers(
   return collapsed;
 }
 
+/** The age and the provider's mark close a line; every other fact reads from its start. */
+function closesLine(item: SidebarRowSlotItem): boolean {
+  return item.kind === "field" && (item.field === "provider" || item.field === "time-and-status");
+}
+
 /**
  * Resolves the active thread's items for one line, dropping fields that have no
  * fact to display and collapsing orphaned spacers so absent facts leave no gap.
+ * A spacer that leads only because everything before it is absent steps back to
+ * the marks that close the line, so the facts after it start at the left edge;
+ * one the layout itself starts with stays where the person put it.
  */
 export function pruneRenderedLineItems(
   items: ReadonlyArray<SidebarRowSlotItem>,
   isPopulated: (field: SidebarRowFieldId) => boolean,
 ): ReadonlyArray<SidebarRowSlotItem> {
-  const visible = items.filter((item) => item.kind === "spacer" || isPopulated(item.field));
-  return collapseLineSpacers(visible);
+  const rendered = collapseLineSpacers(
+    items.filter((item) => item.kind === "spacer" || isPopulated(item.field)),
+  );
+  const lead = rendered[0];
+  if (lead?.kind !== "spacer" || items[0]?.kind === "spacer") return rendered;
+  const rest = rendered.slice(1);
+  const close = rest.findLastIndex((item) => !closesLine(item)) + 1;
+  return collapseLineSpacers([...rest.slice(0, close), lead, ...rest.slice(close)]);
 }
 
 function deriveViewLayoutFromLegacy(
@@ -353,10 +391,11 @@ function deriveViewLayoutFromLegacy(
     if (visibility.pullRequest && !placed("linked-issues")) {
       extras.push(defaultSidebarRowSlotItem("linked-issues"));
     }
-    if (extras.length > 0) {
-      const spacerIndex = bottom.findIndex((item) => item.kind === "spacer");
-      bottom.splice(spacerIndex === -1 ? bottom.length : spacerIndex, 0, ...extras);
-    }
+    // Beside the computer, before what the line carries.
+    const computer = bottom.findIndex(
+      (item) => item.kind === "field" && item.field === "environment",
+    );
+    bottom.splice(computer + 1, 0, ...extras);
   }
 
   top = [...collapseLineSpacers(top)];
@@ -679,10 +718,7 @@ function toggleProviderInLayout(layout: SidebarRowLayout, visible: boolean): Sid
 
 /** The provider switch is independent of the arrangement of the other fields. */
 export function isDefaultActivityRow(layout: SidebarRowLayout): boolean {
-  return sameSidebarRowLayout(
-    toggleProviderInLayout(layout, true),
-    DEFAULT_SIDEBAR_ROW_LAYOUTS.activity,
-  );
+  return isPresetRow(toggleProviderInLayout(layout, true), DEFAULT_SIDEBAR_ROW_LAYOUTS.activity);
 }
 
 /**

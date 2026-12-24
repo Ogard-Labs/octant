@@ -142,9 +142,9 @@
     two modes already share (history from before that check) cannot be told
     apart, so a clear of it is refused as `thread-unavailable`.
   - One clear covers that thread and only it. A child run and a fork keep
-    their own taint; a Code fork, a Chat branch or restore, a follow-up or
-    side task, and a thread confirmed from a planner proposal start with their
-    source's mark when they are made, and a mention or Side Chat of a marked
+    their own taint; a Code fork, a Chat branch or restore, a follow-up, a
+    thread a side task started, and a thread confirmed from a planner proposal
+    start with their source's mark when they are made, and a mention or Side Chat of a marked
     thread marks the thread reading it (see the Code fork rule under Modes).
     A Canvas written while its writer was marked keeps that mark after the
     writer is cleared, and marks the next thread that reads it.
@@ -737,13 +737,17 @@ the branch with nothing created. The source's mark is read from its
 outside-content projection when the branch is made; the cleared-source,
 replay, purge, and clear rules above hold unchanged.
 
-A follow-up or side task a model suggested on a marked thread starts marked
-too, in every mode, by the same rule (label `follow-up`, content reference
-`follow-up-<source thread>-<new thread>`). It copies no transcript, but its
-title and prompt are text an agent wrote after reading what marked the source,
-nothing bounds what that text can carry, and a side task sends its prompt as
-the new thread's first message. Starting one is not a review the way a clear
-is. The host's follow-up creator reads the source's mark when it creates the
+A follow-up a model suggested on a marked thread starts marked too, in every
+mode, by the same rule (label `follow-up`, content reference
+`follow-up-<source thread>-<new thread>`), as did a thread a side task started
+before side tasks ran as agents. It copies no transcript, but its title and
+prompt are text an agent wrote after reading what marked the source, and
+nothing bounds what that text can carry. Starting one is not a review the way
+a clear is. A side task the person starts now creates no thread: it is an
+agent of the marked thread, admitted through the same outside-content gate the
+thread's own delegation meets
+([Agent runs](agent-runs.md#a-side-task-the-person-starts)), and its result
+marks the thread as any child result does. The host's follow-up creator reads the source's mark when it creates the
 thread and hands the mark to the Chat, Work, or Code creation as a host-only
 input no wire command can carry; a source a person cleared passes on nothing.
 
@@ -851,7 +855,7 @@ them are not kept.
 
 ## Tool-call records
 
-A host setting, on by default (Settings › Permissions › Tool-call records,
+A host setting, on by default (Settings › Data & storage › Tool-call records,
 `keepToolCallRecords`), keeps a bounded copy of what each Chat and Work tool
 call was given and what it returned, so a person can inspect afterwards what
 an agent ran and got back (maintainer request, 2026-11-12).

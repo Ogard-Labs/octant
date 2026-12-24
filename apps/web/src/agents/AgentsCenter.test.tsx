@@ -471,7 +471,7 @@ describe("AgentsCenter", () => {
     await user.click(await screen.findByRole("button", { name: "Summarize the design" }));
 
     const question = () => screen.queryByRole("dialog", { name: "Stop “Summarize the design”?" });
-    await user.click(await screen.findByRole("button", { name: "Stop run" }));
+    await user.click(await screen.findByRole("button", { name: "Stop run…" }));
     const asked = await screen.findByRole("dialog", { name: "Stop “Summarize the design”?" });
     expect(asked).toHaveTextContent(/any agents it started/);
     expect(asked).toHaveTextContent(/is lost, and a stopped run cannot be resumed/);
@@ -479,7 +479,7 @@ describe("AgentsCenter", () => {
     await waitFor(() => expect(question()).toBeNull());
     expect(cancel).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole("button", { name: "Stop run" }));
+    await user.click(screen.getByRole("button", { name: "Stop run…" }));
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Stop run" }),
     );
@@ -509,14 +509,14 @@ describe("AgentsCenter", () => {
       />,
     );
     await user.click(await screen.findByRole("button", { name: "Summarize the design" }));
-    await user.click(await screen.findByRole("button", { name: "Stop run" }));
+    await user.click(await screen.findByRole("button", { name: "Stop run…" }));
     await screen.findByRole("dialog", { name: "Stop “Summarize the design”?" });
 
     // The page behind the question is out of reach, so its row is pressed directly.
     fireEvent.click(screen.getByRole("button", { name: "Audit the copy", hidden: true }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.queryByRole("button", { name: "Stop run" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop run…" })).not.toBeInTheDocument();
     expect(cancel).not.toHaveBeenCalled();
   });
 
@@ -534,7 +534,7 @@ describe("AgentsCenter", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Summarize the design" }));
 
-    expect(screen.queryByRole("button", { name: "Stop run" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop run…" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
   });

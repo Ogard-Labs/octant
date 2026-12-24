@@ -423,7 +423,7 @@ export function FleetUpdateDialog(props: FleetUpdateDialogProps) {
           <div aria-live="polite">
             {!running && deferredLocalApp ? (
               <p className="fleet-update__note">
-                This app's restart was deferred. Relaunch from Settings › Updates when ready.
+                This app's restart was deferred. Relaunch from Settings › General when ready.
               </p>
             ) : null}
             {!running && allSucceeded && !deferredLocalApp ? (

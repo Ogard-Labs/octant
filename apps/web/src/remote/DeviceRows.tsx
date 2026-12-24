@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { RemotePendingPairingRequest } from "@octant/contracts/desktop-bridge";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import "./deviceRows.css";
 
@@ -25,13 +26,16 @@ export function DeviceRows(props: { readonly label: string; readonly children: R
 
 export function PairingRequestRow(props: {
   readonly request: RemotePendingPairingRequest;
+  /** What the page calls the request; the device's own name without one. */
+  readonly name?: string;
   readonly children: ReactNode;
 }) {
   const { request } = props;
+  const display = useSettingsDisplay();
   return (
     <DeviceRow
-      name={request.deviceLabel}
-      detail={request.origin}
+      name={props.name ?? request.deviceLabel}
+      detail={display.text(request.origin, "host")}
       identifier={
         <>
           Comparison code

@@ -1038,8 +1038,10 @@ its lookup as `read-failed`.
 No launch that was accepted, or may have been, is sent again without a person's
 button. Revoked and Suspended are states over a run, not pauses: a pause the run
 had stays underneath with its reason and frozen time, and its buttons return when
-the state lifts. The button for Cancel reads **Stop run**, as a playbook's does;
-the command and its journal records keep the name `cancel`.
+the state lifts. The button for Cancel reads **Stop run…**, as a playbook's and
+an agent run's do, because each asks first; the command and its journal records
+keep the name `cancel`. Run again, and Retry after a cut-off turn, end in the
+same ellipsis: they ask first because the work may repeat.
 
 | Pause reason              | Cause                                                                                                | Buttons                                                        |
 | ------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |

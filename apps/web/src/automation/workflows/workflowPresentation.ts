@@ -174,6 +174,30 @@ export const WORKFLOW_BUTTON_WORDS: Readonly<
   cancel: { label: "Stop run", effect: "Ends the run. Nothing more of it runs." },
 };
 
+/**
+ * Buttons that ask first: Stop run, because an ended run cannot go on, and the
+ * two whose work may repeat.
+ */
+export function workflowButtonAsks(
+  button: ScriptedWorkflowRouteButton,
+  pause: ScriptedWorkflowRouteRunSummary["pause"],
+): boolean {
+  return (
+    button === "cancel" ||
+    button === "run-again" ||
+    (button === "retry" && pause?.reason === "cut-off")
+  );
+}
+
+/** A button's words on the run's page, where an ellipsis says that it asks first. */
+export function workflowButtonLabel(
+  button: ScriptedWorkflowRouteButton,
+  pause: ScriptedWorkflowRouteRunSummary["pause"],
+): string {
+  const { label } = WORKFLOW_BUTTON_WORDS[button];
+  return workflowButtonAsks(button, pause) ? `${label}…` : label;
+}
+
 /** What a button does for this pause, which can add to its plain effect. */
 export function workflowButtonEffect(
   button: ScriptedWorkflowRouteButton,
