@@ -11,13 +11,25 @@ import {
   type HostUpdateClient,
 } from "@octant/client-runtime/host-update-client";
 import type { FederatedHostLifecycleSnapshot } from "@octant/client-runtime/host-federation-lifecycle";
-import { UNKNOWN_HOST_PROTOCOL_MESSAGE } from "@octant/domain";
+import {
+  MANUAL_HOST_UPDATE_MESSAGE,
+  UNKNOWN_HOST_PROTOCOL_MESSAGE,
+  UPDATE_CLIENT_MESSAGE,
+} from "@octant/domain";
 import type { FleetUpdateSources } from "./fleetUpdateEngine";
 
 export function incompatibleHostGuidance(host: FederatedHostLifecycleSnapshot): string {
   if (host.failedConnection !== undefined)
     return diagnoseFailedConnection(host.failedConnection).nextSteps.join(" ");
   return host.reason ?? UNKNOWN_HOST_PROTOCOL_MESSAGE;
+}
+
+// The same field can contain fixed recovery instructions or arbitrary host
+// details. Preserve the instructions when projecting it for a masked view.
+export function maskedHostUpdateGuidance(message: string): string {
+  return message === UPDATE_CLIENT_MESSAGE || message === MANUAL_HOST_UPDATE_MESSAGE
+    ? message
+    : UNKNOWN_HOST_PROTOCOL_MESSAGE;
 }
 
 /** Bind each update to the registry selection and the computer that actually signed in. */

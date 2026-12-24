@@ -1,6 +1,13 @@
-import { incompatibleHostGuidance, pairedHostUpdateClient } from "./pairedHostUpdateClient";
+import {
+  incompatibleHostGuidance,
+  maskedHostUpdateGuidance,
+  pairedHostUpdateClient,
+} from "./pairedHostUpdateClient";
 import { type HostUpdateClient } from "@octant/client-runtime/host-update-client";
-import type { HostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
+import type {
+  FederatedHostLifecycleSnapshot,
+  HostFederationLifecycle,
+} from "@octant/client-runtime/host-federation-lifecycle";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-client";
@@ -18,6 +25,7 @@ import {
   OCTANT_UPDATE_CHECK_INFERENCE,
 } from "@octant/contracts/app-updates";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDisplayNumbers, useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -81,6 +89,7 @@ export interface AppUpdateSettingsProps {
 export function AppUpdateSettings(
   input: AppUpdateSettingsProps | { readonly pairedClient: ClientUpdateBridge },
 ) {
+  const display = useSettingsDisplay();
   const props = "pairedClient" in input ? undefined : input;
   const bridge = props?.hostBridge;
   const updater = "pairedClient" in input ? input.pairedClient : bridge;
@@ -136,6 +145,35 @@ export function AppUpdateSettings(
           },
     [fleet, servingClient, state, check, download, subscribeAppUpdateState, install],
   );
+  const remoteHosts = useMemo(
+    () =>
+      fleet?.hostFederationLifecycle
+        ?.list()
+        .filter((entry) => entry.kind === "remote" && entry.through !== "hub") ?? [],
+    [fleet],
+  );
+  // The fleet inventory can arrive in a different order from the picker.
+  const pairedNumbers = useDisplayNumbers(remoteHosts.map((host) => host.hostId));
+  function pairedAlias(id: string) {
+    const number = pairedNumbers?.get(id);
+    return number === undefined ? undefined : `Computer ${number}`;
+  }
+  const pairedUpdates = (
+    <ConnectedHeadlessHostsUpdates
+      fleet={fleet}
+      remoteHosts={remoteHosts}
+      pairedAlias={pairedAlias}
+    />
+  );
+  const fleetDialog =
+    fleetSources === undefined ? null : (
+      <FleetUpdateDialog
+        onClose={() => setFleetOpen(false)}
+        open={fleetOpen}
+        sources={fleetSources}
+        pairedAlias={pairedAlias}
+      />
+    );
   if (check === undefined || download === undefined || install === undefined) {
     return (
       <>
@@ -161,20 +199,9 @@ export function AppUpdateSettings(
             </OctantButton>
           )}
         </SettingRow>
-        {servingClient === undefined ? null : (
-          <HostUpdateManagementPanel
-            client={servingClient}
-            hostLabel="The computer serving this page"
-          />
-        )}
-        <ConnectedHeadlessHostsUpdates fleet={fleet} />
-        {fleetSources === undefined ? null : (
-          <FleetUpdateDialog
-            onClose={() => setFleetOpen(false)}
-            open={fleetOpen}
-            sources={fleetSources}
-          />
-        )}
+        {servingClient === undefined ? null : <HostUpdateManagementPanel client={servingClient} />}
+        {pairedUpdates}
+        {fleetDialog}
       </>
     );
   }
@@ -237,7 +264,9 @@ export function AppUpdateSettings(
       <SettingRow
         description={
           <>
-            {state === undefined ? productName : `${productName} ${state.currentVersion}`}
+            {state === undefined
+              ? productName
+              : `${productName} ${display.text(state.currentVersion)}`}
             {status === "up-to-date" ? " · Up to date" : null}
           </>
         }
@@ -279,7 +308,7 @@ export function AppUpdateSettings(
               size="sm"
               type="button"
             >
-              {`Download ${state.available.version}`}
+              {`Download ${display.text(state.available.version)}`}
             </OctantButton>
           ) : null}
           {status === "ready" ? (
@@ -318,13 +347,15 @@ export function AppUpdateSettings(
       )}
       {alert === undefined ? null : (
         <OctantAlert layout="row" tone={waiting === undefined ? "danger" : "warning"}>
-          {alert}
+          {display.enabled && waiting === undefined
+            ? "Octant could not complete the update request."
+            : alert}
         </OctantAlert>
       )}
 
       {offeredNotes === undefined ? null : (
         <p className="app-update__offer-notes" role="note">
-          {offeredNotes}
+          {display.text(offeredNotes)}
         </p>
       )}
 
@@ -428,14 +459,8 @@ export function AppUpdateSettings(
         onClose={() => setWhatsNewOpen(false)}
         open={whatsNewOpen}
       />
-      {fleetSources === undefined ? null : (
-        <FleetUpdateDialog
-          onClose={() => setFleetOpen(false)}
-          open={fleetOpen}
-          sources={fleetSources}
-        />
-      )}
-      <ConnectedHeadlessHostsUpdates fleet={fleet} />
+      {fleetDialog}
+      {pairedUpdates}
     </>
   );
 }
@@ -477,6 +502,7 @@ function NightlyInstallRow(props: {
   readonly channel: AppUpdateChannel;
   readonly ring: AppReleaseRing | undefined;
 }) {
+  const display = useSettingsDisplay();
   const read = props.bridge?.readNightlyInstall;
   const installNightly = props.bridge?.installNightly;
   const openNightly = props.bridge?.openNightly;
@@ -602,7 +628,7 @@ function NightlyInstallRow(props: {
       </SettingRow>
       {alert === undefined ? null : (
         <OctantAlert layout="row" tone="danger">
-          {alert}
+          {display.enabled ? "Octant Nightly could not complete the update request." : alert}
         </OctantAlert>
       )}
     </>
@@ -633,6 +659,7 @@ const NIGHTLY_DATA_REMOVAL_MESSAGES: Readonly<
  * be moved to the Trash while Nightly is not running on it.
  */
 function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }) {
+  const display = useSettingsDisplay();
   const read = props.bridge?.readNightlyData;
   const choose = props.bridge?.chooseNightlyData;
   const remove = props.bridge?.removeNightlyTestData;
@@ -755,7 +782,9 @@ function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }
       ) : null}
       {failure === undefined && removalMessage === undefined ? null : (
         <OctantAlert layout="row" tone="danger">
-          {failure ?? removalMessage}
+          {display.enabled && failure !== undefined
+            ? "Octant Nightly could not change its data."
+            : (failure ?? removalMessage)}
         </OctantAlert>
       )}
     </>
@@ -764,15 +793,12 @@ function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }
 
 function ConnectedHeadlessHostsUpdates(props: {
   readonly fleet?: AppUpdateFleetProps | undefined;
+  readonly remoteHosts: ReadonlyArray<FederatedHostLifecycleSnapshot>;
+  readonly pairedAlias: (id: string) => string | undefined;
 }) {
-  const { fleet } = props;
+  const display = useSettingsDisplay();
+  const { fleet, remoteHosts, pairedAlias } = props;
   const [selectedHostId, setSelectedHostId] = useState<string>("");
-  const remoteHosts = useMemo(() => {
-    if (fleet?.hostFederationLifecycle === undefined) return [];
-    return fleet.hostFederationLifecycle
-      .list()
-      .filter((entry) => entry.kind === "remote" && entry.through !== "hub");
-  }, [fleet]);
   const selected = remoteHosts.find((entry) => String(entry.hostId) === selectedHostId);
   const selectedClient = useMemo(() => {
     if (selected === undefined || fleet?.hostFederationTransports === undefined) return undefined;
@@ -780,6 +806,9 @@ function ConnectedHeadlessHostsUpdates(props: {
   }, [fleet, selected]);
 
   if (remoteHosts.length === 0) return null;
+  // The select also writes its value to a hidden input. Keep the alias in
+  // the DOM and resolve it back to the original host before changing selection.
+  const optionId = (id: string) => pairedAlias(id) ?? id;
   return (
     <SettingsDisclosure title={`Paired computers (${remoteHosts.length})`}>
       <SettingRow
@@ -790,26 +819,35 @@ function ConnectedHeadlessHostsUpdates(props: {
       >
         <OctantSelectField
           aria-label="Paired computer for updates"
-          onValueChange={setSelectedHostId}
+          onValueChange={(value) =>
+            setSelectedHostId(
+              remoteHosts.find((host) => optionId(host.hostId) === value)?.hostId ?? "",
+            )
+          }
           options={[
             { id: "", label: "Choose a computer…" },
             ...remoteHosts.map((host) => ({
-              id: String(host.hostId),
-              label: `${host.displayName} (${host.state})`,
+              id: optionId(host.hostId),
+              label: `${pairedAlias(host.hostId) ?? host.displayName} (${host.state})`,
             })),
           ]}
-          value={selectedHostId}
+          value={display.enabled && selected === undefined ? "" : optionId(selectedHostId)}
         />
       </SettingRow>
       {selected?.state === "incompatible" &&
       fleet?.hostFederationTransports?.remoteTransportFor(selected.hostId) === undefined ? (
-        <OctantAlert tone="warning">{incompatibleHostGuidance(selected)}</OctantAlert>
+        <OctantAlert tone="warning">
+          {display.enabled && selected.failedConnection === undefined
+            ? maskedHostUpdateGuidance(incompatibleHostGuidance(selected))
+            : incompatibleHostGuidance(selected)}
+        </OctantAlert>
       ) : selected !== undefined && selectedClient !== undefined ? (
         <HostUpdateManagementPanel
           client={selectedClient}
           workIncompatible={selected.state === "incompatible"}
           hostId={String(selected.hostId)}
           hostLabel={selected.displayName}
+          maskedHostLabel={pairedAlias(selectedHostId)}
           key={String(selected.hostId)}
           {...(selected.state === "ready" || selected.state === "incompatible"
             ? {}

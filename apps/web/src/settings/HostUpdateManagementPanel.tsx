@@ -20,7 +20,8 @@ import {
   ringForChannelName,
   type HeadlessChannelName,
 } from "@octant/domain";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -73,7 +74,9 @@ function sleepWithAbort(ms: number, signal: AbortSignal): Promise<boolean> {
 }
 
 export interface HostUpdateManagementPanelProps {
-  readonly hostLabel: string;
+  /** The serving computer needs no paired name. */
+  readonly hostLabel?: string;
+  readonly maskedHostLabel?: string | undefined;
   readonly hostId?: string;
   readonly client: HostUpdateClient;
   readonly readOnlyReason?: string;
@@ -85,20 +88,38 @@ export function RemoteHostUpdates({ port }: { readonly port: HostUpdateClientOpt
   const client = useMemo(() => createHostUpdateClient(port), [port]);
   return (
     <div className="setgroup">
-      <HostUpdateManagementPanel client={client} hostLabel="The computer serving this page" />
+      <HostUpdateManagementPanel client={client} />
     </div>
   );
 }
 
 export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps) {
-  const { hostLabel, client, readOnlyReason, pollIntervalMs = DEFAULT_PREPARE_POLL_MS } = props;
+  const display = useSettingsDisplay();
+  const maskedKey = useId();
+  const { client, readOnlyReason, pollIntervalMs = DEFAULT_PREPARE_POLL_MS } = props;
+  const hostLabel =
+    props.hostLabel === undefined
+      ? "The computer serving this page"
+      : display.enabled
+        ? (props.maskedHostLabel ?? "Paired computer")
+        : props.hostLabel;
   const pollAbortRef = useRef<AbortController | null>(null);
   const refreshGenRef = useRef(0);
   const [snapshot, setSnapshot] = useState<HostUpdateManagementSnapshot>();
   const [status, setStatus] = useState<HostUpdateStatus>();
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string>();
+  // Keep the original detail for an unmasked render, even if a request
+  // started under a different display scope.
+  const [failure, setError] = useState<
+    string | { readonly detail: string | undefined; readonly fallback: string }
+  >();
+  const error =
+    typeof failure === "object"
+      ? display.enabled
+        ? failure.fallback
+        : (failure.detail ?? failure.fallback)
+      : failure;
   const [notice, setNotice] = useState<string>();
   const [manualCommand, setManualCommand] = useState<string>();
   const [requestId, setRequestId] = useState<AggregateId>();
@@ -148,8 +169,10 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         setManualCommand("octant update");
       } else {
         setError(
-          accessGuidance(caught) ??
-            (caught instanceof Error ? caught.message : "Could not read update status."),
+          accessGuidance(caught) ?? {
+            detail: caught instanceof Error ? caught.message : undefined,
+            fallback: "Could not read update status.",
+          },
         );
       }
     } finally {
@@ -183,7 +206,9 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
     setRequestId(undefined);
     const guidance = accessGuidance(caught);
     if (guidance !== undefined) setSnapshot(undefined);
-    setError(guidance ?? (caught instanceof Error ? caught.message : fallback));
+    setError(
+      guidance ?? { detail: caught instanceof Error ? caught.message : undefined, fallback },
+    );
   };
 
   const changeSettings = async (
@@ -248,12 +273,12 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         setSnapshot(fresh);
         if (fresh.status.state === "refused" || fresh.status.state === "failed") {
           setStatus(fresh.status);
-          setError(fresh.status.message ?? "Could not check for updates.");
+          setError({ detail: fresh.status.message, fallback: "Could not check for updates." });
           return;
         }
         if (next.state === "up-to-date") setNotice("This computer is up to date.");
       } else if (next.state === "refused" || next.state === "failed") {
-        setError(next.message ?? "Could not check for updates.");
+        setError({ detail: next.message, fallback: "Could not check for updates." });
       }
       setStatus(next);
     } catch (caught) {
@@ -287,7 +312,11 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         setSnapshot(fresh);
         setStatus(undefined);
         setRequestId(undefined);
-        setError(refusal);
+        setError(
+          refusal === fresh.capabilities.skipReason
+            ? { detail: refusal, fallback: "Could not start update." }
+            : refusal,
+        );
         return;
       }
       const id = reviewedId ?? (crypto.randomUUID() as AggregateId);
@@ -307,7 +336,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           "Update started. The computer will wait up to 10 minutes for active work, then restart.",
         );
       } else if (next.state === "refused" || next.state === "failed") {
-        setError(next.message ?? "Could not start update.");
+        setError({ detail: next.message, fallback: "Could not start update." });
       }
     } catch (caught) {
       if (gen === refreshGenRef.current) showFailure(caught, "Could not start update.");
@@ -334,7 +363,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
       if (next.state === "running") {
         setNotice(`Switching back to ${targetVersion}.`);
       } else if (next.state === "refused" || next.state === "failed") {
-        setError(next.message ?? "Could not switch back.");
+        setError({ detail: next.message, fallback: "Could not switch back." });
       }
     } catch (caught) {
       if (gen === refreshGenRef.current) showFailure(caught, "Could not switch back.");
@@ -367,11 +396,13 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
     });
   };
 
-  const hostKey = props.hostId ?? "local";
+  const hostKey = display.enabled ? maskedKey : (props.hostId ?? "local");
   if (readOnlyReason !== undefined) {
     return (
       <SettingRow
-        description={readOnlyReason}
+        description={
+          display.enabled ? "Updates are unavailable for this computer." : readOnlyReason
+        }
         label={hostLabel}
         scope="host"
         settingId={`host-updates-${hostKey}-readonly`}
@@ -409,7 +440,9 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         <SettingRow
           description={
             compatibility && "message" in compatibility
-              ? compatibility.message
+              ? display.enabled && compatibility.message === snapshot?.capabilities.skipReason
+                ? "Update status is unavailable."
+                : compatibility.message
               : (error ?? "Update status is unavailable.")
           }
           label={hostLabel}
@@ -451,7 +484,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
   return (
     <>
       <SettingRow
-        description={summaryParts.join(" · ")}
+        description={display.text(summaryParts.join(" · "))}
         label={hostLabel}
         scope="host"
         settingId={`host-updates-${hostKey}-summary`}
@@ -476,7 +509,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
               type="button"
               variant="solid"
             >
-              Update to {availableVersion}
+              Update to {display.text(availableVersion)}
             </OctantButton>
           ) : null}
         </div>
@@ -486,14 +519,16 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         <OctantAlert tone="neutral">{compatibility.message}</OctantAlert>
       ) : null}
       {caps.skipReason === undefined ? null : (
-        <OctantAlert tone="neutral">{caps.skipReason}</OctantAlert>
+        <OctantAlert tone="neutral">{display.text(caps.skipReason, "host")}</OctantAlert>
       )}
       {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}
-      {notice === undefined ? null : <OctantAlert tone="neutral">{notice}</OctantAlert>}
+      {notice === undefined ? null : (
+        <OctantAlert tone="neutral">{display.text(notice)}</OctantAlert>
+      )}
 
       {snapshot.quarantinedVersions.length > 0 ? (
         <OctantAlert tone="warning">
-          Skipped after repeated failure: {snapshot.quarantinedVersions.join(", ")}.{" "}
+          Skipped after repeated failure: {display.text(snapshot.quarantinedVersions.join(", "))}.{" "}
           <OctantButton
             disabled={busy}
             onClick={() =>
@@ -629,9 +664,10 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         <SettingRow
           description={
             snapshot.rollbackCandidate.compatible
-              ? `Keep ${snapshot.rollbackCandidate.version} ready to switch back to.`
-              : (snapshot.rollbackCandidate.reason ??
-                "Previous version requires restoring a backup.")
+              ? `Keep ${display.text(snapshot.rollbackCandidate.version)} ready to switch back to.`
+              : snapshot.rollbackCandidate.reason === undefined
+                ? "Previous version requires restoring a backup."
+                : display.text(snapshot.rollbackCandidate.reason, "host")
           }
           label="Previous version"
           scope="host"
@@ -652,7 +688,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
             type="button"
             variant="secondary"
           >
-            Switch back to {snapshot.rollbackCandidate.version}
+            Switch back to {display.text(snapshot.rollbackCandidate.version)}
           </OctantButton>
         </SettingRow>
       )}
@@ -662,7 +698,8 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           <ul>
             {snapshot.history.map((entry, idx) => (
               <li key={`${String(entry.requestId)}-${idx}`}>
-                {entry.recordedAt}: {entry.fromVersion} → {entry.toVersion} ({entry.outcome}
+                {entry.recordedAt}: {display.text(entry.fromVersion)} →{" "}
+                {display.text(entry.toVersion)} ({entry.outcome}
                 {entry.failureReason === undefined ? "" : `, ${entry.failureReason}`})
               </li>
             ))}
