@@ -2,13 +2,14 @@ import type { HostFederationTransports } from "@octant/client-runtime/host-feder
 import type { RemoteSessionBridge } from "@octant/client-runtime";
 import type { CodeNavigation } from "@octant/contracts/code";
 import type { ProjectSummary } from "@octant/contracts/projects";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { pairedComputerNavigation } from "../host/pairedComputerNavigation";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import { newestTodoThread } from "./todoThreadModel";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { buildChatThreadNavigation } from "../shell/navigationModel";
-import { useVisibleRefresh } from "../polling/useVisibleRefresh";
+import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
+import { samePollingData } from "../polling/samePollingData";
 import { buildWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 
 export interface RemoteTodoProject {
@@ -99,6 +100,146 @@ async function linkedRows(
   }
 }
 
+const EMPTY_DATA: RemoteTodoProjects = { projects: EMPTY_PROJECTS, threadRows: EMPTY_ROWS };
+
+interface Computer {
+  readonly hostId: string;
+  readonly hostName: string;
+  readonly bridge: RemoteSessionBridge;
+  readonly clients: ReturnType<typeof pairedComputerNavigation>;
+  projects: readonly RemoteTodoProject[];
+  listing: boolean;
+  links: ThreadLinks | undefined;
+  rows: RemoteTodoThreadRows | undefined;
+  navigation: AbortController | undefined;
+}
+
+type RequestedThreads = ReadonlyMap<string, ThreadLinks>;
+
+// Refresh each session independently. A to-do edit can change just one
+// computer's links, and replacing one session must not interrupt the others.
+function watchComputers(
+  transports: HostFederationTransports,
+  publish: (data: RemoteTodoProjects) => void,
+) {
+  let computers = new Map<string, Computer>();
+  let requested: RequestedThreads = new Map();
+
+  const current = (computer: Computer) => {
+    if (computers.get(computer.hostId) !== computer) return false;
+    if (computer.clients.isCurrent(transports.get(computer.hostId))) return true;
+    // Authentication can renew during a read without replacing the bridge.
+    sync(false);
+    return false;
+  };
+  const update = () => {
+    const ready = [...computers.values()].filter((computer) =>
+      computer.clients.isCurrent(transports.get(computer.hostId)),
+    );
+    publish({
+      projects: ready.flatMap((computer) => computer.projects),
+      threadRows: ready.flatMap((computer) => computer.rows ?? []),
+    });
+  };
+
+  const listProjects = async (computer: Computer) => {
+    const { hostId, hostName, bridge, clients } = computer;
+    computer.listing = true;
+    const view = await clients.listProjects().catch(() => undefined);
+    computer.listing = false;
+    if (!current(computer)) return;
+    const projects = (view?.active ?? [])
+      .filter((project) => project.lifecycle === "active")
+      .map((project) => ({ hostId, hostName, bridge, project }));
+    if (samePollingData(projects, computer.projects)) return;
+    computer.projects = projects;
+    update();
+  };
+
+  const readThreads = async (computer: Computer, links: ThreadLinks) => {
+    const { hostId, bridge, clients } = computer;
+    const controller = new AbortController();
+    computer.navigation = controller;
+    const read = (mode: TodoThreadLink["mode"]) =>
+      linkedRows(clients, mode, links, controller.signal).catch(() => []);
+    const [chat, code, work] = await Promise.all([read("chat"), read("code"), read("work")]);
+    if (controller.signal.aborted || !current(computer)) return;
+    computer.navigation = undefined;
+    const rows = { hostId, bridge, chat, code, work };
+    if (samePollingData(rows, computer.rows)) return;
+    computer.rows = rows;
+    update();
+  };
+
+  const sync = (tick: boolean) => {
+    const visible = documentIsVisible();
+    const previous = computers;
+    computers = new Map();
+    let changed = false;
+    for (const slot of transports.list()) {
+      const { hostId, displayName: hostName, bridge } = slot;
+      if (slot.kind !== "remote" || !bridge || slot.state.kind !== "ready") continue;
+      const clients = pairedComputerNavigation(bridge);
+      if (!clients.isCurrent(slot)) continue;
+      const existing = previous.get(hostId);
+      const computer: Computer =
+        existing?.clients === clients &&
+        existing.bridge === bridge &&
+        existing.hostName === hostName
+          ? existing
+          : {
+              hostId,
+              hostName,
+              bridge,
+              clients,
+              listing: false,
+              projects: EMPTY_PROJECTS,
+              links: undefined,
+              rows: undefined,
+              navigation: undefined,
+            };
+      computers.set(hostId, computer);
+      const links = requested.get(hostId);
+      const linksChanged = !samePollingData(computer.links, links);
+      if (linksChanged) {
+        computer.navigation?.abort();
+        computer.navigation = undefined;
+        computer.links = links;
+        changed ||= computer.rows !== undefined;
+        computer.rows = undefined;
+      }
+      if (!visible) continue;
+      if ((tick || computer !== existing) && !computer.listing) void listProjects(computer);
+      if ((tick || linksChanged) && links && !computer.navigation)
+        void readThreads(computer, links);
+    }
+    for (const [id, computer] of previous) {
+      const next = computers.get(id);
+      if (next === computer) continue;
+      // Another consumer may still be using the same reader after a rename.
+      if (next?.clients !== computer.clients) computer.clients.invalidate();
+      computer.navigation?.abort();
+      changed ||= computer.rows !== undefined || computer.projects.length > 0;
+    }
+    if (changed) update();
+  };
+  const refresh = () => sync(true);
+  const stop = scheduleVisibleInterval(refresh, 30_000);
+  window.addEventListener("online", refresh);
+  return {
+    follow(links: RequestedThreads) {
+      requested = links;
+      sync(false);
+    },
+    close() {
+      stop();
+      window.removeEventListener("online", refresh);
+      for (const computer of computers.values()) computer.navigation?.abort();
+      computers.clear();
+    },
+  };
+}
+
 export function useRemoteTodoProjects(
   transports: HostFederationTransports | undefined,
   revision: number,
@@ -120,87 +261,23 @@ export function useRemoteTodoProjects(
     }
     return needed;
   }, [visibleTodos]);
-  const [projects, setProjects] = useState(EMPTY_PROJECTS);
-  const [threadRows, setThreadRows] = useState(EMPTY_ROWS);
+  const [data, setData] = useState(EMPTY_DATA);
+  const watcher = useRef<ReturnType<typeof watchComputers> | undefined>(undefined);
   useEffect(() => {
-    if (transports === undefined) setProjects(EMPTY_PROJECTS);
-    if (transports === undefined || links.size === 0) setThreadRows(EMPTY_ROWS);
-  }, [transports, links]);
-  const refresh = useCallback(
-    async (signal: AbortSignal) => {
-      const ready = (transports?.list() ?? []).flatMap((slot) =>
-        slot.kind === "remote" && slot.bridge !== undefined && slot.state.kind === "ready"
-          ? [{ hostId: String(slot.hostId), hostName: slot.displayName, bridge: slot.bridge }]
-          : [],
-      );
-      const readyBridges = new Map(ready.map((slot) => [slot.hostId, slot.bridge] as const));
-      const valid = (row: RemoteTodoProject | RemoteTodoThreadRows) =>
-        readyBridges.get(row.hostId) === row.bridge;
-      setProjects((current) => (current.every(valid) ? current : current.filter(valid)));
-      setThreadRows((current) => (current.every(valid) ? current : current.filter(valid)));
-      if (ready.length === 0 || signal.aborted) return;
-      const readyWithClients = ready.map((slot) => ({
-        ...slot,
-        clients: pairedComputerNavigation(slot.bridge),
-      }));
-      const [projectResults, navigationResults] = await Promise.all([
-        Promise.allSettled(
-          readyWithClients.map(async (slot) => {
-            const view = await slot.clients.listProjects();
-            return view.active
-              .filter((project) => project.lifecycle === "active")
-              .map((project) => ({
-                hostId: slot.hostId,
-                hostName: slot.hostName,
-                bridge: slot.bridge,
-                project,
-              }));
-          }),
-        ),
-        Promise.allSettled(
-          readyWithClients.map(async (slot) => {
-            const needed = links.get(slot.hostId);
-            if (needed === undefined) return undefined;
-            const [chat, code, work] = await Promise.allSettled([
-              linkedRows(slot.clients, "chat", needed, signal),
-              linkedRows(slot.clients, "code", needed, signal),
-              linkedRows(slot.clients, "work", needed, signal),
-            ]);
-            return {
-              hostId: slot.hostId,
-              bridge: slot.bridge,
-              chat: chat.status === "fulfilled" ? chat.value : [],
-              code: code.status === "fulfilled" ? code.value : [],
-              work: work.status === "fulfilled" ? work.value : [],
-            };
-          }),
-        ),
-      ]);
-      if (!signal.aborted) {
-        // A reconnect can replace a session without replacing its bridge.
-        const current = (index: number) => {
-          const slot = readyWithClients[index];
-          return slot !== undefined && slot.clients.isCurrent(transports?.get(slot.hostId));
-        };
-        setProjects(
-          projectResults.flatMap((result, index) =>
-            current(index) && result.status === "fulfilled" ? result.value : [],
-          ),
-        );
-        setThreadRows(
-          navigationResults.flatMap((result, index) =>
-            current(index) && result.status === "fulfilled" && result.value !== undefined
-              ? [result.value]
-              : [],
-          ),
-        );
-      }
-    },
-    [links, transports],
-  );
-  useVisibleRefresh(transports === undefined ? undefined : refresh, revision, 30_000);
+    setData(EMPTY_DATA);
+    if (!transports) return;
+    const active = watchComputers(transports, setData);
+    watcher.current = active;
+    return () => {
+      active.close();
+      watcher.current = undefined;
+    };
+  }, [transports]);
+  useEffect(() => {
+    watcher.current?.follow(links);
+  }, [transports, links, revision]);
   return {
-    projects: transports === undefined ? EMPTY_PROJECTS : projects,
-    threadRows: transports === undefined || links.size === 0 ? EMPTY_ROWS : threadRows,
+    projects: transports === undefined ? EMPTY_PROJECTS : data.projects,
+    threadRows: transports === undefined || links.size === 0 ? EMPTY_ROWS : data.threadRows,
   };
 }

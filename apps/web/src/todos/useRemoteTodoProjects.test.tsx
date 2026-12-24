@@ -6,7 +6,7 @@ import type {
   HostFederationTransports,
   RemoteSessionBridge,
 } from "@octant/client-runtime";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { todoThreadKey, todoThreadStates } from "./todoThreadModel";
 import { useRemoteTodoProjects } from "./useRemoteTodoProjects";
 
@@ -16,17 +16,22 @@ const remoteReads = vi.hoisted(() => ({
   codeNavigation: vi.fn(),
   workNavigation: vi.fn(),
   isCurrent: vi.fn(() => true),
+  readerFor: vi.fn(),
 }));
 
 vi.mock("../host/pairedComputerNavigation", () => {
   const reader = {
     isCurrent: remoteReads.isCurrent,
+    invalidate: vi.fn(),
     listProjects: remoteReads.projectBootstrap,
     chat: { navigation: remoteReads.chatNavigation },
     forTodos: remoteReads.codeNavigation,
     workThread: { navigation: remoteReads.workNavigation },
   };
-  return { pairedComputerNavigation: () => reader };
+  return {
+    pairedComputerNavigation: (target: RemoteSessionBridge) =>
+      remoteReads.readerFor(target) ?? reader,
+  };
 });
 
 const hostId = decodeHostId("22222222-2222-4222-8222-222222222222");
@@ -48,6 +53,24 @@ const transports: HostFederationTransports = {
   subscribe: () => () => undefined,
   disconnectAll: () => undefined,
 };
+
+function otherComputer(prefix: string): FederatedHostTransportSlot {
+  const id = decodeHostId(prefix + String(hostId).slice(1));
+  return {
+    ...slot,
+    hostId: id,
+    state: { kind: "ready", hostId: id, displayName: slot.displayName },
+    bridge: { ...bridge },
+  };
+}
+
+function pairedComputers(hosts: FederatedHostTransportSlot[]): HostFederationTransports {
+  return {
+    ...transports,
+    list: () => hosts,
+    get: (id) => hosts.find((host) => host.hostId === id),
+  };
+}
 
 const linkedTodos = decodeTodoListView({
   kind: "todo-list",
@@ -71,6 +94,11 @@ const linkedTodos = decodeTodoListView({
 }).todos;
 
 describe("paired to-do thread navigation", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    remoteReads.readerFor.mockReset();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -109,6 +137,120 @@ describe("paired to-do thread navigation", () => {
     expect(result.current.threadRows).toEqual([]);
     remoteReads.isCurrent.mockReturnValue(true);
     unmount();
+  });
+
+  it("refreshes just the replaced session and ignores edits that leave thread links unchanged", async () => {
+    vi.useFakeTimers();
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const paired = pairedComputers([slot, otherComputer("3"), otherComputer("4")]);
+    const reader = () => ({
+      isCurrent: () => true,
+      invalidate: vi.fn(),
+      listProjects: vi.fn(async () => ({ active: [{ lifecycle: "active" }] })),
+      chat: {
+        navigation: vi.fn(async () => ({
+          threads: [{ id: "10000000-0000-4000-8000-000000000101", title: "Linked thread" }],
+        })),
+      },
+      forTodos: vi.fn(async () => ({ threads: [], runtime: [] })),
+    });
+    const original = reader();
+    const other = reader();
+    let session = original;
+    remoteReads.readerFor.mockImplementation((target) => (target === bridge ? session : other));
+    const { result, rerender } = renderHook(
+      ({ revision, todos }) => useRemoteTodoProjects(paired, revision, todos),
+      { initialProps: { revision: 0, todos: linkedTodos } },
+    );
+    const advance = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await advance();
+    expect(result.current.projects).toHaveLength(3);
+    expect(result.current.threadRows[0]?.chat[0]?.title).toBe("Linked thread");
+    const renamed = linkedTodos.map((todo) => ({ ...todo, title: "Different title" }));
+    rerender({ revision: 0, todos: renamed });
+    await advance();
+    rerender({ revision: 1, todos: renamed });
+    await advance();
+    session = reader();
+    rerender({ revision: 2, todos: renamed });
+    await advance();
+    expect(original.listProjects).toHaveBeenCalledOnce();
+    expect(other.listProjects).toHaveBeenCalledTimes(2);
+    expect(session.listProjects).toHaveBeenCalledOnce();
+    expect(original.chat.navigation).toHaveBeenCalledOnce();
+    expect(original.forTodos).toHaveBeenCalledOnce();
+    expect(session.chat.navigation).toHaveBeenCalledOnce();
+    expect(session.forTodos).toHaveBeenCalledOnce();
+
+    visibility.mockReturnValue("hidden");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    session = reader();
+    rerender({ revision: 3, todos: renamed });
+    await advance(60_000);
+    expect(result.current.projects).toHaveLength(2);
+    expect(result.current.threadRows).toEqual([]);
+    expect(session.listProjects).not.toHaveBeenCalled();
+    expect(session.chat.navigation).not.toHaveBeenCalled();
+    expect(other.listProjects).toHaveBeenCalledTimes(2);
+    visibility.mockReturnValue("visible");
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await advance();
+    expect(session.listProjects).toHaveBeenCalledOnce();
+    expect(session.chat.navigation).toHaveBeenCalledOnce();
+    expect(other.listProjects).toHaveBeenCalledTimes(4);
+    expect(result.current.projects).toHaveLength(3);
+  });
+
+  it("publishes healthy computers without waiting for a slow computer and drops its late result", async () => {
+    const other = otherComputer("3");
+    const hosts = [slot, other];
+    const paired = pairedComputers(hosts);
+    const delayed = Promise.withResolvers<unknown>();
+    remoteReads.projectBootstrap
+      .mockReturnValueOnce(delayed.promise)
+      .mockResolvedValue({ active: [{ lifecycle: "active" }] });
+    const { result, rerender } = renderHook(
+      (revision) => useRemoteTodoProjects(paired, revision, undefined),
+      { initialProps: 0 },
+    );
+    await waitFor(() =>
+      expect(result.current.projects.map((row) => row.hostId)).toEqual([other.hostId]),
+    );
+    hosts.shift();
+    rerender(1);
+    await act(async () => {
+      delayed.resolve({ active: [{ lifecycle: "active" }] });
+    });
+    expect(result.current.projects.map((row) => row.hostId)).toEqual([other.hostId]);
+    expect(remoteReads.projectBootstrap).toHaveBeenCalledTimes(2);
+  });
+
+  it("cancels a removed link without restarting Project discovery on the same session", async () => {
+    const pending = Promise.withResolvers<unknown>();
+    remoteReads.projectBootstrap.mockResolvedValue({ active: [{ lifecycle: "active" }] });
+    remoteReads.chatNavigation.mockReturnValueOnce(pending.promise);
+    remoteReads.codeNavigation.mockResolvedValue({ threads: [], runtime: [] });
+    const { result, rerender } = renderHook(
+      (todos) => useRemoteTodoProjects(transports, 0, todos),
+      { initialProps: linkedTodos },
+    );
+    await waitFor(() => expect(result.current.projects).toHaveLength(1));
+    const signal = remoteReads.chatNavigation.mock.calls[0]?.[0];
+    expect(signal?.aborted).toBe(false);
+    rerender(linkedTodos.slice(1));
+    expect(signal.aborted).toBe(true);
+    await act(async () => {
+      pending.resolve({
+        threads: [{ id: "10000000-0000-4000-8000-000000000101", title: "Old link" }],
+      });
+    });
+    expect(result.current.threadRows[0]?.chat).toEqual([]);
+    expect(remoteReads.projectBootstrap).toHaveBeenCalledOnce();
+    expect(remoteReads.chatNavigation).toHaveBeenCalledOnce();
   });
 
   it("keeps a completed Chat thread when Code navigation fails", async () => {
