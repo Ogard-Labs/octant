@@ -882,9 +882,10 @@ unreviewed work, ignored files by default, branches and restore points.
 ### Delegate or run a reviewed plan
 
 The [Code plan execution preview](canvas.md#code-plan-execution-preview) is
-available as a read-only check of a saved Canvas block. It shows dependency
-readiness and the size limits below. The host authorization, assignment and
-dispatch described here remain proposals.
+available as a read-only check of a saved Canvas block. It applies the size
+limits below and estimates which ready tasks fit the chosen worker count
+and which would queue. It shows dependency waits separately. The host
+authorization, assignment and dispatch described here remain proposals.
 
 Ordinary independent work continues through `octant_agents` within existing
 limits without Canvas, a new coordinator or a prompt per helper. For a

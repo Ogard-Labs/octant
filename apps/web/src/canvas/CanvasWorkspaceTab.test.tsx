@@ -2283,6 +2283,7 @@ describe("CanvasWorkspaceTab templates", () => {
 
 describe("Code Canvas plan preview", () => {
   const preview = { name: "Preview task execution" };
+  const workers = { name: "Agents at once" };
 
   it("reads only the selected plan in dependency order and leaves the draft and status actions alone", async () => {
     const user = userEvent.setup();
@@ -2304,13 +2305,43 @@ describe("Code Canvas plan preview", () => {
     expect(region).toHaveTextContent(
       `Plan ranges · v2 · ${quarterlyInventoryEntry.currentVersionId} · Current v2`,
     );
-    expect(region).toHaveTextContent("2 ready · 2 could start together");
-    expect(region).toHaveTextContent("up to 3 Agents");
+    const summary = within(region).getByRole("status");
+    expect(summary).toHaveTextContent(
+      "2 ready · 2 could start together · 1 waiting on prerequisites",
+    );
+    const limit = within(region).getByRole("combobox", workers);
+    expect(limit).toHaveTextContent("3");
+    expect(limit).toHaveAccessibleDescription(/Preview starts no work and incurs no charges/);
     const rows = within(region).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Ready · Parse ranges (parse)");
     expect(rows[0]).toHaveTextContent("Parser team");
     expect(rows[1]).toHaveTextContent("Ready · Format ranges (format)");
     expect(rows[2]).toHaveTextContent("Waiting · Add examples (docs)");
+    expect(rows[2]).toHaveTextContent("Waits on parse, format");
+    await user.click(limit);
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+    ]);
+    await user.click(screen.getByRole("option", { name: "1" }));
+    expect(summary).toHaveTextContent(
+      "2 ready · 1 could start · 1 would queue · 1 waiting on prerequisites",
+    );
+    expect(rows[0]).toHaveTextContent("Ready · Parse ranges");
+    expect(rows[1]).toHaveTextContent("Would queue for an Agent · Format ranges");
+    expect(rows[2]).toHaveTextContent("Waits on parse, format");
+    await user.click(limit);
+    await user.click(await screen.findByRole("option", { name: "8" }));
+    expect(summary).toHaveTextContent(
+      "2 ready · 2 could start together · 1 waiting on prerequisites",
+    );
+    expect(rows[1]).toHaveTextContent("Ready · Format ranges");
     expect(rows[2]).toHaveTextContent("Waits on parse, format");
     expect(screen.queryByRole("region", { name: "Execution preview for Other plan" })).toBeNull();
     expect(
@@ -2337,6 +2368,7 @@ describe("Code Canvas plan preview", () => {
     render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
     await user.click(await screen.findByRole("button", preview));
     expect(await screen.findByText(/This version is out of date/)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Jump to current" }));
     expect(await screen.findByText(/Choose Preview again to check v2/)).toBeInTheDocument();
@@ -2356,6 +2388,7 @@ describe("Code Canvas plan preview", () => {
     render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
     await user.click(await screen.findByRole("button", preview));
     await screen.findByText(/verify the current version/);
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByText(/could start together/)).toBeInTheDocument();
@@ -2375,10 +2408,11 @@ describe("Code Canvas plan preview", () => {
     await user.click(await screen.findByRole("menuitemradio", { name: "Done" }));
     await user.click(screen.getByRole("button", preview));
     expect(await screen.findByText(/Wait for the plan changes to save/)).toBeVisible();
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     saving.reject(new Error("offline"));
     expect(await screen.findByText("Waits on parse, format")).toBeVisible();
-    expect(screen.getByText("2 ready · 2 could start together")).toBeVisible();
+    expect(screen.getByText(/2 ready · 2 could start together/)).toBeVisible();
   });
 
   it("keeps the saved checklist intact when one task lists the same prerequisite twice", async () => {
@@ -2392,6 +2426,7 @@ describe("Code Canvas plan preview", () => {
     render(<CanvasWorkspaceTab tab={codeTab} client={createCanvasClient(codeCanvas([plan]))} />);
     await user.click(await screen.findByRole("button", preview));
     expect(await screen.findByText(/docs lists parse twice/)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Checklist" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
@@ -2406,6 +2441,35 @@ describe("Code Canvas plan preview", () => {
     );
     await screen.findByText("Range syntax");
     expect(screen.queryByRole("button", preview)).toBeNull();
+  });
+
+  it("drops the selection when the checkout loses verification, even if the same version returns", async () => {
+    const user = userEvent.setup();
+    const current = codeCanvas();
+    const client = createCanvasClient(current, undefined, {
+      get: vi
+        .fn<CanvasClient["get"]>()
+        .mockResolvedValueOnce(current)
+        .mockResolvedValueOnce(codeCanvas([codePlan], false))
+        .mockResolvedValue(current),
+    });
+    const view = (revisionKey: string) => (
+      <CanvasWorkspaceTab client={client} tab={codeTab} revisionKey={revisionKey} />
+    );
+    const { rerender } = render(view("verified"));
+    await user.click(await screen.findByRole("button", preview));
+    await user.click(await screen.findByRole("combobox", workers));
+    await user.click(await screen.findByRole("option", { name: "1" }));
+    expect(screen.getByText(/1 would queue/)).toBeVisible();
+
+    rerender(view("unverified"));
+    await waitFor(() => expect(screen.queryByRole("button", preview)).toBeNull());
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
+    rerender(view("verified-again"));
+    const reopen = await screen.findByRole("button", preview);
+    expect(reopen).toHaveAttribute("aria-pressed", "false");
+    await user.click(reopen);
+    expect(await screen.findByRole("combobox", workers)).toHaveTextContent("3");
   });
 
   it("keeps a dependency cycle behind the existing Canvas safety check", async () => {
@@ -2471,11 +2535,29 @@ describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
     await user.keyboard("{ArrowRight}{Enter}");
     expect(button).toHaveFocus();
     expect(await sheet.findByText(/could start together/)).toBeInTheDocument();
+    const limit = sheet.getByRole("combobox", { name: "Agents at once" });
+    await user.tab();
+    expect(limit).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "1" });
+    await user.keyboard("{Home}{Enter}");
+    await waitFor(() => expect(limit).toHaveFocus());
+    expect(limit).toHaveTextContent("1");
+    expect(sheet.getByText(/1 would queue/)).toBeVisible();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "8" });
+    await user.keyboard("{End}{Enter}");
+    await waitFor(() => expect(limit).toHaveFocus());
+    expect(limit).toHaveTextContent("8");
+    expect(sheet.queryByText(/would queue/i)).toBeNull();
+    expect(sheet.getByText("Waits on parse, format")).toBeVisible();
     expect(cssDeclarations(".canvas-plan__views")).toMatchObject({
       "max-width": "100%",
       "flex-wrap": "wrap",
     });
     expect(cssDeclarations(".canvas-plan__preview")["overflow-wrap"]).toBe("anywhere");
+    expect(limit).toHaveClass("w-auto", "max-w-full");
+    expect(cssDeclarations(".canvas-plan__head")["flex-wrap"]).toBe("wrap");
   });
 
   /** A layer as a number: written out, or one of the stylesheet's named layers. */
