@@ -1,9 +1,9 @@
 # Review flows
 
-Status: Being built. Under [Delivery](#delivery) each slice says whether it is
-built; a built slice's rules are in the specifications that own them.
-Maintainer decisions of 2026-12-23 are marked in place, and the build takes the
-first option of each [open decision](#open-decisions).
+Status: Built. Every slice under [Delivery](#delivery) is built, and each
+slice's rules are in the specifications that own them. Maintainer decisions of
+2026-12-23 are marked in place, and the build took the first option of each
+[decision it was left](#decisions-taken).
 Size: Medium. One settings document, one context block, one input each on
 `start` and `delegate`, a name on a model role, a helper's route across
 providers, a coordinator's own model choices, a thread's helper choice, and two
@@ -12,18 +12,16 @@ Owner: maintainer · Started: 2026-12-23
 
 This topic specification owns review flows: the stages a person wants a kind of
 change to go through, which model role does each stage, and how that reaches a
-thread as guidance. It also proposes where model roles and flows apply, which
-models a helper may run on, and the choices a coordinator keeps for itself. It
-changes no rule by itself. The owning
-specifications keep authority until a slice is built, and each built slice
-moves its rules into them:
+thread as guidance. It also says where model roles and flows apply, which
+models a helper may run on, and the choices a coordinator and a thread keep
+for themselves. The owning specifications hold each rule:
 [Model endpoints](model-endpoints.md#model-roles) for model roles,
 [Managed agent runs](agent-runs.md#delegation-and-managed-child-runs) for
 helpers, [Coordinator threads](coordinator-threads.md) for coordinators and
 workers, [Octant instructions](octant-instructions.md) for the texts a person
 writes, and [Settings](settings.md) for the pages.
-[What each slice updates](#what-each-slice-updates) names every specification
-a build has to change.
+[What each slice updated](#what-each-slice-updated) names every specification
+the build changed.
 
 ## Why
 
@@ -454,10 +452,9 @@ The block follows the rules the person's texts follow
 
 ### `modelRole` on `delegate`
 
-A check needs its own role's model, and `octant_agents` `delegate` reaches
-models today only by the helper's role (research, implementation, review,
-custom) or by an explicit provider and model. `delegate` gains one optional
-input:
+A check needs its own role's model. Besides the helper's role (research,
+implementation, review, custom) and an explicit provider and model,
+`octant_agents` `delegate` takes one optional input:
 
 - **`modelRole`**: the id of a model role. The host resolves that role's list
   with the walk a routed helper takes
@@ -490,8 +487,8 @@ input:
 
 A coordinator keeps its own choice of models and flows, over the Project's and
 Settings' (maintainer decision, 2026-12-23). **Model routing…** in its
-**Coordinator** menu, which today opens Model roles in Settings, opens a dialog
-for this coordinator instead:
+**Coordinator** menu opens a dialog for this coordinator, where it used to
+open Model roles in Settings:
 
 - **The role card, for the person.** The worker roles (Builder, Quick edit,
   Hard problems, Reviewer) and every role a flow's stage names, each with its
@@ -518,6 +515,14 @@ for this coordinator instead:
   those two the menu item opens the same dialog read-only, showing each list
   in force and where it comes from.
 - **Edit in Settings** at the dialog's foot opens Model roles.
+- **What the build settled.** The default flow is guidance: the coordinator's
+  block marks it, and a `start` that names no flow still starts a worker with
+  none. A role whose own list is emptied returns to the Project's. The Project
+  conversation had no Coordinator menu, so its pane gains one that holds only
+  **Model routing…**. A coordinator later made the designated planner keeps
+  its stored choices, and neither it nor its workers read them while it is
+  designated. The harness's own calls (the Advisor, a lead's fallback) read
+  the Project's list and then Settings', never a coordinator's.
 - **Resolution.** A worker's start, a helper of the coordinator and a helper of
   its workers read the coordinator's choice for a role first, then the
   Project's, then Settings'. Project policy still applies on top.
@@ -547,8 +552,8 @@ Agents.
   chevron, opening a menu
   ([Thread view: Model picker](thread-view.md#model-picker)). The row is the
   thread's and not the model's. A model with no settings of its own has no
-  footer today, and with the switch on it shows the footer with this row
-  alone. Its choices:
+  footer while the switch is off, and with the switch on it shows the footer
+  with this row alone. Its choices:
   - **Use Settings** (the default), named with what Settings says now, as "Use
     Settings (the thread's model)";
   - **The thread's model**: helpers follow the thread's provider, model and
@@ -584,6 +589,15 @@ Agents.
   agent, a routine or an automation starts carries none.
 - **The composer's trigger** keeps reading "Model · Level". A helper's model
   shows on the helper, in the Agents dock, as today.
+- **What the build settled.** A creation command from an agent, a routine or an
+  automation that names a choice is refused, not stripped, as a per-run Full
+  access flag is. A fork does not copy the choice. A picked model that cannot
+  run a helper is refused as `delegate-picked-model-unavailable`, and
+  `capabilities` names it (`targetSelection.unnamed` is `picked-model`, with
+  the model). A reasoning level the agent asks for wins over the picked one.
+  In the "Agents' model" list Escape returns to the footer, and a second
+  Escape closes the picker. A start screen's choice is held for that start
+  screen and cleared once the thread is created.
 
 ## A Project's choice
 
@@ -628,11 +642,11 @@ change is journaled with its principal, as the Project's start setting is.
 
 A page named for the built-in harness holds only what configures that harness.
 A capability that works on every provider is never placed there (maintainer
-decision, 2026-12-23). Of the settings on Octant Harness today only the Advisor
-is the harness's own, so every setting moves and the page goes (maintainer
+decision, 2026-12-23). Of the settings the Octant Harness page held, only the Advisor
+is the harness's own, so every setting moved and the page is gone (maintainer
 decision, 2026-12-23):
 
-| On Octant Harness today                                   | Where it goes                            |
+| Was on Octant Harness                                     | Where it is now                          |
 | --------------------------------------------------------- | ---------------------------------------- |
 | Model roles, without the Advisor                          | Orchestration                            |
 | Agents: helper agents on or off, and five more settings   | Orchestration                            |
@@ -682,12 +696,12 @@ decision, 2026-12-23):
   moved settings do, and one that names the Octant Harness page alone opens
   Orchestration. Words that name the old place (the refusal when helper
   agents are off, an empty state, the guide) change in the same slice.
-- **A paired computer.** The Computer selector Octant Harness has moves to
-  both new pages, and Providers & Models already has it. With another computer
+- **A paired computer.** The Computer selector the Octant Harness page had is
+  on both new pages, and Providers & Models already had it. With another computer
   selected, Orchestration shows that computer's Model roles, Review flows and
-  Agents, and Navigator & background tasks shows both its sections, as Octant
-  Harness shows them today. Coordinators and Coordinator playbooks are this
-  computer's only, as they are today: the playbook bounds are left out for a
+  Agents, and Navigator & background tasks shows both its sections, as the Octant
+  Harness page showed them. Coordinators and Coordinator playbooks are this
+  computer's only, as they were: the playbook bounds are left out for a
   paired computer, and Threads & files has no selector. While another computer
   is selected those two sections and their section links are not shown.
 - **The pages follow** [DESIGN.md: Settings page](../../DESIGN.md#settings-page).
@@ -818,24 +832,21 @@ Each slice lands on its own:
    `capabilities`, and a role's name.
 7. **Built.** The Review flows section in Settings, its examples, its limits and the role
    edited from a stage.
-8. A coordinator's own choices: the Model routing dialog and the resolution
-   order.
-9. A thread's helper choice: **Choose agent models per thread**, the picker's
-   Agents row, and the resolution order.
-10. Flows in ordinary Code threads: the **Use flows in** row and the ordinary
-    thread's block.
+8. **Built.** A coordinator's own choices: the Model routing dialog and the
+   resolution order.
+9. **Built.** A thread's helper choice: **Choose agent models per thread**, the
+   picker's Agents row, and the resolution order.
+10. **Built.** Flows in ordinary Code threads: the **Use flows in** row and the
+    ordinary thread's block.
 
-No flow can be written before slice 7, so slices 5 and 6 can be tested but
-reach no person until it lands. Until slice 6 lands the block names no
-`modelRole`, and a check delegated as a review runs on Reviewer whatever role
-its stage names, so slice 5 alone is right only for checks that name Reviewer.
-Without slice 3 a check runs only on an Octant Harness endpoint, so it lands
-before any slice that runs one.
+The slices were built together and reach a person together. The order still
+says what depends on what: no flow can be written without slice 7, a check
+runs on its stage's role only with slice 6, and a check runs on any provider's
+model only with slice 3.
 
-### What each slice updates
+### What each slice updated
 
-A built slice moves its rules into the specifications that own them. Each of
-these says something else today:
+Each slice moved its rules into the specifications that own them:
 
 | Specification                                                                    | What changes there                                                                                                                             | Slice      |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
@@ -877,9 +888,10 @@ these says something else today:
   and a thread's helper choice in the desktop and web model picker. A choice
   made there applies to the thread on every device.
 
-## Open decisions
+## Decisions taken
 
-For the maintainer. The design above takes the first option in each.
+The design and the build take the first option in each (maintainer decision,
+2026-12-23). The second is what was set aside.
 
 1. **The names.** Review flows for the feature, and Orchestration and Navigator
    & background tasks for the pages; or others.
