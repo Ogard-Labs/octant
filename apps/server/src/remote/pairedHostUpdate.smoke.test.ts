@@ -8,7 +8,14 @@ import {
   createRemoteProductFetch,
 } from "@octant/client-runtime";
 import { createHostUpdateClient } from "@octant/client-runtime/host-update-client";
-import { AggregateId, decodeEventActor, decodeUtcTimestamp } from "@octant/contracts";
+import {
+  AggregateId,
+  HOST_UPDATE_AGGREGATE_TYPE,
+  HOST_UPDATE_REQUESTED_EVENT_NAME,
+  LOCAL_HOST_ID,
+  decodeEventActor,
+  decodeUtcTimestamp,
+} from "@octant/contracts";
 import {
   DEFAULT_FOLDER_ENVIRONMENT,
   writeHostUpdatePendingFile,
@@ -17,7 +24,11 @@ import {
 import { Effect, Schema } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { HostUpdateService } from "../hostUpdateService";
-import { makePersistenceLive } from "../persistence/persistenceService";
+import {
+  makePersistenceLive,
+  Persistence,
+  type PersistenceService,
+} from "../persistence/persistenceService";
 import { startPairedTestHost } from "./pairedTestHost.test-support";
 
 type Host = Effect.Success<ReturnType<typeof startPairedTestHost>>;
@@ -44,12 +55,18 @@ function fixture() {
   return { home, fetchRelease };
 }
 
-function withHost<T>(directory: string, tls: boolean, run: (host: Host) => Promise<T>) {
+function withHost<T>(
+  directory: string,
+  tls: boolean,
+  run: (host: Host, journal: PersistenceService["journal"]) => Promise<T>,
+) {
   return Effect.runPromise(
     Effect.scoped(
-      Effect.flatMap(startPairedTestHost(directory, tls), (host) =>
-        Effect.promise(() => run(host)),
-      ),
+      Effect.gen(function* () {
+        const { journal } = yield* Persistence;
+        const host = yield* startPairedTestHost(directory, tls);
+        return yield* Effect.promise(() => run(host, journal));
+      }),
     ).pipe(Effect.provide(makePersistenceLive({ dataDirectory: directory }))),
   );
 }
@@ -134,14 +151,7 @@ it(
     // Supply runner files and use the in-process listener so pairings survive a restart.
     async function prepare(name: string, fromVersion: string, toVersion: string) {
       const directory = join(home, name);
-      const devices = await withHost(directory, false, async (host) => {
-        const phone = await host.pair("phone", "full");
-        const browser = await host.pair("browser", "full");
-        const observer = await host.pair("phone", "read-only");
-        return { phone, browser, observer };
-      });
-      const intent = {
-        schemaVersion: 1,
+      const request = {
         requestId: id,
         actor,
         hostKind: "headless",
@@ -149,8 +159,31 @@ it(
         toVersion,
         ring: "stable",
         drain: { kind: "wait", minutes: 1 },
-        storeMigration: true,
       } as const;
+      const devices = await withHost(directory, false, async (host, journal) => {
+        const phone = await host.pair("phone", "full");
+        const browser = await host.pair("browser", "full");
+        const observer = await host.pair("phone", "read-only");
+        const requestedAt = now();
+        journal.append({
+          aggregate: { aggregateType: HOST_UPDATE_AGGREGATE_TYPE, aggregateId: id },
+          expectedVersion: 0,
+          events: [
+            {
+              eventId: randomUUID(),
+              eventName: HOST_UPDATE_REQUESTED_EVENT_NAME,
+              eventVersion: 1,
+              hostId: LOCAL_HOST_ID,
+              correlationId: randomUUID(),
+              actor,
+              occurredAt: requestedAt,
+              payload: { ...request, requestedAt },
+            },
+          ],
+        });
+        return { phone, browser, observer };
+      });
+      const intent = { ...request, schemaVersion: 1, storeMigration: true } as const;
       await writeHostUpdatePendingFile(join(directory, "state", "host-update-pending.json"), {
         ...intent,
         startedAt: now(),
@@ -165,10 +198,12 @@ it(
       await withHost(target.directory, false, async (host) => {
         const read = async (kind: "phone" | "browser") =>
           withClient(host, target.devices[kind], kind, async (client) => {
+            const step = state === "updated" ? "health-check" : "roll-back";
             const reply = await client.update(status);
             expect(reply).toMatchObject({
               requestId: id,
               state,
+              ...(state === "running" ? {} : { step }),
               fromVersion: target.intent.fromVersion,
               toVersion: target.intent.toVersion,
               ...(state === "rolled-back"
@@ -179,7 +214,13 @@ it(
             expect(snapshot.history).toMatchObject(
               state === "running"
                 ? []
-                : [{ requestId: id, outcome: state === "updated" ? "succeeded" : "rolled-back" }],
+                : [
+                    {
+                      requestId: id,
+                      step,
+                      outcome: state === "updated" ? "succeeded" : "rolled-back",
+                    },
+                  ],
             );
             expect(await client.update({ action: "status", requestId: requestId() })).toMatchObject(
               { state: "idle" },
@@ -205,7 +246,7 @@ it(
     await writeHostUpdateResultFile(join(second.directory, "state", "host-update-result.json"), {
       ...second.intent,
       outcome: "rolled-back",
-      step: "health-check",
+      step: "roll-back",
       storeRestored: true,
       failureReason: "health-check-failed",
       completedAt: now(),
