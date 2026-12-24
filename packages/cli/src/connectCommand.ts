@@ -598,7 +598,7 @@ function statusText(status: ConnectHostStatus, commandName: string): string {
     `Accepted          ${standing.kind === "in" ? "yes" : standing.kind === "unknown" ? "not known yet" : "no"}`,
     `Reach when away   ${
       !reachable
-        ? "off"
+        ? "off, so Connect only lets your devices find it"
         : remoteAccess === "on"
           ? "on"
           : `on, but remote access is ${remoteAccess}, so nothing comes through`

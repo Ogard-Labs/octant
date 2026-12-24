@@ -55,6 +55,7 @@ function make({ bridge, connect, stack }: ConnectComputersInWindowInput): Connec
         // One a hub introduced is that hub's guest there, not the person's own.
         refused:
           host.through === "hub" || (now?.state === "unauthorized" && REFUSED.has(now.reasonCode)),
+        connected: now?.state === "ready",
       };
     },
     save: async (computer, keyId) => {
@@ -76,6 +77,8 @@ function make({ bridge, connect, stack }: ConnectComputersInWindowInput): Connec
       });
       await lifecycle.sync();
     },
+    // The app's main process kept them, from the same answer.
+    rememberRoutes: async () => undefined,
     remove: async (hostId) => {
       if ((await registry.get(hostId)) !== undefined) await lifecycle.removeLocal(hostId);
     },

@@ -34,6 +34,7 @@ function app() {
   const keys = createInMemoryDeviceKeyStore();
   const pairings = new Map<string, ConnectHeldPairing>();
   const asked: ConnectHostAddRequest[] = [];
+  const remembered: string[][] = [];
   const world = {
     listed: [] as ReadonlyArray<ConnectComputer> | undefined,
     refuse: undefined as Extract<ConnectHostAddAnswer, { status: "refused" }>["kind"] | undefined,
@@ -59,7 +60,7 @@ function app() {
         hostId: request.hostId,
         name: "Computer",
         origin: originOf(request.hostId),
-        routes: [],
+        routes: ["https://192.168.1.20:13774"],
         pin: PIN,
         identityFingerprint: FINGERPRINT,
         deviceId,
@@ -68,7 +69,8 @@ function app() {
     },
     held: async (hostId) => pairings.get(hostId),
     save: async ({ hostId, origin }, keyId) =>
-      void pairings.set(hostId, { origin, keyId, refused: false }),
+      void pairings.set(hostId, { origin, keyId, refused: false, connected: true }),
+    rememberRoutes: async ({ hostId, routes }) => void remembered.push([hostId, ...routes]),
     remove: async (hostId) => {
       const held = pairings.get(hostId);
       pairings.delete(hostId);
@@ -94,10 +96,10 @@ function app() {
       hostKeyFingerprint: FINGERPRINT,
       listenerTrust: { current: { kind: "pinned", pin: PIN } },
     });
-    pairings.set(hostId, { origin, keyId, refused: false });
+    pairings.set(hostId, { origin, keyId, refused: false, connected: true });
     return keyId;
   };
-  return { asked, computers, here, keys, originOf, pair, pairings, world };
+  return { asked, computers, here, keys, originOf, pair, pairings, remembered, world };
 }
 
 describe("the person's computers in one app", () => {
@@ -219,14 +221,61 @@ describe("the person's computers in one app", () => {
     const studio = computer("Studio");
     const laptop = computer("Laptop");
     await one.pair(laptop.hostId);
-    one.world.listed = [studio, laptop, computer("Loft", { reachable: false })];
+    one.world.listed = [studio, laptop];
     one.world.refuse = "removed-there";
     await one.computers.sync();
-    expect(one.here()).toMatchObject({
+    const said = {
       Studio: { here: "waiting", refusal: "removed-there" },
       Laptop: { here: "on" },
-      Loft: { here: "waiting", refusal: "not-reachable" },
-    });
+    };
+    expect(one.here()).toMatchObject(said);
     expect([...one.pairings.keys()]).toEqual([laptop.hostId]);
+    // Asked again, it says so all the while.
+    const seen: unknown[] = [];
+    one.computers.subscribe(() => seen.push(one.here()));
+    await one.computers.sync();
+    expect(seen.length).toBeGreaterThan(0);
+    for (const each of seen) expect(each).toMatchObject(said);
+    one.world.refuse = undefined;
+    await one.computers.sync();
+    expect(one.here()).toMatchObject({ Studio: { here: "on" } });
+  });
+
+  it("adds a computer that Connect only introduces, and asks where it is once it is lost", async () => {
+    const loft = computer("Loft", { reachable: false });
+    const attic = computer("Attic", { reachable: false });
+    await one.pair(attic.hostId);
+    one.world.listed = [loft, attic];
+    await one.computers.sync();
+    expect(one.here()).toMatchObject({ Loft: { here: "on" }, Attic: { here: "on" } });
+    expect(one.asked).toHaveLength(2);
+    await one.computers.sync();
+    expect(one.asked).toHaveLength(2);
+
+    const lose = (hostId: string) => {
+      const held = one.pairings.get(hostId);
+      if (held !== undefined) one.pairings.set(hostId, { ...held, connected: false });
+    };
+    lose(loft.hostId);
+    // The person paired this one with a code, so Connect changes nothing about it.
+    lose(attic.hostId);
+    const held = one.pairings.get(loft.hostId);
+    one.remembered.length = 0;
+    await one.computers.sync();
+    expect(one.remembered).toEqual([[loft.hostId, "https://192.168.1.20:13774"]]);
+    expect(one.pairings.get(loft.hostId)).toEqual(held);
+    expect(one.asked).toHaveLength(3);
+    // It stays Connect's to take off again.
+    one.world.listed = [];
+    await one.computers.sync();
+    expect([...one.pairings.keys()]).toEqual([attic.hostId]);
+
+    // Carried, it needs no asking: Connect takes the app there.
+    const carried = computer("Studio");
+    one.world.listed = [carried];
+    await one.computers.sync();
+    lose(carried.hostId);
+    await one.computers.sync();
+    expect(one.asked).toHaveLength(4);
   });
 });

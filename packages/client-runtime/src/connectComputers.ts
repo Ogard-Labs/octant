@@ -43,6 +43,8 @@ export interface ConnectHeldPairing {
   readonly keyId: string;
   /** The computer no longer takes this pairing, so it is asked for another. */
   readonly refused: boolean;
+  /** This app is connected to it now, whichever way. */
+  readonly connected: boolean;
 }
 type Held = ConnectHeldPairing & { readonly changed?: true };
 
@@ -62,6 +64,8 @@ export interface ConnectComputersPort {
   /** Rejects when the pairings cannot be read. */
   readonly held: (hostId: string) => Promise<ConnectHeldPairing | undefined>;
   readonly save: (computer: ConnectAddedComputer, keyId: string) => Promise<void>;
+  /** Keeps where a computer this app has already says it answers now. */
+  readonly rememberRoutes: (computer: ConnectAddedComputer) => Promise<void>;
   /** Forgets the pairing and its key in this app; the computer is not asked. */
   readonly remove: (hostId: string) => Promise<void>;
   /** Keeps two windows of one app from adding the same computer at once. */
@@ -175,15 +179,22 @@ export class ConnectComputers {
         continue;
       }
       const works = held !== undefined && !held.refused;
-      const asks = !off && !(works && kept.known[hostId] !== undefined);
-      const answers = computer.online && computer.reachable;
-      if (asks && answers) missing.push({ computer, held });
+      // Nothing is carried to one that Connect only introduces. Its addresses may
+      // have changed since this app was last there, and it can say so itself.
+      const lost =
+        kept.known[hostId] === "added" && !computer.reachable && held?.connected === false;
+      const asks = !off && (!works || kept.known[hostId] === undefined || lost);
+      if (asks && computer.online) missing.push({ computer, held });
+      // Asked again each time, so what it said last stands until it says otherwise.
+      const earlier = this.#shown?.find((each) => each.hostId === hostId)?.refusal;
+      const refusal = !computer.online ? "offline" : earlier === "offline" ? undefined : earlier;
       shown.push({
         ...computer,
-        here: off ? "off" : works ? "on" : answers ? "adding" : "waiting",
-        ...(off || works || answers
-          ? {}
-          : { refusal: computer.online ? ("not-reachable" as const) : ("offline" as const) }),
+        ...(off || works
+          ? { here: off ? "off" : "on" }
+          : refusal === undefined
+            ? { here: "adding" }
+            : { here: "waiting", refusal }),
       });
     }
     this.#shown = shown;
@@ -272,7 +283,9 @@ export class ConnectComputers {
     if (key.made === undefined && held !== undefined) {
       const record = await keys.findByOrigin(held.origin);
       if (record?.keyId === held.keyId && record.deviceId === deviceId && held.origin === origin) {
-        return await this.#know(computer.hostId, "paired");
+        await this.#port.rememberRoutes(computer);
+        const { known } = await this.#read();
+        return await this.#know(computer.hostId, known[computer.hostId] ?? "paired");
       }
     }
     const keyId =

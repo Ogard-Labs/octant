@@ -31,6 +31,8 @@ function phone() {
   let status: ConnectDeviceStatus = signedIn();
   let refused: "revoked" | undefined;
   const asked: string[] = [];
+  const now = { reachable: true, home: HOME };
+  const devices = new Map<string, string>();
   const storage = createInMemoryExpoSecureStringStorage();
   const deviceKeyStore = createExpoSecureDeviceKeyStore({ storage });
   const listStorage = createInMemoryMobileHostRegistryStorage();
@@ -48,22 +50,24 @@ function phone() {
           name: "Studio",
           platform: "macos",
           online: true,
-          reachable: true,
+          reachable: now.reachable,
         },
       ],
     }),
     add: async ({ devicePublicKey }) => {
       asked.push(devicePublicKey);
+      const deviceId = devices.get(devicePublicKey) ?? `device-${String(asked.length)}`;
+      devices.set(devicePublicKey, deviceId);
       return {
         status: "added",
         computer: {
           hostId: STUDIO as never,
           name: "Studio",
           origin: ORIGIN,
-          routes: [HOME],
+          routes: [now.home],
           pin: `sha256-${"A".repeat(43)}`,
           identityFingerprint: FINGERPRINT,
-          deviceId: `device-${String(asked.length)}` as never,
+          deviceId: deviceId as never,
         },
       };
     },
@@ -93,6 +97,7 @@ function phone() {
     computers,
     deviceKeyStore,
     listStorage,
+    now,
     refreshHosts,
     registry,
     become: (next: ConnectDeviceStatus) => (status = next),
@@ -133,6 +138,17 @@ describe("the person's computers on the phone", () => {
     await refuse();
     await computers.sync();
     expect(new Set(asked).size).toBe(2);
+  });
+
+  it("learns a new address from a computer that Connect only introduces", async () => {
+    const { asked, computers, now, registry } = phone();
+    now.reachable = false;
+    await computers.sync();
+    const before = await registry.get(STUDIO);
+    now.home = "https://192.168.1.77:8443";
+    await computers.sync();
+    expect(await registry.get(STUDIO)).toEqual({ ...before, routes: [ORIGIN, now.home] });
+    expect(new Set(asked).size).toBe(1);
   });
 
   it("adds nothing while the phone's own list cannot be read", async () => {

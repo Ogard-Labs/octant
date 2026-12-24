@@ -8,7 +8,7 @@ export interface PhoneComputersOptions {
   readonly connect: Pick<ConnectDevice, "status" | "computers" | "add">;
   readonly storage: ExpoSecureStringStorage;
   readonly deviceKeyStore: RemoteDeviceKeyStore;
-  readonly registry: Pick<MobileHostRegistry, "list" | "upsert">;
+  readonly registry: Pick<MobileHostRegistry, "list" | "upsert" | "rememberRoutes">;
   readonly hub: Pick<MobileHostSessionHub, "slots">;
   /** Reads the list of computers again and connects to a new one. */
   readonly refreshHosts: () => Promise<void>;
@@ -55,6 +55,7 @@ export function createPhoneComputers(options: PhoneComputersOptions): ConnectCom
         keyId,
         // Paused remote access is no refusal of this phone, and carries no reason.
         refused: state?.kind === "unauthorized" && state.reasonCode !== undefined,
+        connected: state?.kind === "ready",
       };
     },
     save: async (computer, keyId) => {
@@ -71,6 +72,7 @@ export function createPhoneComputers(options: PhoneComputersOptions): ConnectCom
       });
       await options.refreshHosts();
     },
+    rememberRoutes: ({ origin, routes }) => registry.rememberRoutes(origin, [origin, ...routes]),
     remove: async (hostId) => {
       if ((await listed(hostId)) === undefined) return;
       await options.removeHost(hostId);

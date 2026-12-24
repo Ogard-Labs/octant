@@ -261,7 +261,8 @@ export class ConnectHostService {
       identity: options.computer,
       keeper: this.#circle,
       devices: options.devices,
-      listener: () => (this.#takesDevices() ? options.listener.facts() : undefined),
+      // Also with the relay off: Connect then only introduces, and the device comes in directly.
+      listener: () => (options.remoteAccess() === "on" ? options.listener.facts() : undefined),
       added: () => this.#state.added ?? [],
       keepAdded: (added) => this.#save({ added }),
       reachChanged: () => this.#contact?.reachChanged(),
@@ -924,7 +925,7 @@ export class ConnectHostService {
       ...(after === "put-list-back" && other !== undefined
         ? { other: { ...other, answer: "keep" as const } }
         : {}),
-      reachable: true,
+      reachable: same ? this.#state.reachable : true,
       signedIn: {
         address: about.address,
         keyRef,
@@ -953,7 +954,8 @@ export class ConnectHostService {
         decode: decodeConnectDone,
       });
     }
-    await this.#options.listener.ensureOn();
+    // Signing in again turns nothing on that the person turned off since.
+    if (!same) await this.#options.listener.ensureOn();
     // Told and read at once, so the person sees where this computer stands.
     const refusal = await this.#tellEntry();
     if (refusal === undefined) await this.#circle.sync();

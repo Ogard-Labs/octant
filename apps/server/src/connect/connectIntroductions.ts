@@ -23,6 +23,11 @@ import {
   type ConnectIntroductionRefusal,
 } from "@octant/contracts/octant-connect-circle";
 import {
+  DEFAULT_DEVICE_ACCESS_LEVEL,
+  DEVICE_ACCESS_LEVELS,
+  type DeviceAccessLevel,
+} from "@octant/contracts/remote-access";
+import {
   connectAcceptance,
   connectCameAfter,
   connectCircleComputers,
@@ -58,8 +63,14 @@ export interface ConnectPairedDevice {
 export interface ConnectDevicesPort {
   /** Every device it knows; empty while the listener is off, which says nothing about them. */
   readonly list: () => ReadonlyArray<ConnectPairedDevice>;
+  /** What the person lets a device do here, also after it ran out or was taken off. */
+  readonly accessLevel: (deviceId: string) => DeviceAccessLevel;
   /** Adds one the person accepted. Throws when its key or name cannot be used. */
-  readonly admit: (device: { readonly publicKeyPem: string; readonly label: string }) => string;
+  readonly admit: (device: {
+    readonly publicKeyPem: string;
+    readonly label: string;
+    readonly accessLevel: DeviceAccessLevel;
+  }) => string;
   /** Tells the person's connected apps and phones that a new device is in, as pairing with a code does. */
   readonly announce: (deviceId: string) => void;
   readonly revoke: (deviceId: string) => void;
@@ -77,7 +88,7 @@ export interface ConnectIntroductionsOptions {
   readonly identity: () => ConnectComputerIdentity;
   readonly keeper: Pick<ConnectCircleKeeper, "held" | "sync">;
   readonly devices: ConnectDevicesPort;
-  /** Undefined while this computer takes no device through Connect. */
+  /** Undefined while remote access is off or paused, so no device gets in. */
   readonly listener: () => ConnectListenerFacts | undefined;
   readonly added: () => ReadonlyArray<ConnectHostAdded>;
   readonly keepAdded: (added: ReadonlyArray<ConnectHostAdded>) => void;
@@ -90,6 +101,10 @@ const refuse = (kind: ConnectIntroductionRefusal) => ({ status: "refused", kind 
 
 const pem = (publicKey: string): string =>
   `-----BEGIN PUBLIC KEY-----\n${Buffer.from(publicKey, "base64url").toString("base64")}\n-----END PUBLIC KEY-----\n`;
+
+/** What the person chose for the devices one takes the place of, and Full for a first one. */
+const leastAccess = (levels: ReadonlyArray<DeviceAccessLevel>): DeviceAccessLevel =>
+  DEVICE_ACCESS_LEVELS.findLast((level) => levels.includes(level)) ?? DEFAULT_DEVICE_ACCESS_LEVEL;
 
 export class ConnectIntroductions {
   readonly #options: ConnectIntroductionsOptions;
@@ -176,11 +191,15 @@ export class ConnectIntroductions {
       }
       return known.deviceId;
     }
-    const deviceId = devices.admit({ publicKeyPem: pem(devicePublicKey), label: name });
+    const deviceId = devices.admit({
+      publicKeyPem: pem(devicePublicKey),
+      label: name,
+      accessLevel: leastAccess(before.map((each) => devices.accessLevel(each.deviceId))),
+    });
     const replaced = before.filter(({ paired }) => paired !== true);
     keepAdded([...added().filter((each) => !replaced.includes(each)), { member: by, deviceId }]);
     for (const old of replaced) this.#revoke(old.deviceId);
-    if (isNew && before.length === 0) devices.announce(deviceId);
+    if (isNew && before.every(({ letBack }) => letBack === true)) devices.announce(deviceId);
     return deviceId;
   }
 
@@ -189,7 +208,10 @@ export class ConnectIntroductions {
     const known = new Map(this.#options.devices.list().map((each) => [each.deviceId, each.state]));
     return this.#options
       .added()
-      .some((each) => each.member === member && known.get(each.deviceId) === "revoked");
+      .some(
+        (each) =>
+          each.member === member && each.letBack !== true && known.get(each.deviceId) === "revoked",
+      );
   }
 
   letBackIn(member: string): void {
@@ -197,7 +219,14 @@ export class ConnectIntroductions {
     const revoked = new Set(
       devices.list().flatMap((each) => (each.state === "revoked" ? [each.deviceId] : [])),
     );
-    keepAdded(added().filter((each) => each.member !== member || !revoked.has(each.deviceId)));
+    // Kept, since the next one gets no more access than the one it stands in for.
+    keepAdded(
+      added().map((each) =>
+        each.member === member && revoked.has(each.deviceId)
+          ? { member, deviceId: each.deviceId, letBack: true }
+          : each,
+      ),
+    );
   }
 
   /**
