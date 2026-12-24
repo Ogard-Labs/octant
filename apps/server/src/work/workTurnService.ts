@@ -73,6 +73,7 @@ import {
   DEFAULT_WORK_ACCESS,
   decodeCancelWorkTurnCommand,
   decodeContextSubjectRef,
+  decodeProviderResumeCursor,
   decodeWorkThreadTranscript,
   decodeWorkThreadTranscriptWindow,
   decodeWorkTurnCancelResult,
@@ -4099,10 +4100,35 @@ export class WorkTurnService {
       if (launching !== undefined)
         this.#persistUpdate(launching, { status: "running", strictKept });
     }
+    const dispatchFeedback =
+      input.onSendAdmitted === undefined ? undefined : input.preparedProductFeedback;
+    let feedbackBudget: number | undefined;
     const recordDispatch = () => {
       const latest = this.#projection.lookup(input.command.requestId);
       if (input.signal.aborted || latest?.status !== "accepted") return false;
-      if (!this.#persistUpdate(latest, { status: "running", ...pendingLaunch })) return false;
+      const update = { status: "running" as const, ...pendingLaunch };
+      if (dispatchFeedback !== undefined) {
+        // A note must remain pending if its turn cannot reach the journal.
+        // Keep both appends in the delivery transaction, and publish only
+        // once the transaction has committed.
+        let publish: (() => void) | undefined;
+        const claim = dispatchFeedback.takeWithClaim?.(
+          feedbackBudget,
+          () =>
+            this.#persistUpdate(latest, update, (apply) => {
+              publish = apply;
+            })
+              ? { status: "accepted" }
+              : { status: "refused" },
+          () => publish?.(),
+        );
+        if (
+          claim?.status !== "taken" ||
+          this.#projection.lookup(latest.requestId)?.status !== "running"
+        )
+          return false;
+      } else if (!this.#persistUpdate(latest, update)) return false;
+      if (input.signal.aborted || sendAdmissionCurrent?.() === false) return false;
       pendingLaunch = undefined;
       input.onSendAdmitted?.();
       return true;
@@ -4202,7 +4228,10 @@ export class WorkTurnService {
                 if (handle.sessionId !== input.providerSessionId || resumeCursor === undefined)
                   throw new Error("Provider did not return an exact resumable Work session.");
                 if (pendingLaunch !== undefined) {
-                  pendingLaunch = { ...pendingLaunch, resumeCursor };
+                  pendingLaunch = {
+                    ...pendingLaunch,
+                    resumeCursor: decodeProviderResumeCursor(resumeCursor),
+                  };
                   return;
                 }
                 const latest = this.#projection.lookup(input.command.requestId);
@@ -4237,6 +4266,10 @@ export class WorkTurnService {
           ? {}
           : {
               takeProductFeedback: (maxAttachments) => {
+                if (dispatchFeedback !== undefined) {
+                  feedbackBudget = maxAttachments;
+                  return { attachments: dispatchFeedback.attachments };
+                }
                 const carried = input.preparedProductFeedback?.take(maxAttachments);
                 if (
                   carried === undefined ||
@@ -5126,6 +5159,7 @@ export class WorkTurnService {
       readonly toolSteps?: ThreadToolSteps;
       readonly reasoningMs?: number;
     },
+    stageProjection?: (apply: () => void) => void,
   ): boolean {
     const latest = this.#projection.lookup(turn.requestId) ?? turn;
     const updatedAt = decodeTimestamp(this.#clock());
@@ -5155,32 +5189,39 @@ export class WorkTurnService {
             ]),
     ];
     try {
-      this.#append(latest.requestId, latest.version, "work.turn-updated@1", {
-        kind: "turn-updated",
-        requestId: latest.requestId,
-        threadId: latest.threadId,
-        turnId: latest.turnId,
-        status: update.status,
-        ...(response === undefined ? {} : { response }),
-        transcript,
-        ...(update.wroteFiles === undefined ? {} : { wroteFiles: update.wroteFiles }),
-        ...(update.failure === undefined ? {} : { failure: update.failure }),
-        ...(tasks === undefined ? {} : { tasks }),
-        ...(toolSteps === undefined
-          ? {}
-          : {
-              toolSteps: toolSteps.steps,
-              ...(toolSteps.truncated ? { toolStepsTruncated: true } : {}),
-              ...(toolSteps.skipped === undefined ? {} : { toolStepsSkipped: toolSteps.skipped }),
-            }),
-        ...(update.reasoningMs === undefined ? {} : { reasoningMs: update.reasoningMs }),
-        ...(update.strictKept === undefined ? {} : { strictKept: update.strictKept }),
-        ...(update.resumeCursor === undefined ? {} : { resumeCursor: update.resumeCursor }),
-        ...(update.childObservations === undefined
-          ? {}
-          : { childObservations: update.childObservations }),
-        updatedAt,
-      });
+      this.#append(
+        latest.requestId,
+        latest.version,
+        "work.turn-updated@1",
+        {
+          kind: "turn-updated",
+          requestId: latest.requestId,
+          threadId: latest.threadId,
+          turnId: latest.turnId,
+          status: update.status,
+          ...(response === undefined ? {} : { response }),
+          transcript,
+          ...(update.wroteFiles === undefined ? {} : { wroteFiles: update.wroteFiles }),
+          ...(update.failure === undefined ? {} : { failure: update.failure }),
+          ...(tasks === undefined ? {} : { tasks }),
+          ...(toolSteps === undefined
+            ? {}
+            : {
+                toolSteps: toolSteps.steps,
+                ...(toolSteps.truncated ? { toolStepsTruncated: true } : {}),
+                ...(toolSteps.skipped === undefined ? {} : { toolStepsSkipped: toolSteps.skipped }),
+              }),
+          ...(update.reasoningMs === undefined ? {} : { reasoningMs: update.reasoningMs }),
+          ...(update.strictKept === undefined ? {} : { strictKept: update.strictKept }),
+          ...(update.resumeCursor === undefined ? {} : { resumeCursor: update.resumeCursor }),
+          ...(update.childObservations === undefined
+            ? {}
+            : { childObservations: update.childObservations }),
+          updatedAt,
+        },
+        "local-user",
+        stageProjection,
+      );
       return true;
     } catch {
       // Keep the last durable state for recovery. A detached send requires
@@ -5203,6 +5244,7 @@ export class WorkTurnService {
     // A person's turn is theirs; a turn the host starts on its own (a routine,
     // a usage-limit resume) is the system's, so the journal tells them apart.
     actorKind: "local-user" | "system" = "local-user",
+    stageProjection?: (apply: () => void) => void,
   ): void {
     this.#persistence.journal.append({
       aggregate: {
@@ -5225,11 +5267,9 @@ export class WorkTurnService {
         },
       ],
     });
-    if (eventName === "work.turn-accepted@1") {
-      this.#projection.apply(payload as never);
-    } else {
-      this.#projection.apply(payload as never);
-    }
+    const apply = () => this.#projection.apply(payload as never);
+    if (stageProjection) stageProjection(apply);
+    else apply();
   }
 
   #lookupMatching(

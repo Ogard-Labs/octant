@@ -7654,6 +7654,7 @@ describe("WorkTurnService", () => {
     "revoke during startup",
     "interrupt during startup",
     "journal failure",
+    "invalid cursor",
   ] as const)(
     "keeps a local scripted Work start open through provider admission only: %s",
     async (scenario) => {
@@ -7669,6 +7670,7 @@ describe("WorkTurnService", () => {
         now,
       });
       const claim = vi.spyOn(feedback.service, "deliver");
+      const note = await feedback.create("Keep this note until dispatch");
       const startup = deferred<void>();
       const reply = deferred<void>();
       const sent = vi.fn();
@@ -7694,7 +7696,10 @@ describe("WorkTurnService", () => {
               return {
                 ...connection,
                 start: ({ sessionId }: Parameters<ProviderConnection["start"]>[0]) =>
-                  Effect.succeed({ sessionId, resumeCursor: cursor }),
+                  Effect.succeed({
+                    sessionId,
+                    resumeCursor: scenario === "invalid cursor" ? { ...cursor, value: "" } : cursor,
+                  }),
                 send: (turn: Parameters<ProviderConnection["send"]>[0]) => {
                   sent(turn.prompt);
                   return Effect.promise(() => reply.promise).pipe(
@@ -7776,21 +7781,33 @@ describe("WorkTurnService", () => {
         expect(startStatus).toBe(scenario === "detach" ? 200 : 503);
         if (scenario !== "detach") {
           expect(sent).not.toHaveBeenCalled();
-          if (scenario !== "journal failure") expect(claim).not.toHaveBeenCalled();
+          if (scenario === "journal failure") {
+            expect(claim).toHaveBeenCalledOnce();
+            expect(feedback.service.pendingForTurn(ids.thread)).toMatchObject([
+              { lifecycle: "pending" },
+            ]);
+          } else expect(claim).not.toHaveBeenCalled();
           expect(fixture.projection.pendingRestartSettlements(now)).toEqual([]);
           expect(fixture.projection.latestForThread(ids.thread)).toMatchObject({
             status: "failed",
-            ...(scenario === "interrupt during startup" ? {} : { resumeCursor: cursor }),
+            ...(scenario === "interrupt during startup" || scenario === "invalid cursor"
+              ? {}
+              : { resumeCursor: cursor }),
             failure:
               scenario === "revoke during startup"
                 ? { cause: "admission-withdrawn" }
                 : scenario === "interrupt during startup"
                   ? { category: "interrupted" }
-                  : { message: expect.stringContaining("not sent") },
+                  : scenario === "invalid cursor"
+                    ? { message: expect.stringContaining("session identity") }
+                    : { message: expect.stringContaining("not sent") },
           });
           return;
         }
-        expect(claim).toHaveBeenCalledWith(expect.objectContaining({ selected: [] }));
+        expect(claim).toHaveBeenCalledWith(
+          expect.objectContaining({ selected: [{ noteId: note.id, version: note.version }] }),
+        );
+        expect(feedback.service.pendingForTurn(ids.thread)).toEqual([]);
         expect(sent).toHaveBeenCalledExactlyOnceWith("detached plan");
         expect(fixture.projection.latestForThread(ids.thread)?.status).toBe("running");
         reply.resolve();

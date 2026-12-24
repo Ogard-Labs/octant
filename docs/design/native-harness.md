@@ -1024,9 +1024,12 @@ the model at another size.
   provider send check passes or the turn stops earlier. The host lists the
   turn as `accepted` through session setup and the final check. A restart
   during that time leaves the message for the caller to send again. The host
-  journals `running` with any new session cursor immediately before sending,
-  so ordinary restart recovery applies from then on. Neither client needs
-  the provider's reply to detach.
+  validates the session cursor and journals `running` immediately before
+  sending. Selected feedback notes are marked delivered in that same
+  transaction. A failed write leaves the notes pending and prevents the
+  send. Ordinary restart recovery applies once the transaction commits.
+  Neither client needs the provider's reply to detach. If the command
+  loses confirmation, check the thread status before resending.
   `octant agent status <thread>` reads where a thread got to: its newest
   turn, whether it is running, the questions open on it, and what waits on
   the person in Octant (the `/api/pending-requests` rows for that thread). A
