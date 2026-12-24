@@ -666,6 +666,51 @@ function canvasVersion(input: {
   });
 }
 
+/** The most code units the text of a kept entry is journaled with. */
+const KEPT_ENTRY_TEXT_BOUND = 8_388_608;
+
+/**
+ * A version whose one table is inside every bound of the Canvas contract and
+ * far past the size a host publishes. Its last cell is as long as asked, so a
+ * caller can size the entry that carries it to the code unit.
+ */
+function tableVersion(input: {
+  readonly canvasId: CanvasId;
+  readonly versionId: string;
+  readonly sequence: number;
+  readonly lastCell: number;
+}): CanvasVersion {
+  // One letter outside ASCII, so the entry's bytes and its code units differ.
+  const base = canvasVersion({ ...input, sequence: 1, text: "Tabl\u00e9" });
+  const columns = 52;
+  const rows = 5;
+  const cell = "plan ".repeat(6_460).trim();
+  return decodeCanvasVersion({
+    ...base,
+    definition: {
+      ...base.definition,
+      blocks: [
+        ...base.definition.blocks,
+        {
+          blockId: "t2",
+          schemaVersion: 1,
+          kind: "table",
+          columns: Array.from({ length: columns }, (_, column) => ({
+            id: `c${String(column)}`,
+            label: `Column ${String(column)}`,
+            type: "text",
+          })),
+          rows: Array.from({ length: rows }, (_, row) =>
+            Array.from({ length: columns }, (_, column) =>
+              row === rows - 1 && column === columns - 1 ? "p".repeat(input.lastCell) : cell,
+            ),
+          ),
+        },
+      ],
+    },
+  });
+}
+
 function headsOf(host: Computer, canvasId: CanvasId = ids.canvas) {
   const artifact = host.artifactProjection.state().artifact(canvasId);
   return artifact === undefined ? [] : replicaArtifactHeads(artifact);
@@ -1594,6 +1639,89 @@ describe("artifact sync", () => {
     expect(laptop.artifactProjection.state().artifacts).toEqual([]);
     // The slot is settled: the next pull does not read it again.
     expect(laptop.membershipProjection.state().holds(local.instanceId, sequence)).toBe(true);
+  });
+
+  it("finds an entry too long for the journal unreadable, and applies what follows it", async () => {
+    const memory = memoryStore();
+    const shared: SharedStore = {
+      kind: "direct",
+      selection: () => ({ status: "selected", store: memory.store }),
+    };
+    const { studio, laptop } = await pair(shared);
+    const state = studio.membershipProjection.state();
+    const local = state.local;
+    if (local === undefined) throw new Error("no identity");
+    const first = state.localSequence + 1;
+    const writer = (sequence: number) => ({
+      keys: studio.disk.deviceKeys,
+      instanceId: String(local.instanceId),
+      displayName: local.displayName,
+      publicKey: local.publicKey,
+      sequence,
+    });
+    // A member's key writing around the bundle bound its own host keeps: a
+    // table inside every bound of the Canvas contract, with one cell sized so
+    // that the entry's text is a given number of code units.
+    const write = async (input: {
+      readonly canvasId: CanvasId;
+      readonly versionId: string;
+      readonly sequence: number;
+      readonly length: number;
+    }) => {
+      const key = `${String(local.instanceId)}/${String(input.sequence)}.json`;
+      // The bound counts code units, so the file is measured as text.
+      const units = (bytes: Uint8Array | undefined) =>
+        new TextDecoder().decode(bytes ?? new Uint8Array()).length;
+      const measured = new Map<string, Uint8Array>();
+      await writeArtifactEntry(
+        measured,
+        writer(input.sequence),
+        tableVersion({ ...input, lastCell: 1 }),
+      );
+      const spare = input.length - units(measured.get(key));
+      await writeArtifactEntry(
+        memory.files,
+        writer(input.sequence),
+        tableVersion({ ...input, lastCell: 1 + spare }),
+      );
+      expect(units(memory.files.get(key))).toBe(input.length);
+      // A reader that counted bytes would find the entry at the bound too long.
+      expect(memory.files.get(key)?.byteLength).toBe(input.length + 1);
+    };
+    await write({
+      canvasId: ids.canvas,
+      versionId: ids.v1,
+      sequence: first,
+      length: KEPT_ENTRY_TEXT_BOUND,
+    });
+    await write({
+      canvasId: ids.second,
+      versionId: ids.v2a,
+      sequence: first + 1,
+      length: KEPT_ENTRY_TEXT_BOUND + 1,
+    });
+    await writeArtifactEntry(
+      memory.files,
+      writer(first + 2),
+      canvasVersion({ canvasId: ids.third, versionId: ids.v2b, sequence: 1, text: "After" }),
+    );
+
+    const tooLong = { instanceId: local.instanceId, sequence: first + 1, reason: "unreadable" };
+    const firstPull = expectKind(await laptop.sync.pull(), "pulled");
+    const secondPull = expectKind(await laptop.sync.pull(), "pulled");
+    expect(firstPull.refused).toEqual([tooLong]);
+    expect(secondPull.refused).toEqual([tooLong]);
+    // The entry at the bound is kept, and the one after the long entry does
+    // not wait for it: its slot is settled, and read again on every pull.
+    expect(laptop.artifactProjection.state().artifact(ids.canvas)).toBeDefined();
+    expect(laptop.artifactProjection.state().artifact(ids.second)).toBeUndefined();
+    expect(laptop.artifactProjection.state().artifact(ids.third)).toBeDefined();
+    expect(laptop.membershipProjection.state().holds(local.instanceId, first + 1)).toBe(false);
+    expect(
+      eventsNamed(laptop, REPLICA_MEMBERSHIP_EVENT_NAMES.entryUnreadable).map(
+        (event) => event.payload,
+      ),
+    ).toEqual([tooLong]);
   });
 
   it("makes no store call in Plan mode", async () => {

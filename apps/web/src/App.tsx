@@ -744,9 +744,7 @@ import { PERMISSION_MODE_LABEL } from "./code/PermissionModePicker";
 import { withProjectModels } from "./providers/useProjectModels";
 import { ThreadNativeSetupProvider } from "./providers/ThreadNativeSetupContext";
 import { ThreadNotesProvider } from "./threadNotes/ThreadNotes";
-import { useThreadTurnMetrics } from "./threadStats/useThreadTurnMetrics";
-import { useContextController } from "./context/useContextController";
-import { useSessionCompaction } from "./context/useSessionCompaction";
+import { useThreadMeters } from "./context/useThreadMeters";
 import type { ComposerCompaction } from "./context/composerContextMeterScope";
 import type { ContextInspectorSnapshot } from "@octant/contracts/context-rpc";
 import { confirmFilesClose, filesCloseScope } from "./code/filesCloseGuard";
@@ -4193,33 +4191,16 @@ function LaunchedShell(
     activeMode,
     activeWorkThreadId,
   ]);
-  // Chat and Work transcripts belong to pane controllers. Their host change
-  // feed includes turn updates, including the first turn of a new thread.
-  const contextRevision =
-    activeMode === "chat"
-      ? machineChanges.chatNavigation
-      : activeMode === "work"
-        ? machineChanges.workNavigation
-        : activeMode === "code"
-          ? activeCodeThreadView?.lastSequence
-          : undefined;
-  const contextController = useContextController({
-    client: contextClient,
-    ...(contextRevision === undefined ? {} : { revision: Number(contextRevision) }),
-    subject: contextSubject,
-  });
-  const threadStatsSummary = useThreadTurnMetrics({
-    client: usageClient,
-    threadId: contextSubject?.aggregateId,
-    // Turns end on the host's navigation feed in every mode; a Code view's own
-    // sequence did not move when a turn finished, and the figures only change then.
-    revision:
-      activeMode === "chat"
-        ? machineChanges.chatNavigation
-        : activeMode === "work"
-          ? machineChanges.workNavigation
-          : machineChanges.codeNavigation,
-  });
+  const { contextController, sessionCompaction, threadStatsSummary, receiptClient } =
+    useThreadMeters({
+      contextClient,
+      usageClient,
+      subject: contextSubject,
+      // Home can have its own composer while covering all of the thread panes.
+      covered: composersCovered || homeOpen,
+      navigationRevision: machineChanges[`${activeMode}Navigation`],
+      codeSequence: activeCodeThreadView?.lastSequence,
+    });
   const projectController = useProjectController({
     activeMode: controller.workspace?.activeMode ?? "chat",
     changeRevision: machineChanges.projects,
@@ -6350,24 +6331,10 @@ function LaunchedShell(
     }
     return undefined;
   }, [activeThreadProviderInstanceId, providerController.observedByInstance]);
-  // Turns starting and ending move each mode's navigation feed, which is when
-  // the host's answer about compacting the thread can change.
-  const sessionCompaction = useSessionCompaction({
-    client: contextClient,
-    subject: contextSubject,
-    revision:
-      activeMode === "chat"
-        ? machineChanges.chatNavigation
-        : activeMode === "work"
-          ? machineChanges.workNavigation
-          : machineChanges.codeNavigation,
-    // A compaction changes what the next turn is planned from.
-    onSettled: () => void contextController.retry(),
-  });
   const composerCompaction = useMemo<ComposerCompaction>(
     () => ({
       controller: sessionCompaction,
-      ...(contextClient === undefined ? {} : { client: contextClient }),
+      ...(receiptClient === undefined ? {} : { client: receiptClient }),
       names: {
         provider: (providerInstanceId) =>
           providerController.instances.find(
@@ -6380,7 +6347,7 @@ function LaunchedShell(
       },
     }),
     [
-      contextClient,
+      receiptClient,
       providerController.instances,
       providerController.observedByInstance,
       sessionCompaction,

@@ -2,6 +2,7 @@ import { immutableProjection } from "./immutableProjection";
 import {
   AggregateId as AggregateIdSchema,
   CODE_EVENT_NAMES,
+  THREAD_LINKED_ISSUES_AGGREGATE,
   decodeCodeCheckoutIdentity,
   decodeCodeFileReference,
   decodeCodeRuntimeWork,
@@ -781,6 +782,86 @@ export function readCodeThread(
   return row === undefined
     ? undefined
     : hydrateThreadUsageResume(connection, decodeKeptThreadRow(connection, row));
+}
+
+/**
+ * Coordinator sweeps run every three seconds. Only return potential coordinators
+ * and their workers so the host needn't hydrate every thread and check every
+ * planner designation on an idle store. Keep archived workers for notices,
+ * start counts and history. The service still checks current authority.
+ */
+export function readCodeCoordinatorThreads(
+  connection: SqliteConnection,
+): ReadonlyArray<CodeThread> {
+  return readCodeThreadRows(
+    connection,
+    `WHERE json_extract(t.thread_json, '$.coordinatorThreadId') IS NOT NULL
+       OR (t.lifecycle != 'archived' AND (
+         json_extract(t.thread_json, '$.coordinator') = 1
+         OR t.thread_id IN (SELECT planner_thread_id FROM code_planner_projection)
+       ))`,
+    [],
+  );
+}
+
+/**
+ * The delayed maintenance passes used to each load every Code thread. Select
+ * potential matches only. Each pass still checks the current record before
+ * acting, including the checkout receipt and any open requests.
+ */
+export function readSettledCodeThreads(connection: SqliteConnection): ReadonlyArray<CodeThread> {
+  return readCodeThreadRows(
+    connection,
+    "WHERE t.lifecycle = 'active' AND json_extract(t.thread_json, '$.completedAt') IS NOT NULL",
+    [],
+  );
+}
+
+export function readManagedWorktreeThreads(
+  connection: SqliteConnection,
+): ReadonlyArray<CodeThread> {
+  return readCodeThreadRows(
+    connection,
+    `WHERE t.checkout_id IN (
+       SELECT checkout_id FROM code_checkout_projection
+       WHERE json_extract(checkout_json, '$.kind') = 'managed-worktree'
+     )`,
+    [],
+  );
+}
+
+export function readCodeThreadsWithIssueHistory(
+  connection: SqliteConnection,
+): ReadonlyArray<CodeThread> {
+  // An unlink leaves history. The pass can still deliver a held notice.
+  return readCodeThreadRows(
+    connection,
+    "WHERE t.thread_id IN (SELECT aggregate_id FROM aggregate_heads WHERE aggregate_type = ?)",
+    [THREAD_LINKED_ISSUES_AGGREGATE],
+  );
+}
+
+export function readPullRequestSettleCandidates(
+  connection: SqliteConnection,
+  cachedThreadIds: ReadonlyArray<CodeThreadId>,
+): ReadonlyArray<CodeThread> {
+  // Keep both sources used by MergedThreadPutAway: refresh rows and journaled
+  // observations (cachedGithubObservationFromHistory). Unary + removes TEXT
+  // affinity so SQLite probes the thread and kind keys of the expression index
+  // instead of scanning the entire operation journal for each thread.
+  return readCodeThreadRows(
+    connection,
+    `WHERE t.lifecycle = 'active' AND (
+       t.thread_id IN (SELECT value FROM json_each(?)) OR EXISTS (
+         SELECT 1 FROM event_journal INDEXED BY event_journal_thread_result_kind_sequence
+         WHERE aggregate_type = 'code-operation'
+           AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END = +t.thread_id
+           AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.result.kind') END
+             IN ('pull-request-review', 'pull-request-state')
+       )
+     )`,
+    [JSON.stringify(cachedThreadIds)],
+  );
 }
 
 export function readCodeThreads(connection: SqliteConnection): ReadonlyArray<CodeThread> {

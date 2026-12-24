@@ -82,6 +82,7 @@ function fixture(options: {
   });
   const pass = new MergedThreadPutAway({
     threads: () => options.threads,
+    readThread: (id) => options.threads.find((thread) => String(thread.id) === id),
     projectExists: () => true,
     metadata: { project },
     cachedMerges: (thread) => options.cachedMerges?.[String(thread.id)] ?? [],

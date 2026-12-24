@@ -278,6 +278,8 @@ describe("test selection for a pull request", () => {
     ["apps/mobile/modules/octant-push/ios/Notification.swift", "server"],
     ["apps/mobile/modules/octant-pinned-tls/android/Main.kt", "server-process"],
     ["docs/design/agent-tools.md", "server"],
+    ["docs/design/fixtures/artifact-format/members.json", "server"],
+    ["docs/design/fixtures/artifact-format/vectors.json", "server"],
     ["docs/design/provider-confinement.md", "server-process"],
     ["docs/design/settings.md", "web"],
     ["docs/architecture.md", "server"],
@@ -288,7 +290,10 @@ describe("test selection for a pull request", () => {
   });
 
   it("keeps ordinary documentation on the static checks alone", () => {
-    expect(selectCiTests(["README.md", "docs/roadmap.md"]).jobs).toEqual([]);
+    expect(
+      selectCiTests(["README.md", "docs/roadmap.md", "docs/design/fixtures/artifact-format.ts"])
+        .jobs,
+    ).toEqual([]);
   });
 
   it("falls back to all suites for missing diffs, shared tooling, manifest changes and unknown paths", () => {

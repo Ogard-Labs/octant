@@ -6,7 +6,13 @@ import type {
 } from "@octant/contracts/code-branch-preview";
 import { branchIntegrationSourceRefusal } from "@octant/domain";
 import { isProtectedSecretPath } from "../process/secretGuard";
-import { boardBranchCurrent, boardBranchEntry, type BoardBranchAccess } from "./boardBranchPreview";
+import {
+  boardBranchCurrent,
+  boardBranchEntry,
+  boardBranchStillListed,
+  type BoardBranchAccess,
+  type BoardBranchEntry as Entry,
+} from "./boardBranchPreview";
 import type { CodeFileRootResolution } from "./codeService";
 import type { GitObservationPort } from "./gitObservationPort";
 
@@ -17,8 +23,6 @@ export interface BoardConflictAccess extends BoardBranchAccess {
   ) => Promise<Root | undefined>;
   readonly git: BoardBranchAccess["git"] & Pick<GitObservationPort, "branchChangePaths">;
 }
-
-type Entry = NonNullable<ReturnType<typeof boardBranchEntry>>;
 
 function sameTarget(a: Entry, b: Entry) {
   return (
@@ -90,7 +94,7 @@ export async function boardBranchConflicts(
   const roots: Root[] = [];
   const current = () =>
     admitted() &&
-    roots.every((root) => root.current?.() !== false) &&
+    roots.every((root) => root.current?.() === true) &&
     entries.every((entry) => boardBranchCurrent(entry, access));
 
   const observe = async (entry: Entry, root: Root) => {
@@ -100,7 +104,7 @@ export async function boardBranchConflicts(
       entry.branch,
       signal,
     );
-    if (!observed?.base || !observed.commit) return undefined;
+    if (!observed?.base || !observed.commit || !observed.commonDirectory) return undefined;
     const { base, commit, commonDirectory } = observed;
     if (
       branchIntegrationSourceRefusal(
@@ -117,7 +121,7 @@ export async function boardBranchConflicts(
     if (!current()) return [];
     const root = await access.resolve(entry.thread, entry.checkout);
     if (
-      !root ||
+      !root?.current ||
       roots.some(
         (other) =>
           root.rootPath === other.rootPath ||
@@ -179,7 +183,8 @@ export async function boardBranchConflicts(
       return [];
   }
   if (!current()) return [];
-  const idle = new Set((await access.listed()).map((thread) => thread.id));
-  if (!current() || [...recheck].some(({ thread }) => !idle.has(thread.id))) return [];
+  const idle = new Map((await access.listed()).map((thread) => [thread.id, thread]));
+  if (!current() || [...recheck].some((entry) => !boardBranchStillListed(entry, idle, access)))
+    return [];
   return warnings;
 }

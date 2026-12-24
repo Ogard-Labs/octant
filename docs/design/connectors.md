@@ -2046,9 +2046,23 @@ Do not expose unrestricted MCP calls under a document grant.
    dispatch, interruption, disconnect, an ambiguous response or failed
    read-back means **Unconfirmed**. Keep unsaved edits in a bounded host
    draft tied to the original account and source. After revocation hide it
-   until that same source is authorized again. Reconcile with an authorized
-   read and provider evidence before any new attempt. If the
-   outcome cannot be established, keep it unresolved. Never replay a write.
+   until that same source is authorized again. When the person reopens the
+   file without specifying a region, read the region of their unconfirmed
+   edit while that draft is available in the same window and thread.
+   If that region is gone, recheck the same grant and open the file's
+   default region so **Check result** stays available. Never move a draft
+   to another region or substitute an explicit selection.
+   **Check result** waits for the matching save, including its baseline
+   read, and uses the latest evidence for that operation. Return a known
+   conflict even if the original response was lost. For creation, recover
+   that status from the journal only under the original thread binding and
+   destination grant. A refused status check gives no evidence about the
+   write. Report **Write refused** only after recording a definitive refusal
+   for that operation and verifying the original scope and live grants.
+   For a copy, verify both the original and the destination, including
+   after restart. Require an authorized read and provider evidence to
+   confirm success. Block further writes until the outcome is known.
+   Never replay a write.
    After **Back**, reopening **New document** at the same authorized
    destination restores **Check result**. Return only a pending creation ID
    for that grant and thread. Keep unsent form text separate by destination

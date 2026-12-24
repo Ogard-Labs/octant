@@ -215,7 +215,7 @@ function harness(
         String(windowId) === String(ids.window) && projects.has(String(projectId))),
     readProject: (projectId) => projects.get(String(projectId)),
     readThread: (threadId) => threads.get(String(threadId)),
-    readThreads: () => [...threads.values()],
+    readThreads: vi.fn(() => [...threads.values()]),
     readSettings: () => settings,
     providerKnown: () => true,
     createThread: async (_windowId, command, context) => {
@@ -273,6 +273,7 @@ function harness(
 
   return {
     service,
+    readThreads: options.readThreads,
     journal,
     projection,
     threads,
@@ -295,6 +296,22 @@ function harness(
 }
 
 describe("WorkCoordinatorService", () => {
+  it("skips the thread list until a coordinator is designated and stops after removal", async () => {
+    const h = harness();
+    await h.service.sweep();
+    expect(h.readThreads).not.toHaveBeenCalled();
+    await h.designateCoordinator();
+    await h.service.sweep();
+    expect(h.readThreads).toHaveBeenCalledOnce();
+    await h.service.execute(ids.window, {
+      kind: "undesignate-work-coordinator-thread",
+      projectId: ids.project,
+      expectedVersion: decodeAggregateVersion(1),
+    });
+    await h.service.sweep();
+    expect(h.readThreads).toHaveBeenCalledOnce();
+  });
+
   it("designates a Work coordinator, prevents Code/cross-Project/worker designation, and rebuilds cleanly from the journal", async () => {
     const h = harness();
 

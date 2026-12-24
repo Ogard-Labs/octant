@@ -91,6 +91,88 @@ export function replicaInstanceIdOf(publicKeyBase64: string): string {
 }
 
 /**
+ * Whether a key text is the one base64 text of the bytes it decodes to. A
+ * base64 decoder ignores the bits a final character does not use, so a text
+ * can differ from the key's own and still decode to the same key.
+ */
+export function isCanonicalReplicaPublicKey(publicKeyBase64: string): boolean {
+  return Buffer.from(publicKeyBase64, "base64").toString("base64") === publicKeyBase64;
+}
+
+/** The first bytes of every Ed25519 SubjectPublicKeyInfo (RFC 8410); the 32 key bytes follow. */
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
+
+/**
+ * The y of each point of small order on the curve, as a key writes it: least
+ * significant byte first, with the top bit, which is the sign of x, cleared.
+ * They are 0, 1, the two of order eight, and the field prime less one.
+ */
+const ED25519_SMALL_ORDER_Y = [
+  "0000000000000000000000000000000000000000000000000000000000000000",
+  "0100000000000000000000000000000000000000000000000000000000000000",
+  "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05",
+  "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a",
+  "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
+].map((hex) => Buffer.from(hex, "hex"));
+
+/** Whether 32 bytes, least significant first, are a number below the field prime 2^255 - 19. */
+function isBelowEd25519FieldPrime(y: Uint8Array): boolean {
+  if (y[31] !== 0x7f) return true;
+  for (let index = 1; index < 31; index += 1) {
+    if (y[index] !== 0xff) return true;
+  }
+  return (y[0] ?? 0) < 0xed;
+}
+
+/**
+ * Whether a key text is an Ed25519 key a record can be held to: the twelve
+ * fixed bytes of an Ed25519 SubjectPublicKeyInfo, then a 32-byte key whose y
+ * is written in its one form and is not a point of small order.
+ *
+ * The bytes are checked here because the runtimes this code runs on disagree
+ * about such keys. One reads a SubjectPublicKeyInfo with spare bits declared
+ * that the other refuses. One takes a key of small order, which has no
+ * secret and so is no identity: under the neutral point a fixed signature
+ * verifies for any bytes at all, and under the others for one text in two,
+ * four, or eight. Every reader has to reach one verdict on one file.
+ */
+export function isReplicaSigningKey(publicKeyBase64: string): boolean {
+  const spki = Buffer.from(publicKeyBase64, "base64");
+  if (spki.byteLength !== 44 || !spki.subarray(0, 12).equals(ED25519_SPKI_PREFIX)) return false;
+  const y = withoutSignOfX(spki.subarray(12));
+  return isBelowEd25519FieldPrime(y) && !isEd25519SmallOrderY(y);
+}
+
+/**
+ * Whether a signature text is one a record can be held to: 64 bytes whose
+ * first half is not a point of small order.
+ *
+ * An honest signer's first half is a random multiple of the base point, and
+ * is of small order about once in 2^252 signatures. A key holder can choose
+ * one, and the runtimes this code runs on then disagree: one takes the
+ * signature when the equation holds, and the other refuses it whatever the
+ * equation says. Every reader has to reach one verdict on one file, so the
+ * bytes are checked here, as a key's are.
+ */
+export function isReplicaSignature(signatureBase64: string): boolean {
+  const signature = Buffer.from(signatureBase64, "base64");
+  return (
+    signature.byteLength === 64 && !isEd25519SmallOrderY(withoutSignOfX(signature.subarray(0, 32)))
+  );
+}
+
+/** The 32 bytes of a point with the top bit, which is the sign of x, cleared: its y. */
+function withoutSignOfX(point: Uint8Array): Buffer {
+  const y = Buffer.from(point);
+  y[31] = (y[31] ?? 0) & 0x7f;
+  return y;
+}
+
+function isEd25519SmallOrderY(y: Uint8Array): boolean {
+  return ED25519_SMALL_ORDER_Y.some((point) => point.equals(y));
+}
+
+/**
  * Create a new device signing key and store it under the instance id it
  * certifies. Every identity starts here: the id comes from the key, so a new
  * identity is always a new key, and an old key is always the old id.
@@ -169,12 +251,22 @@ async function keyIsAbsent(store: CredentialStore, id: string): Promise<boolean>
   }
 }
 
-/** Verify a detached signature against a member's published public key. */
+/**
+ * Verify a detached signature against a member's published public key. A key
+ * that is not a sound Ed25519 key verifies nothing, and neither does a
+ * signature whose first half is a point of small order, whatever the runtime
+ * would say of either. Both texts are read as base64 leniently, as the two
+ * checks above read theirs: whether each is the one text of its bytes is the
+ * reader's to check before it calls this.
+ */
 export function verifyReplicaEntrySignature(input: {
   readonly publicKeyBase64: string;
   readonly payload: Uint8Array;
   readonly signatureBase64: string;
 }): boolean {
+  if (!isReplicaSigningKey(input.publicKeyBase64) || !isReplicaSignature(input.signatureBase64)) {
+    return false;
+  }
   try {
     const publicKey = createPublicKey({
       key: Buffer.from(input.publicKeyBase64, "base64"),

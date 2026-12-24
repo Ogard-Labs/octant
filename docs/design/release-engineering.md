@@ -525,6 +525,14 @@ Nightly (`preview`).
   Corrupting that backup must leave the migrated store intact and Octant
   stopped for recovery. Only fixed descriptions and verdicts enter the matrix.
   Native service health, reboot and live pairing still need separate evidence.
+- The paired update smoke test runs the server in disposable profiles. A
+  phone with Read only or Approve and steer access must be refused over
+  pinned loopback TLS before an update can fetch a listing or start a runner.
+  Phone and browser clients reconnect to two hosts with the same request ID
+  over in-process transports. Each host must report its own result exactly
+  once, including after restarting with only journal history. The test
+  supplies the runner files. Physical devices and native upgrades need
+  separate evidence.
 
 ### Signed Linux service evidence
 

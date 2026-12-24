@@ -56,6 +56,21 @@ export function* officeDescendants(parent: OfficeNode, name: string): Generator<
   }
 }
 
+/** Direct-child readers must account for the same structure as readers
+ * that follow compatibility alternatives or scan all descendants. */
+export function requireOfficeParents(root: OfficeNode, parents: Readonly<Record<string, string>>) {
+  function visit(parent: OfficeNode) {
+    for (const child of parent.children) {
+      if (Object.hasOwn(parents, child.name)) {
+        const expected = parents[child.name];
+        requireOffice(expected === parent.name && (expected !== root.name || parent === root));
+      }
+      visit(child);
+    }
+  }
+  visit(root);
+}
+
 export function officeText(node: OfficeNode): string {
   requireOffice(node.children.length === 0);
   return ooxmlText(node.xml.slice(node.openEnd, node.closeStart));
@@ -185,6 +200,9 @@ export function parseOfficeXml(data: Uint8Array, limit = MAX_OFFICE_XML_NODES) {
     // Reject aliases that could hide a protected range or a dependent formula.
     for (const [key, value] of attributes) {
       if (key !== "xmlns" && !key.startsWith("xmlns:")) continue;
+      // The viewer recognizes Strict OOXML aliases. This patcher cannot
+      // resolve them alongside transitional elements in the same part.
+      requireOffice(!value.startsWith("http://purl.oclc.org/ooxml/"));
       const prefix = key.slice(6);
       requireOffice(value && (!namespaces.has(prefix) || namespaces.get(prefix) === value));
       if (value === "http://schemas.openxmlformats.org/spreadsheetml/2006/main")

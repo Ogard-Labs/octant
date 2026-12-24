@@ -9,6 +9,7 @@ import {
   officeDescendants,
   officeText,
   requireOffice,
+  requireOfficeParents,
 } from "./workOfficeXml";
 import { parseMarkdownDeck, slidePlaceholderRole, slideTextLine } from "./workPptxAdapter";
 
@@ -85,7 +86,7 @@ function runFormat(run: OfficeNode, node: OfficeNode): string | undefined {
   return properties ? properties.xml.slice(properties.start, properties.end) : "";
 }
 
-function editRun(node: OfficeNode, value: string, edits: OfficeEdit[]): void {
+export function editRun(node: OfficeNode, value: string, edits: OfficeEdit[]): void {
   if (
     (node.name === "w:t" || node.name === "t") &&
     value.trim() !== value &&
@@ -285,6 +286,7 @@ function shapeText(body: OfficeNode): OfficeNode[] {
 export function reviseSlides(file: OfficePackage, content: string): void {
   const path = "ppt/presentation.xml";
   const deck = file.main(path, "presentationml.presentation.main", "p:presentation");
+  requireOfficeParents(deck, { "p:sldIdLst": "p:presentation", "p:sldId": "p:sldIdLst" });
   const ordered = officeChild(deck, "p:sldIdLst").children;
   const slides = parseMarkdownDeck(content, "revise");
   requireOffice(ordered.length === slides.length);
@@ -313,6 +315,7 @@ export function reviseSlides(file: OfficePackage, content: string): void {
       if (!officeDescendants(target, "p:charRg").next().done)
         characterTargets.add(Number(officeAttribute(target, "spid")));
     }
+    requireOfficeParents(slide, { "p:cSld": "p:sld", "p:spTree": "p:cSld" });
     const tree = officeChild(officeChild(slide, "p:cSld"), "p:spTree");
     const shapeIds = new Set<number>();
     for (const node of officeDescendants(tree, "p:cNvPr")) {
@@ -364,7 +367,10 @@ export function reviseSlides(file: OfficePackage, content: string): void {
           requireOffice(["0", "false"].includes(lock.attributes.get("noTextEdit") ?? "0"));
       }
     }
-    requireOffice(title === undefined && bullet === next.bullets.length);
+    // The adapter keeps a slide with no projected placeholders in order
+    // with a synthetic heading. It has no text owner and cannot be edited.
+    const blank = title === "Untitled" && bullet === 0 && !edits.length;
+    requireOffice((title === undefined || blank) && bullet === next.bullets.length);
     if (edits.length) repairWorkTransforms(tree, edits);
     file.edit(name, edits);
   }

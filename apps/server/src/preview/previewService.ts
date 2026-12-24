@@ -1,4 +1,6 @@
 import type { WindowId } from "@octant/contracts";
+import { extname } from "node:path";
+import { editPreviewOffice } from "./previewOfficeEditor";
 import { editPreviewText } from "./previewTextEditor";
 import type { PreviewTextRequest, PreviewTextReply } from "@octant/contracts/previews";
 import { randomUUID } from "node:crypto";
@@ -176,6 +178,11 @@ export interface PreviewProjectRootResolver {
 }
 
 export interface PreviewServiceOptions {
+  readonly officeScope?: (
+    window: WindowId,
+    target: PreviewTarget,
+    path: string,
+  ) => string | undefined;
   readonly targetResolver: PreviewTargetResolver;
   readonly projectRootResolver: PreviewProjectRootResolver;
   readonly hostId: PreviewHostId;
@@ -212,6 +219,7 @@ type CachedParsedPreview =
   | { readonly kind: "slides"; readonly parsed: ParsedSlides };
 
 export class PreviewService {
+  readonly #officeScope: PreviewServiceOptions["officeScope"];
   readonly #targetResolver: PreviewTargetResolver;
   readonly #projectRootResolver: PreviewProjectRootResolver;
   readonly #hostId: PreviewHostId;
@@ -222,6 +230,7 @@ export class PreviewService {
   readonly #parsedCache = new Map<string, CachedParsedPreview>();
 
   constructor(options: PreviewServiceOptions) {
+    this.#officeScope = options.officeScope;
     this.#targetResolver = options.targetResolver;
     this.#projectRootResolver = options.projectRootResolver;
     this.#hostId = options.hostId;
@@ -233,6 +242,7 @@ export class PreviewService {
   async text(input: {
     readonly authority: PreviewAuthorityContext;
     readonly request: PreviewTextRequest;
+    readonly currentWindow?: () => boolean;
     readonly current: () => Promise<boolean>;
   }): Promise<PreviewTextReply> {
     const { authority, request } = input;
@@ -249,6 +259,24 @@ export class PreviewService {
     const sourceRoot = resolution.folder ?? root.canonicalRoot;
     const path = resolveConfinedPath(sourceRoot, resolution.relativePath);
     if (!path.ok) return { kind: "unavailable" };
+    const format = extname(resolution.relativePath).slice(1).toLowerCase();
+    if (format === "docx" || format === "xlsx" || format === "pptx") {
+      const window = authority.localWindowId;
+      if (!window || request.target.boundCodeThreadId !== undefined)
+        return { kind: "unauthorized" };
+      return editPreviewOffice({
+        format,
+        path: path.absolutePath,
+        relativePath: resolution.relativePath,
+        root: sourceRoot,
+        request,
+        current: input.current,
+        scope: () =>
+          input.currentWindow?.() && resolution.current?.()
+            ? this.#officeScope?.(window, request.target, path.absolutePath)
+            : undefined,
+      });
+    }
     return editPreviewText({
       path: path.absolutePath,
       root: sourceRoot,

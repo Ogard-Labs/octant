@@ -26,6 +26,7 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { catchUpProjection, ProjectionRegistry } from "../persistence/projection";
 import { openSqlite } from "../persistence/sqlitePort";
+import { artifactFormatVectorSigner } from "./artifactFormatVectors.test-support";
 import {
   createReplicaDeviceKey,
   makeReplicaDeviceSigner,
@@ -1119,6 +1120,97 @@ describe("replica membership service", () => {
     expect(north.projection.state().holds(west.id(), 1)).toBe(false);
     expect(north.projection.state().holds(east.id(), 1)).toBe(true);
     expectKind(await north.service.execute({ kind: "pull" }), "pulled");
+  });
+
+  it("takes only the canonical bytes as a record, not every file that decodes to them", async () => {
+    const store = memoryStore();
+    const north = computer({ store: selected(store) });
+    const south = computer({ store: selected(store) });
+    const east = computer({ store: selected(store) });
+    const west = computer({ store: selected(store) });
+    const outsider = computer({ store: selected(store) });
+    await north.service.execute({ kind: "create-replica", displayName: "MacBook" });
+    await south.service.execute({ kind: "write-join-request", displayName: "Mac mini" });
+    // A name holding U+FFFD: an invalid byte in its place decodes to the same text.
+    await east.service.execute({ kind: "write-join-request", displayName: "Studio \ufffd" });
+    await west.service.execute({ kind: "write-join-request", displayName: "Laptop" });
+    await outsider.service.execute({ kind: "write-join-request", displayName: "Tablet" });
+    const mark = Uint8Array.of(0xef, 0xbb, 0xbf);
+    const fileAt = (path: string): Uint8Array => {
+      const bytes = store.files.get(path);
+      if (bytes === undefined) throw new Error(`The store holds no ${path}.`);
+      return bytes;
+    };
+    const resign = async (host: Computer, bytes: Uint8Array) => {
+      const path = `${host.id()}/1`;
+      const signature = signedText(
+        await makeReplicaDeviceSigner(host.credentials, host.id()).sign(bytes),
+      );
+      store.files.set(`${path}.json`, bytes);
+      store.files.set(`${path}.sig`, new TextEncoder().encode(signature));
+    };
+
+    // South signs its request again with a byte-order mark in front.
+    await resign(south, Buffer.concat([mark, fileAt(`${south.id()}/1.json`)]));
+    // East signs its request again with one invalid byte where the name has U+FFFD.
+    const replacement = Buffer.from("\ufffd", "utf8");
+    const eastBytes = Buffer.from(fileAt(`${east.id()}/1.json`));
+    const at = eastBytes.indexOf(replacement);
+    expect(at).toBeGreaterThan(0);
+    await resign(
+      east,
+      Buffer.concat([
+        eastBytes.subarray(0, at),
+        Uint8Array.of(0xff),
+        eastBytes.subarray(at + replacement.byteLength),
+      ]),
+    );
+    // West's signature file gains a byte-order mark and still decodes to the same text.
+    store.files.set(`${west.id()}/1.sig`, Buffer.concat([mark, fileAt(`${west.id()}/1.sig`)]));
+    // The outsider writes its own key with one of the two unused bits of the last character set.
+    const outsiderText = new TextDecoder().decode(fileAt(`${outsider.id()}/1.json`));
+    const key = (JSON.parse(outsiderText) as { origin: { publicKey: string } }).origin.publicKey;
+    const spare = `${key.slice(0, 58)}${String.fromCharCode(key.charCodeAt(58) + 1)}=`;
+    expect(replicaInstanceIdOf(spare)).toBe(String(outsider.id()));
+    await resign(outsider, new TextEncoder().encode(outsiderText.replace(key, spare)));
+    // A request under a second writing of one key: the same 32 bytes in a
+    // SubjectPublicKeyInfo that declares one spare bit. That text has an id
+    // of its own. A runtime that clears the declared bit reads the key it
+    // was made from when that key's last byte is even, as this published
+    // test key's is, and the signature then verifies.
+    const sample = artifactFormatVectorSigner("North");
+    const declared = Buffer.from(sample.publicKey, "base64");
+    expect((declared[43] ?? 1) & 1).toBe(0);
+    declared[11] = 0x01;
+    const second = declared.toString("base64");
+    const secondId = replicaInstanceIdOf(second) as ReplicaInstanceId;
+    const secondBytes = new TextEncoder().encode(
+      encodeReplicaEntry(
+        decodeReplicaMembershipEntry({
+          format: REPLICA_ENTRY_FORMAT,
+          kind: "join-request",
+          origin: { instanceId: secondId, displayName: "Phone", sequence: 1, publicKey: second },
+          requestedAt: NOW,
+        }),
+      ),
+    );
+    store.files.set(`${secondId}/1.json`, secondBytes);
+    store.files.set(`${secondId}/1.sig`, new TextEncoder().encode(sample.sign(secondBytes)));
+
+    const pulled = expectKind(await north.service.execute({ kind: "pull" }), "pulled");
+    expect(pulled.refused).toEqual(
+      expect.arrayContaining([
+        { instanceId: south.id(), sequence: 1, reason: "unreadable" },
+        { instanceId: east.id(), sequence: 1, reason: "unreadable" },
+        { instanceId: west.id(), sequence: 1, reason: "bad-signature" },
+        { instanceId: outsider.id(), sequence: 1, reason: "unreadable" },
+        { instanceId: secondId, sequence: 1, reason: "bad-signature" },
+      ]),
+    );
+    for (const host of [south, east, west, outsider]) {
+      expect(north.projection.state().holds(host.id(), 1)).toBe(false);
+    }
+    expect(north.projection.state().holds(secondId, 1)).toBe(false);
   });
 
   it("refuses a file filed under a path its body does not name", async () => {
