@@ -384,12 +384,6 @@ html[data-octant-increased-contrast="true"] .ask-card:not(.canvas-choice *) {
   outline-color: var(--octant-border-strong);
 }
 
-/* On a dark page the faint outline all but vanishes, so the family keeps the
-   standard hairline there, as the composer's box does. */
-:root[data-octant-theme-mode="dark"] :is(.callout.composer-notice, .thread-column > .callout) {
-  outline-color: var(--oct-hairline);
-}
-
 /* Under Glass with no ground the family is slightly see-through (maintainer
    decision, 2026-11-29): the composer box's step of ink mixed into the
    workspace colour, at half strength over the window's sheet, with no blur, so
