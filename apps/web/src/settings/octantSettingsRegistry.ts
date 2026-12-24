@@ -1195,6 +1195,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "helpers helper agents subagents threads you start own thread use the thread's model use model roles which model a helper runs on picked model tagged model coordinators workers",
         },
         {
+          id: settingId("agent-models-per-thread"),
+          label: "Choose agent models per thread",
+          scope: "host",
+          keywords:
+            "agents helper agents subagents per thread agents row model picker choose a model agents' model one thread differ thread's model model roles",
+        },
+        {
           id: settingId("review-flows"),
           label: "Review flows",
           scope: "host",

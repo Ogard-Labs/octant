@@ -64,6 +64,7 @@ export function OrchestrationRolesAndFlows(props: {
         flowsUsingRole={flowsUsingRole}
         focused={props.focusedSetting === "model-roles"}
         focusedHelpers={props.focusedSetting === "helpers-of-started-threads"}
+        focusedAgentModels={props.focusedSetting === "agent-models-per-thread"}
         providers={props.providers}
         routing={routing}
         {...(props.onOpenModelEndpoints === undefined

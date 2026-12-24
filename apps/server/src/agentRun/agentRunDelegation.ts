@@ -49,6 +49,7 @@ import {
   subagentReasoningValues,
 } from "@octant/domain";
 import type { HelperModelRole } from "@octant/domain/model-role-names";
+import type { PickedHelperModel } from "@octant/domain/thread-helper-model-policy";
 import type {
   ExternalContentIngestionResult,
   RecordExternalContentIngestionInput,
@@ -166,6 +167,15 @@ export interface AgentRunDelegationRouting {
    * each helper start; no tool input or client value reaches it.
    */
   readonly modelRolesApply: () => boolean;
+  /**
+   * The one model the person picked for this thread's helpers, while that
+   * choice is in force: a thread the person started, with Settings letting a
+   * thread choose. It stands in for a model the agent did not name, is judged
+   * as a named one is, and nothing replaces it when it cannot run the helper.
+   * The host answers at each helper start from its own records; no tool input
+   * or client value reaches it. Absent, or undefined, is no such choice.
+   */
+  readonly pickedModel?: () => PickedHelperModel | undefined;
   /**
    * The model roles a helper may name, with the names a person sees, read
    * from the host's own settings at each call.
@@ -289,7 +299,7 @@ function modelRoleAsksFirstMessage(named: HelperModelRole, asking: HelperModelRo
     String(asking.id) === String(named.id)
       ? ""
       : `${named.name} has no models of its own and uses ${asking.name}'s. `;
-  return `${borrowed}${asking.name} has Ask before using turned on, so no helper starts on it unasked. Tell the person: they can turn that off for the role in Settings → Orchestration → Model roles, or tag a model for this helper.`;
+  return `${borrowed}${asking.name} has Ask before using turned on, so no helper starts on it unasked. Tell the person: they can turn that off where the role's models are chosen (Settings → Orchestration → Model roles, the Project's models, or a coordinator's Model routing), or tag a model for this helper.`;
 }
 
 /**
@@ -435,12 +445,15 @@ export function agentRunDelegationCapabilities(
     options.routing === undefined
       ? undefined
       : helperModelRolesNow(options.routing, parent, targets, unavailable);
+  const picked = options.routing?.pickedModel?.();
   const unnamed =
     options.routing === undefined
       ? undefined
-      : options.routing.modelRolesApply()
-        ? ("model-roles" as const)
-        : ("thread-model" as const);
+      : picked !== undefined
+        ? ("picked-model" as const)
+        : options.routing.modelRolesApply()
+          ? ("model-roles" as const)
+          : ("thread-model" as const);
   return {
     posture,
     ...(parent === undefined
@@ -472,9 +485,19 @@ export function agentRunDelegationCapabilities(
     targetSelection: {
       explicit: true,
       // What a helper that names no model runs on: the model role for its
-      // job, or this thread's own model (`inherited*`). Said in words so a
-      // false `roleSlots` is not read as "name a model".
+      // job, this thread's own model (`inherited*`), or the one model the
+      // person picked for this thread's helpers (`pickedModel`). Said in
+      // words so a false `roleSlots` is not read as "name a model".
       ...(unnamed === undefined ? {} : { unnamed }),
+      ...(picked === undefined
+        ? {}
+        : {
+            pickedModel: {
+              providerInstanceId: String(picked.providerInstanceId),
+              modelId: String(picked.modelId),
+              ...(picked.reasoning === undefined ? {} : { reasoning: picked.reasoning }),
+            },
+          }),
       roleSlots: unnamed === "model-roles",
       reasoning: "advertised-values-only",
       options: "advertised-values-only",
@@ -678,6 +701,14 @@ function unroutedHelperMessage(
   return `No model can run this helper. ${named.join("; ")}${more > 0 ? `; and ${String(more)} more` : ""}. Name a model from capabilities with providerInstanceId and modelId.`;
 }
 
+/**
+ * Why the model the person picked for this thread's helpers cannot run one,
+ * said to the agent. It names no other model: the person named this one.
+ */
+function pickedModelRefusalMessage(modelId: string, providerName: string, words: string): string {
+  return `The person picked ${modelId} on ${providerName} for this thread's helpers, and it cannot run this helper: ${words}. No other model is tried. Name a model from capabilities with providerInstanceId and modelId, or tell the person.`;
+}
+
 /** Both harness transports use the same authorized role route and admission. */
 export async function startAgentRunDelegation(
   options: AgentRunDelegationOptions,
@@ -757,38 +788,77 @@ export async function startAgentRunDelegation(
         (reasoning === undefined ||
           target.reasoningByModel?.[modelId]?.includes(reasoning) === true),
     );
+  // The model the person picked for this thread's helpers stands in for one
+  // the agent did not name. It is judged as a named model is, and a helper it
+  // cannot run is refused here with the reason: nothing falls back.
+  const picked = explicit || namedRole !== undefined ? undefined : options.routing?.pickedModel?.();
+  if (picked !== undefined) {
+    let leftOut: ReadonlyArray<AgentsToolUnavailableTarget> | undefined;
+    const unavailable = () => (leftOut ??= options.listUnavailableTargets?.(helperPolicy) ?? []);
+    const refused = helperTargetRefusal({
+      targets: availableTargets,
+      unavailable,
+      providerInstanceId: String(picked.providerInstanceId),
+      modelId: String(picked.modelId),
+      reasoning: input.reasoning ?? picked.reasoning,
+    });
+    if (refused !== undefined)
+      return {
+        status: "refused",
+        reason: "delegate-picked-model-unavailable",
+        message: pickedModelRefusalMessage(
+          String(picked.modelId),
+          [...availableTargets, ...unavailable()].find(
+            (provider) => provider.providerInstanceId === String(picked.providerInstanceId),
+          )?.displayName ?? String(picked.providerInstanceId),
+          refused.words,
+        ),
+      };
+  }
+  const named =
+    picked === undefined
+      ? {
+          providerInstanceId: input.providerInstanceId,
+          modelId: input.modelId,
+          reasoning: input.reasoning,
+        }
+      : {
+          providerInstanceId: String(picked.providerInstanceId),
+          modelId: String(picked.modelId),
+          reasoning: input.reasoning ?? picked.reasoning,
+        };
   let explicitTarget: AgentRunControlParentFacts["parentRoute"] | undefined;
-  if (explicit) {
+  if (explicit || picked !== undefined) {
     const resolvedTarget =
-      input.providerInstanceId === undefined ? undefined : findTarget(input.providerInstanceId);
+      named.providerInstanceId === undefined ? undefined : findTarget(named.providerInstanceId);
     if (
       resolvedTarget === undefined ||
       resolvedTarget === "ambiguous" ||
-      input.modelId === undefined ||
-      !eligible(resolvedTarget.providerInstanceId, input.modelId, input.reasoning)
+      named.modelId === undefined ||
+      !eligible(resolvedTarget.providerInstanceId, named.modelId, named.reasoning)
     ) {
-      const refusal = targetHelperRunRefusal(options, input.providerInstanceId, helperPolicy);
+      const refusal = targetHelperRunRefusal(options, named.providerInstanceId, helperPolicy);
       return {
         status: "refused",
         reason: "delegate-target-unavailable",
         ...(refusal === undefined
           ? resolvedTarget === "ambiguous"
             ? {
-                message: `Multiple providers match "${String(input.providerInstanceId)}"; pass its exact providerInstanceId.`,
+                message: `Multiple providers match "${String(named.providerInstanceId)}"; pass its exact providerInstanceId.`,
               }
             : {}
           : { message: refusal }),
       };
     }
     let resolvedOptions: ProviderModelOptionValues | undefined;
-    let resolvedReasoning = input.reasoning;
-    if (input.options !== undefined || input.reasoning !== undefined) {
-      const declared = declaredOptionsFromTarget(resolvedTarget, input.modelId);
+    let resolvedReasoning = named.reasoning;
+    if (input.options !== undefined || named.reasoning !== undefined) {
+      const declared = declaredOptionsFromTarget(resolvedTarget, named.modelId);
       if (declared !== undefined || input.options !== undefined) {
         const optionCheck = resolveOrchestrationModelOptionValues({
           declaredOptions: declared,
-          modelId: input.modelId,
-          reasoning: input.reasoning,
+          modelId: named.modelId,
+          reasoning: named.reasoning,
           options: input.options,
         });
         if (!optionCheck.ok) {
@@ -799,13 +869,13 @@ export async function startAgentRunDelegation(
           };
         }
         resolvedOptions = optionCheck.modelOptionValues;
-        resolvedReasoning = optionCheck.reasoning ?? input.reasoning;
+        resolvedReasoning = optionCheck.reasoning ?? named.reasoning;
       }
     }
     try {
       explicitTarget = {
         providerInstanceId: decodeProviderInstanceId(resolvedTarget.providerInstanceId),
-        modelId: decodeProviderModelId(input.modelId),
+        modelId: decodeProviderModelId(named.modelId),
         ...(resolvedReasoning === undefined ? {} : { reasoning: resolvedReasoning }),
         ...(resolvedOptions === undefined || Object.keys(resolvedOptions).length === 0
           ? {}

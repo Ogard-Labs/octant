@@ -8,7 +8,15 @@ import {
   MAX_COORDINATORS_PER_PROJECT,
   MAX_COORDINATORS_PER_PROJECT_SETTING,
 } from "./octantLimits";
+import {
+  MAX_NATIVE_HARNESS_SLOT_CANDIDATES,
+  MAX_NATIVE_HARNESS_SLOTS,
+  NativeHarnessSlotCandidate,
+  NativeHarnessSlotId,
+  nativeHarnessSlotCandidateKey,
+} from "./nativeHarnessRouting";
 import { ProjectId } from "./projects";
+import { ReviewFlowName } from "./reviewFlows";
 
 /**
  * Coordinator threads (docs/design/coordinator-threads.md): the start
@@ -93,6 +101,57 @@ export const CoordinatorBounds = Schema.Struct({
   ),
 });
 export type CoordinatorBounds = typeof CoordinatorBounds.Type;
+
+/**
+ * One model role as a coordinator keeps it for itself: the role's models in
+ * order with their reasoning levels, and the role's two choices. It has the
+ * fields of a role's list in Settings that a person edits per role, so the
+ * routes that walk a role's list walk this one unchanged. A role's name stays
+ * in Settings.
+ */
+export const CoordinatorModelRoleChoice = Schema.Struct({
+  id: NativeHarnessSlotId,
+  candidates: Schema.Array(NativeHarnessSlotCandidate).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_NATIVE_HARNESS_SLOT_CANDIDATES),
+    Schema.makeFilter(
+      (candidates) =>
+        new Set(candidates.map(nativeHarnessSlotCandidateKey)).size === candidates.length,
+    ),
+  ),
+  askBeforeUsing: Schema.optional(Schema.Boolean),
+  continueOnFallback: Schema.optional(Schema.Boolean),
+});
+export type CoordinatorModelRoleChoice = typeof CoordinatorModelRoleChoice.Type;
+
+/**
+ * What a coordinator a person made keeps for itself, on its own thread record
+ * (docs/design/coordinator-threads.md, A coordinator's own choices). Each part
+ * left out follows the Project, and a record journaled before these fields
+ * existed decodes unchanged.
+ *
+ * `modelRoles` lists only the roles this coordinator chose its own models
+ * for; a role not listed uses the Project's list, then Settings'.
+ * `reviewFlows` is `off` where this coordinator and the workers it starts are
+ * sent no flows. `defaultFlow` names the flow this coordinator's guidance
+ * marks as the default; where no flow has that name any more, Settings'
+ * default is used.
+ */
+export const CoordinatorChoices = Schema.Struct({
+  modelRoles: Schema.optional(
+    Schema.Array(CoordinatorModelRoleChoice).check(
+      Schema.isMaxLength(MAX_NATIVE_HARNESS_SLOTS),
+      Schema.makeFilter((roles) => new Set(roles.map((role) => role.id)).size === roles.length),
+    ),
+  ),
+  reviewFlows: Schema.optional(Schema.Literal("off")),
+  defaultFlow: Schema.optional(ReviewFlowName),
+});
+export type CoordinatorChoices = typeof CoordinatorChoices.Type;
+export const decodeCoordinatorChoices = Schema.decodeUnknownSync(
+  CoordinatorChoices,
+  STRICT_DECODE_OPTIONS,
+);
 
 /** The level a person may fix for every worker a coordinator starts. */
 export const CoordinatorWorkerLevel = Schema.Literals([

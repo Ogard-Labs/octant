@@ -28,6 +28,7 @@ import { LinearIssueContextRequest } from "./linearIssueContext";
 import { BindingReceiptId, BindingRevisionId, ProjectFolderPath, ProjectId } from "./projects";
 import {
   CoordinatorBounds,
+  CoordinatorChoices,
   CoordinatorOpenWorkerLimit,
   CoordinatorStartingByProject,
   CoordinatorWorkerListing,
@@ -50,6 +51,7 @@ import {
 } from "./providers";
 import { UsageResumeThreadState } from "./usageResume";
 import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
+import { ThreadHelperModel } from "./threadHelperModel";
 import { BrowserProfileChoice } from "./projectBrowser";
 import { OfferedExtensionIds } from "./extensionIdentity";
 import { ThreadDocumentDelivery } from "./threadToolSteps";
@@ -494,6 +496,12 @@ export const CodeThread = Schema.Struct({
    */
   usageLimitHandoff: Schema.optional(ThreadUsageLimitHandoff),
   /**
+   * The person's choice of which model this thread's helpers run on; see
+   * {@link ThreadHelperModel}. Absent, the thread follows Settings. Never set
+   * on a coordinator or a worker, and not read while a thread is one.
+   */
+  helperModel: Schema.optional(ThreadHelperModel),
+  /**
    * How this thread delivers documents: absent until the person chooses (it
    * delivers Canvases meanwhile). `native-artifacts` is the person's choice to
    * publish with the provider's own artifact tool instead; see
@@ -534,6 +542,13 @@ export const CodeThread = Schema.Struct({
    * Absent, a worker starts at the level named, never above the coordinator's.
    */
   coordinatorWorkerLevel: Schema.optional(CoordinatorWorkerLevel),
+  /**
+   * What a coordinator a person made keeps for itself: its own models for a
+   * model role, review flows off, and its default flow; see
+   * {@link CoordinatorChoices}. Absent, it follows the Project in all three.
+   * Only a person sets it, and Stop coordinating drops it with the role.
+   */
+  coordinatorChoices: Schema.optional(CoordinatorChoices),
   /**
    * The coordinator that started this worker thread, recorded by the host at
    * creation and never changed. No wire command can set it.
@@ -1225,6 +1240,12 @@ export const CreateManagedCodeThreadCommand = Schema.Struct({
   linearIssueContext: Schema.optional(LinearIssueContextRequest),
   /** A terminal session in the Project's folder the thread starts from. */
   terminalSession: Schema.optional(TerminalSessionImportRequest),
+  /**
+   * The person's choice for this thread's helpers, made on the start screen
+   * beside its model. Only a person may send it, and the host checks it as a
+   * later change.
+   */
+  helperModel: Schema.optional(ThreadHelperModel),
 })
 
   .check(
@@ -1558,6 +1579,17 @@ export const CodeCommand = Schema.Union([
     ...CodeThreadCommandFields,
     bounds: CoordinatorBounds,
   }) /**
+   * A coordinator's own choices: its models for a model role, review flows
+   * off, and its default flow. Only a person at a local window or a device
+   * they paired sends it; no agent does. The choices replace the stored ones,
+   * so a part left out returns to the Project's. Refused on the Project
+   * conversation and on a designated planner, which keep none.
+   */,
+  Schema.Struct({
+    kind: Schema.Literal("set-code-thread-coordinator-choices"),
+    ...CodeThreadCommandFields,
+    choices: CoordinatorChoices,
+  }) /**
    * A coordinator's host-checked "done when" condition; only a person at a
    * local window or person-paired device may set or clear it. Leaving
    * `doneWhen` out clears the condition.
@@ -1581,6 +1613,16 @@ export const CodeCommand = Schema.Union([
     kind: Schema.Literal("set-code-thread-restart-continuation"),
     ...CodeThreadCommandFields,
     continueAfterRestart: Schema.Boolean,
+  }) /**
+   * The person's choice of which model this thread's helpers run on. Leaving
+   * `helperModel` out returns the thread to Settings. Only a person sends it,
+   * at a window or on a device they paired; no agent does. Refused on a
+   * coordinator and on a worker.
+   */,
+  Schema.Struct({
+    kind: Schema.Literal("set-code-thread-helper-model"),
+    ...CodeThreadCommandFields,
+    helperModel: Schema.optional(ThreadHelperModel),
   }) /**
    * Put a finished thread away without archiving it. The host refuses while a
    * turn is running or the thread waits on the person, so a thread never

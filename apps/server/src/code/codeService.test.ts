@@ -6242,6 +6242,7 @@ describe("CodeService commands", () => {
       { coordinatorWorkerLevel: "full-access" as const },
       { coordinatorChoice: { role: "deep" as const, rank: "main" as const } },
       { coordinatorFlow: "Security" },
+      { coordinatorChoices: { reviewFlows: "off" as const } },
     ]) {
       await expect(
         fixture.service.execute(ids.window, {
@@ -6251,6 +6252,218 @@ describe("CodeService commands", () => {
       ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     }
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  describe("a coordinator's own choices", () => {
+    const model = (modelId: string) => ({
+      hostId: "00000000-0000-4000-8000-0000000010aa" as never,
+      providerInstanceId: ids.provider as never,
+      modelId: modelId as never,
+    });
+    const settingsRoles = {
+      slots: [
+        { id: "default" as never, candidates: [model("model-a"), model("model-b")] },
+        { id: "slow" as never, candidates: [model("model-b")] },
+      ],
+    };
+    const choices = {
+      modelRoles: [
+        {
+          id: "default" as never,
+          candidates: [{ ...model("model-b"), reasoning: "high" }],
+          askBeforeUsing: true,
+        },
+      ],
+      reviewFlows: "off" as const,
+      defaultFlow: "Security",
+    };
+    const change = (next: unknown, expectedVersion = 1) => ({
+      kind: "set-code-thread-coordinator-choices" as const,
+      threadId: ids.thread,
+      expectedVersion,
+      choices: next as never,
+    });
+    const coordinatorFixture = (current = thread({ coordinator: true, messageWake: true })) =>
+      serviceFixture({ threads: [current], modelRolesInSettings: () => settingsRoles });
+    const journaled = (fixture: ReturnType<typeof serviceFixture>) =>
+      fixture.persistence.journal.append.mock.calls.at(-1)?.[0];
+
+    it("journals the choices on the coordinator's record under the version it was read at", async () => {
+      const fixture = coordinatorFixture();
+      const set = await fixture.service.execute(ids.window, change(choices));
+      expect(set).toEqual({
+        kind: "thread-updated",
+        thread: expect.objectContaining({ coordinatorChoices: choices, version: 2 }),
+      });
+      expect(journaled(fixture)).toMatchObject({
+        aggregate: { aggregateType: "code-thread", aggregateId: ids.thread },
+        expectedVersion: 1,
+        events: [
+          {
+            eventName: "code.thread-updated@1",
+            payload: { thread: { coordinator: true, coordinatorChoices: choices, version: 2 } },
+          },
+        ],
+      });
+    });
+
+    it("refuses a change made against a stale version and journals nothing", async () => {
+      const fixture = coordinatorFixture(thread({ coordinator: true, version: 2 as never }));
+      await expect(fixture.service.execute(ids.window, change(choices))).rejects.toMatchObject({
+        failure: { category: "stale" },
+      });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    });
+
+    it("keeps the choices across the coordinator's other changes and replaces them whole", async () => {
+      const fixture = coordinatorFixture();
+      await fixture.service.execute(ids.window, change(choices));
+      const stored = journaled(fixture).events[0].payload.thread;
+      fixture.persistence.readCodeThread.mockReturnValue(stored);
+      await fixture.service.execute(ids.window, {
+        kind: "set-code-thread-coordinator-bounds",
+        threadId: ids.thread,
+        expectedVersion: 2,
+        bounds: { rounds: 4 },
+      });
+      const bounded = journaled(fixture).events[0].payload.thread;
+      expect(bounded.coordinatorChoices).toEqual(choices);
+      fixture.persistence.readCodeThread.mockReturnValue(bounded);
+      await fixture.service.execute(ids.window, {
+        kind: "set-code-thread-message-wake",
+        threadId: ids.thread,
+        expectedVersion: 3,
+        wake: false,
+      });
+      const quiet = journaled(fixture).events[0].payload.thread;
+      expect(quiet.coordinatorChoices).toEqual(choices);
+      expect(quiet.coordinatorBounds).toEqual({ rounds: 4 });
+      fixture.persistence.readCodeThread.mockReturnValue(quiet);
+      // A part left out returns to the Project's: only the default flow stays.
+      await fixture.service.execute(ids.window, change({ defaultFlow: "Security" }, 4));
+      const narrowed = journaled(fixture).events[0].payload.thread;
+      expect(narrowed.coordinatorChoices).toEqual({ defaultFlow: "Security" });
+      expect(narrowed.coordinatorBounds).toEqual({ rounds: 4 });
+      fixture.persistence.readCodeThread.mockReturnValue(narrowed);
+      // Returning every part leaves no field on the record.
+      await fixture.service.execute(ids.window, change({ modelRoles: [] }, 5));
+      const cleared = journaled(fixture).events[0].payload.thread;
+      expect("coordinatorChoices" in cleared).toBe(false);
+      expect(cleared.coordinator).toBe(true);
+    });
+
+    it("answers the choices a coordinator already keeps without appending anything", async () => {
+      const fixture = coordinatorFixture(
+        thread({ coordinator: true, coordinatorChoices: choices as never }),
+      );
+      await expect(fixture.service.execute(ids.window, change(choices))).resolves.toMatchObject({
+        kind: "thread-updated",
+        thread: { version: 1 },
+      });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    });
+
+    it("drops the choices with the role at Stop coordinating", async () => {
+      const fixture = coordinatorFixture(
+        thread({ coordinator: true, messageWake: true, coordinatorChoices: choices as never }),
+      );
+      await fixture.service.execute(ids.window, {
+        kind: "set-code-thread-coordinator",
+        threadId: ids.thread,
+        expectedVersion: 1,
+        coordinator: false,
+      });
+      const stopped = journaled(fixture).events[0].payload.thread;
+      expect("coordinator" in stopped).toBe(false);
+      expect("coordinatorChoices" in stopped).toBe(false);
+    });
+
+    it("refuses a model Settings does not list for the role, with the reason", async () => {
+      const fixture = coordinatorFixture();
+      await expect(
+        fixture.service.execute(
+          ids.window,
+          change({ modelRoles: [{ id: "slow", candidates: [model("model-a")] }] }),
+        ),
+      ).rejects.toMatchObject({
+        failure: {
+          category: "invalid",
+          message:
+            "model-a is not in Settings for Reviewer. A coordinator can use only the models Settings lists.",
+        },
+      });
+      // A host that cannot read Settings' roles lists no model, so none is kept.
+      const unread = serviceFixture({ threads: [thread({ coordinator: true })] });
+      await expect(
+        unread.service.execute(ids.window, change({ modelRoles: choices.modelRoles })),
+      ).rejects.toMatchObject({ failure: { category: "invalid" } });
+      await expect(
+        unread.service.execute(ids.window, change({ reviewFlows: "off" })),
+      ).resolves.toMatchObject({ kind: "thread-updated" });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    });
+
+    it("refuses a routine and the host's own actor, which are not a person", async () => {
+      const fixture = coordinatorFixture();
+      await expect(
+        fixture.service.execute(ROUTINE_HOST_SCOPE_ID, change(choices)),
+      ).rejects.toMatchObject({
+        failure: {
+          category: "unauthorized",
+          message: "Only a person can change a coordinator's model routing.",
+        },
+      });
+      await expect(
+        fixture.service.execute(ids.window, change(choices), undefined, {
+          actor: { kind: "system", actorId: "octant-local" as never },
+        }),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+      expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    });
+
+    it("refuses a thread that is not a coordinator, the Project conversation and a designated planner", async () => {
+      const plain = serviceFixture({ modelRolesInSettings: () => settingsRoles });
+      await expect(plain.service.execute(ids.window, change(choices))).rejects.toMatchObject({
+        failure: {
+          category: "invalid",
+          message: "Only a coordinator thread keeps its own model routing.",
+        },
+      });
+
+      const planner = coordinatorFixture();
+      Object.assign(planner.persistence, { readCodePlannerThreadId: () => ids.thread });
+      await expect(planner.service.execute(ids.window, change(choices))).rejects.toMatchObject({
+        failure: {
+          category: "invalid",
+          message: "A designated planner keeps no model routing of its own. It uses the Project's.",
+        },
+      });
+
+      const conversation = coordinatorFixture();
+      conversation.persistence.journal.replayAggregate.mockImplementation(((query: {
+        readonly aggregateType: string;
+      }) =>
+        query.aggregateType === "code-project-conversation"
+          ? [
+              {
+                eventName: "code.project-conversation-bound@1",
+                payload: { projectId: ids.project, threadId: ids.thread },
+              },
+            ]
+          : []) as never);
+      await expect(conversation.service.execute(ids.window, change(choices))).rejects.toMatchObject(
+        {
+          failure: {
+            category: "invalid",
+            message:
+              "The Project conversation keeps no model routing of its own. It uses the Project's.",
+          },
+        },
+      );
+      for (const fixture of [plain, planner, conversation]) {
+        expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+      }
+    });
   });
 
   it("erases harness-delegated approvals rather than storing a false", async () => {
@@ -10035,6 +10248,8 @@ function serviceFixture(
     readonly resolveThreadExtraFolders?: CodeServiceOptions["resolveThreadExtraFolders"];
     readonly newThreadOfferIds?: CodeServiceOptions["newThreadOfferIds"];
     readonly workflowOwnerOfOperation?: CodeServiceOptions["workflowOwnerOfOperation"];
+    readonly modelRolesInSettings?: CodeServiceOptions["modelRolesInSettings"];
+    readonly helperModelRolesSetUp?: CodeServiceOptions["helperModelRolesSetUp"];
   } = {},
 ) {
   const threads = options.threads ?? [thread()];
@@ -10162,6 +10377,12 @@ function serviceFixture(
       ? {}
       : { threadRepositories: options.threadRepositories }),
     ...(options.threadStrict === undefined ? {} : { threadStrict: options.threadStrict }),
+    ...(options.modelRolesInSettings === undefined
+      ? {}
+      : { modelRolesInSettings: options.modelRolesInSettings }),
+    ...(options.helperModelRolesSetUp === undefined
+      ? {}
+      : { helperModelRolesSetUp: options.helperModelRolesSetUp }),
     ...(options.workflowOwnerOfOperation === undefined
       ? {}
       : { workflowOwnerOfOperation: options.workflowOwnerOfOperation }),
@@ -12342,5 +12563,267 @@ describe("a Code snooze until checks finish", () => {
     } finally {
       host.connection.close();
     }
+  });
+});
+
+describe("the model a Code thread's agents run on", () => {
+  const person = { fromPerson: true as const };
+  const pickedModel = {
+    kind: "model" as const,
+    providerInstanceId: ids.provider,
+    modelId: "model-b",
+    reasoning: "high",
+  };
+  const change = (helperModel: unknown, expectedVersion = 1) => ({
+    kind: "set-code-thread-helper-model" as const,
+    threadId: ids.thread,
+    expectedVersion,
+    ...(helperModel === undefined ? {} : { helperModel }),
+  });
+  const NOT_A_PERSON =
+    "Only you, from a window or a device you paired, can choose the model a thread's agents run on.";
+  const lastJournaled = (fixture: ReturnType<typeof serviceFixture>) =>
+    fixture.persistence.journal.append.mock.calls.at(-1)?.[0] as
+      | {
+          readonly expectedVersion: number;
+          readonly events: ReadonlyArray<{
+            readonly eventName: string;
+            readonly payload: { readonly thread: Record<string, unknown> };
+          }>;
+        }
+      | undefined;
+  /** A host that holds the provider account a picked model names. */
+  function knownProviderFixture(options: Parameters<typeof serviceFixture>[0] = {}) {
+    const fixture = serviceFixture({ project: rememberedFullAccessProject, ...options });
+    fixture.persistence.readProviderInstance.mockReturnValue({ id: ids.provider } as never);
+    return fixture;
+  }
+
+  it("saves each choice under the thread's version as one journaled change, and clears it for Use Settings", async () => {
+    const fixture = knownProviderFixture({ helperModelRolesSetUp: () => true });
+    let version = 1;
+    for (const choice of [{ kind: "thread-model" }, { kind: "model-roles" }, pickedModel]) {
+      await expect(
+        fixture.service.execute(ids.window, change(choice, version), undefined, person),
+      ).resolves.toMatchObject({
+        kind: "thread-updated",
+        thread: { helperModel: choice, version: version + 1 },
+      });
+      const journaled = lastJournaled(fixture);
+      expect(journaled).toMatchObject({
+        expectedVersion: version,
+        events: [{ eventName: "code.thread-updated@1" }],
+      });
+      expect(journaled?.events[0]?.payload.thread).toMatchObject({ helperModel: choice });
+      fixture.persistence.readCodeThread.mockReturnValue(
+        journaled?.events[0]?.payload.thread as never,
+      );
+      version += 1;
+    }
+    // The same choice again changes nothing and journals nothing.
+    await fixture.service.execute(ids.window, change(pickedModel, version), undefined, person);
+    expect(fixture.persistence.journal.append).toHaveBeenCalledTimes(3);
+
+    await expect(
+      fixture.service.execute(ids.window, change(undefined, version), undefined, person),
+    ).resolves.toMatchObject({ kind: "thread-updated", thread: { version: version + 1 } });
+    expect(lastJournaled(fixture)?.events[0]?.payload.thread).not.toHaveProperty("helperModel");
+  });
+
+  it("refuses a change made against a stale version", async () => {
+    const fixture = knownProviderFixture({ threads: [thread({ version: 4 as never })] });
+    await expect(
+      fixture.service.execute(ids.window, change({ kind: "thread-model" }, 3), undefined, person),
+    ).rejects.toMatchObject({ failure: { category: "stale" } });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("refuses everyone but the person: a host caller, an agent's tool and a routine, at a change and at a start", async () => {
+    const fixture = knownProviderFixture();
+    const started = serviceFixture({ threads: [] });
+    for (const [scope, context] of [
+      [ids.window, undefined],
+      [ids.window, {}],
+      [ROUTINE_HOST_SCOPE_ID, person],
+    ] as const) {
+      await expect(
+        fixture.service.execute(scope, change({ kind: "thread-model" }), undefined, context),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized", message: NOT_A_PERSON } });
+      // Clearing is a change too.
+      await expect(
+        fixture.service.execute(scope, change(undefined), undefined, context),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+      await expect(
+        started.service.execute(
+          scope,
+          { kind: "create-code-thread", thread: thread({ helperModel: { kind: "thread-model" } }) },
+          undefined,
+          context,
+        ),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized", message: NOT_A_PERSON } });
+    }
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+    expect(started.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("refuses a coordinator, a Project's planner and a worker the field, whoever asks", async () => {
+    const COORDINATOR =
+      "A coordinator's agents follow model roles, so it keeps no choice of its own.";
+    const coordinator = knownProviderFixture({ threads: [thread({ coordinator: true })] });
+    for (const choice of [{ kind: "thread-model" }, pickedModel, undefined])
+      await expect(
+        coordinator.service.execute(ids.window, change(choice), undefined, person),
+      ).rejects.toMatchObject({ failure: { category: "invalid", message: COORDINATOR } });
+    expect(coordinator.persistence.journal.append).not.toHaveBeenCalled();
+
+    const planner = knownProviderFixture();
+    Object.assign(planner.persistence, { readCodePlannerThreadId: () => ids.thread });
+    await expect(
+      planner.service.execute(ids.window, change({ kind: "thread-model" }), undefined, person),
+    ).rejects.toMatchObject({ failure: { category: "invalid", message: COORDINATOR } });
+
+    const worker = knownProviderFixture({
+      threads: [
+        thread({
+          coordinatorThreadId: decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff"),
+        }),
+      ],
+    });
+    await expect(
+      worker.service.execute(ids.window, change({ kind: "thread-model" }), undefined, person),
+    ).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "A worker's agents follow model roles, so it keeps no choice of its own.",
+      },
+    });
+    expect(worker.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("refuses model roles before any role is set up and a picked model whose provider account is gone", async () => {
+    const fixture = serviceFixture({
+      project: rememberedFullAccessProject,
+      helperModelRolesSetUp: () => false,
+    });
+    await expect(
+      fixture.service.execute(ids.window, change({ kind: "model-roles" }), undefined, person),
+    ).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "Set up model roles in Settings before a thread's agents use them.",
+      },
+    });
+    await expect(
+      fixture.service.execute(ids.window, change(pickedModel), undefined, person),
+    ).rejects.toMatchObject({
+      failure: {
+        category: "invalid",
+        message: "That model's provider account is not on this computer.",
+      },
+    });
+    expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("carries the person's choice on the creation command, and a thread started without one keeps none", async () => {
+    const chosen = serviceFixture({ threads: [] });
+    await expect(
+      chosen.service.execute(
+        ids.window,
+        { kind: "create-code-thread", thread: thread({ helperModel: { kind: "thread-model" } }) },
+        undefined,
+        person,
+      ),
+    ).resolves.toMatchObject({
+      kind: "thread-created",
+      thread: { helperModel: { kind: "thread-model" } },
+    });
+
+    // A worker a coordinator starts carries none, whoever asks.
+    const byCoordinator = serviceFixture({ threads: [] });
+    await expect(
+      byCoordinator.service.execute(
+        ids.window,
+        { kind: "create-code-thread", thread: thread({ helperModel: { kind: "thread-model" } }) },
+        undefined,
+        {
+          ...person,
+          coordinatorThreadId: decodeCodeThreadId("20000000-0000-4000-8000-0000000000ff"),
+        },
+      ),
+    ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(byCoordinator.persistence.journal.append).not.toHaveBeenCalled();
+
+    // A host caller that names no choice starts a thread as before.
+    const plain = serviceFixture({ threads: [] });
+    const created = await plain.service.execute(ROUTINE_HOST_SCOPE_ID, {
+      kind: "create-code-thread",
+      thread: thread(),
+    });
+    expect(created).toMatchObject({ kind: "thread-created" });
+    expect(created).not.toHaveProperty("thread.helperModel");
+  });
+
+  it("carries the choice on a start in a new worktree, and refuses it there from anyone but the person before any worktree is made", async () => {
+    const resolvedHead = "a".repeat(40);
+    const command = {
+      kind: "create-managed-code-thread",
+      threadId: decodeCodeThreadId("00000000-0000-4000-8000-000000001301"),
+      projectId: ids.project,
+      bindingRevisionId: ids.binding,
+      title: "Managed work",
+      providerInstanceId: ids.provider,
+      modelId: "model-a",
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      deliveryTarget: {
+        branchIntent: "feature/managed",
+        remoteName: "origin",
+        proposedBaseRepository: "octant/octant",
+        proposedBaseBranch: "development",
+        outcomeKind: "opened-pr",
+        confirmedAt: now,
+      },
+      sourceBranch: "development",
+      startFromOrigin: true,
+      remoteName: "origin",
+      helperModel: { kind: "thread-model" },
+    } as const;
+    const creationPort = () => ({
+      prepare: vi.fn(async () => ({
+        status: "prepared" as const,
+        preparation: {
+          repositoryId: decodeCodeRepositoryId(repositoryId),
+          checkoutId: "00000000-0000-4000-8000-000000001302" as never,
+          branchIntent: "feature/managed",
+          resolvedHead,
+          mode: "origin" as const,
+          sourceBranch: "development",
+          remoteName: "origin",
+          fetchedAt: now,
+        },
+      })),
+      commit: vi.fn(async () => ({
+        status: "created" as const,
+        receiptId: "00000000-0000-4000-8000-000000001303",
+        expectedHead: resolvedHead,
+      })),
+      cleanup: vi.fn(async () => ({ status: "removed" as const })),
+    });
+
+    const refusedPort = creationPort();
+    const refused = serviceFixture({ threads: [], managedThreadCreation: refusedPort as never });
+    await expect(refused.service.execute(ids.window, command)).rejects.toMatchObject({
+      failure: { category: "unauthorized", message: NOT_A_PERSON },
+    });
+    expect(refusedPort.prepare).not.toHaveBeenCalled();
+    expect(refused.persistence.journal.append).not.toHaveBeenCalled();
+
+    const chosen = serviceFixture({ threads: [], managedThreadCreation: creationPort() as never });
+    await expect(
+      chosen.service.execute(ids.window, command, undefined, person),
+    ).resolves.toMatchObject({
+      kind: "managed-thread-created",
+      thread: { helperModel: { kind: "thread-model" } },
+    });
   });
 });

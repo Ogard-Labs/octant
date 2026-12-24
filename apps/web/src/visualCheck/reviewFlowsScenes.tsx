@@ -1,6 +1,10 @@
 import type { AgentRunSettingsClient } from "@octant/client-runtime/agent-run-settings-client";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import {
+  decodeCoordinatorChoices,
+  decodeNativeHarnessProjectRoutingOverride,
+  decodeNativeHarnessRoutingSettings,
+  decodeNativeHarnessSlotCandidate,
   decodeProviderObservedState,
   LOCAL_HOST_ID,
   NATIVE_HARNESS_BUILT_IN_SLOTS,
@@ -9,7 +13,15 @@ import {
 } from "@octant/contracts";
 import type { ReviewFlowsView } from "@octant/contracts/review-flows";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
+import CoordinatorModelRoutingDialog, {
+  type CoordinatorModelRoutingDialogProps,
+} from "../code/CoordinatorModelRoutingDialog";
 import type { CodeController } from "../code/useCodeController";
+import {
+  modelRolePickerGroups,
+  modelRoleProviderOptions,
+  nativeHarnessReadinessById,
+} from "../harness/modelRoleOptions";
 import type { ProviderController } from "../providers/useProviderController";
 import { EXAMPLE_REVIEW_FLOWS } from "../reviewFlows/reviewFlowEdits";
 import type { ReviewFlowsRecordClient } from "../reviewFlows/useReviewFlowsRecord";
@@ -21,10 +33,13 @@ import { drawn } from "./surfaceScenes";
  * Settings › Orchestration with its review flows, drawn by the real page over
  * fixed data with no host behind it: the Coordinators settings, model roles
  * that have models, the four example flows with one stage opened, one check
- * outside the flows, and the Limits fold closed.
+ * outside the flows, and the Limits fold closed. A coordinator's Model routing
+ * dialog is drawn over the same roles and flows.
  */
 
 const noop = (): void => undefined;
+// A stand-in below holds only what the drawn page reads, as the scenes beside
+// this one hand a part of a controller to a page that asks for the whole.
 const { default: builder, slow: reviewer, quick, deep } = NATIVE_HARNESS_BUILT_IN_SLOTS;
 
 const CAPABILITIES = {
@@ -103,7 +118,7 @@ function providerController(): ProviderController {
     probeFailures: new Map(),
     credentialManagementAvailable: false,
     verifyModelTools: async () => ({ outcome: "supported" }),
-  } as unknown as ProviderController;
+  } as never;
 }
 
 function candidate(account: ProviderInstance | undefined, modelId: string, reasoning?: string) {
@@ -119,7 +134,7 @@ function candidate(account: ProviderInstance | undefined, modelId: string, reaso
 /** Four roles with a model each; the Reviewer has a fallback, and Scout has none of its own. */
 function modelRoles(): NativeHarnessRoutingSettings {
   const [first, , second] = USAGE_LIMIT_ACCOUNTS;
-  return {
+  return decodeNativeHarnessRoutingSettings({
     configuration: {
       slots: [
         { id: builder, candidates: [candidate(first, "claude-sonnet-4", "medium")] },
@@ -134,7 +149,7 @@ function modelRoles(): NativeHarnessRoutingSettings {
     },
     version: 1,
     updatedAt: VISUAL_NOW,
-  } as unknown as NativeHarnessRoutingSettings;
+  });
 }
 
 const FLOWS: ReviewFlowsView = {
@@ -153,22 +168,22 @@ const FLOWS: ReviewFlowsView = {
   canChange: true,
 };
 
-const nativeHarnessClient = {
+const nativeHarnessClient: NativeHarnessClient = {
   routing: async () => modelRoles(),
   updateRouting: async () => ({ kind: "routing-settings", settings: modelRoles() }),
-} as unknown as NativeHarnessClient;
+} as never;
 
-const agentRunSettingsClient = {
+const agentRunSettingsClient: AgentRunSettingsClient = {
   current: async () => ({ creationPosture: "automatic", version: 1, updatedAt: VISUAL_NOW }),
   update: async () => ({ creationPosture: "automatic", version: 1, updatedAt: VISUAL_NOW }),
-} as unknown as AgentRunSettingsClient;
+} as never;
 
 const reviewFlowsClient: ReviewFlowsRecordClient = {
   read: async () => FLOWS,
   change: async () => FLOWS,
 };
 
-const codeController = {
+const codeController: CodeController = {
   bootstrap: {
     settings: {
       defaultExecutionPolicy: "approval-gated",
@@ -181,7 +196,7 @@ const codeController = {
     activity: [],
   },
   updateSettings: async () => true,
-} as unknown as CodeController;
+} as never;
 
 /**
  * UI's Live QA, the box the scene list presses: the last flow's last stage,
@@ -219,10 +234,95 @@ function ReviewFlowsScene() {
   );
 }
 
+const PROJECT = "33333333-3333-4333-8333-333333333333";
+
+/** The roles above, with a second model Settings lists for Hard problems. */
+function routingRoles(): NativeHarnessRoutingSettings {
+  const roles = modelRoles();
+  const second = decodeNativeHarnessSlotCandidate(
+    candidate(USAGE_LIMIT_ACCOUNTS[2], "gpt-5", "high"),
+  );
+  return {
+    ...roles,
+    configuration: {
+      ...roles.configuration,
+      slots: roles.configuration.slots.map((slot) =>
+        slot.id === deep ? { ...slot, candidates: [...slot.candidates, second] } : slot,
+      ),
+    },
+  };
+}
+
+/** The Project chose Hard problems for itself; every other role is Settings'. */
+const routingClient: CoordinatorModelRoutingDialogProps["client"] = {
+  routing: async () => routingRoles(),
+  updateRouting: async () => ({ kind: "routing-settings", settings: routingRoles() }),
+  projectRoutingState: async () => ({
+    override: decodeNativeHarnessProjectRoutingOverride({
+      projectId: PROJECT,
+      configuration: {
+        slots: [{ id: deep, candidates: [candidate(USAGE_LIMIT_ACCOUNTS[2], "gpt-5", "high")] }],
+        jobSlots: [],
+      },
+      version: 1,
+      updatedAt: VISUAL_NOW,
+    }),
+    version: 1,
+  }),
+};
+
+/** The dialog's roles are a long list; the picture ends on the flows. */
+async function modelRoutingEndInView(): Promise<void> {
+  await drawn(".coordinator-model-routing__row")();
+  const body = document.querySelector(".coordinator-model-routing__body");
+  body?.scrollTo({ top: body.scrollHeight });
+}
+
+/**
+ * A coordinator's Model routing dialog, scrolled to its end: Hard problems on
+ * the list the Project chose, the Reviewer on a list of the coordinator's
+ * own, then Review flows and a Default flow the coordinator named.
+ */
+function ModelRoutingScene() {
+  const [first, , second] = USAGE_LIMIT_ACCOUNTS;
+  const controller = providerController();
+  return (
+    <CoordinatorModelRoutingDialog
+      choices={decodeCoordinatorChoices({
+        modelRoles: [
+          {
+            id: reviewer,
+            candidates: [candidate(first, "claude-sonnet-4"), candidate(second, "gpt-5", "high")],
+          },
+        ],
+        defaultFlow: "Security",
+      })}
+      client={routingClient}
+      groups={modelRolePickerGroups(controller)}
+      hostId={LOCAL_HOST_ID}
+      onClose={noop}
+      onEditInSettings={noop}
+      onSave={async () => ({ status: "ok" })}
+      projectId={PROJECT}
+      projectReviewFlowsOff={false}
+      readiness={nativeHarnessReadinessById(modelRoleProviderOptions(controller))}
+      reviewFlowsClient={reviewFlowsClient}
+      serverUrl="http://127.0.0.1:1"
+      title="Backlog"
+      windowCapability="visual-check"
+    />
+  );
+}
+
 export const REVIEW_FLOWS_RENDERERS = [
   {
     id: "settings-review-flows",
     render: () => <ReviewFlowsScene />,
     settled: reviewFlowsInView,
+  },
+  {
+    id: "coordinator-model-routing",
+    render: () => <ModelRoutingScene />,
+    settled: modelRoutingEndInView,
   },
 ];

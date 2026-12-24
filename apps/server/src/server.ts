@@ -1242,6 +1242,7 @@ export function startOctantServer(
       roots,
       workAttachments,
     } = yield* wireCode({
+      nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadFollowUpSuggestions,
       threadUnfinishedWork,
@@ -1875,6 +1876,7 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      nativeHarnessRoutingStore,
       agentMentionSearch,
       hostDrain,
       newThreadOfferIds,
@@ -2160,6 +2162,7 @@ export function startOctantServer(
       sendThreadTurn,
       startProjectThread,
     } = yield* wireWork({
+      nativeHarnessRoutingStore,
       newThreadOfferIds,
       threadRuntimeScratch,
       workThreadActionsSlot,

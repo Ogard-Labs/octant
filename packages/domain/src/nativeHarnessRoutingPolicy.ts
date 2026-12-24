@@ -3,6 +3,7 @@ import {
   DEFAULT_NATIVE_HARNESS_JOB_SLOTS,
   NATIVE_HARNESS_BUILT_IN_SLOTS,
   type AgentRunRole,
+  type CoordinatorModelRoleChoice,
   type HelpersOfStartedThreads,
   type NativeHarnessCandidateRejectionReason,
   type NativeHarnessJob,
@@ -51,6 +52,12 @@ export interface ResolveNativeHarnessRouteInput {
   readonly host: NativeHarnessRoutingConfiguration;
   /** A Project's own configuration, consulted before the host's. */
   readonly project?: NativeHarnessRoutingConfiguration;
+  /**
+   * The roles a coordinator chose its own models for, consulted before the
+   * Project's. Passed for the coordinator's own calls and for those of the
+   * workers it started, and absent for every other thread.
+   */
+  readonly coordinator?: ReadonlyArray<CoordinatorModelRoleChoice> | undefined;
   readonly facts: (candidate: NativeHarnessSlotCandidate) => NativeHarnessCandidateFacts;
   /** Whether a slot's circuit breaker is open, which refuses the whole slot. */
   readonly circuitOpen?: (slotId: NativeHarnessSlotId) => boolean;
@@ -257,18 +264,39 @@ function bindingFor(
   return DEFAULT_NATIVE_HARNESS_JOB_SLOTS.find((binding) => binding.job === job)?.slotId;
 }
 
+/** Whose choice a role's list in force is. */
+export type ModelRoleListSource = "coordinator" | "project" | "settings";
+
+/** The three places a role's list is kept, nearest the thread first. */
+export interface ModelRoleLists {
+  readonly host: NativeHarnessRoutingConfiguration;
+  readonly project?: NativeHarnessRoutingConfiguration | undefined;
+  readonly coordinator?: ReadonlyArray<CoordinatorModelRoleChoice> | undefined;
+}
+
 /**
- * A role's list in force: the Project's choice for the role, then Settings'.
- * Every route decided here reads the list through this one function, so a
- * choice that outranks the Project's (a coordinator's own, for its helpers and
- * its workers' helpers) is read here, before the Project's.
+ * A role's list in force: a coordinator's own choice for the role, then the
+ * Project's, then Settings'. Every route reads the list through this one
+ * function (a helper's route, a role a helper names, a worker's start), so
+ * the order is decided in one place.
  */
-function modelRoleListInForce(
-  slotId: NativeHarnessSlotId,
-  input: Pick<ResolveNativeHarnessRouteInput, "host" | "project">,
+export function modelRoleListInForce(
+  slotId: NativeHarnessSlotId | string,
+  input: ModelRoleLists,
 ): NativeHarnessSlot | undefined {
-  return (
-    input.project?.slots.find((slot) => slot.id === slotId) ??
-    input.host.slots.find((slot) => slot.id === slotId)
-  );
+  return modelRoleListInForceWithSource(slotId, input)?.slot;
+}
+
+/** As `modelRoleListInForce`, saying whose choice the list is. */
+export function modelRoleListInForceWithSource(
+  slotId: NativeHarnessSlotId | string,
+  input: ModelRoleLists,
+): { readonly slot: NativeHarnessSlot; readonly source: ModelRoleListSource } | undefined {
+  const id = String(slotId);
+  const own = input.coordinator?.find((role) => String(role.id) === id);
+  if (own !== undefined) return { slot: own, source: "coordinator" };
+  const project = input.project?.slots.find((slot) => String(slot.id) === id);
+  if (project !== undefined) return { slot: project, source: "project" };
+  const settings = input.host.slots.find((slot) => String(slot.id) === id);
+  return settings === undefined ? undefined : { slot: settings, source: "settings" };
 }

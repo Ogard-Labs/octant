@@ -270,8 +270,10 @@ provider profile names, IDs, driver kinds, and model IDs/labels (bounding model
 lists to 25 per provider with `omittedModels` when `search` is omitted), reports
 the parent's `inheritedProviderInstanceId`, `inheritedModelId`, `inheritedReasoning`,
 and `inheritedOptions`, says in `targetSelection.unnamed` what a helper that names
-no model runs on in this thread (`model-roles` or `thread-model`, with `roleSlots`
-true only for the first), and exposes full per-model `options` (`effort`,
+no model runs on in this thread (`model-roles`, `thread-model`, or `picked-model`
+with `pickedModel` naming the one account, model and reasoning level the person
+picked for this thread's agents; `roleSlots` is true only for the first), and
+exposes full per-model `options` (`effort`,
 `thought_level`, `thinking`, `reasoning`, selection enums, and boolean toggles).
 Explicit `delegate` targets accept either an exact `providerInstanceId` or a unique
 case-insensitive profile `displayName`, plus validated per-model `options` (including
@@ -301,7 +303,21 @@ recorded when a coordinator started the thread (kept after that coordinator
 stops coordinating), and the saved choice. No tool input or client value
 reaches the decision, an explicit target wins in every thread, and a helper
 that names a role (`modelRole`, below) is routed by that role in every thread
-([Model endpoints: Model roles](model-endpoints.md#model-roles)). Where roles
+([Model endpoints: Model roles](model-endpoints.md#model-roles)). With
+**Choose agent models per thread** on, a Chat, Work or Code thread a person
+started may carry its own choice, set in its model picker's
+[Agents row](thread-view.md#agents-row), and the order at a helper's start is
+then: an explicit target, a named role, the thread's choice, and last
+**Agents in threads you start** (maintainer decision, 2026-12-23). The
+thread's choice is the thread's model, model roles, or one picked model. A
+picked model stands in for an explicit target the agent did not give: it is
+judged by an explicit target's checks, the helper's reasoning level is the one
+the agent asks for or else the picked one, and like an explicit target it
+journals no route decision. When it cannot run the helper the delegation is
+refused with `delegate-picked-model-unavailable`, naming the model, its
+provider and the check it failed, and no other model is tried. A coordinator
+and a worker never read such a choice, and a stored one is not read while the
+switch is off. Where roles
 route it, a helper
 with no explicit target runs on any enabled provider's model, as one with an
 explicit target does (maintainer decision, 2026-12-23): the walk of the role's

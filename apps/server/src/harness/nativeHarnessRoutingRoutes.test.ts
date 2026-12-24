@@ -249,6 +249,70 @@ describe("native harness role routes", () => {
     ]);
   });
 
+  it("saves the switch that lets a thread choose its agents' model, journals it with the person's device, and refuses it from anyone else", async () => {
+    const { handler, journal, store } = fixture();
+    const dispatch = createAuthenticatedProductDispatch({ dispatch: handler });
+    const send = (body: object) =>
+      dispatch({
+        request: new Request(device.origin + routingPath, {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }),
+        principal: person,
+      });
+    const configuration = { slots: [], jobSlots: [] };
+    expect(store.host()).not.toHaveProperty("helperModelsPerThread");
+    expect(
+      (await send({ configuration, helperModelsPerThread: true, expectedVersion: 0 }))?.status,
+    ).toBe(200);
+    expect(store.host().helperModelsPerThread).toBe(true);
+    // A later role change that leaves the switch out keeps it.
+    expect((await send({ configuration, expectedVersion: 1 }))?.status).toBe(200);
+    expect(store.host()).toMatchObject({ helperModelsPerThread: true, version: 2 });
+    expect(
+      (await send({ configuration, helperModelsPerThread: "yes", expectedVersion: 2 }))?.status,
+    ).toBe(400);
+    // A stale change is refused.
+    expect(
+      (await send({ configuration, helperModelsPerThread: false, expectedVersion: 1 }))?.status,
+    ).not.toBe(200);
+    expect(store.host()).toMatchObject({ helperModelsPerThread: true, version: 2 });
+
+    const scopeId = decodeWindowId(device.deviceId);
+    for (const principal of [
+      { ...person, origin: AGENT_ACCESS_ORIGIN },
+      device,
+      { ...device, admittedBy: "hub-roster" },
+    ] as const) {
+      const request = new Request(`http://127.0.0.1${routingPath}`, {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ configuration, helperModelsPerThread: false, expectedVersion: 2 }),
+      });
+      bindPrincipalRouteContext(request, { principal, scopeId });
+      expect((await handler(request))?.status).toBe(403);
+    }
+    expect(store.host()).toMatchObject({ helperModelsPerThread: true, version: 2 });
+
+    const events = journal.replayAggregateType({
+      aggregateType: NATIVE_HARNESS_ROUTING_AGGREGATE_TYPE,
+      afterSequence: 0,
+      limit: 10,
+    });
+    expect(events.map((event) => event.actor)).toEqual(
+      [1, 2].map(() => ({
+        kind: "remote-device",
+        actorId: device.deviceId,
+        deviceId: device.deviceId,
+      })),
+    );
+    expect(events.map((event) => event.payload)).toMatchObject([
+      { helperModelsPerThread: true, version: 1 },
+      { helperModelsPerThread: true, version: 2 },
+    ]);
+  });
+
   it("refuses a change to that choice from an agent's session and from any session that does not act as the person", async () => {
     const { handler, journal, store } = fixture();
     const scopeId = decodeWindowId(device.deviceId);

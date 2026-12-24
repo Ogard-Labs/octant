@@ -661,6 +661,26 @@ describe("what a thread is told about review flows", () => {
     expect(told(ordinaryThread)).toBe(ORDINARY_THREAD_TEXT);
   });
 
+  it("leaves out the space a person left around a when line or a note, so no line ends in whitespace", () => {
+    const spaced = sent({
+      flows: [
+        {
+          name: "Normal",
+          when: "  Most changes. ",
+          steps: [[build()], [check("Diff review", "slow", " Read the whole diff.  ")]],
+        },
+      ],
+      otherChecks: [{ name: "Need check", when: "A new dependency. ", modelRole: "slow" }],
+    });
+    for (const framing of [{ kind: "worker", flow: "Normal" } as const, coordinator]) {
+      const text = told(framing, { document: spaced }) ?? "";
+      expect(text).toContain(": Most changes.\n");
+      expect(text).toContain(": Read the whole diff.");
+      expect(text.endsWith("A new dependency.")).toBe(true);
+      expect(text.split("\n").filter((line) => line !== line.trimEnd())).toEqual([]);
+    }
+  });
+
   it("adds one line while helper agents are off, and asks nobody to stand in for a check", () => {
     for (const framing of framings) {
       expect(told(framing, { helperAgents: false })).toBe(

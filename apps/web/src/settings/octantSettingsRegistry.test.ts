@@ -749,6 +749,7 @@ describe("octantSettingsRegistry", () => {
       "code-coordinator-open-workers",
       "model-roles",
       "helpers-of-started-threads",
+      "agent-models-per-thread",
       "review-flows",
       "review-flows-use-in",
       "review-flows-limits",
@@ -837,6 +838,27 @@ describe("octantSettingsRegistry", () => {
         }),
       );
     }
+  });
+
+  it("finds Choose agent models per thread by its name, by the row it adds and by what a thread chooses", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    for (const query of [
+      "choose agent models per thread",
+      "agents row",
+      "agents' model",
+      "per thread",
+    ]) {
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({
+          sectionId: "orchestration",
+          settingId: "agent-models-per-thread",
+        }),
+      );
+    }
+    // The page stays within what one page holds.
+    const orchestration = octantSettingsRegistry.sections.find((s) => s.id === "orchestration");
+    expect(orchestration?.settings).toHaveLength(25);
+    expect(orchestration?.settings.length).toBeLessThanOrEqual(30);
   });
 
   it("finds Review flows by flow, review, check, stage and the name of an example flow", () => {

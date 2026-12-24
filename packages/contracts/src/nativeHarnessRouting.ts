@@ -226,10 +226,16 @@ export const DEFAULT_HELPERS_OF_STARTED_THREADS: HelpersOfStartedThreads = "thre
  * `helpersOfStartedThreads` is the person's choice for every thread they
  * start. Absent means `DEFAULT_HELPERS_OF_STARTED_THREADS`, so settings stored
  * before it existed decode unchanged.
+ *
+ * `helperModelsPerThread` is the switch that lets one such thread differ: on,
+ * a thread's own choice (`ThreadHelperModel`) is read before
+ * `helpersOfStartedThreads`. Absent means off, so settings stored before it
+ * existed decode unchanged, and a choice kept on a thread is not read.
  */
 export const NativeHarnessRoutingSettings = Schema.Struct({
   configuration: NativeHarnessRoutingConfiguration,
   helpersOfStartedThreads: Schema.optional(HelpersOfStartedThreads),
+  helperModelsPerThread: Schema.optional(Schema.Boolean),
   version: AggregateVersion,
   updatedAt: UtcTimestamp,
 });
@@ -257,12 +263,14 @@ export const NativeHarnessProjectRoutingOverride = Schema.Struct({
 export type NativeHarnessProjectRoutingOverride = typeof NativeHarnessProjectRoutingOverride.Type;
 
 /**
- * One change to the host's roles. `helpersOfStartedThreads` absent keeps the
- * stored choice, so a change to a role never resets it.
+ * One change to the host's roles. `helpersOfStartedThreads` and
+ * `helperModelsPerThread` absent each keep the stored choice, so a change to
+ * a role never resets either.
  */
 export const UpdateNativeHarnessRoutingSettings = Schema.Struct({
   configuration: NativeHarnessRoutingConfiguration,
   helpersOfStartedThreads: Schema.optional(HelpersOfStartedThreads),
+  helperModelsPerThread: Schema.optional(Schema.Boolean),
   expectedVersion: AggregateVersion,
 });
 export type UpdateNativeHarnessRoutingSettings = typeof UpdateNativeHarnessRoutingSettings.Type;

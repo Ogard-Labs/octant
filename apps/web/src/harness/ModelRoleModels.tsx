@@ -54,6 +54,8 @@ export interface ModelRoleModelsProps {
    * taken.
    */
   readonly settingsModels?: ReadonlyArray<NativeHarnessSlotCandidate>;
+  /** Who `settingsModels` binds, as the notice names them. Absent, "A Project". */
+  readonly settingsModelsOwner?: string;
   readonly onAddInSettings?: (candidate: NativeHarnessSlotCandidate) => Promise<boolean>;
   /** A Project that is using Settings shows the role read-only. */
   readonly readOnly?: boolean;
@@ -449,8 +451,8 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
           aria-label={`Add ${nameOf(needsSettings.candidate)} in Settings`}
         >
           <span className="oct-meta">
-            {nameOf(needsSettings.candidate)} is not in Settings for {role.label}. A Project can use
-            only the models Settings lists.
+            {nameOf(needsSettings.candidate)} is not in Settings for {role.label}.{" "}
+            {props.settingsModelsOwner ?? "A Project"} can use only the models Settings lists.
           </span>
           {props.onAddInSettings === undefined ? null : (
             <OctantButton

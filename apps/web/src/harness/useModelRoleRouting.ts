@@ -8,6 +8,7 @@ import {
   NativeHarnessClientFailure,
   type NativeHarnessClient,
 } from "@octant/client-runtime/native-harness-client";
+import { notifyAgentsModelSettingsChanged } from "../providers/agentsModelSettings";
 
 /**
  * One change as it is sent. The choice for helpers of started threads is
@@ -16,6 +17,8 @@ import {
 export interface ModelRoleRoutingChange {
   readonly configuration: NativeHarnessRoutingConfiguration;
   readonly helpersOfStartedThreads?: HelpersOfStartedThreads;
+  /** Choose agent models per thread, named only by a change to it. */
+  readonly helperModelsPerThread?: boolean;
 }
 
 /** How a change ended. A stale one has already been read again. */
@@ -92,6 +95,8 @@ export function useModelRoleRouting(client: ModelRoleRoutingClient): ModelRoleRo
         });
         if (result.kind === "routing-settings") {
           setSettings(result.settings);
+          // The window's model pickers read the same record.
+          notifyAgentsModelSettingsChanged();
           return { kind: "saved" };
         }
         if (result.kind === "routing-refused" && result.reason === "stale-version") {

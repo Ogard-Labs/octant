@@ -686,11 +686,13 @@ the model at another size.
   ([Model endpoints: Model roles](model-endpoints.md#model-roles)). Cooldowns,
   the slot's breaker and the two flags apply to both. Where model roles do not
   route a thread's helper (a thread a person started, under the default of
-  **Agents in threads you start**), the delegation asks for the thread's own
+  **Agents in threads you start** or under the thread's own choice of its
+  model), the delegation asks for the thread's own
   model alone (`parentOnly` on `resolve`): no role is walked and no role's
   breaker or flags are read, the model is judged the same way with its own
   cooldown, and the decision is `inherited-parent` or a refusal with its
-  reason. Sees images and
+  reason. One model the person picked for a thread's agents is started as a
+  named target is and never reaches the router. Sees images and
   Repository lessons use the pure resolver with their own facts. Suggested
   roles are the pure `suggestModelRoles` in `@octant/domain`, previewed and saved
   only by a person through the same versioned command. The lead is the exception: it runs on the model its thread chose,

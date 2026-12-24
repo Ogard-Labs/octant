@@ -1,5 +1,6 @@
 import {
   nativeHarnessSlotCandidateKey,
+  type CoordinatorModelRoleChoice,
   type CoordinatorWorkerChoice,
   type CoordinatorWorkerChoiceRank,
   type CoordinatorWorkerRole,
@@ -10,6 +11,7 @@ import {
   type NativeHarnessSlot,
   type NativeHarnessSlotCandidate,
 } from "@octant/contracts";
+import { modelRoleListInForce } from "./nativeHarnessRoutingPolicy";
 
 /**
  * Which model a coordinator's worker starts on (docs/design/coordinator-threads.md,
@@ -57,10 +59,14 @@ export interface WorkerChoiceFacts {
   readonly seesImagesAvailable: boolean;
 }
 
-/** Settings' roles and the Project's own choice; a role the Project lists wins. */
+/**
+ * Settings' roles, the Project's own choice and the coordinator's own. A role
+ * the coordinator chose models for wins, then one the Project lists.
+ */
 export interface WorkerRoles {
   readonly host: NativeHarnessRoutingConfiguration;
   readonly project?: NativeHarnessRoutingConfiguration | undefined;
+  readonly coordinator?: ReadonlyArray<CoordinatorModelRoleChoice> | undefined;
 }
 
 export interface WorkerChoiceRequest {
@@ -161,15 +167,15 @@ const BORROWS: Readonly<Record<CoordinatorWorkerRole, ReadonlyArray<CoordinatorW
   slow: ["default", "deep"],
 };
 
-/** The role's list: the Project's when it chose one for this role, else Settings'. */
+/**
+ * The role's list: the coordinator's when it chose one for this role, else
+ * the Project's, else Settings'.
+ */
 export function effectiveWorkerRoleSlot(
   roles: WorkerRoles,
   role: string,
 ): NativeHarnessSlot | undefined {
-  return (
-    roles.project?.slots.find((slot) => String(slot.id) === role) ??
-    roles.host.slots.find((slot) => String(slot.id) === role)
-  );
+  return modelRoleListInForce(role, roles);
 }
 
 /**

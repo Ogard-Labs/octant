@@ -128,6 +128,7 @@ import { useWorktreeRemoteFacts } from "../code/composer/useWorktreeRemoteFacts"
 import { WorkComposerAdapter } from "../work/composer/WorkComposerAdapter";
 import { pickerHasReadyInstance } from "../providers/pickerReadiness";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
+import { useDraftAgentsChoice } from "../providers/agentsModelSettings";
 import {
   ComposerProjectSelector,
   type ComposerProjectGithubSource,
@@ -377,6 +378,14 @@ const CODE_SUGGESTIONS: ReadonlyArray<CodeComposerSuggestion> = [
 ];
 
 export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
+  // The thread about to start may choose its agents' model, as an open thread
+  // does. A coordinator's draft keeps none: its agents follow model roles.
+  const agentsChoice = useDraftAgentsChoice(
+    props.coordinator === undefined &&
+      (props.mode === "chat" || props.mode === "work" || props.mode === "code")
+      ? props.mode
+      : undefined,
+  );
   // A rejected path must survive the picker moving between Where and its own
   // chip. Otherwise hiding developer controls could submit the last valid path.
   const [folderChoice, setFolderChoice] = useState<{
@@ -1045,6 +1054,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     const composer = (
       <CodeComposerAdapter
         allowNoProject={codeScratchFolders}
+        agentsChoice={agentsChoice}
         toolsOffControl={toolsOff.toggle}
         {...(toolsOff.warning !== undefined
           ? { setupHint: toolsOff.warning }
@@ -1228,6 +1238,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
             ? {}
             : { selectedModelId: props.selectedModelId })}
           onSelectProvider={props.onSelectProvider}
+          // A thread on another computer follows that computer's settings.
+          agentsChoice={onServer ? undefined : agentsChoice}
           {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
           {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
           {...(props.windowCapability === undefined
@@ -1708,6 +1720,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                       });
                     }}
                     onSelect={props.onSelectProvider}
+                    agentsChoice={agentsChoice}
                     {...(props.onOpenSettings === undefined
                       ? {}
                       : { onOpenSettings: props.onOpenSettings })}

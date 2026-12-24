@@ -1,5 +1,6 @@
 import { advertiseListChanges, listChangesQuery, ListChanges } from "./listChanges";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
+import { THREAD_HELPER_MODEL_REFUSALS } from "@octant/domain/thread-helper-model-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
 import {
   ATTACHMENT_MEDIA_TYPE_PATTERN,
@@ -691,6 +692,20 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
               category: "unauthorized",
               message: "Move a thread to another account at a window or on a device you paired.",
             },
+            403,
+            origin,
+          );
+        }
+        // Which model a thread's agents run on is the person's choice, at a
+        // window on this host or on a device they paired. An agent's grant and
+        // a hub-introduced device may change a thread's model, never this.
+        if (
+          !boundPrincipalIsThePerson(request) &&
+          (command.kind === "set-chat-thread-helper-model" ||
+            (command.kind === "create-chat-thread" && command.helperModel !== undefined))
+        ) {
+          return failureResponse(
+            { category: "unauthorized", message: THREAD_HELPER_MODEL_REFUSALS["not-a-person"] },
             403,
             origin,
           );

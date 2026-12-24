@@ -1351,6 +1351,105 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
   });
 });
 
+describe("NativeHarnessRoutingPanel choosing agent models per thread", () => {
+  const name = "Choose agent models per thread";
+  const toggle = () => screen.getByRole("switch", { name });
+  const turned = (
+    on: boolean,
+    base: NativeHarnessRoutingSettings = settings(),
+    version = 1,
+  ): NativeHarnessRoutingSettings => ({
+    ...base,
+    helperModelsPerThread: on,
+    version: version as never,
+  });
+
+  it("is off until a person turns it on, in a row under Agents in threads you start that search and links can land on", async () => {
+    renderPanel({ routing: async () => settings(), fixtures: [local, router] });
+
+    const row = await screen.findByRole("group", { name: `${name} setting` });
+    expect(row).toHaveAttribute("data-setting-id", "agent-models-per-thread");
+    expect(within(row).getByRole("switch", { name })).not.toBeChecked();
+    expect(row).toHaveTextContent(
+      "Adds an Agents row to the model picker of a thread you start, where you choose the model its agents run on.",
+    );
+    const helpers = screen.getByRole("group", { name: "Agents in threads you start setting" });
+    expect(helpers.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it("saves the switch at once with the roles as they are and the version read, and leaves the other choice out", async () => {
+    const user = userEvent.setup();
+    const saved = roles({ task: [candidate(endpointB, "router-text")] });
+    const updateRouting = savedAs(turned(true, saved, 2));
+    renderPanel({ routing: async () => saved, updateRouting, fixtures: [local, router] });
+
+    await user.click(await screen.findByRole("switch", { name }));
+
+    expect(updateRouting).toHaveBeenCalledOnce();
+    expect(updateRouting).toHaveBeenCalledWith({
+      configuration: saved.configuration,
+      helperModelsPerThread: true,
+      expectedVersion: 1,
+    });
+    await waitFor(() => expect(toggle()).toBeEnabled());
+    expect(toggle()).toBeChecked();
+  });
+
+  it("reads a saved switch, turns it off again, and leaves it out of a change to a role", async () => {
+    const user = userEvent.setup();
+    const next = roles({ task: [candidate(endpointB, "router-text")] });
+    const updateRouting = vi.fn(async (change: { readonly helperModelsPerThread?: boolean }) => ({
+      kind: "routing-settings" as const,
+      settings: turned(change.helperModelsPerThread ?? true, next, 2),
+    }));
+    renderPanel({
+      routing: async () => turned(true),
+      updateRouting,
+      fixtures: [local, router],
+    });
+
+    expect(await screen.findByRole("switch", { name })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Scout model" }));
+    await user.click(await screen.findByRole("option", { name: "Router Text" }));
+    expect(updateRouting).toHaveBeenLastCalledWith({
+      configuration: next.configuration,
+      expectedVersion: 1,
+    });
+    await waitFor(() => expect(toggle()).toBeEnabled());
+    expect(toggle()).toBeChecked();
+
+    await user.click(toggle());
+    expect(updateRouting).toHaveBeenLastCalledWith({
+      configuration: next.configuration,
+      helperModelsPerThread: false,
+      expectedVersion: 2,
+    });
+    await waitFor(() => expect(toggle()).toBeEnabled());
+    expect(toggle()).not.toBeChecked();
+  });
+
+  it("says why when the computer refuses the change, and shows the saved switch again", async () => {
+    const user = userEvent.setup();
+    const updateRouting = vi.fn(async () => {
+      throw new NativeHarnessClientFailure("This device cannot manage these model roles.", 403);
+    });
+    renderPanel({ routing: async () => settings(), updateRouting, fixtures: [local, router] });
+
+    await user.click(await screen.findByRole("switch", { name }));
+
+    expect(await screen.findByText("This device cannot manage these model roles.")).toBeVisible();
+    expect(toggle()).not.toBeChecked();
+    expect(toggle()).toBeEnabled();
+  });
+
+  it("stays off the Advisor's part of the record", async () => {
+    renderPanel({ part: "advisor", routing: async () => settings(), fixtures: [local, router] });
+
+    expect(await screen.findByRole("button", { name: "Advisor model" })).toBeVisible();
+    expect(screen.queryByRole("switch", { name })).toBeNull();
+  });
+});
+
 describe("NativeHarnessRoutingPanel roles of the person's own that review flows name", () => {
   const named = settings({
     slots: [

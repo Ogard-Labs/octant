@@ -15,6 +15,7 @@ import type {
   CodeReviewFindingReference,
   ComputerUseDestinationSelection,
   CoordinatorBounds,
+  CoordinatorChoices,
   CoordinatorDoneWhen,
   CoordinatorOpenWorkerLimit,
   CoordinatorStartingByProject,
@@ -164,6 +165,7 @@ import {
   reopenCodeThread,
   setCodeThreadCoordinator,
   setCodeThreadCoordinatorBounds,
+  setCodeThreadCoordinatorChoices,
   setCodeThreadCoordinatorDoneWhen,
   setCodeThreadCoordinatorWake,
   setCodeThreadMessageWake,
@@ -3881,6 +3883,11 @@ export function useCodeController(options: CodeControllerOptions) {
       restCommand(threadId, (thread) => setCodeThreadCoordinatorBounds(thread, bounds)),
     [restCommand],
   );
+  const setThreadCoordinatorChoices = useCallback(
+    (threadId: CodeThreadId, choices: CoordinatorChoices) =>
+      restCommand(threadId, (thread) => setCodeThreadCoordinatorChoices(thread, choices)),
+    [restCommand],
+  );
   const setThreadCoordinatorDoneWhen = useCallback(
     (threadId: CodeThreadId, doneWhen: CoordinatorDoneWhen | undefined) =>
       restCommand(threadId, (thread) => setCodeThreadCoordinatorDoneWhen(thread, doneWhen)),
@@ -4977,6 +4984,7 @@ export function useCodeController(options: CodeControllerOptions) {
     setThreadPin,
     setThreadCoordinator,
     setThreadCoordinatorBounds,
+    setThreadCoordinatorChoices,
     setThreadCoordinatorDoneWhen,
     setThreadCoordinatorWake,
     setThreadMessageWake,

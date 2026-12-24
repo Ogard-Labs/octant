@@ -43,6 +43,7 @@ import {
 } from "../finishedReceipts/finishedReportSettle";
 import { threadSettledSince } from "../finishedReceipts/threadSettledSince";
 import { finishedReportStillStands } from "@octant/domain/thread-completion-policy";
+import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
 import { workTurnDecision } from "../turnDecisions/workTurnDecisions";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { mkdirSync, rmSync } from "node:fs";
@@ -359,6 +360,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "threadFollowUpSuggestions"
     | "spendCeiling"
     | "threadAwaitsHarnessApproval"
+    | "nativeHarnessRoutingStore"
   > &
   Pick<
     HarnessStateWiring,
@@ -820,6 +822,8 @@ export function wireWork(deps: WorkDependencies) {
     const workThreadService = new WorkThreadService({
       newThreadOfferIds: deps.newThreadOfferIds,
       moveHeld: (id) => threadMoveHeld(persistence.journal, id),
+      helperModelRolesSetUp: () =>
+        helperModelRolesSetUp(deps.nativeHarnessRoutingStore.host().configuration),
       workflowOwnerOfTurn: (threadId, turnId) => {
         const owner = scriptedWorkflowTurnOwner(
           persistence.scriptedWorkflowProjection,

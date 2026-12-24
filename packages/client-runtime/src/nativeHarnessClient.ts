@@ -51,6 +51,8 @@ export interface NativeHarnessClient {
       readonly configuration: NativeHarnessRoutingConfiguration;
       /** Sent only by a change to that choice; left out, the host keeps the stored one. */
       readonly helpersOfStartedThreads?: HelpersOfStartedThreads;
+      /** Sent only by a change to that switch; left out, the host keeps the stored one. */
+      readonly helperModelsPerThread?: boolean;
       readonly expectedVersion: number;
     },
     signal?: AbortSignal,

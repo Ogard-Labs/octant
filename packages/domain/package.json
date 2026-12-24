@@ -35,6 +35,7 @@
     "./octant-instructions-policy": "./src/octantInstructionsPolicy.ts",
     "./review-flows-policy": "./src/reviewFlowsPolicy.ts",
     "./model-role-names": "./src/modelRoleNames.ts",
+    "./thread-helper-model-policy": "./src/threadHelperModelPolicy.ts",
     "./secret-shaped-text-policy": "./src/secretShapedTextPolicy.ts",
     "./secret-guard-policy": "./src/secretGuardPolicy.ts",
     "./display-masking-policy": "./src/displayMaskingPolicy.ts",

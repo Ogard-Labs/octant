@@ -103,6 +103,7 @@ import { resolveAvailableTools } from "../scaffold/scaffoldFilesystem";
 import { hydrateAgentMessageProjectionFromJournal } from "../agentMessage/agentMessageProjection";
 import { createSideTaskTools } from "../sideTasks/sideTaskTools";
 import { defaultShellSettings, findWorkspacePresetTarget } from "@octant/domain";
+import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
 import { createBrowserAppManagedTools } from "../browser/browserAppManagedTools";
 import type { BrowserWiring } from "./browser";
 import { createCanvasAgentTools } from "../canvas/canvasAgentTools";
@@ -178,6 +179,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
     | "threadUnfinishedWork"
     | "spendCeiling"
     | "threadAwaitsHarnessApproval"
+    | "nativeHarnessRoutingStore"
   > &
   Pick<
     IntegrationsWiring,
@@ -530,6 +532,8 @@ export function wireChat(deps: ChatDependencies) {
       runtimeScratch: deps.threadRuntimeScratch,
       connectorHistory: deps.connectorHistory,
       newThreadOfferIds: deps.newThreadOfferIds,
+      helperModelRolesSetUp: () =>
+        helperModelRolesSetUp(deps.nativeHarnessRoutingStore.host().configuration),
       connectorAppNotes: (threadId) =>
         connectorAppNotesContext(
           persistence.connection,

@@ -909,6 +909,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     modelRoles: () => deps.nativeHarnessRoutingStore.host().configuration,
     helperAgents: () => deps.agentRunAdmission.settings.current().creationPosture !== "off",
     byProject: () => persistence.readCodeSettings()?.settings.reviewFlowsByProject,
+    helperModels: () => deps.nativeHarnessRoutingStore.host(),
   };
   /**
    * A thread's pull-request repository with its host, from one source; undefined
@@ -2251,7 +2252,16 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         reviewFlowsBlock: ({ thread, coordinates }) =>
           reviewFlowsBlockFor(
             reviewFlowsSources,
-            { projectId: String(thread.projectId), coordinatorFlow: thread.coordinatorFlow },
+            {
+              projectId: String(thread.projectId),
+              coordinatorFlow: thread.coordinatorFlow,
+              // An ordinary thread reads flows by its agents' model; a worker
+              // never reads as one.
+              worker: thread.coordinatorThreadId !== undefined,
+              helperModel: thread.helperModel,
+              // A coordinator's own choices, and its worker's coordinator's.
+              coordinatorChoices: coordinatorService.choicesInForce(String(thread.id)),
+            },
             coordinates,
           ),
         markTurnTyped: ({ threadId, projectId, turnId }) =>
@@ -4586,6 +4596,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     coordinatorWorkersHolder.read = (threadId) => coordinatorService.workersOf(threadId);
     coordinatorWorkersHolder.isCoordinator = (threadId) =>
       coordinatorService.isCoordinator(threadId);
+    coordinatorWorkersHolder.modelRolesInForce = (threadId) =>
+      coordinatorService.choicesInForce(threadId)?.modelRoles;
     continueWorkerOnFallback.current = (threadId, availability, stopped) =>
       coordinatorService.continueOnFallback(String(threadId), availability, stopped);
     coordinatorService.startSweeping();

@@ -18,6 +18,7 @@ import {
   COORDINATOR_WORKER_STATE_WORDS,
   type CoordinatorWorkerRow,
 } from "./coordinatorWorkerPanel";
+import type { CoordinatorModelRoutingDialogProps } from "./CoordinatorModelRoutingDialog";
 import { useCoordinatorWorkersPanel } from "./coordinatorWorkersPanelStore";
 import { RetryOnLoadFailure, retryableLazy, type RetryableLazy } from "./RetryOnLoadFailure";
 import "./coordinator-workers.css";
@@ -146,10 +147,14 @@ export function CoordinatorWorkerCards(props: {
   );
 }
 
-// The Workers panel and the Playbooks dialog load on first open, so a
-// coordinator's pane adds only its header buttons to the window's first load.
+// The Workers panel and the Playbooks and Model routing dialogs load on first
+// open, so a coordinator's pane adds only its header buttons to the window's
+// first load.
 const CoordinatorWorkersSidePanel = retryableLazy(() => import("./CoordinatorWorkersSidePanel"));
 const CoordinatorPlaybooksPanel = retryableLazy(() => import("./CoordinatorPlaybooksPanel"));
+const CoordinatorModelRoutingDialog = retryableLazy(
+  () => import("./CoordinatorModelRoutingDialog"),
+);
 
 /** Renders a part's latest load, read at render so a retry's fresh load replaces a failed one. */
 function LoadedPart<P extends object>(input: {
@@ -178,21 +183,39 @@ export function CoordinatorWorkersPanelSlot(props: {
 }
 
 /**
- * Keep Playbooks outside the popup so closing the menu leaves its lazy
- * dialog mounted and the Coordinator trigger can take focus again.
+ * What the Model routing dialog shows and saves for the thread whose menu
+ * opens it. The menu adds the thread's title, the host and where focus returns.
+ */
+export type CoordinatorModelRoutingSource = Omit<
+  CoordinatorModelRoutingDialogProps,
+  "title" | "serverUrl" | "windowCapability" | "onClose" | "restoreFocus"
+>;
+
+/**
+ * Keep Playbooks and Model routing outside the popup so closing the menu
+ * leaves the lazy dialog mounted and the Coordinator trigger can take focus
+ * again.
  */
 export function CoordinatorMenu(props: {
   readonly thread: ChatThreadNavigationItem;
   readonly actions: ThreadCoordinatorActions;
   readonly doneWhenCount?: number;
-  readonly onOpenModelRouting: () => void;
+  /** Read when the dialog opens, so a closed menu costs the pane nothing. */
+  readonly modelRouting: () => CoordinatorModelRoutingSource;
+  /**
+   * The Project conversation: it coordinates without the role a person gives,
+   * so its menu holds Model routing alone.
+   */
+  readonly routingOnly?: boolean;
   readonly serverUrl: string;
   readonly windowCapability: string;
 }) {
   const [playbooksOpen, setPlaybooksOpen] = useState(false);
+  const [modelRoutingOpen, setModelRoutingOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const { bounds, messageWake } = coordinatorMenuChoices(props.thread, props.actions);
   const threadId = props.thread.navigationId ?? props.thread.threadId;
+  const routingOnly = props.routingOnly === true;
   return (
     <>
       <OctantMenuRoot>
@@ -211,14 +234,18 @@ export function CoordinatorMenu(props: {
               aria-label="Coordinator"
               onPointerDown={(event) => event.stopPropagation()}
             >
-              {bounds === undefined ? null : (
+              {bounds === undefined || routingOnly ? null : (
                 <OctantMenuItem onClick={() => bounds(threadId)}>
                   Limits and Done when{props.doneWhenCount ? ` (${props.doneWhenCount})` : ""}…
                 </OctantMenuItem>
               )}
-              <OctantMenuItem onClick={() => setPlaybooksOpen(true)}>Playbooks</OctantMenuItem>
-              <OctantMenuItem onClick={props.onOpenModelRouting}>Model routing…</OctantMenuItem>
-              {messageWake === undefined ? null : (
+              {routingOnly ? null : (
+                <OctantMenuItem onClick={() => setPlaybooksOpen(true)}>Playbooks</OctantMenuItem>
+              )}
+              <OctantMenuItem onClick={() => setModelRoutingOpen(true)}>
+                Model routing…
+              </OctantMenuItem>
+              {messageWake === undefined || routingOnly ? null : (
                 <>
                   <OctantMenuSeparator />
                   <OctantMenuSwitchItem
@@ -242,6 +269,23 @@ export function CoordinatorMenu(props: {
                 onClose: () => setPlaybooksOpen(false),
                 restoreFocus: button,
                 serverUrl: props.serverUrl,
+                windowCapability: props.windowCapability,
+              }}
+            />
+          </Suspense>
+        </RetryOnLoadFailure>
+      ) : null}
+      {modelRoutingOpen ? (
+        <RetryOnLoadFailure onRetry={CoordinatorModelRoutingDialog.retry} what="Model routing">
+          <Suspense fallback={null}>
+            <LoadedPart
+              part={CoordinatorModelRoutingDialog}
+              props={{
+                ...props.modelRouting(),
+                onClose: () => setModelRoutingOpen(false),
+                restoreFocus: button,
+                serverUrl: props.serverUrl,
+                title: props.thread.title,
                 windowCapability: props.windowCapability,
               }}
             />

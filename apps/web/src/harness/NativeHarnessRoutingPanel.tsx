@@ -35,6 +35,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSplitButton } from "../ui/base/OctantSplitButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { readableModelId } from "../providers/providerModelLabel";
 import { ModelRoleEditor } from "./ModelRoleEditor";
 import { ModelRoleRemovalConfirm } from "./ModelRoleRemovalConfirm";
@@ -85,6 +86,8 @@ interface RoutingPanelProps {
   readonly focused?: boolean;
   /** A search result or link named Agents in threads you start: land on its row. */
   readonly focusedHelpers?: boolean;
+  /** A search result or link named Choose agent models per thread: land on its row. */
+  readonly focusedAgentModels?: boolean;
   /**
    * Which roles this panel draws, over the one routing record. The roles every
    * provider's threads use are on Orchestration. The Advisor is the built-in
@@ -148,6 +151,7 @@ const HELPERS_OPTIONS: ReadonlyArray<{
   { id: "thread-model", label: "Use the thread's model" },
   { id: "model-roles", label: "Use model roles" },
 ];
+const AGENT_MODELS_LABEL = "Choose agent models per thread";
 const HELPERS_DEFAULT_LABEL =
   HELPERS_OPTIONS.find((option) => option.id === DEFAULT_HELPERS_OF_STARTED_THREADS)?.label ?? "";
 
@@ -219,12 +223,14 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
     async (
       configuration: NativeHarnessRoutingConfiguration,
       helpersOfStartedThreads?: HelpersOfStartedThreads,
+      helperModelsPerThread?: boolean,
     ) => {
       if (settings === undefined || pending !== undefined) return;
       setOutcome(undefined);
       const result = await send({
         configuration,
         ...(helpersOfStartedThreads === undefined ? {} : { helpersOfStartedThreads }),
+        ...(helperModelsPerThread === undefined ? {} : { helperModelsPerThread }),
       });
       setOutcome(modelRoleRoutingOutcomeMessage(result));
     },
@@ -248,6 +254,8 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
     pending?.helpersOfStartedThreads ??
     settings.helpersOfStartedThreads ??
     DEFAULT_HELPERS_OF_STARTED_THREADS;
+  const agentModelsPerThread =
+    pending?.helperModelsPerThread ?? settings.helperModelsPerThread ?? false;
   const saving = pending !== undefined;
   const activeBound = activeBoundSlotIds(configuration);
   const visibleRoles = visibleModelRoles(configuration);
@@ -573,6 +581,20 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
                 }}
                 options={HELPERS_OPTIONS}
                 value={helpers}
+              />
+            </SettingRow>
+            <SettingRow
+              description="Adds an Agents row to the model picker of a thread you start, where you choose the model its agents run on."
+              focused={props.focusedAgentModels === true}
+              label={AGENT_MODELS_LABEL}
+              scope="host"
+              settingId="agent-models-per-thread"
+            >
+              <OctantSwitch
+                checked={agentModelsPerThread}
+                disabled={saving}
+                label={AGENT_MODELS_LABEL}
+                onCheckedChange={(checked) => void commit(configuration, undefined, checked)}
               />
             </SettingRow>
             <SettingsFold

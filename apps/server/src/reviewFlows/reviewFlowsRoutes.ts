@@ -83,7 +83,7 @@ export function createReviewFlowsRouteHandler(dependencies: ReviewFlowsRouteDepe
       let command: ChangeReviewFlows;
       try {
         const text = await request.text();
-        if (text.length > REVIEW_FLOWS_MAX_BODY_BYTES) {
+        if (Buffer.byteLength(text, "utf8") > REVIEW_FLOWS_MAX_BODY_BYTES) {
           return json({ error: "Request is too large." }, 413, origin);
         }
         command = decodeChangeReviewFlows(JSON.parse(text) as unknown);

@@ -905,7 +905,13 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   It opens a panel beside the transcript or a sheet on a narrow window. The
   adjacent **Coordinator** menu offers Playbooks and Model routing and, where
   available, **Limits and Done when…** with the count of conditions and
-  **Wake when a message arrives**. Requests stay
+  **Wake when a message arrives**. **Model routing…** opens a dialog with this
+  coordinator's own models per role and its review flows choices
+  ([Coordinator threads: A coordinator's own choices](coordinator-threads.md#a-coordinators-own-choices));
+  it loads on first open and returns focus to the menu's button. On a
+  designated planner it only shows what is in force, and the Project
+  conversation's pane header carries the menu with that one item, read-only
+  too. Requests stay
   above the composer. The panel loads on first open. **Playbooks** opens
   a dialog with each live run of this
   coordinator (its steps in order with their state in words and, for a done

@@ -1,6 +1,7 @@
 import {
   decodeUtcTimestamp,
   nativeHarnessSlotCandidateKey,
+  type CoordinatorModelRoleChoice,
   type NativeHarnessCandidateRejectionReason,
   type NativeHarnessJob,
   type NativeHarnessRouteDecision,
@@ -69,11 +70,18 @@ export class NativeHarnessRouter {
     readonly job: NativeHarnessJob;
     /**
      * The model role a helper named, walked in place of the role its job is
-     * bound to. The walk is the same: the Project's list for the role, then
-     * Settings', the role's breaker and its two choices.
+     * bound to. The walk is the same: a coordinator's own list for the role,
+     * then the Project's, then Settings', the role's breaker and its two
+     * choices.
      */
     readonly modelRole?: NativeHarnessSlotId;
     readonly projectId?: ProjectId | undefined;
+    /**
+     * The roles a coordinator chose its own models for, read before the
+     * Project's. A caller passes them for a coordinator's own call and for a
+     * call by a worker it started, from the host's record of the thread.
+     */
+    readonly coordinator?: ReadonlyArray<CoordinatorModelRoleChoice> | undefined;
     /**
      * Set by a caller that runs the chosen candidate on that candidate's own
      * provider runtime, not in the harness. Its judgment stands in for the
@@ -175,6 +183,7 @@ export class NativeHarnessRouter {
       ...(input.modelRole === undefined ? {} : { modelRole: input.modelRole }),
       host,
       ...project,
+      ...(input.coordinator === undefined ? {} : { coordinator: input.coordinator }),
       ...(input.approved === undefined ? {} : { approved: input.approved }),
       ...(input.fallbackOnly === undefined ? {} : { fallbackOnly: input.fallbackOnly }),
       facts,

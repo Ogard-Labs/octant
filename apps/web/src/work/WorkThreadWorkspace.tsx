@@ -2738,6 +2738,33 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     }
   };
 
+  /** Save the thread's choice of its agents' model under its current version. */
+  const changeHelperModel = useCallback(
+    async (helperModel: WorkThread["helperModel"]) => {
+      if (thread === undefined) return;
+      setErrorMessage(undefined);
+      try {
+        const result = await props.threadClient.execute({
+          kind: "set-work-thread-helper-model",
+          threadId: thread.id,
+          expectedVersion: thread.version,
+          ...(helperModel === undefined ? {} : { helperModel }),
+        });
+        if (!("kind" in result) || result.kind !== "thread-updated") {
+          setErrorMessage("The agents' model could not be saved.");
+          return;
+        }
+        setThread(result.thread);
+        props.onThreadUpdated?.(result.thread);
+      } catch (error) {
+        setErrorMessage(
+          error instanceof Error ? error.message : "The agents' model could not be saved.",
+        );
+      }
+    },
+    [props.threadClient, thread],
+  );
+
   const changeProvider = useCallback(
     async (selection: {
       readonly providerInstanceId: WorkThread["providerInstanceId"];
@@ -5023,6 +5050,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                           });
                         }}
                         onSelect={changeProvider}
+                        // A coordinator and a worker keep no choice of their
+                        // own: their agents follow model roles. Worker cards
+                        // are given only to a coordinator's thread.
+                        agentsChoice={
+                          thread.coordinatorThreadId !== undefined ||
+                          props.coordinatorWorkers !== undefined
+                            ? undefined
+                            : { choice: thread.helperModel, onChange: changeHelperModel }
+                        }
                         {...(props.onOpenSettings === undefined
                           ? {}
                           : { onOpenSettings: props.onOpenSettings })}

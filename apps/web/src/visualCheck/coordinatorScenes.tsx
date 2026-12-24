@@ -101,7 +101,9 @@ function HeaderAndWorkersScene() {
           thread={{ threadId: THREAD, title: "Backlog", coordinator: true, messageWake: true }}
           actions={{ onEditCoordinatorBounds: () => undefined, onSetMessageWake: () => undefined }}
           doneWhenCount={2}
-          onOpenModelRouting={() => undefined}
+          modelRouting={() => {
+            throw new Error("The scene never opens Model routing.");
+          }}
           serverUrl="http://127.0.0.1:1"
           windowCapability="visual-check"
         />

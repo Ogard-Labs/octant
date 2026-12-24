@@ -10,6 +10,7 @@ import {
   renameCodeThread,
   markCodeThreadDone,
   reopenCodeThread,
+  setCodeThreadCoordinatorChoices,
   snoozeCodeThread,
   wakeCodeThread,
 } from "./codeThreadCommands";
@@ -54,6 +55,11 @@ describe("Code thread commands", () => {
       "snooze-code-thread",
     ],
     ["wakes a thread", wakeCodeThread(thread), "wake-code-thread"],
+    [
+      "changes a coordinator's own choices",
+      setCodeThreadCoordinatorChoices(thread, { reviewFlows: "off" }),
+      "set-code-thread-coordinator-choices",
+    ],
   ])("%s with the observed version", (_description, command, kind) => {
     expect(command).toMatchObject({ kind, expectedVersion: thread.version });
   });
@@ -84,6 +90,15 @@ describe("Code thread commands", () => {
     const unrecorded = reopenCodeThread({ ...thread, completedAt: at }, { undoesSettle: true });
     expect(unrecorded).not.toHaveProperty("undoesSettle");
     expect(reopenCodeThread(settled)).not.toHaveProperty("undoesSettle");
+  });
+
+  it("sends a coordinator's choices whole, so a part left out returns to the Project's", () => {
+    expect(setCodeThreadCoordinatorChoices(thread, {})).toEqual({
+      kind: "set-code-thread-coordinator-choices",
+      threadId: thread.id,
+      expectedVersion: thread.version,
+      choices: {},
+    });
   });
 
   it("finds a thread by its branded identifier", () => {

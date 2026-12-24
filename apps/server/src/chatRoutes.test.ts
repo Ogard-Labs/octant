@@ -532,6 +532,58 @@ describe("Chat routes", () => {
     expect(execute).toHaveBeenCalledTimes(4);
   });
 
+  it("takes the model a thread's agents run on only from the person, at a change and at a start", async () => {
+    const execute = vi.fn(async () => ({ kind: "thread-updated", thread: threadFixture }));
+    const route = routeFixture({ execute });
+    const commands = [
+      {
+        kind: "set-chat-thread-helper-model",
+        threadId: threadFixture.id,
+        expectedVersion: 1,
+        helperModel: { kind: "thread-model" },
+      },
+      // Returning to Use Settings is the person's change too.
+      { kind: "set-chat-thread-helper-model", threadId: threadFixture.id, expectedVersion: 1 },
+      { kind: "create-chat-thread", title: "Chosen", helperModel: { kind: "thread-model" } },
+    ];
+    const post = (command: unknown) =>
+      request("/api/chat/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(command),
+      });
+    for (const command of commands) {
+      for (const caller of ["hub-roster", "agent"] as const) {
+        const refused = await route(asDevice(post(command), caller));
+        expect(refused?.status).toBe(403);
+        expect(await refused?.json()).toEqual({
+          category: "unauthorized",
+          message:
+            "Only you, from a window or a device you paired, can choose the model a thread's agents run on.",
+        });
+      }
+    }
+    expect(execute).not.toHaveBeenCalled();
+
+    for (const command of commands) {
+      for (const person of [post(command), asDevice(post(command), "host-person")]) {
+        expect((await route(person))?.status).toBe(200);
+        expect(execute).toHaveBeenLastCalledWith(
+          expect.objectContaining({ kind: command.kind }),
+          expect.objectContaining({ initiator: "user" }),
+        );
+        expect(
+          (execute.mock.lastCall as ReadonlyArray<unknown> | undefined)?.[1],
+        ).not.toHaveProperty("fromOutsideAgent");
+      }
+    }
+    // A start that names no choice is not the person's alone.
+    expect(
+      (await route(asDevice(post({ kind: "create-chat-thread", title: "Plain" }), "hub-roster")))
+        ?.status,
+    ).toBe(200);
+  });
+
   it("keeps question file offers and receipts out of legacy Chat reads and command responses", async () => {
     const attempt = {
       pendingQuestion: { attachmentKinds: ["text", "image"], imageMediaTypes: ["image/jpeg"] },

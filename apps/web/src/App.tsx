@@ -626,6 +626,12 @@ import { providerSetupProps } from "./providers/providerSetupProps";
 import { useProviderController } from "./providers/useProviderController";
 import { ToolsOffStartContext, toolsOffGroups } from "./composer/toolsOffStart";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";
+import {
+  AgentsModelSettingsContext,
+  draftAgentsModelToSend,
+  setDraftAgentsModel,
+  useAgentsModelSettingsReading,
+} from "./providers/agentsModelSettings";
 import { BenchmarkAdviceContext } from "./usage/benchmarks/BenchmarkAdviceContext";
 import { useDiscoveryController } from "./providers/useDiscoveryController";
 import { useProviderBootstrap } from "./providers/useProviderBootstrap";
@@ -9386,6 +9392,9 @@ function LaunchedShell(
       ? (project.extraFolders ?? []).map((folder) => folder.canonicalRoot)
       : NO_PROJECT_EXTRA_FOLDERS;
   }, [projectController.projects, activeProjectId]);
+  // What Settings says about the model a thread's agents run on, read once
+  // for every model picker in the window.
+  const agentsModelSettings = useAgentsModelSettingsReading(launchedClients.nativeHarnessClient);
   const benchmarkAdviceValue = useMemo(
     () => ({
       client: launchedClients.benchmarksClient,
@@ -11795,6 +11804,18 @@ function LaunchedShell(
       : fromWelcome
         ? `chat-welcome:${paneToReset}`
         : `${mode}:new-thread`;
+    // The start screen's choice of the new thread's agents' model. A Project
+    // overview's form offers none, so its thread carries none.
+    const agentsDraftKey =
+      overview || (mode !== "chat" && mode !== "work")
+        ? undefined
+        : fromWelcome
+          ? ("chat-welcome" as const)
+          : mode;
+    const helperModel =
+      agentsDraftKey === undefined
+        ? undefined
+        : draftAgentsModelToSend(agentsDraftKey, agentsModelSettings);
     const source: FirstSendSource = {
       drafts: newTaskDrafts,
       scope,
@@ -11877,6 +11898,7 @@ function LaunchedShell(
             ...(chatDraftProjectId === undefined ? {} : { projectId: chatDraftProjectId }),
             ...(issueContext === undefined ? {} : { issueContext }),
             ...(linearIssueContext === undefined ? {} : { linearIssueContext }),
+            ...(helperModel === undefined ? {} : { helperModel }),
           },
           chatExecuteOptions,
         );
@@ -11890,6 +11912,8 @@ function LaunchedShell(
           return true;
         }
         createdThreadId = String(result.thread.id);
+        // A new thread starts at Use Settings: the choice went with this one.
+        if (agentsDraftKey !== undefined) setDraftAgentsModel(agentsDraftKey, undefined);
         await attempt.created(createdThreadId);
         await linkStartedTodo(sentFromTodo, "chat", String(result.thread.id));
         let thread = result.thread;
@@ -12282,12 +12306,16 @@ function LaunchedShell(
           ...(issueContext === undefined || onServer ? {} : { issueContext }),
           ...(linearIssueContext === undefined || onServer ? {} : { linearIssueContext }),
           ...(terminalSession === undefined || onServer ? {} : { terminalSession }),
+          // A thread on another computer follows that computer's settings.
+          ...(helperModel === undefined || onServer ? {} : { helperModel }),
         });
         if (!("kind" in created) || created.kind !== "thread-created") {
           showDraftError("The thread could not be created.");
           return true;
         }
         createdThreadId = String(created.thread.id);
+        if (agentsDraftKey !== undefined && !onServer)
+          setDraftAgentsModel(agentsDraftKey, undefined);
         await attempt.created(created.thread.id, created.thread.bindingRevisionId);
         await linkStartedTodo(sentFromTodo, "work", String(created.thread.id));
         if (stay === undefined) {
@@ -14057,6 +14085,10 @@ function LaunchedShell(
       })()}
     </ZenContainer>
   );
+  // Every model picker under the shell reads the same answer from Settings.
+  const shellWithAgentsModel = (
+    <AgentsModelSettingsContext value={agentsModelSettings}>{shell}</AgentsModelSettingsContext>
+  );
 
   const rootNotices = (
     <>
@@ -14686,7 +14718,7 @@ function LaunchedShell(
                                                                                                               }
                                                                                                             >
                                                                                                               {
-                                                                                                                shell
+                                                                                                                shellWithAgentsModel
                                                                                                               }
                                                                                                             </ListedThreadActivityContext>
                                                                                                           </CodeDraftComputerContext.Provider>

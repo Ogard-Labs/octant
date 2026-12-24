@@ -20,6 +20,7 @@ import {
   builtInModelRoleName,
   type ModelRoleNames,
 } from "./modelRoleNames";
+import { unnamedHelperModel, type HelperModelFacts } from "./threadHelperModelPolicy";
 
 /**
  * Review flows as pure rules: what a document reads as, what a save must
@@ -93,6 +94,21 @@ export function reviewFlowsOffForProject(
  */
 export function defaultReviewFlow(document: ReviewFlowsDocument): ReviewFlow | undefined {
   return document.flows.find((flow) => flow.default === true) ?? document.flows[0];
+}
+
+/**
+ * The default flow for a coordinator that keeps its own, by name: the flow of
+ * that name, and Settings' default where the coordinator keeps none or no flow
+ * has that name any more. A coordinator's choice therefore never leaves it
+ * without a default while a flow exists.
+ */
+export function coordinatorDefaultReviewFlow(
+  document: ReviewFlowsDocument,
+  name: string | undefined,
+): ReviewFlow | undefined {
+  return (
+    (name === undefined ? undefined : findReviewFlow(document, name)) ?? defaultReviewFlow(document)
+  );
 }
 
 /**
@@ -423,31 +439,66 @@ export interface ReviewFlowsReader {
   readonly coordinates: boolean;
   /** The flow recorded on a worker at its start, by name. */
   readonly workerFlow: string | undefined;
+  /**
+   * A coordinator started this thread, with a flow or with none. A worker
+   * reads the flow it was started with or nothing, never an ordinary
+   * thread's block.
+   */
+  readonly worker?: boolean | undefined;
+  /** **Use flows in**, as Settings has it. Absent reads as coordinators only. */
+  readonly useFlowsIn?: ReviewFlowsUseIn | undefined;
+  /**
+   * What decides the model of the agents of a thread a person started: the
+   * person's two choices in Settings and the thread's own. Absent, the thread
+   * is not known to use model roles for them, so it reads no flows.
+   */
+  readonly helperModels?:
+    | Pick<HelperModelFacts, "helpersOfStartedThreads" | "helperModelsPerThread" | "threadChoice">
+    | undefined;
+  /**
+   * The coordinator this thread is, or the coordinator that started it, keeps
+   * its own Review flows choice of Off.
+   */
+  readonly coordinatorOff?: boolean | undefined;
 }
 
 /**
  * Who reads flows, and as what. This is the one place that decides it: the
  * Project's Off takes the block from every thread of the Project, a
  * coordinator reads every flow, and a worker reads the one it was started
- * with. Every other thread reads none: a worker started without a flow, a
- * helper, a provider's own subagent, a Chat or Work thread and an ordinary
- * Code thread.
+ * with. A Code thread a person started reads them as an ordinary thread only
+ * where **Use flows in** is Every Code thread and its agents use model roles,
+ * by its own choice or by Settings, since flows are part of the same logic.
+ * Every other thread reads none: a worker started without a flow, a helper, a
+ * provider's own subagent and a Chat or Work thread, none of which reaches
+ * this with those facts.
  */
 export function reviewFlowsFramingFor(reader: ReviewFlowsReader): ReviewFlowsFraming | undefined {
   if (reader.projectOff) return undefined;
+  // A coordinator's own Off takes the block from it and from the workers it started.
+  if (reader.coordinatorOff === true) return undefined;
   if (reader.coordinates) return { kind: "coordinator" };
   if (reader.workerFlow !== undefined) return { kind: "worker", flow: reader.workerFlow };
-  return undefined;
+  if (reader.worker === true) return undefined;
+  if (reader.useFlowsIn !== "every-code-thread" || reader.helperModels === undefined)
+    return undefined;
+  const agents = unnamedHelperModel({ ...reader.helperModels, coordinatorSide: false });
+  return agents.kind === "model-roles" ? { kind: "ordinary-thread" } : undefined;
 }
 
 /** Why a `start` that names a flow cannot take one. */
-export type ReviewFlowStartUnavailable = "project-off" | "review" | "linked-worker";
+export type ReviewFlowStartUnavailable =
+  | "project-off"
+  | "coordinator-off"
+  | "review"
+  | "linked-worker";
 
 /** What the `flow-unavailable` answer says, by case. */
 export const REVIEW_FLOW_START_UNAVAILABLE_MESSAGES: Readonly<
   Record<ReviewFlowStartUnavailable, string>
 > = {
   "project-off": "Review flows are off for this Project. Start the worker without flow.",
+  "coordinator-off": "Review flows are off for this coordinator. Start the worker without flow.",
   review:
     "A review is itself a check and builds nothing, so it takes no flow. Start it without flow.",
   "linked-worker":
@@ -460,6 +511,8 @@ export const REVIEW_FLOW_START_UNAVAILABLE_MESSAGES: Readonly<
  */
 export function reviewFlowStartUnavailable(input: {
   readonly projectOff: boolean;
+  /** The coordinator that calls `start` keeps its own Review flows choice of Off. */
+  readonly coordinatorOff?: boolean | undefined;
   /** The start's `task`. A review is itself a check. */
   readonly task: string | undefined;
   /** The start names a linked computer. */
@@ -468,6 +521,7 @@ export function reviewFlowStartUnavailable(input: {
   if (input.linked) return "linked-worker";
   if (input.task === "review") return "review";
   if (input.projectOff) return "project-off";
+  if (input.coordinatorOff === true) return "coordinator-off";
   return undefined;
 }
 
@@ -477,6 +531,12 @@ export interface ReviewFlowsBlockInput {
   readonly roleNames: ModelRoleNames;
   /** Whether helper agents are on for this host. Off, a check by a role cannot run. */
   readonly helperAgents: boolean;
+  /**
+   * The flow a coordinator keeps as its own default, by name. Read only in a
+   * coordinator's framing; absent, or naming a flow that is gone, Settings'
+   * default is marked.
+   */
+  readonly coordinatorDefaultFlow?: string | undefined;
 }
 
 const OPENING =
@@ -527,15 +587,24 @@ export function reviewFlowsBlockText(input: ReviewFlowsBlockInput): string | und
   if (framing.kind === "worker" && chosen === undefined) return undefined;
   // A worker reads only the flow it was started with; the other two choose among all of them.
   const listed = chosen === undefined ? document.flows : [chosen];
-  const defaultFlow = chosen === undefined ? defaultReviewFlow(document) : undefined;
+  const defaultFlow =
+    chosen !== undefined
+      ? undefined
+      : framing.kind === "coordinator"
+        ? coordinatorDefaultReviewFlow(document, input.coordinatorDefaultFlow)
+        : defaultReviewFlow(document);
   const lead = framing.kind === "worker" ? "coordinator" : "you";
 
   const byRole = (modelRole: NativeHarnessSlotId): string => {
     const name = roleNames(modelRole);
     return name === undefined ? "[no role]" : `[${name}, modelRole ${modelRole}]`;
   };
-  const noted = (text: string | undefined): string =>
-    text === undefined || text.length === 0 ? "" : `: ${text}`;
+  // A "when" line or a note is kept as the person wrote it; the block leaves
+  // out the space around it, so no line of the block ends in whitespace.
+  const noted = (text: string | undefined): string => {
+    const written = text?.trim() ?? "";
+    return written.length === 0 ? "" : `: ${written}`;
+  };
   const stageText = (stage: ReviewFlowStage): string => {
     if (stage.kind === "build") {
       // Only a coordinator starts a worker, so only it is shown the role the worker starts on.

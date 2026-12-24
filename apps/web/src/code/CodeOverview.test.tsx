@@ -1420,6 +1420,7 @@ function controller(): CodeController {
     setThreadPin: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinator: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorBounds: vi.fn(async () => ({ status: "ok" as const })),
+    setThreadCoordinatorChoices: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorDoneWhen: vi.fn(async () => ({ status: "ok" as const })),
     setThreadCoordinatorWake: vi.fn(async () => ({ status: "ok" as const })),
     setThreadMessageWake: vi.fn(async () => ({ status: "ok" as const })),

@@ -70,6 +70,7 @@ import {
 } from "./providers";
 import { UsageResumeThreadState } from "./usageResume";
 import { ThreadUsageLimitHandoff } from "./usageLimitHandoff";
+import { ThreadHelperModel } from "./threadHelperModel";
 import { DiagnosticFailureCode } from "./diagnostics";
 import { PreviewContextSelection } from "./previews";
 import { CanvasContextSelection, MAX_CHAT_TURN_CANVAS_SELECTIONS } from "./canvasContext";
@@ -634,6 +635,11 @@ export const ChatThread = Schema.Struct({
    */
   usageLimitHandoff: Schema.optional(ThreadUsageLimitHandoff),
   /**
+   * The person's choice of which model this thread's helpers run on; see
+   * {@link ThreadHelperModel}. Absent, the thread follows Settings.
+   */
+  helperModel: Schema.optional(ThreadHelperModel),
+  /**
    * The attempt the latest provider change released: it had stopped on the
    * old account's usage limit, and moving off that account means it no longer
    * holds the thread. It keeps its limit in history; the queue and the
@@ -688,6 +694,7 @@ export const ChatThread = Schema.Struct({
           thread.handoffWarning === undefined &&
           thread.usageResume === undefined &&
           thread.usageLimitHandoff === undefined &&
+          thread.helperModel === undefined &&
           thread.releasedStopId === undefined &&
           thread.restartContinuationOff === true),
     ),
@@ -774,6 +781,11 @@ export const CreateChatThreadCommand = Schema.Struct({
   projectId: Schema.optional(ProjectId),
   issueContext: Schema.optional(GithubIssueContextRequest),
   linearIssueContext: Schema.optional(LinearIssueContextRequest),
+  /**
+   * The person's choice for this thread's helpers, made on the start screen.
+   * Only a person may send it, and the host checks it as a later change.
+   */
+  helperModel: Schema.optional(ThreadHelperModel),
 });
 
 export const MAX_CHAT_NDJSON_LINE_BYTES = 1_048_576;
@@ -915,6 +927,17 @@ export const SetChatThreadRestartContinuationCommand = Schema.Struct({
   kind: Schema.Literal("set-chat-thread-restart-continuation"),
   ...ChatThreadCommandFields,
   continueAfterRestart: Schema.Boolean,
+});
+
+/**
+ * The person's choice of which model this thread's helpers run on. Leaving
+ * `helperModel` out returns the thread to Settings. Only a person sends it,
+ * at a window or on a device they paired; no agent does.
+ */
+export const SetChatThreadHelperModelCommand = Schema.Struct({
+  kind: Schema.Literal("set-chat-thread-helper-model"),
+  ...ChatThreadCommandFields,
+  helperModel: Schema.optional(ThreadHelperModel),
 });
 
 export const SendChatTurnCommand = Schema.Struct({
@@ -1273,6 +1296,7 @@ export const ChatCommand = Schema.Union([
   ChangeChatResearchCommand,
   ChangeChatInstructionsCommand,
   SetChatThreadRestartContinuationCommand,
+  SetChatThreadHelperModelCommand,
   SendChatTurnCommand,
   RewindChatThreadCommand,
   BranchChatThreadCommand,
