@@ -11,6 +11,7 @@ import {
   type ToolActionAuthority,
 } from "@octant/contracts";
 import { ToolCallAuthorityService, type ToolCallLiveFacts } from "../toolCallAuthorityService";
+import { invalidateCodeGoalChecks } from "@octant/domain";
 import { GoalService } from "../goal/goalService";
 import { InMemoryGoalStore } from "../goal/goalService.test-support";
 import { buildPdfFixture } from "../preview/previewTestFixtures";
@@ -564,6 +565,7 @@ describe("native harness tools", () => {
   describe("goals", () => {
     const threadId = "00000000-0000-4000-8000-000000000301";
     async function goalFixture(input: {
+      readonly store?: InMemoryGoalStore;
       readonly criteria?: ReadonlyArray<{ readonly text: string; readonly check?: string }>;
       readonly exitCodes: Record<string, number>;
       readonly facts?: Partial<ToolCallLiveFacts>;
@@ -573,7 +575,7 @@ describe("native harness tools", () => {
       /** Runs while the check command runs, as a concurrent change would. */
       readonly duringRun?: (goals: GoalService) => Promise<void>;
     }) {
-      const goals = new GoalService({ store: new InMemoryGoalStore() });
+      const goals = new GoalService({ store: input.store ?? new InMemoryGoalStore() });
       await goals.execute({
         kind: "create-thread-goal",
         threadId,
@@ -642,6 +644,71 @@ describe("native harness tools", () => {
       expect(checked.isError).toBe(true);
       expect(checked.result).toMatchObject({ error: "plan-mode-denied" });
       expect(commands).toEqual([]);
+    });
+
+    it("leaves a stale pass for a separately approved rerun without repeating other checks", async () => {
+      const store = new InMemoryGoalStore();
+      let sequence = 0;
+      store.codeFileChangeSequence = () => sequence;
+      const approvals: string[] = [];
+      const { tools, commands, goals } = await goalFixture({
+        store,
+        criteria: [
+          { text: "Parser tests pass", check: "test" },
+          { text: "Lint passes", check: "lint" },
+        ],
+        exitCodes: { test: 0, lint: 0 },
+        facts: { executionPolicy: "approval-gated", approvalSatisfied: false },
+        approvals: async ({ summary }) => {
+          approvals.push(summary);
+          return approvals.length === 3 ? "denied" : "approved";
+        },
+      });
+      const check = (criterionId: string) => call(tools, "goal-check", { criterionId });
+      await check("c1");
+      const earlier = store.read(threadId);
+      if (earlier.goal === null) throw new Error("Missing goal");
+      sequence++;
+      store.write(threadId, { ...earlier, goal: invalidateCodeGoalChecks(earlier.goal) });
+      expect((await check("c2")).result).toMatchObject({
+        goal: {
+          status: "active",
+          allCriteriaMet: false,
+          criteria: [
+            { id: "c1", status: "unmet" },
+            { id: "c2", status: "met" },
+          ],
+        },
+      });
+      expect((await check("c1")).result).toMatchObject({ error: "approval-denied" });
+      expect(commands).toEqual(["test", "lint"]);
+      expect(goals.read(threadId).goal?.status).toBe("active");
+      expect((await check("c1")).result).toMatchObject({ goal: { status: "complete" } });
+      expect(commands).toEqual(["test", "lint", "test"]);
+      expect(approvals).toEqual([
+        "goal-check: test",
+        "goal-check: lint",
+        "goal-check: test",
+        "goal-check: test",
+      ]);
+    });
+
+    it("refuses a zero exit when files changed while the check ran", async () => {
+      const store = new InMemoryGoalStore();
+      let sequence = 0;
+      store.codeFileChangeSequence = () => sequence;
+      const { tools, goals } = await goalFixture({
+        store,
+        criteria: [{ text: "Tests pass", check: "test" }],
+        exitCodes: { test: 0 },
+        duringRun: async () => {
+          sequence++;
+        },
+      });
+      expect((await call(tools, "goal-check", { criterionId: "c1" })).result).toMatchObject({
+        error: "files-changed",
+      });
+      expect(goals.read(threadId).goal).toMatchObject({ status: "active", evidence: [] });
     });
 
     it("records a failing check as unmet evidence and leaves the goal open", async () => {

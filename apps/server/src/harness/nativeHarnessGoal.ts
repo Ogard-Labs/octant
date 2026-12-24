@@ -14,6 +14,7 @@ import type { GoalService } from "../goal/goalService";
  */
 export interface NativeHarnessGoalPort {
   readonly read: () => ThreadGoal | undefined;
+  readonly codeFileChangeSequence: () => number | undefined;
   readonly setCriteria: (
     criteria: ReadonlyArray<ThreadGoalCriterionDraft>,
   ) => Promise<NativeHarnessGoalChange>;
@@ -21,7 +22,12 @@ export interface NativeHarnessGoalPort {
   readonly recordCheck: (input: {
     readonly criterionId: string;
     /** The criterion exactly as it was when its check ran; a different one takes no result. */
-    readonly checked: { readonly text: string; readonly check: string };
+    readonly checked: {
+      readonly goalId: ThreadGoal["id"];
+      readonly text: string;
+      readonly check: string;
+      readonly fileChangeSequence: number | undefined;
+    };
     readonly outcome: "met" | "unmet";
     readonly evidence: ThreadGoalEvidenceRef;
   }) => Promise<NativeHarnessGoalChange>;
@@ -32,11 +38,12 @@ export type NativeHarnessGoalChange =
   | { readonly status: "refused"; readonly reason: string; readonly message: string };
 
 export function createNativeHarnessGoalPort(options: {
-  readonly goals: Pick<GoalService, "read" | "execute">;
+  readonly goals: Pick<GoalService, "read" | "execute" | "codeFileChangeSequence">;
   readonly threadId: string;
   readonly uuid: () => string;
 }): NativeHarnessGoalPort {
   const read = () => options.goals.read(options.threadId).goal ?? undefined;
+  const codeFileChangeSequence = () => options.goals.codeFileChangeSequence(options.threadId);
   const run = async (command: Record<string, unknown>): Promise<NativeHarnessGoalChange> => {
     try {
       const updated = await options.goals.execute({ threadId: options.threadId, ...command });
@@ -51,6 +58,7 @@ export function createNativeHarnessGoalPort(options: {
   };
   return {
     read,
+    codeFileChangeSequence,
     setCriteria: async (criteria) => {
       const goal = read();
       if (goal === undefined) return noGoal();
@@ -81,11 +89,23 @@ export function createNativeHarnessGoalPort(options: {
       // criterion: a result proves the statement and command that ran, never
       // a revised one that happens to keep the same id.
       const live = (goal.criteria ?? []).find((criterion) => criterion.id === criterionId);
-      if (live === undefined || live.text !== ran.text || live.check !== ran.check) {
+      if (
+        goal.id !== ran.goalId ||
+        live === undefined ||
+        live.text !== ran.text ||
+        live.check !== ran.check
+      ) {
         return {
           status: "refused",
           reason: "criterion-changed",
           message: `${criterionId} changed while its check ran, so the result was not recorded. Read the goal and check it again.`,
+        };
+      }
+      if (outcome === "met" && ran.fileChangeSequence !== codeFileChangeSequence()) {
+        return {
+          status: "refused",
+          reason: "files-changed",
+          message: `Files changed while ${criterionId} ran. Run goal-check again on the current files.`,
         };
       }
       const checked = await run({
@@ -112,7 +132,11 @@ export function createNativeHarnessGoalPort(options: {
       // now, and otherwise report the check that did happen rather than an
       // error that would send the lead to re-run it.
       const latest = read();
-      if (latest !== undefined && latest.status !== "complete" && threadGoalCriteriaMet(latest)) {
+      if (
+        latest?.id === checked.goal.id &&
+        latest.status !== "complete" &&
+        threadGoalCriteriaMet(latest)
+      ) {
         const retried = await run({
           kind: "complete-thread-goal",
           expectedVersion: latest.version,
@@ -167,7 +191,7 @@ export function nativeHarnessGoalContext(goal: ThreadGoal): string | undefined {
                   : ` (check: ${criterion.check})`
               }`,
           ),
-          "Run goal-check on a criterion when you believe it holds. The goal completes only when every check passes; then stop.",
+          "Run goal-check on unmet criteria when you believe they hold. If an edit makes a check unmet again, rerun it. Stop when the goal completes.",
         ]),
     ...(budget.length === 0 ? [] : [`Budget left: ${budget.join(", ")}.`]),
     ...(goal.status === "budget-limited"

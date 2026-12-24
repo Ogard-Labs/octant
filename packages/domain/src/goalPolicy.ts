@@ -38,6 +38,7 @@ export type GoalPolicyRejectionCode =
   | "goal-already-complete"
   | "invalid-budget"
   | "criterion-not-found"
+  | "criteria-not-met"
   | "usage-already-recorded"
   | "version-conflict";
 
@@ -131,6 +132,27 @@ export function threadGoalCriteriaMet(goal: ThreadGoal): boolean {
   return criteria.length > 0 && criteria.every((criterion) => criterion.status === "met");
 }
 
+/**
+ * A later Code edit leaves the last result on record but withdraws its pass.
+ * A turn summary can describe edits made before that turn's checks. Direct
+ * edits always count, including ones later in the very same turn.
+ */
+export function invalidateCodeGoalChecks(goal: ThreadGoal, summaryTurnId?: string): ThreadGoal {
+  if (goal.status === "complete" || goal.criteria === undefined) return goal;
+  const expires = (criterion: ThreadGoalCriterion) =>
+    criterion.status === "met" &&
+    criterion.check !== undefined &&
+    criterion.evidence?.kind !== "user-confirmation" &&
+    (summaryTurnId === undefined || criterion.evidence?.turnId !== summaryTurnId);
+  if (!goal.criteria.some(expires)) return goal;
+  return {
+    ...goal,
+    criteria: goal.criteria.map((criterion) =>
+      expires(criterion) ? { ...criterion, status: "unmet" } : criterion,
+    ),
+  };
+}
+
 function assertVersion(goal: ThreadGoal | null, expectedVersion: number): void {
   const current = goal?.version ?? 0;
   if (current !== expectedVersion) {
@@ -142,6 +164,7 @@ export function applyThreadGoalCommand(
   aggregate: GoalAggregate,
   command: ThreadGoalCommand,
   now: UtcTimestamp,
+  mode?: "code" | "work",
 ): GoalAggregate {
   switch (command.kind) {
     case "create-thread-goal": {
@@ -259,6 +282,9 @@ export function applyThreadGoalCommand(
       assertVersion(current, command.expectedVersion);
       if (current.status === "complete")
         reject("goal-already-complete", "Goal is already complete.");
+      if (mode === "code" && current.criteria?.length && !threadGoalCriteriaMet(current)) {
+        reject("criteria-not-met", "Every Code goal criterion must be met before completion.");
+      }
       const evidence: ReadonlyArray<ThreadGoalEvidenceRef> = [
         ...current.evidence,
         ...(command.evidence ?? []),

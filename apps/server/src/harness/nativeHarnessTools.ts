@@ -54,6 +54,7 @@ import type {
 } from "./nativeHarnessFileSystem";
 import type { NativeHarnessJournalLookup } from "./nativeHarnessJournalLookup";
 import { nativeHarnessGoalSummary, type NativeHarnessGoalPort } from "./nativeHarnessGoal";
+import { executingToolTurnId } from "../toolEffects/toolEffectLedger";
 
 const MAX_TOOL_INPUT_BYTES = 64 * 1024;
 const MAX_SHELL_OUTPUT_BYTES = 32 * 1024;
@@ -958,6 +959,8 @@ async function checkGoalCriterion(
       `${criterionId}'s check changed while it waited for approval; nothing ran. Read the goal and check it again.`,
     );
   }
+  const fileChangeSequence = port.codeFileChangeSequence();
+  const turnId = fileChangeSequence === undefined ? undefined : executingToolTurnId();
   const run = await shell.run({
     command: criterion.check,
     cwd: filesystem.root,
@@ -975,10 +978,11 @@ async function checkGoalCriterion(
   const met = run.status === "ran" && run.exitCode === 0;
   const changed = await port.recordCheck({
     criterionId,
-    checked: { text: criterion.text, check: criterion.check },
+    checked: { goalId: goal.id, text: criterion.text, check: criterion.check, fileChangeSequence },
     outcome: met ? "met" : "unmet",
     evidence: {
       kind: "test",
+      ...(turnId === undefined ? {} : { turnId }),
       referenceId: `goal-check:${criterionId}:${new Date().toISOString()}`,
       summary: (run.status === "timed-out"
         ? `${criterion.check} timed out`

@@ -35,6 +35,8 @@ export const ThreadGoalEvidenceRef = Schema.Struct({
   referenceId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
   summary: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
   observedAt: UtcTimestamp,
+  /** The checking turn, so its end-of-turn file summary does not invalidate its own checks. */
+  turnId: Schema.optional(GuidString),
 });
 export type ThreadGoalEvidenceRef = typeof ThreadGoalEvidenceRef.Type;
 
