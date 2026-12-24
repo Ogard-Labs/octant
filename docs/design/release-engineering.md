@@ -141,7 +141,10 @@
     version). The host resolves the signed build itself and accepts no URL, file
     path or command arguments. A fleet request without a channel or version
     follows that computer's saved channel and skips pins before fetching.
-    The host rechecks that choice before installing the prepared archive.
+    On retry, prepare a new request on the paired computer without specifying
+    a channel or target version. Start it only if the running version, offered
+    version and reviewed channel still match. The host rechecks its policy
+    before installing the prepared archive.
     One update runs per host, idempotent by request id. Every requested update and terminal or waiting step is
     journaled as `host-update.requested@1` and `host-update.step@1` with actor,
     versions, ring, drain choice, step, and a closed failure reason (never URLs
