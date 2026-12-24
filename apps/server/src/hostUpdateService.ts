@@ -2847,6 +2847,6 @@ function terminalResultMessage(
     case "recovery-required":
       return `Octant ${result.toVersion} failed its health check and could not restore the store backup. Octant stayed stopped for manual recovery.`;
     case "failed":
-      return `Octant could not update from ${result.fromVersion} to ${result.toVersion} and stayed on ${result.fromVersion}.`;
+      return `Octant could not finish the update from ${result.fromVersion} to ${result.toVersion}. Check the service status and running version.`;
   }
 }

@@ -1669,6 +1669,41 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
     expect(fixture.launchUpgrade).toHaveBeenCalledOnce();
   });
 
+  it("reports a failed handoff without assuming the previous version is still selected", async () => {
+    const fixture = await setup();
+    const first = fixture.boot("0.1.0");
+    const client = first.connect(owner);
+    await client.post({ action: "set-policy", policy: { mode: "install-when-idle" } });
+    client.disconnect();
+    expect(await first.scheduler.tick()).toMatchObject({ kind: "install" });
+    await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce(), { timeout: 5000 });
+    const pending = await readHostUpdatePendingFile(fixture.pendingPath);
+    if (!pending) throw new Error("Missing pending upgrade");
+    first.stop();
+    const { startedAt: _startedAt, ...intent } = pending;
+    await writeHostUpdateResultFile(fixture.resultPath, {
+      ...intent,
+      outcome: "failed",
+      step: "swap",
+      failureReason: "install-failed",
+      completedAt: decodeUtcTimestamp(fixture.clock()),
+    });
+    // The runner switched the binary before it failed to reinstall the unit.
+    for (const boot of [1, 2]) {
+      const host = fixture.boot("0.2.0");
+      await host.service.reconcileStartupResult();
+      const status = await host.service.handle({ action: "status", requestId: intent.requestId });
+      expect(status, `boot ${boot}`).toMatchObject({
+        state: "failed",
+        failureReason: "install-failed",
+        message:
+          "Octant could not finish the update from 0.1.0 to 0.2.0. Check the service status and running version.",
+      });
+      host.stop();
+    }
+    expect(fixture.launchUpgrade).toHaveBeenCalledOnce();
+  });
+
   it("preserves installation failures across successful cached retries and quarantines on the third failure", async () => {
     const fixture = await setup();
     let host = fixture.boot("0.1.0");
