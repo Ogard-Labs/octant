@@ -48,6 +48,8 @@ export interface UseSessionCompactionOptions {
    * (a turn running, a session to compact) can change.
    */
   readonly revision?: number;
+  /** Only pause availability reads. A running compaction still holds Send. */
+  readonly paused?: boolean;
   /** Called once a compaction this window watched has ended. */
   readonly onSettled?: () => void;
   readonly newCompactionId?: () => string;
@@ -69,7 +71,7 @@ const MAX_RETRY_MS = 30_000;
 export function useSessionCompaction(
   options: UseSessionCompactionOptions,
 ): SessionCompactionController {
-  const { client, revision } = options;
+  const { client, revision, paused = false } = options;
   const aggregateType = options.subject?.aggregateType;
   const aggregateId = options.subject?.aggregateId;
   const subject = useMemo<ContextSubjectRef | undefined>(
@@ -157,7 +159,13 @@ export function useSessionCompaction(
     }
   }, [client, pollMs, subject]);
 
+  // A command belongs to the host even if the pane changes in the meantime.
+  // Its reply can update only the client and subject that sent it.
+  const activeLoad = useRef<typeof load | undefined>(undefined);
+  const startingRef = useRef(false);
   useEffect(() => {
+    activeLoad.current = load;
+    startingRef.current = false;
     watched.current.clear();
     asked.current = undefined;
     failedReads.current = 0;
@@ -169,16 +177,15 @@ export function useSessionCompaction(
     setRefusal(undefined);
     setErrorMessage(undefined);
     setSettledId(undefined);
-    void load();
-    return () => requestRef.current?.abort();
+    return () => {
+      activeLoad.current = undefined;
+      requestRef.current?.abort();
+    };
   }, [load]);
 
-  const observedRevision = useRef(revision);
   useEffect(() => {
-    if (revision === undefined || observedRevision.current === revision) return;
-    observedRevision.current = revision;
-    void load();
-  }, [load, revision]);
+    if (!paused) void load();
+  }, [load, paused, revision]);
 
   const running = state?.latestCompaction?.status === "running";
   useEffect(() => {
@@ -187,10 +194,14 @@ export function useSessionCompaction(
     return () => clearTimeout(timer);
   }, [answers, load, pollMs, retryMs, running]);
 
-  const startingRef = useRef(false);
   const request = useCallback(
     async (occasion: "returned" | undefined): Promise<CompactFirstOutcome> => {
-      if (client === undefined || subject === undefined || startingRef.current)
+      if (
+        client === undefined ||
+        subject === undefined ||
+        startingRef.current ||
+        activeLoad.current !== load
+      )
         return "unreachable";
       let outcome: CompactFirstOutcome = "started";
       startingRef.current = true;
@@ -208,23 +219,23 @@ export function useSessionCompaction(
           ...(occasion && { occasion }),
         });
       } catch (error) {
-        if (
+        outcome =
           error instanceof ContextClientFailure &&
           error.category === "compaction-refused" &&
           error.reason !== undefined
-        ) {
-          // A refusal is decided before anything is journaled.
-          watched.current.delete(String(compactionId));
-          setRefusal(error.reason);
-          outcome = error.reason;
-        } else {
-          setErrorMessage("Couldn't compact: this computer did not answer. Try again.");
-          outcome = "unreachable";
-        }
-      } finally {
-        startingRef.current = false;
-        setStarting(false);
+            ? error.reason
+            : "unreachable";
       }
+      if (activeLoad.current !== load) return outcome;
+      if (outcome === "unreachable") {
+        setErrorMessage("Couldn't compact: this computer did not answer. Try again.");
+      } else if (outcome !== "started") {
+        // A refusal is decided before anything is journaled.
+        watched.current.delete(String(compactionId));
+        setRefusal(outcome);
+      }
+      startingRef.current = false;
+      setStarting(false);
       await load();
       return outcome;
     },

@@ -14,6 +14,7 @@ export interface UseThreadTurnMetricsOptions {
   readonly threadId: string | undefined;
   /** Changes whenever the thread's own turns have moved on. */
   readonly revision?: number | undefined;
+  readonly paused?: boolean;
 }
 
 /**
@@ -25,21 +26,20 @@ export interface UseThreadTurnMetricsOptions {
 export function useThreadTurnMetrics(
   options: UseThreadTurnMetricsOptions,
 ): TurnMetricsSummary | undefined {
-  const { client, threadId, revision } = options;
+  const { client, threadId, revision, paused = false } = options;
   const [summary, setSummary] = useState<TurnMetricsSummary | undefined>(undefined);
-  const forThread = useRef<string | undefined>(undefined);
   const scheduledFor = useRef<string | undefined>(undefined);
-  const generation = useRef(0);
 
   useEffect(() => {
-    generation.current += 1;
-    forThread.current = threadId;
     setSummary(undefined);
   }, [threadId]);
 
   useEffect(() => {
-    if (threadId === undefined) return;
-    const mine = ++generation.current;
+    if (paused || threadId === undefined) {
+      scheduledFor.current = undefined;
+      return;
+    }
+    let cancelled = false;
     // A thread just opened is read at once; only its later movement is settled.
     const delay = scheduledFor.current === threadId ? SETTLE_MS : 0;
     scheduledFor.current = threadId;
@@ -47,13 +47,15 @@ export function useThreadTurnMetrics(
       void client
         .query({ filter: { subjectAggregateId: threadId }, limit: 1 })
         .then((response) => {
-          if (generation.current !== mine || forThread.current !== threadId) return;
-          setSummary(response.turnMetrics);
+          if (!cancelled) setSummary(response.turnMetrics);
         })
         .catch(() => undefined);
     }, delay);
-    return () => clearTimeout(timer);
-  }, [client, revision, threadId]);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [client, paused, revision, threadId]);
 
   return summary;
 }
