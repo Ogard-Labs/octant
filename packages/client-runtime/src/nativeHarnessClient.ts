@@ -1,6 +1,7 @@
 import {
   type HarnessQuestionFile,
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
+  type HelpersOfStartedThreads,
   type ActivateNativeHarnessFollowUp,
   NativeHarnessFollowUpActivationResult,
   NativeHarnessFollowUpPreview,
@@ -48,6 +49,8 @@ export interface NativeHarnessClient {
   updateRouting(
     input: {
       readonly configuration: NativeHarnessRoutingConfiguration;
+      /** Sent only by a change to that choice; left out, the host keeps the stored one. */
+      readonly helpersOfStartedThreads?: HelpersOfStartedThreads;
       readonly expectedVersion: number;
     },
     signal?: AbortSignal,

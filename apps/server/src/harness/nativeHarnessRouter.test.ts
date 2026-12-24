@@ -194,6 +194,124 @@ describe("native harness router", () => {
     });
   });
 
+  it("gives a caller that asks for its parent alone that parent, whatever the role lists, asks or has tripped", () => {
+    let clock = 1_000_000;
+    const thread = decodeNativeHarnessSlotCandidate({
+      hostId: host,
+      providerInstanceId: "00000000-0000-4000-8000-000000000003",
+      modelId: "thread",
+    });
+    const settings: NativeHarnessRoutingSettings = {
+      configuration: {
+        slots: [
+          {
+            id: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+            candidates: [big, spare],
+            askBeforeUsing: true,
+          },
+        ],
+        jobSlots: DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS.configuration.jobSlots,
+      },
+      version: 1 as never,
+      updatedAt: "2026-09-05T12:00:00.000Z" as never,
+    };
+    const subject = new NativeHarnessRouter({
+      store: { host: () => settings, projectOverride: () => undefined },
+      isReady: () => false,
+      canRunInHarness: () => false,
+      now: () => clock,
+    });
+    const input = {
+      job: "researcher",
+      inheritParent: thread,
+      parentOnly: true,
+      ownRuntime: { refusals: () => [] },
+    } as const;
+    expect(subject.resolve(input)).toEqual({
+      kind: "inherited-parent",
+      job: "researcher",
+      requestedSlotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+      candidate: thread,
+      rejected: [],
+      decidedAt: decodeUtcTimestamp(new Date(clock).toISOString()),
+    });
+    // The role's breaker is the role's: it chose nothing here.
+    for (let index = 0; index < 5; index += 1)
+      subject.reportFailure({
+        slotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+        candidate: big,
+        reason: "server-error",
+      });
+    expect(subject.resolve({ job: "researcher", approved: true })).toMatchObject({
+      kind: "unroutable",
+      reason: "circuit-open",
+    });
+    expect(subject.resolve(input)).toMatchObject({ kind: "inherited-parent", candidate: thread });
+    // The parent is still judged as that caller judges a named model.
+    expect(
+      subject.resolve({ ...input, ownRuntime: { refusals: () => ["project-incompatible"] } }),
+    ).toEqual({
+      kind: "unroutable",
+      job: "researcher",
+      slotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+      reason: "no-eligible-candidate",
+      rejected: [{ candidate: thread, reasons: ["project-incompatible"] }],
+      decidedAt: decodeUtcTimestamp(new Date(clock).toISOString()),
+    });
+    // Its own recent failure keeps it out until the cooldown ends.
+    subject.reportFailure({
+      slotId: NATIVE_HARNESS_BUILT_IN_SLOTS.default,
+      candidate: thread,
+      reason: "rate-limited",
+      retryAfterMs: 1_000,
+    });
+    expect(subject.resolve(input)).toMatchObject({
+      kind: "unroutable",
+      reason: "no-eligible-candidate",
+      rejected: [{ candidate: thread, reasons: ["provider-not-ready"] }],
+    });
+    clock += 1_001;
+    expect(subject.resolve(input)).toMatchObject({ kind: "inherited-parent", candidate: thread });
+    // With no parent offered, nothing can run the call: no role stands in.
+    expect(subject.resolve({ job: "researcher", parentOnly: true })).toMatchObject({
+      kind: "unroutable",
+      slotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+      reason: "slot-empty",
+      rejected: [],
+    });
+  });
+
+  it("keeps the Advisor and a summary on their roles whatever the person chose for helpers of the threads they start", () => {
+    for (const helpersOfStartedThreads of [undefined, "thread-model", "model-roles"] as const) {
+      const settings: NativeHarnessRoutingSettings = {
+        configuration: {
+          slots: [
+            { id: NATIVE_HARNESS_BUILT_IN_SLOTS.advisor, candidates: [big] },
+            { id: NATIVE_HARNESS_BUILT_IN_SLOTS.smol, candidates: [spare] },
+          ],
+          jobSlots: DEFAULT_NATIVE_HARNESS_ROUTING_SETTINGS.configuration.jobSlots,
+        },
+        ...(helpersOfStartedThreads === undefined ? {} : { helpersOfStartedThreads }),
+        version: 1 as never,
+        updatedAt: "2026-09-05T12:00:00.000Z" as never,
+      };
+      const subject = new NativeHarnessRouter({
+        store: { host: () => settings, projectOverride: () => undefined },
+        isReady: () => true,
+      });
+      expect(subject.resolve({ job: "advisor" })).toMatchObject({
+        kind: "primary",
+        slotId: NATIVE_HARNESS_BUILT_IN_SLOTS.advisor,
+        candidate: big,
+      });
+      expect(subject.resolve({ job: "summary" })).toMatchObject({
+        kind: "primary",
+        slotId: NATIVE_HARNESS_BUILT_IN_SLOTS.smol,
+        candidate: spare,
+      });
+    }
+  });
+
   it("keeps stepping past a model the harness cannot run for the Advisor and for a thread continuing on a fallback", () => {
     const settings: NativeHarnessRoutingSettings = {
       configuration: {

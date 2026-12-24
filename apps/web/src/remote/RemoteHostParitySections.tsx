@@ -133,6 +133,7 @@ export function RemoteOrchestrationSettings(
         onOpenModelEndpoints={onOpenProviders}
         onVerifyTools={providerController.verifyModelTools}
         focused={focusedSetting === "model-roles"}
+        focusedHelpers={focusedSetting === "helpers-of-started-threads"}
       />
       <AgentRunSettingsPanel
         client={agents}

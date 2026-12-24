@@ -2,8 +2,10 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ArrowDown, ArrowUp, X } from "../ui/icons";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
+  DEFAULT_HELPERS_OF_STARTED_THREADS,
   DEFAULT_NATIVE_HARNESS_JOB_SLOTS,
   decodeHostId,
+  type HelpersOfStartedThreads,
   NATIVE_HARNESS_BUILT_IN_SLOT_IDS,
   NativeHarnessJob,
   type NativeHarnessRoutingConfiguration,
@@ -27,7 +29,12 @@ import {
 import { roomOf } from "../usage/providerRoom";
 import { useProviderRooms } from "../usage/useProviderRooms";
 import type { ModelToolVerification } from "../providers/useProviderController";
-import { SettingsFold, SettingsSection, useRevealedFocus } from "../settings/primitives";
+import {
+  SettingRow,
+  SettingsFold,
+  SettingsSection,
+  useRevealedFocus,
+} from "../settings/primitives";
 import { settingId } from "../settings/registry";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -74,6 +81,8 @@ export interface NativeHarnessRoutingPanelProps {
   ) => Promise<ModelToolVerification>;
   /** A search result or link named this part: land on the Builder, or on the Advisor. */
   readonly focused?: boolean;
+  /** A search result or link named Helpers of threads you start: land on its row. */
+  readonly focusedHelpers?: boolean;
   /**
    * Which roles this panel draws, over the one routing record. The roles every
    * provider's threads use are on Orchestration. The Advisor is the built-in
@@ -114,6 +123,26 @@ const JOB_LABELS: Readonly<Record<EditableJob, string>> = {
 
 const STALE_MESSAGE = "Changed elsewhere. Reloaded; make your change again.";
 
+const HELPERS_LABEL = "Helpers of threads you start";
+const HELPERS_OPTIONS: ReadonlyArray<{
+  readonly id: HelpersOfStartedThreads;
+  readonly label: string;
+}> = [
+  { id: "thread-model", label: "Use the thread's model" },
+  { id: "model-roles", label: "Use model roles" },
+];
+const HELPERS_DEFAULT_LABEL =
+  HELPERS_OPTIONS.find((option) => option.id === DEFAULT_HELPERS_OF_STARTED_THREADS)?.label ?? "";
+
+/**
+ * One change as it is sent. The choice for helpers of started threads is
+ * named only by a change to it, so a change to a role never carries it.
+ */
+interface RoutingChange {
+  readonly configuration: NativeHarnessRoutingConfiguration;
+  readonly helpersOfStartedThreads?: HelpersOfStartedThreads;
+}
+
 /** The roles, by their Settings names, that list a model from this endpoint. */
 
 /**
@@ -149,7 +178,7 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
     useState<ReadonlyArray<{ readonly id: string; readonly label: string }>>();
   const [settings, setSettings] = useState<NativeHarnessRoutingSettings>();
   // The change being sent, shown at once so a choice never snaps back while it saves.
-  const [pending, setPending] = useState<NativeHarnessRoutingConfiguration>();
+  const [pending, setPending] = useState<RoutingChange>();
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [message, setMessage] = useState<string>();
   const landing = useRef<HTMLTableRowElement>(null);
@@ -178,13 +207,20 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
   }, [load]);
 
   const commit = useCallback(
-    async (configuration: NativeHarnessRoutingConfiguration) => {
+    async (
+      configuration: NativeHarnessRoutingConfiguration,
+      helpersOfStartedThreads?: HelpersOfStartedThreads,
+    ) => {
       if (settings === undefined || pending !== undefined) return;
-      setPending(configuration);
+      const change: RoutingChange = {
+        configuration,
+        ...(helpersOfStartedThreads === undefined ? {} : { helpersOfStartedThreads }),
+      };
+      setPending(change);
       setMessage(undefined);
       try {
         const result = await props.client.updateRouting({
-          configuration,
+          ...change,
           expectedVersion: settings.version,
         });
         if (result.kind === "routing-settings") {
@@ -220,7 +256,11 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
     );
   }
 
-  const configuration = pending ?? settings.configuration;
+  const configuration = pending?.configuration ?? settings.configuration;
+  const helpers =
+    pending?.helpersOfStartedThreads ??
+    settings.helpersOfStartedThreads ??
+    DEFAULT_HELPERS_OF_STARTED_THREADS;
   const saving = pending !== undefined;
   const activeBound = activeBoundSlotIds(configuration);
   const visibleRoles = visibleModelRoles(configuration);
@@ -428,7 +468,7 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
         {...(suggestAll === null || (props.providers.length === 0 && !hasSavedRouting)
           ? {}
           : { actions: suggestAll })}
-        description="Coordinator workers and agents use these roles. A thread you start yourself runs on the model you pick in its composer."
+        description="Coordinators, their workers and the helpers of both use these roles."
         title="Model roles"
       >
         {props.providers.length === 0 && !hasSavedRouting ? (
@@ -516,6 +556,28 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
                 {rolesTable(otherRoles, "Other roles")}
               </SettingsFold>
             )}
+            <SettingRow
+              atDefault={helpers === DEFAULT_HELPERS_OF_STARTED_THREADS}
+              defaultValue={HELPERS_DEFAULT_LABEL}
+              description="A helper runs on the model picked in its thread unless you choose model roles. A model tagged in a message always wins."
+              focused={props.focusedHelpers === true}
+              label={HELPERS_LABEL}
+              scope="host"
+              settingId="helpers-of-started-threads"
+            >
+              <OctantSelectField
+                aria-label={HELPERS_LABEL}
+                className="settings-view__select window-no-drag"
+                disabled={saving}
+                onValueChange={(value) => {
+                  const next = HELPERS_OPTIONS.find((option) => option.id === value)?.id;
+                  if (next === undefined || next === helpers) return;
+                  void commit(configuration, next);
+                }}
+                options={HELPERS_OPTIONS}
+                value={helpers}
+              />
+            </SettingRow>
             <SettingsFold
               className="native-harness-jobs"
               state={standardJobs ? "Standard" : "Changed"}

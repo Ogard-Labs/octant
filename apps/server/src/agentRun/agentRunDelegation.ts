@@ -151,6 +151,14 @@ export interface AgentRunDelegationInput {
 
 export interface AgentRunDelegationRouting {
   readonly router: Pick<NativeHarnessRouter, "resolve">;
+  /**
+   * Whether model roles route this thread's helper that names no model: the
+   * thread reads as a coordinator, a coordinator started it, or the person
+   * chose Use model roles for the threads they start. Otherwise the helper
+   * takes the thread's own provider, model and options. The host answers at
+   * each helper start; no tool input or client value reaches it.
+   */
+  readonly modelRolesApply: () => boolean;
   readonly recordDecision: (
     parent: AgentRunControlParentFacts,
     decision: NativeHarnessRouteDecision,
@@ -370,6 +378,12 @@ export function agentRunDelegationCapabilities(
     options.listUnavailableTargets?.() ?? [],
     query?.search,
   );
+  const unnamed =
+    options.routing === undefined
+      ? undefined
+      : options.routing.modelRolesApply()
+        ? ("model-roles" as const)
+        : ("thread-model" as const);
   return {
     posture,
     ...(parent === undefined
@@ -397,7 +411,11 @@ export function agentRunDelegationCapabilities(
     roles: [...allowedAgentRunRolesForMode(options.mode)],
     targetSelection: {
       explicit: true,
-      roleSlots: options.routing !== undefined,
+      // What a helper that names no model runs on: the model role for its
+      // job, or this thread's own model (`inherited*`). Said in words so a
+      // false `roleSlots` is not read as "name a model".
+      ...(unnamed === undefined ? {} : { unnamed }),
+      roleSlots: unnamed === "model-roles",
       reasoning: "advertised-values-only",
       options: "advertised-values-only",
     },
@@ -750,6 +768,9 @@ export async function startAgentRunDelegation(
             ...(parent.parentRoute.projectId === undefined
               ? {}
               : { projectId: decodeProjectId(parent.parentRoute.projectId) }),
+            // Where model roles do not apply to the thread, its helper takes
+            // the thread's own model and no role is walked.
+            ...(options.routing.modelRolesApply() ? {} : { parentOnly: true }),
             // A helper is a managed child run on its own provider's runtime,
             // so a role's model, and the thread's own, may be any provider's:
             // each is judged as a model the agent names is, never by what

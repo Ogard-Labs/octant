@@ -1682,6 +1682,7 @@ function ActiveSectionContent({
                 <NativeHarnessRoutingPanel
                   client={props.nativeHarnessClient}
                   focused={focusedSetting === settingId("model-roles")}
+                  focusedHelpers={focusedSetting === settingId("helpers-of-started-threads")}
                   groups={modelRolePickerGroups(props.providerController)}
                   key={rolesRevision}
                   hostId={LOCAL_HOST_ID}

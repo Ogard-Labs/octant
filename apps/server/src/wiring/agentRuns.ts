@@ -3,6 +3,7 @@ import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
   enabledModes,
   isAgentRunActiveStatus,
+  modelRolesRouteHelpers,
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
   workThreadAccessOf,
@@ -46,6 +47,7 @@ import {
   effectiveAgentRunConcurrency,
   agentRunWorkingTimeLimitMinutes,
   DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES,
+  type HelpersOfStartedThreads,
   LOCAL_HOST_ID,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_BLOCKS,
   MAX_AGENT_RUN_ADMITTED_CONTEXT_CHARACTERS,
@@ -768,6 +770,62 @@ function outsideContentGatesHelpers(
       parentThreadId,
     ),
     strict: turnLevels.resolveThreadStrict(parentThreadId),
+  });
+}
+
+/**
+ * Whether model roles route this thread's helper that names no model, read
+ * at each helper start. Roles always apply where the person asked for
+ * orchestration: a thread that reads as a coordinator (`isCodeCoordinator`,
+ * or a Work Project's designated coordinator) and a worker, known by the
+ * lineage the host recorded when a coordinator started it. A worker keeps
+ * that lineage after its coordinator stops coordinating. Every other thread,
+ * a Chat thread and one a routine started included, is a thread the person
+ * starts and follows their choice in Settings.
+ */
+export function helpersFollowModelRoles(input: {
+  readonly persistence: Pick<PersistenceService, "readCodeThread">;
+  readonly workThreadProjection: Pick<WorkThreadProjection, "read">;
+  readonly workCoordinatorProjection: Pick<
+    AgentRunsDependencies["workCoordinatorProjection"],
+    "readDesignation"
+  >;
+  /** Absent until the coordinator service is wired, when no thread coordinates yet. */
+  readonly isCodeCoordinator: ((threadId: string) => boolean) | undefined;
+  readonly helpersOfStartedThreads: HelpersOfStartedThreads | undefined;
+  readonly threadId: string;
+  readonly mode: OctantMode;
+}): boolean {
+  const coordinatorSide = (): boolean => {
+    try {
+      switch (input.mode) {
+        case "chat":
+          return false;
+        case "work": {
+          const thread = input.workThreadProjection.read(decodeWorkThreadId(input.threadId));
+          if (thread === undefined) return false;
+          return (
+            thread.coordinatorThreadId !== undefined ||
+            readsAsWorkCoordinator({
+              thread,
+              designation: input.workCoordinatorProjection.readDesignation(thread.projectId),
+            })
+          );
+        }
+        case "code":
+          return (
+            input.persistence.readCodeThread(decodeCodeThreadId(input.threadId))
+              ?.coordinatorThreadId !== undefined ||
+            input.isCodeCoordinator?.(input.threadId) === true
+          );
+      }
+    } catch {
+      return false;
+    }
+  };
+  return modelRolesRouteHelpers({
+    coordinatorSide: coordinatorSide(),
+    helpersOfStartedThreads: input.helpersOfStartedThreads,
   });
 }
 
@@ -2177,6 +2235,18 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         deps.shieldHolder.port?.reviewsAsAuto?.(input.parentThreadId, target) === true,
       routing: {
         router: { resolve: (request) => nativeHarnessRouter.resolve(request) },
+        // The host's own records answer, read now: the thread's role and
+        // lineage and the person's saved choice. No tool input reaches this.
+        modelRolesApply: () =>
+          helpersFollowModelRoles({
+            persistence,
+            workThreadProjection,
+            workCoordinatorProjection: deps.workCoordinatorProjection,
+            isCodeCoordinator: coordinatorWorkersHolder.isCoordinator,
+            helpersOfStartedThreads: nativeHarnessRoutingStore.host().helpersOfStartedThreads,
+            threadId: input.parentThreadId,
+            mode: input.mode,
+          }),
         recordDecision: (parent, decision) => {
           nativeHarnessSessions.ensure({
             threadId: input.parentThreadId,

@@ -173,7 +173,11 @@ and carried in the block of every session that reads it.
   and a designated planner), to the workers it starts, and to the helpers of
   both. A worker's model comes from the roles as it does today. A helper
   started with no named model is routed by the role for its job, and a check
-  by the role its stage names.
+  by the role its stage names. For model roles a Work Project's coordinator
+  and the workers it starts count too; flows are for Code. A worker is known
+  by the lineage the host recorded at its start, so a worker on a linked
+  computer follows that computer's own settings: it reads there as a thread a
+  person started.
 - **A thread a person starts.** By default neither applies (maintainer
   decision, 2026-12-23). The thread runs on the model picked in its composer,
   and a helper started with no named model runs on that same provider, model
@@ -801,8 +805,9 @@ Each slice lands on its own:
 3. **Built.** Which models a helper may run on: a routed helper, and a helper
    on its thread's model, on any provider's model that passes a named target's
    checks. This slice changes built behavior.
-4. Where roles apply: **Helpers of threads you start**, and a helper of such a
-   thread on the thread's model. This slice changes built behavior too.
+4. **Built.** Where roles apply: **Helpers of threads you start**, and a
+   helper of such a thread on the thread's model. This slice changes built
+   behavior too.
 5. `flow` on `start` with its two refusal reasons, recorded on the worker and
    shown on its row in the Workers panel; the coordinator's and the worker's
    blocks; the Project's **Review flows** choice; the inspector label and

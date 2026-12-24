@@ -748,6 +748,7 @@ describe("octantSettingsRegistry", () => {
       "code-coordinator-show-workers",
       "code-coordinator-open-workers",
       "model-roles",
+      "helpers-of-started-threads",
       "subagent-creation-posture",
       "subagent-concurrency-on-host",
       "subagent-concurrency-per-thread",
@@ -809,6 +810,22 @@ describe("octantSettingsRegistry", () => {
     for (const query of ["model roles", "main model", "smol"]) {
       expect(searchSettings(sections, capabilities, query)).toContainEqual(
         expect.objectContaining({ sectionId: "orchestration", settingId: "model-roles" }),
+      );
+    }
+  });
+
+  it("finds Helpers of threads you start by its name and by either of its choices", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    for (const query of [
+      "helpers of threads you start",
+      "use the thread's model",
+      "tagged model",
+    ]) {
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({
+          sectionId: "orchestration",
+          settingId: "helpers-of-started-threads",
+        }),
       );
     }
   });

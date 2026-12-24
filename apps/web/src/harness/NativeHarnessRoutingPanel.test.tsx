@@ -14,6 +14,7 @@ import {
   type UpdateNativeHarnessRoutingSettings,
 } from "@octant/contracts";
 import { buildModelPickerGroups } from "@octant/domain";
+import { NativeHarnessClientFailure } from "@octant/client-runtime/native-harness-client";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { BenchmarkAdviceContext } from "../usage/benchmarks/BenchmarkAdviceContext";
@@ -288,7 +289,9 @@ describe("NativeHarnessRoutingPanel roles", () => {
     expect(screen.getByRole("button", { name: "Sees images model" })).toHaveTextContent("Off");
     expect(screen.queryByRole("group", { name: "Planner" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Small jobs" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Coordinator workers and agents use these roles/)).toBeVisible();
+    expect(
+      screen.getByText("Coordinators, their workers and the helpers of both use these roles."),
+    ).toBeVisible();
     // The Advisor is the built-in harness's own and sits with its endpoints;
     // with no role of the person's own there is nothing under Other roles.
     expect(screen.queryByRole("button", { name: "Advisor model" })).toBeNull();
@@ -1187,5 +1190,163 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
     await user.click(await screen.findByRole("button", { name: "Suggest all" }));
     const dialog = await screen.findByRole("dialog", { name: "Suggested models" });
     expect(dialog).toHaveTextContent(/Sees images stays as it is/);
+  });
+});
+
+describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
+  const name = "Helpers of threads you start";
+  const select = () => screen.getByRole("combobox", { name });
+  const chosen = (
+    choice: "thread-model" | "model-roles",
+    base: NativeHarnessRoutingSettings = settings(),
+    version = 1,
+  ): NativeHarnessRoutingSettings => ({
+    ...base,
+    helpersOfStartedThreads: choice,
+    version: version as never,
+  });
+
+  it("shows the thread's model until a person chooses, in a row search and links can land on", async () => {
+    renderPanel({ routing: async () => settings(), fixtures: [local, router] });
+
+    const row = await screen.findByRole("group", { name: `${name} setting` });
+    expect(row).toHaveAttribute("data-setting-id", "helpers-of-started-threads");
+    expect(within(row).getByRole("combobox", { name })).toHaveTextContent("Use the thread's model");
+    expect(row).toHaveTextContent(
+      "A helper runs on the model picked in its thread unless you choose model roles. A model tagged in a message always wins.",
+    );
+    // The default is named beside the select only once the choice differs.
+    expect(within(row).getByText("Default Use the thread's model")).toHaveAttribute(
+      "data-at-default",
+      "true",
+    );
+  });
+
+  it("offers the two choices and saves one at once, with the roles as they are and the version read", async () => {
+    const user = userEvent.setup();
+    const saved = roles({ task: [candidate(endpointB, "router-text")] });
+    const updateRouting = savedAs(chosen("model-roles", saved, 2));
+    renderPanel({ routing: async () => saved, updateRouting, fixtures: [local, router] });
+
+    await user.click(await screen.findByRole("combobox", { name }));
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Use the thread's model",
+      "Use model roles",
+    ]);
+    await user.click(screen.getByRole("option", { name: "Use model roles" }));
+
+    expect(updateRouting).toHaveBeenCalledOnce();
+    expect(updateRouting).toHaveBeenCalledWith({
+      configuration: saved.configuration,
+      helpersOfStartedThreads: "model-roles",
+      expectedVersion: 1,
+    });
+    await waitFor(() => expect(select()).toBeEnabled());
+    expect(select()).toHaveTextContent("Use model roles");
+    expect(screen.getByText("Default Use the thread's model")).toHaveAttribute(
+      "data-at-default",
+      "false",
+    );
+  });
+
+  it("reads a saved choice and leaves it out of a change to a role", async () => {
+    const user = userEvent.setup();
+    const next = roles({ task: [candidate(endpointB, "router-text")] });
+    const updateRouting = savedAs(chosen("model-roles", next, 2));
+    renderPanel({
+      routing: async () => chosen("model-roles"),
+      updateRouting,
+      fixtures: [local, router],
+    });
+
+    expect(await screen.findByRole("combobox", { name })).toHaveTextContent("Use model roles");
+    await user.click(screen.getByRole("button", { name: "Scout model" }));
+    await user.click(await screen.findByRole("option", { name: "Router Text" }));
+
+    expect(updateRouting).toHaveBeenCalledWith({
+      configuration: next.configuration,
+      expectedVersion: 1,
+    });
+    await waitFor(() => expect(select()).toBeEnabled());
+    expect(select()).toHaveTextContent("Use model roles");
+  });
+
+  it("is read-only while a change is being saved, as the roles are, and shows the choice being saved", async () => {
+    const user = userEvent.setup();
+    let finish: (settings: NativeHarnessRoutingSettings) => void = () => undefined;
+    const updateRouting = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finish = (saved) => resolve({ kind: "routing-settings", settings: saved });
+        }),
+    );
+    renderPanel({ routing: async () => settings(), updateRouting, fixtures: [local, router] });
+
+    await chooseSelectFieldOption(
+      user,
+      await screen.findByRole("combobox", { name }),
+      "Use model roles",
+    );
+
+    expect(select()).toBeDisabled();
+    expect(select()).toHaveTextContent("Use model roles");
+    expect(screen.getByRole("button", { name: "Scout model" })).toBeDisabled();
+    finish(chosen("model-roles", settings(), 2));
+    await waitFor(() => expect(select()).toBeEnabled());
+    expect(select()).toHaveTextContent("Use model roles");
+    expect(updateRouting).toHaveBeenCalledOnce();
+  });
+
+  it("says why when the computer refuses the change, and shows the saved choice again", async () => {
+    const user = userEvent.setup();
+    const updateRouting = vi.fn(async () => {
+      throw new NativeHarnessClientFailure("This device cannot manage these model roles.", 403);
+    });
+    renderPanel({ routing: async () => settings(), updateRouting, fixtures: [local, router] });
+
+    await chooseSelectFieldOption(
+      user,
+      await screen.findByRole("combobox", { name }),
+      "Use model roles",
+    );
+
+    expect(await screen.findByText("This device cannot manage these model roles.")).toBeVisible();
+    expect(select()).toHaveTextContent("Use the thread's model");
+    expect(select()).toBeEnabled();
+  });
+
+  it("says a change made elsewhere won, and shows the choice that computer keeps", async () => {
+    const user = userEvent.setup();
+    let reads = 0;
+    const updateRouting = vi.fn(async () => ({
+      kind: "routing-refused" as const,
+      reason: "stale-version" as const,
+      message: "The routing table changed.",
+    }));
+    const { routing } = renderPanel({
+      routing: async () => (reads++ === 0 ? settings() : chosen("thread-model", settings(), 5)),
+      updateRouting,
+      fixtures: [local, router],
+    });
+
+    await chooseSelectFieldOption(
+      user,
+      await screen.findByRole("combobox", { name }),
+      "Use model roles",
+    );
+
+    expect(
+      await screen.findByText("Changed elsewhere. Reloaded; make your change again."),
+    ).toBeVisible();
+    expect(routing).toHaveBeenCalledTimes(2);
+    expect(select()).toHaveTextContent("Use the thread's model");
+    expect(updateRouting).toHaveBeenCalledOnce();
+  });
+
+  it("stays off the Advisor's part of the record", async () => {
+    renderPanel({ part: "advisor", routing: async () => settings(), fixtures: [local, router] });
+
+    expect(await screen.findByRole("button", { name: "Advisor model" })).toBeVisible();
+    expect(screen.queryByRole("combobox", { name })).toBeNull();
   });
 });

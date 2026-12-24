@@ -188,13 +188,30 @@ export const DEFAULT_NATIVE_HARNESS_JOB_SLOTS: ReadonlyArray<NativeHarnessJobSlo
 ];
 
 /**
+ * Which model runs a helper started with no named model, in a thread a person
+ * starts. A coordinator's helpers and its workers' helpers are routed by model
+ * roles whatever this says. A person who asked one thread for a change did
+ * not ask Octant to pick other models for it, so the default keeps the helper
+ * on the thread's own provider, model and options.
+ */
+export const HelpersOfStartedThreads = Schema.Literals(["thread-model", "model-roles"]);
+export type HelpersOfStartedThreads = typeof HelpersOfStartedThreads.Type;
+
+export const DEFAULT_HELPERS_OF_STARTED_THREADS: HelpersOfStartedThreads = "thread-model";
+
+/**
  * The host default. A Project override may narrow it but never exceed it.
  *
  * A Project override is per role: a slot the override lists replaces the
  * host's slot for that role, and a role it does not list uses the host's.
+ *
+ * `helpersOfStartedThreads` is the person's choice for every thread they
+ * start. Absent means `DEFAULT_HELPERS_OF_STARTED_THREADS`, so settings stored
+ * before it existed decode unchanged.
  */
 export const NativeHarnessRoutingSettings = Schema.Struct({
   configuration: NativeHarnessRoutingConfiguration,
+  helpersOfStartedThreads: Schema.optional(HelpersOfStartedThreads),
   version: AggregateVersion,
   updatedAt: UtcTimestamp,
 });
@@ -221,8 +238,13 @@ export const NativeHarnessProjectRoutingOverride = Schema.Struct({
 });
 export type NativeHarnessProjectRoutingOverride = typeof NativeHarnessProjectRoutingOverride.Type;
 
+/**
+ * One change to the host's roles. `helpersOfStartedThreads` absent keeps the
+ * stored choice, so a change to a role never resets it.
+ */
 export const UpdateNativeHarnessRoutingSettings = Schema.Struct({
   configuration: NativeHarnessRoutingConfiguration,
+  helpersOfStartedThreads: Schema.optional(HelpersOfStartedThreads),
   expectedVersion: AggregateVersion,
 });
 export type UpdateNativeHarnessRoutingSettings = typeof UpdateNativeHarnessRoutingSettings.Type;
@@ -328,7 +350,11 @@ export const NativeHarnessRouteDecision = Schema.Union([
   Schema.Struct({
     ...RouteDecisionFields,
     kind: Schema.Literal("inherited-parent"),
-    /** The unconfigured role slot; this does not claim a configured selection. */
+    /**
+     * The job's role slot, which chose nothing: it is unconfigured, or model
+     * roles do not apply to the thread. This does not claim a configured
+     * selection.
+     */
     requestedSlotId: NativeHarnessSlotId,
     candidate: NativeHarnessSlotCandidate,
   }),

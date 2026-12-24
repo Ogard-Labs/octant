@@ -293,6 +293,8 @@ function tool(
                           },
                   }) as never,
               },
+              // This stand-in router answers by fixture option, whichever way it is asked.
+              modelRolesApply: () => options.inheritParentRoute !== true,
               recordDecision: (_parent, decision) => {
                 decisions.push(decision.kind);
               },

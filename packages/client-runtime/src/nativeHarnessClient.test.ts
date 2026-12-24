@@ -69,6 +69,42 @@ describe("native harness client", () => {
     expect(result).toMatchObject({ kind: "routing-refused", reason: "stale-version" });
   });
 
+  it("sends the choice for helpers of started threads only with a change that makes it, and reads it back", async () => {
+    const sent: unknown[] = [];
+    const subject = client(async (_input, init) => {
+      const body = JSON.parse(String(init?.body)) as { helpersOfStartedThreads?: string };
+      sent.push(body);
+      return Response.json({
+        kind: "routing-settings",
+        settings: {
+          configuration: { slots: [], jobSlots: [] },
+          helpersOfStartedThreads: body.helpersOfStartedThreads ?? "model-roles",
+          version: sent.length,
+          updatedAt: "2026-09-05T12:00:00.000Z",
+        },
+      });
+    });
+    const configuration = { slots: [], jobSlots: [] };
+    expect(
+      await subject.updateRouting({
+        configuration,
+        helpersOfStartedThreads: "model-roles",
+        expectedVersion: 0,
+      }),
+    ).toMatchObject({
+      kind: "routing-settings",
+      settings: { helpersOfStartedThreads: "model-roles", version: 1 },
+    });
+    expect(await subject.updateRouting({ configuration, expectedVersion: 1 })).toMatchObject({
+      kind: "routing-settings",
+      settings: { helpersOfStartedThreads: "model-roles", version: 2 },
+    });
+    expect(sent).toEqual([
+      { configuration, helpersOfStartedThreads: "model-roles", expectedVersion: 0 },
+      { configuration, expectedVersion: 1 },
+    ]);
+  });
+
   it("reports an unauthorized session read as a typed failure", async () => {
     const subject = client(async () => Response.json({ error: "no" }, { status: 401 }));
     await expect(subject.session("00000000-0000-4000-8000-000000000020")).rejects.toBeInstanceOf(

@@ -1188,6 +1188,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "model roles roles main model builder scout quick edit hard problems reviewer careful review research lookups quick jobs sees images reading images vision backup fallback ask before using continue on the fallback coordinators workers helper agents which job uses which role slots default plan slow task smol quick deep",
         },
         {
+          id: settingId("helpers-of-started-threads"),
+          label: "Helpers of threads you start",
+          scope: "host",
+          keywords:
+            "helpers helper agents subagents threads you start own thread use the thread's model use model roles which model a helper runs on picked model tagged model coordinators workers",
+        },
+        {
           id: settingId("subagent-creation-posture"),
           label: "Agents",
           scope: "app",

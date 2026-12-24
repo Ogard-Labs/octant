@@ -6,6 +6,7 @@ import {
   decodeWindowId,
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
+  decodeWorkThreadId,
   decodeLayoutNodeId,
   decodePaneId,
   type WindowWorkspace,
@@ -13,7 +14,7 @@ import {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { defaultWindowWorkspace } from "@octant/domain";
 import { describe, expect, it } from "vitest";
-import { agentsHostAsks, createAgentRunRouteAuthority } from "./agentRuns";
+import { agentsHostAsks, createAgentRunRouteAuthority, helpersFollowModelRoles } from "./agentRuns";
 
 const ids = {
   window: decodeWindowId("00000000-0000-4000-8000-00000000b001"),
@@ -206,5 +207,109 @@ describe("a Chat or Work turn asking its person through the host's card", () => 
       { approvalClass: "agents.answer", singleUse: true },
       { approvalClass: "agents.delegate", singleUse: true },
     ]);
+  });
+});
+
+describe("whether model roles route a thread's helper that names no model", () => {
+  const code = {
+    ordinary: ids.code,
+    coordinator: decodeCodeThreadId("00000000-0000-4000-8000-00000000b031"),
+    worker: decodeCodeThreadId("00000000-0000-4000-8000-00000000b032"),
+    formerCoordinator: decodeCodeThreadId("00000000-0000-4000-8000-00000000b033"),
+    orphanedWorker: decodeCodeThreadId("00000000-0000-4000-8000-00000000b034"),
+  };
+  const work = {
+    ordinary: decodeWorkThreadId("00000000-0000-4000-8000-00000000b050"),
+    coordinator: decodeWorkThreadId("00000000-0000-4000-8000-00000000b051"),
+    worker: decodeWorkThreadId("00000000-0000-4000-8000-00000000b052"),
+    formerCoordinator: decodeWorkThreadId("00000000-0000-4000-8000-00000000b053"),
+    orphanedWorker: decodeWorkThreadId("00000000-0000-4000-8000-00000000b054"),
+  };
+  const formerProject = decodeProjectId("00000000-0000-4000-8000-00000000b041");
+  // What the host recorded: each worker's lineage, never changed after its
+  // start, and the one thread of each Project that coordinates now.
+  const codeLineage = new Map([
+    [String(code.worker), code.coordinator],
+    [String(code.orphanedWorker), code.formerCoordinator],
+  ]);
+  const workLineage = new Map([
+    [String(work.worker), work.coordinator],
+    [String(work.orphanedWorker), work.formerCoordinator],
+  ]);
+  const follows = (
+    mode: "chat" | "work" | "code",
+    threadId: unknown,
+    helpersOfStartedThreads: "thread-model" | "model-roles" | undefined,
+    coordinatorsWired = true,
+  ) =>
+    helpersFollowModelRoles({
+      persistence: {
+        readCodeThread: (id: unknown) =>
+          Object.values(code).some((known) => String(known) === String(id))
+            ? { id, projectId: ids.project, coordinatorThreadId: codeLineage.get(String(id)) }
+            : undefined,
+      } as never,
+      workThreadProjection: {
+        read: (id: unknown) =>
+          Object.values(work).some((known) => String(known) === String(id))
+            ? {
+                id,
+                projectId:
+                  String(id) === String(work.formerCoordinator) ||
+                  String(id) === String(work.orphanedWorker)
+                    ? formerProject
+                    : ids.project,
+                lifecycle: "active",
+                coordinatorThreadId: workLineage.get(String(id)),
+              }
+            : undefined,
+      } as never,
+      workCoordinatorProjection: {
+        readDesignation: (projectId: unknown) =>
+          String(projectId) === String(ids.project)
+            ? {
+                kind: "designated",
+                projectId: ids.project,
+                coordinatorThreadId: work.coordinator,
+                designatedAt: "2026-12-01T10:00:00.000Z",
+              }
+            : { kind: "none", projectId: formerProject, updatedAt: "2026-12-01T10:00:00.000Z" },
+      } as never,
+      isCodeCoordinator: coordinatorsWired ? (id) => id === String(code.coordinator) : undefined,
+      helpersOfStartedThreads,
+      threadId: String(threadId),
+      mode,
+    });
+
+  it("follows the person's choice in a thread they start, a Chat thread and an unknown one included", () => {
+    for (const [mode, threadId] of [
+      ["chat", ids.chat],
+      ["work", work.ordinary],
+      ["code", code.ordinary],
+      // A thread that stopped coordinating is an ordinary thread again.
+      ["work", work.formerCoordinator],
+      ["code", code.formerCoordinator],
+      ["work", "00000000-0000-4000-8000-00000000b0ff"],
+      ["code", "00000000-0000-4000-8000-00000000b0ff"],
+      ["code", "not-a-thread-id"],
+    ] as const) {
+      expect(follows(mode, threadId, undefined)).toBe(false);
+      expect(follows(mode, threadId, "thread-model")).toBe(false);
+      expect(follows(mode, threadId, "model-roles")).toBe(true);
+    }
+    expect(follows("code", code.coordinator, undefined, false)).toBe(false);
+  });
+
+  it("routes a coordinator's helpers and its workers' helpers by model roles whatever the person chose, and keeps a worker's lineage after its coordinator stops", () => {
+    for (const [mode, threadId] of [
+      ["code", code.coordinator],
+      ["code", code.worker],
+      ["code", code.orphanedWorker],
+      ["work", work.coordinator],
+      ["work", work.worker],
+      ["work", work.orphanedWorker],
+    ] as const)
+      for (const choice of [undefined, "thread-model", "model-roles"] as const)
+        expect(follows(mode, threadId, choice)).toBe(true);
   });
 });

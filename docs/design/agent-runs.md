@@ -269,7 +269,9 @@ disabled accounts (`disabled`, `not-ready`, `tools-unsupported`, `project-policy
 provider profile names, IDs, driver kinds, and model IDs/labels (bounding model
 lists to 25 per provider with `omittedModels` when `search` is omitted), reports
 the parent's `inheritedProviderInstanceId`, `inheritedModelId`, `inheritedReasoning`,
-and `inheritedOptions`, and exposes full per-model `options` (`effort`,
+and `inheritedOptions`, says in `targetSelection.unnamed` what a helper that names
+no model runs on in this thread (`model-roles` or `thread-model`, with `roleSlots`
+true only for the first), and exposes full per-model `options` (`effort`,
 `thought_level`, `thinking`, `reasoning`, selection enums, and boolean toggles).
 Explicit `delegate` targets accept either an exact `providerInstanceId` or a unique
 case-insensitive profile `displayName`, plus validated per-model `options` (including
@@ -281,8 +283,25 @@ Link thread actions (`thread.member-action-sent@1`), supporting `status`, `wait`
 (single `runId` or mixed local/remote `runIds`), `steer`, `follow-up`, `cancel`,
 and non-secret `answer` with outside-content marking and framing. A provider that can answer counts even when its catalog is
 degraded (a Foundry deployment its models route does not list); a direct
-endpoint model is a target only once its tools are verified. With no explicit target, both harnesses use the same role-to-slot
-mapping and host/Project model slots (Settings names them model roles: Planner, Scout, Quick edit, Builder, Hard problems, Reviewer, Sees images and Small jobs, with Advisor kept as it was). A helper
+endpoint model is a target only once its tools are verified. With no explicit target, what
+runs the helper depends on the thread (maintainer decision, 2026-12-23). In a
+thread that reads as a coordinator and in a worker a coordinator started, both
+harnesses use the same role-to-slot mapping and host/Project model slots
+(Settings names them model roles: Planner, Scout, Quick edit, Builder, Hard
+problems, Reviewer, Sees images and Small jobs, with Advisor kept as it was).
+In any other thread, a Chat thread and one a routine started included, the
+helper runs on the thread's own provider, model and options, judged by an
+explicit target's checks, and is refused with the reason when it cannot run:
+no role is walked and nothing falls through to one. The person's
+**Helpers of threads you start** in Settings › Orchestration (**Use the
+thread's model**, the default, or **Use model roles**) routes those threads'
+helpers by the roles too. The host decides this at each helper start from its
+own records: whether the thread reads as a coordinator, the worker lineage it
+recorded when a coordinator started the thread (kept after that coordinator
+stops coordinating), and the saved choice. No tool input or client value
+reaches the decision, and an explicit target wins in every thread
+([Model endpoints: Model roles](model-endpoints.md#model-roles)). Where roles
+route it, a helper
 with no explicit target runs on any enabled provider's model, as one with an
 explicit target does (maintainer decision, 2026-12-23): the walk of the role's
 models judges each by an explicit target's checks (its provider ready, allowed
@@ -293,7 +312,9 @@ which skips a model the harness cannot run itself, does not apply, since a
 helper is a managed child run on its own provider's runtime
 ([Model endpoints: Model roles](model-endpoints.md#model-roles)). An unconfigured route inherits the
 authorized parent target on any provider, judged the same way; a configured but unavailable or disallowed route does
-not bypass its settings. When no model can run the helper the delegation is
+not bypass its settings. Either way the thread's own model is journaled as an
+`inherited-parent` route decision that names the job's role as the one that
+chose nothing. When no model can run the helper the delegation is
 refused (`delegate-route-no-eligible-candidate`) with each model and the check
 it failed, and the agent may name a model. The selected target and routing decisions remain
 visible. Off, paused, and unauthorized parents cannot start helpers. A parent

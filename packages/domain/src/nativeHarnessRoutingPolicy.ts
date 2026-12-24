@@ -1,7 +1,9 @@
 import {
+  DEFAULT_HELPERS_OF_STARTED_THREADS,
   DEFAULT_NATIVE_HARNESS_JOB_SLOTS,
   NATIVE_HARNESS_BUILT_IN_SLOTS,
   type AgentRunRole,
+  type HelpersOfStartedThreads,
   type NativeHarnessCandidateRejectionReason,
   type NativeHarnessJob,
   type NativeHarnessRejectedCandidate,
@@ -74,6 +76,42 @@ export function nativeHarnessJobForRole(role: AgentRunRole): NativeHarnessJob {
 }
 
 /**
+ * Whether model roles route a thread's helper that names no model. They
+ * always do for a thread that reads as a coordinator and for a worker a
+ * coordinator started, since that is where the person asked for
+ * orchestration. In any other thread the helper takes the thread's own model
+ * unless the person chose Use model roles for the threads they start.
+ */
+export function modelRolesRouteHelpers(input: {
+  /** The thread reads as a coordinator, or a coordinator started it. */
+  readonly coordinatorSide: boolean;
+  readonly helpersOfStartedThreads: HelpersOfStartedThreads | undefined;
+}): boolean {
+  return (
+    input.coordinatorSide ||
+    (input.helpersOfStartedThreads ?? DEFAULT_HELPERS_OF_STARTED_THREADS) === "model-roles"
+  );
+}
+
+/**
+ * The role slot a job is bound to: the Project's own binding, else the
+ * host's, explicit or default.
+ */
+export function nativeHarnessSlotIdForJob(input: {
+  readonly job: NativeHarnessJob;
+  readonly host: NativeHarnessRoutingConfiguration;
+  readonly project?: NativeHarnessRoutingConfiguration;
+}): NativeHarnessSlotId {
+  // A Project may rebind a job; a job it leaves alone keeps the host's own
+  // binding, explicit or default, rather than the built-in default.
+  return (
+    explicitBindingFor(input.job, input.project) ??
+    bindingFor(input.job, input.host) ??
+    NATIVE_HARNESS_BUILT_IN_SLOTS.default
+  );
+}
+
+/**
  * Where one job's model call goes, and why.
  *
  * Resolution is a pure function of configuration and observed facts: the
@@ -90,22 +128,15 @@ export function nativeHarnessJobForRole(role: AgentRunRole): NativeHarnessJob {
 export function resolveNativeHarnessRoute(
   input: ResolveNativeHarnessRouteInput,
 ): NativeHarnessRouteDecision {
-  // A Project may rebind a job; a job it leaves alone keeps the host's own
-  // binding, explicit or default, rather than the built-in default.
-  const requestedSlotId =
-    explicitBindingFor(input.job, input.project) ?? bindingFor(input.job, input.host);
+  const requestedSlotId = nativeHarnessSlotIdForJob(input);
   const base = { job: input.job, decidedAt: input.now } as const;
-  let slot = requestedSlotId === undefined ? undefined : slotFor(requestedSlotId, input);
+  let slot = slotFor(requestedSlotId, input);
   let unconfigured = false;
   if (slot === undefined && (input.job === "advisor" || input.job === "image-understanding")) {
     return {
       ...base,
       kind: "unroutable",
-      slotId:
-        requestedSlotId ??
-        (input.job === "advisor"
-          ? NATIVE_HARNESS_BUILT_IN_SLOTS.advisor
-          : NATIVE_HARNESS_BUILT_IN_SLOTS.vision),
+      slotId: requestedSlotId,
       reason: "slot-empty",
       rejected: [],
     };
@@ -117,7 +148,7 @@ export function resolveNativeHarnessRoute(
       return {
         ...base,
         kind: "unroutable",
-        slotId: requestedSlotId ?? NATIVE_HARNESS_BUILT_IN_SLOTS.default,
+        slotId: requestedSlotId,
         reason: "slot-empty",
         rejected: [],
       };
@@ -173,7 +204,7 @@ export function resolveNativeHarnessRoute(
       return {
         ...base,
         kind: "unconfigured-slot",
-        requestedSlotId: requestedSlotId ?? slot.id,
+        requestedSlotId,
         slotId: slot.id,
         candidate,
         rejected,

@@ -471,6 +471,7 @@ function createHandler(
                 candidate: { hostId: "local", providerInstanceId: ids.provider, modelId: "gpt-4o" },
               }) as never,
           },
+          modelRolesApply: () => true,
           recordDecision: () => undefined,
         },
         authorizeCancel: () => true,

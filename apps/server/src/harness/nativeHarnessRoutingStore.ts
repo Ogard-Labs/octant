@@ -9,6 +9,7 @@ import {
   NATIVE_HARNESS_ROUTING_EVENT_NAMES,
   decodeNativeHarnessProjectRoutingOverride,
   decodeNativeHarnessRoutingSettings,
+  type HelpersOfStartedThreads,
   type NativeHarnessProjectRoutingCommand,
   type NativeHarnessProjectRoutingOverride,
   type NativeHarnessRoutingCommandResult,
@@ -91,6 +92,8 @@ export class NativeHarnessRoutingStore {
   updateHost(
     input: {
       readonly configuration: NativeHarnessRoutingConfiguration;
+      /** Absent keeps the stored choice, so a change to a role never resets it. */
+      readonly helpersOfStartedThreads?: HelpersOfStartedThreads | undefined;
       readonly expectedVersion: number;
     },
     actor: EventActor = this.#actor,
@@ -102,8 +105,11 @@ export class NativeHarnessRoutingStore {
       );
     }
     const updatedAt = this.#clock();
+    const helpersOfStartedThreads =
+      input.helpersOfStartedThreads ?? this.#host.helpersOfStartedThreads;
     const settings = decodeNativeHarnessRoutingSettings({
       configuration: input.configuration,
+      ...(helpersOfStartedThreads === undefined ? {} : { helpersOfStartedThreads }),
       version: decodeAggregateVersion(this.#host.version + 1),
       updatedAt,
     });

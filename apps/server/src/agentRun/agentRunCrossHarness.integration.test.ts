@@ -28,7 +28,7 @@ import type {
   ProviderSessionResume,
   ProviderSessionStart,
 } from "@octant/provider-sdk/driver";
-import { isNativeHarnessDriverKind } from "@octant/domain";
+import { isNativeHarnessDriverKind, modelRolesRouteHelpers } from "@octant/domain";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
 import { createNativeHarnessConnection } from "../harness/nativeHarnessLoop";
 import { NativeHarnessRouter } from "../harness/nativeHarnessRouter";
@@ -265,10 +265,14 @@ function fixture(
   /**
    * The Scout role's models in order, which route a research helper started
    * with no named model; none sets up no role at all. `leftOut` names
-   * stand-ins that are no helper's target, and why.
+   * stand-ins that are no helper's target, and why. The parent is a thread a
+   * person started, so the roles route its helper only under `helpers`, unless
+   * `coordinatorSide` makes it a coordinator or a coordinator's worker.
    */
   routing?: {
     readonly roles: ReadonlyArray<StandIn>;
+    readonly helpers?: "model-roles";
+    readonly coordinatorSide?: true;
     readonly leftOut?: Partial<Record<StandIn, AgentsToolUnavailableTarget["reason"]>>;
   },
 ) {
@@ -423,6 +427,7 @@ function fixture(
             : [{ id: NATIVE_HARNESS_BUILT_IN_SLOTS.task, candidates: scoutModels }],
       jobSlots: [],
     },
+    ...(routing?.helpers === undefined ? {} : { helpersOfStartedThreads: routing.helpers }),
     version: 1,
     updatedAt: now,
   });
@@ -482,6 +487,11 @@ function fixture(
     recordResultIngestion: () => true,
     routing: {
       router,
+      modelRolesApply: () =>
+        modelRolesRouteHelpers({
+          coordinatorSide: routing?.coordinatorSide === true,
+          helpersOfStartedThreads: settings.helpersOfStartedThreads,
+        }),
       recordDecision: (_parent: unknown, decision: NativeHarnessRouteDecision) => {
         sessions.ensure({
           threadId: String(ids.thread),
@@ -1032,9 +1042,10 @@ describe("cross-harness delegation with fixture provider transports", () => {
     expect(subject.persistence.resultText(runId)).toContain("Fixture provider reply (codex)");
   }
 
-  it("runs a helper started with no named model on its role's model on a provider that is not an Octant Harness endpoint", async () => {
+  it("runs a helper started with no named model on its role's model on a provider that is not an Octant Harness endpoint, where model roles route the thread's helpers", async () => {
     const subject = fixture("Octant Harness", "Octant Harness", undefined, undefined, {
       roles: ["codex", "openai-compatible"],
+      helpers: "model-roles",
     });
     try {
       const outcome = await subject.delegateRouted("Check the routed source");
@@ -1053,10 +1064,32 @@ describe("cross-harness delegation with fixture provider transports", () => {
     }
   });
 
+  it("runs a coordinator's or its worker's helper on the role's model while helpers of started threads keep the thread's model", async () => {
+    const subject = fixture("Octant Harness", "Octant Harness", undefined, undefined, {
+      roles: ["codex", "openai-compatible"],
+      coordinatorSide: true,
+    });
+    try {
+      const outcome = await subject.delegateRouted("Check the routed source");
+      await expectRoutedHelperRanOnProviderRuntime(subject, outcome);
+      expect(subject.journaledRoutes()).toMatchObject([
+        {
+          kind: "primary",
+          job: "researcher",
+          slotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+          candidate: { providerInstanceId: ids.provider, modelId: standIns.codex.modelId },
+        },
+      ]);
+    } finally {
+      await subject.close();
+    }
+  });
+
   it("steps past a role's model that is no helper's target, journals why, and runs the helper on the next one", async () => {
     const subject = fixture("Octant Harness", "Octant Harness", undefined, undefined, {
       roles: ["acp", "claude", "codex"],
       leftOut: { acp: "tools-unsupported", claude: "project-policy" },
+      helpers: "model-roles",
     });
     try {
       const outcome = await subject.delegateRouted("Check the routed source");
@@ -1070,6 +1103,27 @@ describe("cross-harness delegation with fixture provider transports", () => {
             { candidate: { providerInstanceId: ids.acp }, reasons: ["capability-incompatible"] },
             { candidate: { providerInstanceId: ids.claude }, reasons: ["project-incompatible"] },
           ],
+        },
+      ]);
+    } finally {
+      await subject.close();
+    }
+  });
+
+  it("gives a helper of a thread a person started the thread's own model while a role is set up on another model", async () => {
+    const subject = fixture("provider harness", "provider harness", undefined, undefined, {
+      roles: ["openai-compatible", "claude"],
+    });
+    try {
+      const outcome = await subject.delegateRouted("Check with the thread's own model");
+      await expectRoutedHelperRanOnProviderRuntime(subject, outcome);
+      expect(subject.journaledRoutes()).toMatchObject([
+        {
+          kind: "inherited-parent",
+          job: "researcher",
+          requestedSlotId: NATIVE_HARNESS_BUILT_IN_SLOTS.task,
+          candidate: { providerInstanceId: ids.provider, modelId: standIns.codex.modelId },
+          rejected: [],
         },
       ]);
     } finally {

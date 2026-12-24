@@ -115,6 +115,59 @@ describe("native harness routing store", () => {
     expect(stale).toMatchObject({ kind: "routing-refused", reason: "stale-version" });
   });
 
+  it("leaves the choice for helpers of started threads unset until a person makes it, then keeps it through role changes and a restart", () => {
+    const connection = openConnection();
+    const uuid = uuidFactory();
+    const store = new NativeHarnessRoutingStore({
+      journal: journalFor(connection),
+      uuid,
+      actor,
+      clock: () => now,
+    });
+    const roles = {
+      slots: [{ id: "default" as never, candidates: [candidate("big")] }],
+      jobSlots: [],
+    };
+    expect(store.host()).not.toHaveProperty("helpersOfStartedThreads");
+    // A role saved by a writer that does not know the choice leaves it unset.
+    store.updateHost({ configuration: roles, expectedVersion: 0 });
+    expect(store.host()).not.toHaveProperty("helpersOfStartedThreads");
+    expect(
+      store.updateHost({
+        configuration: roles,
+        helpersOfStartedThreads: "model-roles",
+        expectedVersion: 1,
+      }),
+    ).toMatchObject({
+      kind: "routing-settings",
+      settings: { helpersOfStartedThreads: "model-roles", version: 2 },
+    });
+    store.updateHost({ configuration: { slots: [], jobSlots: [] }, expectedVersion: 2 });
+    expect(store.host()).toMatchObject({ helpersOfStartedThreads: "model-roles", version: 3 });
+    const restarted = new NativeHarnessRoutingStore({
+      journal: journalFor(connection),
+      uuid,
+      actor,
+      clock: () => now,
+    });
+    expect(restarted.host()).toMatchObject({ helpersOfStartedThreads: "model-roles", version: 3 });
+    restarted.updateHost({
+      configuration: { slots: [], jobSlots: [] },
+      helpersOfStartedThreads: "thread-model",
+      expectedVersion: 3,
+    });
+    expect(restarted.host().helpersOfStartedThreads).toBe("thread-model");
+    // A stale choice changes nothing.
+    expect(
+      restarted.updateHost({
+        configuration: { slots: [], jobSlots: [] },
+        helpersOfStartedThreads: "model-roles",
+        expectedVersion: 3,
+      }),
+    ).toMatchObject({ kind: "routing-refused", reason: "stale-version" });
+    expect(restarted.host().helpersOfStartedThreads).toBe("thread-model");
+  });
+
   it("keeps a Project override apart from the host default and clears it on request", () => {
     const connection = openConnection();
     const uuid = uuidFactory();
