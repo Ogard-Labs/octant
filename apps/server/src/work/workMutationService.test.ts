@@ -966,7 +966,31 @@ describe("WorkMutationService", () => {
     });
 
     const trackedChange = 'w:id="6" w:author="Sam"';
+    function alternateProperties(properties: string) {
+      return (
+        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="w">' +
+        properties +
+        "</mc:Choice><mc:Fallback>" +
+        properties +
+        "</mc:Fallback></mc:AlternateContent>"
+      );
+    }
     it.each([
+      [
+        "a tracked row in alternate content",
+        "<w:tr>",
+        "<w:tr>" + alternateProperties('<w:trPr><w:ins w:id="6" w:author="Sam"/></w:trPr>'),
+      ],
+      [
+        "an alternate column span",
+        '<w:shd w:val="clear" w:fill="EEEEEE"/>',
+        alternateProperties('<w:gridSpan w:val="2"/>'),
+      ],
+      [
+        "an alternate set of outer cell properties",
+        "<w:tc>",
+        "<w:tc>" + alternateProperties('<w:tcPr><w:vMerge w:val="restart"/></w:tcPr>'),
+      ],
       ["a tracked outer row", "<w:tr>", `<w:tr><w:trPr><w:ins ${trackedChange}/></w:trPr>`],
       ["a tracked outer cell", "<w:tc>", `<w:tc><w:tcPr><w:cellDel ${trackedChange}/></w:tcPr>`],
       [

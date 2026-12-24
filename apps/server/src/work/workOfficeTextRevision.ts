@@ -31,6 +31,12 @@ function hasWordRevision(node: OfficeNode): boolean {
   );
 }
 
+// A compatibility choice may supply different properties to different
+// readers. Do not guess which branch an Office installation will select.
+function alternateContent(node: OfficeNode): boolean {
+  return node.name === "AlternateContent" || node.name.endsWith(":AlternateContent");
+}
+
 function isWordCellMerge(property: OfficeNode): boolean {
   return (
     property.name === "w:vMerge" ||
@@ -238,10 +244,11 @@ export function reviseWord(file: OfficePackage, content: string): void {
     // Inspect only its properties so a tracked sibling stays independent.
     const protectedContent =
       readOnly ||
+      (["w:tbl", "w:tr", "w:tc"].includes(node.name) && node.children.some(alternateContent)) ||
       node.children.some(
         (child) =>
           ["w:tblPr", "w:tblGrid", "w:tblPrEx", "w:trPr", "w:tcPr"].includes(child.name) &&
-          hasWordRevision(child),
+          (hasWordRevision(child) || child.children.some(alternateContent)),
       );
     const path = parentPath ? parentPath + "/" + node.name : node.name;
     const merged = node.children.some(

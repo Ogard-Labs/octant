@@ -2360,7 +2360,8 @@ existing positions and patches only the corresponding XML in memory.
   cell. The text view cannot identify a merged cell's visible boundaries
   or the controls around its contents. A nested edit therefore requires
   a direct path through a row and an unmerged cell at each level, without
-  wrappers such as content controls. A tracked change to a table, row or
+  wrappers such as content controls. Alternate markup around table, row or
+  cell properties also makes the affected content read-only. A tracked change to a table, row or
   cell protects its contents, including nested tables.
   Each changed paragraph must have exactly one stretch of text that can
   account for the edit. Adjacent plain text runs count as one stretch when
