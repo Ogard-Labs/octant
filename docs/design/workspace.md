@@ -1025,8 +1025,9 @@ Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
 shown in its unified waiting row: live background tasks, a pull request in Code
 (its agent's watch, or babysitting or Auto-fix it repairs), a pending or missed
-wake-up, or a working subagent (managed run, provider-started child observed
-since host start, or started side-task child thread). The host projects the
+wake-up, or a working subagent (managed run, an agent started from a side task
+among them, provider-started child observed since host start, or a thread a
+side task started before side tasks ran as agents). The host projects the
 earliest start of those waits as the thread's `waitingSince`, never while a
 turn runs or waits on the person, and never for a settled or archived thread,
 and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
@@ -1060,8 +1061,9 @@ cannot rank the same facts differently.
   snoozed or settled thread says where it rests instead. A Work turn stopped
   on a limit, a stop a move released included, is therefore not reported as
   waiting on the person unless a request or a child also waits, so it raises no
-  Needs you row, Inbox entry or early wake, as in Chat and Code. A side task's
-  receipt still reads such a child as needing the person.
+  Needs you row, Inbox entry or early wake, as in Chat and Code. The receipt of
+  a side task that started a thread still reads such a child as needing the
+  person.
 - **Failed** says the host reported that the thread's latest turn failed and no
   retry or later turn has replaced it (maintainer decision, 2026-12-13: rows
   read Failed until a later turn replaces it, not only while unread). The row
@@ -1390,9 +1392,11 @@ leave no Undo. The settle rules above are unchanged.
 settling, in Chat, Work and Code: a person's Settle is refused with a sentence
 naming what is not done, Mark done marks without settling, and the finished
 report and merged pull request passes below leave the thread alone. Not done is
-a started side task whose thread works or needs the person (its receipt's
-Working and Needs you), one whose report is still owed here, or a child run
-that still runs, Octant-managed or the provider's own. A provider's child
+a child run that still runs, Octant-managed or the provider's own; an agent
+started from a side task is such a child run and counts only as one, named in
+the refusal by the offer's title. For a thread a side task started before side
+tasks ran as agents, not done is also that thread working or needing the person
+(its receipt's Working and Needs you), or a report from it still owed here. A provider's child
 counts by its last report since this host started, because a report is not
 proof of a process and a host that stopped took its children along. A finished
 child run whose result is only unread does not refuse a person's Settle; the
@@ -1408,7 +1412,9 @@ the person continues after the parent settled brings the parent back with its
 report.
 
 **A side task's report keeps the parent's snooze** (maintainer decision,
-2026-11-25). Its turn runs while the parent stays hidden until the same wake
+2026-11-25). Reports come only from a thread a side task started before side
+tasks ran as agents; an agent started from a side task delivers its result as
+a managed child result, under that delivery's rules. A report's turn runs while the parent stays hidden until the same wake
 time, in Chat, Work and Code. Besides the wakes above, the snooze ends early
 when that turn fails; one that completes, or that the person stops, wakes
 nothing, and a usage-limit snooze keeps its own rules. A snooze that had

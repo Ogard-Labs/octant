@@ -1,6 +1,8 @@
-import { useId, useState } from "react";
-import { MessageSquarePlus, Worktree, X } from "../ui/icons";
-import type { SideTask, SideTaskContext } from "@octant/contracts";
+import { useContext, useId, useState, type ReactNode } from "react";
+import { Bot, X } from "../ui/icons";
+import type { OctantMode, SideTask, SideTaskContext } from "@octant/contracts";
+import { subagentStatusWord } from "@octant/domain/subagent-words";
+import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -14,18 +16,23 @@ export interface SideTaskCardController {
   readonly messages: ReadonlyMap<string, string>;
   readonly unconfirmedActions: ReadonlyMap<string, string>;
   readonly deliveries: ReadonlyMap<string, NonNullable<SideTask["continuedDelivery"]>>;
+  readonly outsideContentQuestions: ReadonlyMap<string, string>;
   readonly act: (
     task: SideTask,
     action: "start" | "continue" | "dismiss",
     context?: SideTaskContext,
+    options?: { readonly allowOutsideContent?: true },
   ) => void;
   readonly setReporting: (task: SideTask, on: boolean) => void;
   readonly open: (task: SideTask) => void;
 }
 
-function wantsWorktree(task: SideTask, context: SideTaskContext): boolean {
-  return task.offer.mode === "code" && (task.offer.target === "new-worktree" || context === "fork");
-}
+/** What an agent of the offering thread can do there, one line per mode. */
+const AGENT_REACH: Readonly<Record<OctantMode, string>> = {
+  chat: "An agent researches and reports back here. It cannot change anything.",
+  work: "An agent works in this Project's folder and reports back here.",
+  code: "An agent works in its own worktree from the last commit and reports back here.",
+};
 
 export function SideTaskCard(props: {
   readonly task: SideTask;
@@ -47,6 +54,10 @@ export function SideTaskCard(props: {
         {message}
       </OctantAlert>
     );
+
+  if (task.status === "started" && task.startedRunId !== undefined) {
+    return <SideTaskAgentReceipt failure={failure} task={task} />;
+  }
 
   if (task.status !== "offered") {
     const delivery = task.continuedDelivery ?? value.deliveries.get(id);
@@ -126,34 +137,17 @@ export function SideTaskCard(props: {
 
   const busyHere = value.busy?.id === id ? value.busy.action : undefined;
   const blocked = value.busy !== undefined || unconfirmedAction !== undefined;
-  // A fork needs a settled offering turn, so until then the choice shows fresh.
+  // The conversation excerpt holds the offering reply, so until it finishes
+  // the choice shows fresh.
   const context: SideTaskContext = props.running
     ? "fresh"
     : (chosen ?? task.offer.context ?? "fresh");
-  const worktree = wantsWorktree(task, context);
-  const destination = worktree
-    ? "a new worktree"
-    : task.offer.mode === "chat"
-      ? "a new chat"
-      : "a new thread";
-  const newLabel = worktree
-    ? "New worktree"
-    : task.offer.mode === "chat"
-      ? "New chat"
-      : "New thread";
-  const hint = props.running
-    ? "Available when this reply finishes."
-    : task.offer.mode === "code"
-      ? "Including the conversation starts a new worktree from the files as this reply left them."
-      : undefined;
+  const hint = props.running ? "Available when this reply finishes." : undefined;
+  const question = value.outsideContentQuestions.get(id);
   return (
     <article aria-label={`Side task: ${task.offer.title}`} className="side-task">
       <div className="side-task__head">
-        {task.offer.target === "new-worktree" ? (
-          <Worktree aria-hidden="true" size={16} />
-        ) : (
-          <MessageSquarePlus aria-hidden="true" size={16} />
-        )}
+        <Bot aria-hidden="true" size={16} />
         <strong className="side-task__title">{task.offer.title}</strong>
         <OctantIconButton
           disabled={blocked}
@@ -169,9 +163,9 @@ export function SideTaskCard(props: {
       <OctantCollapsible className="side-task__prompt" summary="Prompt">
         <p>{task.offer.prompt}</p>
       </OctantCollapsible>
-      <p className="side-task__question">Start this in {destination}, or do it here?</p>
+      <p className="side-task__question">Start an agent for this, or do it here?</p>
       <OctantRadioGroup<"fresh" | "fork">
-        aria-label="What the new thread starts with"
+        aria-label="What the agent starts with"
         className="side-task__context"
         onValueChange={setChosen}
         value={context}
@@ -199,14 +193,28 @@ export function SideTaskCard(props: {
           {hint}
         </p>
       )}
+      <p className="side-task__hint">{AGENT_REACH[task.offer.mode]}</p>
+      {question === undefined ? null : (
+        <OctantAlert className="side-task__error" tone="warning">
+          {question}
+        </OctantAlert>
+      )}
       <div className="side-task__actions">
         <OctantButton
           disabled={blocked}
-          onClick={() => value.act(task, "start", context)}
+          onClick={() =>
+            question === undefined
+              ? value.act(task, "start", context)
+              : value.act(task, "start", context, { allowOutsideContent: true })
+          }
           size="xs"
           type="button"
         >
-          {busyHere === "start" ? "Starting…" : newLabel}
+          {busyHere === "start"
+            ? "Starting…"
+            : question === undefined
+              ? "Start agent"
+              : "Allow and start agent"}
         </OctantButton>
         <OctantButton
           disabled={blocked}
@@ -220,5 +228,62 @@ export function SideTaskCard(props: {
       </div>
       {failure}
     </article>
+  );
+}
+
+/**
+ * A started agent's receipt: the title, that an agent started, its status and
+ * a way to its pane. The status reads the pane's live read of the thread's
+ * agents first and the host's read-time status second, so it follows the run
+ * between reads of the offers. A result the host could not deliver here is
+ * said, so nothing is lost silently.
+ */
+function SideTaskAgentReceipt(props: { readonly task: SideTask; readonly failure: ReactNode }) {
+  const { task } = props;
+  const runId = String(task.startedRunId);
+  const subagents = useContext(ThreadSubagentsContext);
+  const onOpen = useContext(ThreadSubagentOpenContext);
+  const entry =
+    subagents?.status === "ready"
+      ? subagents.entries.find((candidate) => candidate.runId === runId)
+      : undefined;
+  const status = entry?.lifecycleStatus ?? task.agentStatus;
+  const delivery = entry?.resultDeliveryOutcome ?? task.agentResultDelivery;
+  const undelivered = delivery === "failed" || delivery === "invalidated";
+  return (
+    <div aria-label={`Side task: ${task.offer.title}`} className="side-task-receipt" role="group">
+      <p className="side-task-receipt__line">
+        <span className="side-task-receipt__title">{task.offer.title}</span>
+        <span aria-hidden="true"> · </span>
+        Agent started
+        {status === undefined ? null : (
+          <>
+            <span aria-hidden="true"> · </span>
+            {subagentStatusWord(status)}
+          </>
+        )}
+        {undelivered ? (
+          <>
+            <span aria-hidden="true"> · </span>
+            Result not delivered here
+          </>
+        ) : null}
+        {onOpen === undefined ? null : (
+          <>
+            <span aria-hidden="true"> · </span>
+            <OctantButton
+              className="side-task-receipt__open"
+              onClick={() => onOpen(runId)}
+              size={null}
+              type="button"
+              variant="link"
+            >
+              Open
+            </OctantButton>
+          </>
+        )}
+      </p>
+      {props.failure}
+    </div>
   );
 }

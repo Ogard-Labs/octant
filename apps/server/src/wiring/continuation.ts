@@ -130,6 +130,7 @@ export type ContinuationDependencies = Pick<ServerStart, "persistence"> &
     | "agentRunOrchestration"
     | "capacityScheduler"
     | "externalContentIngestionStore"
+    | "sideTasks"
     | "sideTaskReports"
     | "threadUnfinishedWorkHost"
     | "helperQuestions"
@@ -189,6 +190,10 @@ export function wireContinuation(deps: ContinuationDependencies) {
     codeThreadWakeupPort,
     hostDrain,
   } = deps;
+  // An agent a person started from a side task is worded as that in every
+  // delivery of its result, whichever mode or path carries it.
+  const startedFromSideTask = (run: AgentRun): boolean =>
+    deps.sideTasks.offerOfAgentRun(run) !== undefined;
   return Effect.gen(function* () {
     // Wake-ups a thread's agent asked for: the journal is the record, the
     // service rebuilds what waits after a restart (calling missed what came
@@ -492,6 +497,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
       steer: createAgentResultSteering({
         liveTurn: (threadId) => deps.liveTurns.connection(threadId),
         resultText: (id) => agentRunPersistence.resultText(id),
+        startedFromSideTask,
         // The turn that took the results is the parent's newest: it was
         // running when the runtime accepted them.
         recordSteered: (runs, message) => {
@@ -520,6 +526,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         work: createWorkAgentResultDeliveryPort({
           uuid: randomUUID,
           resultText: (id) => agentRunPersistence.resultText(id),
+          startedFromSideTask,
           isEnabled: () =>
             enabledModes(
               persistence.readShellSettings()?.settings ?? defaultShellSettings(),
@@ -530,6 +537,7 @@ export function wireContinuation(deps: ContinuationDependencies) {
         code: createCodeAgentResultDeliveryPort({
           uuid: randomUUID,
           resultText: (id) => agentRunPersistence.resultText(id),
+          startedFromSideTask,
           readThread: (threadId) => persistence.readCodeThread(threadId),
           compacting: (threadId) =>
             contextHarness.compactionRunning(

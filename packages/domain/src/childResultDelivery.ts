@@ -10,6 +10,10 @@ import { subagentRoleWord, subagentStatusWord } from "./subagentWords";
  * uses elsewhere for a subagent: a role, a model, a result, and ids behind a
  * disclosure.
  *
+ * An agent the person started from a side task the thread offered delivers the
+ * same way under its own headings, so the parent agent knows it did not
+ * delegate that run itself; its task begins with the side task's title.
+ *
  * A block this parser cannot read stays a `raw` block, so a change to the
  * delivery wording degrades to showing the text rather than hiding it.
  */
@@ -18,6 +22,16 @@ export type ChildResultBlock =
       readonly kind: "result";
       /** `finished` carries a reply; `ended` stopped without one. */
       readonly outcome: "finished" | "ended";
+      /**
+       * `side-task`: the person started the agent from a side task the thread
+       * offered, rather than the thread's agent delegating it.
+       */
+      readonly source: "delegated" | "side-task";
+      /**
+       * The side task's title, when the run's task begins with it on its own
+       * line followed by a blank line, as a side-task agent's task does.
+       */
+      readonly sideTaskTitle: string | undefined;
       readonly role: string;
       readonly providerInstanceId: string;
       readonly modelId: string;
@@ -32,9 +46,26 @@ export type ChildResultBlock =
     }
   | { readonly kind: "raw"; readonly text: string };
 
-const FINISHED_HEADING = "A subagent you delegated has finished.";
-const ENDED_HEADING = "A subagent you delegated ended without completing.";
-const BATCH_HEADING = /^\d+ delegated subagents have finished\./;
+export const CHILD_RESULT_FINISHED_HEADING = "A subagent you delegated has finished.";
+export const CHILD_RESULT_ENDED_HEADING = "A subagent you delegated ended without completing.";
+export const SIDE_TASK_RESULT_FINISHED_HEADING =
+  "An agent the person started from a side task you offered has finished.";
+export const SIDE_TASK_RESULT_ENDED_HEADING =
+  "An agent the person started from a side task you offered ended without completing.";
+const HEADINGS: ReadonlyArray<{
+  readonly text: string;
+  readonly outcome: "finished" | "ended";
+  readonly source: "delegated" | "side-task";
+}> = [
+  { text: CHILD_RESULT_FINISHED_HEADING, outcome: "finished", source: "delegated" },
+  { text: CHILD_RESULT_ENDED_HEADING, outcome: "ended", source: "delegated" },
+  { text: SIDE_TASK_RESULT_FINISHED_HEADING, outcome: "finished", source: "side-task" },
+  { text: SIDE_TASK_RESULT_ENDED_HEADING, outcome: "ended", source: "side-task" },
+];
+/** A batch with only delegated runs, and one where at least one came from a side task. */
+const BATCH_HEADING = /^\d+ (?:delegated subagents|agents of this thread) have finished\./;
+/** The longest title a side task carries, so a prompt's own first line is not taken for one. */
+const MAX_SIDE_TASK_TITLE_CHARACTERS = 80;
 const BATCH_SEPARATOR = "\n\n--- Child result ---\n";
 const TRUNCATED_REPLY = "\n(the reply was truncated)";
 const UNAVAILABLE_REPLY = "(the reply is unavailable)";
@@ -42,8 +73,7 @@ const UNAVAILABLE_REPLY = "(the reply is unavailable)";
 /** Whether this turn text is a delivery the host composed for a subagent result. */
 export function isChildResultDelivery(text: string): boolean {
   return (
-    text.startsWith(FINISHED_HEADING) ||
-    text.startsWith(ENDED_HEADING) ||
+    HEADINGS.some((heading) => text.startsWith(heading.text)) ||
     (BATCH_HEADING.test(text) && text.includes(BATCH_SEPARATOR))
   );
 }
@@ -73,12 +103,23 @@ export function childResultTitle(block: ChildResultBlock): string {
   return `${subagentRoleWord(block.role)} agent ${state}`;
 }
 
+/**
+ * A side-task agent's task is the offer's title, a blank line and the prompt,
+ * or the prompt alone when both did not fit. The delivery does not say which,
+ * so a short one-line first paragraph is read as the title: a prompt sent
+ * alone that opens with one shows that line where the title would be.
+ */
+function sideTaskTitle(task: string): string | undefined {
+  const end = task.indexOf("\n\n");
+  if (end <= 0) return undefined;
+  const title = task.slice(0, end).trim();
+  return title.length === 0 || title.length > MAX_SIDE_TASK_TITLE_CHARACTERS || title.includes("\n")
+    ? undefined
+    : title;
+}
+
 function parseBlock(text: string): ChildResultBlock {
-  const heading: "finished" | "ended" | undefined = text.startsWith(FINISHED_HEADING)
-    ? "finished"
-    : text.startsWith(ENDED_HEADING)
-      ? "ended"
-      : undefined;
+  const heading = HEADINGS.find((candidate) => text.startsWith(candidate.text));
   const subagent = /^Subagent: (.+?) \((.*)\/([^/\n]*)\)$/m.exec(text);
   const run = /^Run: (\S+) \(generation (\d+)\)$/m.exec(text);
   const taskStart = text.indexOf("\nTask: ");
@@ -92,7 +133,16 @@ function parseBlock(text: string): ChildResultBlock {
   const outcome = afterTask.slice(outcomeAt + 2);
   const [, role = "", providerInstanceId = "", modelId = ""] = subagent;
   const [, runId = "", generation = ""] = run;
-  const base = { kind: "result" as const, outcome: heading, role, task, runId, generation };
+  const base = {
+    kind: "result" as const,
+    outcome: heading.outcome,
+    source: heading.source,
+    sideTaskTitle: heading.source === "side-task" ? sideTaskTitle(task) : undefined,
+    role,
+    task,
+    runId,
+    generation,
+  };
   if (outcome.startsWith("Result:\n")) {
     let reply = outcome.slice("Result:\n".length);
     const truncated = reply.endsWith(TRUNCATED_REPLY);

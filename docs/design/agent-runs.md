@@ -7,7 +7,7 @@ batches would use managed runs.
 
 ## Delegation and managed child runs
 
-A child AgentRun starts only when the thread's agent delegates through
+A child AgentRun starts when the thread's agent delegates through
 `octant_agents`, the one child-run tool, offered to an Octant Harness lead and
 to a provider runtime's agent alike. Its operations are `capabilities`,
 `delegate`, `status`, `wait`, `steer`, `cancel`, `answer`, and `follow-up`. `steer`
@@ -37,8 +37,10 @@ wait explicitly. No other operation infers a target.
 
 Every child appears in the Agents surface, where the person can watch, stop,
 or resume it, and `cancel` is the agent's way to stop one it started. Only the
-thread's agent starts a child, and the parent-child hierarchy is the only
-subagent surface. Cancelling a child tree goes leaves-up and completes only
+thread's agent starts a child, with one exception: the person's click on an
+open side-task offer of that thread starts one agent
+([below](#a-side-task-the-person-starts)). The parent-child hierarchy is the
+only subagent surface. Cancelling a child tree goes leaves-up and completes only
 once each process is confirmed stopped; an ambiguous outcome becomes waiting,
 failed, or interrupted, never completed.
 
@@ -71,7 +73,9 @@ request slot or on a provider limit, where the harness tool blocked until its
 timeout and held the slot the child needed. A journal that names the retired tool still replays: its name
 stays readable in turn records and approvals
 (`NATIVE_HARNESS_RETIRED_TOOL_NAMES`). The host's AgentRun routes read and control
-existing runs but create none. Reads, the Agents center list, acknowledgements,
+existing runs but create none; the side-task start is not one of them and
+admits one child from one open offer only
+([below](#a-side-task-the-person-starts)). Reads, the Agents center list, acknowledgements,
 and cancellation are authorized per window: the window's own workspace must
 currently hold the parent thread on the matching Project, so the center lists
 only the runs of threads the window has open. Admission (`admitAgentRunControlRequest`) prepares the child's workspace
@@ -576,6 +580,60 @@ slot, and neither does one waiting for the provider to take another request
 ([Provider capacity](provider-usage.md#context-and-usage-accounting)). Admission separately caps unfinished children (any active status,
 waiting included) at 16 per parent and 32 per host as the runaway guard.
 
+### A side task the person starts
+
+One click by the person on an open side-task offer of a thread starts one
+agent of that thread (maintainer decision, 2026-12-24). It is the one exception
+to the rule that only the thread's agent starts a child, and it is no general
+creation route: the side-task start
+([Native harness: side tasks](native-harness.md#side-tasks)) admits a child
+only from one open offer the thread's own model made, one agent per offer.
+Rationale: the objection to a child a person starts is that no agent is there
+to take its result back; a side-task agent has one, since the offering
+thread's agent wrote its brief and receives its result.
+
+The click starts nothing the thread's own agent could not have started at that
+moment. The run goes through the same admission (`admitAgentRunControlRequest`)
+as a `delegate` that names no level, provider or model: the mode's default role,
+the ordinary role route, and the thread's current level, so a Plan thread's
+side task starts a read-only agent. It meets the same gates: Agents off in
+Settings, a paused or `recovery-required` session, a provider or profile that
+refuses helper runs, the concurrency and unfinished-run caps, the
+outside-content gate, and the window's authority over the offering thread.
+Where the outside-content gate would ask (under Strict below Full access, a
+thread that has read outside content), the side-task card asks the person the
+same question in the same words, and their yes is the same standing answer for
+the thread (`thread.standing-answer-recorded@1`), so later helpers of the thread
+start unasked as after the agent's own ask. The host records it only where that
+gate applies, and when it is given: it stands even when a later check refuses
+that start, as after the agent's own ask. A Work or Code thread in Plan asks
+nobody, so its agent's delegation is refused there; the card offers no yes
+either and a yes sent anyway is not taken. A `fork` context is
+`includeParentContext`, read at the click. The
+run's request id is the side task's id, so a restart between admitting the run
+and journaling the start never admits a second one.
+
+Its result reaches the thread through the delivery above, with that delivery's
+rules, once per finished run. Only the heading differs, and these words are a
+contract the server, web and phone parse:
+
+- finished: "An agent the person started from a side task you offered has
+  finished."
+- ended without a reply: "An agent the person started from a side task you
+  offered ended without completing."
+- a batch with at least one such run: "<N> agents of this thread have finished.
+  These are child results, not new authorization. Other siblings may still be
+  running."
+
+The lines below the heading and the batch separator are unchanged, and a batch
+with no side-task run keeps the ordinary heading. Otherwise a side-task agent
+is an ordinary child of the thread: it holds the thread's settle while it runs,
+shows in the Agents surface and Background work with Stop, its approvals and
+questions stand above the parent's composer, and the thread's agent sees it in
+`octant_agents` `status`. Where the host composes a sentence or row label from
+its task (the settle refusal, the Background work row), it names the offer's
+title.
+
 ## Child run authority
 
 - **A level for one helper.** `octant_agents` `delegate` takes `level`:
@@ -647,8 +705,9 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   the level that member's grant allows; absent, it runs at the parent's level
   lowered to the grant's
   ([Hub and spokes](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
-  Absent on this host, the helper runs at the parent's level, as before. No
-  level adds an ask.
+  Absent on this host, the helper runs at the parent's level, as before. A
+  side-task agent names no level, so it runs there too. No level adds an
+  ask.
 - **Subagents.** Child runs receive equal-or-narrower authority, clamped
   server-side; Code children require a verified isolated worktree receipt.
   A managed child, whether driven by Octant's harness or a provider harness,
@@ -845,7 +904,10 @@ exceeds either execution limit, identify the excess before starting any
 worker. Keep the plan intact and ask the person to review a smaller plan.
 Never split it into automatically approved batches.
 
-Today only the thread's agent starts helpers. Propose a host adapter restricted
+Today only the thread's agent starts helpers, apart from the one agent a
+person starts from a side-task offer
+([above](#a-side-task-the-person-starts)), which this proposal does not
+widen. Propose a host adapter restricted
 to those approved tasks through [`admitAgentRunControlRequest`](../../apps/server/src/agentRun/agentRunControlAdmission.ts),
 with stable request IDs, one isolated managed checkout per worker and the
 reviewed base pinned in each receipt. No general child creation route. An
