@@ -2,7 +2,7 @@ import { taintAppManagedToolResults } from "../providers/appManagedToolTaint";
 import { mkdtemp, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   MAX_NATIVE_HARNESS_SKILL_CHARACTERS,
   MAX_PROVIDER_TOOL_RESULT_BYTES,
@@ -646,7 +646,13 @@ describe("native harness tools", () => {
       expect(commands).toEqual([]);
     });
 
-    it("leaves a stale pass for a separately approved rerun without repeating other checks", async () => {
+    it("leaves a stale pass for a separately approved rerun without repeating other checks", async ({
+      onTestFinished,
+    }) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
       const store = new InMemoryGoalStore();
       let sequence = 0;
       store.codeFileChangeSequence = () => sequence;
@@ -685,6 +691,10 @@ describe("native harness tools", () => {
       expect(goals.read(threadId).goal?.status).toBe("active");
       expect((await check("c1")).result).toMatchObject({ goal: { status: "complete" } });
       expect(commands).toEqual(["test", "lint", "test"]);
+      const firstPass = earlier.goal.criteria?.[0]?.evidence;
+      const rerun = goals.read(threadId).goal?.criteria?.[0]?.evidence;
+      expect(rerun?.observedAt).toBe(firstPass?.observedAt);
+      expect(rerun?.referenceId).not.toBe(firstPass?.referenceId);
       expect(approvals).toEqual([
         "goal-check: test",
         "goal-check: lint",

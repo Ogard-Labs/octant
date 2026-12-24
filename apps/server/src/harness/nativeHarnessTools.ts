@@ -983,7 +983,7 @@ async function checkGoalCriterion(
     evidence: {
       kind: "test",
       ...(turnId === undefined ? {} : { turnId }),
-      referenceId: `goal-check:${criterionId}:${new Date().toISOString()}`,
+      referenceId: `goal-check:${criterionId}:${callId}`,
       summary: (run.status === "timed-out"
         ? `${criterion.check} timed out`
         : `${criterion.check} exited ${run.exitCode ?? "without a code"}`
