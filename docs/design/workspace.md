@@ -2401,11 +2401,15 @@ existing positions and patches only the corresponding XML in memory.
   formulas and unsupported dependencies block the edit. This includes formula
   cells with metadata references whose cached data the host cannot invalidate.
   Charts and pivot data are preserved without refreshing their own caches.
-- **PowerPoint** follows presentation order. Each changed paragraph in a
-  title, centered title or body placeholder must have one unambiguous stretch
-  of text that can account for the edit. Adjacent plain runs count as one
-  stretch when their `a:rPr` properties are byte-for-byte identical or all
-  absent. The host keeps each run and its formatting. It refuses changes to
+- **PowerPoint** follows presentation order. A title or centered title supplies
+  the heading. Each nonempty paragraph in a subtitle (`subTitle`) or body
+  placeholder supplies one `-` line in slide shape order. An empty subtitle
+  takes no line, even if its shape has no text body. The host matches lines
+  by position and keeps each placeholder's type and formatting.
+  Each changed paragraph must have one unambiguous stretch of text that can
+  account for the edit. Adjacent plain runs count as one stretch when their
+  `a:rPr` properties are byte-for-byte identical or all absent. The host
+  keeps each run and its formatting. It refuses changes to
   text-locked shapes, shapes with character-range animations and paragraphs
   with fields or line breaks. Edits cannot cross styles, hyperlinks (including
   paragraph and text-body list defaults) or extensions. The slide count, masters, notes,

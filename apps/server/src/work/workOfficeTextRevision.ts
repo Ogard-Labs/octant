@@ -10,7 +10,7 @@ import {
   officeText,
   requireOffice,
 } from "./workOfficeXml";
-import { parseMarkdownDeck } from "./workPptxAdapter";
+import { parseMarkdownDeck, slidePlaceholderRole } from "./workPptxAdapter";
 
 interface TextRun {
   readonly node: OfficeNode;
@@ -331,7 +331,10 @@ export function reviseSlides(file: OfficePackage, content: string): void {
       const placeholders = properties.children.filter((child) => child.name === "p:ph");
       requireOffice(placeholders.length <= 1);
       const type = placeholders[0]?.attributes.get("type");
-      if (type !== "title" && type !== "ctrTitle" && type !== "body") continue;
+      const role = slidePlaceholderRole(type);
+      if (!role) continue;
+      // A subtitle with no text body contributes no line and needs no edit.
+      if (type === "subTitle" && officeDescendants(shape, "p:txBody").next().done) continue;
       const before = edits.length;
       const body = officeChild(shape, "p:txBody");
       // Default and level-specific list styles can supply links to runs with
@@ -342,9 +345,9 @@ export function reviseSlides(file: OfficePackage, content: string): void {
           [...officeDescendants(child, "a:defRPr")].every(plainDrawingFormat),
       );
       for (const paragraph of shapeText(body)) {
-        const line = type === "body" ? next.bullets[bullet++] : title;
+        const line = role === "title" ? title : next.bullets[bullet++];
         requireOffice(line !== undefined);
-        if (type !== "body") title = undefined;
+        if (role === "title") title = undefined;
         editParagraph(paragraph, line, edits, plainList);
       }
       if (edits.length !== before) {

@@ -274,19 +274,26 @@ function encodePptx(content: string): Uint8Array {
   return writeWorkZip(entries);
 }
 
-/** The legacy deck text projects title and body placeholders only. */
+/** The legacy deck has one heading. Subtitle and body paragraphs share its list in shape order. */
+export function slidePlaceholderRole(type: string | undefined): "title" | "bullet" | undefined {
+  if (type === "title" || type === "ctrTitle") return "title";
+  if (type === "subTitle" || type === "body") return "bullet";
+  return undefined;
+}
+
 function parseSlideXml(xml: string): SlideContent {
   let title = "";
   const bullets: string[] = [];
   for (const { inner } of ooxmlEachElement(xml, "p:sp")) {
     const placeholder = ooxmlStartTag(inner, "p:ph");
     if (!placeholder) continue;
-    const type = ooxmlAttribute(placeholder, "type");
+    const role = slidePlaceholderRole(ooxmlAttribute(placeholder, "type"));
+    if (!role) continue;
     const texts = Array.from(ooxmlEachElement(inner, "a:p"), (paragraph) =>
       ooxmlTexts(paragraph.inner, "a:t").join(""),
     ).filter(Boolean);
-    if ((type === "title" || type === "ctrTitle") && texts.length) title = texts[0] ?? "";
-    else if (type === "body") {
+    if (role === "title") title = texts[0] ?? title;
+    else {
       for (const text of texts) bullets.push(text);
     }
   }
