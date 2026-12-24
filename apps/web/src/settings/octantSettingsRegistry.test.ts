@@ -622,6 +622,7 @@ describe("octantSettingsRegistry", () => {
     expect(providers?.settings.map((setting) => setting.id)).toEqual([
       "providers-computer",
       "model-endpoints",
+      "advisor",
       "stalled-turn-limit",
       "full-access-stalled-turn-limit",
       "provider-tool-call-pause-limit",
@@ -655,9 +656,6 @@ describe("octantSettingsRegistry", () => {
       "code-restart-continuation",
       "code-language-services",
       "code-android-snapshot-boot",
-      "code-coordinator-starting",
-      "code-coordinator-show-workers",
-      "code-coordinator-open-workers",
       "project-view-switcher",
       "code-default-access",
       "code-auto-reviewer",
