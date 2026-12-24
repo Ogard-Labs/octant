@@ -358,6 +358,7 @@ async function main() {
       platform: process.platform,
       arch: process.arch,
       target,
+      nativePackageEvidence: "unavailable",
       installer: offline
         ? "offline upgrade coordinator with signed fixtures"
         : "shell with signed fixture CLI and loopback HTTPS",
