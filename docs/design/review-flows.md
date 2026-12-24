@@ -184,7 +184,7 @@ and carried in the block of every session that reads it.
   ([Thread view: Choosing a subagent model in a prompt](thread-view.md#choosing-a-subagent-model-in-a-prompt)),
   and their instruction files and the provider's own subagent definitions
   apply as they do in the provider's own app.
-- **Three settings open them to those threads.** In Model roles, **Helpers of
+- **Three settings open them to those threads.** In Model roles, **Agents in
   threads you start** is **Use the thread's model** (the default) or **Use
   model roles**, for every such thread. **Choose agent models per thread** (off by
   default) lets one thread differ ([A thread's helper choice](#a-threads-helper-choice)).
