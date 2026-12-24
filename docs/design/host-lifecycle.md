@@ -1151,6 +1151,11 @@ SSH upkeep, rollback, repair, policy writes, and uninstall:
 - Service definitions allowlist only non-secret path/port/feed variables
   (validating `OCTANT_UPDATE_FEED_BASE_URL` as HTTPS) and add
   `Wants=network-online.target` / `After=network-online.target` on Linux.
+  Before an upgrade or rollback asks the owner to stop, the Linux runner
+  checks any existing systemd user unit it will replace. The unit must be
+  a regular file owned by the user with no group or other access. A symlink
+  or unsafe file leaves the running version in place. Installation repeats
+  the check because the unit can change while the owner stops.
 - Linux readiness (`octant up`, `octant doctor`) checks OS, arch, glibc vs musl,
   `systemd --user`, user D-Bus, `systemd-run --user`, `loginctl` linger
   (`bootReady` is true only when both unit enablement and linger are confirmed),
