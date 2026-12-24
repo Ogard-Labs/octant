@@ -1103,6 +1103,77 @@ describe("WorkMutationService", () => {
       expect(await file.revise('"Q1, sales",22,FALSE,45000,', 2)).toBe("revised");
     });
 
+    const readFirstSheet = (bytes: Uint8Array) =>
+      parseWorkbook(bytes, { maxRows: 10, maxColumns: 10, maxWorksheets: 2 }, "document")
+        ?.worksheets[0];
+
+    it.each([
+      ["FALSE", false, "0"],
+      ["TRUE", true, "true"],
+    ] as const)(
+      "saves a label edit with the requested Excel boolean %s and preserves unchanged markup",
+      async (csv, value, stored) => {
+        const parts = workbookParts();
+        const path = "xl/worksheets/sheet1.xml";
+        substitute(parts, path, "<v>1</v>", "<v>true</v>");
+        const file = await open("xlsx", parts);
+        expect(readFirstSheet(file.original)?.rows[0]?.[2]).toBe(true);
+        expect(await file.revise(`Changed,19,${csv},45000,38`)).toBe("revised");
+        const saved = await file.bytes();
+        expect(readFirstSheet(saved)?.rows[0]?.[2]).toBe(value);
+        expect(new TextDecoder().decode(readWorkZip(saved).get(path))).toContain(
+          `<c r="C1" t="b"><v>${stored}</v></c>`,
+        );
+        expect(file.sequence()).toBe(2);
+      },
+    );
+
+    it.each([
+      ["", ""],
+      ["<v/>", ""],
+      ["<v> </v>", ""],
+      ["<v>0</v>", "FALSE"],
+      ["<v>false</v>", "FALSE"],
+      ["<v>true</v>", "TRUE"],
+    ])(
+      "distinguishes a missing Excel boolean formula result from a cached value (%s)",
+      async (stored, csv) => {
+        const parts = workbookParts();
+        const path = "xl/worksheets/sheet1.xml";
+        substitute(
+          parts,
+          path,
+          '<c r="E1"><f>B1*2</f><v>38</v></c>',
+          `<c r="E1" t="b"><f>B1=19</f>${stored}</c>`,
+        );
+        const file = await open("xlsx", parts);
+        expect(readFirstSheet(file.original)?.details.get(1)?.[0]?.result).toBe(
+          csv ? "cached" : "missing",
+        );
+        expect(getWorkFormatAdapter("xlsx")?.decode(file.original)).toBe(
+          `Label,19,TRUE,45000,${csv}`,
+        );
+        expect(await file.revise(`Changed,19,TRUE,45000,${csv}`)).toBe("revised");
+        const saved = await file.bytes();
+        expect(readFirstSheet(saved)?.details.get(1)).toEqual([
+          { row: 1, column: 5, formula: "B1=19", result: "missing" },
+        ]);
+        expect(getWorkFormatAdapter("xlsx")?.decode(saved)).toBe("Changed,19,TRUE,45000,");
+      },
+    );
+
+    it("refuses an invalid stored Excel boolean without writing a revision", async () => {
+      const parts = workbookParts();
+      substitute(parts, "xl/worksheets/sheet1.xml", "<v>1</v>", "<v>2</v>");
+      const file = await open("xlsx", parts);
+      expect(readFirstSheet(file.original)).toBeUndefined();
+      expect(getWorkFormatAdapter("xlsx")?.decode(file.original)).toBeUndefined();
+      expect(await file.revise("Changed,19,FALSE,45000,38")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(file.sequence()).toBe(1);
+    });
+
     it("invalidates typed cross-sheet formula caches without erasing stored errors or styles", async () => {
       const parts = workbookParts();
       const totals = "xl/worksheets/totals.xml";

@@ -2359,9 +2359,13 @@ existing positions and patches only the corresponding XML in memory.
 - **Excel** uses the existing CSV view of the first visible, first-listed
   worksheet at `xl/worksheets/sheet1.xml`. It accepts changes to existing
   inline or shared strings, numbers within Excel's precision and range,
-  and booleans of the same type. The CSV view includes all visible text runs
-  and excludes phonetic annotations. Preview and revision normalize literal
-  XML line endings before decoding character references. A change to
+  and booleans of the same type. For boolean cells the CSV view shows
+  `TRUE` for `1` or `true` and `FALSE` for `0` or `false`. As in Document,
+  missing or empty values stay blank, including formula results. Other
+  boolean values prevent decoding the CSV view and revising the file.
+  The CSV view includes all visible text runs and excludes phonetic
+  annotations. Preview and revision normalize literal XML line endings
+  before decoding character references. A change to
   formatted text must fit one unambiguous stretch of runs with byte-identical
   or absent `rPr` properties. The host checks supported font attributes
   and their values, keeps each run and marks new edge spaces for
