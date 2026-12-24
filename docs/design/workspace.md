@@ -5284,6 +5284,24 @@ only, with no telemetry and no copy kept by the shell.
   reaches it under the read authority of its window and sees only a terminal
   that window owns. Project terminals are unchanged: their output is never
   journaled and a window reads it from the host's transcript by offset.
+- **Copy from a terminal program.** In the desktop app and browser, a program
+  may write plain text to this device's clipboard with OSC 52 while its
+  interactive terminal holds keyboard focus in the visible, focused window.
+  Only a complete request received during that focus counts. Losing focus,
+  clearing the view, switching shells or leaving interactive mode drops a
+  partial request. No clipboard query gets a reply.
+  The host marks only new Code terminal output from its running observer
+  with `live: true`. An append can also be part of a replay, so unmarked
+  frames (including older hosts), replacements and the journal never copy.
+  A Project terminal accepts new reads after attach and skips the catch-up
+  after a failed read. Even a new shell's opening may answer terminal
+  questions without changing the clipboard.
+  The default selection and `c` accept canonical base64 for up to 64 KiB
+  of UTF-8 text. Empty, NUL-containing, malformed or larger requests do
+  nothing. While a write is pending, further requests are dropped so they
+  cannot run later under another focus. A denied or unavailable clipboard
+  stays silent. The renderer never reads it for a program or sends the
+  decoded text or a clipboard error to the shell, host or logs.
 - **Links in terminal output.** A terminal finds `http` and `https`
   addresses and file paths in each line of output, a line that wrapped across
   rows read as one, with a `:line`, `:line:column`, `(line,column)` or

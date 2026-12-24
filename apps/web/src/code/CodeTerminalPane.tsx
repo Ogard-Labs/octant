@@ -343,7 +343,11 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
             },
             controller.signal,
           )) {
+            if (controller.signal.aborted || latestTerminalId.current !== result.terminalId)
+              return "settled";
             received += 1;
+            const continues =
+              offset !== undefined && frame.characters === offset + frame.text.length;
             offset = frame.characters;
             // A running frame without a name means the shell is at its prompt.
             setRunningProgram(frame.state === "running" ? frame.runningProgram : undefined);
@@ -353,7 +357,12 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
               props.onOpeningDrawn?.();
             }
             if (frame.replace) outputSink.current?.replace(frame.text, opens);
-            else outputSink.current?.append(frame.text);
+            else {
+              // Attach, reconnect and the later pieces of a replacement can
+              // all append history. Only the observing host can tell them apart.
+              const live = continues && frame.live === true && frame.state === "running";
+              outputSink.current?.append(frame.text, live ? "live" : "history");
+            }
             if (reconnecting) {
               reconnecting = false;
               setFailure(undefined);
@@ -427,7 +436,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
                 text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
               }
               if (terminalOutput.replace) outputSink.current?.replace(text);
-              else outputSink.current?.append(text);
+              else outputSink.current?.append(text, "history");
               setFailure(undefined);
             }
             if (

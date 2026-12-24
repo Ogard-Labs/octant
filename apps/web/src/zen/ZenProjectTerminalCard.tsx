@@ -179,6 +179,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
     void (async () => {
       let idleDelayMs = 150;
       let first = true;
+      let reconnecting = false;
       while (!controller.signal.aborted) {
         let result: ProjectTerminalResult;
         try {
@@ -199,6 +200,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
               );
         } catch {
           if (controller.signal.aborted) return;
+          reconnecting = true;
           setFailure(
             props.serverConnection
               ? "SSH status is unavailable. No input was retried."
@@ -207,7 +209,7 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
           await wait(controller.signal, 2_000);
           continue;
         }
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || latestProps.current.terminalId !== terminalId) return;
         if (result.kind !== "project-terminal") {
           setEndedByRestart(
             result.kind === "project-terminal-refused" && result.reason === "host-restarted",
@@ -245,11 +247,19 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
           outputRef.current = read.replace ? read.text : `${outputRef.current}${read.text}`;
           if (outputSinkRef.current !== undefined) {
             if (read.replace) outputSinkRef.current.replace(read.text);
-            else outputSinkRef.current.append(read.text);
+            else {
+              const liveDelta =
+                !reconnecting &&
+                result.terminal.state === "running" &&
+                result.terminal.terminalId === terminalId &&
+                read.characters === cursor.current + read.text.length;
+              outputSinkRef.current.append(read.text, liveDelta ? "live" : "history");
+            }
           } else {
             setInitialOutput(outputRef.current);
           }
         }
+        reconnecting = false;
         if (read !== undefined) cursor.current = read.characters;
         setTerminal(result.terminal);
         setFailure(undefined);

@@ -312,6 +312,8 @@ export const CodeTerminalLiveFrame = Schema.Struct({
   terminalId: CodeTerminalId,
   text: boundedText(MAX_CODE_TERMINAL_LIVE_FRAME_BYTES),
   replace: Schema.Boolean,
+  /** Only new output observed while running. Catch-up can also append, even across many frames. */
+  live: Schema.optional(Schema.Literal(true)),
   characters: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   state: Schema.Literals(["running", "exited", "interrupted"]),
   exitCode: Schema.optional(Schema.NullOr(Schema.Int)),

@@ -79,6 +79,7 @@ function answeringRuntime() {
       }
     }
   };
+  const appendOutput = vi.fn((chunk: string) => draw(chunk, true));
   const loadRuntime = async (): Promise<XtermAdapterRuntime> => ({
     mount: (_element, value) => {
       options = value;
@@ -87,7 +88,7 @@ function answeringRuntime() {
       drawn = "";
       draw(value.output, value.outputIsOpening === true);
       return {
-        appendOutput: (chunk) => draw(chunk, true),
+        appendOutput,
         replaceOutput: (next, opening) => {
           drawn = "";
           draw(next, opening === true);
@@ -109,6 +110,7 @@ function answeringRuntime() {
     },
   });
   return {
+    appendOutput,
     loadRuntime,
     get drawn() {
       return drawn;
@@ -159,6 +161,7 @@ describe("ZenProjectTerminalCard", () => {
     await waitFor(() => expect(writesOf(shell)).toContain(CURSOR_ANSWER), { timeout: 5000 });
     // The question in the past output went unanswered; the live one, once.
     expect(writesOf(shell)).toEqual([CURSOR_ANSWER]);
+    expect(runtime.appendOutput).toHaveBeenCalledExactlyOnceWith(CURSOR_QUESTION, "live");
   });
 
   it("answers the start-up question of a shell it was told it started", async () => {

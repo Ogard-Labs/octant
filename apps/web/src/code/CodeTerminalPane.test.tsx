@@ -1250,6 +1250,15 @@ describe("CodeTerminalPane", () => {
         state: "running",
       } as never;
       await chunksGate;
+      // An older host can append catch-up without marking it as new output.
+      totalCharacters += "history\n".length;
+      yield {
+        terminalId: ids.terminal,
+        text: "history\n",
+        replace: false,
+        characters: totalCharacters,
+        state: "running",
+      } as never;
       for (let index = 1; index <= 50; index += 1) {
         const chunk = `chunk-${index}\n`;
         totalCharacters += chunk.length;
@@ -1257,6 +1266,7 @@ describe("CodeTerminalPane", () => {
           terminalId: ids.terminal,
           text: chunk,
           replace: false,
+          live: true,
           characters: totalCharacters,
           state: "running",
         } as never;
@@ -1290,9 +1300,10 @@ describe("CodeTerminalPane", () => {
     const commitsBeforeStream = commits;
     releaseChunks?.();
 
-    await waitFor(() => expect(appendOutput).toHaveBeenCalledTimes(50));
-    expect(appendOutput).toHaveBeenNthCalledWith(1, "chunk-1\n");
-    expect(appendOutput).toHaveBeenNthCalledWith(50, "chunk-50\n");
+    await waitFor(() => expect(appendOutput).toHaveBeenCalledTimes(51));
+    expect(appendOutput).toHaveBeenNthCalledWith(1, "history\n", "history");
+    expect(appendOutput).toHaveBeenNthCalledWith(2, "chunk-1\n", "live");
+    expect(appendOutput).toHaveBeenNthCalledWith(51, "chunk-50\n", "live");
     expect(setOutput).not.toHaveBeenCalled();
     expect(commits).toBe(commitsBeforeStream);
     unmount();

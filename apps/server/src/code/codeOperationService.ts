@@ -3849,18 +3849,22 @@ export class CodeOperationService {
     // reported, on the next recheck.
     let toldProgram: string | undefined;
     let toldCharacters = 0;
-    const framesOf = (emission: {
-      readonly text: string;
-      readonly replace: boolean;
-      readonly characters: number;
-      readonly snapshot: CodeOperationTerminalSnapshot;
-    }): ReadonlyArray<CodeTerminalLiveFrame> => {
+    const framesOf = (
+      emission: {
+        readonly text: string;
+        readonly replace: boolean;
+        readonly characters: number;
+        readonly snapshot: CodeOperationTerminalSnapshot;
+      },
+      source: "live" | "history",
+    ): ReadonlyArray<CodeTerminalLiveFrame> => {
       toldProgram = runningProgram?.(terminalId);
       toldCharacters = emission.characters;
       return liveFramesOf({
         terminalId: input.terminalId,
         text: emission.text,
         replace: emission.replace,
+        live: source === "live",
         characters: emission.characters,
         state: emission.snapshot.status,
         ...(emission.snapshot.exitCode === undefined
@@ -3884,7 +3888,7 @@ export class CodeOperationService {
             queue.length = 0;
             resynchronise = true;
           } else {
-            queue.push(...framesOf(emission));
+            queue.push(...framesOf(emission, "live"));
           }
           wake?.();
         },
@@ -3920,7 +3924,7 @@ export class CodeOperationService {
         input.afterCharacters ?? Number.MAX_SAFE_INTEGER,
         input.replayLines === undefined ? undefined : { replayLines: input.replayLines },
       );
-      backlog.push(...framesOf(first));
+      backlog.push(...framesOf(first, "history"));
       follow(first.characters);
       for (;;) {
         if (revocation.signal.aborted) return;
@@ -3948,7 +3952,7 @@ export class CodeOperationService {
           const current = readSince(terminalId, Number.MAX_SAFE_INTEGER);
           resynchronise = false;
           backlog.length = 0;
-          queue.push(...framesOf(current));
+          queue.push(...framesOf(current, "history"));
           follow(current.characters);
         }
         const next = backlog.shift() ?? queue.shift();

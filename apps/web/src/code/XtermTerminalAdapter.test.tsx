@@ -7,6 +7,7 @@ import { TerminalShellContext, TerminalSlot } from "../shell/terminalSlot";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import {
   XtermTerminalAdapter,
+  type TerminalOutputSink,
   type XtermAdapterRuntime,
   type XtermAdapterSession,
 } from "./XtermTerminalAdapter";
@@ -345,6 +346,32 @@ describe("XtermTerminalAdapter", () => {
       expect.any(HTMLElement),
       expect.objectContaining({ interactive: true, output: "latest" }),
     );
+  });
+
+  it("treats output queued before mount as history even if the host saw it live", async () => {
+    const runtime = deferred<XtermAdapterRuntime>();
+    const appendOutput = vi.fn();
+    let sink: TerminalOutputSink | undefined;
+    render(
+      <XtermTerminalAdapter
+        ariaLabel="Repository terminal"
+        interactive
+        loadRuntime={() => runtime.promise}
+        onData={vi.fn()}
+        onOutputSink={(value) => {
+          sink = value;
+        }}
+        onResize={vi.fn()}
+        output=""
+      />,
+    );
+    sink?.append("before", "live");
+    await act(async () => runtime.resolve({ mount: () => ({ ...session(), appendOutput }) }));
+    sink?.append("after", "live");
+    expect(appendOutput.mock.calls).toEqual([
+      ["before", "history"],
+      ["after", "live"],
+    ]);
   });
 
   it("mounts a renderer-only terminal, updates replay and interaction, focuses, and disposes", async () => {

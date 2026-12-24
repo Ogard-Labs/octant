@@ -7167,11 +7167,13 @@ describe("CodeOperationService live terminal output", () => {
       );
       await vi.advanceTimersByTimeAsync(0);
       expect(live.received).toMatchObject([{ text: "one\n", replace: true, state: "running" }]);
+      expect(live.received[0]?.live).toBeUndefined();
       const held = live.received[0]!.characters;
 
       shell.print("two\n");
       await vi.advanceTimersByTimeAsync(20);
       expect(applied(live.received)).toBe("one\ntwo\n");
+      expect(live.received[1]?.live).toBe(true);
 
       // The stream drops; the shell keeps printing.
       first.abort();
@@ -7192,6 +7194,7 @@ describe("CodeOperationService live terminal output", () => {
       // Only what the window missed, appended, so it holds the same bytes the
       // journal holds.
       expect(resumed.received).toMatchObject([{ text: "three\n", replace: false }]);
+      expect(resumed.received[0]?.live).toBeUndefined();
       expect(held).toBeLessThan(resumedFrom);
       second.abort();
       await resumed.finished;
@@ -7229,6 +7232,7 @@ describe("CodeOperationService live terminal output", () => {
       const printed = live.received.filter((frame) => frame.text !== "");
       expect(printed.length).toBe(2);
       for (const frame of printed) {
+        expect(frame.live).toBe(true);
         expect(Buffer.byteLength(frame.text, "utf8")).toBeLessThanOrEqual(64 * 1024);
       }
       expect(applied(live.received)).toBe(burst);
