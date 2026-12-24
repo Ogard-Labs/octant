@@ -56,6 +56,7 @@ import { HUB_LINK_HEADER, HUB_PEER_KEY_HEADER } from "./hub/hubLink";
 import { ACTIVE_WORK_PATH } from "./activeWork/activeWorkRoutes";
 import { FORGE_ACCOUNTS_PATH } from "./forges/forgeAccounts";
 import { PENDING_REQUESTS_PATH } from "./pendingRequestRoutes";
+import { REVIEW_FLOWS_MAX_BODY_BYTES, REVIEW_FLOWS_PATH } from "./reviewFlows/reviewFlowsRoutes";
 import { THREAD_MOVE_REQUEST_ROUTES } from "./hub/threadMoveRequestRoutes";
 import { NEW_DEVICE_ALERTS_PATH } from "./hub/newDeviceAlertRoutes";
 import { PAIRED_DEVICE_PROVIDER_CREDENTIAL_PATHS } from "./providers/providerCredentialRoutes";
@@ -1417,6 +1418,17 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["GET", "PUT"] as const,
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 512 * 1_024,
+    maxResponseBytes: 1_048_576,
+  },
+  {
+    // Review flows, read and changed as the host model roles are: by a device
+    // the host's own person paired at Full. No catalogued action admits any
+    // other device, and the route itself refuses a change from one.
+    kind: "exact" as const,
+    path: REVIEW_FLOWS_PATH,
+    methods: ["GET", "PUT"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: REVIEW_FLOWS_MAX_BODY_BYTES,
     maxResponseBytes: 1_048_576,
   },
   {

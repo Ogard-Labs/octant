@@ -125,6 +125,7 @@
     "./person-memory": "./src/personMemory.ts",
     "./todos": "./src/todos.ts",
     "./octant-instructions": "./src/octantInstructions.ts",
+    "./review-flows": "./src/reviewFlows.ts",
     "./computer-use": "./src/computerUse.ts",
     "./diagnostics": "./src/diagnostics.ts",
     "./support-bundle": "./src/supportBundle.ts",

@@ -590,6 +590,7 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
         path === "/api/shell/settings" ||
         path === "/api/native-harness/routing" ||
         path === "/api/agent-run-settings" ||
+        path === "/api/review-flows" ||
         path.startsWith("/api/folders/") ||
         path === "/api/host/resources" ||
         path === "/api/active-work" ||
@@ -619,7 +620,9 @@ export function createFakeRemoteServer(config: FakeRemoteServerConfig): FakeRemo
       (method === "POST" ||
         method === "GET" ||
         (method === "PUT" &&
-          (path === "/api/agent-run-settings" || path === "/api/native-harness/routing")))
+          (path === "/api/agent-run-settings" ||
+            path === "/api/native-harness/routing" ||
+            path === "/api/review-flows")))
     ) {
       if (!verifyProductProof(init, url)) {
         return Response.json({ category: "unauthorized" }, { status: 401 });

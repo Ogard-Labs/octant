@@ -33,6 +33,8 @@
     "./scratch-folder-cleanup-policy": "./src/scratchFolderCleanupPolicy.ts",
     "./todo-policy": "./src/todoPolicy.ts",
     "./octant-instructions-policy": "./src/octantInstructionsPolicy.ts",
+    "./review-flows-policy": "./src/reviewFlowsPolicy.ts",
+    "./model-role-names": "./src/modelRoleNames.ts",
     "./secret-shaped-text-policy": "./src/secretShapedTextPolicy.ts",
     "./secret-guard-policy": "./src/secretGuardPolicy.ts",
     "./display-masking-policy": "./src/displayMaskingPolicy.ts",

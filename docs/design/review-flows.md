@@ -789,10 +789,10 @@ workers follow them as guidance." The page's contents and controls follow
 
 Each slice lands on its own:
 
-1. The contract with its bounds and **Use flows in**, the journal event, the
-   route and its place among the routes a paired computer's person may use,
-   and the domain policy: validation, and the block's text as a pure function
-   of the document, the role names and the framing.
+1. **Built.** The contract with its bounds and **Use flows in**, the journal
+   event, the route and its place among the routes a paired computer's person
+   may use, and the domain policy: validation, and the block's text as a pure
+   function of the document, the role names and the framing.
 2. **Built.** The Settings pages: Orchestration and Navigator & background
    tasks. Every setting on Octant Harness moves, the Advisor to Providers &
    Models, and the page goes. The Coordinators section joins Orchestration, and

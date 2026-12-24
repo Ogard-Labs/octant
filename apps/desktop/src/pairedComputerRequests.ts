@@ -263,6 +263,8 @@ export const PAIRED_COMPUTER_ALLOWED_REQUESTS: ReadonlyArray<{
   { method: "PUT", path: "/api/native-harness/routing" },
   { method: "GET", path: "/api/agent-run-settings" },
   { method: "PUT", path: "/api/agent-run-settings" },
+  { method: "GET", path: "/api/review-flows" },
+  { method: "PUT", path: "/api/review-flows" },
   { method: "GET", path: "/api/person-memory" },
   { method: "POST", path: "/api/person-memory/commands" },
   { method: "GET", path: "/api/providers/bootstrap" },

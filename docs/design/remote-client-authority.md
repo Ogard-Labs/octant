@@ -455,7 +455,11 @@
     [Routines](routines.md#routines-and-the-automation-center)); answers native harness approvals and
     questions and a thread's network access proposals, a Project rule included;
     approves a language server or debug start; reviews and clears a thread's
-    outside-content mark; edits person memory and spend ceilings; saves and
+    outside-content mark; edits person memory and spend ceilings; reads and
+    changes the host's [review flows](review-flows.md), journaled as the device
+    (`/api/review-flows`, uncatalogued so Full host-person and local windows
+    only; a device below Full, a hub-introduced device and an agent grant are
+    refused both); saves and
     deletes benchmark suites and starts, cancels, and purges runs; changes
     Canvas public links; asks for a compaction; sets Continue after restart;
     reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads a thread's active Plan (`GET /api/plans`, catalogued as `project.overview.read`, agent grants refused) and approves, withdraws, or updates a Plan's step status (`POST /api/plans/commands`, uncatalogued so Full host-person and local windows only, agent grants refused); searches pull requests and tracker issues read-only for `#` composer mentions (`POST /api/thread-mentions/trackers`, catalogued as `project.overview.read`, agent grants refused, while `/api/thread-mentions/commands` remains local-window only); reads connected hub spokes' provider plan limits on an acting hub (`GET /api/usage/hub-members`, uncatalogued so Full host-person and local windows only, agent grants refused); reads the pending requests it can answer, fleet activity, provider limits
@@ -1190,9 +1194,11 @@
       `/api/providers/credentials/remove-provider`, `/api/providers/discovery/locate-binary`,
       and `/api/providers/discovery/binary-receipts` refused);
       `GET` and `POST /api/shell/settings`, `GET` and `PUT` on
-      `/api/native-harness/routing` and `/api/agent-run-settings`,
+      `/api/native-harness/routing`, `/api/agent-run-settings` and
+      `/api/review-flows`,
       `GET /api/person-memory` and `POST /api/person-memory/commands` for
-      Full host-person settings and automatic model choices;
+      Full host-person settings, automatic model choices and
+      [review flows](review-flows.md);
       `POST /api/extensions/tool-approvals`, so a
       thread's MCP tool approval that Needs you opens there can be answered
       (the computer answers only its own person's device); `POST /api/extensions/snapshot`, `/connections`,

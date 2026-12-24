@@ -77,6 +77,8 @@ import { createSandboxRestrictionsRoutes } from "../sandboxRestrictionsRoutes";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { OctantInstructionsStore } from "../octantInstructions/octantInstructionsStore";
 import { createOctantInstructionsRouteHandler } from "../octantInstructions/octantInstructionsRoutes";
+import { ReviewFlowsStore } from "../reviewFlows/reviewFlowsStore";
+import { createReviewFlowsRouteHandler } from "../reviewFlows/reviewFlowsRoutes";
 import { ProtectedFilesService } from "../protectedFilesService";
 import { createProtectedFilesRouteHandler } from "../protectedFilesRoutes";
 import { ExtensionToolApprovalService } from "../extensions/extensionToolApprovalService";
@@ -327,6 +329,13 @@ export function wireAuthority(deps: AuthorityDependencies) {
     uuid: randomUUID,
     clock: () => new Date().toISOString(),
     projectExists: (projectId) => persistence.readProject(decodeProjectId(projectId)) !== undefined,
+  });
+  // The person's review flows, hydrated with their instructions: a turn reads
+  // them from here once threads are sent the block.
+  const reviewFlows = new ReviewFlowsStore({
+    journal: persistence.journal,
+    uuid: randomUUID,
+    clock: () => new Date().toISOString(),
   });
   const codeApprovalStore = new CodeOperationApprovalStore({
     uuid: randomUUID,
@@ -645,6 +654,10 @@ export function wireAuthority(deps: AuthorityDependencies) {
     store: octantInstructions,
     windowAuthorityStore,
   });
+  const reviewFlowsRoutes = createReviewFlowsRouteHandler({
+    store: reviewFlows,
+    windowAuthorityStore,
+  });
   const protectedFilesRoutes = createProtectedFilesRouteHandler({
     service: protectedFiles,
     windowAuthorityStore,
@@ -722,6 +735,8 @@ export function wireAuthority(deps: AuthorityDependencies) {
     personMemoryRoutes,
     octantInstructions,
     octantInstructionsRoutes,
+    reviewFlows,
+    reviewFlowsRoutes,
     protectedFilesRoutes,
     sandboxRestrictions,
     sandboxRestrictionsRoutes,

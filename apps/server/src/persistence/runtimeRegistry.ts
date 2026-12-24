@@ -665,6 +665,7 @@ import { registerPersonMemoryEvents } from "../personMemory/personMemoryStore";
 import { registerSandboxRestrictionsEvents } from "../sandboxRestrictionsService";
 import { registerTodoEvents } from "../todos/todoStore";
 import { registerOctantInstructionsEvents } from "../octantInstructions/octantInstructionsStore";
+import { registerReviewFlowsEvents } from "../reviewFlows/reviewFlowsStore";
 import { registerProtectedFilesEvents } from "../protectedFilesService";
 import { registerMcpPlanReadOnlyEvents } from "../providers/mcpPlanReadOnlyService";
 import {
@@ -1294,6 +1295,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerPersonMemoryEvents(events);
   registerTodoEvents(events);
   registerOctantInstructionsEvents(events);
+  registerReviewFlowsEvents(events);
   registerCanvasExportFolderEvents(events);
   registerCanvasNetworkAccessEvents(events);
   registerCanvasOutsideContentEvents(events);
