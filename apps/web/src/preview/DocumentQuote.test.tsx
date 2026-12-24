@@ -159,6 +159,57 @@ describe("Document quotes", () => {
     expect(quote?.text).toBe("=C9-42\nCached result (may be stale): 0");
   });
 
+  it.each([true, false])(
+    "rechecks the full merged range and quotes only its stored anchor when it fits (%s)",
+    async (fits) => {
+      const manifest = buildManifest({
+        kind: "workbook",
+        displayName: "sales.xlsx",
+        bounds: { worksheets: 1, rows: 2, columns: 3 },
+      });
+      const range = { startRow: 1, endRow: 2, startColumn: 2, endColumn: 3 };
+      const { client, outcome } = fixture("work", manifest, [
+        buildChunk({
+          kind: "workbook",
+          sequence: 0,
+          isFinal: true,
+          descriptor: { kind: "workbook", worksheet: 1, ...range, startColumn: 1 },
+          payload: {
+            kind: "workbook",
+            worksheetName: "Sales",
+            rows: [
+              ["Revenue", 0],
+              ["Q1", "", ""],
+            ],
+            mergedCells: [range],
+            cellDetails: [{ row: 1, column: 2, formula: "C9-42", result: "cached" }],
+          },
+        }),
+      ]);
+      if (!fits)
+        client.refresh.mockResolvedValue({
+          ...outcome,
+          manifest: { ...manifest, bounds: { ...manifest.bounds, columns: 2 } },
+        });
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("gridcell", { name: "Q1" }));
+      await user.keyboard("{End}");
+      expect(screen.getByRole("gridcell", { selected: true })).toHaveAccessibleDescription(
+        /out of date/,
+      );
+      await user.click(screen.getByRole("button", { name: "Quote B1:C2" }));
+      if (!fits) {
+        expect(await screen.findByText(/source changed/i)).toBeVisible();
+        expect(draft().value).toBe("My draft");
+        return;
+      }
+      await waitFor(() => expect(draft().value).toContain("C9-42"));
+      const [quote] = findComposerQuotes(draft().value);
+      expect(quote?.source).toContain("sheet 1, B1:C2 (Sales)");
+      expect(quote?.text).toBe("=C9-42\nCached result (may be stale): 0");
+    },
+  );
+
   it("copies slide text without speaker notes, preserving the revision even for a long filename", async () => {
     const manifest = buildManifest({
       kind: "slides",

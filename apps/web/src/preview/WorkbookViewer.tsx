@@ -1,6 +1,15 @@
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { Fragment, type KeyboardEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { indexToColumnLetters } from "@octant/domain";
+import { indexWorkbookMerges } from "@octant/domain/preview-policy";
 import type {
   PreviewChunk,
   PreviewManifest,
@@ -18,9 +27,9 @@ import { buildWorkbookViewModel } from "./previewChunkModel";
 const WORKBOOK_VIRTUALIZE_THRESHOLD = 50;
 const WORKBOOK_ROW_ESTIMATE_PX = 32;
 
-function frozenMarker(index: number, count: number) {
+function frozenMarker(index: number, count: number, end = index + 1) {
   if (index >= count) return undefined;
-  return index === count - 1 ? "edge" : "";
+  return end === count ? "edge" : "";
 }
 
 function formatCell(cell: WorkbookCellValue): string {
@@ -36,6 +45,13 @@ function FormulaBar(props: {
   readonly detail: WorkbookCellDetail | undefined;
 }) {
   const { address, value, detail } = props;
+  const contents = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const region = contents.current;
+    if (!region) return;
+    region.scrollTop = 0;
+    region.scrollLeft = 0;
+  }, [address]);
   const formula = detail?.formula;
   const expression = formula === null ? "Formula unavailable" : formula ? "=" + formula : undefined;
   let result: string | undefined;
@@ -51,7 +67,7 @@ function FormulaBar(props: {
     >
       <span className="preview-workbook__address">{address}</span>
       <div
-        key={address}
+        ref={contents}
         className="preview-workbook__contents"
         role="region"
         aria-label={`Cell ${address} contents`}
@@ -95,13 +111,43 @@ export function WorkbookViewer(props: {
     () => Array.from({ length: columnCount }, (_, i) => indexToColumnLetters(i)),
     [columnCount],
   );
-  const { activeCell, setActiveCell, pendingFocusRef } = usePreviewGridCell(
+  const merges = useMemo(
+    () =>
+      sheet &&
+      indexWorkbookMerges(sheet.mergedCells, sheet.rows, sheet.frozenPane, (row, column) =>
+        sheet.details.has(`${row - 1}:${column - 1}`),
+      ),
+    [sheet],
+  );
+  const { activeCell, setActiveCell, pendingFocusRef, range } = usePreviewGridCell(
     rows.length,
     columnCount,
     sheet?.name,
+    merges?.cells,
   );
   const virtualize = rows.length > WORKBOOK_VIRTUALIZE_THRESHOLD;
-  const pane = useWorkbookPane(panelRef, sheet?.name, sheet?.frozenPane, rows.length, columnCount);
+  const { layout: pane, visibleFocus } = useWorkbookPane(
+    panelRef,
+    sheet?.name,
+    sheet?.frozenPane,
+    rows.length,
+    columnCount,
+  );
+  // A spacer inside a native rowspan would push the cells below it into the
+  // wrong columns. Mount the bounded group around each visible or pinned row.
+  const completeRows = (visible: number[]) => {
+    const indices = new Set(visible);
+    for (let row = 0; row < pane.rows && row < rows.length; row++) indices.add(row);
+    if (activeCell.row >= 0 && activeCell.row < rows.length) indices.add(activeCell.row);
+    if (merges) {
+      const bands = new Set([...indices].map((row) => merges.bands.get(row)));
+      for (const band of bands) {
+        if (!band) continue;
+        for (let row = band.first; row <= band.last; row++) indices.add(row);
+      }
+    }
+    return [...indices].sort((a, b) => a - b);
+  };
   const virtualizer = useVirtualizer({
     count: virtualize ? rows.length : 0,
     getScrollElement: () => panelRef.current,
@@ -109,26 +155,29 @@ export function WorkbookViewer(props: {
     scrollMargin: pane.rowHeight,
     scrollPaddingStart: pane.paddingTop,
     overscan: 10,
-    // Keep frozen rows and the single tab stop mounted exactly once.
-    rangeExtractor: (range) => {
-      const indices = defaultRangeExtractor(range);
-      const before = Math.min(pane.rows, indices[0] ?? 0);
-      for (let row = 0; row < before; row++) indices.push(row);
-      if (
-        activeCell.row < rows.length &&
-        activeCell.row >= 0 &&
-        !indices.includes(activeCell.row)
-      ) {
-        indices.push(activeCell.row);
-      }
-      return indices.sort((a, b) => a - b);
-    },
+    rangeExtractor: (window) => completeRows(defaultRangeExtractor(window)),
   });
   const virtualItems = virtualize ? virtualizer.getVirtualItems() : [];
   const lastItem = virtualItems[virtualItems.length - 1];
 
+  // A refresh can replace the focused cell with a span. Capture focus before
+  // React removes the old node, without taking it back from another control.
+  const restoreFocus = useRef<"visible" | "offscreen" | undefined>(undefined);
+  const trackSelection = useCallback(
+    (cell: HTMLTableCellElement | null) => {
+      if (!cell) return;
+      return () => {
+        if (cell.ownerDocument.activeElement === cell)
+          restoreFocus.current = visibleFocus.current === cell ? "visible" : "offscreen";
+      };
+    },
+    [visibleFocus],
+  );
   useLayoutEffect(() => {
-    const target = pendingFocusRef.current;
+    const previous = restoreFocus.current;
+    restoreFocus.current = undefined;
+    const requested = pendingFocusRef.current;
+    const target = requested ?? (previous && range ? activeCell : undefined);
     if (target === undefined) return;
     const panel = panelRef.current;
     const cell = panel?.querySelector<HTMLElement>(
@@ -137,18 +186,23 @@ export function WorkbookViewer(props: {
     if (!panel || !cell) return;
     pendingFocusRef.current = undefined;
     cell.focus({ preventScroll: true });
+    if (!requested && previous === "offscreen") return;
     if (pane.rowHeight) revealWorkbookCell(panel, cell, pane);
     else cell.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  }, [activeCell, safeActive, lastItem?.index, pendingFocusRef, pane]);
+  }, [activeCell, sheet, range, lastItem?.index, pendingFocusRef, pane]);
 
   const moveFocus = (nextRow: number, nextCol: number) => {
     const clampedRow = Math.max(0, Math.min(rows.length - 1, nextRow));
     const clampedCol = Math.max(0, Math.min(Math.max(0, columnCount - 1), nextCol));
-    pendingFocusRef.current = { row: clampedRow, col: clampedCol };
-    if (virtualize && lastItem && clampedRow >= pane.rows) {
-      virtualizer.scrollToIndex(clampedRow, { align: "auto" });
+    const merge = merges?.cells.get(`${clampedRow}:${clampedCol}`);
+    const target = merge
+      ? { row: merge.startRow - 1, col: merge.startColumn - 1 }
+      : { row: clampedRow, col: clampedCol };
+    pendingFocusRef.current = target;
+    if (virtualize && lastItem && target.row >= pane.rows) {
+      virtualizer.scrollToIndex(target.row, { align: "auto" });
     }
-    setActiveCell({ row: clampedRow, col: clampedCol });
+    setActiveCell(target);
   };
 
   const handleTableKeyDown = (event: KeyboardEvent<HTMLTableElement>) => {
@@ -156,7 +210,7 @@ export function WorkbookViewer(props: {
     switch (event.key) {
       case "ArrowDown":
         event.preventDefault();
-        moveFocus(activeCell.row + 1, activeCell.col);
+        moveFocus(range?.endRow ?? activeCell.row + 1, activeCell.col);
         break;
       case "ArrowUp":
         event.preventDefault();
@@ -164,7 +218,7 @@ export function WorkbookViewer(props: {
         break;
       case "ArrowRight":
         event.preventDefault();
-        moveFocus(activeCell.row, activeCell.col + 1);
+        moveFocus(activeCell.row, range?.endColumn ?? activeCell.col + 1);
         break;
       case "ArrowLeft":
         event.preventDefault();
@@ -183,7 +237,7 @@ export function WorkbookViewer(props: {
         break;
       case "PageDown":
         event.preventDefault();
-        moveFocus(activeCell.row + 10, activeCell.col);
+        moveFocus(Math.max(activeCell.row + 10, range?.endRow ?? 0), activeCell.col);
         break;
       case "PageUp":
         event.preventDefault();
@@ -209,7 +263,10 @@ export function WorkbookViewer(props: {
   const selectedDetail = sheet?.details.get(`${activeCell.row}:${activeCell.col}`);
   const row = activeCell.row + 1;
   const column = activeCell.col + 1;
-  const address = indexToColumnLetters(activeCell.col) + String(row);
+  const address =
+    indexToColumnLetters(activeCell.col) +
+    String(row) +
+    (range ? ":" + indexToColumnLetters(range.endColumn - 1) + String(range.endRow) : "");
   const formula = selectedDetail?.formula;
   const cellQuote = [
     formula === null ? "Formula unavailable" : formula ? "=" + formula : "",
@@ -243,6 +300,10 @@ export function WorkbookViewer(props: {
         </th>
         {columns.map((letter, c) => {
           const coord = `${r}:${c}`;
+          const merge = merges?.cells.get(coord);
+          if (merge && (merge.startRow !== r + 1 || merge.startColumn !== c + 1)) return null;
+          const rowSpan = merge ? merge.endRow - r : undefined;
+          const colSpan = merge ? merge.endColumn - c : undefined;
           const detail = sheet?.details.get(coord);
           const value = rows[r]?.[c];
           const selected = activeCell.row === r && activeCell.col === c;
@@ -250,6 +311,13 @@ export function WorkbookViewer(props: {
           return (
             <td
               role="gridcell"
+              ref={selected ? trackSelection : undefined}
+              rowSpan={rowSpan}
+              colSpan={colSpan}
+              aria-rowspan={rowSpan}
+              aria-colspan={colSpan}
+              aria-rowindex={merge ? r + 2 : undefined}
+              aria-colindex={c + 2}
               aria-selected={selected}
               aria-description={
                 detail?.result === "cached" ? "Cached result. It may be out of date." : undefined
@@ -257,8 +325,8 @@ export function WorkbookViewer(props: {
               className={typeof value === "number" ? "num" : undefined}
               data-result={detail?.result}
               data-cell-coord={coord}
-              data-frozen-row={frozenRow}
-              data-frozen-column={frozenMarker(c, pane.left.length)}
+              data-frozen-row={frozenMarker(r, pane.rows, merge?.endRow)}
+              data-frozen-column={frozenMarker(c, pane.left.length, merge?.endColumn)}
               style={top === undefined && left === undefined ? undefined : { top, left }}
               key={letter}
               onFocus={() => setActiveCell({ row: r, col: c })}
@@ -299,6 +367,11 @@ export function WorkbookViewer(props: {
             {pane.notice}
           </span>
         )}
+        {sheet?.mergedCells && !merges && (
+          <span className="oct-meta" role="status">
+            This sheet’s merged cells are shown separately.
+          </span>
+        )}
         {sheet && columnCount > 0 ? (
           <DocumentQuote
             manifest={props.manifest}
@@ -306,9 +379,9 @@ export function WorkbookViewer(props: {
               kind: "workbook",
               worksheet: sheet.number,
               startRow: row,
-              endRow: row,
+              endRow: range?.endRow ?? row,
               startColumn: column,
-              endColumn: column,
+              endColumn: range?.endColumn ?? column,
             }}
             label={address}
             location={`sheet ${sheet.number}, ${address} (${sheet.name})`}
@@ -357,6 +430,7 @@ export function WorkbookViewer(props: {
               role="grid"
               aria-readonly="true"
               aria-rowcount={rows.length + 1}
+              aria-colcount={columnCount + 1}
               aria-label={`${sheet?.name ?? "Worksheet"}`}
               className="preview-table datatable"
               onKeyDown={handleTableKeyDown}
@@ -388,7 +462,7 @@ export function WorkbookViewer(props: {
                     {spacer(virtualizer.getTotalSize() + pane.rowHeight - lastItem.end)}
                   </>
                 ) : virtualize ? (
-                  renderBodyRow(activeCell.row)
+                  completeRows([]).map(renderBodyRow)
                 ) : (
                   rows.map((_, index) => renderBodyRow(index))
                 )}

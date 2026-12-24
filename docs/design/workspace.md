@@ -1912,6 +1912,29 @@ Do not expand a sheet to fit a pane. Send only the counts or an unsupported
 marker on the first row window of that worksheet, within the existing chunk
 and render limits. Prefer cell data if the hint cannot fit.
 
+In local Document, read merged cells only from the worksheet's own
+`mergeCells` list. Accept inclusive, ordered A1 rectangles inside the
+decoded rows and columns. Keep the original rows and send optional ranges
+on the first window only. Check the actual count against any declared
+count. Limit each sheet to 1,024 ranges covering at most 16,384 cells.
+Ranges sharing rows, even through a chain of other ranges, may span at
+most 32 consecutive rows together so scrolling stays bounded.
+
+Show separate cells and explain the fallback for a malformed or over-limit
+list, an overlap, a span across a frozen edge, an incomplete range in the
+delivered grid or a second value, formula or error inside a range. Reserve
+cell data, formula details and pane counts for all windows of every sheet
+before spending any bytes on merge ranges or an unsupported marker.
+Send the marker when only it fits. The workbook fidelity notice
+also warns that merged cells may differ.
+
+Select a merged cell as one range. Use its top-left value, date, expression
+and result status. Show its full address in the formula bar and **Quote**.
+Check the whole range against both manifests and quote the content once.
+Arrows leave the range at its edge. Home, End and page moves that land
+inside a range select it. Page Down clears the bottom edge when ten rows
+would leave the selection unchanged.
+
 For local Document previews, use the workbook's 1900 or 1904 date system
 (1900 when omitted). Read the cell's number format only from the workbook's
 internal styles part. Show recognizable calendar dates as `YYYY-MM-DD`,
@@ -1938,7 +1961,7 @@ internal notes part linked by the current slide.
 
 The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts with
 Office namespaces, reject DTDs and use only internal package relationships.
-Word structure, formula details, frozen panes, slide table ranges and speaker notes travel
+Word structure, formula details, frozen panes, merged cells, slide table ranges and speaker notes travel
 only in authorized local file chunks, including on a cache hit. They use the
 existing chunk and render budgets. Prefer paragraph text when Word structure
 does not fit. Omit slide table ranges when the slide text is clipped or the

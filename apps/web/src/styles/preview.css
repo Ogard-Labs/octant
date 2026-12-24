@@ -319,6 +319,12 @@
   border-right: 1px solid var(--oct-border-soft);
 }
 
+/* Keep the value visible at the leading edge of an oversized merge. */
+.preview-workbook .preview-table td[rowspan] {
+  vertical-align: top;
+  text-align: left;
+}
+
 .preview-workbook .preview-table .rownum {
   /* Empty rows keep the same single-line height as the column labels. */
   padding-block: var(--oct-space-2);
