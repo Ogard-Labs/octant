@@ -1763,6 +1763,20 @@ describe("WorkMutationService", () => {
       },
     );
 
+    it.each(["&#xA;", "&#13;"])(
+      "preserves a subtitle containing a line break (%s)",
+      async (breakText) => {
+        const parts = presentationWithSubtitle(slideRun("Sales" + breakText + "Plan"));
+        const file = await open("pptx", parts);
+        const edited = "# Edited\n- Sales Plan\n- Revenue\n---\n# Last\n- Fixed";
+        expect(await file.revise(edited.replace("Sales Plan", "Updated"))).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(await file.revise(edited)).toBe("revised");
+        substitute(parts, slidePath, ">First<", ">Edited<");
+        expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
     it("keeps an empty subtitle shape without a text body when editing the title", async () => {
       const parts = presentationWithSubtitle();
       const file = await open("pptx", parts);

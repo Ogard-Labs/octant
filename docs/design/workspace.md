@@ -2404,7 +2404,9 @@ existing positions and patches only the corresponding XML in memory.
 - **PowerPoint** follows presentation order. A title or centered title supplies
   the heading. Each nonempty paragraph in a subtitle (`subTitle`) or body
   placeholder supplies one `-` line in slide shape order. An empty subtitle
-  takes no line, even if its shape has no text body. The host matches lines
+  takes no line, even if its shape has no text body. Grouped text and text
+  containing line breaks remain read-only. A line break inside a text run
+  appears as a space in the text view. The host matches lines
   by position and keeps each placeholder's type and formatting.
   Each changed paragraph must have one unambiguous stretch of text that can
   account for the edit. Adjacent plain runs count as one stretch when their

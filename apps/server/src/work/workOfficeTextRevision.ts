@@ -10,7 +10,7 @@ import {
   officeText,
   requireOffice,
 } from "./workOfficeXml";
-import { parseMarkdownDeck, slidePlaceholderRole } from "./workPptxAdapter";
+import { parseMarkdownDeck, slidePlaceholderRole, slideTextLine } from "./workPptxAdapter";
 
 interface TextRun {
   readonly node: OfficeNode;
@@ -156,6 +156,10 @@ function editParagraph(
   const prefix = paragraph.name === "w:p" ? "w" : "a";
   const nodes = [...officeDescendants(paragraph, prefix + ":t")];
   const text = nodes.map(officeText).join("");
+  if (prefix === "a" && /[\r\n]/.test(text)) {
+    requireOffice(slideTextLine(text) === next);
+    return;
+  }
   if (text === next) return;
   editRuns(text, paragraphRuns(paragraph, nodes, prefix), next, edits, allowJoining);
 }

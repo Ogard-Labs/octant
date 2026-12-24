@@ -295,6 +295,11 @@ export function slidePlaceholderRole(type: string | undefined): "title" | "bulle
   return undefined;
 }
 
+/** A text run can itself contain a line break encoded as a character reference. */
+export function slideTextLine(value: string): string {
+  return value.replace(/\r\n?|\n/g, " ");
+}
+
 function parseSlideXml(xml: string): SlideContent {
   let title = "";
   const bullets: string[] = [];
@@ -304,7 +309,7 @@ function parseSlideXml(xml: string): SlideContent {
     const role = slidePlaceholderRole(ooxmlAttribute(placeholder, "type"));
     if (!role) continue;
     const texts = Array.from(ooxmlEachElement(inner, "a:p"), (paragraph) =>
-      ooxmlTexts(paragraph.inner, "a:t").join(""),
+      slideTextLine(ooxmlTexts(paragraph.inner, "a:t").join("")),
     ).filter(Boolean);
     if (role === "title") title = texts[0] ?? title;
     else {
