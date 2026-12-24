@@ -49,6 +49,7 @@ export function liveFramesOf(input: {
   readonly terminalId: CodeTerminalId;
   readonly text: string;
   readonly replace: boolean;
+  readonly live?: boolean;
   /** Offset one past the last character of `text`. */
   readonly characters: number;
   readonly state: CodeTerminalLiveFrame["state"];
@@ -65,6 +66,10 @@ export function liveFramesOf(input: {
       terminalId: input.terminalId,
       text,
       replace: position === 0 ? input.replace : false,
+      // All pieces of a replacement are history, even the ones that append.
+      ...(input.live === true && !input.replace && input.state === "running"
+        ? { live: true as const }
+        : {}),
       characters: input.characters - remaining,
       state: last ? input.state : "running",
       ...(last && input.state === "exited" ? { exitCode: input.exitCode ?? null } : {}),

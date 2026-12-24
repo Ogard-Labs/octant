@@ -218,6 +218,19 @@ describe("a Code child's Simulators", () => {
     expect(running.executed.map((entry) => entry.kind)).not.toContain("shutdown");
   });
 
+  it("only runs on an inferred Simulator while it is already running and leaves it unclaimed", async () => {
+    const service = appleService("booted");
+    const child = input();
+    const tools = apple(child, service);
+    await tools?.execute(call("octant_apple", { operation: "run", projectPath: "App.xcodeproj" }));
+    expect(service.executed).toMatchObject([
+      { kind: "run", context: { requireRunningSimulator: true } },
+    ]);
+    await tools?.close?.();
+    expect(service.executed.map((entry) => entry.kind)).toEqual(["run"]);
+    expect(await child.ledger.leftOver()).toEqual([]);
+  });
+
   it("stay on disk for a restart when they would not shut down", async () => {
     const service = appleService("shutdown", ["shutdown"]);
     const child = input();

@@ -1047,6 +1047,9 @@ describe("Auto-fix", () => {
     expect(f.order).toEqual(["mark", "turn"]);
     const text = f.threads.startTurn.mock.calls[0]?.[1] ?? "";
     expect(text).toContain("Never force-push");
+    expect(text.split("--- outside content begins ---")[0]).toContain(
+      "Never skip, delete, or weaken a test to make a check pass",
+    );
     expect(text).toContain("merge it into the branch; do not rebase");
     expect(text).toContain("--- outside content begins ---\nFailed required check: lint");
     expect(text.split("--- outside content begins ---")[1]).toContain("Branches:");

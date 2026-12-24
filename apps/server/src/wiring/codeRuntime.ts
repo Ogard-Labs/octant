@@ -3022,7 +3022,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             if (context === undefined) return undefined;
             return await appleToolchainService.discover(request, context);
           },
-          execute: async (windowId, request) => {
+          execute: async (windowId, request, feedback, destination) => {
             const startedAt = new Date().toISOString();
             const context = await resolveAppleContext(
               windowId,
@@ -3034,7 +3034,13 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               { kind: "apple-action-request", request },
             );
             if (context === undefined) return undefined;
-            const evidence = await appleToolchainService.execute(request, context);
+            const evidence = await appleToolchainService.execute(
+              request,
+              destination === "running-only"
+                ? { ...context, requireRunningSimulator: true }
+                : context,
+              feedback,
+            );
             // An agent's shutdown closes a Simulator to every thread, and its
             // input keeps a live grant open, the same as the pane's.
             simulatorInputGrants.settle(String(windowId), request, evidence, context);
@@ -3109,7 +3115,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             if (context === undefined) return undefined;
             return await androidToolchainService.discover(request, context);
           },
-          execute: async (windowId, request) => {
+          execute: async (windowId, request, feedback) => {
             const context = await resolveAndroidContext(
               windowId,
               {
@@ -3120,7 +3126,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               { kind: "android-action-request", request },
             );
             if (context === undefined) return undefined;
-            const evidence = await androidToolchainService.execute(request, context);
+            const evidence = await androidToolchainService.execute(request, context, feedback);
             if (!isReplayedAndroidEvidence(evidence)) {
               androidInputGrants.settle(
                 String(windowId),

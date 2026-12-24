@@ -24,6 +24,19 @@
   padding-bottom: var(--oct-space-4);
 }
 
+.code-pr-review__skips {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  margin-block: var(--oct-space-2);
+}
+
+.code-pr-review__skips ul {
+  margin: 0;
+  padding-inline-start: var(--oct-space-4);
+  max-height: 8lh;
+  overflow: auto;
+}
+
 .code-pr-review__meta-item,
 .code-pr-review__freshness {
   display: inline-flex;

@@ -1,6 +1,9 @@
-import type { AppleSimulatorRequest } from "@octant/contracts";
 import type { SimulatorDeviceInput } from "@octant/contracts/simulator-device";
-import type { AppleProcessResult, AppleToolchainServiceOptions } from "./appleToolchainService";
+import type {
+  AppleProcessResult,
+  AppleToolchainServiceOptions,
+  SimulatorInputRequest,
+} from "./appleToolchainService";
 import type { DesktopSimulatorDevicePort } from "./desktopSimulatorDevicePort";
 
 type InjectSimulatorInput = NonNullable<AppleToolchainServiceOptions["injectSimulatorInput"]>;
@@ -37,7 +40,7 @@ export function simulatorInputThroughDesktop(
 }
 
 export function simulatorDeviceInput(
-  request: AppleSimulatorRequest,
+  request: SimulatorInputRequest,
   timeoutMs: number,
 ):
   | { readonly kind: "input"; readonly input: SimulatorDeviceInput }
@@ -48,7 +51,14 @@ export function simulatorDeviceInput(
   // A Simulator's identifier is its device UDID; `simctl` is already given it.
   const destination = { udid: String(request.simulatorId), budgetMs: timeoutMs };
   if (request.kind === "describe-ui") {
-    return { kind: "input", input: { kind: "describe-ui", ...destination } };
+    return {
+      kind: "input",
+      input: {
+        kind: "describe-ui",
+        ...destination,
+        ...(request.feedback ? { feedback: true } : {}),
+      },
+    };
   }
   if (request.kind === "type-text" && request.text !== undefined) {
     return { kind: "input", input: { kind: "type-text", ...destination, text: request.text } };

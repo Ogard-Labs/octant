@@ -1,3 +1,4 @@
+import { NewTestSkipNotice } from "./NewTestSkipNotice";
 import { useDiffDisplay } from "./diffDisplayMask";
 import { CodeBlock } from "../transcript/CodeBlock";
 import { DiffStat } from "../ui/DiffStat";
@@ -138,7 +139,7 @@ export interface CodePullRequestPaneProps {
 
 export function CodePullRequestPane(props: CodePullRequestPaneProps) {
   if (props.review?.state === "observed") {
-    return <ReviewWindow {...props} review={props.review} />;
+    return <ReviewWindow key={props.review.operationId} {...props} review={props.review} />;
   }
   if (props.review?.state === "unavailable") {
     return (
@@ -264,6 +265,10 @@ function ReviewWindow(
             Stale GitHub metadata never marks delivery Done.
           </p>
         </OctantAlert>
+      ) : null}
+
+      {!waiting && !stale("diff") && diff.kind === "ready" ? (
+        <NewTestSkipNotice diff={diff.text} truncated={review.diff.truncated === true} />
       ) : null}
 
       {review.matchesDeliveryBranch ? null : (

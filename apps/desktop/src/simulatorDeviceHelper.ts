@@ -61,6 +61,7 @@ export type DeviceHelperRequest =
   /** Reads the booted Simulator's live accessibility hierarchy in tap pixels; changes nothing. */
   | {
       readonly op: "describe-ui";
+      readonly feedback?: true;
       readonly maxElements?: number;
       readonly timeoutMs?: number;
     };
@@ -289,7 +290,8 @@ export function createSimulatorDeviceHelpers(options: SimulatorDeviceHelpersOpti
 
   /**
    * The helper answers in order and cannot be asked to drop a request, and a
-   * deadline that passes stops it. A live view's screen lookup, stream start
+   * deadline that passes stops it, except for optional feedback. A live
+   * view's screen lookup, stream start
    * or stream stop waiting behind an input would therefore stop the helper
    * under that input, which may already have typed part of its text. So a
    * request that sends nothing to the device begins its deadline only once
@@ -433,6 +435,10 @@ export function createSimulatorDeviceHelpers(options: SimulatorDeviceHelpersOpti
         message: "The device helper is still stopping.",
       });
     }
+    const optional = request.op === "describe-ui" && request.feedback;
+    if (optional && helper.pending.size > 0) {
+      return Promise.resolve({ status: "unavailable", message: "The device helper is busy." });
+    }
     // A helper with a request in hand is not idle, however long the request
     // takes; the clock starts again when the last answer arrives.
     if (helper.idle !== undefined) clearTimeout(helper.idle);
@@ -445,13 +451,22 @@ export function createSimulatorDeviceHelpers(options: SimulatorDeviceHelpersOpti
       request.op !== "stream-stop" &&
       request.op !== "describe-ui";
     return new Promise<DeviceHelperReply>((resolve) => {
-      // The helper works through one request at a time and cannot be asked to
-      // drop one. A cancel that arrives before its answer therefore stops the
-      // helper: whatever it had not yet sent to the device is never sent, and
-      // the next request starts a fresh one.
-      const onCancel = () => {
-        if (helper.pending.has(id)) stop(simulatorId, helper, "The action was cancelled.");
+      const expire = (message: string) => {
+        const waiting = helper.pending.get(id);
+        if (waiting === undefined) return;
+        // Cancelling an effect must stop the helper before any more of it lands.
+        // Feedback delivers nothing. Forget its reply by ID so it cannot stop
+        // the next input or end an existing viewer's stream.
+        if (!optional) {
+          void stop(simulatorId, helper, message);
+          return;
+        }
+        helper.pending.delete(id);
+        clearTimeout(waiting.timer);
+        if (helper.pending.size === 0) restIdle(simulatorId, helper);
+        waiting.settle({ status: "unavailable", message });
       };
+      const onCancel = () => expire("The action was cancelled.");
       cancelled?.addEventListener("abort", onCancel, { once: true });
       const settle = (reply: DeviceHelperReply) => {
         cancelled?.removeEventListener("abort", onCancel);
@@ -459,20 +474,18 @@ export function createSimulatorDeviceHelpers(options: SimulatorDeviceHelpersOpti
       };
       helper.pending.set(id, {
         settle,
-        // An input's deadline begins now. Any other request's begins in
-        // `beginDeadlines`, once no input is ahead of it.
-        timer: delivers
-          ? setTimeout(
-              () => stop(simulatorId, helper, "The device helper did not answer in time."),
-              timeoutMs,
-            )
-          : undefined,
+        // Feedback never queues behind input. Other reads wait for beginDeadlines.
+        timer:
+          delivers || optional
+            ? setTimeout(() => expire("The device helper did not answer in time."), timeoutMs)
+            : undefined,
         timeoutMs,
         delivers,
       });
       beginDeadlines(simulatorId, helper);
       try {
-        helper.child.stdin.write(frame({ ...request, id }));
+        const command = optional ? { ...request, feedback: undefined } : request;
+        helper.child.stdin.write(frame({ ...command, id }));
       } catch {
         stop(simulatorId, helper, "The device helper stopped before it answered.");
       }
@@ -482,8 +495,8 @@ export function createSimulatorDeviceHelpers(options: SimulatorDeviceHelpersOpti
   return {
     /**
      * Delivers one input and resolves when the helper says it landed, refused,
-     * or `timeoutMs` passed. A timeout stops the helper: what it was doing is
-     * unknown, and the next request must not queue behind it.
+     * or `timeoutMs` passed. Only a disposable feedback read can time out
+     * without stopping the helper.
      */
     send(
       simulatorId: string,

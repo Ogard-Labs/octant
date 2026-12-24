@@ -3410,6 +3410,180 @@ describe("the Apple capability as an agent tool", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  it("resolves the sole running iOS destination before asking and preserves the input result without a screen", async () => {
+    const ask = vi.fn(async () => ({
+      status: "approved" as const,
+      approvalId: "d0000000-0000-4000-8000-000000000011" as never,
+    }));
+    const { tools, execute } = appleTools(
+      {
+        snapshot: async () =>
+          ({
+            simulators: [
+              { simulatorId, platform: "ios", name: "Phone", state: "booted" },
+              {
+                simulatorId: "80000000-0000-4000-8000-000000000002",
+                platform: "ios",
+                name: "Tablet",
+                state: "booting",
+              },
+              {
+                simulatorId: "80000000-0000-4000-8000-000000000003",
+                platform: "watchos",
+                name: "Watch",
+                state: "booted",
+              },
+            ],
+          }) as never,
+      },
+      { executionPolicy: "approval-gated" },
+      { request: ask },
+    );
+    const outcome = await tools.execute({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation: "tap", target: "Save" }),
+    });
+    expect(ask).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request: expect.objectContaining({ kind: "tap", simulatorId }),
+      }),
+      undefined,
+    );
+    expect(execute).toHaveBeenCalledOnce();
+    expect(execute.mock.calls[0]?.[1]).toMatchObject({ kind: "tap", target: "Save", simulatorId });
+    expect(outcome).toMatchObject({
+      isError: false,
+      result: {
+        outcome: "succeeded",
+        screen: { kind: "unavailable" },
+      },
+    });
+  });
+
+  it.each(["plan", "approval-gated"] as const)(
+    "withdraws input when a baseline crosses into %s",
+    async (posture) => {
+      const live = { executionPolicy: "full-access" as CodeThread["executionPolicy"] };
+      const inject = vi.fn();
+      const { tools } = appleTools(
+        {
+          execute: async (_window, _request, feedback) => {
+            expect(feedback).toBeDefined();
+            const controller = new AbortController();
+            await feedback?.observe(
+              controller,
+              false,
+              async () => {
+                live.executionPolicy = posture;
+                return { text: "Home", truncated: false };
+              },
+              async (guard) => {
+                if (guard.current()) inject();
+                return { outcome: "cancelled" };
+              },
+            );
+            expect(controller.signal.aborted).toBe(true);
+            return undefined;
+          },
+        },
+        live,
+      );
+      await tools.execute({
+        name: "octant_apple",
+        inputJson: JSON.stringify({ operation: "tap", simulatorId, x: 5, y: 6 }),
+      });
+      expect(live.executionPolicy).toBe(posture);
+      expect(inject).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps an inferred run bound to a running destination through approval and requires a test ID", async () => {
+    const phone = { simulatorId, platform: "ios", name: "Phone", state: "booted" };
+    const snapshot = async () => ({ simulators: [phone] }) as never;
+    const approval = vi.fn(async () => {
+      phone.state = "shutdown";
+      return {
+        status: "approved" as const,
+        approvalId: "d0000000-0000-4000-8000-000000000011" as never,
+      };
+    });
+    const { tools, execute, requestPaneOpen } = appleTools(
+      { snapshot },
+      { executionPolicy: "approval-gated" },
+      { request: approval },
+    );
+    const call = (operation: "run" | "test") => ({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation, projectPath: "App.xcodeproj" }),
+    });
+    expect(await tools.execute(call("test"))).toMatchObject({
+      isError: true,
+      result: { error: "device-id-required", choices: [{ simulatorId }] },
+    });
+    expect(approval).not.toHaveBeenCalled();
+    expect(await tools.execute(call("run"))).toMatchObject({
+      isError: true,
+      result: { error: "destination-changed" },
+    });
+    expect(approval).toHaveBeenCalledOnce();
+    expect(execute).not.toHaveBeenCalled();
+    expect(requestPaneOpen).not.toHaveBeenCalled();
+
+    phone.state = "booted";
+    const allowed = appleTools({ snapshot });
+    await allowed.tools.execute(call("run"));
+    expect(allowed.execute).toHaveBeenCalledWith(
+      windowId,
+      expect.objectContaining({ simulatorId, kind: "run" }),
+      undefined,
+      "running-only",
+    );
+  });
+
+  it("shows Simulator choices without opening, asking or acting when there is no unique running destination", async () => {
+    const secondId = "80000000-0000-4000-8000-000000000002";
+    const simulators = [simulatorId, secondId].map((id) => ({
+      simulatorId: id,
+      platform: "ios",
+      name: "Phone",
+      state: "booted",
+    }));
+    const ask = vi.fn();
+    const { tools, execute, requestPaneOpen } = appleTools(
+      {
+        snapshot: async () => ({ simulators }) as never,
+      },
+      { executionPolicy: "approval-gated" },
+      { request: ask },
+    );
+    const run = (operation: string) =>
+      tools.execute({
+        name: "octant_apple",
+        inputJson: JSON.stringify({ operation }),
+      });
+    expect(await run("describe-ui")).toMatchObject({
+      isError: true,
+      result: {
+        choices: [{ simulatorId }, { simulatorId: secondId }],
+      },
+    });
+    simulators.forEach((device) => {
+      device.state = "shutdown";
+    });
+    expect(await run("open")).toMatchObject({
+      isError: true,
+      result: {
+        choices: [
+          { simulatorId, state: "shutdown" },
+          { simulatorId: secondId, state: "shutdown" },
+        ],
+      },
+    });
+    expect(requestPaneOpen).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("refuses an action whose destination or project the caller did not name", async () => {
     const { execute, tools } = appleTools();
 
@@ -3677,9 +3851,7 @@ describe("the Apple capability as an agent tool", () => {
 
   it("describes the Simulator screen under Plan without asking and returns the text itself", async () => {
     const request = vi.fn();
-    const readLog = vi.fn(
-      async () => 'Button id="sign-in" label="Sign in" center=(603,958) frame=(48,880,1110x156)',
-    );
+    const readLog = vi.fn(async () => 'Button id="sign-in" label="Sign in" center=(603,958)');
     const execute = vi.fn(async (..._args: ReadonlyArray<unknown>) => ({
       ...(appleEvidence() as unknown as Record<string, unknown>),
       kind: "describe-ui",
@@ -3707,7 +3879,7 @@ describe("the Apple capability as an agent tool", () => {
       isError: false,
       result: {
         truncated: true,
-        text: 'Button id="sign-in" label="Sign in" center=(603,958) frame=(48,880,1110x156)',
+        text: 'Button id="sign-in" label="Sign in" center=(603,958)',
       },
     });
     expect(readLog).toHaveBeenCalledWith(
@@ -4134,6 +4306,88 @@ describe("the Android capability as an agent tool", () => {
       }),
     };
   }
+
+  it("returns a single emulator's input feedback alongside the evidence and keeps Plan read-only", async () => {
+    const snapshot = async () =>
+      ({
+        emulators: [
+          { emulatorId: "Pixel_1", name: "Pixel_1", state: "booted" },
+          { emulatorId: "Pixel_2", name: "Pixel_2", state: "shutting-down" },
+        ],
+      }) as never;
+    const { tools } = androidTools({
+      snapshot,
+      execute: async (_window, request, feedback) => {
+        expect(request.emulatorId).toBe("Pixel_1");
+        expect(request.kind).toBe("key-press");
+        let delivered = false;
+        await feedback?.observe(
+          new AbortController(),
+          false,
+          async () => ({ text: delivered ? "Home" : "App", truncated: false }),
+          async () => {
+            delivered = true;
+            return { outcome: "succeeded" };
+          },
+        );
+        return {
+          ...request,
+          outcome: "succeeded",
+          artifacts: [{ kind: "log", reference: "android-log-1" }],
+          diagnostics: [{ severity: "note", message: "key-press completed" }],
+          durationMs: 10,
+          cleanup: "complete",
+        } as never;
+      },
+    });
+    const call = {
+      name: "octant_android",
+      inputJson: JSON.stringify({ operation: "key-press", key: "home" }),
+    };
+    expect(await tools.execute(call)).toMatchObject({
+      isError: false,
+      result: {
+        kind: "key-press",
+        outcome: "succeeded",
+        emulatorId: "Pixel_1",
+        artifacts: [{ kind: "log", reference: "android-log-1" }],
+        diagnostics: [{ message: "key-press completed" }],
+        screen: { kind: "full", text: "Home", truncated: false },
+      },
+    });
+    const plan = androidTools({ snapshot }, { executionPolicy: "plan" });
+    expect(await plan.tools.execute(call)).toMatchObject({
+      isError: true,
+      result: { error: "plan-mode-read-only" },
+    });
+    expect(plan.execute).not.toHaveBeenCalled();
+  });
+
+  it("lists running emulator ids on ambiguity and never guesses a device to boot", async () => {
+    const emulators = ["Pixel_1", "Pixel_2"].map((emulatorId) => ({
+      emulatorId,
+      name: emulatorId,
+      state: "booted",
+    }));
+    const { tools, execute } = androidTools({ snapshot: async () => ({ emulators }) as never });
+    const run = (operation: string) =>
+      tools.execute({
+        name: "octant_android",
+        inputJson: JSON.stringify({ operation }),
+      });
+    expect(await run("describe-ui")).toMatchObject({
+      isError: true,
+      result: { choices: emulators },
+    });
+    emulators.splice(0, 1, { emulatorId: "Pixel_1", name: "Pixel_1", state: "shutdown" });
+    expect(await run("boot")).toMatchObject({ isError: true, result: { choices: [emulators[0]] } });
+    expect(execute).not.toHaveBeenCalled();
+    await run("describe-ui");
+    expect(execute.mock.calls[0]?.[1]).toMatchObject({
+      kind: "describe-ui",
+      emulatorId: "Pixel_2",
+    });
+  });
 
   it("delivers an explicitly requested Android screenshot through the image channel", async () => {
     const bytes = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10]);

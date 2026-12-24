@@ -1,5 +1,5 @@
 import type { AndroidArtifactScope } from "./androidRuntimeStore";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -34,6 +34,13 @@ import {
   redactedAndroidInputDiagnostic,
   type AndroidExecutionScope,
 } from "@octant/domain";
+import {
+  describeDeviceScreen,
+  FEEDBACK_READ_MS,
+  type DeviceInputFeedback,
+  type DeviceInputGuard,
+  type ScreenField,
+} from "../deviceScreen";
 import type {
   AndroidScreenFallbackReason,
   AndroidScreenTransport,
@@ -170,15 +177,6 @@ const MAXIMUM_RECORDING_BYTES = 16 * 1024 * 1024;
 const RECORDING_BIT_RATE = 1_500_000;
 const RECORDING_START_GRACE_MS = 750;
 const RECORDING_FINISH_MS = 10_000;
-/**
- * How much of the screen `describe-ui` hands back. A busy screen lists a few
- * hundred labelled elements; past these the list says it was cut rather than
- * filling the agent's context.
- */
-const MAX_DESCRIBED_ELEMENTS = 300;
-const MAX_DESCRIBED_BYTES = 32 * 1024;
-/** A label longer than this is cut in the listing; matching a target still uses all of it. */
-const MAX_DESCRIBED_LABEL = 256;
 /** uiautomator's dump of a crowded screen is tens of kilobytes; anything far past that is not one. */
 const MAX_UI_DUMP_BYTES = 4 * 1024 * 1024;
 /** The crash buffer's share of a `logs` read that asked for crashes. */
@@ -372,6 +370,7 @@ export class AndroidToolchainService {
   async execute(
     request: AndroidEmulatorRequest,
     context: AndroidExecutionContext,
+    feedback?: DeviceInputFeedback,
   ): Promise<AndroidEmulatorEvidence> {
     const startedAt = this.#options.now();
     if (this.#lifetime.signal.aborted)
@@ -402,10 +401,36 @@ export class AndroidToolchainService {
     const controller = new AbortController();
     const active = this.#activate(request, controller, context);
     try {
-      return this.#record(
-        await this.#run(request, context, controller.signal, startedAt),
-        request,
-        context,
+      const run = async (guard?: DeviceInputGuard) =>
+        this.#record(
+          await this.#run(request, context, controller.signal, startedAt, guard),
+          request,
+          context,
+        );
+      if (!feedback || !isAndroidEmulatorInputKind(request.kind)) return await run();
+      const adb = this.#sdk.adbPath;
+      const serial = this.#serialOf(request.emulatorId);
+      return await feedback.observe(
+        controller,
+        request.kind === "tap" && request.target !== undefined,
+        async (signal) => {
+          if (!adb || !serial || serial !== this.#serialOf(request.emulatorId)) return undefined;
+          const screen = await this.#readScreen(
+            adb,
+            serial,
+            { timeoutMs: Math.min(request.timeoutMs, FEEDBACK_READ_MS) },
+            context,
+            signal,
+          );
+          return screen.kind === "read"
+            ? describedAndroidElements(screen.elements, request.kind === "type-text")
+            : undefined;
+        },
+        (guard) => {
+          // The baseline may have outlived this emulator's original connection.
+          if (serial !== this.#serialOf(request.emulatorId)) controller.abort();
+          return run(guard);
+        },
       );
     } finally {
       this.#active.delete(String(request.actionId));
@@ -659,6 +684,7 @@ export class AndroidToolchainService {
     context: AndroidExecutionContext,
     signal: AbortSignal,
     startedAt: string,
+    guard?: DeviceInputGuard,
   ): Promise<AndroidEmulatorEvidence> {
     const adb = this.#sdk.adbPath;
     const emulatorBin = this.#sdk.emulatorPath;
@@ -810,7 +836,7 @@ export class AndroidToolchainService {
         new TextEncoder().encode(`${described.text}\n`),
         request,
       );
-      const total = screen.elements.length;
+      const total = described.total;
       return evidence(
         request,
         "succeeded",
@@ -881,6 +907,7 @@ export class AndroidToolchainService {
             request.target,
             context,
             signal,
+            guard,
           );
           if (aimed.kind === "refused") {
             return await this.#logged(
@@ -893,8 +920,23 @@ export class AndroidToolchainService {
           }
           input = { ...request, point: aimed.point };
         }
-        const managed = await this.#serveAvdInput(input, serial, signal, startedAt);
+        const current = () =>
+          !signal.aborted &&
+          guard?.current() !== false &&
+          serial === this.#serialOf(request.emulatorId);
+        const managed = current()
+          ? await this.#serveAvdInput(input, serial, signal, startedAt, current)
+          : undefined;
         if (managed !== undefined) return managed;
+        if (!current()) {
+          return await this.#logged(
+            request,
+            "cancelled",
+            startedAt,
+            [{ severity: "note", message: "Input cancelled before delivery." }],
+            "not-required",
+          );
+        }
         const argv = inputArgv(adb, serial, input);
         if (argv === undefined) {
           return deniedEvidence(request, "invalid-destination", startedAt, this.#options.now());
@@ -1211,14 +1253,13 @@ export class AndroidToolchainService {
   }
 
   /**
-   * Reads the elements on screen through uiautomator. The dump goes to a file
-   * named for this action, so two reads of one emulator never share a file,
-   * and the file is removed whatever happens to the read.
+   * Each dump gets its own file. Optional feedback reads for the same action
+   * use fresh names so a late first dump cannot masquerade as the second.
    */
   async #readScreen(
     adb: string,
     serial: string,
-    request: AndroidEmulatorRequest,
+    request: { readonly actionId?: AndroidEmulatorRequest["actionId"]; readonly timeoutMs: number },
     context: AndroidExecutionContext,
     signal: AbortSignal,
   ): Promise<
@@ -1229,7 +1270,7 @@ export class AndroidToolchainService {
         readonly message: string;
       }
   > {
-    const devicePath = `/data/local/tmp/octant-ui-${request.actionId}.xml`;
+    const devicePath = `/data/local/tmp/octant-ui-${request.actionId ?? randomUUID()}.xml`;
     try {
       const dumped = await this.#command(
         [adb, "-s", serial, "shell", "uiautomator", "dump", devicePath],
@@ -1264,7 +1305,12 @@ export class AndroidToolchainService {
         signal,
       );
       const xml = read.stdout.byteLength > MAX_UI_DUMP_BYTES ? "" : text(read.stdout);
-      if (!succeeded(read) || !xml.includes("<hierarchy")) {
+      // A partial dump might hide a second target with the same short ID.
+      if (
+        !succeeded(read) ||
+        !xml.includes("<hierarchy") ||
+        !(/<\/hierarchy>\s*$/.test(xml) || /<hierarchy\b[^>]*\/>\s*$/.test(xml))
+      ) {
         return {
           kind: "failed",
           outcome: succeeded(read) ? "failed" : outcomeFor(read),
@@ -1285,6 +1331,7 @@ export class AndroidToolchainService {
     target: string,
     context: AndroidExecutionContext,
     signal: AbortSignal,
+    guard?: DeviceInputGuard,
   ): Promise<
     | { readonly kind: "aimed"; readonly point: { readonly x: number; readonly y: number } }
     | {
@@ -1295,6 +1342,7 @@ export class AndroidToolchainService {
   > {
     const screen = await this.#readScreen(adb, serial, request, context, signal);
     if (screen.kind === "failed") return { ...screen, kind: "refused" };
+    guard?.remember(describedAndroidElements(screen.elements));
     const match = matchAndroidElement(screen.elements, target);
     if (match.kind === "refused") {
       return { kind: "refused", outcome: "failed", message: match.message };
@@ -1652,6 +1700,7 @@ export class AndroidToolchainService {
     serial: string,
     signal: AbortSignal,
     startedAt: string,
+    current: () => boolean,
   ): Promise<AndroidEmulatorEvidence | undefined> {
     if (this.#options.serveAvd === undefined || !/^emulator-[0-9]+$/.test(serial)) {
       return undefined;
@@ -1670,6 +1719,7 @@ export class AndroidToolchainService {
       body = command.build(screen);
       if (body === undefined) return undefined;
     }
+    if (!current()) return undefined;
     let response: Response;
     try {
       response = await fetchImpl(
@@ -2344,9 +2394,10 @@ export function parseAndroidUiHierarchy(xml: string): ReadonlyArray<AndroidScree
     }
     const bounds = /^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/.exec(values.get("bounds") ?? "");
     if (bounds !== null) {
+      const secure = values.get("password") === "true";
       nodes.push({
-        text: values.get("text") ?? "",
-        contentDesc: values.get("content-desc") ?? "",
+        text: secure ? "" : (values.get("text") ?? ""),
+        contentDesc: secure ? "" : (values.get("content-desc") ?? ""),
         resourceId: values.get("resource-id") ?? "",
         className: values.get("class") ?? "",
         clickable: values.get("clickable") === "true",
@@ -2385,39 +2436,36 @@ export function parseAndroidUiHierarchy(xml: string): ReadonlyArray<AndroidScree
   return elements;
 }
 
-/** One line per element, within the listing's element and byte bounds. */
-export function describedAndroidElements(elements: ReadonlyArray<AndroidScreenElement>): {
-  readonly text: string;
-  readonly shown: number;
-  readonly truncated: boolean;
-} {
-  const lines: string[] = [];
-  let bytes = 0;
-  for (const element of elements) {
-    if (lines.length >= MAX_DESCRIBED_ELEMENTS) break;
-    const line = describedElement(element);
-    const size = new TextEncoder().encode(line).byteLength + 1;
-    if (bytes + size > MAX_DESCRIBED_BYTES) break;
-    lines.push(line);
-    bytes += size;
-  }
-  return {
-    text: lines.join("\n"),
-    shown: lines.length,
-    truncated: lines.length < elements.length,
-  };
+function shortResourceId(id: string): string {
+  return id.replace(/^[^:/]+:id\/(?=.)/, "");
 }
 
-function describedElement(element: AndroidScreenElement): string {
-  const label = (value: string) => JSON.stringify(value.slice(0, MAX_DESCRIBED_LABEL));
-  const { left, top, right, bottom } = element.bounds;
+export function describedAndroidElements(
+  elements: ReadonlyArray<AndroidScreenElement>,
+  redactDisplayText = false,
+) {
+  return describeDeviceScreen(
+    elements.filter(
+      (element) =>
+        element.clickable ||
+        element.text !== "" ||
+        element.contentDesc !== "" ||
+        element.className.endsWith("EditText"),
+    ),
+    describedElement,
+    redactDisplayText,
+  );
+}
+
+function describedElement(element: AndroidScreenElement, label: ScreenField): string {
   return [
     element.className.slice(element.className.lastIndexOf(".") + 1) || "View",
     ...(element.text === "" ? [] : [`text=${label(element.text)}`]),
     ...(element.contentDesc === "" ? [] : [`desc=${label(element.contentDesc)}`]),
-    ...(element.resourceId === "" ? [] : [`id=${label(element.resourceId)}`]),
+    ...(element.resourceId === ""
+      ? []
+      : [`id=${label(shortResourceId(element.resourceId), "id")}`]),
     `center=(${element.center.x},${element.center.y})`,
-    `bounds=[${left},${top}][${right},${bottom}]`,
     ...(element.clickable ? ["clickable"] : []),
     ...(element.enabled ? [] : ["disabled"]),
   ].join(" ");
@@ -2450,7 +2498,11 @@ export function matchAndroidElement(
     ["text", (element: AndroidScreenElement) => element.text],
   ] as const;
   for (const [by, name] of tiers) {
-    const matches = elements.filter((element) => name(element) === target);
+    const matches = elements.filter(
+      (element) =>
+        name(element) === target ||
+        (by === "resource-id" && shortResourceId(element.resourceId) === target),
+    );
     const [only] = matches;
     if (only === undefined) continue;
     if (matches.length === 1) return { kind: "matched", element: only, by };

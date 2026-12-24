@@ -1,3 +1,4 @@
+import { ReviewTestSkips } from "./NewTestSkipNotice";
 import type { OwnerUnlockNotGiven, PullRequestReviewClient } from "@octant/client-runtime";
 import {
   type CodeCheckoutId,
@@ -465,6 +466,9 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
               : `Merge pull request #${String(detail.number)}?`}
           </strong>
           <p>{confirmationText}</p>
+          {props.freshness.status === "fresh" && !props.loadingDetails ? (
+            <ReviewTestSkips detail={detail} />
+          ) : null}
           {mergeNote === undefined ? null : <p>{mergeNote}</p>}
           <div className="code-pr-review__actions">
             <OctantButton
@@ -488,6 +492,8 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
             </OctantButton>
           </div>
         </div>
+      ) : props.freshness.status === "fresh" && !props.loadingDetails ? (
+        <ReviewTestSkips detail={detail} />
       ) : null}
       {mergeOutcome === undefined ? null : (
         /* ui-boundary-exception: compact-status */

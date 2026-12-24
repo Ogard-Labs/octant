@@ -67,6 +67,18 @@ describe("live terminal frames", () => {
     expect(frames[0]).not.toHaveProperty("exitCode");
   });
 
+  it("keeps every piece of catch-up, replacement and final output ineligible for live actions", () => {
+    const text = "x".repeat(MAX_CODE_TERMINAL_LIVE_FRAME_BYTES + 1);
+    for (const flags of [
+      { live: false, replace: false, state: "running" },
+      { live: true, replace: true, state: "running" },
+      { live: true, replace: false, state: "exited" },
+    ] as const) {
+      const frames = liveFramesOf({ terminalId, text, characters: text.length, ...flags });
+      expect(frames.map((frame) => frame.live)).toEqual([undefined, undefined]);
+    }
+  });
+
   it("does not count the truncation notice it prepends toward the offsets", () => {
     const notice = "[Octant terminal output truncated]\n";
     const real = "界".repeat(50_000);

@@ -604,8 +604,24 @@ the model at another size.
   the approval shows it whole, and is fixed when approval is asked; a check
   changed while the approval was open runs nothing — and records the observed
   outcome with `record-thread-goal-check` as `test` evidence, met only on a
-  zero exit. When the last criterion is met the goal completes on that
-  evidence; a model saying it is done completes nothing. A goal loop
+  zero exit. For an open Code goal a later file change on that thread makes
+  earlier automated passes unmet again. The last result stays visible and a
+  person's confirmation stands. The host uses the same journal signals as
+  [finished receipts](thread-lifecycle.md), including successful editing tools,
+  completed editor saves and file restores. A turn's final changed-files
+  summary can cover edits made before its checks, so it spares passes carrying
+  that turn's ID. A direct edit counts even in the same turn. A pass cannot
+  cover changes recorded while its command ran.
+  The lead reruns each unmet check through ordinary `goal-check` admission
+  and approval. Reading or replaying the goal runs nothing. Replay compares
+  each pass's original journal position with later edits. A confirmation or
+  revision that carries the same evidence forward cannot renew it. Older evidence
+  without a turn ID still loads and completed goals stay complete.
+  The last passing check completes a Code goal only if every criterion
+  still holds. A model saying it is done completes nothing. This rule
+  applies with Strict off under the [hard lines](../architecture.md#hard-lines)
+  because a stale check cannot prove the current files. A window may confirm
+  a criterion without a command but cannot report a command's result. A goal loop
   treats a goal with criteria as complete only when all are met, and a round
   whose own checks completed the goal takes no further spend. Every surface
   reads the same goal from the journal-backed goal routes and lists each

@@ -47,8 +47,10 @@ function isPaneCommand(action: OctantTerminalActionId): action is TerminalPaneCo
   );
 }
 
+type TerminalOutputSource = "live" | "history";
+
 export interface TerminalOutputSink {
-  readonly append: (chunk: string) => void;
+  readonly append: (chunk: string, source: TerminalOutputSource) => void;
   /** Clears visible scrollback/output while keeping active terminal modes intact. */
   readonly clear: () => void;
   /** Pastes clipboard text through the terminal engine so bracketed-paste modes apply. */
@@ -69,7 +71,7 @@ export interface TerminalFindResults {
 }
 
 export interface XtermAdapterSession {
-  readonly appendOutput?: (chunk: string) => void;
+  readonly appendOutput?: (chunk: string, source?: TerminalOutputSource) => void;
   readonly clear?: () => void;
   readonly dispose: () => void;
   /** Clears a find's marks once the find bar closes. */
@@ -218,7 +220,11 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
     latestProps.current = props;
   }, [props]);
 
-  const deliverToSession = (target: XtermAdapterSession, write: PendingWrite) => {
+  const deliverToSession = (
+    target: XtermAdapterSession,
+    write: PendingWrite,
+    source: TerminalOutputSource = "history",
+  ) => {
     if (write.replace) {
       if (target.replaceOutput !== undefined) {
         target.replaceOutput(write.text, write.opening === true);
@@ -228,25 +234,25 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
       target.setOutput(write.text);
       return;
     }
-    if (write.text === "") return;
     if (target.appendOutput !== undefined) {
-      target.appendOutput(write.text);
+      target.appendOutput(write.text, source);
       return;
     }
+    if (write.text === "") return;
     legacyOutput.current = `${legacyOutput.current}${write.text}`;
     target.setOutput(legacyOutput.current);
   };
 
   useEffect(() => {
     const sink: TerminalOutputSink = {
-      append: (chunk) => {
-        if (chunk === "") return;
+      append: (chunk, source) => {
         const mounted = session.current;
         if (mounted === undefined) {
-          pendingWrites.current.push({ replace: false, text: chunk });
+          // A view still loading could not have held the keyboard when this arrived.
+          if (chunk !== "") pendingWrites.current.push({ replace: false, text: chunk });
           return;
         }
-        deliverToSession(mounted, { replace: false, text: chunk });
+        deliverToSession(mounted, { replace: false, text: chunk }, source);
       },
       clear: () => {
         const mounted = session.current;
@@ -458,7 +464,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
     legacyOutput.current = props.output;
     session.current.setOutput(props.output);
   }, [props.output]);
-  useEffect(() => session.current?.setInteractive(props.interactive), [props.interactive]);
+  useLayoutEffect(() => session.current?.setInteractive(props.interactive), [props.interactive]);
   useEffect(() => session.current?.setTypography?.(typography), [typography]);
   useEffect(() => session.current?.setColors?.(colors), [colors]);
   useEffect(
