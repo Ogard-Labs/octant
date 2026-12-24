@@ -1996,6 +1996,24 @@ describe("CanvasWorkspaceTab", () => {
     ).toBe("calc(var(--oct-z-sticky) + 1)");
   });
 
+  it("keeps what a suggested change is about in view where the row is narrow", () => {
+    // jsdom has no layout, so this holds the rules. On a phone the answers and
+    // the decision left the label no width: the row said "Rejected" of nothing.
+    expect(cssDeclarations(".canvas-suggestion-review__head")["flex-wrap"]).toBe("wrap");
+    expect(cssDeclarations(".canvas-suggestion-review__label").flex).toBe("1 1 12ch");
+    expect(cssDeclarations(".canvas-suggestion-review__actions")["margin-inline-start"]).toBe(
+      "auto",
+    );
+  });
+
+  it("hides a narrow Studio bar's zoom buttons only where a wheel and keys can zoom", () => {
+    const rules = designStudioCss.replace(/\s+/g, " ");
+    const hidden =
+      ".design-studio__topbar .canvas-board__zoom-group > .shell-icon-button { display: none; }";
+    expect(rules.split(hidden)).toHaveLength(2);
+    expect(rules).toContain(`@media (pointer: fine) { ${hidden} }`);
+  });
+
   it("never lets a long unbreakable title widen the tab past its column", () => {
     // jsdom has no layout, so this holds the three rules that measured the
     // 446px Canvas tab in a 411px dock column back to 411px: the dock's grid

@@ -45,16 +45,23 @@
   color: var(--oct-fg);
 }
 
-/* The bar is the shared Canvas bar on the page's tone. Where it is narrow the
-   zoom keeps its reading and Fit (the wheel, + and - still zoom) and Agent its
-   glyph, so a side panel's studio keeps one row. */
+/* The bar is the shared Canvas bar on the page's tone. Where it is narrow
+   Agent keeps its glyph and the zoom its reading and Fit, so a side panel's
+   studio keeps one row. The wheel, + and - still zoom there; a touch screen has
+   neither, so it keeps the zoom's buttons. */
 .design-studio__topbar {
   container: design-studio-bar / inline-size;
 }
 
 @container design-studio-bar (max-width: 640px) {
-  .design-studio__topbar :is(.canvas-board__zoom-group > .shell-icon-button, .canvas-bar__word) {
+  .design-studio__topbar .canvas-bar__word {
     display: none;
+  }
+
+  @media (pointer: fine) {
+    .design-studio__topbar .canvas-board__zoom-group > .shell-icon-button {
+      display: none;
+    }
   }
 }
 

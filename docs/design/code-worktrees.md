@@ -1026,7 +1026,7 @@ never found clean). Checked with a fixture whose fsmonitor and clean filter
 write a marker file: plain `git status` runs both, the host's read runs
 neither.
 
-Settings › Worktrees on this computer lists the Git worktrees other
+Settings › Worktrees › Worktrees on this computer lists the Git worktrees other
 tools and agents made, found without an index: a bounded walk of the home
 folder (400,000 entries, 20 seconds, depth 10) reads names only and follows
 each linked worktree's `.git` file to its repository's common folder, and

@@ -65,9 +65,9 @@ export function EnvironmentFilter(props: EnvironmentFilterProps) {
 
         <OctantMenuPortal>
           <OctantMenuPositioner>
-            <OctantMenuPopup aria-label="Environment">
+            <OctantMenuPopup aria-label="Computer">
               <OctantMenuGroup>
-                <OctantMenuGroupLabel>Environment</OctantMenuGroupLabel>
+                <OctantMenuGroupLabel>Computer</OctantMenuGroupLabel>
                 <OctantMenuCheckboxItem
                   checked={allChecked}
                   onCheckedChange={() =>
@@ -75,7 +75,7 @@ export function EnvironmentFilter(props: EnvironmentFilterProps) {
                   }
                   closeOnClick={false}
                 >
-                  All environments
+                  All computers
                 </OctantMenuCheckboxItem>
                 {rows.map((row) => (
                   <OctantMenuCheckboxItem

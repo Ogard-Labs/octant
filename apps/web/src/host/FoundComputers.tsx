@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SETTINGS_LISTENER_PORT, COMMAND_LINE_LISTENER_PORT } from "@octant/domain";
 import { failureMessage } from "../lib/failureMessage";
+import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import { SettingRow, SettingsEmptyRow, SettingsState } from "../settings/primitives";
 import type {
   DiscoverComputersOutcome,
@@ -19,6 +20,8 @@ export interface ComputerSearch {
   readonly outcome: DiscoverComputersOutcome | undefined;
   readonly failure: string | undefined;
   readonly look: () => Promise<void>;
+  /** What a found computer is called here, in its row and over the code field. */
+  readonly nameOf: (computer: PairedComputer) => string;
 }
 
 /**
@@ -54,7 +57,17 @@ export function useComputerSearch(
     if (requests > 0) void look();
   }, [look, requests]);
 
-  return { looking, outcome, failure, look };
+  const foundName = useNumberedNames(
+    outcome?.status === "searched" ? outcome.computers.map(({ origin }) => origin) : [],
+    (number) => `Found computer ${number}`,
+  );
+  return {
+    looking,
+    outcome,
+    failure,
+    look,
+    nameOf: ({ displayName, origin }) => foundName(origin, displayName),
+  };
 }
 
 /**
@@ -75,7 +88,8 @@ export function FoundComputers({
   readonly disabled: boolean;
   readonly onChoose: (computer: FoundComputer) => void;
 }) {
-  const { failure, look, looking, outcome } = search;
+  const display = useSettingsDisplay();
+  const { failure, look, looking, nameOf, outcome } = search;
   const line = outcome === undefined ? undefined : searchLine(outcome);
   const found =
     outcome?.status !== "searched"
@@ -118,17 +132,19 @@ export function FoundComputers({
         </span>
       </SettingRow>
       {looking || line === undefined ? null : <SettingsEmptyRow>{line}</SettingsEmptyRow>}
-      {failure === undefined ? null : <SettingsState kind="error">{failure}</SettingsState>}
+      {failure === undefined ? null : (
+        <SettingsState kind="error">{display.text(failure)}</SettingsState>
+      )}
       {found.map((computer) => (
         <SettingRow
-          description={`Found on Tailscale · ${computer.origin}`}
+          description={`Found on Tailscale · ${display.text(computer.origin, "host")}`}
           key={computer.origin}
-          label={computer.displayName}
+          label={nameOf(computer)}
           scope="app"
           settingId={`found-computer-${computer.origin}`}
         >
           <OctantButton
-            aria-label={`Pair with ${computer.displayName}…`}
+            aria-label={`Pair with ${nameOf(computer)}…`}
             disabled={disabled}
             onClick={() => onChoose(computer)}
             size="sm"

@@ -478,7 +478,7 @@ describe("prompt links in NewThreadContext", () => {
     await draft.loseReply();
     await draft.reopen();
     expect(draft.page.modelLabel).toBe("Sonnet · High");
-    expect(draft.page.projectLabel).toBe("No project");
+    expect(draft.page.projectLabel).toBe("No Project");
     expect(createCodeMock).toHaveBeenCalledTimes(1);
     await draft.send();
     expect(createScratchMock).toHaveBeenCalledTimes(1);
@@ -541,7 +541,7 @@ describe("prompt links in NewThreadContext", () => {
     expect(createCodeMock.mock.calls[1]?.[0]).not.toHaveProperty("retry");
     await act(async () => draft.page.savedDrafts[0]?.onRestore());
     expect(draft.page.modelLabel).toBe("GPT-5 · High");
-    expect(draft.page.projectLabel).toBe("No project");
+    expect(draft.page.projectLabel).toBe("No Project");
     expect(draft.page.attachments.held).toHaveLength(1);
     await draft.send();
     expect(draft.page.attachments.held).toHaveLength(0);
@@ -795,7 +795,7 @@ describe("prompt links in NewThreadContext", () => {
       page?.savedDrafts[0]?.onRestore();
     });
     expect(page?.prompt).toBe("My unsent local draft");
-    expect(page?.projectLabel).toBe("No project");
+    expect(page?.projectLabel).toBe("No Project");
     expect(page?.attachments.held).toHaveLength(1);
     expect(page?.savedDrafts[0]?.prompt).toBe("Linked prompt from URL");
   });
@@ -1335,7 +1335,7 @@ describe("prompt links in NewThreadContext", () => {
     }
 
     await mount(createElement(Harness));
-    expect(page?.projectLabel).toBe("No project");
+    expect(page?.projectLabel).toBe("No Project");
     expect(page?.prompt).toBe("");
     expect(page?.modelLabel).toBe("GPT-5");
 

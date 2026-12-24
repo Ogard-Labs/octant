@@ -8724,7 +8724,7 @@ export class CodeService {
           (this.#persistence.readCodeCheckout(thread.checkoutId)?.kind !== "plain-folder" ||
             live.bindingHistory.at(-1)?.revisionId !== thread.bindingRevisionId))
       ) {
-        throw this.#failure("stale", "The private folder changed. Choose No project again.");
+        throw this.#failure("stale", "The private folder changed. Choose No Project again.");
       }
       if (this.#hasThreadHistory?.(projectId) !== false)
         throw this.#failure("conflict", "This private folder already has a thread.");

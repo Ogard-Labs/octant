@@ -1134,9 +1134,9 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    expect(screen.getByText("All environments")).toBeVisible();
+    expect(screen.getByText("All computers")).toBeVisible();
     // The filter menu starts closed; open the toggle to see the host rows.
-    await user.click(screen.getByRole("button", { name: "All environments" }));
+    await user.click(screen.getByRole("button", { name: "All computers" }));
     expect(await screen.findByRole("menuitemcheckbox", { name: /Local/ })).toBeVisible();
     expect(screen.getByRole("menuitemcheckbox", { name: /Devbox/ })).toBeVisible();
     expect(screen.getByText("unreachable")).toBeVisible();
@@ -1164,7 +1164,7 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    expect(screen.queryByText("All environments")).not.toBeInTheDocument();
+    expect(screen.queryByText("All computers")).not.toBeInTheDocument();
   });
 
   it("honours the persisted customization: hidden Board gone, Inbox kept though stored hidden, promoted Automations a row", async () => {

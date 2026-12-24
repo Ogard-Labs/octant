@@ -5468,7 +5468,8 @@ agent co-editing cues without widening frame isolation.
   zoom control every board has (out, the zoom it reads, in, **Fit**); its end,
   the words **Agent**, **Hand off** and **Widths**, **Play** for a design with
   links, the design panel's toggle, and **Expand** or **Done**. In a bar under
-  640px the zoom keeps its reading and **Fit**.
+  640px the zoom keeps its reading and **Fit**; its two buttons stay on a touch
+  screen, which has no wheel and no keys to zoom with.
   The **design panel** at the end is one panel of three tabs in words:
   **Inspect** (Layout, Typography with bundled/Project/Google
   Fonts picker that injects newly downloaded `.woff2` faces live into the

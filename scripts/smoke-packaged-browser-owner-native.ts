@@ -77,7 +77,7 @@ export const windowButtonsOnly = (snapshot: string): boolean => {
 };
 // With no saved Projects, New thread opens the Code composer directly.
 // Chat can show the same picker while its starter ideas are still on screen.
-const noProjectPicker = "Project: No project";
+const noProjectPicker = "Project: No Project";
 export const noProjectPickerReady = (snapshot: string): boolean => {
   if (hasNamedControl(snapshot, "AXButton", "Write")) return false;
   const rows = namedControlRows(snapshot, "AXPopUpButton", (name) => name.startsWith("Project: "));

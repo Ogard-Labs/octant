@@ -31,6 +31,7 @@ import {
   type HostFederationStack,
 } from "../host/useHostFederationLifecycle";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import {
   SettingRow,
   SettingGroup,
@@ -78,17 +79,23 @@ interface Held {
   readonly question?: Question | undefined;
 }
 
+/** What the list calls a computer this app is paired with; undefined for one it is not. */
+type NameOfPaired = (hostId: string) => string | undefined;
+
 /** The account's part of the one list of computers and devices, and the account's own rows. */
 export interface ConnectAccountParts {
   /** The account's other computers and devices, where they can be read here. */
   readonly count: number;
   /** What a paired computer's row says and offers when it is on Octant Connect too. */
-  readonly onConnect: (hostId: string) => PairedComputerOnConnect | undefined;
+  readonly onConnect: (
+    hostId: string,
+    nameOfPaired: NameOfPaired,
+  ) => PairedComputerOnConnect | undefined;
   /**
    * The rows of the list for everything signed in to the account, but for the
    * computers that have a row there already because this app is paired with them.
    */
-  readonly rows: (paired: ReadonlySet<string>) => ReactNode;
+  readonly rows: (nameOfPaired: NameOfPaired) => ReactNode;
   /** Said under the list. */
   readonly problem: ReactNode;
   /** The rows of the account itself. */
@@ -140,6 +147,14 @@ export function useConnectAccount(props: {
     [person],
   );
   const opener = useRef<HTMLElement | null>(null);
+  const display = useSettingsDisplay();
+  const connectName = useNumberedNames(
+    [
+      ...(account?.entries.map(({ entryId }) => String(entryId)) ?? []),
+      ...(account?.leftBehind.map(({ member }) => String(member)) ?? []),
+    ],
+    (number) => `Connect device ${number}`,
+  );
 
   const refresh = useCallback(async () => {
     if (person === undefined) return undefined;
@@ -243,33 +258,46 @@ export function useConnectAccount(props: {
   const passkeys = account?.passkeys;
   const acceptances = new Map(account?.accepted.map((each) => [each.entryId, each]));
   const now = props.now?.() ?? Date.now();
+  const passkeyFrom = ({ addedOn, notOnList }: Passkey): string =>
+    notOnList ? NOT_ON_LIST : display.text(addedOn, "host");
 
   const hereOf = (entry: ConnectAccountEntry) =>
     inApp.computers?.find(({ entryId }) => entryId === entry.entryId);
-  const nameOf = (entry: ConnectAccountEntry): string => {
+  // A computer this app is paired with is called what its row in the list says.
+  const nameOf = (entry: ConnectAccountEntry, nameOfPaired: NameOfPaired): string => {
+    const paired = entry.computer && nameOfPaired(entry.computer.hostId);
+    if (paired !== undefined) return paired;
     const here = hereOf(entry);
-    return here === undefined ? entry.name : (inApp.names.get(here.hostId) ?? here.name);
+    return connectName(
+      String(entry.entryId),
+      here === undefined ? entry.name : (inApp.names.get(here.hostId) ?? here.name),
+    );
   };
   /** When and where it was let in, by the word of the computer that signed it. */
-  const acceptedWords = (entry: ConnectAccountEntry): string | undefined => {
+  const acceptedWords = (
+    entry: ConnectAccountEntry,
+    nameOfPaired: NameOfPaired,
+  ): string | undefined => {
     const acceptance = acceptances.get(entry.entryId);
     if (acceptance === undefined) return undefined;
     const day = connectDay(acceptance.at, now);
     if (acceptance.by === entry.entryId) return `First computer, ${day}.`;
     const by = entries.find(({ entryId }) => entryId === acceptance.by);
-    return by === undefined ? `Accepted ${day}.` : `Accepted on ${nameOf(by)}, ${day}.`;
+    return by === undefined
+      ? `Accepted ${day}.`
+      : `Accepted on ${nameOf(by, nameOfPaired)}, ${day}.`;
   };
   const acceptedAt = ({ entryId }: ConnectAccountEntry): number =>
     Date.parse(acceptances.get(entryId)?.at ?? "") || 0;
   /** Whom a computer let in stays when it goes, the newest first here, and so does a linked account. Its passkeys do not. */
-  const leavesBehind = (entry: ConnectAccountEntry): string => {
+  const leavesBehind = (entry: ConnectAccountEntry, nameOfPaired: NameOfPaired): string => {
     const letIn = entries
       .filter((each) => {
         const by = acceptances.get(each.entryId)?.by;
         return by === entry.entryId && each !== entry && !each.current;
       })
       .toSorted((left, right) => acceptedAt(right) - acceptedAt(left))
-      .map(nameOf);
+      .map((each) => nameOf(each, nameOfPaired));
     // The window is told no keys, so a name two computers share says nothing.
     const alone = entries.filter(({ computer, name }) => computer && name === entry.name);
     const added =
@@ -277,15 +305,16 @@ export function useConnectAccount(props: {
     const go = acceptances.has(entry.entryId) && alone.length === 1 ? added.length : 0;
     return `${letInWords(letIn)}${passkeysGoWords(go)}${linksStayWords(links)}`;
   };
-  const seen = (entry: ConnectAccountEntry) => ({
+  const seen = (entry: ConnectAccountEntry, nameOfPaired: NameOfPaired) => ({
     accepted: status.standing.kind !== "in" || acceptances.has(entry.entryId),
     entry,
     here: hereOf(entry),
-    name: nameOf(entry),
+    leavesBehind: () => leavesBehind(entry, nameOfPaired),
+    name: nameOf(entry, nameOfPaired),
     now,
     removedHere: account?.removedHere.includes(entry.entryId) === true,
   });
-  const controls = ({ entry, here, name, removedHere }: ReturnType<typeof seen>) => (
+  const controls = ({ entry, here, name, removedHere, ...row }: ReturnType<typeof seen>) => (
     <>
       {!removedHere ? null : (
         <OctantButton
@@ -329,7 +358,7 @@ export function useConnectAccount(props: {
             body:
               entry.computer === undefined
                 ? "It can no longer use the computers it was given through Octant Connect. If you paired it with a code as well, revoke it on that computer too."
-                : `It leaves your computers, and every app that got it through Octant Connect loses it. What you paired with a code stays paired.${leavesBehind(entry)}`,
+                : `It leaves your computers, and every app that got it through Octant Connect loses it. What you paired with a code stays paired.${row.leavesBehind()}`,
             confirm: "Sign out",
             act: () => signOut(entry.entryId, name),
           })}
@@ -352,32 +381,34 @@ export function useConnectAccount(props: {
 
   return {
     count: entries.filter(({ current }) => !current).length + (account?.leftBehind.length ?? 0),
-    onConnect: (hostId) => {
+    onConnect: (hostId, nameOfPaired) => {
       const entry = entries.find(({ computer }) => computer?.hostId === hostId);
       if (entry === undefined) return undefined;
-      const row = seen(entry);
+      const row = seen(entry, nameOfPaired);
       return {
         note: entryState(row, "paired"),
-        more: acceptedWords(entry),
+        more: acceptedWords(entry, nameOfPaired),
         controls: controls(row),
       };
     },
-    rows: (paired) => (
+    rows: (nameOfPaired) => (
       <>
         {account === undefined && unread === undefined ? (
           <SettingsSkeletonRows label="Reading your computers and devices" rows={2} />
         ) : null}
         {entries
-          .filter(({ computer }) => computer === undefined || !paired.has(computer.hostId))
+          .filter(
+            ({ computer }) => computer === undefined || nameOfPaired(computer.hostId) === undefined,
+          )
           .map((entry) => {
-            const row = seen(entry);
+            const row = seen(entry, nameOfPaired);
             return (
               <SettingRow
                 description={entryState(row, "listed")}
                 focused={entry.current && focusedSetting === "connect-devices"}
                 key={entry.entryId}
                 label={row.name}
-                more={acceptedWords(entry)}
+                more={acceptedWords(entry, nameOfPaired)}
                 scope="host"
                 settingId={`connect-entry-${entry.entryId}`}
               >
@@ -391,7 +422,7 @@ export function useConnectAccount(props: {
             );
           })}
         {account?.leftBehind.map((left) => {
-          const name = leftBehindName(left);
+          const name = connectName(String(left.member), leftBehindName(left));
           return (
             <SettingRow
               description={`Signed out of Octant Connect, but your computers still accept it · Accepted ${formatWhen(Date.parse(left.acceptedAt), now)}`}
@@ -508,7 +539,7 @@ export function useConnectAccount(props: {
         )}
         {passkeys?.map((passkey, place) => (
           <SettingRow
-            description={passkeyWords(passkey, now)}
+            description={passkeyWords(passkey, now, passkeyFrom(passkey))}
             focused={place === 0 && focusedSetting === "connect-passkey"}
             key={passkey.passkeyId}
             label="Passkey"
@@ -709,13 +740,12 @@ function linksStayWords(links: ConnectHostAccount["providerLinks"]): string {
 type Passkey = NonNullable<ConnectHostAccount["passkeys"]>[number];
 
 /** Whoever added one off the list chose the name it was added under, so that is not shown. */
-const passkeyFrom = ({ addedOn, notOnList }: Passkey): string =>
-  notOnList ? "a computer that is not on your list" : addedOn;
+const NOT_ON_LIST = "a computer that is not on your list";
 
-function passkeyWords(passkey: Passkey, now: number): string {
+function passkeyWords(passkey: Passkey, now: number, from: string): string {
   const { addedAt, lastUsedAt, notOnList } = passkey;
   return [
-    `Added on ${passkeyFrom(passkey)}, ${connectDay(addedAt, now)}.`,
+    `Added on ${from}, ${connectDay(addedAt, now)}.`,
     ...(notOnList ? ["Remove it if you do not know it."] : []),
     ...(lastUsedAt === undefined ? [] : [`Last used ${connectUsedAgo(lastUsedAt, now)}.`]),
   ].join(" ");

@@ -20,6 +20,7 @@ import {
 } from "@octant/contracts/remote-access";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { failureMessage } from "../lib/failureMessage";
+import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import {
   SettingRow,
   SettingsEmptyRow,
@@ -200,7 +201,13 @@ export function RemoteAccess({
   const clockRef = useRef(clock);
   clockRef.current = clock;
   const [ticketSource, setTicketSource] = useState<RemotePairingTicketSourceClass>("lan-private");
-  const [pairingMessage, setPairingMessage] = useState<string>();
+  const [pairingMessage, setPairingMessage] = useState<
+    | string
+    | {
+        readonly request: RemotePendingPairingRequest;
+        readonly decided: "Approved" | "Denied";
+      }
+  >();
   const [renameDraft, setRenameDraft] = useState<{ deviceId: string; label: string }>();
   const [revokingDevice, setRevokingDevice] = useState<RemoteDeviceInventoryEntry>();
   const [confirmRevokeAll, setConfirmRevokeAll] = useState(false);
@@ -426,10 +433,10 @@ export function RemoteAccess({
           request.ticketId,
           approvalLevels.get(request.ticketId) ?? DEFAULT_DEVICE_ACCESS_LEVEL,
         );
-        setPairingMessage(`Approved ${request.deviceLabel}.`);
+        setPairingMessage({ request, decided: "Approved" });
       } else {
         await bridge.denyRemotePairingRequest(request.ticketId, "user-denied");
-        setPairingMessage(`Denied ${request.deviceLabel}.`);
+        setPairingMessage({ request, decided: "Denied" });
       }
     } catch (error) {
       setPairingMessage(failureMessage(error, "The pairing decision was not applied."));
@@ -552,6 +559,20 @@ export function RemoteAccess({
     }
   }, [mintedCode, listener.kind, codeListener?.origin, codeListener?.pin]);
   const activeDevices = (inventory ?? []).filter((device) => device.state === "active");
+  const display = useSettingsDisplay();
+  const address = (value: string) => display.text(value, "host");
+  const deviceName = useNumberedNames(
+    activeDevices.map(({ deviceId }) => deviceId),
+    (number) => `Paired device ${number}`,
+  );
+  const nameOf = (device: RemoteDeviceInventoryEntry) =>
+    deviceName(device.deviceId, device.deviceLabel);
+  const requestName = useNumberedNames(
+    pending.map(({ ticketId }) => ticketId),
+    (number) => `Pairing request ${number}`,
+  );
+  const requestNameOf = ({ deviceLabel, ticketId }: RemotePendingPairingRequest) =>
+    requestName(ticketId, deviceLabel);
 
   return children({
     status,
@@ -597,18 +618,20 @@ export function RemoteAccess({
       renameDraft?.deviceId === device.deviceId ? (
         <SettingRow
           key={device.deviceId}
-          label={device.deviceLabel}
+          label={nameOf(device)}
           scope="host"
           settingId={`paired-device-${device.deviceId}`}
         >
           <div className="host-settings__controls">
             <OctantInput
-              aria-label={`New label for ${device.deviceLabel}`}
+              aria-label={`New label for ${nameOf(device)}`}
               autoFocus
               maxLength={128}
-              onChange={(event) =>
-                setRenameDraft({ deviceId: device.deviceId, label: event.target.value })
-              }
+              {...display.field(
+                renameDraft.label,
+                (label) => setRenameDraft({ deviceId: device.deviceId, label }),
+                "host",
+              )}
               onKeyDown={(event) => {
                 if (event.key === "Escape") {
                   event.preventDefault();
@@ -618,7 +641,6 @@ export function RemoteAccess({
                   void rename();
                 }
               }}
-              value={renameDraft.label}
             />
             <OctantButton
               disabled={renameDraft.label.trim() === ""}
@@ -641,9 +663,9 @@ export function RemoteAccess({
         </SettingRow>
       ) : (
         <SettingRow
-          description={`Paired · ${device.origin} · Last seen ${relativeTimeLabel(device.lastSeenAt, clock())}`}
+          description={`Paired · ${address(device.origin)} · Last seen ${relativeTimeLabel(device.lastSeenAt, clock())}`}
           key={device.deviceId}
-          label={device.deviceLabel}
+          label={nameOf(device)}
           scope="host"
           settingId={`paired-device-${device.deviceId}`}
         >
@@ -651,7 +673,7 @@ export function RemoteAccess({
             {/* A device the hub introduced has no level of its own. */}
             {device.accessLevel === undefined ? null : (
               <OctantSelectField
-                aria-label={`Access for ${device.deviceLabel}`}
+                aria-label={`Access for ${nameOf(device)}`}
                 disabled={bridge.setRemoteDeviceAccessLevel === undefined}
                 onValueChange={(value) => {
                   if (isDeviceAccessLevel(value)) void changeLevel(device, value);
@@ -662,7 +684,7 @@ export function RemoteAccess({
               />
             )}
             <OctantButton
-              aria-label={`Rename ${device.deviceLabel}`}
+              aria-label={`Rename ${nameOf(device)}`}
               onClick={() =>
                 setRenameDraft({ deviceId: device.deviceId, label: device.deviceLabel })
               }
@@ -673,7 +695,7 @@ export function RemoteAccess({
               Rename
             </OctantButton>
             <OctantButton
-              aria-label={`Revoke ${device.deviceLabel}`}
+              aria-label={`Revoke ${nameOf(device)}`}
               onClick={() => setRevokingDevice(device)}
               size="sm"
               type="button"
@@ -719,10 +741,10 @@ export function RemoteAccess({
                 setRevokingDevice(undefined);
                 void revoke(target);
               }}
-              title={`Revoke ${revokingDevice.deviceLabel}?`}
+              title={`Revoke ${nameOf(revokingDevice)}?`}
             >
-              {revokingDevice.deviceLabel} will lose access to this computer immediately and will
-              need to pair again to return.
+              {nameOf(revokingDevice)} will lose access to this computer immediately and will need
+              to pair again to return.
             </OctantConfirmDialog>
           ) : null}
         </OctantDialogPresence>
@@ -742,7 +764,7 @@ export function RemoteAccess({
           ) : null}
         </OctantDialogPresence>
         {inventoryMessage === undefined || listenerNotEnabled ? null : (
-          <SettingsState kind="error">{inventoryMessage}</SettingsState>
+          <SettingsState kind="error">{display.text(inventoryMessage)}</SettingsState>
         )}
       </>
     ),
@@ -751,7 +773,7 @@ export function RemoteAccess({
         {listener.kind === "loading" ? (
           <SettingsState kind="loading">Reading the remote listener…</SettingsState>
         ) : listener.kind === "error" ? (
-          <SettingsState kind="error">{listener.message}</SettingsState>
+          <SettingsState kind="error">{display.text(listener.message)}</SettingsState>
         ) : listenerNeverSet ? null : (
           <SettingsFactList
             facts={[
@@ -769,16 +791,22 @@ export function RemoteAccess({
                 value:
                   listener.status.hostname === null
                     ? "—"
-                    : `${listener.status.hostname}:${listener.status.port ?? ""}`,
+                    : `${address(listener.status.hostname)}:${listener.status.port ?? ""}`,
               },
-              { label: "Origin", value: listener.status.origin ?? "—" },
+              {
+                label: "Origin",
+                value: listener.status.origin === null ? "—" : address(listener.status.origin),
+              },
               ...(listener.status.state === "ready" &&
               otherAddresses(listener.status.addresses, listener.status.hostname).length > 0
                 ? [
                     {
                       label: "Also on",
                       value: otherAddresses(listener.status.addresses, listener.status.hostname)
-                        .map((each) => `${each.address} (${ADDRESS_SERVING_COPY[each.serving]})`)
+                        .map(
+                          (each) =>
+                            `${address(each.address)} (${ADDRESS_SERVING_COPY[each.serving]})`,
+                        )
                         .join(", "),
                     },
                   ]
@@ -841,9 +869,12 @@ export function RemoteAccess({
               onBlur={() => {
                 if (draft.hostname.trim() !== "") setHostnameLeft(true);
               }}
-              onChange={(event) => setDraft({ ...draft, hostname: event.target.value })}
+              {...display.field(
+                draft.hostname,
+                (hostname) => setDraft({ ...draft, hostname }),
+                "host",
+              )}
               placeholder="mac.tailnet.ts.net"
-              value={draft.hostname}
             />
             {hostnameProblem === undefined ? null : (
               <OctantFieldError id={`${hostnameId}-error`}>{hostnameProblem}</OctantFieldError>
@@ -986,13 +1017,16 @@ export function RemoteAccess({
               details={
                 <SettingsFactList
                   facts={[
-                    { label: "Address", value: `${confirming.hostname}:${confirming.port}` },
-                    { label: "Origin", value: confirming.origin },
+                    {
+                      label: "Address",
+                      value: `${address(confirming.hostname)}:${confirming.port}`,
+                    },
+                    { label: "Origin", value: address(confirming.origin) },
                     {
                       label: "Also on",
                       value: [
-                        ...otherAddresses(status?.addresses, confirming.hostname).map(
-                          (each) => each.address,
+                        ...otherAddresses(status?.addresses, confirming.hostname).map((each) =>
+                          address(each.address),
                         ),
                         "any private address found later",
                       ].join(", "),
@@ -1041,7 +1075,7 @@ export function RemoteAccess({
           ) : null}
         </OctantDialogPresence>
         {listenerMessage === undefined ? null : (
-          <SettingsState kind="error">{listenerMessage}</SettingsState>
+          <SettingsState kind="error">{display.text(listenerMessage)}</SettingsState>
         )}
       </SettingsSection>
     ),
@@ -1208,9 +1242,13 @@ export function RemoteAccess({
             </p>
             <DeviceRows label="Pairing requests">
               {pending.map((request) => (
-                <PairingRequestRow key={request.ticketId} request={request}>
+                <PairingRequestRow
+                  key={request.ticketId}
+                  name={requestNameOf(request)}
+                  request={request}
+                >
                   <OctantSelectField
-                    aria-label={`Access for ${request.deviceLabel}`}
+                    aria-label={`Access for ${requestNameOf(request)}`}
                     onValueChange={(value) => {
                       if (!isDeviceAccessLevel(value)) return;
                       setApprovalLevels(new Map(approvalLevels).set(request.ticketId, value));
@@ -1220,7 +1258,7 @@ export function RemoteAccess({
                     value={approvalLevels.get(request.ticketId) ?? DEFAULT_DEVICE_ACCESS_LEVEL}
                   />
                   <OctantButton
-                    aria-label={`Deny ${request.deviceLabel}`}
+                    aria-label={`Deny ${requestNameOf(request)}`}
                     onClick={() => void decide(request, "deny")}
                     size="sm"
                     type="button"
@@ -1229,7 +1267,7 @@ export function RemoteAccess({
                     Deny
                   </OctantButton>
                   <OctantButton
-                    aria-label={`Approve ${request.deviceLabel}`}
+                    aria-label={`Approve ${requestNameOf(request)}`}
                     onClick={() => void decide(request, "approve")}
                     size="sm"
                     type="button"
@@ -1242,9 +1280,11 @@ export function RemoteAccess({
             </DeviceRows>
           </>
         )}
-        {pairingMessage === undefined ? null : (
-          <SettingsState kind={/^(Approved|Denied)/.test(pairingMessage) ? "success" : "error"}>
-            {pairingMessage}
+        {pairingMessage === undefined ? null : typeof pairingMessage === "string" ? (
+          <SettingsState kind="error">{display.text(pairingMessage)}</SettingsState>
+        ) : (
+          <SettingsState kind="success">
+            {`${pairingMessage.decided} ${requestNameOf(pairingMessage.request)}.`}
           </SettingsState>
         )}
       </SettingsSection>

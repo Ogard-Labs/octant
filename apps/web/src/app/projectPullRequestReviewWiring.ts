@@ -91,7 +91,7 @@ export function mergeProjectPullRequestFor(
     if (merge === undefined || headSha === "") {
       return Promise.resolve({ status: "unavailable", reason: "unavailable" });
     }
-    // The Confirm merge click is the person's confirmation of this head and of
+    // The confirming merge click is the person's confirmation of this head and of
     // the required checks; the host verifies both before it merges.
     return merge.call(codeClient, { ...identity, method, headSha, confirmed: true });
   };

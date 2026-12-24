@@ -36,6 +36,20 @@ describe("covered reads", () => {
     expect(cursors.isUnread("thread-a", 7)).toBe(true);
   });
 
+  it("leaves a coordinator's reports unread when the page closes on another thread", () => {
+    const reads = createCoveredReads();
+    const cursors = reads.over(store());
+    const reports = "project-reports:coordinator";
+    reads.show(["coordinator"], true);
+    cursors.markDeferred(reports, 7);
+    reads.show(["thread-b"], false);
+    expect(cursors.isUnread(reports, 7)).toBe(true);
+    reads.show(["coordinator"], true);
+    cursors.markDeferred(reports, 7);
+    reads.show(["coordinator"], false);
+    expect(cursors.isUnread(reports, 7)).toBe(false);
+  });
+
   it("reads a Side Chat, which has no pane of its own, when the page closes", () => {
     const reads = createCoveredReads();
     const cursors = reads.over(store());

@@ -18,10 +18,23 @@ const SAYS_ITSELF: ReadonlySet<string> = new Set([
   "data-folder",
   "data-folder-previous",
   "harness-computer",
+  "paired-host-updates-select",
   "providers-computer",
   "reset-layout",
   "reset-window-bounds",
   "threads-computer",
+]);
+
+/**
+ * Rows drawn only in some windows, or once something else is set up: a second
+ * ready image or video profile, the desktop app, linked computers. The page
+ * cannot name them, since most people would look for a row that is not there.
+ */
+const NOT_ALWAYS_DRAWN: ReadonlySet<string> = new Set([
+  "desktop-local-environment",
+  "image-profile-full-access",
+  "placement-enabled",
+  "video-profile-full-access",
 ]);
 
 const WHERE = { app: "this app", host: "this computer" } as const;
@@ -42,7 +55,9 @@ export function settingsPageScope(section: SettingsSectionEntry): SettingsPageSc
   const mostly =
     app.length === host.length ? section.scope : app.length > host.length ? "app" : "host";
   const common = mostly === "app" ? "app" : "host";
-  const differing = (common === "app" ? host : app).filter((row) => row.partOf === undefined);
+  const differing = (common === "app" ? host : app).filter(
+    (row) => row.partOf === undefined && !NOT_ALWAYS_DRAWN.has(row.id),
+  );
   if (differing.length === 0) return { scope: common };
   const names = differing.map((row) => row.label);
   const said = names.length > NAMED ? [...names.slice(0, 2), `${names.length - 2} more`] : names;

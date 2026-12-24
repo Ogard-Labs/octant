@@ -1,7 +1,7 @@
-import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { threadRowState } from "../projects/threadRowState";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { threadRowActivity } from "../shell/navigationModel";
+import { commandThreadDetail } from "./buildOctantCommands";
 import type { PaletteThread, PaletteThreads } from "./CommandRegistry";
 import type { OctantCommand, OctantCommandGroup } from "./commandModel";
 
@@ -43,7 +43,8 @@ function threadCommand(
     now,
   });
   const age = threadRowShortAge(thread.updatedAt, now);
-  const name = project ?? SCRATCH_PROJECT_GROUP_LABEL;
+  // A Project this window cannot name, such as one on a server, is not No Project.
+  const name = commandThreadDetail(thread, source.projectNames);
   return {
     id: `thread:${threadKey(thread)}`,
     title: thread.title,

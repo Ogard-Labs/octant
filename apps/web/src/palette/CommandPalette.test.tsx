@@ -427,6 +427,7 @@ describe("CommandPalette", () => {
           thread("t-5", "Fix the footer", 4),
           thread("t-front", "On screen", 1),
           thread("t-done", "Put away", 1, { shelf: "completed" }),
+          thread("t-server", "On a server", 100, { projectId: "server-project" }),
           thread(pendingIds.codeThread, "Fix the parser", 1),
         ],
         frontThreadId: "t-front",
@@ -469,6 +470,10 @@ describe("CommandPalette", () => {
     expect(
       screen.getByRole("option", { name: /Notes/ }).querySelector(".project-mark"),
     ).toHaveAttribute("data-neutral", "true");
+
+    await user.keyboard("on a server");
+    expect(screen.getByRole("option", { name: /On a server/ })).not.toHaveTextContent("No Project");
+    await user.clear(screen.getByRole("combobox"));
 
     await user.keyboard("oldest");
     await user.click(screen.getByRole("option", { name: /Oldest/ }));

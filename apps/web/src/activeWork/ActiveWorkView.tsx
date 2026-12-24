@@ -13,6 +13,7 @@ import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { ProjectMark, ProjectNamed } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
 import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
+import { revealRows } from "../threadBoard/revealRows";
 import {
   threadBoardGroupLabel,
   threadBoardGroupNote,
@@ -208,7 +209,11 @@ function ActiveWorkSection(props: {
         })}
       </ul>
       {shown.length === props.rows.length ? null : (
-        <OctantButton onClick={() => setAll(true)} type="button" variant="ghost">
+        <OctantButton
+          onClick={(event) => revealRows(event.currentTarget, () => setAll(true))}
+          type="button"
+          variant="ghost"
+        >
           {`Show all ${String(props.rows.length)}`}
         </OctantButton>
       )}

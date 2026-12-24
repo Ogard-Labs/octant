@@ -1182,7 +1182,7 @@ Haiku wrote no block on any of three ordinary prompts and Sonnet on one of
 three; worded as required, the two wrote one on seven of eight, the miss a
 conversation that had ended (measured 2026-11-18). So the empty composer
 usually has something to offer at no extra request; an unreadable suggestion
-list leaves the prediction standing. Settings › General › Composer's **Suggest
+list leaves the prediction standing. Settings › Threads › Composer's **Suggest
 my next message** (`nextMessageSuggestions` in shell settings) defaults to **In reply**
 in every mode. **Off** or switching off a mode asks only for action cards and
 discards any prediction returned for that mode.

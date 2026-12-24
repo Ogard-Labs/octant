@@ -563,7 +563,7 @@ export function planFleetUpdate(
         targetOctantVersion = host.octant.availableVersion;
         if (deferLocalApp) {
           octantAction = "deferred";
-          octantNote = "Deferred — restart this app later from Settings › Updates.";
+          octantNote = "Deferred — restart this app later from Settings › General.";
         } else {
           octantAction = "local-app";
           restartsLast = true;

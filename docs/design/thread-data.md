@@ -851,7 +851,7 @@ them are not kept.
 
 ## Tool-call records
 
-A host setting, on by default (Settings › Permissions › Tool-call records,
+A host setting, on by default (Settings › Data & storage › Tool-call records,
 `keepToolCallRecords`), keeps a bounded copy of what each Chat and Work tool
 call was given and what it returned, so a person can inspect afterwards what
 an agent ran and got back (maintainer request, 2026-11-12).

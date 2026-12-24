@@ -21,6 +21,7 @@ import {
   connectStatus,
   signedInAs,
 } from "../connect/connectHub.test-support";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { SettingsLinkedSetting, SettingsLinkedWhole } from "../settings/primitives";
 import { ComputersSettingsWith } from "./computersSettings.test-support";
 import { HostFederationStackContext } from "./useHostFederationLifecycle";
@@ -216,45 +217,97 @@ const buildServer = {
   deployCommands: [],
 };
 
+/** One of each: a paired device, a paired computer that is on Connect too, a phone there, and a server. */
+async function pageWithOneOfEach(administration = bridge(listening)) {
+  const stack = connectStack();
+  await stack.registry.upsertRemote({
+    hostId: decodeHostId(STUDIO_HOST),
+    kind: "remote",
+    displayName: "Studio Mac",
+    origin: "https://100.64.0.2:8443",
+    enabled: true,
+    credential: {
+      keyId: "key-1",
+      credentialGeneration: 1,
+      hostKeyFingerprint: "a".repeat(64),
+      deviceId,
+    },
+  });
+  await stack.lifecycle.sync();
+  return (
+    <HostFederationStackContext.Provider value={stack}>
+      <ComputersSettingsWith
+        administration={administration}
+        hub={signedInHub()}
+        now={() => NOW}
+        pairedComputers={pairedStudio()}
+        servers={{
+          projectNames: new Map(),
+          projects: undefined,
+          servers: {
+            read: async () => ({ servers: [buildServer], sshAgent: "available" }) as never,
+            command: vi.fn(),
+            memberInstall: vi.fn(async () => ({
+              kind: "member-computers" as const,
+              members: [],
+            })),
+          },
+        }}
+      />
+    </HostFederationStackContext.Provider>
+  );
+}
+
 describe("Settings › Computers & devices", () => {
-  it("lists everything once, first on the page, and says whether each is paired, only listed or a server", async () => {
-    const stack = connectStack();
-    await stack.registry.upsertRemote({
-      hostId: decodeHostId(STUDIO_HOST),
-      kind: "remote",
-      displayName: "Studio Mac",
-      origin: "https://100.64.0.2:8443",
-      enabled: true,
-      credential: {
-        keyId: "key-1",
-        credentialGeneration: 1,
-        hostKeyFingerprint: "a".repeat(64),
-        deviceId,
-      },
-    });
-    await stack.lifecycle.sync();
+  it("names nothing under a display mask, and calls each the same in its row, its buttons and its questions", async () => {
+    const user = userEvent.setup();
+    const administration = bridge(listening);
     render(
-      <HostFederationStackContext.Provider value={stack}>
-        <ComputersSettingsWith
-          administration={bridge(listening)}
-          hub={signedInHub()}
-          now={() => NOW}
-          pairedComputers={pairedStudio()}
-          servers={{
-            projectNames: new Map(),
-            projects: undefined,
-            servers: {
-              read: async () => ({ servers: [buildServer], sshAgent: "available" }) as never,
-              command: vi.fn(),
-              memberInstall: vi.fn(async () => ({
-                kind: "member-computers" as const,
-                members: [],
-              })),
-            },
-          }}
-        />
-      </HostFederationStackContext.Provider>,
+      <SettingsDisplayMaskContext value={{ enabled: true }}>
+        {await pageWithOneOfEach(administration)}
+      </SettingsDisplayMaskContext>,
     );
+    const list = await screen.findByRole("region", { name: "Your computers and devices" });
+    const row = async (name: string) =>
+      within(await within(list).findByRole("group", { name: `${name} setting` }));
+
+    const studio = await row("Paired computer 1");
+    expect(await studio.findByRole("button", { name: "Sign out Paired computer 1" })).toBeVisible();
+    await row("Connect device 1");
+    const phone = await row("Connect device 2");
+    await user.click(phone.getByRole("button", { name: "Sign out Connect device 2" }));
+    await user.click(
+      within(await screen.findByRole("dialog", { name: "Sign out Connect device 2?" })).getByRole(
+        "button",
+        { name: "Cancel" },
+      ),
+    );
+    // The computer that accepted it is called what its own row says.
+    expect(phone.getByText(/^Accepted on Connect device 1, /)).toBeInTheDocument();
+
+    await user.click(await screen.findByRole("button", { name: "Approve Pairing request 1" }));
+    expect(await screen.findByText("Approved Pairing request 1.")).toBeVisible();
+    expect(administration.approveRemotePairingRequest).toHaveBeenCalledWith(ticketId, "full");
+
+    const laptop = await row("Paired device 1");
+    await user.click(laptop.getByRole("button", { name: "Revoke Paired device 1" }));
+    const revoke = await screen.findByRole("dialog", { name: "Revoke Paired device 1?" });
+    const seen = [
+      document.body.textContent,
+      ...[...document.querySelectorAll("[aria-label]")].map((each) =>
+        each.getAttribute("aria-label"),
+      ),
+      ...[...document.querySelectorAll("input")].map(({ value }) => value),
+    ].join("\n");
+    expect(seen).not.toMatch(
+      /Living room laptop|Safari on iPad|Studio Mac|Ada|Laptop|build-box|ada@example|tailnet\.ts\.net|100\.64\./,
+    );
+    await user.click(within(revoke).getByRole("button", { name: "Revoke device" }));
+    expect(administration.revokeRemoteDevice).toHaveBeenCalledWith(deviceId);
+  });
+
+  it("lists everything once, first on the page, and says whether each is paired, only listed or a server", async () => {
+    render(await pageWithOneOfEach());
     const list = await screen.findByRole("region", { name: "Your computers and devices" });
     const row = async (name: string) =>
       await within(list).findByRole("group", { name: `${name} setting` });

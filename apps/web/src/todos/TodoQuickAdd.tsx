@@ -137,7 +137,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
           event.preventDefault();
           void add();
         }}
-        placeholder="Add a to-do — #tag, @Project"
+        placeholder="Add a to-do with #tag or @Project"
         {...(props.inputRef === undefined ? {} : { ref: props.inputRef })}
         value={text}
       />

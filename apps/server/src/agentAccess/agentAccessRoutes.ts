@@ -98,7 +98,7 @@ export function createAgentAccessListenerRouteHandler(
             {
               kind: "pending",
               message:
-                "Octant holds this key until the person confirms its fingerprint in Settings › Agent access or with octant agent-access confirm.",
+                "Octant holds this key until the person confirms its fingerprint in Settings › Computers & devices › Agent access or with octant agent-access confirm.",
             },
             { status: 202 },
           )

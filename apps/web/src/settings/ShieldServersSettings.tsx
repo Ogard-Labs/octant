@@ -680,7 +680,11 @@ function ServerKey(props: {
   );
 }
 
-type Problem = { readonly scope: "account" | "project"; readonly message: string };
+type Problem = {
+  /** What was being changed, so the refusal stands beside it. */
+  readonly scope: "account" | "project" | "ssh-discovery";
+  readonly message: string;
+};
 
 /** The pieces of the servers a person registers, for the page that lays them out. */
 export interface ShieldServersParts {
@@ -788,6 +792,7 @@ export function ShieldServers(
   },
 ) {
   const { client } = props;
+  const display = useSettingsDisplay();
   const pickerId = useId();
   const root = useRef<HTMLDivElement>(null);
   const requestNumber = useRef(0);
@@ -895,7 +900,11 @@ export function ShieldServers(
   );
   const projectName = props.projectNames.get(projectId) ?? "this Project";
 
-  async function send(command: ShieldServersCommand, scope: "account" | "project") {
+  async function send(
+    command: ShieldServersCommand,
+    scope: "account" | "project",
+    refusedAt: Problem["scope"] = scope,
+  ) {
     if (client === undefined) return false;
     const sentFor = projectId;
     setProblem(undefined);
@@ -903,7 +912,7 @@ export function ShieldServers(
     try {
       const result = await client.command(command);
       if (result.kind === "shield-servers-refused") {
-        if (sentFor === selected.current) setProblem({ scope, message: result.message });
+        if (sentFor === selected.current) setProblem({ scope: refusedAt, message: result.message });
         return false;
       }
       if (result.kind !== "shield-servers-updated") return false;
@@ -931,7 +940,7 @@ export function ShieldServers(
       return true;
     } catch {
       if (sentFor === selected.current) {
-        setProblem({ scope, message: "Servers could not be saved." });
+        setProblem({ scope: refusedAt, message: "Servers could not be saved." });
       }
       return false;
     } finally {
@@ -1006,8 +1015,10 @@ export function ShieldServers(
   const projectView = showsChosenProject ? view?.project : undefined;
   const readingProject = projectId !== "" && loadedFor !== projectId;
   const override = projectView?.override ?? null;
-  const problemFor = (scope: "account" | "project") =>
+  const problemFor = (scope: Problem["scope"]) =>
     problem?.scope === scope ? problem.message : undefined;
+  const discoveryProblem = problemFor("ssh-discovery");
+  const projectProblem = problemFor("project");
 
   // A Project's list is only ever saved whole, and only to the Project it was read for.
   const saveProject = (servers: ReadonlyArray<ShieldServerFields>) =>
@@ -1138,10 +1149,17 @@ export function ShieldServers(
                         </OctantButton>
                       </div>
                       {override === null ? (
-                        <p className="shield-servers__note">
-                          {projectName} uses the account's servers. Choose its own list to change
-                          them for this Project only.
-                        </p>
+                        <>
+                          <p className="shield-servers__note">
+                            {projectName} uses the account's servers. Choose its own list to change
+                            them for this Project only.
+                          </p>
+                          {projectProblem === undefined ? null : (
+                            <OctantAlert layout="row" tone="danger">
+                              {display.text(projectProblem)}
+                            </OctantAlert>
+                          )}
+                        </>
                       ) : (
                         <>
                           <p className="shield-servers__note">{projectName} has its own servers.</p>
@@ -1165,7 +1183,7 @@ export function ShieldServers(
                               )
                             }
                             onShowKey={showKey}
-                            problem={problemFor("project")}
+                            problem={projectProblem}
                             servers={override}
                           >
                             {({ add, rows }) => (
@@ -1206,10 +1224,19 @@ export function ShieldServers(
                     disabled={busy}
                     label="Share local SSH config with agents"
                     onCheckedChange={(enabled) =>
-                      void send({ kind: "set-local-ssh-discovery", enabled }, "account")
+                      void send(
+                        { kind: "set-local-ssh-discovery", enabled },
+                        "account",
+                        "ssh-discovery",
+                      )
                     }
                   />
                 </SettingRow>
+                {discoveryProblem === undefined ? null : (
+                  <OctantAlert layout="row" tone="danger">
+                    {display.text(discoveryProblem)}
+                  </OctantAlert>
+                )}
                 {/* That some actions always ask is what every profile shares, so
               it is the fold's closed line and its first sentence, not a
               loose note between the SSH notice and the list. */}

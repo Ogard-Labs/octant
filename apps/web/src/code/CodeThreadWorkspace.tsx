@@ -1533,11 +1533,12 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     props.controller.turnStatus === "running" ||
     (props.controller.turnStatus === "waiting" && !parkedTurn && !releasedStop);
   // What the card above the composer asks, which holds the turn on the person.
-  const latestRequest = props.controller.providerRequests.at(-1);
+  // Of several, the stack shows the first and a later one waits behind it.
+  const shownRequest = props.controller.providerRequests.at(0);
   const openAsk =
-    latestRequest === undefined
+    shownRequest === undefined
       ? harnessAsk
-      : latestRequest.kind === "approval"
+      : shownRequest.kind === "approval"
         ? "approval"
         : "user-input";
   // A turn the host parked itself (a rate limit, an unconfirmed checkout, a

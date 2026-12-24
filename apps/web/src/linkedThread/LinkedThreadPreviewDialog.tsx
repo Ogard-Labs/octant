@@ -92,7 +92,7 @@ export function LinkedThreadPreviewDialog(props: LinkedThreadPreviewDialogProps)
           onClick={props.onConfirm}
           type="button"
         >
-          Confirm fan-out
+          Start review
         </OctantButton>
       </OctantDialogFooter>
     </OctantDialog>

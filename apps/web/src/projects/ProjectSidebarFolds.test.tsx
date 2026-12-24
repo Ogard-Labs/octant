@@ -300,6 +300,19 @@ describe("folding the groups of the thread list", () => {
     expect(heading("Snoozed", 1)).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("answers an ask to show a group once, so a sidebar hidden and shown again keeps the fold made since", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const user = userEvent.setup();
+    const listRequest = { view: "completed", sequence: 1 } as const;
+    const first = render(sidebar({ listRequest }));
+    expect(heading("Settled", 1)).toHaveAttribute("aria-expanded", "true");
+    await user.click(heading("Settled", 1));
+    first.unmount();
+
+    render(sidebar({ listRequest }));
+    expect(heading("Settled", 1)).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("draws no caption over a list with nothing pinned or in any state", () => {
     render(sidebar({ threads: [inA("rest-1", "Draft the changelog")] }));
     expect(row("Draft the changelog")).toBeVisible();
@@ -382,6 +395,16 @@ describe("folding the groups of the Project tree", () => {
     expect(row("Fix the footer")).toBeNull();
   });
 
+  it("says how many threads a Project and No Project hold, which their rows show", () => {
+    render(sidebar({ threads }));
+    expect(screen.getByRole("button", { name: "Collapse Storefront" })).toHaveAccessibleDescription(
+      "3",
+    );
+    expect(
+      screen.getByRole("button", { name: /^Collapse (No Project|Recents)/ }),
+    ).toHaveAccessibleDescription("1");
+  });
+
   it("folds a Project with Left, unfolds it with Right, and takes the focus from the rows it hides", () => {
     render(sidebar({ threads }));
     act(() => row("Fix the footer")?.focus());
@@ -410,6 +433,18 @@ describe("folding the groups of the Project tree", () => {
     ]) {
       expect(row(title), title).toBeVisible();
     }
+  });
+
+  it("keeps a Project folded that was unfolded to show all its threads, when a thread of another kind has been open since", async () => {
+    const user = userEvent.setup();
+    const expandProjectThreadsRequest = { projectId: projectA.id, sequence: 1 };
+    const { rerender } = render(sidebar({ threads, expandProjectThreadsRequest }));
+    await user.click(screen.getByRole("button", { name: "Collapse Storefront" }));
+    // The window asks this only while a Chat thread is in front.
+    rerender(sidebar({ threads }));
+    rerender(sidebar({ threads, expandProjectThreadsRequest }));
+    const folded = screen.getByRole("button", { name: "Expand Storefront" });
+    expect(folded).toHaveFocus();
   });
 
   it("keeps the tree's folds apart from the state list's", async () => {

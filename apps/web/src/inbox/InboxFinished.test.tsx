@@ -102,6 +102,22 @@ describe("the Inbox's finished threads", () => {
     expect(screen.queryByText("Write the docs")).toBeNull();
   });
 
+  it("draws the rest on Show all and moves the focus to the first of them", async () => {
+    const user = userEvent.setup();
+    inbox(
+      finished(Array.from({ length: 27 }, (_, at) => code(String(at + 10), `Thread ${at + 1}`))),
+    );
+    const list = await screen.findByRole("region", { name: "Finished (27)" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(25);
+
+    within(list).getByRole("button", { name: "Show all 27" }).focus();
+    await user.keyboard("{Enter}");
+
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(27);
+    expect(document.activeElement?.closest("li")).toBe(rows[25]);
+  });
+
   it("keeps the list when the host refuses Mark done", async () => {
     const onMarkDone = vi.fn<MarkThreadDone>(async () => false);
     const source = finished([code("01", "Fix the parser")], [], onMarkDone);

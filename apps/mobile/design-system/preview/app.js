@@ -1517,7 +1517,7 @@ function pairScreen() {
           <div class="scanline"></div>
           <div class="vf-mark">${I("scan-line", "s30")}</div>
         </div>
-        <div class="pair-text">Scan the code shown in Settings › Remote access on your computer.</div>
+        <div class="pair-text">Scan the code shown in Settings › Computers &amp; devices on your computer.</div>
       </div>
       <div class="pair-btns">
         <button class="big-btn ghost" data-sheet="paircode">Enter a code instead</button>

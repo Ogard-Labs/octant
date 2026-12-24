@@ -2370,6 +2370,38 @@ describe("CodeThreadWorkspace", () => {
     expect(document.querySelector(".turn-live-line")).toBeNull();
   });
 
+  it("names the ask its card shows, not one that waits behind it", () => {
+    render(
+      <CodeThreadWorkspace
+        controller={controller({
+          turnStatus: "running",
+          providerRequests: [
+            {
+              kind: "approval",
+              approvalId: "30000000-0000-4000-8000-000000000003" as never,
+              summary: "terminal: run bun test",
+            },
+            { kind: "input", requestId: "req-1", prompt: "Which layout?", options: ["Grid"] },
+          ],
+          conversation: [
+            {
+              id: "reply",
+              role: "assistant",
+              text: "Checking the tests.",
+              status: "incomplete",
+              startedAt: "2026-07-22T10:00:00.000Z",
+            },
+          ],
+        })}
+        threadId={threadId}
+      />,
+    );
+    expect(screen.getByRole("group", { name: "Provider approval" })).toBeVisible();
+    const reply = within(screen.getByRole("article", { name: "Assistant message" }));
+    expect(reply.getByText("Permission")).toBeVisible();
+    expect(reply.queryByText("Input")).not.toBeInTheDocument();
+  });
+
   it("folds inline reasoning in Code history while leaving the answer readable", async () => {
     render(
       <CodeThreadWorkspace

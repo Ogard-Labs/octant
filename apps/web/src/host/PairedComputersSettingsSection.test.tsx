@@ -16,6 +16,7 @@ import { ALL_ENVIRONMENTS } from "@octant/client-runtime/environment-selection";
 import { decodeHostId } from "@octant/contracts/host";
 import type { DiscoverComputersOutcome, PairedComputersBridge } from "../shell/hostBridge";
 import { EnvironmentFilter } from "../shell/EnvironmentFilter";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { MoveLinkReview } from "./MoveLinkReview";
 import {
   PairedComputersParts,
@@ -153,23 +154,26 @@ function renderSection(
   stack: HostFederationStack | undefined,
   pairingClient?: RemotePairingClient,
   onConnect: (hostId: string) => PairedComputerOnConnect | undefined = () => undefined,
+  masked = false,
 ) {
   return render(
-    <HostFederationStackContext.Provider value={stack}>
-      <PairedComputersParts
-        bridge={bridge}
-        {...(pairingClient === undefined ? {} : { pairingClient })}
-      >
-        {({ feedback, pairing, pairingFeedback, rows }) => (
-          <>
-            {rows(onConnect)}
-            {feedback}
-            {pairing}
-            {pairingFeedback}
-          </>
-        )}
-      </PairedComputersParts>
-    </HostFederationStackContext.Provider>,
+    <SettingsDisplayMaskContext value={{ enabled: masked }}>
+      <HostFederationStackContext.Provider value={stack}>
+        <PairedComputersParts
+          bridge={bridge}
+          {...(pairingClient === undefined ? {} : { pairingClient })}
+        >
+          {({ feedback, pairing, pairingFeedback, rows }) => (
+            <>
+              {rows(onConnect)}
+              {feedback}
+              {pairing}
+              {pairingFeedback}
+            </>
+          )}
+        </PairedComputersParts>
+      </HostFederationStackContext.Provider>
+    </SettingsDisplayMaskContext>,
   );
 }
 
@@ -659,5 +663,26 @@ describe("forgetting a paired computer", () => {
     expect(change).toHaveBeenLastCalledWith(studio.origin, "automatic");
     expect(await screen.findByText("Automatic · LAN first")).toBeVisible();
     expect(bridge.requestPairedComputer).not.toHaveBeenCalled();
+  });
+
+  it("numbers a computer and its routes under a display mask, through its question and what came of it", async () => {
+    const lan = "https://192.168.1.20:8443";
+    const change = vi.fn(async () => true);
+    const listPairedComputers = vi
+      .fn<PairedComputersBridge["listPairedComputers"]>()
+      .mockResolvedValue([{ ...studio, routeOrder: [lan, studio.origin] }]);
+    const bridge = bridgeWith({ listPairedComputers, setPairedComputerRouteOrder: change });
+    renderSection(bridge, undefined, undefined, undefined, true);
+    await userEvent.click(await screen.findByLabelText("More about Paired computer 1"));
+    // The routes keep their numbers when their order changes, and the real ones are saved.
+    await userEvent.click(await screen.findByRole("button", { name: "Move Route 2 up" }));
+    expect(change).toHaveBeenCalledWith(studio.origin, [studio.origin, lan]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Forget Paired computer 1" }));
+    expect(screen.getByRole("dialog", { name: "Forget Paired computer 1?" })).toBeVisible();
+    expect(document.body.textContent).not.toMatch(/Studio Mac|100\.101|192\.168/);
+    listPairedComputers.mockResolvedValue([]);
+    await userEvent.click(screen.getByRole("button", { name: "Forget computer" }));
+    expect(await screen.findByText("Forgot Paired computer 1.")).toBeVisible();
   });
 });

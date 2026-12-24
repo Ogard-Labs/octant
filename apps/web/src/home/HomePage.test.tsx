@@ -524,7 +524,7 @@ describe("arranging Home", () => {
     const off = sectionOf(ERROR_BUDGET.id);
     expect(within(off).getByRole("heading", { name: /^Error budget/ })).toBeVisible();
     expect(off).toHaveTextContent("Errors plugin");
-    expect(off).toHaveTextContent("This widget is off. Settings → Plugins says why.");
+    expect(off).toHaveTextContent("This widget is off. Settings → Skills & Extensions says why.");
     expect(within(off).getByRole("button", { name: "Hide Error budget" })).toBeVisible();
 
     // No id reaches the page, in its words or in a control's name.

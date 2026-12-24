@@ -214,7 +214,7 @@ describe("LinkedThreadParallelReviewFlow", () => {
     const user = userEvent.setup();
     const confirm = vi.fn(async () => true);
     render(<LinkedThreadParallelReviewFlow controller={controller({ confirm })} />);
-    await user.click(screen.getByRole("button", { name: "Confirm fan-out" }));
+    await user.click(screen.getByRole("button", { name: "Start review" }));
     expect(confirm).toHaveBeenCalledTimes(1);
   });
 });

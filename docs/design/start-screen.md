@@ -1176,8 +1176,8 @@ them keeps them when it saves. Widget ids are an open vocabulary: Octant's are
 bare (`needs-you`) and a plugin's are `plugin:<packageId>:<componentId>`. A stored
 section this window does not know or cannot fill keeps its place, draws nothing
 on Home, and says why in Customize. One whose plugin is installed but off keeps
-its name and its plugin's ("This widget is off. Settings → Plugins says why.")
-and has **Hide** like any other. One that nothing here can name is headed "A
+its name and its plugin's ("This widget is off. Settings → Skills & Extensions
+says why.") and has **Hide** like any other. One that nothing here can name is headed "A
 widget that is no longer installed", never by its id, with the reason under it
 and **Remove**, since the gallery has nothing to bring back: "Install its plugin
 again to bring it back.", "This widget is no longer part of Octant." or "This

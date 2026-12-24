@@ -276,7 +276,7 @@ export function PullRequestSwitches(props: {
               type="button"
               variant="secondary"
             >
-              Confirm Merge when ready
+              Merge when ready
             </OctantButton>
           </div>
         </div>

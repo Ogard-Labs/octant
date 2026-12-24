@@ -566,6 +566,10 @@ describe("Navigator's tool", () => {
   it("shows a thread or a Settings page in the person's window at once, with no card", async () => {
     const { call, proposals, opened, state } = harness();
 
+    // A page keeps its ID when its name changes, so help says what it is called now.
+    expect(JSON.stringify((await call({ operation: "help" })).result)).toContain(
+      "harness is Model jobs",
+    );
     expect((await call({ operation: "open-thread", reference })).result).toMatchObject({
       status: "opening",
     });

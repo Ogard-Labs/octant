@@ -518,7 +518,7 @@ boundary and a compact tab row without a second horizontal divider.
 ## Reply detail
 
 **Reply detail** chooses how much of a turn's work the transcript shows open.
-Settings › Text › Reading › Reply detail (`replyDetail`) is the default
+Settings › Threads › Replies › Reply detail (`replyDetail`) is the default
 every thread starts at: one `OctantToggleGroup` of five levels whose
 description reads "Where every thread starts unless it sets its own." followed
 by the chosen level's sentence. A thread may set its own level, which then
@@ -667,7 +667,7 @@ level shows no menu (a paired browser the host's own person paired changes it
 as a local window does; any other paired browser shows none).
 
 **Change reply detail in this thread** (`reply-detail-cycle`, Mod+Alt+R by
-default, remappable in Settings › Keyboard shortcuts) steps the thread in front
+default, remappable in Settings › Keybindings) steps the thread in front
 through Answers only, Failures only, Low, Medium, High and back to Answers
 only, setting its own level, and says so
 in a passing line in that thread, above its composer ("Reply detail: Medium.
@@ -2325,7 +2325,7 @@ same. A message kept for the next turn or sent into a paused or held queue, a
 queued message the queue sends later, a routine and a host service decline
 nothing.
 
-Settings › General › Composer › **While a turn runs** chooses, for this client
+Settings › Threads › Composer › **While a turn runs** chooses, for this client
 only, what a Chat, Work or Code message sent during a turn does: **Steer** (the
 default) offers it to the running turn where its runtime steers, **Queue**
 keeps it for the next turn (maintainer decision D1, 2026-11-26). The other

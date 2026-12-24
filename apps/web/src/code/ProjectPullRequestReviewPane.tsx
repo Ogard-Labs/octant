@@ -200,6 +200,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
     props.freshness.status === "fresh" &&
     !waiting;
   const noun = gitlab ? "merge request" : "pull request";
+  const reference = pullRequestReference({ forge: props.forge, number: detail.number });
   const reviewedHead = detail.headSha.slice(0, 7);
   const confirmationText = !mergeAvailable
     ? `This ${noun} changed or is no longer mergeable. Refresh the detail before merging.`
@@ -347,7 +348,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
                 : "Merge request"
               : detail.title}{" "}
             <span className="code-pr-review__number" data-forge-state={detail.pullRequestState}>
-              {pullRequestReference({ forge: props.forge, number: detail.number })}
+              {reference}
             </span>
           </h1>
           <p className="code-pr-review__meta">
@@ -471,9 +472,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           }}
         >
           <strong>
-            {gitlab
-              ? `Merge merge request !${String(detail.number)}?`
-              : `Merge pull request #${String(detail.number)}?`}
+            {gitlab ? `Merge merge request ${reference}?` : `Merge pull request ${reference}?`}
           </strong>
           <p>{confirmationText}</p>
           {mergeNote === undefined ? null : <p>{mergeNote}</p>}
@@ -495,7 +494,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
               type="button"
               variant="destructive"
             >
-              Confirm merge
+              Merge {reference}
             </OctantButton>
           </div>
         </div>

@@ -196,19 +196,19 @@ describe("summarising the selection", () => {
 
   it("names environments while there are few, and counts them when there are many", () => {
     expect(environmentSelectionSummary(rows(ALL_ENVIRONMENTS), ALL_ENVIRONMENTS)).toBe(
-      "All environments",
+      "All computers",
     );
 
     const two: EnvironmentSelection = { kind: "some", hostIds: new Set([local, devbox]) };
     expect(environmentSelectionSummary(rows(two), two)).toBe("Local, Devbox");
 
     const three: EnvironmentSelection = { kind: "some", hostIds: new Set(known) };
-    expect(environmentSelectionSummary(rows(three), three)).toBe("3 environments");
+    expect(environmentSelectionSummary(rows(three), three)).toBe("3 computers");
   });
 
   it("says plainly when nothing is selected", () => {
     const none: EnvironmentSelection = { kind: "some", hostIds: new Set() };
 
-    expect(environmentSelectionSummary(rows(none), none)).toBe("No environments");
+    expect(environmentSelectionSummary(rows(none), none)).toBe("No computers");
   });
 });

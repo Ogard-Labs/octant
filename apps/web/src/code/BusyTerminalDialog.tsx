@@ -31,7 +31,7 @@ export function BusyTerminalDialog(props: {
       {props.action === "restart"
         ? `Restarting the terminal stops ${props.program} and anything else running in it.`
         : `This stops ${props.program} and anything else running in the terminal.`}{" "}
-      You can turn this question off under Settings › Text.
+      You can turn this question off under Settings › Editor & terminal.
     </OctantConfirmDialog>
   );
 }

@@ -441,7 +441,7 @@ at and Very low at (the shared number field in GB), with an Apply custom
 limits row holding Save, since a pair is saved together (a Save after the
 select pushed it off the content edge). Dismissal is local to the
 renderer. Nothing leaves the machine. The same status carries `lastBackup`, the
-newest finished backup's time and size, read from the backups folder when the
+newest finished backup's time and size, read from the data directory when the
 status is asked for and absent while there is none, with no name and no path, so
 Settings › Data & storage can say how old the last copy is.
 

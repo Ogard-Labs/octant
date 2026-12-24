@@ -491,10 +491,10 @@ offers (Connected, Can't be reached, Not allowed), never its host id or a
 reason code, and the line that says how an action went names the computer
 through the same label as its row ("Revoked this device's access to Office."),
 masked where the row is; it said the raw id. On a connected computer **Revoke** is `destructive` and asks first,
-since this device must then pair again; **Remove** stays `secondary` and asks
+since this device must then pair again; **Remove** is `destructive` and asks
 first while this device's key may still work, because it deletes that key. With a
 key that has expired, was revoked or lost, or whose computer changed identity,
-Remove only clears the entry and asks nothing. Maintenance's rows are **Pane
+Remove only clears the entry, so it is `secondary` and asks nothing. Maintenance's rows are **Pane
 layout** and **Window size and position**. Resetting the pane layout
 replaces the current workspace's panes with one start pane and preserves
 threads, other layouts, sidebar and dock preferences.
@@ -666,8 +666,9 @@ Copy from the other list and Reset at its foot). A page says once what its setti
 row to row: one line under the title names what most of them apply to and then
 the exceptions ("Applies to this app, except Default folder, which applies to
 this computer."), the first two and a count when there are more than three; it
-wraps where the window is narrow, since the exceptions are the point of it. No
-row carries a mark of its own, since on a mixed page nearly every row had one,
+wraps where the window is narrow, since the exceptions are the point of it. A row
+most windows do not draw, such as the choice between two image profiles, is left
+out. No row carries a mark of its own, since on a mixed page nearly every row had one,
 and a page of one place says nothing in view and keeps the scope in the header
 for a screen reader. Settings folds long choices it does not need
 open: the built-in background pictures are the **All pictures** fold under the tiles,

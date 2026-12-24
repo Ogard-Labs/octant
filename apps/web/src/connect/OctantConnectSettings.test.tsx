@@ -48,7 +48,7 @@ const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOSt
 beforeEach(() => localStorage.clear());
 afterEach(() => void vi.useRealTimers());
 
-const NONE_PAIRED: ReadonlySet<string> = new Set();
+const NONE_PAIRED = () => undefined;
 
 /** Every part of Connect, in the order Computers & devices draws them. */
 function show(

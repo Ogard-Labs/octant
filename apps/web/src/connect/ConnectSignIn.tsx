@@ -7,6 +7,7 @@ import {
 import { isConnectHostCommand, type ConnectHostSignIn } from "@octant/contracts/octant-connect";
 import { connectAddressFromTyped } from "@octant/domain";
 import { useId, useState, type ReactNode } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { SettingRow, SettingsAddField, SettingsState } from "../settings/primitives";
 import { openExternalUrl, type ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -28,6 +29,7 @@ export function ConnectSignIn(props: {
   readonly focused?: boolean;
 }) {
   const { connect } = props;
+  const display = useSettingsDisplay();
   const [address, setAddress] = useState(
     props.startAddress === undefined ? "" : connectAddressName(props.startAddress),
   );
@@ -130,7 +132,7 @@ export function ConnectSignIn(props: {
   return (
     <>
       <SettingRow
-        description={connectAddressName(about.address)}
+        description={display.text(connectAddressName(about.address), "host")}
         label="Address"
         scope="host"
         settingId="connect-address"
@@ -220,9 +222,10 @@ export function ConnectBrowserRow(props: {
   readonly onStop: () => void;
 }) {
   const { connect, signIn } = props;
+  const display = useSettingsDisplay();
   return (
     <SettingRow
-      description={connectCodeWords(signIn)}
+      description={display.text(connectCodeWords(signIn))}
       label="Finish in your browser"
       scope="host"
       settingId="connect-code"
@@ -265,6 +268,7 @@ function ConnectCodeRow(props: {
   readonly onEnded: (reason: string | undefined) => void;
 }) {
   const { connect, signIn } = props;
+  const display = useSettingsDisplay();
   const { via } = signIn;
   const [code, setCode] = useState("");
   const [problem, setProblem] = useState<string>();
@@ -279,7 +283,7 @@ function ConnectCodeRow(props: {
     <ConnectFieldRow
       autoComplete="one-time-code"
       busy={connect.busy}
-      description={connectCodeWords(signIn)}
+      description={display.text(connectCodeWords(signIn))}
       label={
         via.kind === "email" && via.delivery === "mail" ? "Type the code from the mail" : "Code"
       }
@@ -358,6 +362,7 @@ function ConnectFieldRow(props: {
   readonly focused?: boolean;
 }) {
   const id = useId();
+  const display = useSettingsDisplay();
   const ready = !props.busy && props.value.trim() !== "";
   return (
     <SettingRow
@@ -382,7 +387,7 @@ function ConnectFieldRow(props: {
             : { "aria-describedby": `${id}-error`, "aria-invalid": true })}
           autoComplete={props.autoComplete}
           id={id}
-          onChange={(event) => props.setValue(event.target.value)}
+          {...display.field(props.value, props.setValue, "account")}
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             event.preventDefault();
@@ -391,7 +396,6 @@ function ConnectFieldRow(props: {
           placeholder={props.placeholder}
           spellCheck={false}
           type={props.type ?? "text"}
-          value={props.value}
         />
         {props.secondary}
         <OctantButton

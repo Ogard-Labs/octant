@@ -80,11 +80,30 @@ describe("settingsPageScope", () => {
     ).toEqual({ scope: "host" });
   });
 
+  it("names no row that a window may not draw", () => {
+    const said = (id: string) => {
+      const section = octantSettingsRegistry.sections.find((entry) => entry.id === id);
+      if (section === undefined) throw new Error(`the registry has no ${id} page`);
+      return settingsPageScope(section);
+    };
+    expect(said("voice")).toEqual({ scope: "app" });
+    expect(said("remote-access")).toEqual({ scope: "host" });
+  });
+
   it("names only rows the settings pages have", () => {
     const ids = new Set(
       octantSettingsRegistry.sections.flatMap((section) => section.settings.map(({ id }) => id)),
     );
-    for (const id of ["reset-window-bounds", "providers-computer", "browser-computer-address"]) {
+    for (const id of [
+      "reset-window-bounds",
+      "providers-computer",
+      "browser-computer-address",
+      "paired-host-updates-select",
+      "desktop-local-environment",
+      "image-profile-full-access",
+      "placement-enabled",
+      "video-profile-full-access",
+    ]) {
       expect(ids).toContain(id);
     }
   });

@@ -1505,7 +1505,7 @@ activity.
 A settle starts the archive window above, and the worktree cleanup rule that
 counts days since settling.
 
-**Settle when done** (Settings › General › Threads, **Settle threads
+**Settle when done** (Settings › Threads, **Settle threads
 automatically**, `putAwayThreadsWhenDone`, on by default; maintainer request,
 2026-11-24, made configurable by maintainer request, 2026-12-13) settles a
 thread once it is done, so finished work leaves the list without a second click.

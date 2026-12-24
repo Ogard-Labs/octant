@@ -751,7 +751,14 @@ export function SettingsView(props: SettingsViewProps) {
       ? undefined
       : availableSections.find((section) => section.id === route.activeSection);
   const activePageScope =
-    activeSectionEntry === undefined ? undefined : settingsPageScope(activeSectionEntry);
+    activeSectionEntry === undefined
+      ? undefined
+      : settingsPageScope({
+          ...activeSectionEntry,
+          settings: activeSectionEntry.settings.filter((row) =>
+            isSettingAvailable(row, capabilities),
+          ),
+        });
   const activeSectionScope = activePageScope?.scope;
   const hostComputer = thisComputerName(useHostPlatform());
   const activeSectionDescription =

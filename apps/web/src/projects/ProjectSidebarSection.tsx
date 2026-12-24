@@ -232,6 +232,8 @@ import { createPortal } from "react-dom";
 import { SidebarScopeSlotContext } from "../shell/sidebarScopeSlot";
 
 const EMPTY_LINEAGE_THREADS: ReadonlyArray<ChatThreadNavigationItem> = [];
+/** Asks this list has met. The window keeps its last one, and a list drawn again would obey it twice. */
+const ANSWERED_ASKS = new WeakSet<object>();
 const EMPTY_THREAD_ACTIONS: ThreadRowActions = {};
 
 type ThreadGroupId = "recents" | "all" | "unfiled";
@@ -817,15 +819,14 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   }
 
   const [askedGroup, setAskedGroup] = useState<string>();
-  const listRequestSequence = props.listRequest?.sequence;
   useEffect(() => {
     const request = props.listRequest;
-    if (request === undefined) return;
+    if (request === undefined || ANSWERED_ASKS.has(request)) return;
+    ANSWERED_ASKS.add(request);
     // Working stands in the list and nowhere in the tree.
     if (request.view === "working") showArrangement("status");
     setAskedGroup(request.view);
-    // The sequence is the request; the object around it is rebuilt every render.
-  }, [listRequestSequence]);
+  }, [props.listRequest]);
   // In a render of its own, so the fold is the one the arrangement now shown keeps.
   useEffect(() => {
     if (askedGroup === undefined) return;
@@ -856,7 +857,8 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
 
   useEffect(() => {
     const request = props.expandProjectThreadsRequest;
-    if (request === undefined) return;
+    if (request === undefined || ANSWERED_ASKS.has(request)) return;
+    ANSWERED_ASKS.add(request);
     folds.setFolded([String(request.projectId)], false);
     setFocusedProjectThreads(request.projectId);
   }, [props.expandProjectThreadsRequest]);

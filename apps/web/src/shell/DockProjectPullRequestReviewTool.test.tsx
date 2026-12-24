@@ -184,7 +184,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
     expect(opener).not.toHaveAttribute("aria-hidden");
     await user.tab();
-    expect(screen.getByRole("button", { name: "Confirm merge" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Merge #12" })).toHaveFocus();
     await user.tab();
     expect(warning.contains(document.activeElement)).toBe(false);
     await user.tab({ shift: true });
@@ -197,7 +197,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     expect(onMerge).not.toHaveBeenCalled();
     expect(opener).toHaveFocus();
     await user.click(opener);
-    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await user.click(screen.getByRole("button", { name: "Merge #12" }));
 
     expect(onMerge).toHaveBeenCalledWith("squash", "9".repeat(40));
     expect(
@@ -221,7 +221,7 @@ describe("DockProjectPullRequestReviewTool", () => {
       />,
     );
     await user.click(await screen.findByRole("button", { name: "Merge" }));
-    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await user.click(screen.getByRole("button", { name: "Merge #12" }));
 
     expect(
       await screen.findByText("Merge refused: the required checks have not all passed."),
@@ -239,7 +239,7 @@ describe("DockProjectPullRequestReviewTool", () => {
       />,
     );
     await user.click(await screen.findByRole("button", { name: "Merge" }));
-    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await user.click(screen.getByRole("button", { name: "Merge #12" }));
 
     expect(
       await screen.findByText(/this device is not one of its owners.*Nothing merged\./),
@@ -261,7 +261,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     );
     const opener = await screen.findByRole("button", { name: "Merge" });
     await user.click(opener);
-    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await user.click(screen.getByRole("button", { name: "Merge #12" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(opener).toHaveFocus();
@@ -316,7 +316,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     expect(
       await screen.findByRole("region", { name: "Confirm Merge when ready" }),
     ).toHaveTextContent("9999999");
-    await user.click(screen.getByRole("button", { name: "Confirm Merge when ready" }));
+    await user.click(screen.getByRole("button", { name: "Merge when ready" }));
     expect(setMergeWhenReady).toHaveBeenCalledWith({
       kind: "enable",
       target: query,
@@ -993,7 +993,7 @@ describe("a GitLab merge request in the review", () => {
       "Link a Code thread to this merge request to use Auto-fix.",
     );
     await user.click(await screen.findByRole("switch", { name: "Merge when ready" }));
-    await user.click(screen.getByRole("button", { name: "Confirm Merge when ready" }));
+    await user.click(screen.getByRole("button", { name: "Merge when ready" }));
     expect(setMergeWhenReady).toHaveBeenCalledWith({
       kind: "enable",
       target: gitlabQuery,
@@ -1006,7 +1006,7 @@ describe("a GitLab merge request in the review", () => {
     expect(screen.getByRole("region", { name: "Confirm merge request merge" })).toHaveTextContent(
       "Merge merge request !12?",
     );
-    await user.click(screen.getByRole("button", { name: "Confirm merge" }));
+    await user.click(screen.getByRole("button", { name: "Merge !12" }));
     expect(onMerge).toHaveBeenCalledWith("squash", "9".repeat(40));
     expect(
       await screen.findByText("Merged merge request !12. Refreshing its review state."),

@@ -8,7 +8,7 @@ export const AGENT_MCP_PATH = "/api/agent-access/mcp";
 export const AGENT_CLAIM_PATH = "/api/agent-access/claim";
 
 const REFUSED_CREDENTIAL =
-  "Octant refused this agent's credential: the grant is revoked or expired, or its key is not confirmed yet. Ask the person to check Settings › Agent access.";
+  "Octant refused this agent's credential: the grant is revoked or expired, or its key is not confirmed yet. Ask the person to check Settings › Computers & devices › Agent access.";
 
 export interface AgentMcpBridgePorts {
   readonly connection: AgentConnectionFile;

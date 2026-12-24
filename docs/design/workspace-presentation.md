@@ -1126,7 +1126,7 @@ the sidebar is hidden.
 
 **Account face.** The last thing in either rail is one round face: the person's
 picture, else the initials of the name they gave on the avatar colour they chose
-in Settings › Profile, else a person glyph (16px), in a 24px avatar on the
+in Settings › General, else a person glyph (16px), in a 24px avatar on the
 36px face. Its accessible name is
 "Account menu" and the person's name.
 It opens the account menu beside the rail, headed by their name, with Settings
@@ -1295,10 +1295,10 @@ square, with no outline, between lines the panel already draws; a curve beside
 a straight divider read as a card inside a column. In any column wider than it
 needs, its rows keep the width they have beside a thread (about 360px at the
 default size) from the leading edge, and the rest stays empty: a value half a
-window from its label had to be followed with a finger. The card's 8px comes
-out of its own width, never the
-thread's. Why: both stood full height in the same track, so the pin moved
-one hairline and read as doing nothing. Close dismisses the inspector
+window from its label had to be followed with a finger. On a phone, hardly
+wider than that, they run to the sheet's edge. The card's 8px comes out of its
+own width, never the thread's. Why: both stood full height in the same track,
+so the pin moved one hairline and read as doing nothing. Close dismisses the inspector
 without changing that choice.
 Pinned as the pane's column, the region also holds the thread's Browser
 picture-in-picture cards at its foot, under the body and in view while it
@@ -3224,10 +3224,10 @@ otherwise follows has none, and it adds no restriction (maintainer decision,
 2026-12-07).
 
 A terminal keeps 10,000 lines of output above the screen by default, which
-Settings › Text › Terminal scrollback changes from 1,000 to 100,000 for this
-client ([Settings](settings.md#groups-and-pages)). The default is about the
-10 MB the terminal Octant follows keeps at ordinary widths; the engine's own
-1,000 lost the start of a build log before the build ended (maintainer
+Settings › Editor & terminal › Terminal scrollback changes from 1,000 to
+100,000 for this client ([Settings](settings.md#groups-and-pages)). The default
+is about the 10 MB the terminal Octant follows keeps at ordinary widths; the
+engine's own 1,000 lost the start of a build log before the build ended (maintainer
 decision, 2026-12-07).
 
 Inactive terminal tabs retain a readable secondary label. Where the starting
@@ -3260,10 +3260,11 @@ closing all its tabs. A tab behind another keeps its program's name, so its
 close asks too; the side and bottom panels' own Terminal is one tab in every
 thread, so it names, and asks about, only the program of the thread the panel
 shows. A close that leaves the shell running (the thread's own Terminal,
-leaving a thread, closing the window) has nothing to ask. Settings › Text › Ask before stopping a busy terminal, on by default,
-turns the question off for this client. The question protects the person's
-own work from a slip, the way the terminal Octant follows asks, and is theirs
-to turn off (maintainer decision, 2026-12-07).
+leaving a thread, closing the window) has nothing to ask. Settings › Editor &
+terminal › Ask before stopping a busy terminal, on by default, turns the
+question off for this client. The question protects the person's own work from
+a slip, the way the terminal Octant follows asks, and is theirs to turn off
+(maintainer decision, 2026-12-07).
 
 A web address or a file path in the output is a link: it underlines under the
 pointer and opens on a plain click, and Shift+click or a drag selects text
@@ -3381,7 +3382,7 @@ A surface that takes Tab and Escape for its own use is never a keyboard trap.
 The terminal sends every key to its shell, so it has one documented way out:
 `Mod+Escape` moves focus to the next control and `Mod+Shift+Escape` to the
 previous one (Command on Apple hardware, Control elsewhere), sending nothing
-to the shell, and both are remappable under Settings › Keyboard shortcuts.
+to the shell, and both are remappable under Settings › Keybindings.
 Chosen because a shell reads a bare Escape and Control letters but nothing
 distinctive from a modified Escape, Command chords never reach a shell on
 Apple hardware, and no application-menu accelerator claims it; Windows and
@@ -3399,7 +3400,7 @@ With several terminals open for one thread, `Mod+Shift+ArrowDown`
 pressed in a terminal, put the caret in the next or previous one, wrapping at
 the ends. In a split Terminal tab they first step through the tab's shells,
 left before right and top before bottom, and past either end move on to the
-next terminal. Both are remappable under Settings › Keyboard shortcuts, send nothing
+next terminal. Both are remappable under Settings › Keybindings, send nothing
 to the shell, and never move focus out of the terminals; with one terminal they
 do nothing. The order is the panes as laid out, then the bottom panel's
 Terminal, then the dock's Terminal sessions in tab order. Provider program

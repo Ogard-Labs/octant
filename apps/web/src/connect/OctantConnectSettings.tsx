@@ -3,6 +3,7 @@ import { connectAddressName, connectRefusalWords } from "@octant/client-runtime/
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import type { ShellSettings } from "@octant/contracts/shell";
 import { useRef, useState, type ReactNode } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import {
   SettingAnchor,
   SettingGroup,
@@ -86,6 +87,7 @@ export function OctantConnect(
   const connect = useConnectPage(props.hub);
   const { status } = connect;
   const [ended, setEnded] = useState<string>();
+  const display = useSettingsDisplay();
   const account = useConnectAccount({
     addComputerThroughConnect: props.addComputerThroughConnect,
     connect,
@@ -138,7 +140,7 @@ export function OctantConnect(
             ) : (
               <SettingRow
                 description="To change account, sign out here first."
-                label={signedIn.email}
+                label={display.text(signedIn.email, "account")}
                 scope="host"
                 settingId="connect-account"
               >
@@ -148,8 +150,9 @@ export function OctantConnect(
           </div>
           {signedIn === undefined ? null : (
             <SettingsState kind="error">
-              This computer's sign-in to {connectAddressName(signedIn.address)} has ended. Sign in
-              again with the same address.
+              This computer's sign-in to{" "}
+              {display.text(connectAddressName(signedIn.address), "host")} has ended. Sign in again
+              with the same address.
             </SettingsState>
           )}
           {signedIn !== undefined || ended === undefined ? null : (
@@ -324,6 +327,7 @@ function SignedIn(
   },
 ) {
   const { connect, signedIn, status } = props;
+  const display = useSettingsDisplay();
   const [name, setName] = useState(signedIn.name);
   const [problem, setProblem] = useState<string>();
   const change = async (command: Parameters<ConnectHost["run"]>[0]) =>
@@ -333,9 +337,9 @@ function SignedIn(
     <SettingsSection description={INTRO} id="settings-octant-connect" title="Octant Connect">
       <div className="setgroup">
         <SettingRow
-          description={`${connectAddressName(signedIn.address)} · ${CONTACT[signedIn.contact]}`}
+          description={`${display.text(connectAddressName(signedIn.address), "host")} · ${CONTACT[signedIn.contact]}`}
           focused={focused("connect-address")}
-          label={signedIn.email}
+          label={display.text(signedIn.email, "account")}
           scope="host"
           settingId="connect-address"
         >
@@ -357,8 +361,7 @@ function SignedIn(
             <OctantInput
               id="connect-name-field"
               maxLength={64}
-              onChange={(event) => setName(event.target.value)}
-              value={name}
+              {...display.field(name, setName, "host")}
             />
             <OctantButton
               disabled={connect.busy || name.trim() === "" || name.trim() === signedIn.name}
