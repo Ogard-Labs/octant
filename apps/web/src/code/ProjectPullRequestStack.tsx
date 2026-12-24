@@ -11,6 +11,9 @@ import {
 } from "@octant/contracts";
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { useDiffDisplay } from "./diffDisplayMask";
+import { mergeConfirmationSkips, type MergeConfirmationSkips } from "./mergeConfirmationSkips";
+import { NewTestSkipNotice } from "./NewTestSkipNotice";
 import { pullRequestRowStateMark } from "./pullRequestState";
 import {
   reviewStack,
@@ -82,7 +85,12 @@ type StackAction = "merge" | "rebase";
 type MergeState =
   | { readonly step: "idle" }
   | { readonly step: "reading"; readonly action: StackAction }
-  | { readonly step: "reviewed"; readonly action: StackAction; readonly stack: ReviewedStack }
+  | {
+      readonly step: "reviewed";
+      readonly action: StackAction;
+      readonly stack: ReviewedStack;
+      readonly findings?: ReadonlyArray<MergeConfirmationSkips | undefined>;
+    }
   | {
       readonly step: "merging";
       readonly action: StackAction;
@@ -97,6 +105,7 @@ type MergeState =
  * list is a cached snapshot, and a person confirms heads, not a remembered order.
  */
 export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
+  const display = useDiffDisplay();
   const [state, setState] = useState<MergeState>({ step: "idle" });
   const cancelButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -118,7 +127,15 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
     setState({ step: "reading", action });
     try {
       const views = await Promise.all(layers.map((layer) => props.readLayer(layer)));
-      setState({ step: "reviewed", action, stack: reviewStack(views, action, props.forge) });
+      const stack = reviewStack(views, action, props.forge);
+      const findings =
+        action === "merge" && stack.status === "ready"
+          ? views.map((view, index) => {
+              const layer = layers[index];
+              return layer && mergeConfirmationSkips(view, layer, display);
+            })
+          : [];
+      setState({ step: "reviewed", action, stack, findings });
     } catch {
       setState({
         step: "reviewed",
@@ -341,12 +358,18 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
                 Merge {open.layers.length} {noun} into {open.destination}?
               </strong>
               <ol className="code-pr-stack__heads">
-                {open.layers.map((layer) => (
-                  <li key={layer.number}>
-                    {sign}
-                    {layer.number} <code>{layer.headSha.slice(0, 7)}</code>
-                  </li>
-                ))}
+                {open.layers.map((layer, index) => {
+                  const evidence = state.step === "reviewed" ? state.findings?.[index] : undefined;
+                  return (
+                    <li key={layer.number}>
+                      {sign}
+                      {layer.number} <code>{layer.headSha.slice(0, 7)}</code>
+                      {evidence?.display === display && (
+                        <NewTestSkipNotice skips={evidence.skips} truncated={evidence.truncated} />
+                      )}
+                    </li>
+                  );
+                })}
               </ol>
               <p>
                 They merge bottom first, with {METHOD_WORDS[method]}. Octant points each next layer

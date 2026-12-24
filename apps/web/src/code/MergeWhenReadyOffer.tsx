@@ -3,6 +3,8 @@ import type { CodeClient } from "@octant/client-runtime";
 import type { CodeProjectPullRequestSwitchTarget } from "@octant/contracts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { useMergeConfirmationSkips } from "./mergeConfirmationSkips";
+import { NewTestSkipNotice } from "./NewTestSkipNotice";
 import { pullRequestControlsLoadMessage, switchRefusalCopy } from "./ProjectPullRequestSupport";
 
 export type MergeWhenReadyOfferClient = Pick<
@@ -26,9 +28,15 @@ export function MergeWhenReadyOffer(props: {
   const [message, setMessage] = useState<string>();
   const [done, setDone] = useState(false);
   const cancel = useRef<HTMLButtonElement>(null);
+  const { readCached, evidence, clear } = useMergeConfirmationSkips(props.target);
   const turnOn = props.client.setProjectPullRequestMergeWhenReady;
   if (turnOn === undefined) return null;
   const ref = `${props.target.repositoryOwner}/${props.target.repositoryName}#${String(props.target.number)}`;
+
+  function close() {
+    clear();
+    setOpen(false);
+  }
 
   async function confirm(): Promise<void> {
     if (busy || turnOn === undefined) return;
@@ -62,7 +70,7 @@ export function MergeWhenReadyOffer(props: {
       );
     } finally {
       setBusy(false);
-      setOpen(false);
+      close();
     }
   }
 
@@ -71,7 +79,10 @@ export function MergeWhenReadyOffer(props: {
       <OctantButton
         aria-label={`Merge ${ref} when ready`}
         disabled={done || busy}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+          void readCached(props.client);
+        }}
         size="sm"
         type="button"
         variant="outline"
@@ -85,7 +96,7 @@ export function MergeWhenReadyOffer(props: {
           initialFocus={cancel}
           label={`Merge ${ref} when ready`}
           onClose={() => {
-            if (!busy) setOpen(false);
+            if (!busy) close();
           }}
           open
         >
@@ -93,11 +104,18 @@ export function MergeWhenReadyOffer(props: {
           <p className="octant-confirmation__description">
             GitHub merges the pull request at its current head once its required checks and reviews
             pass. You can turn it off from the pull request.
+            {evidence && (
+              <>
+                {" "}
+                The cached diff is for <code>{evidence.headSha.slice(0, 7)}</code>.
+              </>
+            )}
           </p>
+          {evidence && <NewTestSkipNotice skips={evidence.skips} truncated={evidence.truncated} />}
           <div className="octant-dialog__actions">
             <OctantButton
               disabled={busy}
-              onClick={() => setOpen(false)}
+              onClick={close}
               ref={cancel}
               type="button"
               variant="outline"
