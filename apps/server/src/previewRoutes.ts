@@ -320,6 +320,7 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
         const reply = await dependencies.service.text({
           authority,
           request: body,
+          currentWindow,
           current: async () => {
             const latest = await current();
             return latest !== undefined && JSON.stringify(latest) === JSON.stringify(authority);

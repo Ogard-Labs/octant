@@ -27,6 +27,7 @@ export function DocumentQuoteScope(props: {
     (status === "ready" || status === "limited-fidelity") &&
     manifest?.capabilities.canSelect &&
     composer &&
+    !composer.reconnecting &&
     composer.mode === subject.mode &&
     composer.threadId === subject.threadId &&
     composer.projectId === subject.projectId &&

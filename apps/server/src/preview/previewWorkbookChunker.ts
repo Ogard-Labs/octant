@@ -22,6 +22,7 @@ import {
   workbookFormats,
   type WorkbookDateSystem,
 } from "./previewWorkbookDates";
+import { columnNumber, readMerge } from "../work/workWorkbookRange";
 import { readWorkZip } from "../work/workZipPort";
 import {
   computePreviewSourceVersionFromBytes,
@@ -169,30 +170,6 @@ function readFrozenPane(attrs: ReadonlyMap<string, string>): WorkbookFrozenPane 
   )
     return "unsupported";
   return { rows, columns };
-}
-
-function columnNumber(letters: string) {
-  let column = 0;
-  for (const letter of letters) column = column * 26 + letter.charCodeAt(0) - 64;
-  return column;
-}
-
-function readMerge(ref: string): WorkbookMergedRange | undefined {
-  const match = /^([A-Z]{1,3})([1-9]\d{0,5}):([A-Z]{1,3})([1-9]\d{0,5})$/.exec(ref);
-  if (!match) return undefined;
-  const startColumn = columnNumber(match[1] ?? "");
-  const endColumn = columnNumber(match[3] ?? "");
-  const startRow = Number(match[2]);
-  const endRow = Number(match[4]);
-  if (
-    startRow > endRow ||
-    startColumn > endColumn ||
-    (startRow === endRow && startColumn === endColumn) ||
-    endRow > MAX_PREVIEW_WORKBOOK_ROWS ||
-    endColumn > MAX_PREVIEW_WORKBOOK_COLUMNS
-  )
-    return undefined;
-  return { startRow, startColumn, endRow, endColumn };
 }
 
 function decodeWorksheet(

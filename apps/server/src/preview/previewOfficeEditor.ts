@@ -1,0 +1,141 @@
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import {
+  MAX_PREVIEW_EDITOR_BYTES,
+  type PreviewTextReply,
+  type PreviewTextRequest,
+} from "@octant/contracts/previews";
+import { physicalDirectoryIdentity } from "../threadWorkingDirectoryAuthority";
+import { readConfinedWorkFile } from "../work/workConfinedRead";
+import { liveWorkFilesystem as filesystem, type WorkFileStat } from "../work/workFilesystemPort";
+import { getWorkFormatAdapter } from "../work/workFormatAdapter";
+import { reviseOfficeStructure } from "../work/workOfficeRevision";
+import { decodeEditableSlides } from "../work/workPptxAdapter";
+import { officeSave } from "../work/workOfficeSave";
+import { parseDocument } from "./previewDocumentChunker";
+import { MAX_PREVIEW_DOCUMENT_BLOCKS, MAX_PREVIEW_CHUNK_TEXT_BYTES } from "./previewFormatBudget";
+import "../work/workFormatAdapters";
+
+interface OfficeEditInput {
+  readonly format: "docx" | "xlsx" | "pptx";
+  readonly request: PreviewTextRequest;
+  readonly path: string;
+  readonly root: string;
+  readonly relativePath: string;
+  readonly scope: () => string | undefined;
+  readonly current: () => Promise<boolean>;
+}
+
+// A guarded replacement changes the inode. Other windows and Project aliases
+// must wait for the installed revision before opening or comparing their own.
+const operations = new Map<string, Promise<void>>();
+
+export async function editPreviewOffice(input: OfficeEditInput): Promise<PreviewTextReply> {
+  const { path, root, relativePath } = input;
+  if (path !== join(root, relativePath)) return { kind: "unavailable" };
+  try {
+    const scope = input.scope();
+    const directory = physicalDirectoryIdentity(root);
+    if (!scope || !directory) return { kind: "unauthorized" };
+    const previous = operations.get(path);
+    const next = Promise.withResolvers<void>();
+    operations.set(path, next.promise);
+    try {
+      await previous;
+      const current = () =>
+        input.scope() === scope && physicalDirectoryIdentity(root) === directory;
+      if (!current()) return { kind: "unauthorized" };
+      return await editCurrent(
+        input,
+        JSON.stringify([scope, root, directory, relativePath, input.request.target]),
+        current,
+      );
+    } finally {
+      next.resolve();
+      if (operations.get(path) === next.promise) operations.delete(path);
+    }
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
+
+async function editCurrent(
+  input: OfficeEditInput,
+  binding: string,
+  current: () => boolean,
+): Promise<PreviewTextReply> {
+  const { path, request, format } = input;
+  const stat = await filesystem.stat(path);
+  if (!stat.isFile || stat.links !== 1 || stat.changedAt === undefined)
+    return { kind: "unsupported" };
+  if (stat.size > MAX_PREVIEW_EDITOR_BYTES) return { kind: "too-large" };
+  const source = await readConfinedWorkFile({
+    filesystem,
+    canonicalPath: path,
+    expected: stat,
+    unchangedSince: stat.changedAt,
+    maximumBytes: MAX_PREVIEW_EDITOR_BYTES,
+  });
+  if (!source) return { kind: "conflict" };
+  if (!(await input.current()) || !current()) return { kind: "unauthorized" };
+
+  function version(file: WorkFileStat, bytes: Uint8Array) {
+    // The editor uses the package digest to match the selection to its
+    // preview. Only the revision, which also pins the file and scope, can save.
+    const fileKey = createHash("sha256").update(bytes).digest("hex");
+    const revision = createHash("sha256")
+      .update(JSON.stringify([binding, file.device, file.inode, String(file.changedAt), fileKey]))
+      .digest("hex");
+    return { fileKey, revision };
+  }
+  const baseline = version(stat, source);
+  const { change } = request;
+  if (change && change.revision !== baseline.revision) return { kind: "conflict" };
+  if (change && Buffer.byteLength(change.text) > MAX_PREVIEW_EDITOR_BYTES)
+    return { kind: "too-large" };
+  const adapter = getWorkFormatAdapter(format);
+  if (!adapter) return { kind: "unsupported" };
+  let edited;
+  try {
+    const editable = format === "pptx" ? { ...adapter, decode: decodeEditableSlides } : adapter;
+    edited = reviseOfficeStructure(editable, source, change?.text);
+  } catch {
+    return { kind: "unsupported" };
+  }
+  const { bytes, text, previous } = edited;
+  if (Buffer.byteLength(previous) > MAX_PREVIEW_EDITOR_BYTES) return { kind: "too-large" };
+  if (format === "docx") {
+    // The viewer may omit compatibility branches that the adapter counts.
+    // A digest and one matching paragraph cannot distinguish repeated text.
+    const document = parseDocument(source, {
+      maxBlocks: MAX_PREVIEW_DOCUMENT_BLOCKS,
+      maxBlockTextBytes: MAX_PREVIEW_CHUNK_TEXT_BYTES,
+    });
+    const paragraphs = previous.split("\n");
+    if (
+      !document ||
+      document.truncated ||
+      document.blocks.length !== paragraphs.length ||
+      document.blocks.some((block, index) => block !== paragraphs[index])
+    )
+      return { kind: "unsupported" };
+  }
+  if (bytes.length > MAX_PREVIEW_EDITOR_BYTES || Buffer.byteLength(text) > MAX_PREVIEW_EDITOR_BYTES)
+    return { kind: "too-large" };
+  if (!change) return { kind: "ready", ...baseline, text };
+  let installed: WorkFileStat | undefined;
+  const outcome = await officeSave({
+    filesystem,
+    path,
+    change: { kind: "replace", source: { path, identity: stat, bytes: source }, bytes },
+    isCurrent: current,
+    signal: undefined,
+    saved: (file) => {
+      installed = file;
+    },
+  }).persist();
+  if (!current()) return { kind: "unauthorized" };
+  if (outcome === "stale") return { kind: "conflict" };
+  if (outcome !== true || !installed) return { kind: "failed" };
+  return { kind: "saved", ...version(installed, bytes), text };
+}
