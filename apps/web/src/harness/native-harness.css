@@ -14,9 +14,7 @@
   color: var(--color-destructive);
 }
 
-/* Model roles: one table of Role, Model and where the choice came from, a
-   hairline between rows. A block per role, each with its own Suggest and
-   Suggest from my benchmarks, read as a form rather than a list of roles. */
+/* The model roles table separates adjacent rows with a hairline. */
 .native-harness-roles__notice,
 .native-harness-job,
 .native-harness-card__head,

@@ -444,11 +444,14 @@ export type MobileCanvasDesignPageHtmlOutcome =
  * working over both direct connections and the hub device relay) so native
  * WebViews can render the page inside an isolated `sandbox="allow-scripts"`
  * `srcdoc` iframe without relying on platform WebView certificate trust.
+ * Paired connector tickets are issued for the authenticated read alone and
+ * must never be retried through the older public page route.
  */
 export async function fetchMobileCanvasDesignPageHtml(
   transport: MobileRemoteTransport,
   pagePath: string,
   signal?: AbortSignal,
+  purpose: "canvas" | "paired-app" = "canvas",
 ): Promise<MobileCanvasDesignPageHtmlOutcome> {
   const matched = DESIGN_PAGE_PATH_PATTERN.exec(pagePath);
   if (matched === null) {
@@ -466,7 +469,7 @@ export async function fetchMobileCanvasDesignPageHtml(
   });
   // Older hosts expose only the pre-auth `/api/canvas/design-page` route;
   // fall back once when the authenticated route is absent on that host.
-  if (response.status === 404) {
+  if (purpose === "canvas" && response.status === 404) {
     response = await transport.authenticatedFetch({
       method: "GET",
       path: fallbackPath,
@@ -484,7 +487,7 @@ export async function fetchMobileCanvasDesignPageHtml(
     };
   }
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
-  if (!contentType.includes("text/html")) {
+  if (contentType.split(";", 1)[0]?.trim() !== "text/html") {
     return { kind: "unavailable", reason: "The computer returned an unexpected visual format." };
   }
   const html = await response.text();

@@ -7,13 +7,14 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { readTranscriptText } from "./transcriptFind";
+import { readTranscriptCanvasIds, readTranscriptText } from "./transcriptFind";
 
 const INDEX_BATCH_SIZE = 32;
 
 interface IndexedRow<T> {
   readonly item: T;
   readonly text: ReadonlyArray<string>;
+  readonly canvasIds: ReadonlyArray<string>;
 }
 interface TextIndex<T> {
   readonly keys: ReadonlyArray<string>;
@@ -27,6 +28,7 @@ export function useTranscriptFindIndex<T>(
   itemKey: (item: T, index: number) => string,
   enabled: boolean,
   query: string,
+  visuals: ReadonlySet<string>,
   root: RefObject<HTMLDivElement | null>,
 ) {
   const keys = useMemo(() => (enabled ? items.map(itemKey) : []), [enabled, items, itemKey]);
@@ -66,7 +68,7 @@ export function useTranscriptFindIndex<T>(
       const row = root.current.querySelector(`[data-transcript-row][data-index="${i}"]`);
       const item = items[i];
       if (row === null || item === undefined) return;
-      next[i] = { item, text: readTranscriptText(row) };
+      next[i] = { item, text: readTranscriptText(row), canvasIds: readTranscriptCanvasIds(row) };
     }
     const last = batch[batch.length - 1];
     // A task boundary lets input/paint interrupt indexing. Closing Find or
@@ -94,6 +96,7 @@ export function useTranscriptFindIndex<T>(
       const key = keys[rowIndex];
       if (!enabled || item === undefined || key === undefined) return;
       const text = readTranscriptText(element);
+      const canvasIds = readTranscriptCanvasIds(element);
       setIndex((current) => {
         if (current === undefined) return current;
         const i = current.keys.indexOf(key);
@@ -101,12 +104,14 @@ export function useTranscriptFindIndex<T>(
         const previous = current.rows[i];
         if (
           previous?.item === item &&
+          previous.canvasIds.length === canvasIds.length &&
+          previous.canvasIds.every((id, offset) => id === canvasIds[offset]) &&
           previous.text.length === text.length &&
           previous.text.every((run, offset) => run === text[offset])
         )
           return current;
         const next = [...current.rows];
-        next[i] = { item, text };
+        next[i] = { item, text, canvasIds };
         return { ...current, rows: next };
       });
     },
@@ -118,8 +123,12 @@ export function useTranscriptFindIndex<T>(
   );
   const matches = useMemo(() => {
     const needle = query.toLowerCase();
-    const found: Array<{ readonly row: number; readonly first: number; readonly count: number }> =
-      [];
+    const found: Array<{
+      readonly row: number;
+      readonly first: number;
+      readonly count: number;
+      readonly canvasIds: ReadonlyArray<string>;
+    }> = [];
     let total = 0;
     if (needle !== "" && !pending && rows !== undefined) {
       rows.forEach((entry, row) => {
@@ -137,11 +146,14 @@ export function useTranscriptFindIndex<T>(
           }
           counts.current.set(entry.text, { query: needle, count });
         }
-        if (count > 0) found.push({ row, first: total, count });
+        for (const id of entry.canvasIds) {
+          if (visuals.has(id)) count++;
+        }
+        if (count > 0) found.push({ row, first: total, count, canvasIds: entry.canvasIds });
         total += count;
       });
     }
     return { rows: found, total };
-  }, [pending, query, rows]);
+  }, [pending, query, rows, visuals]);
   return { batch, pending, matches, refreshRow };
 }

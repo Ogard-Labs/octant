@@ -44,6 +44,29 @@ describe("useCodeFileChangeWatch", () => {
     vi.useRealTimers();
   });
 
+  it("replaces a root watch when the caller switches to a recursive tree", async () => {
+    const watch = vi.fn(async function* (_target: unknown, _signal: AbortSignal) {});
+    const client = { watch };
+    const { rerender, unmount } = renderHook(
+      (rootOnly: boolean) =>
+        useCodeFileChangeWatch({
+          client,
+          threadId,
+          checkoutId,
+          enabled: true,
+          rootOnly,
+          onChanged: () => undefined,
+        }),
+      { initialProps: true },
+    );
+    expect(watch.mock.calls[0]?.[0]).toMatchObject({ threadId, checkoutId, rootOnly: true });
+    rerender(false);
+    expect(watch.mock.calls[0]?.[1].aborted).toBe(true);
+    expect(watch.mock.calls[1]?.[0]).not.toHaveProperty("rootOnly");
+    unmount();
+    expect(watch.mock.calls[1]?.[1].aborted).toBe(true);
+  });
+
   it("reopens a dropped watch", async () => {
     const dropped = watchThat("drops");
     const { unmount } = watching(dropped);

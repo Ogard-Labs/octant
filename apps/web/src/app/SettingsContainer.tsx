@@ -169,8 +169,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     serverProjectsClient,
     usageClient,
     usageDashboardClient,
-    benchmarksClient,
-    chatClient,
   } = props.clients;
   // The GitLab routes serve the local window only; a base URL the client
   // refuses leaves Settings with its "read on the owning computer" note.
@@ -298,10 +296,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
         {...(pendingUsageFilter === undefined ? {} : { initialFilter: pendingUsageFilter })}
         usageQuery={usageClient}
         diagnosticsClient={usageClient}
-        benchmarksClient={benchmarksClient}
-        chatClient={chatClient}
-        providerSnapshot={providerController.snapshot}
-        codeProjects={codeProjects}
       />
     </Suspense>
   );
@@ -450,8 +444,6 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       linearProjects={allProjects}
       onProjectLinearTargetChange={actions.setProjectLinearTarget}
       usageClient={usageClient}
-      benchmarksClient={benchmarksClient}
-      chatClient={chatClient}
       codeProjects={codeProjects}
       onOpenUsageSubject={openUsageSubject}
       onOpenWorkflowHistory={props.onOpenWorkflowHistory}

@@ -14,6 +14,8 @@ import { PlanBlock } from "../canvas/blocks/PlanBlock";
 import { BoardBranchConflicts } from "../code/BoardBranchConflicts";
 import "../code/board-branch-preview.css";
 import { CodeMessageReview } from "../code/CodeMessageReview";
+import { ParallelRunComparisonPanel } from "../linkedThread/ParallelRunComparisonPanel";
+import { reviewedAttempts } from "../linkedThread/parallelRunComparison.test-support";
 import { SnoozeDialog } from "../projects/ThreadSnoozeDialog";
 import "../styles/canvas.css";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
@@ -41,7 +43,7 @@ host.className = "visual-check";
 host.dataset.returnProbe = "";
 document.body.append(host);
 const root = createRoot(host);
-type Step = "read" | "review" | "return" | "snooze" | "conflicts" | "plan";
+type Step = "read" | "review" | "return" | "snooze" | "conflicts" | "plan" | "comparison";
 
 declare global {
   interface Window {
@@ -53,6 +55,23 @@ declare global {
 document.getElementById("root")?.setAttribute("hidden", "");
 window.showThreadReturn = (step) => {
   const key = `return-${window.innerWidth}`;
+  if (step === "comparison") {
+    root.render(
+      <IconDefaults>
+        <ParallelRunComparisonPanel
+          busy={false}
+          comparison={reviewedAttempts}
+          onRefresh={() => {
+            host.dataset.reviewed = key;
+          }}
+          onBringHome={() => {
+            throw new Error("Comparison must not merge a run");
+          }}
+        />
+      </IconDefaults>,
+    );
+    return;
+  }
   if (step === "plan") {
     const block = decodeCanvasBlock({
       kind: "plan",

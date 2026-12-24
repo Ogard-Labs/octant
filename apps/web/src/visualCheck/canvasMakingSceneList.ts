@@ -4,7 +4,8 @@ import type { SceneMeta } from "./sceneList";
  * The ways a person gets a look or a template made and keeps it: the
  * generator in a Project with its references, the Look panel listing looks
  * skills offer, a choice whose chosen look can be kept, the Artifacts page
- * before anything is made, its New menu open, its gallery, and its templates.
+ * before anything is made, its New menu open, its gallery, its templates, and
+ * the reviews of what is saved as Excel or PowerPoint.
  * Kept apart from the components that draw them so the check, which runs in
  * Node, can read the list without importing a stylesheet.
  */
@@ -24,4 +25,8 @@ export const CANVAS_MAKING_SCENES: ReadonlyArray<SceneMeta> = [
   },
   { id: "artifacts-gallery", narrow: true },
   { id: "artifacts-templates", waitFor: ".canvas-start-from .picture-tile" },
+  // What each editable download shows before it is made: a workbook of two
+  // sheets, and a deck.
+  { id: "canvas-save-excel", narrow: true },
+  { id: "canvas-save-powerpoint", narrow: true },
 ];

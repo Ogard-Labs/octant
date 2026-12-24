@@ -85,6 +85,30 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
           animations: "disabled",
         });
     }
+    await page.evaluate(() => window.showThreadReturn("comparison"));
+    const comparison = probe.getByRole("region", { name: "Parallel run outcomes" });
+    const mixed = comparison.getByRole("listitem", { name: "Attempt B" });
+    await mixed.getByText("Committed and uncommitted").waitFor();
+    expect(await mixed.innerText()).toContain("Uncommitted · Shared");
+    expect(await mixed.innerText()).toContain("PreviousReleaseAndDownloadHistoryPanel.tsx");
+    expect(await comparison.innerText()).toContain("Git could not verify a clean merge");
+    const ready = comparison.getByRole("button", { name: "Bring it home" });
+    expect(await ready.count()).toBe(1);
+    await comparison.getByRole("button", { name: "Re-read" }).focus();
+    await page.keyboard.press("Enter");
+    expect(await probe.getAttribute("data-reviewed")).toBe(`return-${width}`);
+    await page.keyboard.press("Tab");
+    expect(await ready.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await probe.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(
+      await comparison
+        .getByRole("list")
+        .evaluateAll((lists) => lists.every((list) => list.scrollWidth <= list.clientWidth + 1)),
+    ).toBe(true);
+    await page.screenshot({
+      path: resolve(artifacts, `parallel-comparison-${width}.png`),
+      animations: "disabled",
+    });
     await page.evaluate(() => window.showThreadReturn("conflicts"));
     const warning = probe.getByRole("status", { name: "Branch conflicts" });
     await warning.waitFor();

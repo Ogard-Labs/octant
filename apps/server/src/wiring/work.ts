@@ -42,19 +42,11 @@ import { decodeComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import { randomUUID } from "node:crypto";
 import { createCoordinatorCountStore } from "../coordinator/coordinatorCountStore";
 import { WorkMessageWake } from "../work/workMessageWake";
-import {
-  FinishedReportSettle,
-  managedChildWorkPending,
-} from "../finishedReceipts/finishedReportSettle";
-import { threadSettledSince } from "../finishedReceipts/threadSettledSince";
-import { finishedReportStillStands } from "@octant/domain/thread-completion-policy";
-import { workTurnDecision } from "../turnDecisions/workTurnDecisions";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { mkdirSync, rmSync } from "node:fs";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  decodeAgentRunParentThreadId,
   decodeChatThreadId,
   decodeCodeEvidenceContentId,
   decodeCodeOperationId,
@@ -70,7 +62,6 @@ import {
   decodeWindowId,
   decodeWorkThreadId,
   decodeWorkTurnId,
-  decodeWorkTurnUpdated,
   decodeWorkTurnRequestId,
   decodeWorkAttachmentId,
   decodeWorkAttachmentMediaType,
@@ -484,6 +475,8 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
       readonly threadId: string;
       readonly projectId: string;
       readonly workspaceRoot?: string;
+      readonly fullAccess: () => boolean;
+      readonly previewLead?: Pick<WorkThread, "providerInstanceId" | "modelId">;
       readonly allowed?: () => boolean;
     }) => AppManagedToolSet | undefined;
   };
@@ -1895,6 +1888,12 @@ export function wireWork(deps: WorkDependencies) {
               threadId: String(input.thread.id),
               projectId: String(input.thread.projectId),
               ...(input.projectRoot.length > 0 ? { workspaceRoot: input.projectRoot } : {}),
+              fullAccess: () =>
+                runningLevel().posture === "full-access" &&
+                workThreadProjection.read(input.thread.id)?.access === "full-access",
+              ...(input.routineRun === undefined && !isRoutineHostScope(input.windowId)
+                ? { previewLead: input.thread }
+                : {}),
               allowed: () => {
                 const active = runningWorkTurns.get(String(input.thread.id));
                 const thread = workThreadProjection.read(input.thread.id);
@@ -4431,77 +4430,6 @@ export function wireWork(deps: WorkDependencies) {
     yield* Effect.addFinalizer(() => Effect.sync(() => clearInterval(workCoordinatorSweepTimer)));
     const unsubscribeWorkMessageWake = persistence.journal.subscribeCommitted((append) =>
       workMessageWake.onCommittedEvents(append.events),
-    );
-    // A turn that filed a finished report settles its thread once it completes.
-    const finishedReportSettle = new FinishedReportSettle({
-      turnUpdate: (event) => {
-        if (event.eventName !== "work.turn-updated@1") return undefined;
-        const updated = decodeWorkTurnUpdated(event.payload);
-        return {
-          threadId: String(updated.threadId),
-          turnId: String(updated.turnId),
-          completed: updated.status === "completed",
-        };
-      },
-      latestReportTurnId: (threadId) => {
-        const latest = finishedReceipts.latest(threadId);
-        return latest === undefined || latest.stale ? undefined : latest.receipt.turnId;
-      },
-      reportStillStands: (threadId, reportTurnId) => {
-        const latest = workTurnProjection.listForThread(decodeWorkThreadId(threadId)).at(-1);
-        const report = finishedReceipts.latest(threadId);
-        return (
-          report !== undefined &&
-          finishedReportStillStands({
-            reportTurnId,
-            latestTurn:
-              latest === undefined
-                ? undefined
-                : { turnId: String(latest.turnId), completed: latest.status === "completed" },
-            settledSinceReport: threadSettledSince(persistence.journal, {
-              aggregateType: "work-thread",
-              threadId,
-              since: report.receipt.recordedAt,
-            }),
-          })
-        );
-      },
-      enabled: () =>
-        effectiveThreadSettleRules(
-          persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-        ).finishedReport,
-      settle: async (threadId) => {
-        const id = decodeWorkThreadId(threadId);
-        const thread = workThreadProjection.read(id);
-        if (thread === undefined) return { status: "skipped", reason: "not-found" };
-        // A finished turn that left the person a decision keeps the thread in view.
-        if (workTurnDecision(thread, workTurnProjection.listForThread(id)) !== undefined) {
-          return { status: "skipped", reason: "decision-pending" };
-        }
-        // A child still going, or one whose result the lead has not read, keeps
-        // the thread in view, as it keeps the board card's count.
-        if (
-          managedChildWorkPending(
-            persistence.agentRunProjection.parentSummary(decodeAgentRunParentThreadId(String(id))),
-          )
-        ) {
-          return { status: "skipped", reason: "child-work" };
-        }
-        return workThreadService.settleFinishedThread(id);
-      },
-      onError: (message, error) => console.error(`[work-settle] ${message}`, error),
-    });
-    const unsubscribeFinishedReportSettle = persistence.journal.subscribeCommitted((append) =>
-      finishedReportSettle.onCommittedEvents(append.events),
-    );
-    const unsubscribeFollowUpsClosed = threadFollowUpSuggestions.subscribeClosed((threadId) =>
-      finishedReportSettle.recheck(threadId),
-    );
-    yield* Effect.addFinalizer(() =>
-      Effect.sync(() => {
-        unsubscribeFinishedReportSettle();
-        unsubscribeFollowUpsClosed();
-      }),
     );
     yield* Effect.addFinalizer(() => Effect.sync(() => unsubscribeWorkMessageWake()));
     const messageQueueTimer = setInterval(advanceMessageQueue, 1000);

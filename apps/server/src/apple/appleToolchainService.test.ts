@@ -16,16 +16,20 @@ import type {
   SimulatorDeviceInput,
   SimulatorDeviceInputResult,
 } from "@octant/contracts/simulator-device";
+import type { DeviceOwnership } from "../deviceOwnership";
+import { DeviceInputFeedback } from "../deviceScreen";
 import { simulatorInputThroughDesktop } from "./simulatorInputThroughDesktop";
 
 const artifactFixture = mkdtempSync(join(tmpdir(), "octant-apple-build-"));
 afterAll(() => rmSync(artifactFixture, { recursive: true, force: true }));
 
 type ServiceConstructor = new (options: Record<string, unknown>) => {
+  readonly ownership: DeviceOwnership;
   discover(request: AppleDiscoveryRequest, context: ExecutionContext): Promise<any>;
   execute(
     request: AppleBuildRequest | AppleSimulatorRequest,
     context: ExecutionContext,
+    feedback?: DeviceInputFeedback,
   ): Promise<any>;
   cancel(request: ToolActionCancellation, context: ExecutionContext): Promise<boolean>;
   snapshot(context: ExecutionContext): any;
@@ -88,6 +92,7 @@ const authority: ToolActionAuthority = {
 };
 
 interface ExecutionContext {
+  readonly requireRunningSimulator?: true;
   readonly authority: ToolActionAuthority;
   readonly threadId: any;
   readonly checkoutId: any;
@@ -228,6 +233,49 @@ function discoveryExecutor() {
 }
 
 describe("AppleToolchainService discovery", () => {
+  it("retires ownership only on a complete Simulator inventory", async () => {
+    const base = discoveryExecutor();
+    let inventory = "";
+    const service = new AppleToolchainService({
+      execute: (input: Parameters<typeof base>[0]) =>
+        input.argv.includes("simctl") ? Promise.resolve(processResult(inventory)) : base(input),
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => ids.action,
+    });
+    const phone = { udid: ids.simulator, name: "Phone", isAvailable: true };
+    const listing = (...devices: unknown[]) =>
+      JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-18-5": devices } });
+    const retired = vi.fn();
+    try {
+      service.ownership.childBoot(ids.simulator, ids.thread, retired);
+      for (inventory of [
+        "{}",
+        '{"devices":[]}',
+        listing({ ...phone, state: "Creating" }),
+        listing({ ...phone, state: "Shutdown" }, { name: "Incomplete" }),
+        listing({ ...phone, state: "Booted" }, phone),
+        '{"devices":',
+      ]) {
+        await service.discover(discoveryRequest, context);
+        expect(await service.simulatorStateNow(ids.simulator as never, context)).toBeUndefined();
+        expect(retired).not.toHaveBeenCalled();
+      }
+      inventory = listing({ ...phone, state: "Booted" });
+      await service.discover(discoveryRequest, context);
+      expect(retired).not.toHaveBeenCalled();
+      inventory = listing({ ...phone, state: "Shutdown" });
+      expect(await service.simulatorStateNow(ids.simulator as never, context)).toBe("shutdown");
+      expect(retired).toHaveBeenCalledOnce();
+      service.ownership.childBoot(ids.simulator, ids.thread, retired);
+      inventory = '{"devices":{}}';
+      await service.discover(discoveryRequest, context);
+      expect(retired).toHaveBeenCalledTimes(2);
+    } finally {
+      await service.close();
+    }
+  });
+
   it("reads a Simulator's state from the host now, but keeps a passing state like booting out of its cache", async () => {
     const base = discoveryExecutor();
     let hostState = "Booted";
@@ -572,7 +620,85 @@ describe("AppleToolchainService lifecycle", () => {
     ).toEqual([ids.action]);
   });
 
-  it("builds, installs, launches, and records normalized progress/evidence", async () => {
+  it("refuses a stopped inferred Simulator and closes its input grant", async () => {
+    const { SimulatorInputGrants } = await import("./simulatorInputGrants");
+    const grants = new SimulatorInputGrants();
+    const scope = { threadId: ids.thread, windowId: "test", simulatorId: ids.simulator };
+    const execute = discoveryExecutor();
+    const service = new AppleToolchainService({
+      execute,
+      observeSimulators: (devices: readonly AppleSimulatorRecord[]) =>
+        grants.closeUnlessBooted(devices),
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    await service.discover(discoveryRequest, context);
+    grants.open(scope);
+    execute.mockClear();
+    execute.mockResolvedValueOnce(
+      processResult(
+        JSON.stringify({
+          devices: {
+            "com.apple.CoreSimulator.SimRuntime.iOS-18-5": [
+              { name: "Phone", udid: ids.simulator, state: "Shutdown", isAvailable: true },
+            ],
+          },
+        }),
+      ),
+    );
+    const result = await service.execute(buildRequest({ kind: "run" }), {
+      ...context,
+      requireRunningSimulator: true,
+    });
+    expect(result.outcome).toBe("invalid-destination");
+    expect(grants.isOpen(scope)).toBe(false);
+    expect(execute.mock.calls.map(([input]) => input.argv.join(" "))).toEqual([
+      "xcrun simctl list devices available --json",
+    ]);
+  });
+
+  it("refuses an inferred run when a second known Simulator has booted since approval", async () => {
+    const base = discoveryExecutor();
+    let secondState = "Shutdown";
+    const execute = vi.fn(async (input: Parameters<typeof base>[0]) => {
+      if (input.argv.join(" ") !== "xcrun simctl list devices available --json") return base(input);
+      return processResult(
+        JSON.stringify({
+          devices: {
+            "com.apple.CoreSimulator.SimRuntime.iOS-18-5": [
+              { name: "Phone", udid: ids.simulator, state: "Booted", isAvailable: true },
+              {
+                name: "Tablet",
+                udid: "30000000-0000-4000-8000-000000000030",
+                state: secondState,
+                isAvailable: true,
+              },
+            ],
+          },
+        }),
+      );
+    });
+    const service = new AppleToolchainService({
+      execute,
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    await service.discover(discoveryRequest, context);
+    execute.mockClear();
+    secondState = "Booted";
+    const result = await service.execute(buildRequest({ kind: "run" }), {
+      ...context,
+      requireRunningSimulator: true,
+    });
+    expect(result.outcome).toBe("invalid-destination");
+    expect(execute.mock.calls.map(([input]) => input.argv.join(" "))).toEqual([
+      "xcrun simctl list devices available --json",
+    ]);
+  });
+
+  it.each([false, true])("builds, installs and launches (inferred %s)", async (inferred) => {
     const execute = discoveryExecutor();
     execute.mockImplementation(async (input: { readonly argv: ReadonlyArray<string> }) => {
       const command = input.argv.join(" ");
@@ -622,7 +748,15 @@ describe("AppleToolchainService lifecycle", () => {
       newId: () => "30000000-0000-4000-8000-000000000012",
     });
     await service.discover(discoveryRequest, context);
-    const evidence = await service.execute(buildRequest({ kind: "run" }), context);
+    const evidence = await service.execute(
+      buildRequest({ kind: "run" }),
+      inferred ? { ...context, requireRunningSimulator: true } : context,
+    );
+    expect(
+      execute.mock.calls.some(
+        ([input]) => input.argv.includes("bootstatus") || input.argv.includes("boot"),
+      ),
+    ).toBe(!inferred);
 
     expect(evidence).toMatchObject({
       kind: "run",
@@ -1341,6 +1475,91 @@ describe("AppleToolchainService lifecycle", () => {
       );
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["pane refresh", "boot"],
+    ["state probe", "boot"],
+    ["pane refresh", "test"],
+    ["state probe", "test"],
+    ["discovery", "test"],
+  ] as const)("ignores a stale shutdown from a %s after a newer %s", async (source, operation) => {
+    const base = discoveryExecutor();
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    let delayed = false;
+    const service = new AppleToolchainService({
+      execute: async (input: Parameters<typeof base>[0]) => {
+        if (
+          input.argv.includes("build-for-testing") ||
+          input.argv.includes("test-without-building")
+        )
+          return processResult("ok");
+        if (input.argv[1] !== "simctl") return base(input);
+        if (input.argv[2] === "boot" || input.argv[2] === "bootstatus") return processResult("ok");
+        if (delayed) {
+          started.resolve();
+          await resume.promise;
+        }
+        return processResult(
+          JSON.stringify({
+            devices: {
+              "com.apple.CoreSimulator.SimRuntime.iOS-18-5": [
+                { name: "Phone", udid: ids.simulator, state: "Shutdown", isAvailable: true },
+              ],
+            },
+          }),
+        );
+      },
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => ids.action,
+    });
+    try {
+      await service.discover(discoveryRequest, context);
+      delayed = true;
+      const pending =
+        source === "pane refresh"
+          ? service.refreshedSnapshot(context)
+          : source === "discovery"
+            ? service.discover(discoveryRequest, context)
+            : service.simulatorStateNow(ids.simulator as never, context);
+      await started.promise;
+      const owner = {
+        id: ids.thread as never,
+        title: "Boot",
+        projectId: ids.project as never,
+        bindingRevisionId: ids.root as never,
+        checkoutId: ids.checkout as never,
+      };
+      const use = { id: ids.simulator, owner, actor: owner.id, operation, input: false };
+      const claim = service.ownership.begin(use);
+      if (claim.kind !== "claimed") throw new Error(claim.error);
+      const retired = vi.fn();
+      service.ownership.childBoot(ids.simulator, ids.thread, retired);
+      const boot = await service.execute(
+        operation === "boot"
+          ? simulatorRequest({ kind: "boot", approval: buildRequest().approval })
+          : buildRequest({ kind: "test" }),
+        context,
+      );
+      claim.finish(boot.outcome === "succeeded");
+      expect(boot.outcome).toBe("succeeded");
+      resume.resolve();
+      await pending;
+      expect(retired).not.toHaveBeenCalled();
+      expect(
+        service.ownership.refusal({
+          ...use,
+          owner: { ...owner, id: ids.action as never },
+        })?.error,
+      ).toBe("device-in-use");
+      if (operation === "boot")
+        expect(service.snapshot(context).simulators[0]?.state).toBe("booted");
+    } finally {
+      resume.resolve();
+      await service.close();
     }
   });
 
@@ -2955,12 +3174,14 @@ describe("AppleToolchainService Simulator input", () => {
       point: { x: 10, y: 20 },
       approval: { kind: "approved", approvalId: ids.approval as never },
     });
+    const used = vi.spyOn(service.ownership, "personUsed");
     const first = await service.execute(request, context);
     expect(first.outcome).toBe("succeeded");
     expect(first.requestedBy).toEqual(actor);
     expect(injectSimulatorInput).toHaveBeenCalledTimes(1);
 
     const second = await service.execute(request, context);
+    expect(used).toHaveBeenCalledExactlyOnceWith(request.simulatorId);
     expect(second).toEqual(first);
     expect(injectSimulatorInput).toHaveBeenCalledTimes(1);
     // The service says which answer was delivered and which was remembered, so
@@ -3592,6 +3813,16 @@ describe("AppleToolchainService Simulator input", () => {
         center: { x: 603, y: 660 },
       },
     ];
+    elements.push({
+      role: "Group",
+      identifier: "layout",
+      label: "",
+      title: "",
+      value: "",
+      enabled: true,
+      frame: { x: 0, y: 0, width: 100, height: 100 },
+      center: { x: 50, y: 50 },
+    });
     let payload = { elements, total: elements.length, truncated: false };
     const injectSimulatorInput = vi.fn(async () => processResult(JSON.stringify(payload)));
     const service = new AppleToolchainService({
@@ -3625,13 +3856,13 @@ describe("AppleToolchainService Simulator input", () => {
       described.artifacts as ReadonlyArray<{ readonly kind: string; readonly reference: string }>
     ).find((artifact) => artifact.kind === "log")?.reference;
     const text = logRef === undefined ? undefined : await service.readLogArtifact(logRef, plan);
+    expect(text).toContain('Button id="com.example.signIn" label="Sign in" center=(603,958)');
     expect(text).toContain(
-      'Button id="com.example.signIn" label="Sign in" center=(603,958) frame=(48,880,1110x156)',
-    );
-    expect(text).toContain(
-      'TextField label="Email" value="ada@example.test" center=(603,660) frame=(48,600,1110x120) disabled',
+      'TextField label="Email" value="ada@example.test" center=(603,660) disabled',
     );
 
+    expect(text).not.toContain("frame=");
+    expect(text).not.toContain("layout");
     payload = {
       elements: Array.from({ length: 300 }, (_, index) => ({
         role: "Button",
@@ -3658,6 +3889,134 @@ describe("AppleToolchainService Simulator input", () => {
     expect(capped.outcome).toBe("succeeded");
     expect(capped.truncated).toBe(true);
     expect(capped.diagnostics[0]?.message).toBe("describe-ui listed 300 of 350 elements");
+  });
+
+  it("shows the redacted Simulator screen when the baseline fails and preserves success when the next read fails", async () => {
+    const artifacts: string[] = [];
+    const typedText = "private echo".repeat(100);
+    let reads = 0;
+    const injectSimulatorInput = vi.fn(async (request: AppleSimulatorRequest) => {
+      if (request.kind !== "describe-ui") return processResult("");
+      reads++;
+      if (reads === 1 || reads === 4) return processResult("unreadable");
+      const element = {
+        role: "SecureTextField",
+        identifier: "pin",
+        label: "",
+        title: "",
+        value: "hidden value",
+        enabled: true,
+        frame: { x: 10, y: 12, width: 100, height: 40 },
+        center: { x: 60, y: 32 },
+      };
+      return processResult(
+        JSON.stringify({
+          elements: [
+            element,
+            { ...element, role: "TextField", identifier: "name", value: typedText.slice(0, 1024) },
+          ],
+          total: 2,
+          truncated: false,
+        }),
+      );
+    });
+    const service = new AppleToolchainService({
+      execute: discoveryExecutor(),
+      injectSimulatorInput,
+      writeArtifact: async (_reference: string, bytes: Uint8Array) => {
+        artifacts.push(new TextDecoder().decode(bytes));
+      },
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    await service.discover(discoveryRequest, context);
+    const feedback = new DeviceInputFeedback(() => true);
+    const typed = await service.execute(
+      simulatorRequest({
+        kind: "type-text",
+        requestedBy: actor,
+        text: typedText,
+      }),
+      context,
+      feedback,
+    );
+    expect(typed.outcome).toBe("succeeded");
+    expect(feedback.screen).toEqual({
+      kind: "full",
+      truncated: false,
+      text: 'SecureTextField id="pin" center=(60,32)\nTextField id="name" value="[redacted]" center=(60,32)',
+    });
+    const failedRead = new DeviceInputFeedback(() => true);
+    const tapped = await service.execute(
+      simulatorRequest({
+        actionId: "30000000-0000-4000-8000-000000000041" as never,
+        kind: "tap",
+        requestedBy: actor,
+        target: "pin",
+      }),
+      context,
+      failedRead,
+    );
+    expect(tapped.outcome).toBe("succeeded");
+    expect(failedRead.screen.kind).toBe("unavailable");
+    expect(injectSimulatorInput.mock.calls.map(([request]) => request.kind)).toEqual([
+      "describe-ui",
+      "type-text",
+      "describe-ui",
+      "describe-ui",
+      "tap",
+      "describe-ui",
+    ]);
+    expect(injectSimulatorInput.mock.calls[0]?.[0]).toMatchObject({ feedback: true });
+    expect(injectSimulatorInput.mock.calls[2]?.[0].text).toBeUndefined();
+    expect(injectSimulatorInput.mock.calls[3]?.[0]).not.toHaveProperty("feedback");
+    expect(artifacts).toHaveLength(2);
+    expect(JSON.stringify([artifacts, service.snapshot(context)])).not.toMatch(
+      /hidden value|private echo/,
+    );
+    await service.close();
+  });
+
+  it("cancels a named tap when the caller leaves during the required screen lookup", async () => {
+    const controller = new AbortController();
+    const injectSimulatorInput = vi.fn(async () => {
+      controller.abort();
+      return processResult(
+        JSON.stringify({
+          elements: [
+            {
+              role: "Button",
+              identifier: "save",
+              label: "Save",
+              title: "",
+              value: "",
+              enabled: true,
+              frame: { x: 10, y: 12, width: 100, height: 40 },
+              center: { x: 60, y: 32 },
+            },
+          ],
+          total: 1,
+          truncated: false,
+        }),
+      );
+    });
+    const service = new AppleToolchainService({
+      execute: discoveryExecutor(),
+      injectSimulatorInput,
+      writeArtifact: async () => undefined,
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    await service.discover(discoveryRequest, context);
+    const result = await service.execute(
+      simulatorRequest({ kind: "tap", target: "save", requestedBy: actor }),
+      context,
+      new DeviceInputFeedback(() => !controller.signal.aborted),
+    );
+    expect(result.outcome).toBe("cancelled");
+    expect(injectSimulatorInput).toHaveBeenCalledOnce();
   });
 
   it("taps a Simulator element by exact priority (identifier, label, title, value) and refuses 0 or multiple matches", async () => {

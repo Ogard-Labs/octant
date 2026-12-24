@@ -26,6 +26,7 @@ import { openSqlite, type SqliteConnection } from "./sqlitePort";
 import { searchThreads } from "./threadSearchProjection";
 import {
   CHAT_SETTINGS_AGGREGATE_ID,
+  readChatBootstrapThreads,
   readChatContent,
   readChatSettings,
   readChatThread,
@@ -180,6 +181,42 @@ describe("Chat authority on replay", () => {
   );
 });
 
+it("projects Chat sidebar choices and only the parent identity of a branch", () => {
+  const connection = openConnection();
+  const store = journal(connection);
+  const restricted = thread({ toolsOff: true, restartContinuationOff: true });
+  const branch = thread({
+    id: ids.threadB,
+    autoSettle: "never",
+    branchedFrom: {
+      threadId: ids.actor,
+      turnId: ids.turn,
+      sourceVersion: 1,
+      carriedTurnCount: 0,
+      omittedAttachmentCount: 0,
+      branchedAt: now,
+    },
+  });
+  for (const created of [restricted, branch]) {
+    store.append({
+      aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+      expectedVersion: 0,
+      events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+    });
+  }
+  const rows = readChatNavigation(connection);
+  expect(rows.find((row) => row.id === restricted.id)).toMatchObject({
+    toolsOff: true,
+    restartContinuationOff: true,
+  });
+  const ordinary = readChatNavigation(connection, { excludeToolsOff: true });
+  expect(ordinary).toHaveLength(1);
+  expect(ordinary[0]?.autoSettle).toBe("never");
+  expect(ordinary[0]?.branchedFrom).toEqual({ threadId: ids.actor });
+  expect(ordinary[0]).not.toHaveProperty("personalityInstructions");
+  connection.close();
+});
+
 describe("ChatProjection at scale", () => {
   const seedThreads = (connection: SqliteConnection, from: number, to: number) => {
     const template = JSON.stringify(thread());
@@ -265,6 +302,30 @@ describe("ChatProjection at scale", () => {
 });
 
 describe("ChatProjection", () => {
+  it("decodes only visible active threads at bootstrap and breaks update ties by id", () => {
+    const connection = openConnection();
+    const store = journal(connection);
+    const hidden = thread({ id: "82000000-0000-4000-8000-000000000012" });
+    const archived = thread({ id: "82000000-0000-4000-8000-000000000013", lifecycle: "archived" });
+    const visible = [thread(), thread({ id: ids.threadB })];
+    for (const created of [hidden, archived, ...visible.toReversed()]) {
+      store.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+        expectedVersion: 0,
+        events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+      });
+    }
+    // Decoding either excluded row would reject the entire answer.
+    connection
+      .prepare("UPDATE chat_thread_projection SET schema_version = 2 WHERE thread_id IN (?, ?)")
+      .run(hidden.id, archived.id);
+    expect(readChatBootstrapThreads(connection, [hidden.id])).toEqual(visible);
+    expect(() => readChatBootstrapThreads(connection, [])).toThrow(
+      "unsupported Chat projection schema version",
+    );
+    connection.close();
+  });
+
   it("pages archived threads in the listing's order, each once, when they share an update time", () => {
     const connection = openConnection();
     const store = journal(connection);

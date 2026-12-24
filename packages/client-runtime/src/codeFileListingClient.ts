@@ -24,6 +24,8 @@ export interface CodeFileListingQuery {
   readonly checkoutId: CodeCheckoutId;
   /** Subdirectory relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
+  /** Request only immediate children of the checkout root. */
+  readonly rootOnly?: boolean | undefined;
 }
 
 export interface CodeSearchRequestQuery {
@@ -38,6 +40,7 @@ export interface CodeFileWatchQuery {
   readonly checkoutId: CodeCheckoutId;
   /** One of the Project's extra folders, by absolute path, in place of the checkout. */
   readonly folder?: string | undefined;
+  readonly rootOnly?: boolean | undefined;
 }
 
 export interface CodeFileListingClient {
@@ -89,6 +92,24 @@ export function createCodeFileListingClient(
   validateLoopbackBaseUrl(options.baseUrl);
   const fetch = bindFetchPort(options.fetch);
 
+  async function read(url: URL, rootOnly: boolean, signal?: AbortSignal): Promise<Response> {
+    const get = () =>
+      fetch(url.toString(), {
+        method: "GET",
+        headers: { "x-octant-window-capability": options.windowCapability },
+        ...(signal === undefined ? {} : { signal }),
+      });
+    if (rootOnly) url.searchParams.set("rootOnly", "1");
+    const response = await get();
+    // Older hosts reject unknown query parameters. Retry once for the same
+    // checkout and authority, never on an authorization or transport failure.
+    if (!rootOnly || response.status !== 400 || signal?.aborted) return response;
+    await response.body?.cancel();
+    signal?.throwIfAborted();
+    url.searchParams.delete("rootOnly");
+    return get();
+  }
+
   return {
     async list(query, signal) {
       const url = new URL("/api/code/files/listing", options.baseUrl);
@@ -97,13 +118,10 @@ export function createCodeFileListingClient(
       if (query.directory !== undefined) {
         url.searchParams.set("directory", String(query.directory));
       }
+      const rootOnly = query.rootOnly === true && query.directory === undefined;
       let response: Response;
       try {
-        response = await fetch(url.toString(), {
-          method: "GET",
-          headers: { "x-octant-window-capability": options.windowCapability },
-          ...(signal === undefined ? {} : { signal }),
-        });
+        response = await read(url, rootOnly, signal);
       } catch {
         throw new CodeFileListingClientFailure("Code file listing is unavailable.", 0);
       }
@@ -144,6 +162,7 @@ export function createCodeFileListingClient(
     },
 
     watch(query, signal) {
+      const rootOnly = query.rootOnly === true && query.folder === undefined;
       return followCodeFileChanges({
         fetch: options.fetch,
         key: JSON.stringify([
@@ -151,6 +170,7 @@ export function createCodeFileListingClient(
           options.windowCapability,
           query.threadId,
           query.checkoutId,
+          rootOnly,
         ]),
         query,
         signal,
@@ -162,11 +182,7 @@ export function createCodeFileListingClient(
             if (folders[0] !== ".") url.searchParams.set("folder", folders[0] ?? ".");
           } else url.searchParams.set("folders", JSON.stringify(folders));
           return readNoticeStream(
-            fetch(url.toString(), {
-              method: "GET",
-              headers: { "x-octant-window-capability": options.windowCapability },
-              signal: active,
-            }),
+            read(url, rootOnly, active),
             active,
             ready,
             folders.length === 1 ? folders[0] : undefined,

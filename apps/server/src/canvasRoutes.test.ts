@@ -62,8 +62,10 @@ import {
   buildCanvasSpreadsheetXlsx,
   canvasChoiceQuestionFingerprint,
   canvasDocxPreview,
+  canvasEditablePptxPreview,
   canvasLookDesignSystem,
   canvasPaperLook,
+  canvasSpreadsheetXlsxPreview,
   defaultShellSettings,
   defaultWindowWorkspace,
   parseCanvasSpreadsheetCsv,
@@ -3686,10 +3688,10 @@ describe("canvas routes", () => {
       expect(forged.status).toBe(400);
     });
 
-    const pairedPhone = () =>
+    const pairedPhone = (device = String(remoteDeviceId)) =>
       createRemoteDevicePrincipal({
         hostId: "local" as never,
-        deviceId: remoteDeviceId as never,
+        deviceId: device as never,
         credentialGeneration: 1,
         origin: "https://octant.invalid",
         protocolVersion: 1,
@@ -3742,6 +3744,7 @@ describe("canvas routes", () => {
       threadId: string,
       platform: "web" | "desktop" | "mobile",
       from: "window" | "phone",
+      pairedPage = false,
     ) => {
       const request = new Request("http://127.0.0.1/api/canvas/connector-app-run", {
         method: "POST",
@@ -3753,6 +3756,7 @@ describe("canvas routes", () => {
           toolCallId: "call-app",
           run: true,
           platform,
+          ...(pairedPage ? { pairedPage: true } : {}),
         }),
       });
       if (from === "phone") {
@@ -3785,6 +3789,44 @@ describe("canvas routes", () => {
         }),
       );
       expect(page?.status).toBe(200);
+    });
+
+    it("only the requesting phone can fetch its single-use embedded app with policy intact", async () => {
+      const threadId = "abababab-abab-4bab-8bab-000000000905";
+      const route = createRevisionRoute(new CanvasProjection(), {
+        findConnectorApp: keptApp(threadId, ["https://api.weather.test"]),
+      });
+      const issue = async () => {
+        const app = await askApp(route, threadId, "mobile", "phone", true);
+        expect(app).toMatchObject({ kind: "ready", pairedPage: true });
+        return String(app.page);
+      };
+      const load = async (page: string, device = String(remoteDeviceId), dest = "empty") => {
+        const path = page.replace("/design-page?", "/design-page-document?");
+        const request = new Request(`http://127.0.0.1${path}`, {
+          headers: { "sec-fetch-dest": dest },
+        });
+        bindPrincipalRouteContext(request, {
+          principal: pairedPhone(device),
+          scopeId: device as never,
+        });
+        return route(request);
+      };
+      const page = await issue();
+      const ok = await load(page);
+      expect(ok?.status).toBe(200);
+      const body = await ok!.text();
+      expect(body).toMatch(
+        /^<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy"/,
+      );
+      expect(body).toContain("connect-src https://api.weather.test");
+      expect(body).not.toContain(remoteDeviceId);
+      expect((await load(page))?.status).toBe(403);
+      expect((await load(await issue(), "88888888-8888-4888-8888-888888888888"))?.status).toBe(403);
+      expect((await load(await issue(), String(remoteDeviceId), "document"))?.status).toBe(403);
+      expect((await route(new Request(`http://127.0.0.1${await issue()}`)))?.status).toBe(403);
+      expect((await askApp(route, threadId, "web", "phone", true)).kind).toBe("unavailable");
+      expect((await askApp(route, threadId, "mobile", "window", true)).kind).toBe("unavailable");
     });
 
     it("an app that declares more hosts than the desktop routes runs on no platform", async () => {
@@ -5752,7 +5794,7 @@ describe("keeping what a person chose", () => {
 });
 
 describe("editable Canvas downloads", () => {
-  function setup(extraBlocks: ReadonlyArray<CanvasBlock> = []) {
+  function setup(extraBlocks: ReadonlyArray<CanvasBlock> = [], title = "Costs: Q3") {
     const projection = new CanvasProjection();
     const refreshCanvasExportTargets = vi.fn(async () => {});
     let active = projectId;
@@ -5800,7 +5842,7 @@ describe("editable Canvas downloads", () => {
       createdAt: later,
       definition: {
         ...first.definition,
-        title: "Costs: Q3",
+        title,
         document: { subtitle: "Selected budget" },
         designSystem: canvasLookDesignSystem("editorial", "dark"),
         blocks: [
@@ -5878,6 +5920,18 @@ describe("editable Canvas downloads", () => {
       },
     };
   }
+
+  it("decodes the reviewed Excel fallback when filename normalization exposes a credential", async () => {
+    const { budget, selected, download } = setup([], "Bearer:abcdefghijklm");
+    const preview = canvasSpreadsheetXlsxPreview(budget, selected.definition);
+    if (preview.kind !== "ready") throw new Error("Expected an Excel preview.");
+    const file = await download("xlsx", selected.versionId, { xlsx: { blockId: budget.blockId } });
+    if (file.kind !== "ready-binary") throw new Error("Expected an Excel workbook.");
+    expect(file.fileName).toBe("canvas.xlsx");
+    expect(file.fileName).toBe(preview.fileName);
+    expect(file.versionId).toBe(selected.versionId);
+    expect(preview.matches(Buffer.from(file.base64, "base64"))).toBe(true);
+  });
 
   it("reopens the selected version's exact Word, workbook and CSV bytes without discarded blocks", async () => {
     const { budget, first, selected, download, journal, refreshCanvasExportTargets } = setup();
@@ -6061,7 +6115,7 @@ describe("editable Canvas downloads", () => {
     expect(refreshCanvasExportTargets).not.toHaveBeenCalled();
   });
 
-  it("reopens only the selected historical deck and keeps edits to the download independent", async () => {
+  function setupPresentation(title?: string) {
     const schemaVersion = CANVAS_SCHEMA_VERSION;
     const blocks = [
       { kind: "rich-text", blockId: "intro", text: "Sales & support" },
@@ -6087,6 +6141,21 @@ describe("editable Canvas downloads", () => {
         ],
       },
     ].map((block) => decodeCanvasBlock({ schemaVersion, ...block }));
+    return setup(blocks, title);
+  }
+
+  it("uses the reviewed PowerPoint name when normalizing the title reveals a credential", async () => {
+    const { download, selected } = setupPresentation("Bearer:abcdefghijklm");
+    const pptx = { blockId: decodeCanvasBlockId("deck") };
+    const preview = canvasEditablePptxPreview(selected, pptx.blockId);
+    expect(preview).toMatchObject({ kind: "ready", fileName: "canvas.pptx" });
+    expect(await download("pptx", selected.versionId, { pptx })).toMatchObject({
+      kind: "ready-binary",
+      fileName: "canvas.pptx",
+    });
+  });
+
+  it("reopens only the selected historical deck and keeps edits to the download independent", async () => {
     const {
       download,
       selected,
@@ -6095,15 +6164,18 @@ describe("editable Canvas downloads", () => {
       journal,
       refreshCanvasExportTargets,
       switchProject,
-    } = setup(blocks);
+    } = setupPresentation();
     const before = journal.headSequence();
-    const choice = { pptx: { blockId: "deck" } };
+    const choice = { pptx: { blockId: decodeCanvasBlockId("deck") } };
+    const preview = canvasEditablePptxPreview(selected, choice.pptx.blockId);
+    if (preview.kind !== "ready") throw new Error("Expected a PowerPoint preview.");
+    expect(preview.fileName).toBe("Costs Q3.pptx");
     const file = await download("pptx", selected.versionId, choice);
     if (file.kind !== "ready-binary") throw new Error("Expected an editable deck.");
     expect(file).toMatchObject({
       canvasId,
       versionId: selected.versionId,
-      fileName: "Costs Q3.pptx",
+      fileName: preview.fileName,
       mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     });
     const folder = mkdtempSync(join(realpathSync(tmpdir()), "octant-deck-"));
@@ -6111,6 +6183,8 @@ describe("editable Canvas downloads", () => {
     const path = join(folder, file.fileName);
     writeFileSync(path, Buffer.from(file.base64, "base64"), { flag: "wx" });
     const bytes = readFileSync(path);
+    expect(preview.byteLength).toBe(bytes.byteLength);
+    expect(preview.matches(bytes)).toBe(true);
     for (const omitted of [
       "Other deck",
       "Old ratio",
@@ -6138,6 +6212,7 @@ describe("editable Canvas downloads", () => {
       pptx: { blockId: "other-deck" },
     });
     if (replacement.kind !== "ready-binary") throw new Error("Expected a second deck.");
+    expect(preview.matches(Buffer.from(replacement.base64, "base64"))).toBe(false);
     writeFileSync(path, Buffer.from(replacement.base64, "base64"));
     expect(readFileSync(path).includes("Other deck")).toBe(true);
     expect(await download("pptx", selected.versionId, choice)).toEqual(file);
@@ -6149,7 +6224,7 @@ describe("editable Canvas downloads", () => {
     const mixedDeck = selected.definition.blocks.map((block) =>
       block.blockId === "ratio"
         ? decodeCanvasBlock({
-            schemaVersion,
+            schemaVersion: CANVAS_SCHEMA_VERSION,
             kind: "progress",
             blockId: "ratio",
             label: "Volume",

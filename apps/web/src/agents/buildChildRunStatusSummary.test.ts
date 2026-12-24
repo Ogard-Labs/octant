@@ -70,7 +70,7 @@ describe("buildChildRunStatusSummary", () => {
     expect(summary.label).toBe("3 child runs · Blocked");
   });
 
-  it("counts unacknowledged terminal results as outstanding, matching delivery evidence", () => {
+  it("counts unacknowledged terminal results as outstanding", () => {
     const summary = buildChildRunStatusSummary([
       entry("a", "running"),
       entry("b", "completed", { required: true }),
@@ -78,7 +78,6 @@ describe("buildChildRunStatusSummary", () => {
     ]);
 
     expect(summary.outstanding).toBe(2);
-    expect(summary.deliveryEvidence).toEqual({ active: 1, unacknowledgedResults: 1 });
   });
 
   it("keeps provider-native and unknown execution kinds out of stop targets", () => {

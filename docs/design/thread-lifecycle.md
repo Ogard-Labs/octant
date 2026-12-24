@@ -19,11 +19,11 @@ Code remains available. Desktop Settings calls the Chat and Work switches
 **Text conversations** and **Folder threads**. The host still enforces
 each switch independently and keeps the data when a switch is off.
 
-| Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Chat** | A virtual, memory-scoped Project, or no Project at all                                                                                                                                                                                 | No filesystem or shell authority. Optional safe research tools; scratch space is isolated per thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with [document adapters](workspace.md#legacy-work-office-revisions) (docx, xlsx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board; Done by a person. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                             |
-| **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Threads › Access; any thread switches level from its composer. Plan access is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts, managed worktrees, and the objective delivery target. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
+| Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Chat** | A virtual, memory-scoped Project, or no Project at all                                                                                                                                                                                 | No filesystem or shell authority. Optional safe research tools; scratch space is isolated per thread.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with [document adapters](workspace.md#legacy-work-office-revisions) (docx, xlsx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                               |
+| **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Threads › Access; any thread switches level from its composer. Plan access is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts and managed worktrees. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
 
 A Code thread with a plain-folder checkout can also have
 [separate folder and repository grants](code-worktrees.md#repository-identity).
@@ -77,6 +77,13 @@ worktree's shells keep running. A session grant of Full access is discarded on
 the move. The destination's provider policy still applies to the thread's
 provider and model. Each move is one journaled thread update by the local
 person with its time, and replays like any other thread update.
+
+A Code turn belongs to one thread and one operation. Check admission before
+launch and keep the accepted command's options through handoff. A retry can
+neither launch a different operation on that thread nor release its resources.
+An unreadable start record prevents launch and releases the unstarted turn.
+The journal remains the authority for replay. A pending start still blocks
+competing checkout or session changes.
 
 Stop asks the runtime to end a turn. When the runtime does not end it, a
 provider whose sessions each own a process (reported as the `forceStop`
@@ -150,9 +157,7 @@ show and which tools a thread starts with, never in what a thread may do:
   it, and it changes what a Work Project shows, not what its threads may do.
   A Work thread can run `git` through its shell with the switch off; the
   switch decides whether Octant's Git and pull request surfaces appear for
-  it. Work keeps Done by a person; Code keeps the objective delivery target.
-  A Work Project with Developer tools on still marks Done by a person, so
-  work that needs an objective delivery target moves to Code.
+  it. Both modes share the same controls for organizing a thread.
 - **Defaults may differ, authority may not.** Work may start with defaults
   suited to people who are not developers, such as approval prompts that
   describe a command in plain language before showing it, or a provider's
@@ -457,7 +462,7 @@ unless a remembered approval of that tool in that Project covers it.
 
 Work never silently becomes Code. When coding work is detected in a Work
 thread, the server records a **promotion proposal**: an offer to continue in
-Code's focus, with its checkouts, worktrees, delivery target, and developer
+Code's focus, with its checkouts, worktrees and developer
 surfaces. Only explicit user approval creates the linked Code thread. A
 promotion moves focus and tooling, not authority: both threads run under the
 shared guardrail levels, and the new thread takes the level of its own
@@ -665,46 +670,40 @@ back is gated as the in-place restore it performs.
 ## Thread hierarchy, finish receipts, and Done
 
 Threads form one real hierarchy (Project → thread → linked or child thread).
-The host derives a thread's delivery status separately for Work and Code, and
-every list shows it as Needs you, Working, Finished, Waiting, Paused or Done
-([the state table](../../DESIGN.md#colour-roles-and-surfaces)). The desktop [Board](workspace.md#boards-and-integrations)
-combines both projections. A Chat conversation has no delivery state and
-receives no synthetic card. The Agents page's Active work lists what is not Done
-across both and across computers in the boards' own states
-([Workspace: Active work](workspace.md#active-work)). Code lists active
-open and draft pull requests from
-connected Projects in a manually refreshed workspace and joins exact
-thread-owned PR status onto Code board cards. A Code thread is Done only when
-its user-confirmed delivery target is objectively satisfied; ambiguous state
-resolves to Waiting. A person may mark a Code thread Done whatever its
-delivery target says, recorded as the person's override (maintainer request,
-2026-11-12): `mark-code-thread-done` journals `markedDoneAt` on the thread and
-leaves the delivery target as it was confirmed, so a satisfied target and a
-person's mark stay apart in the journal. The board reads the mark as Done
-before any delivery evidence; the mark locks nothing on a Code thread, and
-`reopen-code-thread` clears it. A Work thread is Done
-when a person
-marks it Done (`confirm-work-thread-completion`, naming the thread's current
-title). Marking Work Done needs no confirmation, and Reopen
-(`reopen-work-thread`) undoes it in one click (maintainer request,
-2026-11-12). Until then a Work thread whose latest turn ran to its end is
-Finished, as a Code thread's is (maintainer decision, 2026-12-23): the host
-derives it as `waiting` with the reason `delivery-waiting`, which every list
-says as Finished, with Mark done. A thread that never ran a turn of its own (a
-fork's copied turns are its source's), whose latest turn failed, or that was
-stopped or cut off has brought nothing to an end and stays Paused. A
-coordinator delivers nothing and is never Finished. The mark needs no evidence text, and stale supporting
-evidence, a later rename, or an outstanding child run does not return the card
-to Waiting. Requiring fresh, matching evidence filled boards with Waiting cards
-for work the person had already finished. The host refuses the mark, in Work
-and in Code, from a routine or anything else acting as the host, and no
-provider tool can send it, so an agent cannot mark a thread Done; the same
-callers are refused when they try to reopen a thread a person marked. An optional note sent with the mark is
-kept as the thread's completion evidence; without one the thread carries no
-evidence record. The mark records when it was made (`markedDoneAt`), as a Code
-thread's does, and Reopen drops it with the mark: a mark that does not put the
-thread away leaves `completedAt` unset, and a finish wait reads the mark's own
-time rather than the thread's last turn, which the wait may have armed on.
+The host derives a thread's state separately for Work and Code, and every list
+shows it as Needs you, Working, Finished, Waiting or Paused
+([the state table](../../DESIGN.md#colour-roles-and-surfaces)). The optional
+[Board](workspace.md#boards-and-integrations) combines both. Chat stays in the
+shared list and Inbox and receives no synthetic card. The Agents page's
+[Active work](workspace.md#active-work) lists what is not settled, in the same
+states. Work in progress, questions, interruptions and recovery take precedence
+over a historical Done mark, which an idle thread shows as Settled. An idle
+thread is ready for another message, even when Git or GitHub is unavailable.
+
+A Work or Code thread whose latest turn ran to its end is **Finished** on the
+Board, in the Inbox and in Active work until it is settled (maintainer
+decision, 2026-12-23; [what Finished means](workspace.md#what-finished-means)).
+The host derives it as `waiting` with the reason `delivery-waiting`. It says
+that the turn ended and nothing more: a reply can finish while the work still
+needs attention. A thread that never ran a turn of its own (a fork's copied
+turns are its source's), whose latest turn failed, or that was stopped or cut
+off has brought nothing to an end and stays Paused. A coordinator is never
+Finished.
+
+**Settle** puts the thread aside. **Snooze** defers it. **Archive** prevents
+new work until restored. [Thread visibility and completion](workspace.md#thread-visibility-and-completion)
+defines when a thread returns. There is no separate Done action.
+Clients can still reopen old manual marks. Old commands keep their person-only
+authority checks and journal format, including any recorded evidence.
+A coordinator or workflow waiting for settlement reads the recorded time
+or a legacy mark. Require an explicit pull request condition for a merge.
+
+Code stores the branch, remote and base repository for Git operations.
+The host never interprets a prompt as permission to merge. It never treats a
+completed turn, clean checkout, commit or opened pull request as completion.
+Historical outcome fields remain decodable for replay and older clients.
+New clients supply a neutral compatibility value without asking the person
+for an outcome. Neither a historical outcome nor this value grants authority.
 
 A Work or Code lead outside Plan may call `octant_report_finished` to say a
 thread is finished with proof built by the host (maintainer decision,
@@ -726,7 +725,7 @@ provider's agent claims, and a result the host never saw is not proof.
 The same hard line requires at least one command to run and every command to
 pass. A check that never started is `unavailable` and prevents a new receipt.
 Earlier receipts remain readable. Reporting an obstacle in an ordinary reply
-and the person's ability to mark Done stay available.
+and the person's ability to settle the thread stay available.
 
 For Code changes the lead supplies `endToEnd` with a scenario (steps and
 expected result, up to 300 characters) and the exact command from the check or
@@ -769,27 +768,11 @@ failed or claimed items), and places a compact "Finished" mark with the proven
 check count on the board card without changing its column and without adding
 Work threads to To review. Any later file-change journal event marks the
 receipt `stale` (ordered strictly by journal sequence) and clears the board
-mark. Marking a Work or Code thread Done while a fresh receipt stands attaches
-that receipt (`completionReceiptId`) as the thread's completion evidence, and
-Reopen clears it. Reporting finished never marks a thread Done.
-
-With **Settle threads automatically** on (the default) and the rule for each
-event on, Mark done on a Work or Code thread also settles it, the host settles a
-Work or Code thread once the turn that filed its passing finished report
-completes, and the host settles a Code thread once a pull request it delivers
-merged (or, when that rule is on, closed without merging), read from cached
-evidence only; a thread set to Never settle automatically is skipped by every
-one of them, and each records why it settled. None of them settles a thread whose side tasks or child
-runs are not done, none marks a thread Done, and Un-settle brings it
-back. The host skips automatic settlement of a thread held for a move or
-already released to another computer. Cancelling before release restores
-eligibility on the source. None of the host's own settles touches a thread that holds an open
-follow-up suggestion; dismissing the set, or starting the last one as a thread
-of its own, has the host look again (using one in the thread itself does not),
-while
-Mark done still settles at once (maintainer request, 2026-11-29)
-([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion),
-which owns the rules and their defaults).
+mark. Historical marks can still carry a receipt reference until reopened.
+Recording a report never settles the thread. The host can settle eligible
+threads after inactivity or after a pull request they own merges or closes.
+The [workspace rules](workspace.md#thread-visibility-and-completion) define
+the holds for active work, unanswered requests, side tasks and follow-ups.
 
 Each recorded `thread.finished-receipt-recorded@1` receipt also feeds a
 rebuildable projection of replayable run cases (maintainer decision,
@@ -964,9 +947,8 @@ step's run, and only the run continues it:
   command-line tools, SSH to the person's own machines, file reads and
   writes, Git, provider-native tools, subagents, routines, and Full access
   are governed identically in both. Work is for documents,
-  artifacts, and local tasks, and keeps its board and Done by a person; Code
-  is for coding, shows checkouts and worktrees, and keeps the objective
-  delivery target. Work hides developer surfaces (Git panels, pull request and review
+  artifacts, and local tasks, and keeps its board; Code
+  is for coding, shows checkouts and worktrees, and tracks the Git branch and remote. Work hides developer surfaces (Git panels, pull request and review
   surfaces, issue-tracker integrations, worktrees and checkouts) until the
   person turns them on for that Project. Defaults may differ for people who
   are not developers, such as plain-language approval prompts in Work; the

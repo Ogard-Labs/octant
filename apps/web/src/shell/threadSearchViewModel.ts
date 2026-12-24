@@ -418,7 +418,7 @@ export function buildSidebarSearchResults(
     if (row.lines.length === 0) {
       row.opens = content;
       const findText = firstMarkedRun(hit);
-      if (findText !== undefined && hit.field !== "canvas" && hit.turnId !== undefined) {
+      if (findText !== undefined && hit.turnId !== undefined) {
         row.findText = findText;
       }
     }

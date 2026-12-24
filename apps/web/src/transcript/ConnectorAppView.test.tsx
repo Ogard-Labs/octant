@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -97,6 +97,10 @@ describe("a connector call's app in the thread", () => {
     expect(row.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(row.contains(region)).toBe(false);
     expect(region).toHaveTextContent("App from Weather · outside content");
+    // A long name is cut on its own; the words that say whose it is are not in it.
+    const name = within(region).getByText("App from Weather");
+    expect(name).toHaveClass("connector-app__name");
+    expect(within(region).getByText("· outside content")).not.toBe(name);
 
     expect(frame.getAttribute("src")).toBe(PAGE);
     expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
@@ -117,6 +121,23 @@ describe("a connector call's app in the thread", () => {
     await userEvent.click(stop);
     expect(region.querySelector("iframe")).toBeNull();
     expect(screen.getByRole("button", { name: "Run" })).toBeTruthy();
+  });
+
+  it("unloads the app if the running page navigates to another document", async () => {
+    render(
+      <TurnActivityRows activity={activity} connectorApps={turn(host(kept()))} running={false} />,
+    );
+    const frame = await appFrame();
+    act(() => {
+      frame.dispatchEvent(new Event("load"));
+    });
+    expect(frame.isConnected).toBe(true);
+    act(() => {
+      frame.dispatchEvent(new Event("load"));
+    });
+    expect(frame.isConnected).toBe(false);
+    expect(screen.getByText(/opened another page/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
   });
 
   it("an app in a closed fold asks for no ticket and starts nothing until the fold opens", async () => {
@@ -399,6 +420,11 @@ describe("a connector call's app in the thread", () => {
       send(3, "https://example.test/c");
       expect(await answered(3)).toEqual({ result: {}, isError: false });
       expect(links).toEqual(["https://example.test/a", "https://example.test/c"]);
+      await userEvent.click(screen.getByRole("button", { name: "Full screen" }));
+      expect(answers.get(0)).toEqual({ displayMode: "fullscreen" });
+      await userEvent.keyboard("{Escape}");
+      expect(answers.get(0)).toEqual({ displayMode: "inline" });
+      expect(opened).toHaveLength(1);
     } finally {
       desktop.on = false;
       delete (window as { octantHost?: unknown }).octantHost;
@@ -583,7 +609,7 @@ describe("a connector call's app in the thread", () => {
           if (call === undefined) throw new Error("Not answered yet");
           return JSON.parse((call[0] as { payload: string }).payload) as unknown;
         });
-      return { frame, send, answered, ask };
+      return { frame, send, answered, ask, posted };
     }
 
     /** A click in the frame: the frame has focus and this window is activated. */
@@ -676,6 +702,28 @@ describe("a connector call's app in the thread", () => {
       expect(await answered(big)).toEqual({ refused: "too-large" });
       expect(created).toHaveBeenCalledOnce();
       clicked.mockRestore();
+    });
+
+    it("lets the person expand a running app without restarting it or covering a request", async () => {
+      const { frame, posted } = await framedApp();
+      const expand = screen.getByRole("button", { name: "Full screen" });
+      const ask = document.createElement("div");
+      ask.className = "ask-card";
+      document.body.append(ask);
+      try {
+        await userEvent.click(expand);
+        expect(screen.getByText(/Answer the pending request/)).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Exit full screen" })).toBeNull();
+      } finally {
+        ask.remove();
+      }
+      await userEvent.click(expand);
+      await userEvent.click(screen.getByRole("button", { name: "Exit full screen" }));
+      expect(screen.getByRole("button", { name: "Full screen" })).toHaveFocus();
+      expect(frame.isConnected).toBe(true);
+      expect(
+        posted.mock.calls.map(([message]) => (message as { payload: string }).payload),
+      ).toEqual(['{"displayMode":"fullscreen"}', '{"displayMode":"inline"}']);
     });
 
     it("full screen is granted only right after a click and never while an approval waits", async () => {

@@ -26,8 +26,8 @@ export type HomeLinearIssueRow = LinearIssueRow & {
 
 /**
  * Where a thread stands, in the group the Board files it under: running beats
- * the board status. The pull request is a fact beside the branch, so a Done
- * thread and a merged pull request read as two things.
+ * the board status. The pull request is a fact beside the branch, so a
+ * settled thread and a merged pull request read as two things.
  */
 export function continueState(
   card: Pick<CodeBoardCard | WorkBoardCard, "executing" | "status" | "statusReason">,

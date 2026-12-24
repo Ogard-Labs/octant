@@ -242,7 +242,7 @@ export function ThreadSearchOverlay(props: ThreadSearchOverlayProps) {
                   data-archived={hit.archived}
                   data-content={hit.snippet !== undefined}
                   id={optionId(index)}
-                  key={`${hit.mode}:${hit.threadId}:${hit.turnId ?? hit.canvasId ?? "title"}`}
+                  key={`${hit.mode}:${hit.threadId}:${hit.canvasId ?? hit.turnId ?? "title"}`}
                   onClick={() => open(hit)}
                   onMouseMove={() => listbox.setActiveIndex(index)}
                   selected={index === active}

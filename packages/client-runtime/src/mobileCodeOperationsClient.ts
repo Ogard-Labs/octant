@@ -1,7 +1,7 @@
 import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import { postWithTypedClaim } from "./typedClaim";
 import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
-import { decidesCodeEffectsByApproval } from "@octant/domain";
+import { decidesCodeEffectsByApproval, newTestSkips, type NewTestSkip } from "@octant/domain";
 import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
   MAX_CODE_EVIDENCE_BATCH_ITEMS,
@@ -263,6 +263,29 @@ export interface MobilePullRequestTarget {
   readonly number: number;
 }
 
+export interface MobileTestSkips {
+  readonly skips: ReadonlyArray<NewTestSkip>;
+  readonly truncated: boolean;
+}
+
+/** Use only the patch that came with this head, never an earlier review or a saved page. */
+export function mobilePullRequestTestSkips(
+  view: CodeProjectPullRequestDetailView,
+): MobileTestSkips | undefined {
+  const { detail } = view;
+  if (
+    view.freshness.status !== "fresh" ||
+    detail.state !== "observed" ||
+    detail.freshness !== "fresh" ||
+    detail.ambiguous ||
+    detail.staleSections.includes("diff") ||
+    !detail.headSha ||
+    !detail.diff
+  )
+    return undefined;
+  return { skips: newTestSkips(detail.diff), truncated: detail.diffTruncated };
+}
+
 /** What the phone shows before it offers to merge. */
 export interface MobilePullRequestMergeState {
   /** The head the phone will name when the person confirms. */
@@ -270,6 +293,7 @@ export interface MobilePullRequestMergeState {
   /** Open, fresh, and mergeable: the same bar the desktop review sets. */
   readonly mergeable: boolean;
   readonly mergeWhenReady: CodeProjectPullRequestSwitchesView["mergeWhenReady"] | undefined;
+  readonly testSkips: MobileTestSkips | undefined;
 }
 
 function projectTarget(target: MobilePullRequestTarget) {
@@ -372,6 +396,7 @@ export async function loadMobilePullRequestMergeState(
   ).catch(() => undefined);
   return {
     headSha: detail.headSha,
+    testSkips: mobilePullRequestTestSkips(view),
     mergeable:
       (target.forge === undefined ||
         (detail.mergeOptions !== undefined &&

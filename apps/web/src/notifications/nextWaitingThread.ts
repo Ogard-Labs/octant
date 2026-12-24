@@ -1,4 +1,4 @@
-import type { ThreadAttentionSignal } from "./threadAttention";
+import { inboxThreadKey, type ThreadAttentionSignal } from "./threadAttention";
 
 /**
  * A thread whose row reads Failed, which the jump visits after the threads that
@@ -10,10 +10,24 @@ export type FailedWaitingThread = Pick<
   "threadId" | "title" | "source" | "projectId"
 >;
 
-/** What the jump opens: a signal, or a thread whose latest turn failed. */
+export interface PairedWaitingThread {
+  readonly hostId: string;
+  readonly threadId: string;
+  readonly source: "code";
+  readonly reason: "approval-required" | "question-asked";
+}
+
 export type WaitingThreadTarget =
+  | PairedWaitingThread
   | ThreadAttentionSignal
   | (FailedWaitingThread & { readonly reason: "turn-failed" });
+
+export function waitingThreadKey(
+  target: Pick<ThreadAttentionSignal, "source" | "threadId"> & { readonly hostId?: string },
+) {
+  const key = inboxThreadKey(target);
+  return target.hostId === undefined ? key : target.hostId + ":" + key;
+}
 
 /**
  * Approvals and questions stop an agent cold, so they come first, then a turn
@@ -31,32 +45,42 @@ const WAITING_PRIORITY: Partial<Record<WaitingThreadTarget["reason"], number>> =
 };
 
 /**
- * The thread to jump to after `currentThreadId`: every waiting thread once, at
- * its strongest reason, strongest first and in list order within a reason,
+ * The thread to jump to after `currentThreadKey`: every waiting thread once, at
+ * its strongest reason, oldest first within a reason, with stable ties,
  * wrapping at the end. When the open thread is not waiting, the jump starts at
  * the first. Nothing waits: `undefined`.
  */
 export function nextWaitingThread(
   signals: ReadonlyArray<ThreadAttentionSignal>,
-  currentThreadId: string | undefined,
+  currentThreadKey: string | undefined,
   failed: ReadonlyArray<FailedWaitingThread> = [],
+  paired: ReadonlyArray<PairedWaitingThread> = [],
+  times?: {
+    readonly requestTimes: ReadonlyMap<string, number>;
+    readonly activityTimes: ReadonlyMap<string, number>;
+  },
 ): WaitingThreadTarget | undefined {
-  const strongest = new Map<string, WaitingThreadTarget>();
+  const strongest = new Map<string, { target: WaitingThreadTarget; rank: number; since: number }>();
   const consider = (target: WaitingThreadTarget): void => {
     const rank = WAITING_PRIORITY[target.reason];
     if (rank === undefined) return;
-    const held = strongest.get(target.threadId);
-    if (held === undefined || rank < (WAITING_PRIORITY[held.reason] ?? Infinity)) {
-      strongest.set(target.threadId, target);
+    const key = waitingThreadKey(target);
+    const held = strongest.get(key);
+    if (held === undefined || rank < held.rank) {
+      const since =
+        times?.requestTimes.get(key + ":" + target.reason) ??
+        times?.activityTimes.get(key) ??
+        Infinity;
+      strongest.set(key, { target, rank, since });
     }
   };
   for (const signal of signals) consider(signal);
+  for (const target of paired) consider(target);
   for (const thread of failed) consider({ ...thread, reason: "turn-failed" });
   const ordered = [...strongest.values()].toSorted(
-    (left, right) =>
-      (WAITING_PRIORITY[left.reason] ?? Infinity) - (WAITING_PRIORITY[right.reason] ?? Infinity),
+    (left, right) => left.rank - right.rank || left.since - right.since,
   );
   if (ordered.length === 0) return undefined;
-  const at = ordered.findIndex((signal) => signal.threadId === currentThreadId);
-  return ordered[(at + 1) % ordered.length];
+  const at = ordered.findIndex(({ target }) => waitingThreadKey(target) === currentThreadKey);
+  return ordered[(at + 1) % ordered.length]?.target;
 }

@@ -592,7 +592,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="Done, settled and archived workers don't count."
+              description="Settled and archived workers don't count."
               focused={props.focusedSetting === "code-coordinator-open-workers"}
               label="Open workers per coordinator"
               scope="mode"

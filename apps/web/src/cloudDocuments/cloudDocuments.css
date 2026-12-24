@@ -71,3 +71,27 @@
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
 }
+
+.cloud-document-body .preview-workbook .preview-viewer__body,
+.cloud-sheet-text {
+  max-height: min(45vh, 28rem);
+  min-width: 0;
+  overflow: auto;
+}
+
+.cloud-document-body .preview-workbook .preview-table :is(td, .rownum) {
+  white-space: pre;
+}
+
+/* The text keeps its own lines and scrolls sideways: wrapped, a date broke in
+   two and a row no longer read as one. */
+.cloud-sheet-text {
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-well);
+  font-size: var(--oct-text-xs);
+  white-space: pre;
+  user-select: text;
+}

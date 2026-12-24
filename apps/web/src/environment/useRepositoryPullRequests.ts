@@ -27,7 +27,7 @@ export type RepositoryPullRequestState =
  */
 export function useRepositoryPullRequests(options: {
   readonly client?: GithubClient | undefined;
-  /** The confirmed delivery target, normally in owner/name form. */
+  /** The thread’s repository, normally in owner/name form. */
   readonly repository?: string | undefined;
   readonly enabled: boolean;
   /** Bumped by a caller to re-read. */

@@ -119,11 +119,11 @@ export function useWorkbookPane(
       const top = focused.hasAttribute("data-frozen-row") ? 0 : layout.paddingTop;
       const left =
         bounds.left + (focused.hasAttribute("data-frozen-column") ? 0 : layout.paddingLeft);
-      // revealWorkbookCell aligns oversized cells to the left edge. Preserve
-      // that position without snapping back after a partial horizontal scroll.
+      // Preserve the leading edge of oversized cells without snapping back
+      // after a partial scroll.
       if (
         rect.top >= bounds.top + top &&
-        rect.bottom <= bounds.top + panel.clientHeight &&
+        (rect.top === bounds.top + top || rect.bottom <= bounds.top + panel.clientHeight) &&
         rect.left >= left &&
         (rect.left === left || rect.right <= bounds.left + panel.clientWidth)
       ) {
@@ -138,7 +138,7 @@ export function useWorkbookPane(
       panel.removeEventListener("scroll", remember, true);
     };
   }, [layout, panelRef, sheet]);
-  return layout;
+  return { layout, visibleFocus };
 }
 
 /** Reveal only the moving axes. Scrolling a sticky target into view directly
@@ -148,7 +148,8 @@ export function revealWorkbookCell(panel: HTMLElement, cell: HTMLElement, layout
   const rect = cell.getBoundingClientRect();
   if (!cell.hasAttribute("data-frozen-row")) {
     const top = bounds.top + layout.paddingTop;
-    if (rect.top < top) panel.scrollTop += rect.top - top;
+    if (rect.top < top || rect.height > panel.clientHeight - layout.paddingTop)
+      panel.scrollTop += rect.top - top;
     else if (rect.bottom > bounds.top + panel.clientHeight)
       panel.scrollTop += rect.bottom - bounds.top - panel.clientHeight;
   }

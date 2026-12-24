@@ -3,7 +3,6 @@ import {
   decodeChatBootstrap,
   decodeCodeBoardView,
   decodeCodeBootstrap,
-  decodeCodeDeliveryTarget,
   decodeProviderRegistrySnapshot,
   decodeWorkThreadBootstrap,
 } from "@octant/contracts";
@@ -287,15 +286,6 @@ describe("mobile mock scenarios", () => {
       providerInstanceId: "10000000-0000-4000-8000-000000000001",
       modelId: "balanced",
       threadId: "60000000-0000-4000-8000-000000000099",
-      confirmDeliveryTarget: async (proposal) =>
-        decodeCodeDeliveryTarget({
-          branchIntent: proposal.branchIntent,
-          remoteName: proposal.remoteName,
-          proposedBaseRepository: "acme/octant",
-          proposedBaseBranch: proposal.proposedBaseBranch,
-          outcomeKind: proposal.suggestedOutcomeKind,
-          confirmedAt: "2026-08-10T09:30:00.000Z",
-        }),
       uuid: (() => {
         const ids = [
           "81000000-0000-4000-8000-000000000001",
@@ -325,15 +315,6 @@ describe("mobile mock scenarios", () => {
       providerInstanceId: "10000000-0000-4000-8000-000000000001",
       modelId: "balanced",
       threadId,
-      confirmDeliveryTarget: async (proposal) =>
-        decodeCodeDeliveryTarget({
-          branchIntent: proposal.branchIntent,
-          remoteName: proposal.remoteName,
-          proposedBaseRepository: "acme/octant",
-          proposedBaseBranch: proposal.proposedBaseBranch,
-          outcomeKind: proposal.suggestedOutcomeKind,
-          confirmedAt: "2026-08-10T09:30:00.000Z",
-        }),
     });
     await sendMobileCodeTurn({
       transport,

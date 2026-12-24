@@ -1,4 +1,4 @@
-import type { ThreadAnnouncement, ThreadStopSignal } from "./threadAttention";
+import { inboxThreadKey, type ThreadAnnouncement, type ThreadStopSignal } from "./threadAttention";
 
 const STORAGE_KEY = "octant.notifications.announced-stops.v1";
 /** Oldest threads fall off first; the record never grows without bound. */
@@ -77,17 +77,19 @@ export function announceStopsOncePerClient(
   } catch {
     return announce;
   }
-  const kept = announce.filter(
-    (item) => !namesStop(item) || announced.get(item.threadId) !== stopKey(item),
-  );
-  const fresh = [...watched, ...kept.filter(namesStop)].filter(
-    (stop) => announced.get(stop.threadId) !== stopKey(stop),
-  );
+  // Earlier clients recorded the bare id. Honor their last stop until
+  // a newer one arrives, then retain each mode independently.
+  const seen = (stop: NamedStop) =>
+    (announced.get(inboxThreadKey(stop)) ?? announced.get(stop.threadId)) === stopKey(stop);
+  const kept = announce.filter((item) => !namesStop(item) || !seen(item));
+  const fresh = [...watched, ...kept.filter(namesStop)].filter((stop) => !seen(stop));
   if (fresh.length === 0) return kept;
   const next = new Map(announced);
   for (const stop of fresh) {
     next.delete(stop.threadId);
-    next.set(stop.threadId, stopKey(stop));
+    const key = inboxThreadKey(stop);
+    next.delete(key);
+    next.set(key, stopKey(stop));
   }
   try {
     store.setItem(STORAGE_KEY, JSON.stringify([...next].slice(-MAX_THREADS)));

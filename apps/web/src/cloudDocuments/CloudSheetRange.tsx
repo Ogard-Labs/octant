@@ -1,0 +1,54 @@
+import { columnLettersToIndex } from "@octant/domain";
+import { memo } from "react";
+import { SheetRangeGrid } from "../preview/WorkbookViewer";
+
+// The Sheets adapter pads blank cells and refuses embedded tabs and line breaks.
+// A missing separator can shift every later address. Never guess at the shape.
+function openedRange(anchor: string, text: string) {
+  const match =
+    /^(?:(?:'(?:''|[^'\r\n\\/?*:[\]])+'|[A-Za-z0-9_]+)!)?([A-Z]{1,3})([1-9]\d{0,6}):([A-Z]{1,3})([1-9]\d{0,6})$/.exec(
+      anchor,
+    );
+  if (!match?.[1] || !match[3] || text.includes("\r")) return undefined;
+  const firstColumn = columnLettersToIndex(match[1]) + 1;
+  const firstRow = Number(match[2]);
+  const lastColumn = columnLettersToIndex(match[3]) + 1;
+  const width = lastColumn - firstColumn + 1;
+  const height = Number(match[4]) - firstRow + 1;
+  if (width <= 0 || height <= 0 || width * height > 4096) return undefined;
+  const lines = text.split("\n");
+  if (lines.length !== height) return undefined;
+  const rows = lines.map((line) => line.split("\t"));
+  if (rows.some((row) => row.length !== width)) return undefined;
+  return { firstColumn, firstRow, rows };
+}
+
+export const CloudSheetRange = memo(function CloudSheetRange(props: {
+  readonly anchor: string;
+  readonly text: string;
+}) {
+  const range = openedRange(props.anchor, props.text);
+  if (!range) {
+    return (
+      <>
+        <p className="oct-meta">
+          The range may be incomplete. Showing the available text without cell addresses.
+        </p>
+        <pre
+          className="cloud-sheet-text"
+          role="region"
+          aria-label="Available range text"
+          tabIndex={0}
+        >
+          {props.text}
+        </pre>
+      </>
+    );
+  }
+  return (
+    <>
+      <p className="oct-meta">This grid is read only. Formulas are not calculated.</p>
+      <SheetRangeGrid key={props.anchor} name={props.anchor} {...range} />
+    </>
+  );
+});

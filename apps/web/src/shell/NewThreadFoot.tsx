@@ -1,12 +1,12 @@
 import { Fragment, useSyncExternalStore } from "react";
 import { openGuidedTour, readGuidedTourRecord, subscribeGuidedTour } from "../tour/guidedTourState";
 import { OctantButton } from "../ui/base/OctantButton";
+import { attentionLabel, type HomeThreadCounts } from "../home/homeCounts";
 
-export interface NewThreadFootProps {
-  /** Threads waiting on the person: the rail Inbox's own count of them. */
-  readonly needYou: number;
-  /** Every working thread that is not snoozed or settled, wherever the sidebar lists it. */
-  readonly working: number;
+export interface NewThreadFootProps extends Pick<
+  HomeThreadCounts,
+  "needYou" | "includesNonThreads" | "working"
+> {
   /** The newest thread that finished and has not been opened since; absent when there is none. */
   readonly finished?: { readonly title: string; readonly onOpen: () => void };
   /** Opens Home, as the rail's Home does. */
@@ -14,12 +14,13 @@ export interface NewThreadFootProps {
 }
 
 /**
- * One line at the foot of New thread: how many threads need the person, how
- * many are working, the newest one that finished, to go on with instead of
- * starting over, and the way to Home, where those threads are listed. A
- * part whose count is none is left out. The line keeps its one height whatever
- * it says so nothing above it moves, centres the whole run symmetrically under
- * the composer, and sets count figures in strong ink so they scan at a glance.
+ * One line at the foot of New thread: how many threads need the person (or how
+ * many items the Inbox holds, once some of them are no thread); how many are
+ * working; the newest one that finished, to go on with instead of starting
+ * over; and the way to Home, where those threads are listed. A part whose
+ * count is none is left out. The line keeps its one height whatever it says so
+ * nothing above it moves, centres the whole run symmetrically under the
+ * composer, and sets count figures in strong ink so they scan at a glance.
  * The counts repeat the rail's own numbers; nothing is read for them here.
  */
 export function NewThreadFoot(props: NewThreadFootProps) {
@@ -35,7 +36,7 @@ export function NewThreadFoot(props: NewThreadFootProps) {
           {
             key: "need-you",
             count: props.needYou,
-            label: props.needYou === 1 ? "thread needs you" : "threads need you",
+            label: attentionLabel(props),
           },
         ]),
     ...(props.working === 0 ? [] : [{ key: "working", count: props.working, label: "working" }]),

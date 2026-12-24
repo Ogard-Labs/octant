@@ -13,11 +13,14 @@ import type {
 } from "./threadRestRowActions";
 import { threadRestUndoStore } from "./threadRestUndoStore";
 
-const DONE_TITLES: Readonly<Record<ThreadRestChange["kind"], string>> = {
+// Only Undo can reinstate a Done mark recorded by an older client.
+type RestStep = ThreadRestChange | { readonly kind: "restore-done" };
+
+const DONE_TITLES: Readonly<Record<RestStep["kind"], string>> = {
   pin: "Pinned",
   unpin: "Unpinned",
   settle: "Settled",
-  "mark-done": "Marked done",
+  "restore-done": "Done mark restored",
   reopen: "Reopened",
   snooze: "Snoozed",
   "snooze-checks": "Snoozed until checks finish",
@@ -26,9 +29,8 @@ const DONE_TITLES: Readonly<Record<ThreadRestChange["kind"], string>> = {
   restore: "Restored",
 };
 
-/** One change as the act a refusal names: "settle the thread", "mark 3 threads done". */
+/** One change as the act a refusal names: "settle the thread", "archive 3 threads". */
 function restAct(kind: ThreadRestChange["kind"], what = "the thread"): string {
-  if (kind === "mark-done") return `mark ${what} done`;
   if (kind === "snooze-checks") return `snooze ${what} until checks finish`;
   return `${kind} ${what}`;
 }
@@ -43,9 +45,7 @@ function undoAct(kind: ThreadRestChange["kind"]): string {
  * was before the change: a reopened thread marked Done is marked Done again
  * rather than only settled, and a woken thread goes back to sleep until its
  * old wake time. A wake time already past leaves the thread awake, so nothing
- * is sent. Reopen is the host's only way to clear a Code thread's Done mark
- * and it clears the settlement too, so Mark done on a thread that was already
- * settled is undone by reopening and then settling it again. Settle also
+ * is sent. Settle also
  * drops a list pin, which a settled row may carry, so a pin it had is put back.
  * Archive keeps the pin and is taken back by Restore, and Restore by Archive;
  * the host clears a Work task's Done mark when it is restored, so a task that
@@ -56,8 +56,8 @@ export function inverseThreadRestChange(
   change: ThreadRestChange,
   before: ThreadRestRow | undefined,
   now: Date,
-): ReadonlyArray<ThreadRestChange> | { readonly kind: "none"; readonly reason: string } {
-  const preservingPin = (...steps: ThreadRestChange[]): ReadonlyArray<ThreadRestChange> =>
+): ReadonlyArray<RestStep> | { readonly kind: "none"; readonly reason: string } {
+  const preservingPin = (...steps: RestStep[]): ReadonlyArray<RestStep> =>
     before?.pinned === true ? [...steps, { kind: "pin" }] : steps;
   switch (change.kind) {
     case "pin":
@@ -68,14 +68,10 @@ export function inverseThreadRestChange(
       // The host leaves the row's place and age as they were before the Settle.
       return preservingPin({ kind: "reopen", undoesSettle: true });
     }
-    case "mark-done":
-      return before?.completedAt === undefined
-        ? preservingPin({ kind: "reopen" })
-        : preservingPin({ kind: "reopen" }, { kind: "settle" });
     case "reopen":
       return preservingPin(
         before?.markedDone === true || before?.workDone === true
-          ? { kind: "mark-done" }
+          ? { kind: "restore-done" }
           : { kind: "settle" },
       );
     case "snooze":
@@ -104,11 +100,11 @@ export function inverseThreadRestChange(
     }
     case "archive":
       return before?.workDone === true
-        ? [{ kind: "restore" }, { kind: "mark-done" }]
+        ? [{ kind: "restore" }, { kind: "restore-done" }]
         : [{ kind: "restore" }];
     case "restore":
       return before?.workDone === true
-        ? [{ kind: "mark-done" }, { kind: "archive" }]
+        ? [{ kind: "restore-done" }, { kind: "archive" }]
         : [{ kind: "archive" }];
   }
 }
@@ -124,7 +120,7 @@ function openingVersion(change: ThreadRestChange, before: ThreadRestRow | undefi
 function senders(actions: ThreadRestShellActions) {
   const sendCode = async (
     threadId: string,
-    change: ThreadRestChange,
+    change: RestStep,
     version?: AggregateVersion,
   ): Promise<RestOutcome> => {
     const id = decodeCodeThreadId(threadId);
@@ -138,10 +134,10 @@ function senders(actions: ThreadRestShellActions) {
         return version === undefined
           ? actions.completeCodeThread(id)
           : actions.completeCodeThread(id, version);
-      case "mark-done":
+      case "restore-done":
         return version === undefined
-          ? actions.markCodeThreadDone(id)
-          : actions.markCodeThreadDone(id, version);
+          ? actions.restoreCodeThreadDoneMark(id)
+          : actions.restoreCodeThreadDoneMark(id, version);
       case "reopen":
         return version === undefined
           ? actions.reopenCodeThread(id)
@@ -171,7 +167,7 @@ function senders(actions: ThreadRestShellActions) {
   };
   const sendChat = async (
     threadId: string,
-    change: ThreadRestChange,
+    change: RestStep,
     version?: AggregateVersion,
   ): Promise<RestOutcome> => {
     const id = decodeChatThreadId(threadId);
@@ -202,9 +198,7 @@ function senders(actions: ThreadRestShellActions) {
         return actions.archiveChatThread(id);
       case "restore":
         return actions.restoreChatThread(id);
-      // No Chat row offers Mark done, so nothing sends this; it is refused
-      // here rather than sent as some other command.
-      case "mark-done":
+      case "restore-done":
         return { status: "refused", message: "Text conversations can’t be marked Done." };
     }
   };
@@ -213,7 +207,7 @@ function senders(actions: ThreadRestShellActions) {
   // Each change names its own command.
   const sendWork = async (
     threadId: string,
-    change: ThreadRestChange,
+    change: RestStep,
     version?: AggregateVersion,
   ): Promise<RestOutcome> => {
     const workThreadId = decodeWorkThreadId(threadId);
@@ -241,9 +235,8 @@ function senders(actions: ThreadRestShellActions) {
             ? { undoesSettle: true as const }
             : {}),
         }));
-      // Marks Done again the way the Done banner does, naming the thread as
-      // its delivery target; the host checks that against its own record.
-      case "mark-done":
+      // Undo restores a legacy Work mark using the host's original title check.
+      case "restore-done":
         return actions.tryWorkRestCommand(threadId, (expectedVersion, thread) => ({
           kind: "confirm-work-thread-completion",
           threadId: workThreadId,
@@ -277,7 +270,7 @@ function senders(actions: ThreadRestShellActions) {
   };
   const send: Record<
     OctantMode,
-    (threadId: string, change: ThreadRestChange, version?: AggregateVersion) => Promise<RestOutcome>
+    (threadId: string, change: RestStep, version?: AggregateVersion) => Promise<RestOutcome>
   > = { code: sendCode, chat: sendChat, work: sendWork };
   return send;
 }
@@ -309,7 +302,7 @@ async function undoChange(
   if ("kind" in inverse) return { status: "refused", message: inverse.reason };
   const send = senders(actions)[mode];
   let previous = accepted;
-  let lastStep: ThreadRestChange | undefined;
+  let lastStep: RestStep | undefined;
   for (const step of inverse) {
     if (threadRestUndoStore.retired(sequence)) return undefined;
     if (step.kind === "pin" && previous.pinned === true) continue;
@@ -320,10 +313,7 @@ async function undoChange(
         change.kind === "settle" ||
         change.kind === "reopen" ||
         (mode === "code" &&
-          (change.kind === "snooze" ||
-            change.kind === "wake" ||
-            change.kind === "snooze-checks")) ||
-        change.kind === "mark-done")
+          (change.kind === "snooze" || change.kind === "wake" || change.kind === "snooze-checks")))
     ) {
       return {
         status: "refused",

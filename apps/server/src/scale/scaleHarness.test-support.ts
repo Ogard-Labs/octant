@@ -20,7 +20,12 @@ import { openSqlite } from "../persistence/sqlitePort";
 import { resolvePrivateListenerHostIdentity } from "../remote/privateListenerHostIdentity";
 import { createSelfMadeListenerCertificateStore } from "../remote/selfMadeListenerCertificate";
 import { startOctantServer, type ServeOptions } from "../server";
-import { seedScaleStore, SCALE_FIXTURE, type ScaleFixtureSummary } from "./scaleFixture";
+import {
+  seedScaleStore,
+  SCALE_FIXTURE,
+  type ScaleFixtureOptions,
+  type ScaleFixtureSummary,
+} from "./scaleFixture";
 import type { StatementCounter } from "./statementCounter.test-support";
 
 const address = "100.101.102.103";
@@ -90,6 +95,7 @@ export interface ScaleHost {
 export async function withScaleHost<A>(input: {
   readonly directory: string;
   readonly counter: StatementCounter;
+  readonly fixture?: ScaleFixtureOptions;
   readonly body: (host: ScaleHost) => Promise<A>;
 }): Promise<A> {
   const { directory, counter } = input;
@@ -111,7 +117,7 @@ export async function withScaleHost<A>(input: {
     Effect.scoped(
       Effect.gen(function* () {
         const persistence = yield* Persistence;
-        const summary = seedScaleStore(persistence, SCALE_FIXTURE);
+        const summary = seedScaleStore(persistence, input.fixture ?? SCALE_FIXTURE);
         // A host start applies the search views' backlog in catch-up before it
         // serves. Seeding in place skips that start, so the backlog is applied
         // here; left to the timer, its chunks ran between the reads being timed

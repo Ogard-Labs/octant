@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const root = resolve(import.meta.dirname, "..");
 
-describe("mobile privacy and delivery wiring", () => {
+describe("mobile privacy and checkout wiring", () => {
   it("keeps host repository roots off the screenshot-safe home surface", () => {
     for (const file of ["HomeScreen.tsx", "ThreadsScreen.tsx", "NewThreadContext.tsx"]) {
       const source = readFileSync(resolve(root, "inbox", file), "utf8");
@@ -29,20 +29,17 @@ describe("mobile privacy and delivery wiring", () => {
       }).toEqual({ file, undo: true });
   });
 
-  it("scrubs host project labels and validates Code delivery fields before decode", () => {
+  it("scrubs host project labels and validates Code checkout fields before decode", () => {
     const newThread = readFileSync(resolve(root, "inbox", "NewThreadContext.tsx"), "utf8");
     const threads = readFileSync(resolve(root, "inbox", "ThreadsScreen.tsx"), "utf8");
     const threadRow = readFileSync(resolve(root, "inbox", "ThreadRow.tsx"), "utf8");
-    const deliverySheet = readFileSync(
-      resolve(root, "inbox", "CodeDeliveryTargetSheet.tsx"),
-      "utf8",
-    );
+    const checkoutSheet = readFileSync(resolve(root, "inbox", "CodeCheckoutSheet.tsx"), "utf8");
     expect(newThread).toContain("formatScreenshotSafeLabel(project.name)");
     expect(threads).toContain("formatScreenshotSafeLabel(entry.name)");
     expect(threadRow).toContain("formatScreenshotSafeLabel(project)");
     expect(threadRow).toContain("formatScreenshotSafeLabel(row.title)");
-    expect(deliverySheet).toContain("validateCodeDeliveryTargetFields");
-    expect(deliverySheet).toContain('testID="mobile-code-delivery-error"');
+    expect(checkoutSheet).toContain("validateCodeCheckoutFields");
+    expect(checkoutSheet).toContain('testID="mobile-code-checkout-error"');
   });
 });
 

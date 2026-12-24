@@ -1112,6 +1112,66 @@ describe("CodeTerminalPane", () => {
     unmount();
   });
 
+  it("keeps a split copy across a program update but breaks it on empty reconnect history", async () => {
+    const client = codeClient({ evidence: "" });
+    const mounted = Promise.withResolvers<void>();
+    const appendOutput = vi.fn();
+    const prefix = "\u001b]52;c;YQ==";
+    const suffix = "\u0007";
+    const frame = { terminalId: ids.terminal, replace: false, state: "running" };
+    const update = { ...frame, text: "", characters: prefix.length, runningProgram: "vim" };
+    let first = true;
+    (client.watchTerminal as ReturnType<typeof vi.fn>).mockImplementation(async function* (
+      _request: unknown,
+      signal: AbortSignal,
+    ) {
+      await mounted.promise;
+      if (first) {
+        first = false;
+        yield { ...frame, text: prefix, live: true, characters: prefix.length };
+        yield update;
+        yield { ...frame, text: suffix, live: true, characters: prefix.length + 1 };
+        yield { ...frame, text: prefix, live: true, characters: prefix.length * 2 + 1 };
+        return;
+      }
+      yield { ...update, characters: prefix.length * 2 + 1 };
+      yield { ...frame, text: suffix, live: true, characters: prefix.length * 2 + 2 };
+      await new Promise<void>((resolve) =>
+        signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+    });
+    const { unmount } = render(
+      <CodeTerminalPane
+        client={client}
+        createOperationId={() => ids.operation as never}
+        executionPolicy="full-access"
+        loadRuntime={async () => ({
+          mount: () => {
+            mounted.resolve();
+            return {
+              appendOutput,
+              dispose: vi.fn(),
+              focus: vi.fn(),
+              setInteractive: vi.fn(),
+              setOutput: vi.fn(),
+            };
+          },
+        })}
+        result={terminalResult}
+        scope={scope}
+      />,
+    );
+    await waitFor(() => expect(client.watchTerminal).toHaveBeenCalledTimes(2));
+    expect(appendOutput.mock.calls).toEqual([
+      [prefix, "live"],
+      [suffix, "live"],
+      [prefix, "live"],
+      ["", "history"],
+      [suffix, "live"],
+    ]);
+    unmount();
+  });
+
   it("reads the journal once the host refuses the live stream, without showing a byte twice", async () => {
     const client = codeClient();
     (client.operationContent as ReturnType<typeof vi.fn>)
@@ -1261,6 +1321,15 @@ describe("CodeTerminalPane", () => {
         state: "running",
       } as never;
       await chunksGate;
+      // An older host can append catch-up without marking it as new output.
+      totalCharacters += "history\n".length;
+      yield {
+        terminalId: ids.terminal,
+        text: "history\n",
+        replace: false,
+        characters: totalCharacters,
+        state: "running",
+      } as never;
       for (let index = 1; index <= 50; index += 1) {
         const chunk = `chunk-${index}\n`;
         totalCharacters += chunk.length;
@@ -1268,6 +1337,7 @@ describe("CodeTerminalPane", () => {
           terminalId: ids.terminal,
           text: chunk,
           replace: false,
+          live: true,
           characters: totalCharacters,
           state: "running",
         } as never;
@@ -1301,9 +1371,10 @@ describe("CodeTerminalPane", () => {
     const commitsBeforeStream = commits;
     releaseChunks?.();
 
-    await waitFor(() => expect(appendOutput).toHaveBeenCalledTimes(50));
-    expect(appendOutput).toHaveBeenNthCalledWith(1, "chunk-1\n");
-    expect(appendOutput).toHaveBeenNthCalledWith(50, "chunk-50\n");
+    await waitFor(() => expect(appendOutput).toHaveBeenCalledTimes(51));
+    expect(appendOutput).toHaveBeenNthCalledWith(1, "history\n", "history");
+    expect(appendOutput).toHaveBeenNthCalledWith(2, "chunk-1\n", "live");
+    expect(appendOutput).toHaveBeenNthCalledWith(51, "chunk-50\n", "live");
     expect(setOutput).not.toHaveBeenCalled();
     expect(commits).toBe(commitsBeforeStream);
     unmount();

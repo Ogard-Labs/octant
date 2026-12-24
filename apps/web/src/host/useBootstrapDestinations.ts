@@ -1,11 +1,10 @@
 import {
-  createRemoteProductFetch,
   readRemoteSessionStanding,
-  type RemoteConnection,
   type RemoteSessionBridge,
+  type RemoteSessionFacts,
 } from "@octant/client-runtime";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
-import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
+import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type {
   RepositoryBootstrapClient,
   RepositoryBootstrapClientOptions,
@@ -13,8 +12,7 @@ import type {
 import type { HostId } from "@octant/contracts/host";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { useEffect, useState } from "react";
-
-const REMOTE_CLIENT_BASE_URL = "http://127.0.0.1";
+import { pairedComputerNavigation } from "./pairedComputerNavigation";
 
 export interface BootstrapDestinationTarget {
   readonly hostId: HostId;
@@ -30,16 +28,16 @@ export interface BootstrapDestinationTarget {
 
 type CodeProjectSummary = Extract<ProjectSummary, { readonly type: "code" }>;
 
-const connectionTokens = new WeakMap<RemoteConnection, number>();
-let nextConnectionToken = 1;
+const sessionTokens = new WeakMap<RemoteSessionFacts, number>();
+let nextSessionToken = 1;
 
-function connectionIdentity(connection: RemoteConnection | undefined): number {
-  if (connection === undefined) return 0;
-  let token = connectionTokens.get(connection);
+function sessionIdentity(session: RemoteSessionFacts | undefined): number {
+  if (session === undefined) return 0;
+  let token = sessionTokens.get(session);
   if (token === undefined) {
-    token = nextConnectionToken;
-    nextConnectionToken += 1;
-    connectionTokens.set(connection, token);
+    token = nextSessionToken;
+    nextSessionToken += 1;
+    sessionTokens.set(session, token);
   }
   return token;
 }
@@ -51,7 +49,7 @@ function readyRemoteSignature(transports: HostFederationTransports): string {
       continue;
     }
     parts.push(
-      `${String(slot.hostId)}:${slot.displayName}:${String(connectionIdentity(slot.bridge.connection()))}`,
+      `${String(slot.hostId)}:${slot.displayName}:${String(sessionIdentity(slot.bridge.connection()?.session()))}`,
     );
   }
   return parts.sort().join("|");
@@ -94,18 +92,14 @@ export function createBootstrapTargetForBridge(input: {
   readonly actsAsHostPerson: boolean;
   readonly boundRepositoryKeys?: ReadonlySet<string>;
 }): BootstrapDestinationTarget {
-  const port: RepositoryBootstrapClientOptions = {
-    baseUrl: REMOTE_CLIENT_BASE_URL,
-    fetch: createRemoteProductFetch({ bridge: input.bridge }),
-    windowCapability: "",
-  };
+  const { port, project } = pairedComputerNavigation(input.bridge);
   return {
     hostId: input.hostId,
     displayName: input.displayName,
     connected: input.connected,
     actsAsHostPerson: input.actsAsHostPerson,
     bootstrapPort: port,
-    projectClient: createProjectClient(port),
+    projectClient: project,
     boundRepositoryKeys: input.boundRepositoryKeys ?? new Set(),
   };
 }
@@ -160,10 +154,12 @@ export function useBootstrapDestinations(
       readySlots.map(async (slot): Promise<BootstrapDestinationTarget | undefined> => {
         const connection = slot.bridge.connection();
         if (connection === undefined) return undefined;
+        const reader = pairedComputerNavigation(slot.bridge);
         const standing = await readRemoteSessionStanding(connection).catch(() => ({
           actsAsHostPerson: false,
         }));
-        if (!standing.actsAsHostPerson) return undefined;
+        if (!standing.actsAsHostPerson || !reader.isCurrent(transports.get(slot.hostId)))
+          return undefined;
 
         const target = createBootstrapTargetForBridge({
           hostId: slot.hostId,
@@ -172,7 +168,8 @@ export function useBootstrapDestinations(
           connected: true,
           actsAsHostPerson: true,
         });
-        const bootstrap = await target.projectClient.bootstrap().catch(() => undefined);
+        const bootstrap = await reader.listProjects().catch(() => undefined);
+        if (!reader.isCurrent(transports.get(slot.hostId))) return undefined;
         const boundKeys = new Set<string>();
         for (const project of bootstrap?.active ?? []) {
           if (project.type !== "code") continue;

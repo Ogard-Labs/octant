@@ -66,13 +66,13 @@ describe("layoutSidebarDestinations", () => {
     expect(layout.rows).toEqual([
       "new-code-thread",
       "inbox",
-      "thread-board",
       "github-issues",
       "pull-requests",
       "linear-issues",
       "projects",
     ]);
     expect(layout.menu.map((descriptor) => descriptor.id)).toEqual([
+      "thread-board",
       "agents",
       "automations",
       "artifact-library",
@@ -80,7 +80,35 @@ describe("layoutSidebarDestinations", () => {
     ]);
   });
 
-  it("removes a hidden primary destination from the rows", () => {
+  it.each(["chat", "work", "code"] as const)(
+    "keeps optional destinations reachable under More in %s until promoted or hidden",
+    (activeMode) => {
+      const input: SidebarNavigationInput = {
+        ...codeCapabilities,
+        activeMode,
+        todos: "available",
+      };
+      const base = { activeMode, input, moreEnabled: true };
+      const layout = layoutSidebarDestinations({ ...base, customization: untouched });
+      const destinations = ["todos", "thread-board"];
+      expect(layout.more.map((row) => row.id).slice(0, 2)).toEqual(destinations);
+      expect(layout.rows.filter((id) => destinations.includes(id))).toEqual([]);
+      const customized = layoutSidebarDestinations({
+        ...base,
+        customization: {
+          order: ["board", "todos", "inbox"],
+          visibility: [
+            { id: "board", visibility: "shown" },
+            { id: "todos", visibility: "shown" },
+          ],
+        },
+      });
+      expect(customized.rows.slice(0, 3)).toEqual(["thread-board", "todos", "inbox"]);
+      expect(customized.more.filter((row) => destinations.includes(row.id))).toEqual([]);
+    },
+  );
+
+  it("removes a hidden destination from rows and menu", () => {
     const layout = layoutSidebarDestinations({
       activeMode: "code",
       input: codeCapabilities,
@@ -95,6 +123,7 @@ describe("layoutSidebarDestinations", () => {
       "linear-issues",
       "projects",
     ]);
+    expect(layout.menu.map((row) => row.id)).not.toContain("thread-board");
   });
 
   it("keeps Inbox in the rows where an older store hid it, in the place the person moved it to", () => {
@@ -104,7 +133,10 @@ describe("layoutSidebarDestinations", () => {
       moreEnabled: false,
       customization: {
         order: ["new-thread", "board", "inbox"],
-        visibility: [{ id: "inbox", visibility: "hidden" }],
+        visibility: [
+          { id: "inbox", visibility: "hidden" },
+          { id: "board", visibility: "shown" },
+        ],
       },
     });
     expect(layout.rows).toEqual([
@@ -134,7 +166,10 @@ describe("layoutSidebarDestinations", () => {
       activeMode: "code",
       input: codeCapabilities,
       moreEnabled: false,
-      customization: { order: ["board", "inbox"], visibility: [] },
+      customization: {
+        order: ["board", "inbox"],
+        visibility: [{ id: "board", visibility: "shown" }],
+      },
     });
     expect(layout.rows.slice(0, 2)).toEqual(["thread-board", "inbox"]);
     expect(layout.rows.slice(2)).toEqual([
@@ -232,6 +267,7 @@ describe("layoutSidebarDestinations", () => {
       customization: untouched,
     });
     expect(layout.more.map((descriptor) => descriptor.id)).toEqual([
+      "thread-board",
       "agents",
       "automations",
       "artifact-library",
@@ -248,6 +284,7 @@ describe("layoutSidebarDestinations", () => {
       customization: untouched,
     });
     expect(layout.more.map((descriptor) => descriptor.id)).toEqual([
+      "thread-board",
       "agents",
       "automations",
       "artifact-library",
@@ -297,19 +334,20 @@ describe("sidebar destination preference helpers", () => {
 describe("buildSidebarNavigation", () => {
   it("gives Decisions no place, and still loads an arrangement that names it", () => {
     for (const activeMode of ["chat", "work", "code"] as const) {
-      const rows = (customization: SidebarDestinationCustomization) =>
+      const layout = (customization: SidebarDestinationCustomization) =>
         layoutSidebarDestinations({
           activeMode,
           input: { ...codeCapabilities, activeMode },
           moreEnabled: true,
           customization,
-        }).rows;
+        });
       const saved = {
         order: ["new-thread", "decisions", "board"],
         visibility: [{ id: "decisions", visibility: "shown" }],
       } as const;
-      expect(rows(saved)).not.toContain("decisions");
-      expect(rows(saved)).toEqual(rows({ order: ["new-thread", "board"], visibility: [] }));
+      const { rows, more } = layout(saved);
+      expect([...rows, ...more.map(({ id }) => id)]).not.toContain("decisions");
+      expect(layout(saved)).toEqual(layout({ order: ["new-thread", "board"], visibility: [] }));
     }
     expect(SIDEBAR_DESTINATIONS.map((destination) => destination.id)).not.toContain("decisions");
   });
@@ -342,7 +380,6 @@ describe("buildSidebarNavigation", () => {
     ] as const) {
       expect(descriptorIds({ activeMode, ...capabilities })).toEqual([
         newThread,
-        "thread-board",
         "github-issues",
         "pull-requests",
         "linear-issues",
@@ -718,7 +755,6 @@ describe("buildSidebarNavigation", () => {
     ];
     const places = [
       "inbox",
-      "thread-board",
       "github-issues",
       "pull-requests",
       "linear-issues",

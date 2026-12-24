@@ -38,7 +38,7 @@ export interface WorkBoardThread {
   readonly projectProjectionPresent: boolean;
   readonly bindingRevisionCurrent: boolean;
   readonly followUp: boolean;
-  /** A coordinator delivers nothing, so a turn that ended leaves it neither Finished nor waiting. */
+  /** A coordinator only hands work out, so a turn that ended never leaves it Finished. */
   readonly withoutDelivery?: boolean;
 }
 
@@ -352,10 +352,6 @@ function waitingReasonLabel(reason: WorkBoardCard["statusReason"]): string | und
       return "Asked you to decide how to continue.";
     case "interrupted":
       return "The last agent turn was interrupted.";
-    case "delivery-waiting":
-      // A state, not progress: nothing is running here. "Checking whether it is
-      // finished" stayed on a stopped thread's card for hours and read as live.
-      return "Not confirmed finished yet.";
     default:
       return undefined;
   }

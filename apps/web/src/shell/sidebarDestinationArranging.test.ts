@@ -12,7 +12,7 @@ describe("arranging the sidebar's destinations", () => {
   it("records only deviations from the default visibility", () => {
     const hidden = setSidebarDestinationVisibility(untouched, "board", "hidden");
     expect(hidden.visibility).toEqual([{ id: "board", visibility: "hidden" }]);
-    expect(setSidebarDestinationVisibility(hidden, "board", "shown").visibility).toEqual([]);
+    expect(setSidebarDestinationVisibility(hidden, "board", "menu").visibility).toEqual([]);
 
     const promoted = setSidebarDestinationVisibility(untouched, "agents", "shown");
     expect(promoted.visibility).toEqual([{ id: "agents", visibility: "shown" }]);

@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { CanvasKeptImageStore } from "../canvas/canvasKeptImageStore";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -2127,6 +2128,62 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
     ).toMatchObject({ isError: true, result: { error: "unknown-theme" } });
   });
 
+  it("resolves identical HTML against each call's own image directory", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "octant-html-source-"));
+    const rootImage =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+    const nestedImage =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const html = '<img src="chart.png">';
+    const kept = new CanvasKeptImageStore(root);
+    const previews: string[] = [];
+    const publications: unknown[] = [];
+    const tools = createHtmlVisualTools({
+      workspaceRoot: root,
+      canReadImages: () => true,
+      keepImage: (bytes) => kept.keep(String(projectId), bytes),
+      previewHtml: async ({ html, width, appearance }) => {
+        previews.push(html);
+        return { status: "previewed", width, appearance, contentHeight: 100 };
+      },
+      renderInlineHtml: async ({ pictures }) => {
+        publications.push(pictures?.[0]);
+        return { status: "rendered", canvasId: "canvas-1" };
+      },
+    });
+    const run = (operation: "preview" | "render", source: { path: string } | { html: string }) =>
+      tools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({ operation, title: "Chart", height: 100, ...source }),
+      });
+    try {
+      mkdirSync(path.join(root, "charts"));
+      writeFileSync(path.join(root, "chart.png"), Buffer.from(rootImage, "base64"));
+      writeFileSync(path.join(root, "charts", "chart.png"), Buffer.from(nestedImage, "base64"));
+      writeFileSync(path.join(root, "charts", "index.html"), html);
+      const file = { path: "charts/index.html" };
+      await run("preview", file);
+      await run("render", { html });
+      await run("render", file);
+      await run("preview", { html });
+      expect(previews).toEqual([
+        `<img src="data:image/png;base64,${nestedImage}">`,
+        `<img src="data:image/png;base64,${rootImage}">`,
+      ]);
+      expect(publications).toMatchObject([{ data: rootImage }, { data: nestedImage }]);
+
+      rmSync(path.join(root, "charts", "chart.png"));
+      expect(await run("render", file)).toMatchObject({
+        isError: true,
+        result: { error: "render-refused" },
+      });
+      expect(publications).toHaveLength(2);
+    } finally {
+      await tools.close?.();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("previews HTML visuals and rejects vh/100%-height traps on render via octant_html", async () => {
     expect(
       detectHtmlInlineLayoutIssues("<style>body { height: 100vh; }</style>").length,
@@ -2208,7 +2265,7 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       ).toMatchObject({ isError: true, result: { error: "invalid-input" } });
 
       // Local workspace raster images inline as data URIs for preview and declare
-      // project-file CanvasDesignAssets for render, while secret/outside paths are skipped.
+      // the same picture by digest at publication, independent of the source file.
       const tinyPng = Buffer.from(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
         "base64",
@@ -2221,8 +2278,12 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
         readonly html: string;
         readonly assets?: ReadonlyArray<unknown>;
       }> = [];
+      const keptImages = new CanvasKeptImageStore(outsideDir);
+      let fullAccess = true;
       const visualTools = createHtmlVisualTools({
         workspaceRoot: wsDir,
+        canReadImages: () => fullAccess,
+        keepImage: (bytes) => keptImages.keep(String(projectId), bytes),
         previewHtml: async ({ html, width, appearance }) => {
           previewSeenHtml.push(html);
           return { status: "previewed", width, appearance, contentHeight: 420 };
@@ -2254,13 +2315,25 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       expect(previewSeenHtml[0]).toContain(`style="background-image: url(data:image/png;base64,`);
       expect(previewSeenHtml[0]).not.toContain("SECRET=1");
 
+      const publish = (html: string) =>
+        visualTools.execute({
+          name: HTML_VISUAL_TOOL_NAME,
+          inputJson: JSON.stringify({ operation: "render", title: "Audit", height: 420, html }),
+        });
+      expect((await publish(richHtml)).isError).toBe(true);
+      fullAccess = false;
+      expect((await publish('<img src="before.png">')).isError).toBe(true);
+      expect(renderCalls).toHaveLength(0);
+      fullAccess = true;
       const rendered = await visualTools.execute({
         name: HTML_VISUAL_TOOL_NAME,
         inputJson: JSON.stringify({
           operation: "render",
           title: "Interface Audit",
           height: 420,
-          html: richHtml,
+          html: richHtml
+            .replace('<img src="../outside.png" alt="Outside">', "")
+            .replace('<img src=".env" alt="Secret">', ""),
         }),
       });
       expect(rendered).toMatchObject({
@@ -2277,9 +2350,24 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       expect(renderCalls[0]?.html).toContain(
         `<div style="background-image: url(octant-asset:img-1)">Bare CSS URL</div>`,
       );
+      const copy = await keptImages.keep(String(projectId), tinyPng);
+      if (copy.status !== "kept") throw new Error(copy.reason);
       expect(renderCalls[0]?.assets).toEqual([
-        { assetId: "img-1", source: { kind: "project-file", path: "before.png" } },
+        {
+          assetId: "img-1",
+          source: { kind: "kept-image", sha256: copy.sha256, byteLength: tinyPng.length },
+        },
       ]);
+      writeFileSync(path.join(wsDir, "before.png"), "changed");
+      const stored = await new CanvasKeptImageStore(outsideDir).read({
+        projectId: String(projectId),
+        sha256: copy.sha256,
+        byteLength: copy.byteLength,
+        maximumBytes: tinyPng.length,
+      });
+      if (stored.status !== "read") throw new Error(stored.reason);
+      expect(Buffer.from(stored.bytes)).toEqual(tinyPng);
+      writeFileSync(path.join(wsDir, "before.png"), tinyPng);
 
       // A concurrent inode swap between confinement check and openFile is refused
       // by readConfinedWorkFile for both workspace images and .html file reads.
@@ -2301,6 +2389,7 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
       const racedTools = createHtmlVisualTools({
         workspaceRoot: wsDir,
         filesystem: racedFilesystem,
+        canReadImages: () => true,
         previewHtml: async ({ html, width, appearance }) => {
           racedPreviewHtml.push(html);
           return { status: "previewed", width, appearance, contentHeight: 120 };

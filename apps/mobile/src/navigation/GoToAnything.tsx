@@ -1,5 +1,4 @@
 import { pullRequestNumber } from "../pulls/pullRequestPresentation";
-import type { MobileInboxRow } from "@octant/client-runtime";
 import {
   createContext,
   useCallback,
@@ -37,7 +36,7 @@ import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { PointerHover } from "../ui/PointerHover";
 import { SearchProgress, useTranscriptSearch } from "../inbox/TranscriptSearch";
 import { useReviewResumes } from "../pulls/useReviewResumes";
-import type { MobilePullRequestRouteParams } from "./routes";
+import type { OpenThread, MobilePullRequestRouteParams } from "./routes";
 import { readingKey } from "../inbox/thread/readingPositions";
 import { activityViews, collectionActivityId, collectionRows } from "../inbox/threadCollections";
 import { goToHits, MOST_PER_GROUP, messageId, type GoToAction, type GoToHit } from "./goToHits";
@@ -85,7 +84,7 @@ export function useOpenGoTo(scope: Search["scope"] = "all") {
 
 interface GoToAnythingProps {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
-  readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
+  readonly onOpenThread: OpenThread;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
   readonly onClearRole: () => void;
   readonly onNewThread: (() => void) | undefined;
@@ -412,6 +411,7 @@ export function GoToAnything(props: GoToAnythingProps) {
           freshness: "",
         },
         found.turnId,
+        found.turnId === undefined ? undefined : found.canvasId,
       );
       return;
     }

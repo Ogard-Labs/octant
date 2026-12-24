@@ -361,39 +361,44 @@ export function freshnessFromTransportState(
   }
 }
 
-/**
- * Fan-out per-host read fetches through B2 transports, then merge through the
- * stale-aware cache. One host rejection never clears another host's rows.
- */
+type FetchContribution = (
+  slot: FederatedHostTransportSlot,
+) => Promise<ReadonlyArray<Omit<FederatedReadItem, "freshness" | "readOnly" | "hostDisplayName">>>;
+
+/** Read one computer independently when the caller can publish each answer as it arrives. */
+export async function readHostContribution(
+  slot: FederatedHostTransportSlot,
+  fetchContribution: FetchContribution,
+): Promise<HostReadModelContribution> {
+  const freshness = freshnessFromTransportState(slot.state);
+  if (freshness !== "ready") {
+    throw Object.assign(new Error(`Host ${slot.hostId} is ${freshness}.`), {
+      category: freshness,
+    });
+  }
+  const items = await fetchContribution(slot);
+  return {
+    hostId: slot.hostId,
+    hostDisplayName: slot.displayName,
+    freshness,
+    items: items.map((entry) => ({
+      ...entry,
+      hostDisplayName: slot.displayName,
+      freshness,
+      readOnly: false,
+    })),
+  };
+}
+
+/** Refresh all computers when the caller needs one combined result. */
 export async function refreshAllHostsReadModels(input: {
   readonly transports: HostFederationTransports;
   readonly cache: HostReadModelCache;
-  readonly fetchContribution: (
-    slot: FederatedHostTransportSlot,
-  ) => Promise<
-    ReadonlyArray<Omit<FederatedReadItem, "freshness" | "readOnly" | "hostDisplayName">>
-  >;
+  readonly fetchContribution: FetchContribution;
 }): Promise<MergedAllHostsReadModels> {
-  const fanOut = await input.transports.fanOut(async (slot) => {
-    const freshness = freshnessFromTransportState(slot.state);
-    if (freshness !== "ready") {
-      throw Object.assign(new Error(`Host ${slot.hostId} is ${freshness}.`), {
-        category: freshness,
-      });
-    }
-    const items = await input.fetchContribution(slot);
-    return {
-      hostId: slot.hostId,
-      hostDisplayName: slot.displayName,
-      freshness: "ready" as const,
-      items: items.map((entry) => ({
-        ...entry,
-        hostDisplayName: slot.displayName,
-        freshness: "ready" as const,
-        readOnly: false,
-      })),
-    } satisfies HostReadModelContribution;
-  });
+  const fanOut = await input.transports.fanOut((slot) =>
+    readHostContribution(slot, input.fetchContribution),
+  );
 
   const results: HostReadRefreshResult[] = fanOut.map((result) => {
     if (result.status === "fulfilled" && result.value !== undefined) {

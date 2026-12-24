@@ -35,6 +35,10 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       const grid = probe.getByRole("grid", { name: mode === "work" ? "Costs" : "Forecast" });
       const corner = grid.locator('[data-cell-coord="0:0"][data-frozen-row][data-frozen-column]');
       await corner.click();
+      expect(await corner.getAttribute("rowspan")).toBe("2");
+      expect(await corner.getAttribute("colspan")).toBe(mode === "work" ? "1" : "2");
+      await page.keyboard.press("ArrowDown");
+      await reachable(page, "2:0");
       await page.keyboard.press("Control+End");
       await reachable(page, "599:25");
       const panel = probe.getByRole("tabpanel");
@@ -68,11 +72,90 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       await probe.getByText("Cached result 3", { exact: true }).waitFor();
       await reachable(page, "599:2");
       expect(await grid.locator('td[data-frozen-row][data-cell-coord="1:0"]').count()).toBe(0);
+      expect(await corner.getAttribute("rowspan")).toBeNull();
+      // The next span starts in the first chunk and ends in the second.
+      await panel.evaluate((el) => {
+        const height = el.querySelector("thead tr")?.getBoundingClientRect().height ?? 0;
+        el.scrollTo(0, height * 496);
+      });
+      await grid.getByRole("gridcell", { name: "C500", exact: true }).click();
+      await reachable(page, "499:2");
+      await probe.getByRole("region", { name: "Cell C500:D502 contents" }).waitFor();
+      expect(await grid.locator('[data-cell-coord="501:3"]').count()).toBe(0);
+      const merged = grid.locator('[data-cell-coord="499:2"]');
+      expect(
+        await merged.evaluate((cell) => {
+          const after = cell.closest("table")?.querySelector('[data-cell-coord="502:4"]');
+          if (!after) return false;
+          const { right, bottom } = cell.getBoundingClientRect();
+          const { left, top } = after.getBoundingClientRect();
+          return Math.abs(right - left) < 1 && Math.abs(bottom - top) < 1;
+        }),
+      ).toBe(true);
+      await page.screenshot({ path: resolve(artifacts, `workbook-${mode}-${scheme}-merged.png`) });
+      await page.keyboard.press("ArrowDown");
+      await reachable(page, "502:2");
+      await page.keyboard.press("ArrowUp");
+      await reachable(page, "499:2");
+      await page.keyboard.press("ArrowRight");
+      await reachable(page, "499:4");
       await corner.click();
       await page.keyboard.press("ArrowDown");
       await reachable(page, "1:0");
       await page.keyboard.press("ArrowRight");
       await reachable(page, "1:1");
+      await verifySheetRange(page, artifacts, scheme, width);
     }
   }
+}
+
+async function verifySheetRange(page: Page, artifacts: string, scheme: string, width: number) {
+  const anchor = "Budget!Z27:AE60";
+  const rows = Array.from({ length: 32 }, (_, index) => index + 28);
+  const formula = `=SUM(${rows.map((r) => `ROUND(AA${r}*AB${r}+AC${r},2)`).join(",")})`;
+  const text = [
+    "Item\tCount\tPrice\tTax\tTotal\tNotes",
+    ...rows.map((r) => `Item ${r - 27}\t2\t10\t1\t21\t`),
+    `Total\t\t\t\t${formula}\t`,
+  ].join("\n");
+  await page.evaluate(({ anchor, text }) => window.showSheetRange(anchor, text), { anchor, text });
+  const body = page.locator("[data-workbook-probe] .cloud-document-body");
+  const grid = body.getByRole("grid", { name: anchor });
+  await grid.getByRole("gridcell", { name: "Z27 Item", exact: true }).click();
+  await page.keyboard.press("Control+End");
+  await reachable(page, "33:5");
+  expect(await body.getByRole("region", { name: "Cell AE60 contents" }).textContent()).toBe(
+    "Empty cell",
+  );
+  const panel = body.locator(".preview-viewer__body");
+  expect(await panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  expect(await panel.evaluate((el) => el.scrollLeft > 0)).toBe(width === 390);
+  await page.keyboard.press("ArrowLeft");
+  await reachable(page, "33:4");
+  const contents = body.getByRole("region", { name: "Cell AD60 contents" });
+  expect(await contents.textContent()).toBe(formula);
+  expect(
+    await body.evaluate(
+      (el) => el.scrollWidth <= el.clientWidth && el.clientWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  expect(await contents.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: resolve(artifacts, `sheet-range-${width}-${scheme}.png`) });
+
+  // Read the end of the full expression, then return to the same cell.
+  await page.keyboard.press("Shift+Tab");
+  expect(await contents.evaluate((el) => el === document.activeElement)).toBe(true);
+  await page.keyboard.press("End");
+  await expect
+    .poll(() =>
+      contents.evaluate(
+        (el) => el.scrollTop > 0 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1,
+      ),
+    )
+    .toBe(true);
+  await page.keyboard.press("Tab");
+  await reachable(page, "33:4");
+  await page.keyboard.press("Control+Home");
+  await reachable(page, "0:0");
+  expect(await body.getByRole("region", { name: "Cell Z27 contents" }).textContent()).toBe("Item");
 }

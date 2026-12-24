@@ -7,12 +7,23 @@ import { buildHeadlessArtifact, type HeadlessComponentSource } from "./package-h
 import { signHeadlessArtifactDirectory } from "./sign-headless-artifact";
 import {
   findNodeModulesAncestor,
+  parseArguments,
   verifyDownloadedBuild,
   installedCliEnvironment,
   serviceDescriptorPath,
 } from "./smoke-headless-install";
 
 describe("headless install smoke isolation", () => {
+  it("allows Linux compatibility checks only for a signed target", () => {
+    expect(parseArguments(["--linux-target", "linux-x64"])).toEqual({
+      selfBuilt: false,
+      linuxTarget: "linux-x64",
+    });
+    expect(() => parseArguments(["--linux-target", "linux-arm64", "--self-built"])).toThrow();
+    expect(() => parseArguments(["--linux-target", "linux-arm"])).toThrow();
+    expect(() => parseArguments(["--linux-target"])).toThrow();
+  });
+
   it("finds a node_modules directory anywhere above the prefix", () => {
     const present = new Set(["/home/person/checkout/node_modules"]);
     const exists = (path: string) => present.has(path);
@@ -106,7 +117,11 @@ describe("headless install smoke on a downloaded build", () => {
       privateKeyBase64: privateKey.export({ format: "der", type: "pkcs8" }).toString("base64"),
       trustedKeys: trust,
     });
-    expect(await verifyDownloadedBuild(built.artifactRoot, trust)).toEqual({ status: "verified" });
+    expect(await verifyDownloadedBuild(built.artifactRoot, trust)).toMatchObject({
+      status: "verified",
+      manifest: built.manifest,
+      ring: "preview",
+    });
   });
 
   it("refuses a signed build that carries files its manifest does not list", async () => {
@@ -129,7 +144,11 @@ describe("headless install smoke on a downloaded build", () => {
       status: "refused",
     });
     rmSync(join(built.artifactRoot, "lib", "server", "node_modules"), { recursive: true });
-    expect(await verifyDownloadedBuild(built.artifactRoot, trust)).toEqual({ status: "verified" });
+    expect(await verifyDownloadedBuild(built.artifactRoot, trust)).toMatchObject({
+      status: "verified",
+      manifest: built.manifest,
+      ring: "preview",
+    });
     // A stray file beside listed ones, in a directory the manifest names.
     writeFileSync(join(built.artifactRoot, "lib", "server", "planted.mjs"), "x");
     expect(await verifyDownloadedBuild(built.artifactRoot, trust)).toMatchObject({

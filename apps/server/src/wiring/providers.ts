@@ -1548,7 +1548,6 @@ export function wireProviders(deps: ProvidersDependencies) {
         authorizeAppToolCall: createConnectorAppToolCallAuthorizer({
           approvals: extensionToolApprovalService,
           connectorAccess: (call) => connectorAccess.modeFor(call),
-          threadStrict: (threadId) => deps.resolveThreadStrict(threadId),
         }),
         authorizeToolCall: createExtensionToolCallAuthorizer({
           grants: extensionToolGrantStore,

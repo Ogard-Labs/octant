@@ -1,3 +1,4 @@
+import type { HomeThreadCounts } from "../home/homeCounts";
 import { VideoClientContext } from "../video/ThreadVideoClips";
 import { ThreadUsageClientProvider } from "../usage/threadUsageClient";
 import { afterDraftKept } from "../composer/newThreadDrafts";
@@ -271,10 +272,8 @@ export interface ThreadPaneContainerProps {
   readonly environmentNames: ReadonlyMap<string, string>;
   readonly githubClient: NonNullable<WorkspaceViewProps["githubClient"]>;
   readonly hidden: boolean;
-  /** How many threads need the person: the rail Inbox's count, for New thread's foot line. */
-  readonly threadsNeedingYou: number;
-  /** How many threads are working, for New thread's foot line. */
-  readonly threadsWorking: number;
+  /** The Inbox count and the working count the rail shows, for New thread's foot line. */
+  readonly threadCounts: HomeThreadCounts;
   /** What the sidebar lists as Finished; New thread's foot line offers the newest. */
   readonly finishedThreads: ReadonlyArray<WorkingNowThread>;
   readonly hostBridge?: OctantHostBridge;
@@ -399,8 +398,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     pendingRequestSettingsKey,
     pendingRequestWorkspaceKey,
     memoryRevision,
-    threadsNeedingYou,
-    threadsWorking,
+    threadCounts,
     finishedThreads,
     navigation,
     pendingDraftBranch,
@@ -539,8 +537,9 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       (right.thread.updatedAt ?? "").localeCompare(left.thread.updatedAt ?? ""),
     );
     return {
-      needYou: threadsNeedingYou,
-      working: threadsWorking,
+      needYou: threadCounts.needYou,
+      ...(threadCounts.includesNonThreads === true ? { includesNonThreads: true } : {}),
+      working: threadCounts.working,
       onOpenHome: openHome,
       ...(newest === undefined
         ? {}
@@ -556,7 +555,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
             },
           }),
     };
-  }, [actions, finishedThreads, threadsNeedingYou, threadsWorking, openHome]);
+  }, [actions, finishedThreads, threadCounts, openHome]);
   // A Code thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
@@ -1464,13 +1463,16 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
       turnsMatching: async (mode, threadId, query, signal) => {
         const read = await findInThread({ mode, threadId }, query, { signal });
         if (read.status !== "ready") return undefined;
-        const turns: string[] = [];
+        const turns = new Set<string>();
+        const visuals = new Set<string>();
         // The host lists a thread-scoped read's hits oldest turn first, as Find steps.
         for (const hit of read.find.hits) {
           const turn = hit.mode === "code" ? hit.operationId : hit.turnId;
-          if (turn !== undefined && !turns.includes(turn)) turns.push(turn);
+          if (turn === undefined) continue;
+          turns.add(turn);
+          if (hit.canvasId !== undefined) visuals.add(hit.canvasId);
         }
-        return turns;
+        return { turns: [...turns], visuals };
       },
       reveal: (mode, threadId, turnId, query) => {
         if (mode === "chat") {

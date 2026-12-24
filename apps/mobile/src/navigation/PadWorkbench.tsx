@@ -38,7 +38,7 @@ import { PadControls } from "./PadControls";
 import { livePlaceListState, usePlaceList } from "./placeListState";
 import { hiddenPlaces, type Destination, type MobilePlaceId } from "./places";
 import { PlaceSplitHost } from "./PlaceSplitHost";
-import type { MobilePullRequestRouteParams } from "./routes";
+import type { OpenThread, MobilePullRequestRouteParams } from "./routes";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import type { StagePageActions } from "./StageHeaderBar";
 
@@ -62,7 +62,7 @@ export interface PadWorkbenchProps {
   readonly onSelectRole: (role: ThreadRoleFilter) => void;
   readonly selectedThreadKey: string | undefined;
   readonly selectedPullRequestKey: string | undefined;
-  readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
+  readonly onOpenThread: OpenThread;
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenActivity: (viewId?: string) => void;
@@ -208,9 +208,9 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const leaveSearch = useCallback(() => searchInputRef.current?.blur(), []);
   const { onOpenThread } = props;
   const openThread = useCallback(
-    (row: MobileInboxRow, focusTurnId?: string) => {
+    (row: MobileInboxRow, focusTurnId?: string, focusVisualId?: string) => {
       leaveSearch();
-      onOpenThread(row, focusTurnId);
+      onOpenThread(row, focusTurnId, focusVisualId);
     },
     [leaveSearch, onOpenThread],
   );

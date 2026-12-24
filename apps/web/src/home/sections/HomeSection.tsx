@@ -15,7 +15,6 @@ import {
   useRef,
   useState,
   type FocusEvent,
-  type ReactElement,
   type ReactNode,
 } from "react";
 import {
@@ -29,22 +28,8 @@ import { useMinuteTick } from "../../polling/useMinuteTick";
 import { ProjectMark } from "../../projects/ProjectMark";
 import { ProviderGlyph } from "../../providers/ProviderGlyph";
 import { OctantButton } from "../../ui/base/OctantButton";
-import {
-  OctantContextMenuContent,
-  OctantContextMenuItem,
-  OctantContextMenuRoot,
-  OctantContextMenuTrigger,
-} from "../../ui/base/OctantContextMenu";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantDialogHeader } from "../../ui/base/OctantDialogParts";
-import {
-  OctantMenuItem,
-  OctantMenuPopup,
-  OctantMenuPortal,
-  OctantMenuPositioner,
-  OctantMenuRoot,
-  OctantMenuTrigger,
-} from "../../ui/base/OctantMenu";
 import { OctantStatusChip } from "../../ui/base/OctantStatusChip";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import {
@@ -53,7 +38,6 @@ import {
   ChevronRight,
   CircleDot,
   CircleX,
-  Ellipsis,
   Folder,
   Forward,
   GitBranch,
@@ -80,7 +64,6 @@ import {
   type HomeRow,
   type HomeRowGlyph,
   type HomeRowKindGlyph,
-  type HomeRowMenuItem,
   type HomeWidgetReading,
 } from "./reading";
 
@@ -635,7 +618,7 @@ function HomeListPiece(props: { readonly rows: ReadonlyArray<HomeRow>; readonly 
   );
 }
 
-/** One row in its list item, with its right-click menu where it has one. */
+/** One row in its list item, with a pull request's right-click menu where it is one. */
 function HomeListRow(props: { readonly row: HomeRow; readonly settled: boolean }) {
   const { row, settled } = props;
   const face =
@@ -644,88 +627,23 @@ function HomeListRow(props: { readonly row: HomeRow; readonly settled: boolean }
     ) : (
       <div className="home-section__custom">{row.custom(settled)}</div>
     );
-  const item = (
-    <li
-      className="home-section__row"
-      data-row-id={row.id}
-      {...(settled ? { "data-settled": "" } : {})}
-    />
-  );
+  const facts = {
+    className: "home-section__row",
+    "data-row-id": row.id,
+    ...(settled ? { "data-settled": "" } : {}),
+  };
   if (row.pullRequest !== undefined) {
     return (
       <PullRequestContextMenu
         pullRequest={row.pullRequest.identity}
-        render={item}
+        render={<li {...facts} />}
         title={row.pullRequest.title}
       >
         {face}
       </PullRequestContextMenu>
     );
   }
-  if (row.menu !== undefined && row.menu.length > 0) {
-    return (
-      <HomeRowContextMenu items={row.menu} render={item}>
-        {face}
-      </HomeRowContextMenu>
-    );
-  }
-  return (
-    <li
-      className="home-section__row"
-      data-row-id={row.id}
-      {...(settled ? { "data-settled": "" } : {})}
-    >
-      {face}
-    </li>
-  );
-}
-
-function HomeRowContextMenu(props: {
-  readonly items: ReadonlyArray<HomeRowMenuItem>;
-  readonly render: ReactElement;
-  readonly children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <OctantContextMenuRoot onOpenChange={setOpen}>
-      <OctantContextMenuTrigger aria-expanded={open} render={props.render}>
-        {props.children}
-      </OctantContextMenuTrigger>
-      <OctantContextMenuContent>
-        {props.items.map((item) => (
-          <OctantContextMenuItem closeOnClick key={item.label} onClick={item.onSelect}>
-            {item.label}
-          </OctantContextMenuItem>
-        ))}
-      </OctantContextMenuContent>
-    </OctantContextMenuRoot>
-  );
-}
-
-/** The same menu on the row's More button, for a keyboard and a touch. */
-function HomeRowMore(props: {
-  readonly title: string;
-  readonly items: ReadonlyArray<HomeRowMenuItem>;
-}) {
-  const label = `More for ${props.title}`;
-  return (
-    <OctantMenuRoot>
-      <OctantMenuTrigger aria-label={label} className="home-section__more window-no-drag">
-        <Ellipsis aria-hidden="true" size={16} />
-      </OctantMenuTrigger>
-      <OctantMenuPortal>
-        <OctantMenuPositioner align="end">
-          <OctantMenuPopup aria-label={label}>
-            {props.items.map((item) => (
-              <OctantMenuItem key={item.label} onClick={item.onSelect}>
-                {item.label}
-              </OctantMenuItem>
-            ))}
-          </OctantMenuPopup>
-        </OctantMenuPositioner>
-      </OctantMenuPortal>
-    </OctantMenuRoot>
-  );
+  return <li {...facts}>{face}</li>;
 }
 
 /**
@@ -904,9 +822,6 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
           </span>
         )}
         {row.controls}
-        {row.menu === undefined || row.menu.length === 0 ? null : (
-          <HomeRowMore items={row.menu} title={row.title} />
-        )}
         {row.pullRequest === undefined || pullRequestActions === undefined ? null : (
           <PullRequestMoreMenu
             pullRequest={row.pullRequest.identity}

@@ -213,7 +213,7 @@ export function formatSideChatSourceState(state: SideChatSourceState): string {
   if (state.deliveryTarget !== undefined) {
     const target = state.deliveryTarget;
     lines.push(
-      `Delivery target: ${target.outcomeKind} on branch ${target.branchIntent}, against ${target.remoteName} ${target.baseRepository} ${target.baseBranch}.`,
+      `Git branch: ${target.branchIntent}, against ${target.remoteName} ${target.baseRepository} ${target.baseBranch}.`,
     );
   }
   if (state.uncommittedFiles !== undefined) {

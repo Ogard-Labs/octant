@@ -100,8 +100,8 @@ export function reopenCodeThread(
   };
 }
 
-/** The person's override: Done whatever the delivery target says. */
-export function markCodeThreadDone(
+/** Undo a legacy Done thread's Reopen at the version the host just accepted. */
+export function restoreCodeThreadDoneMark(
   thread: CodeThread,
   expectedVersion = thread.version,
 ): CodeCommand {

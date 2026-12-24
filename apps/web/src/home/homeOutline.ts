@@ -3,6 +3,7 @@ import { homeSectionsOf } from "@octant/domain/home-sections";
 import type { HomeSources } from "../app/homeStart";
 import type { SharedPendingRequestRead } from "../pendingRequests/usePendingRequests";
 import type { HomeOutlineProps } from "../surface/SurfaceLoading";
+import { promisedRequests } from "./homeCounts";
 
 const NO_HOME_CHOICES: HomeCardCustomization = { order: [], visibility: [] };
 
@@ -43,7 +44,7 @@ export function homeOutline(
 ): HomeOutlineProps {
   const { counts } = sources;
   const requests = waitingRequestCount(sources.pendingRequestRead, sources.otherComputerAsks);
-  const waiting = requests ?? counts.needYou;
+  const waiting = requests ?? promisedRequests(counts);
   const shown = homeSectionsOf(homeChoicesOf(sources)).filter(({ column }) => column === "main");
   return {
     counts,

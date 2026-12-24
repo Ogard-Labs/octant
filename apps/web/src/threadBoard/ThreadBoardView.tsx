@@ -15,7 +15,7 @@ import {
   type RefObject,
 } from "react";
 import {
-  THREAD_BOARD_GROUP_ORDER,
+  THREAD_BOARD_OPEN_GROUP_ORDER,
   type ThreadBoardGroup,
 } from "@octant/domain/thread-board-policy";
 import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
@@ -27,7 +27,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { useHeldBoardPlacement } from "./useHeldBoardPlacement";
 import { ThreadBoardCardSlots } from "./ThreadBoardCardSlots";
 import { ThreadGroupHeading } from "./ThreadGroupHeading";
-import type { ThreadBoardGrouping } from "./threadBoardGrouping";
+import { threadBoardFilterKeeps, type ThreadBoardGrouping } from "./threadBoardGrouping";
 
 /** One choice in a board's View: its name and what it can be. */
 export interface BoardViewChoice {
@@ -210,7 +210,10 @@ export function BoardFiltersBar(props: {
   );
 }
 
-/** The Status filter: a chip for each group, in the order the lanes stand. */
+/**
+ * The Status filter: a chip for each group, in the order the lanes stand. An old
+ * Done mark has none, since nothing new gets one.
+ */
 export function BoardGroupFilter(props: {
   readonly groups: ReadonlySet<ThreadBoardGroup>;
   readonly onChange: (groups: ReadonlySet<ThreadBoardGroup>) => void;
@@ -228,7 +231,7 @@ export function BoardGroupFilter(props: {
     <fieldset className="code-board__status-filter">
       <legend>Status</legend>
       <div className="code-board__status-options">
-        {THREAD_BOARD_GROUP_ORDER.map((group, index) => (
+        {THREAD_BOARD_OPEN_GROUP_ORDER.map((group, index) => (
           <label className="code-board__status-option" key={group}>
             <OctantCheckbox
               checked={props.groups.has(group)}
@@ -247,7 +250,9 @@ export function BoardGroupFilter(props: {
   );
 }
 
-export const ALL_BOARD_GROUPS: ReadonlySet<ThreadBoardGroup> = new Set(THREAD_BOARD_GROUP_ORDER);
+export const ALL_BOARD_GROUPS: ReadonlySet<ThreadBoardGroup> = new Set(
+  THREAD_BOARD_OPEN_GROUP_ORDER,
+);
 
 export interface ThreadBoardCardPresentation {
   readonly layout: "list" | "card";
@@ -498,7 +503,8 @@ export function ThreadBoardBody<
   const view = lastUsefulView(props.board);
   const cards = view === undefined ? [] : props.cardsOf(view);
   const columns = (view === undefined ? [] : props.groupCards(cards)).filter(
-    (column) => column.group === undefined || props.shownGroups.has(column.group),
+    (column) =>
+      column.group === undefined || threadBoardFilterKeeps(props.shownGroups, column.group),
   );
   const held = useHeldBoardPlacement<TCard, TColumn>(columns);
   if (props.board.status === "loading") {

@@ -1568,12 +1568,12 @@ describe("code client", () => {
       .fn()
       .mockResolvedValue(
         new Response(
-          `${JSON.stringify(liveFrame("hello\n", 6, true))}\n${JSON.stringify(liveFrame("more", 10))}\n`,
+          `${JSON.stringify(liveFrame("hello\n", 6, true))}\n${JSON.stringify({ ...liveFrame("more", 10), live: true })}\n`,
           { headers: { "content-type": "application/x-ndjson" } },
         ),
       );
     const client = createCodeClient({ baseUrl, fetch, windowCapability: capability });
-    const received: string[] = [];
+    const received: Array<{ text: string; live: boolean | undefined }> = [];
 
     for await (const frame of client.watchTerminal?.(
       {
@@ -1585,10 +1585,13 @@ describe("code client", () => {
       } as never,
       new AbortController().signal,
     ) ?? []) {
-      received.push(frame.text);
+      received.push({ text: frame.text, live: frame.live });
     }
 
-    expect(received).toEqual(["hello\n", "more"]);
+    expect(received).toEqual([
+      { text: "hello\n", live: undefined },
+      { text: "more", live: true },
+    ]);
     expect(fetch).toHaveBeenCalledWith(
       `${baseUrl}/api/code/terminals/live?threadId=${ids.thread}&checkoutId=${ids.checkout}&terminalId=${ids.terminal}&afterCharacters=3&operationId=${ids.operation}`,
       expect.objectContaining({

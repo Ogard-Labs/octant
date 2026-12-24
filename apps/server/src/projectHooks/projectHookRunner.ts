@@ -1,12 +1,11 @@
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { createBenchmarkCheckShell } from "../benchmarks/benchmarkCheckCommand";
+import { createNativeHarnessShell } from "../harness/nativeHarnessShell";
 import { RepositoryTestProcessPort } from "../code/repositoryTestProcessPort";
 import { unreadRunMessage } from "../harness/nativeHarnessTools";
 import { withoutSandboxToolPolicy } from "../process/sandboxRuntimePolicy";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
-import type { BenchmarkCommandOutcome } from "@octant/domain";
-import type { ProjectHookCommand } from "./projectHookService";
+import type { ProjectHookCommand, ProjectHookCommandOutcome } from "./projectHookService";
 
 export function createProjectHookRunner(options: {
   readonly root: string;
@@ -15,7 +14,7 @@ export function createProjectHookRunner(options: {
 }): ProjectHookCommand {
   const confinement = makeProcessConfinementLive();
   return (scope, action) =>
-    withoutSandboxToolPolicy(async (): Promise<BenchmarkCommandOutcome> => {
+    withoutSandboxToolPolicy(async (): Promise<ProjectHookCommandOutcome> => {
       // A Project binding is canonical. A replaced folder must not redirect a
       // standing hook to another part of the host.
       if (!scope.current() || (await realpath(scope.root)) !== scope.root)
@@ -33,10 +32,10 @@ export function createProjectHookRunner(options: {
             prepare: (input) => confinement.prepare({ ...input, writeBoundRoot: false }),
           },
         });
-        const shell = createBenchmarkCheckShell({
+        const shell = createNativeHarnessShell({
           process,
           scriptDirectory: options.scriptDirectory,
-          directory,
+          environment: { HOME: directory, TMPDIR: directory, TEMP: directory, TMP: directory },
         });
         const run = await shell.run({
           command: action.command,

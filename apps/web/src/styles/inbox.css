@@ -225,7 +225,7 @@
 }
 
 /* The finished threads under what needs an answer: a list of its own, headed
-   as its Board lane is. A row opens its thread; Mark done stands beside it. */
+   as its Board lane is. A row opens its thread. */
 .inbox-finished {
   margin-top: var(--oct-space-4);
 }
@@ -239,32 +239,6 @@
 
 .inbox-finished__head > h2 {
   margin: 0;
-}
-
-.inbox-card .inbox-row.inbox-finished__item {
-  padding: 0;
-}
-
-.inbox-finished__row {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding-inline-end: var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-}
-
-.inbox-finished__row > .inbox-view__row {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.inbox-finished__row:hover {
-  background: var(--oct-wash-hover);
-}
-
-/* The Inbox is where a finished thread is dealt with, so its action shows. */
-.inbox-finished__row > .mark-done {
-  opacity: 1;
 }
 
 /* An assigned-work row is the Issues and Pull requests row (work-list.css):

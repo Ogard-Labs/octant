@@ -69,12 +69,37 @@ export const accountMenuName = (snapshot: string): string | undefined => {
   );
   return row === undefined ? undefined : controlName(row);
 };
-// After the first-run dialog closes, AX can expose just the three window
-// buttons even though the workspace is drawn. No renderer control is ready.
+// At launch or after the first-run dialog closes, AX can expose just the
+// three window buttons even though the renderer is drawn.
 export const windowButtonsOnly = (snapshot: string): boolean => {
   const rows = snapshot.split("\n");
   return rows.length === 3 && rows.every((row) => row === "AXButton |  |  | ");
 };
+
+export async function waitForStartupControls(
+  stage: "onboarding" | "restarted-window",
+  wait: (
+    name: string,
+    ready: (snapshot: string) => boolean,
+    bound: number,
+    settleMs: number,
+  ) => Promise<string>,
+  initialize: () => Promise<unknown>,
+): Promise<void> {
+  const ready = (snapshot: string) =>
+    stage === "onboarding"
+      ? hasNamedControl(snapshot, "AXButton", "Skip setup")
+      : accountMenuName(snapshot) !== undefined;
+  const deadline = Date.now() + 45_000;
+  const first = await wait(stage, (s) => ready(s) || windowButtonsOnly(s), 45_000, 500);
+  // Registration can precede window creation. Re-request AX once on a stable
+  // window-only tree, then require the actual renderer control within the original wait.
+  if (windowButtonsOnly(first)) {
+    await initialize();
+    await wait(stage, ready, deadline - Date.now(), 500);
+  }
+}
+
 // With no saved Projects, New thread opens the Code composer directly.
 // Chat can show the same picker while its starter ideas are still on screen.
 const noProjectPicker = "Project: No Project";
@@ -1026,14 +1051,14 @@ end run`;
           await pause(100);
         }
         if (!registered) throw Error("Captured native application did not register.");
-        await native("initialize");
+        const initialize = () => native("initialize");
+        await initialize();
+        await waitForStartupControls(
+          phase === "restart" ? "restarted-window" : "onboarding",
+          wait,
+          initialize,
+        );
         if (phase !== "restart") {
-          await wait(
-            "onboarding",
-            (s) => hasNamedControl(s, "AXButton", "Skip setup"),
-            45_000,
-            500,
-          );
           await native("click", "Skip setup");
           const afterSkip = await wait(
             "skip",
@@ -1045,8 +1070,8 @@ end run`;
           );
           // Request the renderer tree once more only if the window controls
           // persist alone. openSettings still requires the actual account menu.
-          if (windowButtonsOnly(afterSkip)) await native("initialize");
-        } else await wait("restarted-window", (s) => accountMenuName(s) !== undefined, 45_000);
+          if (windowButtonsOnly(afterSkip)) await initialize();
+        }
         if (phase === "provider") {
           if (provider === undefined) throw Error("No owned provider fixture.");
           await openSettings();

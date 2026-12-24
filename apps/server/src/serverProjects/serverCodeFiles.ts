@@ -100,6 +100,7 @@ export class ServerCodeFiles {
     readonly threadId: CodeThreadId;
     readonly checkoutId: CodeCheckoutId;
     readonly directory?: CodeRelativePath | undefined;
+    readonly rootOnly?: boolean | undefined;
     readonly signal?: AbortSignal | undefined;
   }): Promise<CodeFileListingResult> {
     const listed = await listServerDirectory(

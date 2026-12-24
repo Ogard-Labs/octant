@@ -429,7 +429,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("sidebar-destinations"),
           label: "Sidebar destinations",
           scope: "app",
-          keywords: "sidebar destinations customize show hide rows more menu reorder order",
+          keywords:
+            "sidebar destinations customize show hide rows more menu reorder order board to-dos todos",
         },
         {
           id: settingId("sidebar-more"),
@@ -954,7 +955,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Settle threads automatically",
           scope: "host",
           keywords:
-            "settle threads when they're done finished merged merges merging pull request settle automatically mark shelf sidebar hide mark done you report reports agent closed closes without abandoned keep open have inactive inactivity no activity idle quiet stale days rule",
+            "settle threads when they're done merged merges merging pull request automatically shelf sidebar hide closed closes without abandoned keep open have inactive inactivity no activity idle quiet stale days rule",
         },
         {
           id: settingId("completed-thread-archive"),

@@ -150,7 +150,7 @@ export function sidebarSelectionOffers(
   const every = (test: (entry: Pick<SidebarSelectionEntry, "thread" | "actions">) => boolean) =>
     entries.length > 0 && entries.every(test);
   const closed = (entry: Pick<SidebarSelectionEntry, "thread">) =>
-    entry.thread.completedAt !== undefined || entry.thread.markedDone === true;
+    threadRowRestState(entry.thread).closed;
   const snoozed = (entry: Pick<SidebarSelectionEntry, "thread">) =>
     threadRowRestState(entry.thread).snoozed;
   const pinned = (entry: Pick<SidebarSelectionEntry, "thread">) => entry.thread.pinned === true;

@@ -48,8 +48,7 @@ export interface CoordinatorWorkerRow {
 export function coordinatorWorkerState(thread: CoordinatorWorkerSource): CoordinatorWorkerState {
   return workerStanding({
     activity: codeThreadActivity(thread),
-    done: thread.markedDone === true,
-    settled: thread.completedAt !== undefined,
+    settled: thread.completedAt !== undefined || thread.markedDone === true,
     pullRequests: thread.pullRequestSummaries?.items,
   });
 }
@@ -90,13 +89,12 @@ export function coordinatorWorkerRows(
     .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""));
 }
 
-/** The panel's sections, in order; the last two are folded. */
+/** The panel's sections, in order; the last one is folded. */
 export const COORDINATOR_WORKER_SECTION_ORDER = [
   "needs-you",
   "working",
   "finished",
   "idle",
   "in-review",
-  "done",
-  "put-away",
+  "settled",
 ] as const satisfies ReadonlyArray<CoordinatorWorkerState>;

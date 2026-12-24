@@ -569,6 +569,10 @@ never enable sync.
 | **Stalled-turn limits** | The ordinary and Full access limits, tool-call pause limit and background session idle limit.                                                                                                                                |
 | **Compaction defaults** | Global [compaction](automatic-compaction.md) choices for Octant and runtime windows, idle time, account limits, background summaries and Claude Code quiet and scheduled runs. Automatic summaries can use paid model calls. |
 
+An older computer may have stored preferences for a Done mark or a finished
+report. Keep those values in the signed copy for compatibility. A difference
+in those two hidden preferences alone never prompts someone to pick a side.
+
 Each host asks for, sends and journals only selected groups. Provider accounts,
 overrides, paths, permissions, sign-ins, secrets, appearance and other settings
 stay local. The service operator can read shared settings. Only a signed-in
@@ -832,14 +836,13 @@ own clock.
 
 ## Where it appears
 
-- **First run** offers **Octant Connect** on its last step, under **Your other
-  devices**, in a window on that computer. It stands in view rather than among
-  the folds of Optional setup, because on a second computer it is what brings
-  the others there. It is not a counted step, and leaving it is the way to skip
-  it. **Set up** opens it: it asks for the address, then for a sign-in, then
-  shows the code this computer is accepted by. Once it is in, reach is on and
-  the profile is offered. Nothing is contacted before the person continues from
-  the address.
+- **First run** offers **Octant Connect** on **Your first thread**, under **Your
+  other devices**, in a window on that computer. It stands in view rather than
+  among the folds of Optional setup, because on a second computer it is what
+  brings the others there. Leaving it is the way to skip it. **Set up** opens
+  it: it asks for the address, then for a sign-in, then shows the code this
+  computer is accepted by. Once it is in, reach is on and the profile is
+  offered. Nothing is contacted before the person continues from the address.
 - **Any desktop window** asks for a new device's code, and whether the person
   started the list over, on whatever page is open. It adds the person's
   computers to its list by itself.
@@ -955,6 +958,15 @@ forgets its key at once and says that the service may still list it.
   and the lists the same server had are as they were.
 - Direct connections work with Connect stopped, and after signing out.
 - One account sees and reaches nothing of another's.
+- In the [loopback recovery test](../../apps/server/src/connect/connectReach.smoke.test.ts),
+  a synthetic phone already paired with Studio and Office reads from each over
+  pinned TLS. Its Studio key cannot open a relay to Office. Stopping Connect
+  interrupts both routes. Office revokes the phone while Connect is down.
+  Both computers reconnect automatically after the restart. The test calls
+  the phone's reconnect method directly. Neither the old session nor a new
+  attempt reaches Office. The phone reads from Studio again with its saved
+  pairing and the same device ID. Network changes and automatic retries on
+  a physical phone still need live verification.
 - Live: a phone on mobile data and a laptop on another network each reach two
   computers behind separate routers, with a stream, a file transfer and a
   terminal, across a change of network and a restart of Connect.
@@ -992,18 +1004,44 @@ one joins another person's device list.
 
 ### Reproduce the comparison
 
-With repository dependencies installed, run
-`bun --no-install docs/design/fixtures/connect-sharing.ts` from the root.
-The [offline fixture](fixtures/connect-sharing.ts) first runs the existing
-[snapshot builder](../../apps/server/src/threadShareSnapshot.ts). Given three
-messages and a Code change, the draft kept the title “Staff only”, the earlier
-“Budget 40.”, both gate messages and a Changes block with `+staff only`.
-Publishing that draft unchanged would include context A meant to leave out.
+With repository dependencies installed, run these checks from the root.
 
-Everything below is a proposal. The remaining assertions compare simulated
+```sh
+bun --no-install docs/design/fixtures/connect-sharing.ts
+bun run --cwd apps/server test src/threadShareSnapshot.test.ts \
+  src/canvas/canvasPublicShareService.test.ts src/hub/spokeVisitorService.test.ts \
+  src/hub/hubVisitorService.test.ts src/connect/connectCircleKeeper.test.ts
+bun run --cwd packages/client-runtime test src/connectComputers.test.ts src/connectDeviceCircle.test.ts
+```
+
+The [offline fixture](fixtures/connect-sharing.ts) runs today's
+[snapshot builder](../../apps/server/src/threadShareSnapshot.ts) and
+[public link builder](../../packages/domain/src/canvasSharePolicy.ts) locally.
+The unchanged draft and outgoing document both include “Staff only”, the
+earlier “Budget 40.”, both gate messages and a Changes block with `+staff only`.
+Even the link summary includes the budget and “Pine”. Nothing is published.
+The [visitor contracts](../../packages/contracts/src/hubPublic.ts) accept a
+read and reject a comment grant or feedback text attached to a read.
+
+The [visitor tests](../../apps/server/src/hub/hubVisitorService.test.ts) run
+the hub and owner in memory. After the owner stops a link, the open stream
+gets a revocation notice on its next poll and closes before the next edit
+reaches it. In a separate trial the standby still holds two grants while
+the owner is unreachable. A fresh read fails. When the owner returns, the
+stopped link is refused and the other shows the edit, even before the standby
+receives the updated grant list.
+
+The [Canvas tests](../../apps/server/src/canvas/canvasPublicShareService.test.ts)
+use a stand-in for the share service. An undelivered revocation stays pending
+and the host retries it after restart. Personal device removal is a separate
+check. The [client](../../packages/client-runtime/src/connectComputers.test.ts)
+keeps its pairings when the list is unavailable. When the list returns empty,
+it removes the pairing Connect added and keeps the one made with a code.
+
+**Proposed behavior.** The remaining fixture assertions compare simulated
 views and edits in memory. They exercise no real sign-in, transport, clock,
 provider, billing or storage. They cannot prove isolation or stream teardown
-in a running service.
+between independent instances.
 
 ### What leaves A and what B sees
 
@@ -1048,9 +1086,12 @@ and revocation have been reviewed.
 | A disconnects while all four are valid                                          | All four lose fresh reads, including the frozen ones. Live stops. On return, recheck each grant before sending anything. No expired or revoked view comes back. |
 
 Check access on every fetch and before sending an update. Stop delivery at
-expiry or revocation, including queued updates. Label a retained view as
-stale. Even a read-only viewer can save text or take a screenshot. Ending
-access cannot recall those copies.
+expiry or revocation, including queued updates. Mark retained views stale.
+In a separate trial, the west gate message is still waiting when A disconnects
+and revokes live at hour 2. B keeps the original pair. When A returns at
+hour 24, B can fetch the frozen pair and revision 7. Live stays revoked and
+the guest link has expired. Even a read-only viewer can save text or take a
+screenshot. Ending access cannot recall those copies.
 
 ### One contribution from B's own instance
 

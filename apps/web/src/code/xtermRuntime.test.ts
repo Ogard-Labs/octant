@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   attachCustomKeyEventHandler: vi.fn(),
@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   loadAddon: vi.fn(),
   onData: vi.fn(() => ({ dispose: vi.fn() })),
   onResize: vi.fn(() => ({ dispose: vi.fn() })),
-  open: vi.fn(),
   paste: vi.fn(),
   reset: vi.fn(),
   resizeDispose: vi.fn(),
@@ -41,6 +40,7 @@ const mocks = vi.hoisted(() => ({
 
 interface FakeParser {
   readonly csi: Array<{ readonly id: CsiId; readonly handler: (params: Array<number>) => boolean }>;
+  readonly osc: Map<number, (data: string) => boolean>;
   readonly input: ReturnType<typeof vi.fn>;
 }
 
@@ -100,7 +100,8 @@ vi.mock("@xterm/addon-unicode-graphemes", () => ({
 
 vi.mock("@xterm/xterm", () => ({
   Terminal: mocks.terminal.mockImplementation(function TerminalMock() {
-    const parser: FakeParser = { csi: [], input: vi.fn() };
+    const parser: FakeParser = { csi: [], osc: new Map(), input: vi.fn() };
+    const textarea = document.createElement("textarea");
     mocks.parsers.push(parser);
     return {
       attachCustomKeyEventHandler: mocks.attachCustomKeyEventHandler,
@@ -131,14 +132,18 @@ vi.mock("@xterm/xterm", () => ({
         },
         registerDcsHandler: vi.fn(() => ({ dispose: vi.fn() })),
         registerEscHandler: vi.fn(() => ({ dispose: vi.fn() })),
-        registerOscHandler: vi.fn(() => ({ dispose: vi.fn() })),
+        registerOscHandler: (id: number, handler: (data: string) => boolean) => {
+          parser.osc.set(id, handler);
+          return { dispose: () => parser.osc.delete(id) };
+        },
       },
       registerCharacterJoiner: mocks.registerCharacterJoiner,
       focus: mocks.terminalFocus,
       loadAddon: mocks.loadAddon,
       onData: mocks.onData,
       onResize: vi.fn(() => ({ dispose: mocks.resizeDispose })),
-      open: mocks.open,
+      open: (host: HTMLElement) => host.append(textarea),
+      textarea,
       options: mocks.terminalOptions,
       paste: mocks.paste,
       reset: mocks.reset,
@@ -963,5 +968,175 @@ describe("Xterm runtime", () => {
     expect(mocks.paste).not.toHaveBeenCalled();
 
     session.dispose();
+  });
+});
+
+describe("terminal clipboard writes", () => {
+  const writeText = vi.fn<(text: string) => Promise<void>>();
+  const readText = vi.fn();
+  const onData = vi.fn();
+  const copy = "\u001b]52;c;Y29weQ==\u0007";
+  const cleanups: Array<() => void> = [];
+
+  beforeEach(() => {
+    vi.stubGlobal("navigator", { clipboard: { writeText, readText } });
+    writeText.mockReset().mockResolvedValue(undefined);
+    readText.mockClear();
+    onData.mockClear();
+  });
+
+  afterEach(() => {
+    for (const cleanup of cleanups.splice(0)) cleanup();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    expect(readText).not.toHaveBeenCalled();
+    expect(onData).not.toHaveBeenCalled();
+  });
+
+  function view() {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const session = mount(host, { interactive: true, onData, onResize: vi.fn(), output: copy });
+    const input = host.querySelector("textarea");
+    if (input === null) throw new Error("Missing terminal input");
+    const dispose = () => {
+      session.dispose();
+      host.remove();
+    };
+    cleanups.push(dispose);
+    return {
+      input,
+      session,
+      live: (chunk: string) => session.appendOutput?.(chunk, "live"),
+      parser: mocks.parsers.at(-1),
+    };
+  }
+
+  it("copies UTF-8 from the focused terminal across frame boundaries, with BEL or ST", async () => {
+    const first = view();
+    const second = view();
+    first.input.focus();
+    second.live(copy);
+    for (const char of "before\u001b]52;;8J+YgAo=\u001b\\after") first.live(char);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith("😀\n");
+    await Promise.resolve();
+    second.input.focus();
+    first.live(copy);
+    second.live(copy);
+    expect(writeText.mock.calls).toEqual([["😀\n"], ["copy"]]);
+  });
+
+  it("consumes queries and ignores history, including an opening or a split across replay", () => {
+    const { input, session, live, parser } = view();
+    input.focus();
+    expect(parser?.osc.get(52)?.("c;?")).toBe(true);
+    expect(parser?.osc.get(52)?.("c;Y29weQ==")).toBe(true);
+    live("\u001b]52;c;?\u0007");
+    session.setOutput(copy + copy);
+    session.replaceOutput?.(copy);
+    session.replaceOutput?.(copy, true);
+    session.appendOutput?.(copy, "history");
+    session.appendOutput?.(copy.slice(0, 5), "history");
+    live(copy.slice(5));
+    live(copy.slice(0, -1));
+    session.appendOutput?.("", "history");
+    live("\u0007");
+    expect(writeText).not.toHaveBeenCalled();
+    expect(parser?.input).not.toHaveBeenCalled();
+  });
+
+  it("forgets a partial copy on blur, clear, replacement, read-only mode or disposal", () => {
+    const { input, session, live, parser } = view();
+    input.focus();
+    for (const interrupt of [
+      () => input.blur(),
+      () => window.dispatchEvent(new Event("blur")),
+      () => document.dispatchEvent(new Event("visibilitychange")),
+      () => session.clear?.(),
+      () => session.replaceOutput?.(""),
+      () => session.setInteractive(false),
+    ]) {
+      live(copy.slice(0, -1));
+      interrupt();
+      input.focus();
+      session.setInteractive(true);
+      live("\u0007");
+    }
+    session.setInteractive(false);
+    live(copy);
+    session.setInteractive(true);
+    vi.spyOn(document, "hasFocus").mockReturnValueOnce(false);
+    live(copy);
+    vi.spyOn(document, "visibilityState", "get").mockReturnValueOnce("hidden");
+    live(copy);
+    cleanups.pop()?.();
+    expect(parser?.osc.has(52)).toBe(false);
+    live(copy);
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it("rejects bad delimiters, other selections, empty, malformed, binary and oversized data", () => {
+    const { input, live } = view();
+    input.focus();
+    for (const payload of [
+      "p;YQ==",
+      "c;",
+      "c;?",
+      "c;YQ",
+      "c;Y Q==",
+      "c;YR==",
+      "c;YQ==;",
+      "c;!!!!",
+      "c;/w==",
+      "c;YQA=",
+      "c;Y\nQ==",
+      // The same encoded length as 32 KiB, but one byte too many after decoding.
+      "c;" + btoa("x".repeat(32_769)),
+    ])
+      live("\u001b]52;" + payload + "\u0007");
+    live("\u001b]52;c;YQ==\u001b[0m");
+    live("\u001b]52;c;" + "A".repeat(100_000));
+    live("\u0007");
+    expect(writeText).not.toHaveBeenCalled();
+
+    const atLimit = "x".repeat(32_768);
+    live("\u009d52;c;" + btoa(atLimit) + "\u009c");
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(atLimit);
+  });
+
+  it.each(["\u0007", "\u001b\\"])(
+    "drops a second prefix in the chunk that starts a write (%j)",
+    async (end) => {
+      const { input, live } = view();
+      input.focus();
+      const held = Promise.withResolvers<void>();
+      writeText.mockReturnValueOnce(held.promise);
+      live(copy.slice(0, -1) + end + "\u001b]52;c;bmV4dA==");
+      held.resolve();
+      await held.promise;
+      live("\u0007");
+      expect(writeText).toHaveBeenCalledExactlyOnceWith("copy");
+      live(copy);
+      expect(writeText).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("never queues or retries a refused write and keeps accepting new requests", async () => {
+    const { input, live } = view();
+    input.focus();
+    const denied = new Error("private");
+    writeText.mockRejectedValueOnce(denied).mockImplementationOnce(() => {
+      throw denied;
+    });
+    live(copy);
+    live(copy);
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    live(copy);
+    live(copy);
+    expect(writeText).toHaveBeenCalledTimes(3);
+    await Promise.resolve();
+    vi.stubGlobal("navigator", {});
+    live(copy);
   });
 });

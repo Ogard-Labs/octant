@@ -13,6 +13,10 @@ import type {
   PreviewTarget,
   PreviewTargetId,
   PreviewTargetKind,
+  WorkbookCellValue,
+  WorkbookFrozenPane,
+  WorkbookMergedCells,
+  WorkbookMergedRange,
 } from "@octant/contracts/previews";
 
 type PreviewTabAuthority = "bound" | "unavailable";
@@ -144,6 +148,61 @@ export function resolvePreviewCapabilities(input: PreviewCapabilityInput): Previ
     canQuickLook,
     canEditInMonaco,
   };
+}
+
+// Native table spans need all their rows mounted together. Limit the union of
+// staggered spans too, or a chain of two-row merges could mount a whole sheet.
+const MAX_CONNECTED_ROWS = 32;
+const MAX_MERGED_CELLS = 16_384;
+
+/** Validate against the decoded sheet on the host and the rows actually
+ * delivered to the reader. Never grow the grid or hide a second value. */
+export function indexWorkbookMerges(
+  ranges: WorkbookMergedCells | undefined,
+  rows: readonly (readonly WorkbookCellValue[])[],
+  pane: WorkbookFrozenPane | undefined,
+  hasDetail: (row: number, column: number) => boolean,
+):
+  | {
+      readonly cells: ReadonlyMap<string, WorkbookMergedRange>;
+      readonly bands: ReadonlyMap<number, { readonly first: number; readonly last: number }>;
+    }
+  | undefined {
+  if (!ranges || ranges === "unsupported" || !ranges.length) return undefined;
+  const columns = rows.reduce((width, row) => Math.max(width, row.length), 0);
+  const cells = new Map<string, WorkbookMergedRange>();
+  const bands = new Map<number, { first: number; last: number }>();
+  let band: { first: number; last: number } | undefined;
+  for (const range of [...ranges].sort((a, b) => a.startRow - b.startRow)) {
+    const { startRow, endRow, startColumn, endColumn } = range;
+    if (endRow > rows.length || endColumn > columns) return undefined;
+    if (
+      pane &&
+      pane !== "unsupported" &&
+      ((startRow <= pane.rows && pane.rows < endRow) ||
+        (startColumn <= pane.columns && pane.columns < endColumn))
+    )
+      return undefined;
+    if (cells.size + (endRow - startRow + 1) * (endColumn - startColumn + 1) > MAX_MERGED_CELLS)
+      return undefined;
+    // The index uses zero-based grid coordinates. The wire and formula details
+    // use one-based worksheet coordinates.
+    if (!band || band.last < startRow - 1) band = { first: startRow - 1, last: endRow - 1 };
+    else band.last = Math.max(band.last, endRow - 1);
+    if (band.last - band.first >= MAX_CONNECTED_ROWS) return undefined;
+    for (let r = startRow - 1; r < endRow; r++) {
+      bands.set(r, band);
+      for (let c = startColumn - 1; c < endColumn; c++) {
+        const key = `${r}:${c}`;
+        if (cells.has(key)) return undefined;
+        if (r !== startRow - 1 || c !== startColumn - 1) {
+          if ((rows[r]?.[c] ?? "") !== "" || hasDetail(r + 1, c + 1)) return undefined;
+        }
+        cells.set(key, range);
+      }
+    }
+  }
+  return { cells, bands };
 }
 
 const INHERENTLY_LIMITED_KINDS: ReadonlyArray<PreviewKind> = ["workbook", "document", "slides"];

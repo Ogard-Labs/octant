@@ -214,6 +214,9 @@ describe("Code operation contracts", () => {
       exitCode: 0,
     } as const;
     expect(decodeCodeTerminalLiveFrame(frame)).toEqual(frame);
+    const live = { ...frame, state: "running", live: true };
+    expect(decodeCodeTerminalLiveFrame(live)).toEqual(live);
+    expect(() => decodeCodeTerminalLiveFrame({ ...live, live: "yes" })).toThrow();
     expect(() => decodeCodeTerminalLiveFrame({ ...frame, state: "missing" })).toThrow();
     expect(() =>
       decodeCodeTerminalLiveFrame({

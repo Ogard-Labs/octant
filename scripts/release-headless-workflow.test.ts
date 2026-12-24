@@ -1,5 +1,7 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -49,13 +51,63 @@ describe("the headless release workflow", () => {
     expect(sign).toContain('--version "$VERSION"');
     expect(sign).toContain('--target "$TARGET"');
     expect(sign).not.toContain("bun scripts/package-headless.ts");
-    // Rollbacks to commits predating win32-x64 skip that target cleanly in both build and sign.
-    const build = job(workflow, "build", "sign");
-    expect(build).toContain('"$TARGET" = "win32-x64"');
-    expect(build).toContain("grep -Fq '\"win32-x64\"' scripts/package-headless.ts");
-    expect(sign).toContain('"$TARGET" = "win32-x64"');
     expect(sign).toContain("steps.support.outputs.supported == 'true'");
   });
+
+  it.skipIf(process.platform === "win32")(
+    "agrees on Windows rollback support in the build and signing jobs",
+    () => {
+      const current = readFileSync(join(import.meta.dirname, "package-headless.ts"), "utf8");
+      const legacy = current.replace(
+        /^ +\{ platform: "win32", arch: "x64" \},$/m,
+        '  // { platform: "win32", arch: "x64" },',
+      );
+      expect(legacy).not.toBe(current);
+      const directory = mkdtempSync(join(tmpdir(), "octant-rollback-"));
+      try {
+        mkdirSync(join(directory, "scripts"));
+        const source = join(directory, "scripts/package-headless.ts");
+        const output = join(directory, "output");
+        for (const phase of ["build", "sign"] as const) {
+          const section = job(workflow, phase, phase === "build" ? "sign" : "container");
+          const step = section.split("id: support\n")[1]?.split("        run: |\n")[1];
+          const script = step?.split("\n      - ")[0];
+          if (!script) throw new Error("Missing headless support check");
+          // The signer reads the selected revision as data from the GitHub contents API.
+          const gh =
+            'gh() { [[ "${!#}" == "repos/fixture/repo/contents/scripts/package-headless.ts?ref=abc" ]] || return 1; cat selected.ts; }';
+          for (const [target, commit, contents, supported] of [
+            ["win32-x64", "abc", current, true],
+            ["win32-x64", "abc", legacy, false],
+            ["win32-x64", "", legacy, true],
+            ["linux-x64", "abc", legacy, true],
+          ] as const) {
+            writeFileSync(source, phase === "build" ? contents : current);
+            writeFileSync(join(directory, "selected.ts"), contents);
+            writeFileSync(output, "");
+            const result = spawnSync("bash", ["-c", gh + "\n" + script], {
+              cwd: directory,
+              encoding: "utf8",
+              env: {
+                PATH: process.env.PATH,
+                TARGET: target,
+                INPUT_SOURCE_COMMIT: commit,
+                SOURCE_COMMIT: commit,
+                GITHUB_REPOSITORY: "fixture/repo",
+                GITHUB_OUTPUT: output,
+              },
+            });
+            expect(result.status, result.stderr).toBe(0);
+            expect(readFileSync(output, "utf8").trim(), `${phase} ${target} ${commit}`).toBe(
+              `supported=${supported}`,
+            );
+          }
+        }
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("uploads the archive, per-version listing and versioned installer safely before publishing the ring feed", () => {
     const sign = job(workflow, "sign", "container");

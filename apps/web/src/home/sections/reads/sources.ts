@@ -34,7 +34,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
 import type { PendingRequestRowsSource } from "../../../pendingRequests/usePendingRequestRows";
 import type { ThreadProviderIdentity } from "../../../shell/navigationModel";
-import type { MarkThreadDone } from "../../../threadBoard/MarkDone";
 import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
 import type { CiFailureCardRow, CodeProjectCurrentBranch } from "../../ciFailures";
 import type { ActivityThreadTarget } from "../../CodeHomeActivity";
@@ -106,9 +105,7 @@ export interface FinishedThreadsReadSource {
   readonly onOpenThread: (thread: WorkingNowThread) => void;
   /** Opens a Code thread on its changes. */
   readonly onReview: (entry: BoardEntry) => void;
-  /** Absent where the window cannot send it. */
-  readonly onMarkDone?: MarkThreadDone | undefined;
-  /** The Inbox, which lists every finished thread nobody has marked done. */
+  /** The Inbox, which lists every finished thread that is not settled, opened or not. */
   readonly onOpenAll: () => void;
 }
 

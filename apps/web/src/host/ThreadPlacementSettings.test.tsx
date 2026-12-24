@@ -16,7 +16,11 @@ import { afterEach, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { ThreadPlacementSettings } from "./ThreadPlacementSettings";
 import { PLACEMENT_INTERVAL_MS, PLACEMENT_KEY, readPlacementPreferences } from "./threadPlacement";
-import { ThreadPlacementContext, useThreadPlacement } from "./useThreadPlacement";
+import {
+  ThreadPlacementContext,
+  usePlacementPreferences,
+  useThreadPlacement,
+} from "./useThreadPlacement";
 
 const studio = decodeHostId(HOST_ID);
 const local = decodeProjectSummary({
@@ -85,7 +89,7 @@ it("learns availability locally from visible connection checks without making st
   const resources = { read: vi.fn(async () => ({ status: "unavailable" as const })) };
   const transport = vi.spyOn(transports, "get");
   function Settings() {
-    const placement = useThreadPlacement(stack, resources, [local], []);
+    const placement = useThreadPlacement(stack, resources, [local], [], usePlacementPreferences());
     return (
       <ThreadPlacementContext.Provider value={placement}>
         <ThreadPlacementSettings />
@@ -189,6 +193,7 @@ it("reads load only after linking Projects and stops using a computer when its s
       localResources,
       [local],
       [{ hostId: studio, hostName: "Studio", bridge, project: other }],
+      usePlacementPreferences(),
     );
     choose = placement.choose;
     return (

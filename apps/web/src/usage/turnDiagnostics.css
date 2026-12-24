@@ -362,21 +362,6 @@
   font-family: inherit;
 }
 
-.turn-diagnostics__same-prompt {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-}
-
-.turn-diagnostics__same-prompt-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
 /* In Settings' reading column a reason gives the thread beside it its share
    instead of holding 240px for a dash; a long reason still wraps. */
 .settings-view .settings-usage-stack .usage-table td.turn-diagnostics__message {
@@ -385,7 +370,7 @@
 
 /* A chart's own data table in Usage reads like the Usage tables beside it: the
    sans face, headers and names on one line (no "Catego/ry"), figures
-   right-aligned under a right-aligned header, as Benchmarks by model has them. */
+   right-aligned under a right-aligned header, as in Turn health by model. */
 .settings-view .settings-usage-stack .canvas-block__chart-table .ds-table :is(th, td) {
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
@@ -418,8 +403,7 @@
   gap: var(--oct-space-2);
 }
 
-/* A section's note stands the section's own gap under its head, as Benchmarks
-   by model's does, not that gap and a margin of its own. */
+/* A section's note uses the section gap. */
 .settings-view .turn-diagnostics__report > .surface-section > .surface-section__note {
   margin-top: 0;
 }

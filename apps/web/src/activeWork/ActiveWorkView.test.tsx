@@ -1,7 +1,7 @@
 import type { ActiveWorkAnswer, ActiveWorkClient } from "@octant/client-runtime/active-work-client";
 import { decodeActiveWorkRow, type ActiveWorkRow } from "@octant/contracts/active-work";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
@@ -126,7 +126,7 @@ describe("the active-work overview", () => {
     expect(document.activeElement?.closest("li")).toBe(listed[25]);
   });
 
-  it("parts finished threads from asks in the Board's order, and marks one of this computer's done", async () => {
+  it("parts finished threads from asks in the Board's order, whichever computer they are on", async () => {
     const studio = client(
       answered([
         row({ title: "Draft notes" }),
@@ -151,15 +151,11 @@ describe("the active-work overview", () => {
         }),
       ]),
     );
-    const onMarkDone = vi.fn(async () => true);
     render(
-      view(
-        [
-          host({ hostId: String(LOCAL_HOST_ID), name: "studio", client: studio }),
-          host({ hostId: "mini", client: mini }),
-        ],
-        { onMarkDone },
-      ),
+      view([
+        host({ hostId: String(LOCAL_HOST_ID), name: "studio", client: studio }),
+        host({ hostId: "mini", client: mini }),
+      ]),
     );
 
     const finished = await screen.findByRole("region", { name: "Finished (2)" });
@@ -168,20 +164,8 @@ describe("the active-work overview", () => {
         .getAllByRole("region", { name: /\(\d+\)$/ })
         .map((region) => region.getAttribute("aria-label")),
     ).toEqual(["Needs you (1)", "Finished (2)", "Paused (1)"]);
-    // Another computer's thread is marked done there.
-    expect(
-      within(finished).queryByRole("button", { name: "Mark done: Ended elsewhere" }),
-    ).toBeNull();
-    await userEvent.click(
-      within(finished).getByRole("button", { name: "Mark done: Came to an end" }),
-    );
-    expect(onMarkDone).toHaveBeenCalledExactlyOnceWith(
-      { mode: "code", threadId: id("31") },
-      expect.any(Function),
-    );
-    // Its computer is asked again, so the row leaves with the host's own answer.
-    // Reads of one computer are kept a second apart, as long as waitFor waits.
-    await waitFor(() => expect(studio.read).toHaveBeenCalledTimes(2), { timeout: 5_000 });
+    expect(within(finished).getByRole("button", { name: /Came to an end/ })).toBeVisible();
+    expect(within(finished).getByRole("button", { name: /Ended elsewhere/ })).toBeVisible();
   });
 
   it("names a computer that is not connected with when it last was, and shows none of its rows", async () => {

@@ -2,21 +2,12 @@
   "reads": {
     "chat-bootstrap": {
       "bytes": 593920,
-      "statements": 1411,
+      "statements": 10,
       "plans": {
         "2d4308fbab85": {
           "sql": "SELECT settings_json FROM web_search_settings_projection WHERE singleton = 1",
           "without": ["SEARCH web_search_settings_projection USING INTEGER PRIMARY KEY (rowid=?)"],
           "with": ["SEARCH web_search_settings_projection USING INTEGER PRIMARY KEY (rowid=?)"]
-        },
-        "4d0c4bb374ae": {
-          "sql": "SELECT aggregate_version FROM aggregate_heads WHERE aggregate_type = ? AND aggregate_id = ?",
-          "without": [
-            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
-          ],
-          "with": [
-            "SEARCH aggregate_heads USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?)"
-          ]
         },
         "55eff270fefa": {
           "sql": "SELECT schema_version, settings_json, aggregate_version FROM chat_settings_projection WHERE proj",
@@ -27,17 +18,25 @@
             "SEARCH chat_settings_projection USING INDEX sqlite_autoindex_chat_settings_projection_1 (projection_key=?)"
           ]
         },
-        "eac4e3446acb": {
-          "sql": "SELECT t.thread_id, t.aggregate_version, t.schema_version, t.thread_json, r.resume_json AS ur_re",
+        "f8a9595ecb1f": {
+          "sql": "SELECT t.thread_id, t.aggregate_version, t.schema_version, t.thread_json, coalesce(h.aggregate_v",
           "without": [
-            "SCAN t",
+            "SEARCH t USING INDEX chat_thread_lifecycle_updated_idx (lifecycle=?)",
+            "LIST SUBQUERY 1",
+            "SCAN json_each VIRTUAL TABLE INDEX 1:",
+            "CREATE BLOOM FILTER",
+            "SEARCH h USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?) LEFT-JOIN",
             "SEARCH r USING INDEX sqlite_autoindex_usage_resume_projection_1 (aggregate_type=? AND aggregate_id=?) LEFT-JOIN",
-            "USE TEMP B-TREE FOR ORDER BY"
+            "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"
           ],
           "with": [
-            "SCAN t",
+            "SEARCH t USING INDEX chat_thread_lifecycle_updated_idx (lifecycle=?)",
+            "LIST SUBQUERY 1",
+            "SCAN json_each VIRTUAL TABLE INDEX 1:",
+            "CREATE BLOOM FILTER",
+            "SEARCH h USING INDEX sqlite_autoindex_aggregate_heads_1 (aggregate_type=? AND aggregate_id=?) LEFT-JOIN",
             "SEARCH r USING INDEX sqlite_autoindex_usage_resume_projection_1 (aggregate_type=? AND aggregate_id=?) LEFT-JOIN",
-            "USE TEMP B-TREE FOR ORDER BY"
+            "USE TEMP B-TREE FOR LAST TERM OF ORDER BY"
           ]
         }
       }

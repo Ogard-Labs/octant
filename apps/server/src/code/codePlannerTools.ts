@@ -89,8 +89,6 @@ export async function readPlannerBoard(
         title: card.title,
         status: card.status,
         statusReason: card.statusReason,
-        outcomeKind: card.outcomeKind,
-        deliverySatisfaction: card.deliverySatisfaction,
         executing: card.executing,
         changedFiles: card.changedFiles,
         linkedPullRequest: card.linkedPullRequest,

@@ -374,25 +374,33 @@ export class ThreadSearchProjection implements Projection {
         // Every version carries the whole Canvas, so the newest one replaces
         // its text. A Canvas is filed under the one thread its provenance
         // names, so it is found exactly where that thread may be listed.
-        const { canvasId, version } =
+        const change =
           event.eventName === "canvas.created@1"
             ? decodeCanvasCreated(event.payload)
             : decodeCanvasVersionAppended(event.payload);
+        const { canvasId, version } = change;
         const { title, provenance, blocks } = version.definition;
         const key = `canvas:${String(canvasId)}`;
         index.moveCanvas(key, provenance.mode, String(provenance.threadId));
-        index.putPart(
-          {
-            mode: provenance.mode,
-            threadId: String(provenance.threadId),
-            turnKey: key,
-            anchorId: String(canvasId),
-            field: "canvas",
-          },
-          "content",
-          0,
-          [title, ...canvasBlockText(blocks)].join("\n"),
-        );
+        const at = {
+          mode: provenance.mode,
+          threadId: String(provenance.threadId),
+          turnKey: key,
+          anchorId: String(canvasId),
+          field: "canvas",
+        } as const;
+        index.putPart(at, "content", 0, [title, ...canvasBlockText(blocks)].join("\n"));
+        // Measured words belong only to the exact version that was rendered.
+        // An edit replaces the page, so retire its snapshot without executing
+        // any HTML while the index catches up or replays the journal.
+        if ("renderedText" in change && change.renderedText !== undefined) {
+          index.putPart(at, "rendered", 1, change.renderedText);
+        } else if (
+          version.sequence > 1 &&
+          statements.readPart.get(`${documentKey(at)}:rendered`) !== undefined
+        ) {
+          index.putPart(at, "rendered", 1, "");
+        }
         return;
       }
       case "code.operation-event-recorded@1":
@@ -1038,6 +1046,8 @@ export interface ThreadSearchMatch {
   readonly field: ThreadSearchDocumentField;
   /** On a `canvas` match, the Canvas's own title, which its document opens with. */
   readonly canvasTitle?: string;
+  /** The turn that published an inline visual, when still in this thread. */
+  readonly visualTurnId?: string;
   /** The match is in the earlier conversation the thread's adoption imported. */
   readonly imported?: true;
   readonly snippet: string;
@@ -1154,7 +1164,17 @@ export function searchThreads(
         LIMIT ?
       )
       SELECT top_matches.mode, top_matches.thread_id, top_matches.turn_key,
-        top_matches.anchor_id, top_matches.field, document.body
+        top_matches.anchor_id, top_matches.field, document.body,
+        CASE WHEN top_matches.field = 'canvas' AND EXISTS (
+          SELECT 1 FROM thread_search_part AS part
+          WHERE part.part_key = document.doc_key || ':rendered' AND part.body <> ''
+        ) THEN (
+          SELECT prompt.anchor_id FROM thread_search_document AS prompt
+          WHERE prompt.mode = document.mode AND prompt.thread_id = document.thread_id
+            AND prompt.field = 'prompt' AND prompt.anchor_id <> ''
+            AND prompt.start_sequence <= document.start_sequence
+          ORDER BY prompt.start_sequence DESC LIMIT 1
+        ) END AS visual_turn_id
       FROM top_matches
       INNER JOIN thread_search_document AS document ON document.doc_id = top_matches.doc_id
       ORDER BY ${
@@ -1171,6 +1191,7 @@ export function searchThreads(
     readonly turn_key: string;
     readonly anchor_id: string;
     readonly field: ThreadSearchDocumentField;
+    readonly visual_turn_id: string | null;
     readonly body: string;
   }>;
   return {
@@ -1183,6 +1204,7 @@ export function searchThreads(
         anchorId: row.anchor_id,
         field: row.field,
         ...(row.field === "canvas" ? { canvasTitle: row.body.split("\n", 1)[0] ?? "" } : {}),
+        ...(row.visual_turn_id === null ? {} : { visualTurnId: row.visual_turn_id }),
         ...(row.turn_key === IMPORTED_SESSION_TURN_KEY ? { imported: true as const } : {}),
         snippet: clipped.snippet,
         matchRanges: clipped.matchRanges,

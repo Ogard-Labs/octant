@@ -17,7 +17,7 @@ const checkoutId = "70000000-0000-4000-8000-000000000001";
 const bindingRevisionId = "30000000-0000-4000-8000-000000000001";
 const repositoryId = `repo_${"a".repeat(64)}`;
 const now = "2026-08-10T09:30:00.000Z";
-const confirmedDeliveryTarget = decodeCodeDeliveryTarget({
+const legacyDeliveryTarget = decodeCodeDeliveryTarget({
   branchIntent: "feature/mobile-code-flow",
   remoteName: "origin",
   proposedBaseRepository: "octocat/octant",
@@ -157,7 +157,7 @@ describe("mobile Code creation", () => {
               modelId: "gpt-5.6",
               executionPolicy: "approval-gated",
               permissionPersistence: "current-session",
-              deliveryTarget: confirmedDeliveryTarget,
+              deliveryTarget: legacyDeliveryTarget,
               version: 1,
               createdAt: now,
               updatedAt: now,
@@ -190,7 +190,7 @@ describe("mobile Code creation", () => {
     await expect(
       createMobileCodeFromPrompt({
         transport,
-        prompt: "Fix search in the current checkout",
+        prompt: "Review this PR, do not merge",
         project: { projectId, name: "Octant", root: "/repos/octant" },
         providerInstanceId,
         modelId: "gpt-5.6",
@@ -201,22 +201,6 @@ describe("mobile Code creation", () => {
           expect(commands.at(-1)?.kind).toBe("create-code-thread");
           return [fileId];
         },
-        confirmDeliveryTarget: vi.fn(async (proposal) => {
-          expect(proposal).toMatchObject({
-            workspace: "current-checkout",
-            boundRoot: "/repos/octant",
-            proposedBaseBranch: "development",
-            branchIntent: "development",
-            // No connected repository: the host's own id, never an empty
-            // field the person would have to fill.
-            proposedBaseRepository: repositoryId,
-          });
-          return decodeCodeDeliveryTarget({
-            ...confirmedDeliveryTarget,
-            branchIntent: "development",
-            proposedBaseBranch: "development",
-          });
-        }),
         uuid: vi
           .fn()
           .mockReturnValueOnce("81000000-0000-4000-8000-000000000001")
@@ -236,7 +220,13 @@ describe("mobile Code creation", () => {
         checkoutId,
         modelOptionValues: { effort: "high" },
         executionPolicy: "approval-gated",
-        deliveryTarget: { branchIntent: "development" },
+        deliveryTarget: {
+          branchIntent: "development",
+          proposedBaseBranch: "development",
+          remoteName: "origin",
+          proposedBaseRepository: repositoryId,
+          outcomeKind: "local-implementation",
+        },
       },
     });
     expect(commands[3]).toMatchObject({ threadId, attachmentIds: [fileId] });
@@ -268,7 +258,6 @@ describe("mobile Code creation", () => {
         providerInstanceId,
         modelId: "gpt-5.6",
         threadId,
-        confirmDeliveryTarget: vi.fn(async () => confirmedDeliveryTarget),
       }),
     ).rejects.toMatchObject({ category: "rejected" });
     expect(paths).toEqual(["/api/code/settings", "/api/code/commands"]);
@@ -316,7 +305,6 @@ describe("mobile Code creation", () => {
           providerInstanceId,
           modelId: "gpt-5.6",
           threadId,
-          confirmDeliveryTarget: async () => confirmedDeliveryTarget,
           attach,
         }),
       ).rejects.toMatchObject({ category: "rejected" });
@@ -361,7 +349,6 @@ describe("mobile Code creation", () => {
         providerInstanceId,
         modelId: "gpt-5.6",
         threadId,
-        confirmDeliveryTarget: vi.fn(async () => confirmedDeliveryTarget),
       }),
     ).rejects.toMatchObject({ category: "rejected" });
   });
@@ -398,16 +385,17 @@ describe("mobile Code creation", () => {
         providerInstanceId,
         modelId: "gpt-5.6",
         threadId,
-        confirmDeliveryTarget: vi.fn(async () => confirmedDeliveryTarget),
       }),
     ).rejects.toMatchObject({ category: "unavailable" });
   });
 
   it("prepares a checkout, creates an approval-gated thread, and starts its first turn", async () => {
-    const editedBaseDeliveryTarget = decodeCodeDeliveryTarget({
-      ...confirmedDeliveryTarget,
+    const editedCheckout = {
+      branchIntent: "feature/mobile-code-flow",
+      remoteName: "origin",
+      proposedBaseRepository: "octocat/octant",
       proposedBaseBranch: "release",
-    });
+    };
     const calls: Array<{
       method: string;
       path: string;
@@ -470,7 +458,8 @@ describe("mobile Code creation", () => {
               sourceBranch: "release",
               startFromOrigin: false,
               deliveryTarget: {
-                ...editedBaseDeliveryTarget,
+                ...editedCheckout,
+                outcomeKind: "local-implementation",
               },
             });
             const thread = {
@@ -545,24 +534,22 @@ describe("mobile Code creation", () => {
         },
         // The person's choice for this thread, over a Project that never chose.
         workspace: "managed-worktree",
-        outcomeKind: "opened-pr",
         providerInstanceId,
         modelId: "gpt-5.6",
         modelOptionValues: { effort: "high" },
         threadId,
-        confirmDeliveryTarget: vi.fn(async (proposal) => {
+        reviewCheckout: vi.fn(async (proposal) => {
           expect(proposal).toMatchObject({
             // The person's prefix from Settings, not the default one.
             branchIntent: expect.stringMatching(/^henrik-mobile-[a-z0-9]+$/),
             remoteName: "origin",
             proposedBaseRepository: "octocat/octant",
             proposedBaseBranch: "development",
-            // The outcome the person chose stands over the one their words suggest.
-            suggestedOutcomeKind: "opened-pr",
             workspace: "managed-worktree",
             boundRoot: "/repos/octant",
           });
-          return editedBaseDeliveryTarget;
+          expect(proposal).not.toHaveProperty("suggestedOutcomeKind");
+          return editedCheckout;
         }),
         uuid: vi
           .fn()
@@ -611,7 +598,7 @@ describe("mobile Code creation", () => {
       modelId: "gpt-5.6",
       executionPolicy: "approval-gated",
       permissionPersistence: "current-session",
-      deliveryTarget: confirmedDeliveryTarget,
+      deliveryTarget: legacyDeliveryTarget,
       version: 1,
       createdAt: now,
       updatedAt: now,
@@ -712,7 +699,7 @@ describe("mobile Code creation", () => {
       providerInstanceId,
       modelId: "gpt-5.6",
       threadId,
-      confirmDeliveryTarget: vi.fn(async () => confirmedDeliveryTarget),
+      reviewCheckout: vi.fn(async () => legacyDeliveryTarget),
       uuid,
     };
 
@@ -724,6 +711,7 @@ describe("mobile Code creation", () => {
     const firstRetry = (firstFailure as MobileCodeCreationFailure).retry;
     expect(firstRetry).toMatchObject({
       threadId,
+      deliveryTarget: legacyDeliveryTarget,
       operationId: "81000000-0000-4000-8000-000000000001",
       sessionId: "82000000-0000-4000-8000-000000000001",
     });
@@ -751,7 +739,7 @@ describe("mobile Code creation", () => {
     expect(secondFailure).toBeUndefined();
 
     expect(createCount).toBe(1);
-    expect(baseInput.confirmDeliveryTarget).toHaveBeenCalledTimes(1);
+    expect(baseInput.reviewCheckout).toHaveBeenCalledTimes(1);
     expect(calls.filter((call) => call === "POST /api/code/commands")).toHaveLength(5);
     expect(startRequestIdentities).toEqual([
       {
@@ -784,7 +772,7 @@ describe("mobile Code creation", () => {
       modelId: "gpt-5.6",
       executionPolicy: "approval-gated",
       permissionPersistence: "current-session",
-      deliveryTarget: confirmedDeliveryTarget,
+      deliveryTarget: legacyDeliveryTarget,
       version: 1,
       createdAt: now,
       updatedAt: now,
@@ -889,7 +877,7 @@ describe("mobile Code creation", () => {
       providerInstanceId,
       modelId: "gpt-5.6",
       threadId,
-      confirmDeliveryTarget: vi.fn(async () => confirmedDeliveryTarget),
+      reviewCheckout: vi.fn(async () => legacyDeliveryTarget),
       uuid: vi.fn().mockReturnValue(operationId),
     };
 
@@ -951,7 +939,6 @@ describe("mobile Code creation", () => {
         providerInstanceId,
         modelId: "gpt-5.6",
         threadId,
-        confirmDeliveryTarget: vi.fn(async () => confirmedDeliveryTarget),
       }),
     ).rejects.toMatchObject({
       category: "rejected",

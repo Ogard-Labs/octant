@@ -579,6 +579,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
       <section
         aria-label={`Canvas: ${card.title}`}
         className="thread-canvas thread-canvas--visual"
+        data-transcript-canvas={canvasId}
         data-kind={digest?.kind}
         data-shown-as="inline"
         data-testid="thread-canvas"
@@ -717,6 +718,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
     <section
       aria-label={`Canvas: ${card.title}`}
       className="thread-canvas"
+      data-transcript-canvas={inline ? canvasId : undefined}
       data-kind={digest?.kind}
       data-shown-as={view === "card" ? "card" : expanded ? "expanded" : "inline"}
       data-testid="thread-canvas"

@@ -3,6 +3,7 @@ import { decodeCodeThreadId } from "@octant/contracts/code";
 import { decodePreviewSourceVersion } from "@octant/contracts/previews";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { createRoot } from "react-dom/client";
+import { CloudDocumentReader } from "../cloudDocuments/CloudDocumentReader";
 import DocumentModule from "../dockModules/DocumentModule";
 import { PreviewWorkspaceTab } from "../preview/PreviewWorkspaceTab";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
@@ -18,8 +19,50 @@ const root = createRoot(host);
 declare global {
   interface Window {
     showWorkbook: (mode: "work" | "code") => void;
+    showSheetRange: (anchor: string, text: string) => void;
   }
 }
+
+window.showSheetRange = (anchor, text) => {
+  const drive = {
+    opaqueRef: "drive",
+    label: "Drive",
+    account: "Lea",
+    service: "files",
+    route: "Personal",
+    access: "read-only",
+  } as const;
+  const refused = async () => ({ outcome: "refused" }) as const;
+  root.render(
+    <IconDefaults>
+      <CloudDocumentReader
+        entry={{ kind: "document", title: "Forecast", opaqueRef: "forecast" }}
+        root={drive}
+        detail="Drive · Personal · Read only"
+        documents={{
+          scopeKey: "drive",
+          roots: [drive],
+          destinations: [],
+          client: {
+            open: async () => ({
+              outcome: "opened",
+              revision: "30000000-0000-4000-8000-000000000003",
+              content: { kind: "formula", anchor, text },
+              canSave: false,
+              canCopy: false,
+            }),
+            browse: refused,
+            save: refused,
+            saveCopy: refused,
+            reconcile: refused,
+          },
+        }}
+        onBack={() => undefined}
+        onChoose={() => undefined}
+      />
+    </IconDefaults>,
+  );
+};
 
 // A Work dock and a Code tab reading the same two-window worksheet.
 // On refresh the second row unfreezes and the selected calculation changes.
@@ -43,18 +86,36 @@ window.showWorkbook = (mode) => {
     },
     readChunks: async (_target, sourceVersion) => {
       const revised = sourceVersion.contentSha256.startsWith("1");
+      const frozenPane = { rows: revised ? 1 : 2, columns: mode === "work" ? 1 : 2 };
+      const mergedCells = [
+        { startRow: 500, endRow: 502, startColumn: 3, endColumn: 4 },
+        ...(!revised
+          ? [{ startRow: 1, endRow: 2, startColumn: 1, endColumn: frozenPane.columns }]
+          : []),
+      ];
       const chunks = [0, 1].map((sequence) => {
         const startRow = sequence * 500 + 1;
         const endRow = sequence === 0 ? 500 : 600;
         const rows = Array.from({ length: endRow - startRow + 1 }, (_, index) => {
           const row = startRow + index;
-          return Array.from({ length: 26 }, (_, column) =>
-            row === 600 && column === 2
+          return Array.from({ length: 26 }, (_, column) => {
+            if (
+              mergedCells.some(
+                (range) =>
+                  row >= range.startRow &&
+                  row <= range.endRow &&
+                  column + 1 >= range.startColumn &&
+                  column + 1 <= range.endColumn &&
+                  (row !== range.startRow || column + 1 !== range.startColumn),
+              )
+            )
+              return "";
+            return row === 600 && column === 2
               ? revised
                 ? 3
                 : 2
-              : String.fromCharCode(65 + column) + row,
-          );
+              : String.fromCharCode(65 + column) + row;
+          });
         });
         return {
           ...buildChunk({
@@ -74,7 +135,7 @@ window.showWorkbook = (mode) => {
               worksheetName: mode === "work" ? "Costs" : "Forecast",
               rows,
               ...(sequence === 0
-                ? { frozenPane: { rows: revised ? 1 : 2, columns: mode === "work" ? 1 : 2 } }
+                ? { frozenPane, mergedCells }
                 : {
                     cellDetails: [
                       {

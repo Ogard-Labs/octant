@@ -4,7 +4,7 @@ import {
   MERGE_WHEN_READY_OFFER,
   PULL_REQUEST_HANDOFF_HEADING,
 } from "@octant/domain/code-pull-request-switch-policy";
-import { ThreadWatchHandoff } from "../code/PullRequestHandoff";
+import { RowWatchHandoff, ThreadWatchHandoff } from "../code/PullRequestHandoff";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import {
   AutomationSummary,
@@ -39,6 +39,8 @@ import {
   type ActivityView,
 } from "@octant/contracts/code-home-activity";
 import type { CodeTurnChangedFiles } from "@octant/contracts/code-operations";
+import { CANVAS_DESIGN_BRIDGE_CHANNEL } from "@octant/contracts/canvas";
+import type { ConnectorAppRunOutcome } from "@octant/contracts/connector-apps";
 import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { BrowserCaptureList } from "../browser/BrowserCaptureList";
@@ -81,6 +83,7 @@ import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
+import type { ConnectorAppTurn } from "../transcript/ConnectorAppView";
 import { SentMessageText } from "../transcript/SentMessageText";
 import { TurnActions } from "../transcript/TurnActions";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
@@ -101,6 +104,7 @@ import {
   RAIL_ACCOUNTS,
   VISUAL_NOW,
 } from "./fixtures";
+import { scriptLiteral } from "./runningPageStub";
 import {
   BROWSER_CAPTURES,
   BROWSER_TAB,
@@ -902,7 +906,6 @@ function homeSources(): HomeReadSources {
       projectNames: HOME_PROJECT_NAMES,
       onOpenThread: noop,
       onReview: noop,
-      onMarkDone: async () => true,
       onOpenAll: noop,
     },
     pullRequests,
@@ -1657,6 +1660,148 @@ function PullRequestMenuScene() {
   );
 }
 
+/** The pull request with three tests newly skipped, one of them far down the tree. */
+const TEST_SKIPS_DETAIL_VIEW = decodeCodeProjectPullRequestDetailView({
+  ...SCENE_PULL_REQUEST_DETAIL_VIEW,
+  detail: {
+    ...SCENE_PULL_REQUEST_DETAIL_VIEW.detail,
+    diff: [
+      ["apps/web/src/environment/CodeThreadEnvironment.test.tsx", 118, "keeps the order"],
+      [
+        "apps/web/src/environment/CodeThreadEnvironment.test.tsx",
+        204,
+        "opens a pull request beside the thread when its number is pressed in the overview",
+      ],
+      ["packages/domain/src/workOrder.test.ts", 9, "sorts"],
+    ]
+      .map(([path, line, title]) =>
+        [
+          `diff --git a/${String(path)} b/${String(path)}`,
+          `--- a/${String(path)}`,
+          `+++ b/${String(path)}`,
+          `@@ -${String(line)},0 +${String(line)},1 @@`,
+          `+  it.skip("${String(title)}", () => {});`,
+          "",
+        ].join("\n"),
+      )
+      .join(""),
+  },
+});
+
+/** The same pull request as a watch declared it ready, with the merge its row offers. */
+function TestSkipsMergeScene() {
+  const { detail, query } = TEST_SKIPS_DETAIL_VIEW;
+  const row = CI_FAILURES_VIEW.rows[0];
+  if (detail.state !== "observed" || row === undefined) return null;
+  return (
+    <div className="visual-check__pane">
+      <RowWatchHandoff
+        client={{
+          queryProjectPullRequestDetail: async () => TEST_SKIPS_DETAIL_VIEW,
+          mergeProjectPullRequest: async () => ({ status: "refused", reason: "not-open" }),
+        }}
+        onUpdated={noop}
+        row={{
+          ...row,
+          ...query,
+          title: detail.title,
+          babysit: {
+            threadId: SURFACE_IDS.thread,
+            status: "ready",
+            readyHeadSha: detail.headSha,
+          },
+        }}
+      />
+    </div>
+  );
+}
+
+function TestSkipsScene() {
+  const { detail, freshness, linkedThreads, query } = TEST_SKIPS_DETAIL_VIEW;
+  if (detail.state !== "observed") return null;
+  return (
+    <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
+      <div className="visual-check__pane">
+        <ProjectPullRequestReviewPane
+          detail={detail}
+          freshness={freshness}
+          layout="page"
+          linkedThreads={linkedThreads}
+          onMerge={async () => ({ status: "refused", reason: "not-open" })}
+          onOpenLinkedThread={noop}
+          onRefresh={noop}
+          pullRequestTarget={query}
+          updatedAt="2026-08-18T08:52:00.000Z"
+        />
+      </div>
+    </PullRequestActionsContext.Provider>
+  );
+}
+
+/** The app's page: its own words in its own look, and the height it asks for. */
+const CONNECTOR_APP_PAGE = `data:text/html,${encodeURIComponent(
+  `<body style="font:14px sans-serif;color:gray;margin:16px"><h3 style="margin:0">Oslo</h3><p>Rain from noon, 6 degrees.</p><p>Sleet by evening, 1 degree.</p><script>parent.postMessage(${scriptLiteral(
+    { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "size", height: 128 },
+  )}, "*");</script>`,
+)}`;
+
+const CONNECTOR_APP: Extract<ConnectorAppRunOutcome, { readonly kind: "ready" }> = {
+  kind: "ready",
+  serverName: "Weather",
+  resourceUri: "ui://weather/forecast",
+  pageBytes: 1_024,
+  leftOut: [],
+  strict: false,
+  permissions: [],
+  hosts: [],
+  frameOrigins: [],
+};
+
+const CONNECTOR_APP_TURN: ConnectorAppTurn = {
+  client: {
+    runConnectorApp: async (request) =>
+      request.run ? { ...CONNECTOR_APP, page: CONNECTOR_APP_PAGE } : CONNECTOR_APP,
+  },
+  mode: "work",
+  threadId: String(SURFACE_IDS.thread),
+  turnId: "request-1",
+};
+
+/** A step whose connector answered with an app, running in the thread's own column. */
+function ConnectorAppScene() {
+  return (
+    <section aria-label="Work thread" className="code-thread-workspace">
+      <div className="code-thread-workspace__conversation transcript-scroll">
+        <div className="code-thread-workspace__transcript thread-column">
+          <UserTurn at={beforeNow(180)} text="What is the weather in Oslo today?" />
+          <article
+            aria-label="Assistant message"
+            className="code-thread-workspace__message turn-agent"
+          >
+            <TurnActivityRows
+              activity={{
+                reasoning: "",
+                rows: [
+                  {
+                    kind: "tool",
+                    id: "call-forecast",
+                    toolName: "mcp__weather__forecast",
+                    state: "completed",
+                    summary: "Forecast for Oslo.",
+                    connectorApp: { pageDigest: "a".repeat(64) },
+                  },
+                ],
+              }}
+              connectorApps={CONNECTOR_APP_TURN}
+              running={false}
+            />
+          </article>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 const ENTERPRISE_HOST = "github.acme.example";
 
 const ENTERPRISE_PULL_REQUEST_ACTIONS: PullRequestActions = {
@@ -2175,6 +2320,22 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "pull-request-menu",
     render: () => <PullRequestMenuScene />,
     settled: drawn(".pr-detail__prose table"),
+  },
+  {
+    id: "pull-request-test-skips",
+    render: () => <TestSkipsScene />,
+    settled: drawn(".new-test-skips"),
+  },
+  { id: "pull-request-test-skips-merge", render: () => <TestSkipsMergeScene /> },
+  {
+    id: "connector-app",
+    render: () => <ConnectorAppScene />,
+    settled: drawn(".connector-app__frame"),
+  },
+  {
+    id: "connector-app-full-screen",
+    render: () => <ConnectorAppScene />,
+    settled: drawn(".connector-app__frame"),
   },
   {
     id: "pull-request-enterprise",

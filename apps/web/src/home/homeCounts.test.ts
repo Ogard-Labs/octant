@@ -41,6 +41,16 @@ describe("the line under Home's title", () => {
     );
   });
 
+  it("says items in Inbox once the count holds more than threads", () => {
+    const more = { includesNonThreads: true };
+    expect(homeDetail(NOW, { needYou: 3, working: 1, finished: 2, ...more }, 1)).toBe(
+      `${DAY}. Three items are in Inbox, one thread is working and two finished since you looked.`,
+    );
+    expect(homeDetail(NOW, { needYou: 1, working: 0, finished: 0, ...more }, undefined)).toBe(
+      `${DAY}. One item is in Inbox.`,
+    );
+  });
+
   it("claims nothing about what waits until the window's list has answered", () => {
     expect(homeDetail(NOW, { needYou: 0, working: 0, finished: 0 }, undefined)).toBe(DAY);
     expect(homeDetail(NOW, { needYou: 0, working: 1, finished: 0 }, undefined)).toBe(

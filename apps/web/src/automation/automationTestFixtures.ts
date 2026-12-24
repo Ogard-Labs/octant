@@ -319,7 +319,7 @@ export function automationRunFixture(
       ? {
           failure: {
             reason: "delivery-target-invalid",
-            message: overrides.failureMessage ?? "The delivery target no longer matches.",
+            message: overrides.failureMessage ?? "The confirmed settings no longer match.",
           },
         }
       : {}),

@@ -33,12 +33,6 @@ export type HomeRowKindGlyph =
  */
 export type HomeRowGlyph = HomeRowKindGlyph | StatusGlyph;
 
-/** One entry of a row's own menu, offered on right-click and by its More button. */
-export interface HomeRowMenuItem {
-  readonly label: string;
-  readonly onSelect: () => void;
-}
-
 /**
  * One row of a list section: a mark or a glyph, the title over one line of
  * facts, and a trailing place for a chip or the row's controls. A row that
@@ -77,8 +71,6 @@ export interface HomeRow {
   readonly onOpen?: () => void;
   /** The row's own controls at its end, beside the part that opens it. */
   readonly controls?: ReactNode;
-  /** What else can be done with the row, such as Mark done on a finished thread. */
-  readonly menu?: ReadonlyArray<HomeRowMenuItem>;
   /** Pull request identity for the shared right-click and More menu. */
   readonly pullRequest?: {
     readonly identity: PullRequestIdentity;

@@ -6,16 +6,42 @@
   overflow: hidden;
 }
 
-/* The 4px keep a field's focus ring at the edge from being cut by the scroll box. */
+/* The body reaches the dialog's edges, so its scrollbar stands there and not
+   over a field's end. The 4px above and below keep a field's focus ring from
+   being cut by the scroll box. */
 .octant-form-dialog__body {
   display: grid;
   flex: 1 1 auto;
   min-height: 0;
   align-content: start;
   gap: var(--oct-space-3);
-  margin: 0 calc(-1 * var(--oct-space-1));
-  padding: var(--oct-space-1);
+  margin: 0 calc(-1 * var(--oct-space-4));
+  padding: var(--oct-space-1) var(--oct-space-4);
   overflow-x: hidden;
   overflow-y: auto;
   overflow-wrap: anywhere;
+  container-type: scroll-state;
+}
+
+/* A body that scrolls ends on the hairline the answers stand under, and rows
+   still to come fade into it; a row cut by the answers looked broken. A form
+   that fits draws neither. Its margins take back its height and the grid's
+   gap, so drawing it never changes how far the body scrolls. */
+@container scroll-state(scrollable: y) {
+  .octant-form-dialog__body::after {
+    position: sticky;
+    bottom: calc(-1 * var(--oct-space-1));
+    height: var(--oct-space-4);
+    margin: calc(var(--oct-space-1) - var(--oct-space-3) - var(--oct-space-4))
+      calc(-1 * var(--oct-space-4)) calc(-1 * var(--oct-space-1));
+    border-bottom: 1px solid var(--oct-hairline);
+    content: "";
+    pointer-events: none;
+  }
+}
+
+@container scroll-state(scrollable: bottom) {
+  .octant-form-dialog__body::after {
+    background: linear-gradient(to bottom, transparent, var(--octant-float));
+  }
 }

@@ -233,7 +233,7 @@ describe("WorkPromotionService", () => {
       status: "failure",
       failure: {
         code: "stale",
-        message: "The Code delivery target is stale; reload the promotion context.",
+        message: "The Git branch or remote changed. Reload the project details.",
       },
     });
     expect(harness.codeThreadPort.creations).toHaveLength(0);

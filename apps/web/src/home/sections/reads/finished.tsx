@@ -5,7 +5,6 @@ import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { threadRowShortAge } from "../../../projects/threadRowShortAge";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../../../projects/scratchProject";
 import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
-import { threadBoardCardGroup } from "../../../threadBoard/threadBoardGrouping";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { homeRowProject, type HomeListFact } from "../../homeListModel";
 import { threadListId } from "../../homeListRows";
@@ -76,7 +75,6 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
   const now = useMinuteNow(sources.now);
   return useMemo((): HomeWidgetReading => {
     const entries = new Map(board.entries.map((entry) => [boardEntryRowId(entry), entry]));
-    const { onMarkDone } = source;
     const { label, tone } = WORK_GROUP_PRESENTATION.finished;
     const rows = source.threads.map((listed): HomeRow => {
       const { mode, thread } = listed;
@@ -91,11 +89,6 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
         entry !== undefined && changedFileCount(entry.card) > 0
           ? () => source.onReview(entry)
           : undefined;
-      const marksDone =
-        onMarkDone !== undefined &&
-        mode !== "chat" &&
-        entry !== undefined &&
-        threadBoardCardGroup(entry) === "finished";
       return {
         id,
         glyph: "thread",
@@ -123,21 +116,6 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
             {review === undefined ? "Open" : "Review"}
           </OctantButton>
         ),
-        menu: [
-          { label: "Open thread", onSelect: open },
-          ...(marksDone
-            ? [
-                {
-                  label: "Mark done",
-                  onSelect: () => {
-                    void onMarkDone({ mode, threadId }, board.reread).then((taken) => {
-                      if (taken) board.reread();
-                    });
-                  },
-                },
-              ]
-            : []),
-        ],
       };
     });
     return {

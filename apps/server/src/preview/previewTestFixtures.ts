@@ -30,7 +30,11 @@ function columnLetter(index: number): string {
  */
 export function buildXlsxFixture(
   rows: ReadonlyArray<ReadonlyArray<string>>,
-  options: { readonly sharedStrings?: boolean; readonly views?: string } = {},
+  options: {
+    readonly sharedStrings?: boolean;
+    readonly views?: string;
+    readonly merges?: string;
+  } = {},
 ): Uint8Array {
   const shared: string[] = [];
   const sharedIndex = new Map<string, number>();
@@ -62,7 +66,9 @@ export function buildXlsxFixture(
     (options.views ?? "") +
     "<sheetData>" +
     body +
-    "</sheetData></worksheet>";
+    "</sheetData>" +
+    (options.merges ?? "") +
+    "</worksheet>";
   return writeWorkZip([
     {
       name: "[Content_Types].xml",

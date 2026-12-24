@@ -814,12 +814,21 @@ Project's connection, under the same levels, approvals, and journal.
   push rules are the ones a local Git tab has.
 - **Git's setup on the server is the server's.** Git there reads the server's
   own system and global config, so the person's identity, signing, and
-  credential helper on the server apply; only this host's switches that stop
-  prompts and lock contention are passed. When the server has no identity,
+  credential helper on the server apply. The host suppresses prompts and
+  optional index locks. When the server has no identity,
   the commit falls back to the person's profile here, as a local commit does.
   _Rationale:_ locally the global config is hidden because the sandbox hides
   it; the server has no sandbox, and the person's own `git` there would read
   it, so hiding it would be stricter than the server itself.
+- **Automatic Git reads.** Opening a panel or checking a worktree must never
+  grant permission to run a program chosen by that checkout, even with Strict
+  off. Status and history disable file monitors, hooks, signature display and
+  external diff or text conversion. Status and diffs report submodule commit
+  changes without inspecting changes inside submodules. Before inspecting the
+  checkout or creating a managed worktree, Git checks the source of filter
+  commands. A local or worktree command, or a failed settings read, makes the
+  operation unavailable. Server-wide and user filters still apply. An explicit
+  commit, push or checkout keeps its own hooks and filters.
 - **Review tool.** The dock's Review tool opens for a server thread. Its
   working tree is the Git tab's diff, and its local commits and history are
   read by Git on the server in the folder, read-only, through the same
@@ -920,7 +929,7 @@ Project's connection, under the same levels, approvals, and journal.
   it opens), and no server path is handed to a process of this host. The check that the checkout has a GitHub remote reads the remote
   with Git on the server. The checkout bar offers **Create pull request**.
   The same approvals, levels, and merge rules as a local thread apply.
-- **Its repository.** When the thread's delivery target names the
+- **Its repository.** When the thread's Git binding names the
   composer's `local/…` placeholder (a composer reads no remote of a server),
   the pull request's repository is the GitHub repository of the delivery
   remote on the server, read when the pull request is made. A repository the

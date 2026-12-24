@@ -58,7 +58,7 @@ export async function runThreadChanges(
 
 const verbs = {
   "put-away": "Settled",
-  reopen: "Un-settled",
+  reopen: "Reopened",
   snooze: "Snoozed",
   wake: "Woke",
   archive: "Archived",

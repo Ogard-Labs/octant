@@ -38,6 +38,16 @@
   background: transparent;
 }
 
+/* Find marks the host surface. The page inside stays sandboxed. */
+.thread-canvas[data-find-visual] {
+  outline: 2px solid color-mix(in srgb, var(--oct-accent) 48%, transparent);
+  outline-offset: 2px;
+}
+
+.thread-canvas[data-find-visual="current"] {
+  outline-color: var(--oct-accent);
+}
+
 .thread-canvas--visual .canvas-view--thread {
   padding: 0;
 }

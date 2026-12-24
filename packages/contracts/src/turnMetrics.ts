@@ -260,7 +260,7 @@ export const TurnMetricsRecord = Schema.Struct({
   metrics: TurnMetrics,
   /** Absent on turns recorded before diagnostics were counted. */
   diagnostics: Schema.optional(TurnDiagnostics),
-  /** Absent on turns recorded before prompts were digested. */
+  /** Retained only for metrics written by earlier versions. */
   promptDigest: Schema.optional(PromptDigest),
   startedAt: UtcTimestamp,
   endedAt: UtcTimestamp,

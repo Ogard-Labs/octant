@@ -7,6 +7,7 @@ import {
   type ConversationInputReceipt,
 } from "@octant/contracts/conversation-inputs";
 import type { TurnAcceptance } from "../hostDrain";
+import { TurnAdmissions } from "../turnAdmissions";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
@@ -318,13 +319,14 @@ import {
   CHAT_SETTINGS_AGGREGATE_ID,
   readAggregateVersion,
   readChatAttempt,
+  readChatBootstrapThreads,
   readChatThreadIdsWithRunningAttempts,
   readThreadWorkState,
   purgeThreadContent,
   writeChatContent,
 } from "../persistence/chatProjection";
 import { readUsageResumeState } from "../persistence/usageResumeProjection";
-import type { ProviderDriver, ProviderRuntimeScratch } from "@octant/provider-sdk/driver";
+import type { ProviderDriver } from "@octant/provider-sdk/driver";
 import { carryModelContextWindowFacts } from "../providers/modelContextWindowFacts";
 import {
   modelEvidenceFromObservedState,
@@ -356,7 +358,7 @@ import type {
 } from "../harness/nativeHarnessTurnObserver";
 import { restartContinuationId } from "../harness/restartContinuation";
 import type { RestartContinuationReadiness } from "../harness/threadRestartContinuation";
-import { withPromptDigest, type TurnEndSummary } from "../metrics/turnEnd";
+import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import type { ThreadToolCallRecorders } from "../threadToolCallRecorder";
@@ -1077,8 +1079,6 @@ export interface ChatServiceOptions {
     ) => NativePromptPrediction | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
-    /** The host's keyed prompt digest; absent when the host has no key. */
-    readonly promptDigest?: (text: string) => string;
     readonly titleFirstTurn?: ThreadTitleRequest;
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
@@ -1577,8 +1577,7 @@ export class ChatService {
   readonly #activeAttempts = new Map<string, AbortController>();
   readonly #activeThreadExecutions = new Set<string>();
   readonly #threadAdmissions = new Map<string, Promise<void>>();
-  /** Admissions of a turn or a resumed attempt, queued or being prepared, per thread. */
-  readonly #startingTurns = new Map<string, number>();
+  readonly #startingTurns = new TurnAdmissions<ChatThreadId>();
 
   constructor(options: ChatServiceOptions) {
     this.#persistence = options.persistence;
@@ -1943,10 +1942,7 @@ export class ChatService {
     return {
       settings,
       webSearchReady: this.#webSearchReady(settings.searxngBaseUrl),
-      threads: this.#persistence
-        .readChatThreads()
-        .filter((thread) => thread.lifecycle === "active" && !hidden.has(String(thread.id)))
-        .map((thread) => this.#withAggregateHeadVersion(thread)),
+      threads: readChatBootstrapThreads(this.#persistence.connection, [...hidden]),
     };
   }
 
@@ -3224,7 +3220,7 @@ export class ChatService {
   /**
    * Refuses a turn no person sent on a thread whose provider's personal
    * sign-in does not cover it. The host's own sends (a restart continuation,
-   * a usage-limit retry, a routine, a benchmark, a child's result) carry no
+   * a usage-limit retry, a routine, a child's result) carry no
    * window or the host's scope, and another thread's message carries a
    * coordination depth; a person's send carries their window and neither.
    */
@@ -3389,11 +3385,12 @@ export class ChatService {
           message: "Configure a default Chat provider and model before enabling research.",
         });
       }
+      const webSearchReady = this.#webSearchReady(searxngBaseUrl);
       if (command.defaultResearchEnabled && selectedProbe !== undefined) {
         const route = this.#researchRouter.resolve({
           researchEnabled: true,
           routing: command.defaultResearchRouting,
-          webSearchReady: this.#webSearchReady(searxngBaseUrl),
+          webSearchReady,
           appManagedTools:
             selectedModelId !== undefined
               ? this.#effectiveAppManagedTools(selectedProbe, selectedModelId)
@@ -3472,7 +3469,7 @@ export class ChatService {
           ),
         ],
       });
-      return { kind: "settings-updated", settings };
+      return { kind: "settings-updated", settings, webSearchReady };
     }
 
     // A pin is admitted as Archive is: it adds no refusal of its own, so an
@@ -6317,9 +6314,9 @@ export class ChatService {
       }
       this.#admitHarnessTurn(thread);
       this.#assertNotCompacting(thread.id);
-      const startingKey = String(thread.id);
-      this.#startingTurns.set(startingKey, (this.#startingTurns.get(startingKey) ?? 0) + 1);
-      try {
+      // The question answer already holds thread admission. Only a recovered
+      // question needs a new turn, so count its preparation from here.
+      return this.#startingTurns.track(thread.id, async () => {
         const timestamp = decodeTimestamp(this.#clock());
         const continuationPrompt = restoredQuestionContinuationPrompt(question, answer);
         const submissionId = decodeChatSubmissionId(
@@ -6449,11 +6446,7 @@ export class ChatService {
           prompt: continuationPrompt,
           prepared,
         };
-      } finally {
-        const remaining = (this.#startingTurns.get(startingKey) ?? 1) - 1;
-        if (remaining === 0) this.#startingTurns.delete(startingKey);
-        else this.#startingTurns.set(startingKey, remaining);
-      }
+      });
     });
     if (outcome.kind === "live") return { kind: "attempt-updated", attempt: outcome.attempt };
     void this.#runAttempt({
@@ -9213,13 +9206,7 @@ export class ChatService {
                 })),
               ],
               onTurnEnded: (ended) => {
-                endedTurn = withPromptDigest(
-                  ended,
-                  this.#nativeHarness?.promptDigest,
-                  input.prompt,
-                  // A branch carries earlier turns, so its own first turn is not sequence 1.
-                  { firstTurn: input.turn.sequence === 1 },
-                );
+                endedTurn = ended;
               },
               ...(this.#liveTurns === undefined
                 ? {}
@@ -10298,19 +10285,11 @@ export class ChatService {
    * would be failed by that plan after its summary was paid for.
    */
   isTurnStarting(threadId: ChatThreadId): boolean {
-    return this.#startingTurns.has(String(threadId));
+    return this.#startingTurns.has(threadId);
   }
 
-  async #withTurnAdmission<T>(threadId: ChatThreadId, work: () => Promise<T>): Promise<T> {
-    const key = String(threadId);
-    this.#startingTurns.set(key, (this.#startingTurns.get(key) ?? 0) + 1);
-    try {
-      return await this.#withThreadAdmission(threadId, work);
-    } finally {
-      const remaining = (this.#startingTurns.get(key) ?? 1) - 1;
-      if (remaining === 0) this.#startingTurns.delete(key);
-      else this.#startingTurns.set(key, remaining);
-    }
+  #withTurnAdmission<T>(threadId: ChatThreadId, work: () => Promise<T>): Promise<T> {
+    return this.#startingTurns.track(threadId, () => this.#withThreadAdmission(threadId, work));
   }
 
   #assertNotMoving(threadId: string): void {

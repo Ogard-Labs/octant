@@ -77,7 +77,10 @@ export function createWorkPromotionProjectPort(
             thread.lifecycle !== "archived",
         )
         .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))[0];
-      if (existing !== undefined) return existing.deliveryTarget;
+      if (existing !== undefined) {
+        const { proposedOutcome: _proposal, ...binding } = existing.deliveryTarget;
+        return { ...binding, outcomeKind: "local-implementation" };
+      }
       if (options.gitObservation === undefined) return undefined;
 
       const observation = await options.gitObservation.observe(project.binding.canonicalRoot);
@@ -95,7 +98,7 @@ export function createWorkPromotionProjectPort(
         remoteName: remote.name,
         proposedBaseRepository,
         proposedBaseBranch: observation.head.name,
-        outcomeKind: "opened-pr",
+        outcomeKind: "local-implementation",
         confirmedAt: decodeTimestamp((options.clock ?? (() => new Date().toISOString()))()),
       } satisfies CodeDeliveryTarget;
     },

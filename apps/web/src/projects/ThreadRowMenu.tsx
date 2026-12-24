@@ -33,18 +33,12 @@ export interface ThreadRowActions {
   /** Absent when the host cannot archive this thread. */
   readonly onArchiveThread?: (threadId: string) => void;
   /**
-   * Settles a finished thread, filing it under Settled without archiving it.
+   * Settles a thread, filing it under Settled without archiving it.
    * Paired with {@link onReopenThread}: the menu offers whichever of the two
    * would change the thread. Absent when the host cannot put threads away.
    */
   readonly onCompleteThread?: (threadId: string) => void;
   readonly onReopenThread?: (threadId: string) => void;
-  /**
-   * Marks a Code thread Done as the person's override of its delivery target;
-   * {@link onReopenThread} undoes it. Absent where the host has no such mark
-   * to set from a row, such as Chat and Work rows.
-   */
-  readonly onMarkThreadDone?: (threadId: string) => void;
   /**
    * Hides the thread until the ISO wake time. Paired with
    * {@link onWakeThread} the same way. Absent when the host cannot snooze.
@@ -186,7 +180,6 @@ export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boo
     actions.onArchiveThread === undefined &&
     actions.onCompleteThread === undefined &&
     actions.onReopenThread === undefined &&
-    actions.onMarkThreadDone === undefined &&
     actions.onSnoozeThread === undefined &&
     actions.onWakeThread === undefined &&
     actions.onCompleteFollowUp === undefined &&

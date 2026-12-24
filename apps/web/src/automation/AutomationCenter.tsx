@@ -51,7 +51,7 @@ import {
 import { RoutineCalendar } from "./RoutineCalendar";
 import { RoutineComposer } from "./RoutineComposer";
 import { ROUTINE_REQUEST_SUGGESTIONS, type RoutineRequestDraft } from "./routineRequestDraft";
-import { routineHasCompleted, routineScheduleLabel } from "./routinePresentation";
+import { routineHasCompleted, routineScheduleLabel, threadWaitPhrase } from "./routinePresentation";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
@@ -1207,7 +1207,7 @@ function AutomationDetail(props: {
           {automation.trigger.kind === "file-arrival"
             ? "Runs on settled file changes"
             : automation.trigger.kind === "thread-finished"
-              ? "Runs once when the watched thread finishes"
+              ? `Runs once when the watched thread ${threadWaitPhrase(automation.trigger.condition)}`
               : automation.nextDueAt === null
                 ? "Not scheduled"
                 : `Next run: ${automationNextRunLabel(automation.nextDueAt, props.format)}`}
@@ -1444,7 +1444,7 @@ function AutomationDetail(props: {
           <dd>{`${String(automation.executionProfile.modelId)} · ${accessLevelReceiptName(automation.executionProfile.executionPolicy)}`}</dd>
         </div>
         <div>
-          <dt>Delivery</dt>
+          <dt>Run confirmation</dt>
           <dd>
             {automation.deliveryTarget.summary}
             <span className="automation-detail__confirmed">
@@ -1754,7 +1754,7 @@ function finishWaitDetailSummary(
       ? ""
       : ` on ${wait.targetMemberName ?? String(wait.targetMemberId).slice(0, 8)}`;
   const watched = `thread ${String(wait.targetThreadId).slice(0, 8)}${computerSuffix}`;
-  const condition = wait.condition === "done" ? "is marked done" : "finishes its turn";
+  const condition = threadWaitPhrase(wait.condition);
   switch (wait.state) {
     case "armed":
       return `Waiting for ${watched} (${condition}). Expires ${formatAutomationInstant(wait.expiresAt, format)}.`;

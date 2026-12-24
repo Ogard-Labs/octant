@@ -78,7 +78,6 @@ export interface HomeStartInput {
     | "openCanvas"
     | "openCodeSurface"
     | "openDraftThread"
-    | "markThreadDone"
     | "openInbox"
     | "openProject"
     | "openProjectCreate"
@@ -524,6 +523,7 @@ function buildHomeReadSources(
       ...(threadRowActivity(thread) === "working" ? { executing: true } : {}),
       ...(thread.awaitingKind === undefined ? {} : { awaitingKind: thread.awaitingKind }),
       ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+      ...(thread.workDone === true ? { markedDone: true } : {}),
       ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
     }));
   const pinnedCodeThreads: ReadonlyArray<PinnedThreadEntry> = (input.codeNavigation ?? []).map(
@@ -642,7 +642,6 @@ function buildHomeReadSources(
         input.onOpenBoardEntry(entry);
         actions.openReviewForThread(String(entry.card.threadId));
       },
-      onMarkDone: actions.markThreadDone,
       onOpenAll: actions.openInbox,
     },
     recentWork: {

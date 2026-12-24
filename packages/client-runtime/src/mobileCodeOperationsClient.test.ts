@@ -62,6 +62,14 @@ describe("mobile pull-request merge", () => {
     number: 12,
   };
   const head = "9".repeat(40);
+  const diff = [
+    "diff --git a/order.test.ts b/order.test.ts",
+    "--- a/order.test.ts",
+    "+++ b/order.test.ts",
+    "@@ -9 +9 @@",
+    "-it('saves an order', run);",
+    "+it.skip('saves an order', run);",
+  ].join("\n");
   const calls: Array<{ path: string; body: unknown }> = [];
   const transportFor = (answers: Record<string, unknown>): MobileRemoteTransport => ({
     hostId: "host-1",
@@ -202,6 +210,36 @@ describe("mobile pull-request merge", () => {
       { ...target, forge: "gitlab" },
     );
     expect(state.mergeable).toBe(false);
+  });
+
+  it("uses the refreshed patch for possible skips without a separate read or a change to mergeability", async () => {
+    calls.length = 0;
+    const state = await loadMobilePullRequestMergeState(
+      transportFor({ refresh: detailView({ diff, diffTruncated: true }), switches: switchesView }),
+      target,
+    );
+    expect(state.testSkips).toEqual({
+      skips: [{ title: "saves an order", path: "order.test.ts", line: 9 }],
+      truncated: true,
+    });
+    expect(state.mergeable).toBe(true);
+    expect(calls.map(({ path }) => path)).toEqual([
+      "/api/code/project-pull-requests/detail/refresh",
+      "/api/code/project-pull-requests/switches",
+    ]);
+  });
+
+  it.each([
+    { headSha: "" },
+    { ambiguous: true },
+    { freshness: "stale" },
+    { staleSections: ["diff"] },
+  ])("omits possible skips for an uncertain observation %o", async (overrides) => {
+    const state = await loadMobilePullRequestMergeState(
+      transportFor({ refresh: detailView({ diff, ...overrides }), switches: switchesView }),
+      target,
+    );
+    expect(state.testSkips).toBeUndefined();
   });
 
   it("re-reads the head from GitHub and offers a merge only for a fresh, mergeable, open pull request", async () => {
