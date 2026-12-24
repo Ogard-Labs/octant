@@ -67,6 +67,41 @@ function activity(threads: ReadonlyArray<FleetActivityThread>): FleetActivity {
 }
 
 describe("macOS menu-bar host controls", () => {
+  it("masks before shortening the menu label and preserves the original fleet and offer target", () => {
+    const snapshot = {
+      state: "running",
+      ownership: "desktop-owned",
+      activeAgentCount: 1,
+      attentionRequired: false,
+    } as const;
+    const row = {
+      ...needsYou("open-this", "Review " + "a".repeat(42) + "@example.com"),
+      projectName: "Sam " + "b".repeat(32) + "@example.net",
+      offerWindowId: decodeWindowId("00000000-0000-4000-8000-000000000802"),
+    };
+    const fleet = new MenuBarFleet();
+    fleet.observe(activity([row]));
+    const normal = buildMenuBarItems(snapshot, fleet.threads());
+    const items = buildMenuBarItems(snapshot, fleet.threads(), {
+      enabled: true,
+      identities: ["Sam"],
+    });
+    expect(items.find((item) => item.id === "thread")).toMatchObject({
+      label: "Review •••• — Work · •••• ••••",
+      thread: { threadId: row.threadId, mode: "work", offerWindowId: row.offerWindowId },
+    });
+    expect(JSON.stringify(items)).not.toMatch(/Sam|example|aaaaaa|bbbbbb/);
+    expect(fleet.threads()[0]).toMatchObject(row);
+    expect(buildMenuBarItems(snapshot, fleet.threads(), { enabled: false })).toEqual(normal);
+    expect(normal.find((item) => item.id === "thread")?.label).toContain("aaaaaa");
+    fleet.observe(activity([]));
+    expect(
+      buildMenuBarItems(snapshot, fleet.threads(), { enabled: true }).find(
+        (item) => item.id === "thread",
+      )?.label,
+    ).toContain("Review ••••");
+  });
+
   it("keeps everyday actions above host controls and hides empty activity", () => {
     const items = buildMenuBarItems({
       state: "running",
