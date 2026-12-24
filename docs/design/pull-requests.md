@@ -26,6 +26,20 @@ lost reply during submission leaves the outcome unconfirmed. Read again
 before deciding whether to retry. No automatic retry, forwarded device
 session, credentials, local paths or raw forge response crosses the link.
 
+### Newly skipped tests
+
+Review and merge confirmation name possible new test skips in the available
+diff for the reviewed revision. Show the file and line alongside each name.
+Look for added, literal JavaScript and TypeScript test or suite declarations
+with `.skip` or an `x` prefix. Discount matching removals in the same file,
+including moves across hunks. Ignore stale evidence. Apply the review's
+display masking before showing names and paths.
+
+This is a hint for the reviewer. Dynamic names, other test frameworks,
+omitted changes and other forms of weakened coverage can go unnoticed.
+Silence gives no assurance about coverage. A notice never changes readiness,
+the confirmed revision or the authority needed to merge.
+
 ### Pull request descriptions
 
 For GitHub, **Suggest title and description** uses the first single-file
@@ -1645,9 +1659,10 @@ CI or reviewers should be woken, not left polling; maintainer request,
   thread with one provider turn, through the same host path a routine
   follow-up takes, so the thread's own access level and approvals apply. The
   turn states Octant's rules first (never force-push, never rewrite pushed
-  history, merge the base branch instead of rebasing; after a fix the agent
-  may reply to the review thread and resolve it with its ordinary tools) and
-  then the forge's text inside an outside-content block. Before the turn
+  history, never skip, delete or weaken tests to make a check pass, and
+  merge the base branch instead of rebasing). After a fix the agent
+  may reply to the review thread and resolve it with its ordinary tools.
+  The forge's text follows inside an outside-content block. Before the turn
   starts the host records `thread.external-content-ingested@1` on the thread
   (label `pull-request-auto-fix`), so the taint rules apply; when that mark is
   refused, no turn is sent.

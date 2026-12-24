@@ -43,6 +43,29 @@ function observedReview(
 }
 
 describe("CodePullRequestPane", () => {
+  it("keeps the skip notice masked and removes it for stale evidence", async () => {
+    const evidence =
+      "diff --git a/check.test.ts b/check.test.ts\n--- a/check.test.ts\n+++ b/check.test.ts\n@@ -0,0 +1 @@\n+test.skip('loads user@example.com', run);\n";
+    const client = codeClient({ evidence });
+    const pane = (stale: boolean) => (
+      <DiffDisplayMaskContext value={{ enabled: true }}>
+        <CodePullRequestPane
+          client={client}
+          createOperationId={() => ids.operation as never}
+          executionPolicy="full-access"
+          scope={scope}
+          review={observedReview({ staleSections: stale ? ["diff"] : [] })}
+        />
+      </DiffDisplayMaskContext>
+    );
+    const view = render(pane(false));
+    const notice = (await screen.findByText("Possible new test skips")).closest('[role="note"]');
+    expect(notice).toHaveTextContent("loads");
+    expect(notice).not.toHaveTextContent("user@example.com");
+    view.rerender(pane(true));
+    expect(screen.queryByText("Possible new test skips")).toBeNull();
+  });
+
   it.each(["added", "removed"])(
     "masks both sides of a raw diff when a block is extended on the %s side",
     async (side) => {

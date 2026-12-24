@@ -1,3 +1,4 @@
+import { ReviewTestSkips } from "./NewTestSkipNotice";
 import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import type {
   CodeProjectPullRequestDetailObserved,
@@ -207,6 +208,10 @@ function CheckIcon(props: { readonly state: CheckState; readonly size?: 12 | 16 
  */
 export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
   const { detail, merge } = props;
+  const skipNotice =
+    props.freshness.status === "fresh" && !props.loadingDetails ? (
+      <ReviewTestSkips detail={detail} />
+    ) : null;
   const [tab, setTab] = useState<Tab>("summary");
   const [requestedFile, setRequestedFile] = useState<{ readonly path: string }>();
   const guideClient = props.pullRequestReviewClient;
@@ -630,6 +635,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               </strong>
               {mergeTarget}
               <p>{merge.confirmationText}</p>
+              {skipNotice}
               {props.mergeNote === undefined ? null : <p>{props.mergeNote}</p>}
               <div className="code-pr-review__actions">
                 <OctantButton
@@ -771,6 +777,7 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
               ) : null}
               <section aria-label="Merge status" className="pr-detail__readiness">
                 <h2>Merge status</h2>
+                {merge.confirmationOpen ? null : skipNotice}
                 <p className="pr-detail__line" data-tone={status.tone}>
                   {status.tone === "bad" ? (
                     <TriangleAlert aria-hidden="true" size={16} />
