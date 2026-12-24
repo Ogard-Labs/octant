@@ -7,7 +7,7 @@ import {
   decodeHumanBrowserIpcResult,
 } from "./browserPresentationIpc";
 import type { NativeMenuRequest, NativeMenuOutcome } from "@octant/contracts/shell";
-import { decodeMenuBarOpenThread, type MenuBarOpenThread } from "./menuBar";
+import { decodeMenuBarOpenThread, type MenuBarOpenThread } from "./menuBarOpenThread";
 import {
   decodeBackgroundHostChange,
   decodeBackgroundHostState,

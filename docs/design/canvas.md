@@ -2685,8 +2685,8 @@ Checklist, Board, Timeline and Gantt. It does not change the saved view.
 Opening it refreshes version history. The block ID, full version ID and
 sequence identify the selection. Only a saved version matching the current
 ID and sequence can show readiness. Pending edits, an unverified history
-or an older version withhold it. Following a different version ends the
-preview until the person selects it again.
+or an older version withhold it. Following a different version or losing
+the verified checkout ends the preview until the person selects it again.
 
 The preview uses the Canvas graph check and dependency order. It also rejects
 repeated prerequisites and applies the [reviewed plan limits](agent-runs.md#delegate-or-run-a-reviewed-plan)
@@ -2698,10 +2698,19 @@ the excess and asks for a smaller plan. Canvas still accepts 256 tasks and
 Each row shows its task ID, title, owner when given, dependencies and readiness.
 Only a to-do task whose prerequisites are all done counts as ready. A blocked
 task holds dependent to-do tasks, including through other blocked tasks.
-Doing and done stay distinct and never count as new starts. The estimate of
-how many could start together assumes three workers. It checks no provider,
-access, spend or capacity, starts no work and records no run. The checklist's
-**Start** still opens a draft.
+Doing and done stay distinct and never count as new starts.
+
+**Agents at once** estimates how many ready tasks could start together.
+Each preview opens at three. Choose one to eight with the keyboard or pointer.
+The first ready tasks in the displayed dependency order fit the limit. The
+remaining ready tasks would queue for an Agent. A task waiting on unfinished
+prerequisites names them and takes no slot. Changing the limit updates the
+rows and announces the new counts. The choice belongs only to this preview
+of this block and version. It changes no saved data or settings.
+
+The estimate checks no provider, access, spend or live capacity. It starts
+no work, incurs no charges and records no run. The checklist's **Start**
+still opens a draft.
 
 ## Choice block
 
@@ -5923,7 +5932,7 @@ minutes (`CANVAS_PICTURE_DRAWING_DEADLINE_MS`) closed and answered
 network off as the PNG export draws it, and returns it the same way
 ([Deck blocks](#deck-blocks)).
 
-**Editable downloads.** **Save as Word (.docx)**, **Save as PowerPoint
+**Editable downloads.** **Save as Word (.docx)…**, **Save as PowerPoint
 (.pptx)…**, **Save as Excel (.xlsx)…** and **Save as CSV…** use the same
 reader-authorized `POST /api/canvas/html-file` request. The host reads the
 named version, including one opened from history,
@@ -5933,8 +5942,29 @@ or deck. Word, Excel and PowerPoint use the selected version’s paper look
 and creation time. The file name comes from its title, falling back to
 `canvas` when the title contains a path or credential.
 
-Word carries supported text and tables as editable content. The host checks
-the 7 MiB file limit before encoding the bytes for the requesting window.
+**Save as Word (.docx)…** saves pending edits on the current version first.
+If saving fails, keep the draft and stop. Review the selected version, file
+name, size and outgoing text before **Download DOCX**. Focus the scrollable
+preview for keyboard reading. Keep it on that version when a new head arrives.
+Cancel or Escape sends no download request. Close the review if the Canvas
+becomes unavailable.
+
+Build the preview locally from the same Word parts the host writes. Show
+editable text and table cells in order, link destinations as plain text,
+running headers and footers, contents, numbered captions and notes. Check
+both the original text and the text after formatting. Replace detected
+paths and secrets with `[redacted]` and drop links from redacted paragraphs.
+List the kinds of blocks represented only by captions or alt text, including
+images and videos, and the kinds left out entirely. Mention discarded
+directions without revealing their contents. For a fixed layout, point to
+**Print / Save PDF** on that version.
+
+The window and host both enforce the 7 MiB file limit. Before handing the
+download to the browser, check the Canvas, version, Word file type, name,
+size and every document part against the review. Refuse a mismatch so the
+file can never include text or links the person did not review. Report that
+the download was requested and ask the reader to check Downloads if the
+browser handoff is uncertain.
 
 For **Save as PowerPoint (.pptx)…**, choose one active **Deck** and review
 the outgoing slide text before **Download PPTX**. Number multiple choices

@@ -19,6 +19,8 @@ import {
 import { createRemoteDevicePrincipal } from "../clientPrincipal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
+import type { AgentRunParentSummaryEntry } from "../agentRun/agentRunProjection";
+import { agentRunNameForPerson } from "../sideTasks/threadUnfinishedWork";
 import { createThreadWaitsRouteHandler } from "./threadWaitsRoutes";
 import { ThreadWaitsService } from "./threadWaitsService";
 
@@ -130,7 +132,11 @@ const preRestartObservation: AgentObservedChild = {
   updatedAt: decodeUtcTimestamp("2026-11-26T08:05:00.000Z"),
 };
 
-function setup(options?: { readonly isPerson?: boolean; readonly active?: boolean }) {
+function setup(options?: {
+  readonly isPerson?: boolean;
+  readonly active?: boolean;
+  readonly runName?: (entry: AgentRunParentSummaryEntry) => string;
+}) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
   const stopAll = vi.fn(async () => true);
@@ -260,6 +266,7 @@ function setup(options?: { readonly isPerson?: boolean; readonly active?: boolea
         },
       ],
       sideTaskStanding: () => "working",
+      ...(options?.runName === undefined ? {} : { runName: options.runName }),
     },
   });
 
@@ -328,6 +335,30 @@ describe("unified thread waits routes and service", () => {
     };
     expect(workBody.pullRequests).toEqual([]);
     expect(workBody.wakeups.map((w) => w.id)).toEqual([String(wakeupId)]);
+  });
+
+  it("names a managed agent started from a side task by the offer's title, and any other by its task", async () => {
+    const managedRowTask = async (runName?: (entry: AgentRunParentSummaryEntry) => string) => {
+      const { handle } = setup(runName === undefined ? {} : { runName });
+      const response = await handle(readReq("code", String(codeThreadId)));
+      if (response === undefined) throw new Error("The route did not answer.");
+      const body = (await response.json()) as {
+        readonly subagents: ReadonlyArray<{ readonly kind: string; readonly task: string }>;
+      };
+      return body.subagents.find((row) => row.kind === "managed")?.task;
+    };
+    const startedFrom = (offer: typeof sideTaskOffer | undefined) => ({
+      offerOfAgentRun: (run: { readonly id: unknown }) =>
+        String(run.id) === String(runId) ? offer : undefined,
+    });
+
+    expect(await managedRowTask()).toBe("Verify the build");
+    expect(
+      await managedRowTask((entry) => agentRunNameForPerson(startedFrom(undefined), entry)),
+    ).toBe("Verify the build");
+    expect(
+      await managedRowTask((entry) => agentRunNameForPerson(startedFrom(sideTaskOffer), entry)),
+    ).toBe("Investigate test flake");
   });
 
   it("computes earliest waitingSince across tasks, pull requests, wake-ups, and working children in Work and Code", () => {

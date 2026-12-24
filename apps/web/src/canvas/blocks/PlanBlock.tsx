@@ -16,10 +16,12 @@ import {
 import { useEffect, useId, useState } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantMenu } from "../../ui/base/OctantMenu";
+import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
 import { useCanvasStill } from "./canvasStill";
 import {
   CODE_PLAN_DEFAULT_WORKERS,
+  CODE_PLAN_WORKER_COUNTS,
   canvasPlanDependencyOrder,
   layoutCanvasPlanGantt,
   previewCanvasPlanExecution,
@@ -112,18 +114,25 @@ export function PlanBlock({
   // another, no status to change, and no task to start.
   const still = useCanvasStill();
   const preview = still ? undefined : runtime?.preview;
-  // Pin the choice to this version. Following a new head must not silently
-  // replace the tasks the person is reviewing with a different selection.
-  const [selection, setSelection] = useState<CanvasPlanView | CanvasPlanRevision>(
-    authored.view ?? "checklist",
+  const defaultView = authored.view ?? "checklist";
+  const [selection, setSelection] = useState<CanvasPlanView | CanvasPlanRevision | "changed">(
+    defaultView,
   );
-  const view =
-    typeof selection === "string"
-      ? selection
-      : selection.versionId === preview?.selected.versionId &&
-          selection.sequence === preview.selected.sequence
-        ? "preview"
-        : (authored.view ?? "checklist");
+  // End the review on a different revision or loss of eligibility. Returning
+  // to the same version must go through Preview's history check again.
+  let view: CanvasPlanView | "preview" = defaultView;
+  if (typeof selection === "string") {
+    if (selection !== "changed") view = selection;
+  } else if (preview === undefined) {
+    setSelection(defaultView);
+  } else if (
+    selection.versionId !== preview.selected.versionId ||
+    selection.sequence !== preview.selected.sequence
+  ) {
+    setSelection("changed");
+  } else {
+    view = "preview";
+  }
   const [chosen, setChosen] = useState<ReadonlyMap<string, CanvasPlanTaskStatus>>(new Map());
   const [notice, setNotice] = useState<string>();
   // A reloaded block carries the host's statuses; local choices give way.
@@ -206,7 +215,7 @@ export function PlanBlock({
           {notice}
         </p>
       )}
-      {typeof selection !== "string" && view !== "preview" && preview !== undefined ? (
+      {selection === "changed" && preview !== undefined ? (
         <p className="canvas-plan__notice" role="status">
           The plan changed. Choose Preview again to check v{preview.selected.sequence}.
         </p>
@@ -230,11 +239,17 @@ export function PlanBlock({
 
 const READINESS: Record<CanvasPlanTaskPreview["state"], string> = {
   ready: "Ready",
+  queued: "Would queue for an Agent",
   waiting: "Waiting",
   blocked: "Blocked",
   doing: "In progress",
   done: "Done",
 };
+
+const WORKER_OPTIONS = CODE_PLAN_WORKER_COUNTS.map((count) => ({
+  id: String(count),
+  label: String(count),
+}));
 
 function PlanExecutionPreview({
   block,
@@ -246,13 +261,13 @@ function PlanExecutionPreview({
   readonly pendingStatus: boolean;
 }) {
   const { selected, head } = preview;
+  const workersId = useId();
+  const [workers, setWorkers] = useState(CODE_PLAN_DEFAULT_WORKERS);
   if (preview.checking) return <p role="status">Checking the current version…</p>;
   if (preview.unsaved || pendingStatus) {
     return <p role="status">Wait for the plan changes to save before reviewing tasks.</p>;
   }
-  const result = previewCanvasPlanExecution(block, selected, head);
-  const concurrent =
-    result.kind === "preview" ? Math.min(result.readyCount, CODE_PLAN_DEFAULT_WORKERS) : 0;
+  const result = previewCanvasPlanExecution(block, selected, head, workers);
   return (
     <section aria-label={`Execution preview for ${block.title}`} className="canvas-plan__preview">
       <div className="canvas-plan__task-facts">
@@ -283,14 +298,33 @@ function PlanExecutionPreview({
         <p className="canvas-plan__empty">No tasks in this plan yet.</p>
       ) : (
         <>
+          <div className="canvas-plan__head">
+            <label htmlFor={workersId}>Agents at once</label>
+            <OctantSelectField
+              id={workersId}
+              aria-describedby={`${workersId}-note`}
+              className="w-auto max-w-full"
+              options={WORKER_OPTIONS}
+              value={String(workers)}
+              onValueChange={(value) => setWorkers(Number(value))}
+            />
+          </div>
           <div className="canvas-plan__task-body">
-            <strong>
-              {result.readyCount} ready
-              {concurrent > 1 ? ` · ${concurrent} could start together` : ""}
-            </strong>
-            <span className="canvas-plan__task-facts">
-              Assumes up to {CODE_PLAN_DEFAULT_WORKERS} Agents. Preview starts no work and incurs no
-              charges.
+            <div role="status">
+              <strong>
+                {result.readyCount} ready
+                {result.concurrentCount > 1
+                  ? ` · ${result.concurrentCount} could start together`
+                  : ""}
+                {result.queuedCount > 0 && result.concurrentCount === 1 ? " · 1 could start" : ""}
+                {result.queuedCount > 0 ? ` · ${result.queuedCount} would queue` : ""}
+                {result.waitingCount > 0
+                  ? ` · ${result.waitingCount} waiting on prerequisites`
+                  : ""}
+              </strong>
+            </div>
+            <span className="canvas-plan__task-facts" id={`${workersId}-note`}>
+              Preview starts no work and incurs no charges. Agent availability isn’t checked.
             </span>
           </div>
           <ul className="canvas-plan__tasks">

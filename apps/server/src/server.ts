@@ -100,6 +100,7 @@ import type { ScriptedWorkflowLevel } from "@octant/contracts/scripted-workflows
 import { platformToolOfferedUnderScope, turnScopeCurrent } from "./turnScope";
 import { createThreadWaitsRouteHandler } from "./threadWaits/threadWaitsRoutes";
 import { safeParentThreadId, ThreadWaitsService } from "./threadWaits/threadWaitsService";
+import { agentRunNameForPerson } from "./sideTasks/threadUnfinishedWork";
 import { makePublishedSnapshotSource } from "./publishedSnapshotSource";
 import { makeConnectorAppSource } from "./connectorAppSource";
 import type { ConnectorAppReadsSlot } from "./extensions/connectorAppToolCalls";
@@ -574,6 +575,7 @@ export function startOctantServer(
       agentMentionSearch,
       runtimeOutsideContentMarks,
       sideTasks,
+      sideTaskAgents,
       sideTaskReports,
       sideTaskReportAdmission,
       helperQuestions,
@@ -1185,6 +1187,7 @@ export function startOctantServer(
       runningWorkTurnAccess,
       runningWorkTurnSandbox,
       sideTasks,
+      sideTaskAgents,
       sideTaskReports,
       finishedReceipts,
       threadFollowUpSuggestions,
@@ -2425,6 +2428,7 @@ export function startOctantServer(
               return parent === undefined ? [] : [parent];
             }),
           ),
+        runName: (entry) => agentRunNameForPerson(sideTasks, entry),
         startedSideTasksOf: (parentThreadId) => sideTasks.startedChildrenOf(parentThreadId),
         allStartedSideTasks: () => sideTasks.allStartedChildren(),
         sideTaskStanding: (child) => threadUnfinishedWorkHost.childStanding?.(child) ?? "quiet",
@@ -2551,6 +2555,7 @@ export function startOctantServer(
       liveTurns,
       persistence,
       routeCodeService,
+      sideTasks,
       sideTaskReports,
       threadMessageQueue,
       workThreadProjection,

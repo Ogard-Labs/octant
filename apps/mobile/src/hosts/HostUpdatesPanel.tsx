@@ -1,7 +1,7 @@
 import { HOST_UPDATE_POLICY_MODES, type HostUpdatePolicyMode } from "@octant/contracts/host-update";
 import { channelNameForRing } from "@octant/domain";
 import { useMemo } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useTheme } from "../../design-system";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Text } from "../ui/Text";
@@ -42,6 +42,9 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
     ? `Retry update to ${availableVersion}`
     : `Update to ${availableVersion}`;
   useUpdateAnnouncement(hostLabel, error ?? message);
+  // Android reads the live region itself. iOS queues the named announcement above.
+  const liveLabel = (text: string) =>
+    Platform.OS === "android" ? `${hostLabel}. ${text}` : undefined;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -120,12 +123,21 @@ export function HostUpdatesPanel(props: HostUpdatesPanelProps) {
       testID={`mobile-host-updates-${hostId}`}
     >
       {message === undefined ? null : (
-        <Text accessibilityLiveRegion="polite" style={styles.meta}>
+        <Text
+          accessibilityLabel={liveLabel(message)}
+          accessibilityLiveRegion="polite"
+          style={styles.meta}
+        >
           {message}
         </Text>
       )}
       {error === undefined ? null : (
-        <Text accessibilityLiveRegion="polite" accessibilityRole="alert" style={styles.error}>
+        <Text
+          accessibilityLabel={liveLabel(error)}
+          accessibilityLiveRegion="polite"
+          accessibilityRole="alert"
+          style={styles.error}
+        >
           {error}
         </Text>
       )}

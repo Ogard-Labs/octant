@@ -387,6 +387,7 @@ import {
   type MenuBarOpenThread,
 } from "./menuBar";
 import { createMenuBarFleetReader } from "./menuBarFleetRead";
+import { protectWindowTitle, remotePageWindowTitle } from "./desktopDisplayMask";
 import { createHostTrayImage, hostTrayIconFileName, shouldPresentHostTray } from "./menuBarIcon";
 import { askQuitConfirmation, buildQuitConfirmation, evaluateQuitRequest } from "./quitGuard";
 import { writeDiagnostic } from "./diagnosticLog";
@@ -3084,6 +3085,7 @@ async function createWindow(stillRequested: () => boolean): Promise<void> {
       browserWindow: presentation.browserWindow,
     }),
   );
+  protectWindowTitle(window);
   const webContentsId = window.webContents.id;
   holdLaunchWindow(window);
   // Guarded before it loads anything, as its page now loads before it is
@@ -3628,6 +3630,7 @@ async function openSecondaryProjectWindow(target: ProjectWindowTarget): Promise<
             browserWindow: presentation.browserWindow,
           }),
         );
+        protectWindowTitle(window);
         if (rendererIdentity !== undefined) {
           registerTrustedRendererRequestContext(window, {
             serverUrl,
@@ -6129,9 +6132,10 @@ function showRemoteServerPage(
     height: 860,
     show: false,
     backgroundColor: "#141416",
-    title: page.name,
+    title: remotePageWindowTitle(page.name),
     webPreferences: preferences,
   });
+  protectWindowTitle(window);
   window.once("ready-to-show", () => {
     if (!window.isDestroyed()) window.show();
   });
@@ -6331,6 +6335,7 @@ function rendererNavigationWebContents(window: BrowserWindow): RendererNavigatio
         ),
       onChildWindow: (listener) => {
         window.webContents.on("did-create-window", (child) => {
+          protectWindowTitle(child);
           // The audience's slides are Canvas frames too, held by the same
           // frame and WebRTC guards as the app window's.
           installCanvasFrameGuards(canvasFrameGuardWebContents(child), {
@@ -7019,6 +7024,7 @@ const openPairedWindow = createSingleFlight(async () => {
       additionalArguments: ["--octant-paired-client"],
     },
   });
+  protectWindowTitle(window);
   pairedWindow = window;
   filesClose.install(window);
   window.on("close", (event) => confirmPairedClose(event, window, () => window.close()));

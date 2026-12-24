@@ -37,23 +37,28 @@ const BOARD_PROMPT_LENGTH = Math.min(
   MAX_CODE_PLANNER_PROPOSAL_INTENT_LENGTH,
 );
 
-export function sideTaskDefinition(worktree: boolean, board: boolean): ProviderToolDefinition {
-  const targets = [
-    ...(worktree ? ["new-worktree", "new-thread"] : []),
-    ...(board ? ["board"] : []),
-  ];
+/**
+ * What an agent of the offering thread can do, one sentence per mode: the
+ * model writes the brief for that reach, not for a thread of its own.
+ */
+const AGENT_REACH: Readonly<Record<OctantMode, string>> = {
+  chat: "An agent here only reads and researches; it changes nothing.",
+  work: "An agent here works in this thread's Project folder.",
+  code: "An agent here works in its own worktree from the last commit.",
+};
+
+export function sideTaskDefinition(mode: OctantMode, board: boolean): ProviderToolDefinition {
   return {
     name: SIDE_TASK_TOOL_NAME,
     description: [
       "Offer the person a task that should run on its own: out-of-scope work you noticed (a real bug, stale docs, missing tests, dead code, or a security problem that would bloat this change), a piece the person asked to split off, run separately, or run in the background, or a real next step your reply recommends.",
-      "The person sees a card after your reply and chooses whether to start it in a new thread or have this thread do it. Do not wait for that answer, and do not also do the work yourself here; continue with your current task.",
+      "The person sees a card after your reply and chooses whether an agent of this thread runs it or this thread does it. Do not wait for that answer, and do not also do the work yourself here; continue with your current task. If an agent runs it, its result comes back to this thread as a child result.",
       "Do not offer vague style notes, one-line tweaks you can make now, or hunches you have not checked.",
-      worktree
-        ? 'The prompt must stand alone for a fresh thread with none of this conversation: name the files, what you saw, and what done looks like. Target "new-worktree" (default) gives it an isolated checkout; "new-thread" works in the current checkout.'
-        : "The prompt must stand alone for a fresh thread with none of this conversation: name what you saw and what done looks like.",
-      worktree
-        ? 'Context "fresh" (default) starts it with the prompt alone; "fork" starts it with this conversation through your reply and then the prompt, for a task that leans on what was said here. A fork always gets its own worktree.'
-        : 'Context "fresh" (default) starts it with the prompt alone; "fork" starts it with this conversation through your reply and then the prompt, for a task that leans on what was said here.',
+      mode === "code"
+        ? "The prompt must stand alone for a reader with none of this conversation: name the files, what you saw, and what done looks like."
+        : "The prompt must stand alone for a reader with none of this conversation: name what you saw and what done looks like.",
+      AGENT_REACH[mode],
+      'Context "fresh" (default) gives the agent the prompt alone; "fork" adds a recent excerpt of this conversation, for a task that leans on what was said here.',
       ...(board
         ? [
             `As this Project's designated planner, use target "board" to propose a new task on the Project board instead: the title, the reason as its rationale, and the prompt as its intent (at most ${String(BOARD_PROMPT_LENGTH)} characters). The person reviews it in the Project planner and only they create and start it; at most ${String(MAX_PENDING_CODE_PLANNER_PROPOSALS)} proposals wait at once. Report it as proposed, never as running or done.`,
@@ -76,9 +81,9 @@ export function sideTaskDefinition(worktree: boolean, board: boolean): ProviderT
         prompt: {
           type: "string",
           maxLength: board ? BOARD_PROMPT_LENGTH : MAX_SIDE_TASK_PROMPT_LENGTH,
-          description: "The first message of the new thread, complete on its own.",
+          description: "The whole brief for whoever runs the task, complete on its own.",
         },
-        ...(targets.length === 0 ? {} : { target: { type: "string", enum: targets } }),
+        ...(board ? { target: { type: "string", enum: ["board"] } } : {}),
         context: { type: "string", enum: ["fresh", "fork"] },
       },
       required: ["title", "reason", "prompt"],
@@ -113,8 +118,8 @@ export function createSideTaskTools(input: {
   /**
    * The running turn in the mode's own identity (a Chat turn, a Work turn, or
    * a Code operation), stamped on every offer so the card sits after that
-   * turn's reply and a fork is taken through it. Absent only where the caller
-   * has no turn to name; such an offer can still start fresh.
+   * turn's reply and a conversation excerpt waits for it. Absent only where
+   * the caller has no turn to name.
    */
   readonly turnId?: string | undefined;
   /** The thread's own model; decoded with the offer. */
@@ -127,7 +132,6 @@ export function createSideTaskTools(input: {
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly profileDisplayName?: string;
 }): AppManagedToolSet {
-  const worktree = input.mode === "code" && input.projectId !== undefined;
   const allowlist = input.toolConstraints ?? [];
   const plannerThread = () =>
     input.mode === "code" &&
@@ -136,7 +140,7 @@ export function createSideTaskTools(input: {
   const board =
     plannerThread() && isToolAllowedByAllowlist(allowlist, SIDE_TASK_BOARD_ALLOWLIST_ENTRY);
   return {
-    definitions: [sideTaskDefinition(worktree, board)],
+    definitions: [sideTaskDefinition(input.mode, board)],
     execute: async ({ inputJson, signal }) => {
       if (signal?.aborted) return refused("The turn was cancelled.");
       let raw: unknown;
@@ -153,13 +157,10 @@ export function createSideTaskTools(input: {
       if (context !== "fresh" && context !== "fork") {
         return refused('Context is "fresh" or "fork".');
       }
-      // A fork carries the checkout as the offering turn left it, which only
-      // its own worktree can hold.
-      const requested = parsed.get("target");
-      const target =
-        requested !== "board" && context === "fork" && worktree
-          ? "new-worktree"
-          : (requested ?? (worktree ? "new-worktree" : "new-thread"));
+      // A start is always an agent of this thread, so an offer names no
+      // target. Only the planner's board offer does, and any other value is
+      // refused so a model never believes it chose where the task runs.
+      const target = parsed.get("target");
       if (target === "board") {
         if (input.planner === undefined || !plannerThread()) {
           return refused(
@@ -174,8 +175,12 @@ export function createSideTaskTools(input: {
         if (profile.status === "refused") return refused(profile.reason);
         return await offerToBoard(input.planner, input.threadId, parsed);
       }
-      if (target === "new-worktree" && !worktree) {
-        return refused('A worktree is only available in a Code thread; use "new-thread".');
+      if (target !== undefined) {
+        return refused(
+          board
+            ? 'The only target is "board". Leave target out to offer a card in this thread.'
+            : "This tool takes no target. The person chooses whether an agent of this thread runs the task or this thread does it.",
+        );
       }
       let offer;
       try {
@@ -191,7 +196,6 @@ export function createSideTaskTools(input: {
           title: stringField(parsed, "title"),
           reason: stringField(parsed, "reason"),
           prompt: stringField(parsed, "prompt"),
-          target,
           context,
           ...(input.turnId === undefined ? {} : { turnId: input.turnId }),
           offeredAt: input.clock(),
@@ -211,7 +215,7 @@ export function createSideTaskTools(input: {
         result: {
           status: "offered",
           message:
-            "The person sees this as a card and decides where it runs. Do not wait for the answer or do this work here; continue with your current task.",
+            "The person sees this as a card and chooses whether an agent of this thread runs it or this thread does it. Do not wait for the answer or do this work here; continue with your current task. If an agent runs it, its result comes back here as a child result.",
         },
       };
     },
@@ -228,8 +232,8 @@ async function offerToBoard(
   threadId: string,
   fields: ReadonlyMap<string, unknown>,
 ) {
-  // The schema offers every target a context; a board proposal starts no
-  // thread, so the context means nothing to it and is left aside.
+  // The schema offers a context beside every offer; a board proposal starts
+  // no agent, so the context means nothing to it and is left aside.
   if (
     [...fields.keys()].some(
       (key) => !["title", "reason", "prompt", "target", "context"].includes(key),

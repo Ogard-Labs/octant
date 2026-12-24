@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement, useState, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, Platform, type AppStateStatus } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import {
@@ -157,6 +157,7 @@ vi.mock("./RemoveHostPanel", () => ({
 
 let container: HTMLDivElement;
 let root: Root;
+const system = Platform.OS;
 
 beforeEach(() => {
   context.navigation = undefined;
@@ -172,6 +173,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  Platform.OS = system;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -304,7 +306,13 @@ it("keeps the public demo, other samples and live-only sections on the sample pa
   }
 });
 
-it("opens only Updates from Settings and follows each interrupted Linux request across sleep", async () => {
+it.each(["web", "android"] as const)(
+  "opens only Updates from Settings and follows each interrupted Linux request across sleep on %s",
+  followInterruptedUpdates,
+);
+
+async function followInterruptedUpdates(os: "web" | "android") {
+  Platform.OS = os;
   vi.useFakeTimers();
   const network = vi.fn(() => {
     throw new Error("Unexpected live request");
@@ -312,12 +320,15 @@ it("opens only Updates from Settings and follows each interrupted Linux request 
   vi.stubGlobal("fetch", network);
   listRegistrations.mockClear();
   const listeners = new Set<(state: AppStateStatus) => void>();
+  let currentState: AppStateStatus = "active";
+  vi.spyOn(AppState, "currentState", "get").mockImplementation(() => currentState);
   vi.spyOn(AppState, "addEventListener").mockImplementation((_event, listener) => {
     listeners.add(listener);
     return { remove: () => listeners.delete(listener) };
   });
   const change = (state: AppStateStatus) =>
     act(async () => {
+      currentState = state;
       listeners.forEach((listener) => listener(state));
     });
   const demo = withHostUpdates(createOfflineMobileDemo());
@@ -362,7 +373,13 @@ it("opens only Updates from Settings and follows each interrupted Linux request 
   expect(seen("remove")).toBeUndefined();
   await tap("computer-updates");
   expect(seen("title")?.textContent).toBe("Updates");
-  const panel = () => seen(`mobile-host-updates-${studio.hostId}`)?.textContent;
+  const panel = () => seen(`mobile-host-updates-${studio.hostId}`);
+  const expectStatus = (message: string) => {
+    const region = panel()?.querySelector('[aria-live="polite"]');
+    expect(region?.textContent).toBe(message);
+    if (os === "android")
+      expect(region?.getAttribute("aria-label")).toBe(`Linux Studio. ${message}`);
+  };
 
   for (const [target, result, running] of [
     ["2.0.0", "Rolled back to 1.0.0. Data restored.", "1.0.0"],
@@ -370,32 +387,34 @@ it("opens only Updates from Settings and follows each interrupted Linux request 
   ] as const) {
     fetch.mockClear();
     await tap(`host-updates-check-${studio.hostId}`);
-    expect(panel()).toContain(`Update to ${target}`);
+    expect(panel()?.textContent).toContain(`Update to ${target}`);
     await tap(`host-updates-apply-${studio.hostId}`, 2);
-    expect(panel()).toContain("Waiting for the computer to confirm");
+    const waiting =
+      "Waiting for the computer to confirm this update. Checking again automatically.";
+    expectStatus(waiting);
     const saved = await store.read(studio.hostId);
     expect(saved).toMatchObject({ targetVersion: target, hostKeyFingerprint: "mock-fingerprint" });
     await tap(`host-updates-retry-${studio.hostId}`);
-    expect(panel()).toContain("Waiting for the computer to confirm");
+    expectStatus(waiting);
     await change("background");
     const before = fetch.mock.calls.length;
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(fetch).toHaveBeenCalledTimes(before);
+    expect(panel()?.textContent).toBe("");
     await change("active");
-    expect(panel()).toContain(
-      `Reconnect to check the update to ${target}. No new update will start.`,
-    );
+    expectStatus(`Reconnect to check the update to ${target}. No new update will start.`);
+    expect(seen(`mobile-host-updates-apply-${studio.hostId}`)).toBeUndefined();
     expect(await store.read(studio.hostId)).toEqual(saved);
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(fetch).toHaveBeenCalledTimes(before);
     await tap(`host-reconnect-${studio.hostId}`);
-    expect(panel()).toContain(`Updating to ${target}…`);
+    expectStatus(`Updating to ${target}…`);
     await act(async () => vi.advanceTimersByTimeAsync(3000));
-    expect(panel()).toContain(`Installing to ${target}…`);
+    expectStatus(`Installing to ${target}…`);
     expect(await store.read(studio.hostId)).toEqual(saved);
     await act(async () => vi.advanceTimersByTimeAsync(3000));
-    expect(panel()).toContain(result);
-    expect(panel()).toContain(`Octant ${running} ·`);
+    expectStatus(result);
+    expect(panel()?.textContent).toContain(`Octant ${running} ·`);
     expect(await store.read(studio.hostId)).toBeUndefined();
     expect(requests().filter((r) => r.action !== "inspect")).toEqual([
       expect.objectContaining({ action: "prepare", requestId: saved?.requestId }),
@@ -412,7 +431,7 @@ it("opens only Updates from Settings and follows each interrupted Linux request 
   expect(listRegistrations).not.toHaveBeenCalled();
   expect(ownerAlertsProps.refreshKeys).toEqual([]);
   expect(network).not.toHaveBeenCalled();
-});
+}
 
 it("lists the computers and the topics on its first page, with no computer's panels on it", async () => {
   context.session = pairedSession();

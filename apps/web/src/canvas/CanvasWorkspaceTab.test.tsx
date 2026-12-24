@@ -28,11 +28,15 @@ import type { HomeCardCustomization } from "@octant/contracts/shell";
 import { HomePinningContext, useHomePinningPort } from "../home/homePinningContext";
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
 import { DesignStudio } from "./studio/DesignStudio";
-import { canvasFixture } from "./test-fixtures";
+import { canvasFixture, earlierWordDocument } from "./test-fixtures";
 import { earlierVersionId, copyPath, folderCopyFixture } from "./folderCopyFixture";
 import { CANVAS_SELECTION_STALE_MESSAGE } from "./selectionAsk/canvasSelectionAsk";
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 import { installProseMirrorDom } from "./editor/proseMirrorDom.test-support";
+
+// Keep the fixture's code excerpt in plain text. Monaco's theme service
+// reads matchMedia from a timer after render, which jsdom doesn't provide.
+vi.mock("../code/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
 
 const skillDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -2279,6 +2283,7 @@ describe("CanvasWorkspaceTab templates", () => {
 
 describe("Code Canvas plan preview", () => {
   const preview = { name: "Preview task execution" };
+  const workers = { name: "Agents at once" };
 
   it("reads only the selected plan in dependency order and leaves the draft and status actions alone", async () => {
     const user = userEvent.setup();
@@ -2300,13 +2305,43 @@ describe("Code Canvas plan preview", () => {
     expect(region).toHaveTextContent(
       `Plan ranges · v2 · ${quarterlyInventoryEntry.currentVersionId} · Current v2`,
     );
-    expect(region).toHaveTextContent("2 ready · 2 could start together");
-    expect(region).toHaveTextContent("up to 3 Agents");
+    const summary = within(region).getByRole("status");
+    expect(summary).toHaveTextContent(
+      "2 ready · 2 could start together · 1 waiting on prerequisites",
+    );
+    const limit = within(region).getByRole("combobox", workers);
+    expect(limit).toHaveTextContent("3");
+    expect(limit).toHaveAccessibleDescription(/Preview starts no work and incurs no charges/);
     const rows = within(region).getAllByRole("listitem");
     expect(rows[0]).toHaveTextContent("Ready · Parse ranges (parse)");
     expect(rows[0]).toHaveTextContent("Parser team");
     expect(rows[1]).toHaveTextContent("Ready · Format ranges (format)");
     expect(rows[2]).toHaveTextContent("Waiting · Add examples (docs)");
+    expect(rows[2]).toHaveTextContent("Waits on parse, format");
+    await user.click(limit);
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+      "7",
+      "8",
+    ]);
+    await user.click(screen.getByRole("option", { name: "1" }));
+    expect(summary).toHaveTextContent(
+      "2 ready · 1 could start · 1 would queue · 1 waiting on prerequisites",
+    );
+    expect(rows[0]).toHaveTextContent("Ready · Parse ranges");
+    expect(rows[1]).toHaveTextContent("Would queue for an Agent · Format ranges");
+    expect(rows[2]).toHaveTextContent("Waits on parse, format");
+    await user.click(limit);
+    await user.click(await screen.findByRole("option", { name: "8" }));
+    expect(summary).toHaveTextContent(
+      "2 ready · 2 could start together · 1 waiting on prerequisites",
+    );
+    expect(rows[1]).toHaveTextContent("Ready · Format ranges");
     expect(rows[2]).toHaveTextContent("Waits on parse, format");
     expect(screen.queryByRole("region", { name: "Execution preview for Other plan" })).toBeNull();
     expect(
@@ -2333,6 +2368,7 @@ describe("Code Canvas plan preview", () => {
     render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
     await user.click(await screen.findByRole("button", preview));
     expect(await screen.findByText(/This version is out of date/)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Jump to current" }));
     expect(await screen.findByText(/Choose Preview again to check v2/)).toBeInTheDocument();
@@ -2352,6 +2388,7 @@ describe("Code Canvas plan preview", () => {
     render(<CanvasWorkspaceTab tab={codeTab} client={client} />);
     await user.click(await screen.findByRole("button", preview));
     await screen.findByText(/verify the current version/);
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByText(/could start together/)).toBeInTheDocument();
@@ -2371,10 +2408,11 @@ describe("Code Canvas plan preview", () => {
     await user.click(await screen.findByRole("menuitemradio", { name: "Done" }));
     await user.click(screen.getByRole("button", preview));
     expect(await screen.findByText(/Wait for the plan changes to save/)).toBeVisible();
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     saving.reject(new Error("offline"));
     expect(await screen.findByText("Waits on parse, format")).toBeVisible();
-    expect(screen.getByText("2 ready · 2 could start together")).toBeVisible();
+    expect(screen.getByText(/2 ready · 2 could start together/)).toBeVisible();
   });
 
   it("keeps the saved checklist intact when one task lists the same prerequisite twice", async () => {
@@ -2388,6 +2426,7 @@ describe("Code Canvas plan preview", () => {
     render(<CanvasWorkspaceTab tab={codeTab} client={createCanvasClient(codeCanvas([plan]))} />);
     await user.click(await screen.findByRole("button", preview));
     expect(await screen.findByText(/docs lists parse twice/)).toBeInTheDocument();
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
     expect(screen.queryByText(/could start together/)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Checklist" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
@@ -2402,6 +2441,35 @@ describe("Code Canvas plan preview", () => {
     );
     await screen.findByText("Range syntax");
     expect(screen.queryByRole("button", preview)).toBeNull();
+  });
+
+  it("drops the selection when the checkout loses verification, even if the same version returns", async () => {
+    const user = userEvent.setup();
+    const current = codeCanvas();
+    const client = createCanvasClient(current, undefined, {
+      get: vi
+        .fn<CanvasClient["get"]>()
+        .mockResolvedValueOnce(current)
+        .mockResolvedValueOnce(codeCanvas([codePlan], false))
+        .mockResolvedValue(current),
+    });
+    const view = (revisionKey: string) => (
+      <CanvasWorkspaceTab client={client} tab={codeTab} revisionKey={revisionKey} />
+    );
+    const { rerender } = render(view("verified"));
+    await user.click(await screen.findByRole("button", preview));
+    await user.click(await screen.findByRole("combobox", workers));
+    await user.click(await screen.findByRole("option", { name: "1" }));
+    expect(screen.getByText(/1 would queue/)).toBeVisible();
+
+    rerender(view("unverified"));
+    await waitFor(() => expect(screen.queryByRole("button", preview)).toBeNull());
+    expect(screen.queryByRole("combobox", workers)).toBeNull();
+    rerender(view("verified-again"));
+    const reopen = await screen.findByRole("button", preview);
+    expect(reopen).toHaveAttribute("aria-pressed", "false");
+    await user.click(reopen);
+    expect(await screen.findByRole("combobox", workers)).toHaveTextContent("3");
   });
 
   it("keeps a dependency cycle behind the existing Canvas safety check", async () => {
@@ -2467,11 +2535,29 @@ describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
     await user.keyboard("{ArrowRight}{Enter}");
     expect(button).toHaveFocus();
     expect(await sheet.findByText(/could start together/)).toBeInTheDocument();
+    const limit = sheet.getByRole("combobox", { name: "Agents at once" });
+    await user.tab();
+    expect(limit).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "1" });
+    await user.keyboard("{Home}{Enter}");
+    await waitFor(() => expect(limit).toHaveFocus());
+    expect(limit).toHaveTextContent("1");
+    expect(sheet.getByText(/1 would queue/)).toBeVisible();
+    await user.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "8" });
+    await user.keyboard("{End}{Enter}");
+    await waitFor(() => expect(limit).toHaveFocus());
+    expect(limit).toHaveTextContent("8");
+    expect(sheet.queryByText(/would queue/i)).toBeNull();
+    expect(sheet.getByText("Waits on parse, format")).toBeVisible();
     expect(cssDeclarations(".canvas-plan__views")).toMatchObject({
       "max-width": "100%",
       "flex-wrap": "wrap",
     });
     expect(cssDeclarations(".canvas-plan__preview")["overflow-wrap"]).toBe("anywhere");
+    expect(limit).toHaveClass("w-auto", "max-w-full");
+    expect(cssDeclarations(".canvas-plan__head")["flex-wrap"]).toBe("wrap");
   });
 
   /** A layer as a number: written out, or one of the stylesheet's named layers. */
@@ -4677,6 +4763,9 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
             {
               versionId: latest.version.versionId,
               sequence: latest.version.sequence,
+              schemaVersion: latest.version.schemaVersion,
+              providerInstanceId: latest.version.definition.provenance.providerInstanceId,
+              modelId: latest.version.definition.provenance.modelId,
               createdAt: latest.version.createdAt,
               createdBy: latest.version.createdBy,
               title: latest.version.definition.title,
@@ -4740,11 +4829,256 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
         .setup()
         .click(await screen.findByRole("button", { name: "More Canvas actions" }));
       expect(
-        await screen.findByRole("menuitem", { name: "Save as Word (.docx)" }),
+        await screen.findByRole("menuitem", { name: "Save as Word (.docx)…" }),
       ).toBeInTheDocument();
       for (const name of ["Save as CSV…", "Save as Excel (.xlsx)…"]) {
         expect(screen.queryByRole("menuitem", { name }) !== null).toBe(!discarded);
       }
+    },
+  );
+
+  it("reviews an older Word document by keyboard and sends only the confirmed version", async () => {
+    const definition = earlierWordDocument();
+    const htmlFile = vi.fn<NonNullable<CanvasClient["htmlFile"]>>(async () => ({
+      kind: "refused",
+      code: "unauthorized",
+      message: "Access changed.",
+    }));
+    const client = createCanvasClient(readyVersion, undefined, {
+      get: vi.fn<CanvasClient["get"]>(async (_id, selected) =>
+        selected === earlierVersionId
+          ? {
+              ...readyVersion,
+              version: {
+                ...readyVersion.version,
+                versionId: earlierVersionId,
+                sequence: 1,
+                definition,
+              },
+            }
+          : readyVersion,
+      ),
+      htmlFile,
+      prepareExport: vi.fn(),
+      reviseDocument: vi.fn(),
+    });
+    render(
+      <CanvasWorkspaceTab
+        tab={{ ...canvasTab, initialVersionId: earlierVersionId }}
+        client={client}
+      />,
+    );
+    const user = userEvent.setup();
+    await openCanvasTool("Save as Word (.docx)…");
+    const dialog = within(await screen.findByRole("dialog", { name: "Save as Word" }));
+    expect(dialog.getByText(/Version 1/)).toHaveTextContent("A newer version is available");
+    expect(dialog.getByText(/Earlier report.docx/)).toHaveTextContent(/KB/);
+    const preview = dialog.getByRole("region", { name: "Word preview" });
+    await waitFor(() => expect(preview).toHaveFocus());
+    expect(preview).toHaveTextContent("Image: A bounded diagram");
+    expect(preview).toHaveTextContent("Approved text [redacted]");
+    expect(preview).not.toHaveTextContent(/private|Signed Q3|Discarded budget|Volume|Requests/);
+    expect(dialog.getByText(/Captions or alt text only/)).toHaveTextContent("image");
+    expect(dialog.getByText(/Left out/)).toHaveTextContent("metric, chart");
+    expect(dialog.getByText(/discarded/)).toBeInTheDocument();
+    expect(dialog.getByText(/Print \/ Save PDF/)).toBeInTheDocument();
+    expect(htmlFile).not.toHaveBeenCalled();
+    await user.tab();
+    expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await user.tab();
+    expect(dialog.getByRole("button", { name: "Download DOCX" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(htmlFile).toHaveBeenCalledExactlyOnceWith({
+      schemaVersion: 1,
+      kind: "canvas-html-file",
+      canvasId: quarterlyCanvasId,
+      versionId: earlierVersionId,
+      form: "docx",
+    });
+    expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
+      "Access changed.",
+    );
+    expect(client.prepareExport).not.toHaveBeenCalled();
+    expect(client.reviseDocument).not.toHaveBeenCalled();
+  });
+
+  it("retires a requested Word review when a different version starts loading during the save", async () => {
+    const { client: base } = editable(canvasFixture);
+    const saved = Promise.withResolvers<void>();
+    const earlier = Promise.withResolvers<ReadyGetOutcome>();
+    const client = createCanvasClient(readyVersion, undefined, {
+      ...base,
+      get: vi.fn<CanvasClient["get"]>(async (_id, version) =>
+        version === earlierVersionId ? earlier.promise : base.get(),
+      ),
+      history: vi
+        .fn<CanvasClient["history"]>(base.history)
+        .mockResolvedValueOnce(twoVersionHistory(earlierVersionId)),
+      reviseDocument: vi.fn(async (request: ReviseRequest) => {
+        await saved.promise;
+        return base.reviseDocument(request);
+      }),
+      htmlFile: vi.fn(),
+    });
+    const user = userEvent.setup();
+    const { container } = render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    const grip = await waitFor(() => {
+      const button = container.querySelector<HTMLElement>('[data-grip-for="heading-1"]');
+      if (!button) throw new Error("Waiting for the heading's grip");
+      return button;
+    });
+    await user.click(grip);
+    await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+    await openCanvasTool("Save as Word (.docx)…");
+    expect(client.reviseDocument).toHaveBeenCalledOnce();
+    await openVersionHistory();
+    fireEvent.click(await screen.findByTestId("canvas-version-1"));
+    expect(client.get).toHaveBeenLastCalledWith(quarterlyCanvasId, earlierVersionId);
+    await act(async () => saved.resolve());
+    expect(base.reviseDocument).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("dialog", { name: "Save as Word" })).toBeNull();
+    await act(async () =>
+      earlier.resolve({
+        ...readyVersion,
+        version: {
+          ...readyVersion.version,
+          versionId: earlierVersionId,
+          sequence: 1,
+          definition: earlierWordDocument(),
+        },
+      }),
+    );
+    expect(await screen.findByTestId("canvas-historical-banner")).toHaveTextContent("Viewing v1");
+    expect(screen.queryByRole("dialog", { name: "Save as Word" })).toBeNull();
+    expect(client.htmlFile).not.toHaveBeenCalled();
+  });
+
+  it("closes a pinned Word review when the host denies the history refresh", async () => {
+    const source = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        versionId: earlierVersionId,
+        sequence: 1,
+        definition: earlierWordDocument(),
+      },
+    };
+    const client = createCanvasClient(source, undefined, { htmlFile: vi.fn() });
+    const view = (revisionKey: string) => (
+      <CanvasWorkspaceTab
+        tab={{ ...canvasTab, initialVersionId: earlierVersionId }}
+        client={client}
+        revisionKey={revisionKey}
+      />
+    );
+    const { rerender } = render(view("before"));
+    await openCanvasTool("Save as Word (.docx)…");
+    expect(await screen.findByRole("region", { name: "Word preview" })).toBeVisible();
+    vi.mocked(client.history).mockResolvedValueOnce({
+      kind: "unauthorized",
+      canvasId: quarterlyCanvasId,
+    });
+    rerender(view("revoked"));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Save as Word" })).toBeNull());
+    expect(screen.queryByRole("button", { name: "Download DOCX" })).toBeNull();
+    expect(screen.getByText("Canvas unavailable")).toBeInTheDocument();
+    expect(client.get).toHaveBeenCalledOnce();
+    rerender(view("restored"));
+    await screen.findByRole("button", { name: "More Canvas actions" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(client.htmlFile).not.toHaveBeenCalled();
+  });
+
+  it("cancels a Word review, then keeps the reopened review pinned across head updates", async () => {
+    const user = userEvent.setup();
+    const htmlFile = vi.fn<NonNullable<CanvasClient["htmlFile"]>>(async () => ({
+      kind: "refused",
+      code: "unavailable",
+      message: "This version is no longer available.",
+    }));
+    let current = readyVersion.version;
+    const client = createCanvasClient(readyVersion, undefined, {
+      get: vi.fn<CanvasClient["get"]>(async () => ({ ...readyVersion, version: current })),
+      history: vi.fn<CanvasClient["history"]>(async () => ({
+        kind: "ready",
+        history: { canvasId: quarterlyCanvasId, currentVersionId: current.versionId, entries: [] },
+      })),
+      htmlFile,
+    });
+    const view = () => (
+      <CanvasWorkspaceTab tab={canvasTab} client={client} revisionKey={current.versionId} />
+    );
+    const { rerender } = render(view());
+    await openCanvasTool("Save as Word (.docx)…");
+    await screen.findByRole("dialog", { name: "Save as Word" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(htmlFile).not.toHaveBeenCalled();
+    await openCanvasTool("Save as Word (.docx)…");
+    const dialog = within(await screen.findByRole("dialog", { name: "Save as Word" }));
+    current = {
+      ...current,
+      sequence: 3,
+      versionId: decodeCanvasVersionId("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"),
+      definition: { ...canvasFixture, title: "Latest report" },
+    };
+    rerender(view());
+    expect(await dialog.findByText(/A newer version is available/)).toHaveTextContent("Version 2");
+    expect(dialog.getByRole("region")).toHaveTextContent("Signed Q3 report");
+    await user.click(dialog.getByRole("button", { name: "Download DOCX" }));
+    expect(htmlFile).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ form: "docx", versionId: readyVersion.version.versionId }),
+    );
+    expect(await screen.findByTestId("canvas-html-file-status")).toHaveTextContent(
+      "This version is no longer available.",
+    );
+  });
+
+  it.each(["accepted", "stale"] as const)(
+    "keeps edits available for undo and reviews only saved content in Word (%s save)",
+    async (outcome) => {
+      const { client, reviseDocument } = editable(canvasFixture);
+      const commit =
+        outcome === "accepted"
+          ? reviseDocument
+          : vi.fn<NonNullable<CanvasClient["reviseDocument"]>>(async () => ({
+              kind: "denied",
+              denialCode: "stale-version",
+              message: "Another change arrived.",
+            }));
+      const htmlFile = vi.fn();
+      const user = userEvent.setup();
+      const { container } = render(
+        <CanvasWorkspaceTab
+          client={{ ...client, reviseDocument: commit, htmlFile }}
+          tab={canvasTab}
+        />,
+      );
+      const grip = await waitFor(() => {
+        const button = container.querySelector<HTMLElement>('[data-grip-for="heading-1"]');
+        if (!button) throw new Error("Waiting for the heading's grip");
+        return button;
+      });
+      await user.click(grip);
+      await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+      await openCanvasTool("Save as Word (.docx)…");
+      if (outcome === "stale") {
+        expect(await screen.findByTestId("canvas-edit-status")).toHaveTextContent(
+          /changed while you were editing/,
+        );
+        expect(screen.queryByRole("dialog", { name: "Save as Word" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+      } else {
+        const dialog = within(await screen.findByRole("dialog", { name: "Save as Word" }));
+        expect(dialog.getByText(/Version 3/)).toBeInTheDocument();
+        expect(dialog.getByRole("region")).toHaveTextContent(
+          "Shipment volumes grew this quarter. Q3 Overview",
+        );
+        await user.click(dialog.getByRole("button", { name: "Cancel" }));
+        expect(reviseDocument).toHaveBeenCalledOnce();
+      }
+      expect(htmlFile).not.toHaveBeenCalled();
+      expect(await screen.findByRole("button", { name: "Undo" })).toBeEnabled();
     },
   );
 
@@ -5126,13 +5460,13 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
         "This version is no longer available.",
       );
       await user.click(screen.getByRole("button", { name: "More Canvas actions" }));
-      await screen.findByRole("menuitem", { name: "Save as Word (.docx)" });
+      await screen.findByRole("menuitem", { name: "Save as Word (.docx)…" });
       expect(screen.queryByRole("menuitem", { name: menu })).toBeNull();
     },
   );
 
-  it.each(["Save as Excel (.xlsx)…", "Save as CSV…"])(
-    "closes %s when access is lost and never reopens with a different workbook",
+  it.each(["Save as Excel (.xlsx)…", "Save as CSV…", "Save as Word (.docx)…"])(
+    "closes %s when access is lost and never reopens with different content",
     async (menu) => {
       const user = userEvent.setup();
       const source = {
@@ -5157,9 +5491,13 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       );
       const { rerender } = render(view("initial"));
       await openCanvasTool(menu);
-      await user.click(await screen.findByRole("combobox", { name: "Workbook" }));
-      await user.click(await screen.findByRole("option", { name: "2. Other" }));
-      expect(screen.getByRole("combobox", { name: "Workbook" })).toHaveTextContent("2. Other");
+      if (menu === "Save as Word (.docx)…") {
+        await screen.findByRole("region", { name: "Word preview" });
+      } else {
+        await user.click(await screen.findByRole("combobox", { name: "Workbook" }));
+        await user.click(await screen.findByRole("option", { name: "2. Other" }));
+        expect(screen.getByRole("combobox", { name: "Workbook" })).toHaveTextContent("2. Other");
+      }
       available = false;
       rerender(view("unavailable"));
       await screen.findByText("Canvas unavailable");

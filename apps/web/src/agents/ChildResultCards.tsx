@@ -133,7 +133,11 @@ function ChildResultCard(
         <span className="child-result__title">{title}</span>
         <span className="child-result__attribution">{attribution}</span>
       </header>
-      <p className="child-result__task">{block.task}</p>
+      <p className="child-result__task">
+        {block.source === "side-task"
+          ? `From a side task: ${block.sideTaskTitle ?? block.task}`
+          : block.task}
+      </p>
       {finished ? (
         block.text === undefined ? (
           <p className="child-result__note">The reply was not kept.</p>
@@ -151,6 +155,7 @@ function ChildResultCard(
         <p>
           Provider ID: <code>{block.providerInstanceId}</code> · Model: <code>{block.modelId}</code>
         </p>
+        {block.sideTaskTitle === undefined ? null : <p>Task: {block.task}</p>}
       </ResultDisclosure>
     </article>
   );
