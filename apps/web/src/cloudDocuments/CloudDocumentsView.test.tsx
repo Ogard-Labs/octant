@@ -155,6 +155,17 @@ describe("cloud documents in the Document tool", () => {
     expect(preview).toHaveFocus();
     expect(preview.textContent).toBe(text);
     expect(view.container.querySelector("a,img,iframe,script,textarea")).toBeNull();
+    Object.defineProperties(preview, {
+      clientHeight: { value: 300 },
+      scrollHeight: { value: 3500 },
+    });
+    await user.keyboard("{End}");
+    expect(preview.scrollTop).toBe(3200);
+    await user.keyboard("{Shift>}{Home}{/Shift}");
+    expect(preview.scrollTop).toBe(3200);
+    await user.keyboard("{Home}");
+    expect(preview.scrollTop).toBe(0);
+    expect(preview).toHaveFocus();
     await user.tab({ shift: true });
     await user.keyboard("{Enter}");
     expect(await screen.findByRole("button", { name: file.title })).toBeVisible();

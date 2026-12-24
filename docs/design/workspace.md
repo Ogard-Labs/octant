@@ -1804,7 +1804,8 @@ status. Show plain text only for valid UTF-8 up to 65,536 bytes without a
 null character. Otherwise say the preview is unavailable. Keep markup and
 links inert. Never start a browser session or fetch external content to
 fill in a preview. Let Tab reach the text and Shift+Tab return to the
-controls. Wrap long lines and scroll within the reading area.
+controls. Wrap long lines and scroll within the reading area. With the
+plain-text preview focused, Home and End move to its first and last lines.
 
 Show an opened Google Sheets range as a read-only table. Use only the
 returned anchor and text. Typing another address or moving between cells

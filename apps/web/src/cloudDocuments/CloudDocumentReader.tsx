@@ -511,6 +511,14 @@ function FileBytes({ base64 }: { readonly base64: string }) {
           role="region"
           aria-label="Plain text preview"
           tabIndex={0}
+          onKeyDown={(event) => {
+            if (event.key !== "Home" && event.key !== "End") return;
+            if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+            event.preventDefault();
+            const preview = event.currentTarget;
+            preview.scrollTop =
+              event.key === "Home" ? 0 : preview.scrollHeight - preview.clientHeight;
+          }}
         >
           {text}
         </p>
