@@ -1,5 +1,18 @@
-import { createContext, useContext, useMemo, useSyncExternalStore } from "react";
-import type { HelpersOfStartedThreads, ThreadHelperModel } from "@octant/contracts";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
+  DEFAULT_HELPERS_OF_STARTED_THREADS,
+  type HelpersOfStartedThreads,
+  type ThreadHelperModel,
+} from "@octant/contracts";
+import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
+import { helperModelRolesSetUp } from "@octant/domain/helper-model-roles";
 
 /**
  * What Settings says about the model a thread's agents run on, as a model
@@ -17,13 +30,60 @@ export interface AgentsModelSettings {
 /**
  * Held once for the window, so every model picker reads the same answer
  * without each composer threading the client down to it. Absent where the
- * window cannot read model roles and until it has read them, which leaves
- * the row out. `agentsModelSettingsReading` reads it, after the first paint.
+ * window cannot read model roles, which leaves the row out.
  */
 export const AgentsModelSettingsContext = createContext<AgentsModelSettings | undefined>(undefined);
 
 export function useAgentsModelSettings(): AgentsModelSettings | undefined {
   return useContext(AgentsModelSettingsContext);
+}
+
+const changed = new Set<() => void>();
+
+/** Says the model roles' record was saved in this window, so its readers read it again. */
+export function notifyAgentsModelSettingsChanged(): void {
+  for (const listener of changed) listener();
+}
+
+/**
+ * Reads the model roles' record for the pickers: once, again when this
+ * window saves it, and again when the window regains focus, since another
+ * window or a paired device may have changed it.
+ */
+export function useAgentsModelSettingsReading(
+  client: Pick<NativeHarnessClient, "routing"> | undefined,
+): AgentsModelSettings | undefined {
+  const [reading, setReading] = useState<AgentsModelSettings>();
+  useEffect(() => {
+    if (client === undefined) {
+      setReading(undefined);
+      return;
+    }
+    let current = true;
+    const read = () => {
+      void client.routing().then(
+        (record) => {
+          if (!current) return;
+          setReading({
+            perThread: record.helperModelsPerThread === true,
+            settings: record.helpersOfStartedThreads ?? DEFAULT_HELPERS_OF_STARTED_THREADS,
+            rolesSetUp: helperModelRolesSetUp(record.configuration),
+          });
+        },
+        // An unread record offers no row; the next read may succeed.
+        () => undefined,
+      );
+    };
+    read();
+    changed.add(read);
+    window.addEventListener("focus", read);
+    return () => {
+      current = false;
+      changed.delete(read);
+      window.removeEventListener("focus", read);
+    };
+  }, [client]);
+  return reading;
 }
 
 /**
