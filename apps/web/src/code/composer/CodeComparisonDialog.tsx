@@ -156,7 +156,7 @@ export default function CodeComparisonDialog(props: CodeComparisonDialogProps) {
             id={checkId}
             aria-describedby={hintId}
             aria-invalid={invalidCheck}
-            className="h-16"
+            className="max-h-[5rem]"
             rows={2}
             spellCheck={false}
             value={check}
