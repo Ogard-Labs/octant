@@ -1746,6 +1746,23 @@ describe("WorkMutationService", () => {
       expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
     });
 
+    it.each(["body", "title"])(
+      "skips a grouped %s placeholder without a text body",
+      async (type) => {
+        const parts = presentationParts();
+        substitute(
+          parts,
+          slidePath,
+          'name="Logo"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>Revenue</a:t></a:r></a:p></p:txBody>',
+          `name="Logo"/><p:cNvSpPr/><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr><p:spPr/>`,
+        );
+        const file = await open("pptx", parts);
+        expect(await file.revise("# Edited\n- Revenue\n---\n# Last\n- Fixed")).toBe("revised");
+        substitute(parts, slidePath, ">First<", ">Edited<");
+        expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
     it("keeps an empty subtitle shape without a text body when editing the title", async () => {
       const parts = presentationWithSubtitle();
       const file = await open("pptx", parts);

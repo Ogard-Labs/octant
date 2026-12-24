@@ -335,8 +335,8 @@ export function reviseSlides(file: OfficePackage, content: string): void {
       const type = placeholders[0]?.attributes.get("type");
       const role = slidePlaceholderRole(type);
       if (!role) continue;
-      // A subtitle with no text body contributes no line and needs no edit.
-      if (type === "subTitle" && officeDescendants(shape, "p:txBody").next().done) continue;
+      // A placeholder with no text body contributes no line and needs no edit.
+      if (officeDescendants(shape, "p:txBody").next().done) continue;
       const before = edits.length;
       const body = officeChild(shape, "p:txBody");
       // Default and level-specific list styles can supply links to runs with
