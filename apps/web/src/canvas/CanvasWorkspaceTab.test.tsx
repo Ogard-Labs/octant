@@ -5192,9 +5192,49 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
       htmlFile,
       prepareExport: vi.fn(),
     });
-    render(<CanvasWorkspaceTab tab={{ ...canvasTab, initialVersionId: older }} client={client} />);
-    return { older, htmlFile, client };
+    const view = (revisionKey: string) => (
+      <CanvasWorkspaceTab
+        tab={{ ...canvasTab, initialVersionId: older }}
+        client={client}
+        revisionKey={revisionKey}
+      />
+    );
+    const { rerender } = render(view("initial"));
+    return {
+      older,
+      htmlFile,
+      client,
+      refresh: (revisionKey: string) => rerender(view(revisionKey)),
+    };
   }
+
+  it("clears a pinned Excel review when history becomes unavailable and restores only the head", async () => {
+    const { older, htmlFile, client, refresh } = historicalSpreadsheetDownload("xlsx");
+    await openCanvasTool("Save as Excel (.xlsx)…");
+    const dialog = within(await screen.findByRole("dialog", { name: "Save as Excel" }));
+    expect(dialog.getByText(/Version 1/)).toBeInTheDocument();
+    expect(dialog.getByRole("region", { name: "Excel preview" })).toHaveTextContent("Design");
+    expect(dialog.getByRole("button", { name: "Download XLSX" })).toBeEnabled();
+
+    vi.mocked(client.history).mockResolvedValueOnce({
+      kind: "unavailable",
+      canvasId: quarterlyCanvasId,
+      reason: "The Canvas Project is unavailable.",
+    });
+    refresh("unavailable");
+    await screen.findByText("Canvas unavailable");
+    expect(screen.getByText("The Canvas Project is unavailable.")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Save as Excel" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Excel preview" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download XLSX" })).toBeNull();
+    expect(client.get).toHaveBeenCalledExactlyOnceWith(quarterlyCanvasId, older);
+
+    refresh("restored");
+    await screen.findByRole("heading", { name: "Signed Q3 report" });
+    expect(client.get).toHaveBeenLastCalledWith(quarterlyCanvasId, undefined);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(htmlFile).not.toHaveBeenCalled();
+  });
 
   it("previews every sheet and downloads the chosen historical Excel workbook by keyboard", async () => {
     const { older, htmlFile, client } = historicalSpreadsheetDownload("xlsx");

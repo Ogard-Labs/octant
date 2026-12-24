@@ -756,16 +756,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (pinnedHistoricalVersionRef.current === nextTipVersionId) {
         pinnedHistoricalVersionRef.current = undefined;
       }
-    } else if (outcome.kind === "unauthorized") {
+    } else {
       // For a pinned version this may be the only read on a live update.
-      // An older in-flight get must not restore the denied snapshot.
+      // An older in-flight get must not restore an inaccessible snapshot.
       loadToken.current += 1;
       setLoading(false);
       pinnedHistoricalVersionRef.current = undefined;
       tipVersionIdRef.current = "";
       setTipVersionId("");
       setHistory([]);
-      clearCanvas("Canvas is not authorized in this workspace.");
+      clearCanvas(
+        outcome.kind === "unavailable"
+          ? outcome.reason
+          : "Canvas is not authorized in this workspace.",
+      );
     }
   }, [clearCanvas, props.client, props.tab.canvasId]);
 
