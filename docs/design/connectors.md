@@ -2126,3 +2126,12 @@ the attached bytes. The reference stops at **Files required** even with
 Files connected. Independent link resolution is outside this example.
 Unknown and item attachments are refused. The tests supply the grants and
 responses in memory and perform no sign-in, network request or write.
+
+The [copy recovery tests](../../apps/server/src/documents/cloudDocumentJournal.test.ts)
+simulate a successful OneDrive upload followed by a failed read of the
+copied Outlook attachment. **Check result** needs both live selections,
+including when the host replays a journaled result. A retained receipt
+allows another read of the copy. After a restart, a pending operation
+without that receipt stays unconfirmed. Reopening the attachment hides
+the pending ID until both selections are available and keeps further
+writes blocked. Neither path repeats the upload.
