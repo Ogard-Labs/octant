@@ -74,33 +74,35 @@ export function CloudDocumentsView(props: {
             </PaneBar>
             <div className="cloud-document-body">
               <h3 className="oct-meta">Choose an account</h3>
-              {documents.roots.map((location, index) => (
-                <div key={location.opaqueRef} className="flex min-w-0 items-center gap-2">
-                  <OctantButton
-                    variant="ghost"
-                    className="cloud-document-row min-w-0 flex-1"
-                    onClick={() => setSelected(location.opaqueRef)}
-                  >
-                    {location.service === "mail" ? (
-                      <Mail size={16} aria-hidden="true" />
-                    ) : (
-                      <Cloud size={16} aria-hidden="true" />
-                    )}
-                    <span className="min-w-0">
-                      <span>
-                        {location.label} · {hiding ? "Account " + (index + 1) : location.account}
+              <ul className="cloud-document-list">
+                {documents.roots.map((location, index) => (
+                  <li key={location.opaqueRef}>
+                    <OctantButton
+                      variant="ghost"
+                      className="cloud-document-row"
+                      onClick={() => setSelected(location.opaqueRef)}
+                    >
+                      {location.service === "mail" ? (
+                        <Mail size={16} aria-hidden="true" />
+                      ) : (
+                        <Cloud size={16} aria-hidden="true" />
+                      )}
+                      <span className="min-w-0">
+                        <span>
+                          {location.label} · {hiding ? "Account " + (index + 1) : location.account}
+                        </span>
+                        <span className="oct-meta block">{rootDetail(location)}</span>
                       </span>
-                      <span className="oct-meta block">{rootDetail(location)}</span>
-                    </span>
-                  </OctantButton>
-                  {hiding && <MaskedIdentity kind="account" value={location.account} />}
-                </div>
-              ))}
+                    </OctantButton>
+                    {hiding && <MaskedIdentity kind="account" value={location.account} />}
+                  </li>
+                ))}
+              </ul>
               {creations.available.length > 0 && (
                 <div>
                   <OctantButton variant="outline" onClick={() => setCreating(true)}>
                     <Plus size={16} aria-hidden="true" />
-                    New document
+                    New document…
                   </OctantButton>
                 </div>
               )}

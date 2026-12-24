@@ -18,6 +18,11 @@ interface Listing {
   readonly onChoose: (entry: CloudDocumentEntry) => void;
 }
 
+/** A listing under a message says its state in a line: centred, it covered the text. */
+type Place =
+  | { readonly place: "message" }
+  | { readonly place: "folder"; readonly mail: boolean; readonly onClear: () => void };
+
 const icons = {
   document: FileText,
   folder: Folder,
@@ -79,12 +84,25 @@ export function CloudFolder(
           )}
         </form>
       )}
-      <CloudEntries key={props.query} {...props} />
+      <CloudEntries
+        key={props.query}
+        client={props.client}
+        opaqueRef={props.opaqueRef}
+        query={props.query}
+        onChoose={props.onChoose}
+        place="folder"
+        mail={mail}
+        onClear={() => {
+          setTerm("");
+          props.onQuery("");
+        }}
+      />
     </>
   );
 }
 
-export function CloudEntries({ client, opaqueRef, query, onChoose }: Listing) {
+export function CloudEntries(props: Listing & Place) {
+  const { client, opaqueRef, query, onChoose } = props;
   const [cursor, setCursor] = useState<string>();
   const [page, setPage] = useState<CloudDocumentBrowseResult>();
   useEffect(() => {
@@ -103,39 +121,75 @@ export function CloudEntries({ client, opaqueRef, query, onChoose }: Listing) {
 
   if (!page) return <OctantEmpty state="loading" title="Loading items" />;
   if (page.outcome === "refused")
-    return (
+    return props.place === "message" ? (
+      <OctantAlert layout="row" tone="danger">
+        Couldn't load the attachments. Check this account's access.
+      </OctantAlert>
+    ) : (
       <OctantEmpty
         state="warning"
-        title="These items are unavailable"
-        message="Check this account’s access."
+        title="Couldn't load these items"
+        message="Check this account's access."
       />
     );
+  const paged = Boolean(cursor || page.cursor);
   return (
     <>
-      {page.items.length === 0 && <p role="status">{query ? "No matches" : "No items"}</p>}
-      {page.items.map((item) => {
-        const Icon = icons[item.kind];
-        if (item.kind === "reference") {
-          return (
-            <div key={item.opaqueRef}>
-              <p>{item.title}</p>
-              <p className="oct-meta">Linked attachment. Open it separately with Files access.</p>
-            </div>
-          );
-        }
-        return (
-          <OctantButton
-            key={item.opaqueRef}
-            className="cloud-document-row"
-            variant="ghost"
-            onClick={() => onChoose(item)}
-          >
-            <Icon size={16} aria-hidden="true" />
-            <span>{item.title}</span>
-          </OctantButton>
-        );
-      })}
-      {(cursor || page.cursor) && (
+      {page.items.length > 0 ? (
+        <ul className="cloud-document-list">
+          {page.items.map((item) => {
+            const Icon = icons[item.kind];
+            return (
+              <li key={item.opaqueRef}>
+                {item.kind === "reference" ? (
+                  // The clear edge is the button rows' own, so the words line up.
+                  <div className="cloud-document-row border border-transparent">
+                    <Icon size={16} aria-hidden="true" />
+                    <span className="min-w-0">
+                      <span>{item.title}</span>
+                      <span className="oct-meta block">
+                        Linked attachment. Open it separately with Files access.
+                      </span>
+                    </span>
+                  </div>
+                ) : (
+                  <OctantButton
+                    className="cloud-document-row"
+                    variant="ghost"
+                    onClick={() => onChoose(item)}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                    <span>{item.title}</span>
+                  </OctantButton>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : props.place === "message" ? (
+        <p className="oct-meta" role="status">
+          {paged ? "Nothing on this page" : "This message has no attachments"}
+        </p>
+      ) : (
+        <OctantEmpty
+          layout="line"
+          {...(paged
+            ? { title: "Nothing on this page" }
+            : query
+              ? {
+                  title: props.mail ? "No mail matches." : "No files match.",
+                  action: (
+                    <OctantButton type="button" variant="link" onClick={props.onClear}>
+                      Clear search
+                    </OctantButton>
+                  ),
+                }
+              : props.mail
+                ? { title: "No mail here", icon: <Mail size={16} /> }
+                : { title: "This folder is empty", icon: <Folder size={16} /> })}
+        />
+      )}
+      {paged && (
         <div className="flex flex-wrap gap-2">
           {cursor && (
             <OctantButton
@@ -200,6 +254,7 @@ function OpenLink(props: {
       >
         <OctantInput
           autoComplete="off"
+          autoFocus
           spellCheck={false}
           aria-label="Document link"
           maxLength={2048}
@@ -216,8 +271,8 @@ function OpenLink(props: {
         </OctantIconButton>
       </form>
       {state === "refused" && (
-        <OctantAlert layout="row" tone="warning">
-          This account couldn’t open that link.
+        <OctantAlert layout="row" tone="danger">
+          Couldn't open that link with this account.
         </OctantAlert>
       )}
     </>

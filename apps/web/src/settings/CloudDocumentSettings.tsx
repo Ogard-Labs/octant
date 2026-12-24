@@ -30,28 +30,28 @@ const providers = [
     picker: true,
     label: "Google Drive",
     description: "Open selected files with your own Google Desktop client.",
-    action: "Choose files",
+    action: "Choose files…",
   },
   {
     service: "drive",
     picker: false,
     label: "Browse Drive",
     description: "Request separate access to read across Drive, with optional edits.",
-    action: "Connect Drive",
+    action: "Connect Drive…",
   },
   {
     service: "onedrive",
     picker: false,
     label: "OneDrive",
     description: "Use personal or work files, or an authorized SharePoint library.",
-    action: "Connect Files",
+    action: "Connect OneDrive…",
   },
   {
     service: "outlook",
     picker: false,
-    label: "Outlook",
+    label: "Outlook Mail",
     description: "Read messages and attachments in your primary mailbox.",
-    action: "Connect Mail",
+    action: "Connect Outlook…",
   },
 ] as const;
 
@@ -62,6 +62,13 @@ function consentUrl(input: CloudDocumentConnect, value: string) {
       : "https://login.microsoftonline.com/" + input.tenant + "/oauth2/v2.0/authorize";
   return value.startsWith(endpoint + "?") && !value.includes("#");
 }
+
+function serviceName(service: CloudDocumentConnection["service"]) {
+  if (service === "outlook") return "Outlook Mail";
+  return service === "onedrive" ? "OneDrive" : "Google Drive";
+}
+
+const CANCELLED = "Sign-in was cancelled.";
 
 type Dialog =
   | { readonly kind: "connect"; readonly setup: DocumentSetup }
@@ -132,12 +139,12 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
           status === "connected"
             ? undefined
             : status === "cancelled"
-              ? "Sign-in was cancelled."
+              ? CANCELLED
               : "Access was refused. Check your account and the requested permissions.",
         );
       } catch {
         finish(
-          "Sign-in could not be confirmed. Check the connections on this computer before trying again.",
+          "Couldn't confirm sign-in. Check the connections on this computer before trying again.",
         );
       }
     };
@@ -145,7 +152,7 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
       try {
         const attempt = await client.start(input);
         if (!attempt) {
-          finish("Sign-in could not start. Check your desktop registration and thread access.");
+          finish("Couldn't start sign-in. Check your desktop registration and thread access.");
           return;
         }
         if (disposed) {
@@ -154,13 +161,13 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
         }
         pending = attempt.attemptId;
         if (!consentUrl(input, attempt.authorizationUrl)) {
-          finish("The sign-in address did not match this service.");
+          finish("Couldn't open sign-in. Its address didn't match this service.");
           return;
         }
         await launch(attempt.authorizationUrl);
         if (!disposed) void poll(attempt.attemptId);
       } catch {
-        finish("Could not open sign-in. Check your system browser and try again.");
+        finish("Couldn't open sign-in. Check your system browser and try again.");
       }
     };
     void begin(signIn);
@@ -177,7 +184,7 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
     const removed = await client.disconnect(connection.connectionId).catch(() => false);
     if (!removed)
       setProblem(
-        "Disconnection could not be confirmed. Check the current account before trying again.",
+        "Couldn't confirm the disconnection. Check the current account before trying again.",
       );
     setDialog(undefined);
     setDisconnecting(false);
@@ -188,25 +195,45 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
       title="Cloud documents"
       description="Connect accounts for this Work or Code thread. Plan can use only approved read-only access."
     >
-      {problem !== undefined && <OctantAlert tone="warning">{problem}</OctantAlert>}
+      {(signIn || problem !== undefined) && (
+        <div className="setgroup">
+          {signIn && (
+            <OctantAlert
+              layout="row"
+              action={
+                <OctantButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setSignIn(undefined)}
+                >
+                  Cancel sign-in
+                </OctantButton>
+              }
+            >
+              Complete sign-in in your system browser.
+            </OctantAlert>
+          )}
+          {problem !== undefined && (
+            <OctantAlert layout="row" tone={problem === CANCELLED ? "neutral" : "danger"}>
+              {problem}
+            </OctantAlert>
+          )}
+        </div>
+      )}
       {readFailed ? (
-        <OctantAlert
-          tone="warning"
-          action={
-            <OctantButton variant="secondary" size="sm" onClick={() => refresh((n) => n + 1)}>
-              Try again
-            </OctantButton>
-          }
-        >
-          This computer could not confirm document access.
-        </OctantAlert>
+        <div className="setgroup">
+          <OctantAlert layout="row" tone="danger" onRetry={() => refresh((n) => n + 1)}>
+            Couldn't confirm document access on this computer.
+          </OctantAlert>
+        </div>
       ) : connections === undefined ? (
         <SettingsSkeletonRows label="Checking document connections…" rows={4} />
       ) : (
         <div className="setgroup">
           {providers.map(({ service, picker, label, description, action }, index) => (
             <SettingRow
-              key={action}
+              key={label}
               label={label}
               description={description}
               scope="thread"
@@ -218,9 +245,10 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
                 variant="secondary"
                 disabled={busy}
                 type="button"
+                aria-label={action}
                 onClick={() => setDialog({ kind: "connect", setup: { service, picker } })}
               >
-                {action}
+                {picker ? action : "Connect…"}
               </OctantButton>
             </SettingRow>
           ))}
@@ -228,12 +256,7 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
           {connections.map((connection) => {
             const { service, picker, permission, account, libraryId, offline } = connection;
             if (service !== "drive" && service !== "onedrive" && service !== "outlook") return null;
-            const label =
-              service === "drive"
-                ? "Google Drive"
-                : service === "onedrive"
-                  ? "OneDrive"
-                  : "Outlook Mail";
+            const label = serviceName(service);
             return (
               <SettingRow
                 key={connection.connectionId}
@@ -288,10 +311,10 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
                   size="sm"
                   disabled={busy}
                   aria-describedby={"cloud-account-" + connection.connectionId + "-description"}
-                  aria-label={"Disconnect " + label}
+                  aria-label={"Disconnect " + label + "…"}
                   onClick={() => setDialog({ kind: "disconnect", connection })}
                 >
-                  Disconnect
+                  Disconnect…
                 </OctantButton>
               </SettingRow>
             );
@@ -303,22 +326,6 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
         vendor credentials and processes content in its US cloud under its own retention policy.
         Octant keeps only the Composio sign-in.
       </p>
-      {signIn && (
-        <OctantAlert
-          action={
-            <OctantButton
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => setSignIn(undefined)}
-            >
-              Cancel sign-in
-            </OctantButton>
-          }
-        >
-          Complete sign-in in your system browser.
-        </OctantAlert>
-      )}
       <OctantDialogPresence>
         {dialog?.kind === "connect" && (
           <CloudDocumentConnectDialog
@@ -335,14 +342,8 @@ function DocumentAccounts({ client, openBrowserExternal, focused, pollIntervalMs
       <OctantDialogPresence>
         {dialog?.kind === "disconnect" && (
           <OctantConfirmDialog
-            title={
-              dialog.connection.service === "outlook"
-                ? "Disconnect Outlook Mail?"
-                : dialog.connection.service === "onedrive"
-                  ? "Disconnect OneDrive?"
-                  : "Disconnect Google Drive?"
-            }
-            confirmLabel="Disconnect"
+            title={`Disconnect ${serviceName(dialog.connection.service)}?`}
+            confirmLabel={`Disconnect ${serviceName(dialog.connection.service)}`}
             destructive
             pending={disconnecting}
             onConfirm={() => void disconnect(dialog.connection)}

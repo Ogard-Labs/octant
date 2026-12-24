@@ -1,0 +1,23 @@
+import type { SceneMeta } from "./sceneList";
+
+/**
+ * The scenes for documents kept with a cloud service: the Document tool in the
+ * side panel, and the accounts it reads through in Settings. Kept apart from
+ * the components that draw them so the check, which runs in Node, can read the
+ * list without importing a stylesheet.
+ */
+export const CLOUD_DOCUMENT_SCENES: ReadonlyArray<SceneMeta> = [
+  // Four side panels: the accounts, a folder, a changed original and a new document.
+  { id: "cloud-documents-panel" },
+  {
+    id: "settings-cloud-documents",
+    narrow: true,
+    waitFor: '[data-setting-id^="cloud-account-"]',
+  },
+  {
+    id: "settings-cloud-documents-connect",
+    narrow: true,
+    open: '[data-setting-id="cloud-documents-onedrive"] button',
+    waitFor: ".settings-form-dialog",
+  },
+];

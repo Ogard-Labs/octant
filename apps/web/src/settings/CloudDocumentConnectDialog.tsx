@@ -131,42 +131,48 @@ export function CloudDocumentConnectDialog(props: {
             In Microsoft Entra, register separate public desktop apps for Files and Mail. Reusing
             one can combine permissions or invalidate access. Match your account type and use
             delegated permissions, no secret and this redirect URI.
-            <span className="block select-all wrap-anywhere">
+            <span className="oct-meta block select-all wrap-anywhere">
               http://localhost/octant/documents/microsoft
             </span>
           </OctantFieldDescription>
-          <OctantToggleGroup
-            aria-label="Account type"
-            value={[personal ? "personal" : "organization"]}
-            onValueChange={([value]) => {
-              if (!value) return;
-              setPersonal(value === "personal");
-              setTenant("");
-              setLibrary("");
-              setWrite(false);
-              setOffline(false);
-            }}
-          >
-            <OctantToggleGroupItem value="personal">Personal</OctantToggleGroupItem>
-            <OctantToggleGroupItem value="organization">Work or school</OctantToggleGroupItem>
-          </OctantToggleGroup>
+          <fieldset className="settings-form-dialog__choices">
+            <legend>Account type</legend>
+            <OctantToggleGroup
+              aria-label="Account type"
+              value={[personal ? "personal" : "organization"]}
+              onValueChange={([value]) => {
+                if (!value) return;
+                setPersonal(value === "personal");
+                setTenant("");
+                setLibrary("");
+                setWrite(false);
+                setOffline(false);
+              }}
+            >
+              <OctantToggleGroupItem value="personal">Personal</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="organization">Work or school</OctantToggleGroupItem>
+            </OctantToggleGroup>
+          </fieldset>
         </>
       )}
       {google && current !== undefined && (
-        <OctantToggleGroup
-          aria-label="Drive access"
-          value={[picker ? "picker" : "drive"]}
-          onValueChange={([value]) => {
-            if (!value) return;
-            setPicker(value === "picker");
-            setWrite(false);
-          }}
-        >
-          <OctantToggleGroupItem value="picker">Selected files</OctantToggleGroupItem>
-          <OctantToggleGroupItem value="drive">All Drive files</OctantToggleGroupItem>
-        </OctantToggleGroup>
+        <fieldset className="settings-form-dialog__choices">
+          <legend>Files</legend>
+          <OctantToggleGroup
+            aria-label="Drive access"
+            value={[picker ? "picker" : "drive"]}
+            onValueChange={([value]) => {
+              if (!value) return;
+              setPicker(value === "picker");
+              setWrite(false);
+            }}
+          >
+            <OctantToggleGroupItem value="picker">Selected files</OctantToggleGroupItem>
+            <OctantToggleGroupItem value="drive">All Drive files</OctantToggleGroupItem>
+          </OctantToggleGroup>
+        </fieldset>
       )}
-      <fieldset className="settings-form-dialog__choices">
+      <fieldset className="settings-form-dialog__choices cloud-document-access">
         <legend>Access</legend>
         {!picker && !mail && (
           <label>
