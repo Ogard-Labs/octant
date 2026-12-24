@@ -95,6 +95,95 @@ function setup(items: ReadonlyArray<CloudDocumentEntry> = [file]) {
 }
 
 describe("cloud documents in the Document tool", () => {
+  it.each([
+    ["paragraph", "Paragraph number", "1", "72", "Page layout and formatting aren’t shown."],
+    ["shape", "Shape ID", "title", "overview", "Slide layout and formatting aren’t shown."],
+  ] as const)(
+    "reads only the opened %s as text and explains the missing layout",
+    async (kind, label, initial, anchor, limitation) => {
+      const { client, user, open } = setup();
+      const text = '<a href="https://example.test">Notes</a> ' + "Details ".repeat(500);
+      const read = { ...opened, canSave: false, canCopy: false };
+      client.open
+        .mockResolvedValueOnce({ ...read, content: { kind, anchor: initial, text: "Draft" } })
+        .mockResolvedValueOnce({ ...read, content: { kind, anchor, text } });
+      const view = await open();
+      const input = screen.getByRole("textbox", { name: label });
+      await user.clear(input);
+      await user.keyboard(anchor);
+      expect(client.open).toHaveBeenCalledTimes(1);
+      expect(screen.getByDisplayValue("Draft")).toBeVisible();
+      await user.keyboard("{Enter}");
+      const field = await screen.findByRole("textbox", {
+        name: new RegExp(anchor + " · Read only$"),
+      });
+      expect(field).toHaveAccessibleDescription(limitation);
+      expect(field).toHaveValue(text);
+      expect(field).toHaveAttribute("readonly");
+      button("Open selection").focus();
+      await user.tab();
+      expect(field).toHaveFocus();
+      await user.keyboard("x");
+      expect(field).toHaveValue(text);
+      expect(view.container.querySelector("a,img,iframe,script")).toBeNull();
+      expect(client.open.mock.calls.map(([request]) => request)).toEqual([
+        { opaqueRef: file.opaqueRef },
+        { opaqueRef: file.opaqueRef, anchor },
+      ]);
+      expect(client.save).not.toHaveBeenCalled();
+      expect(client.saveCopy).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps the entire byte limit readable as inert plain text by keyboard", async () => {
+    const { client, documents, dock, user } = setup();
+    const text = '<img src="https://example.test/image">\nRésumé'.padEnd(65_534, "x");
+    const base64 = Buffer.from(text).toString("base64");
+    client.open.mockResolvedValue({
+      ...opened,
+      content: { kind: "bytes", base64 },
+      canSave: false,
+      canCopy: false,
+    });
+    const view = render(dock(documents, "code"));
+    await user.click(button(/^OneDrive/));
+    await user.click(await screen.findByRole("button", { name: file.title }));
+    const preview = await screen.findByRole("region", { name: "Plain text preview" });
+    expect(screen.getByText(/Read only · 65,536 bytes/)).toBeVisible();
+    button("Back").focus();
+    await user.tab();
+    expect(preview).toHaveFocus();
+    expect(preview.textContent).toBe(text);
+    expect(view.container.querySelector("a,img,iframe,script,textarea")).toBeNull();
+    await user.tab({ shift: true });
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("button", { name: file.title })).toBeVisible();
+    expect(preview).not.toBeInTheDocument();
+    expect(client.open).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["binary", "UEsDAAA=", "5 bytes"],
+    ["invalid UTF-8", "/w==", "1 byte"],
+    ["oversized", btoa("x".repeat(65_537)), "65,537 bytes"],
+  ])("withholds a text preview for %s bytes", async (_, base64, size) => {
+    const { client, documents, dock, user } = setup();
+    client.open.mockResolvedValue({
+      ...opened,
+      content: { kind: "bytes", base64 },
+      canSave: false,
+      canCopy: false,
+    });
+    render(dock(documents));
+    await user.click(button(/^OneDrive/));
+    await user.click(await screen.findByRole("button", { name: file.title }));
+    expect(await screen.findByText("A preview isn’t available for this file.")).toBeVisible();
+    expect(screen.getByText("Read only · " + size)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Plain text preview" })).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Save/ })).toBeNull();
+  });
+
   for (const mode of ["work", "code"] as const) {
     it(
       "reads the opened Sheet coordinates by keyboard and drops them with the grant in " + mode,

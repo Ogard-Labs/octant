@@ -35,7 +35,7 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
           The range may be incomplete. Showing the available text without cell addresses.
         </p>
         <pre
-          className="cloud-sheet-text"
+          className="cloud-document-text"
           role="region"
           aria-label="Available range text"
           tabIndex={0}

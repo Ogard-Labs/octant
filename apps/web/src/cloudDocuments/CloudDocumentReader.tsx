@@ -5,7 +5,7 @@ import type {
   CloudDocumentOpenResult,
   CloudDocumentResult,
 } from "@octant/contracts/cloud-documents";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -402,7 +402,15 @@ function NativeSelection(props: {
 }) {
   const { edit, anchor } = props;
   const [restoredChanges] = useState(props.dirty);
+  const fieldId = useId();
   const label = { paragraph: "Paragraph", formula: "Formula", shape: "Shape" }[edit.kind];
+  const hint = {
+    paragraph: "Page layout and formatting aren’t shown.",
+    shape: "Slide layout and formatting aren’t shown.",
+    formula: edit.anchor.includes(":")
+      ? "Separate cells with tabs and rows with line breaks."
+      : undefined,
+  }[edit.kind];
   const disabled = props.locked || props.dirty;
   const selectionLabel = {
     paragraph: "Paragraph number",
@@ -410,21 +418,26 @@ function NativeSelection(props: {
     shape: "Shape ID",
   }[edit.kind];
   const field = (
-    <label className="grid min-w-0 gap-1">
-      <span className="oct-meta">
+    <div className="grid min-w-0 grid-cols-1 gap-1">
+      <label className="oct-meta" htmlFor={fieldId}>
         {label} · {edit.anchor}
         {props.editable ? "" : " · Read only"}
-      </span>
-      {edit.kind === "formula" && edit.anchor.includes(":") && (
-        <span className="oct-meta">Separate cells with tabs and rows with line breaks.</span>
+      </label>
+      {hint && (
+        <span className="oct-meta" id={fieldId + "-hint"}>
+          {hint}
+        </span>
       )}
       <OctantTextarea
+        id={fieldId}
+        aria-describedby={hint ? fieldId + "-hint" : undefined}
+        className={edit.kind === "formula" ? undefined : "cloud-document-text"}
         value={edit.text}
         maxLength={65536}
         readOnly={!props.editable || props.locked || anchor !== edit.anchor}
         onChange={(event) => props.onChange(event.currentTarget.value)}
       />
-    </label>
+    </div>
   );
   return (
     <>
@@ -486,8 +499,22 @@ function FileBytes({ base64 }: { readonly base64: string }) {
   }
   return (
     <>
-      <p className="oct-meta">Read only · {size.toLocaleString("en-US")} bytes</p>
-      <p className="whitespace-pre-wrap">{text ?? "A preview isn’t available for this file."}</p>
+      <p className="oct-meta">
+        Read only · {size.toLocaleString("en-US")} {size === 1 ? "byte" : "bytes"}
+        {text !== undefined && " · Plain text"}
+      </p>
+      {text === undefined ? (
+        <p>A preview isn’t available for this file.</p>
+      ) : (
+        <p
+          className="cloud-document-text"
+          role="region"
+          aria-label="Plain text preview"
+          tabIndex={0}
+        >
+          {text}
+        </p>
+      )}
     </>
   );
 }

@@ -1794,6 +1794,18 @@ unconfirmed operation without sending it again. Changing the active pane,
 binding or grant retires the previous view. Cloud documents stay out of
 Canvas, artifacts and replicas.
 
+For Google Docs and Slides, show the opened paragraph number or shape ID
+with its text. Explain that page or slide layout and formatting are omitted.
+Keep the opened text in place while another address is typed. Only **Open
+selection** or Enter in the address field requests that selection.
+
+For OneDrive files and mail attachments, show the byte count and read-only
+status. Show plain text only for valid UTF-8 up to 65,536 bytes without a
+null character. Otherwise say the preview is unavailable. Keep markup and
+links inert. Never start a browser session or fetch external content to
+fill in a preview. Let Tab reach the text and Shift+Tab return to the
+controls. Wrap long lines and scroll within the reading area.
+
 Show an opened Google Sheets range as a read-only table. Use only the
 returned anchor and text. Typing another address or moving between cells
 does not open a selection. Keep the original column letters and row numbers,
