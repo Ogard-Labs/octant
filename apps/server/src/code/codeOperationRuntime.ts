@@ -3884,13 +3884,21 @@ export function createCodeOperationRuntime(
       if (thread === undefined || thread.id !== threadId) {
         throw new CodeOperationServiceError("invalid");
       }
-      return events.conversation({
+      const page = events.conversation({
         threadId,
         afterCursor,
         limit,
         providerInstanceId: thread.providerInstanceId,
         checkoutId: thread.checkoutId,
       });
+      return {
+        ...page,
+        turns: turnsWithReadableSenders(
+          page.turns,
+          options.evidence,
+          options.olderFollowUpSenders?.(String(threadId)),
+        ),
+      };
     },
     conversationWindow: async (windowId, threadId, request) => {
       const thread = options.persistence.readCodeThread(threadId);

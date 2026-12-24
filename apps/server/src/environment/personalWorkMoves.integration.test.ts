@@ -290,6 +290,65 @@ it.each(["agenda.md", "new.md", "notes/new.md"])(
     }
   },
 );
+it("moves a message another sender wrote as the host stored it, with the frame that says so", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "octant-work-move-")));
+  try {
+    await database(join(root, "a"), async (db) => {
+      const source = await host(db, join(root, "source"));
+      const threadId = decodeWorkThreadId(randomUUID());
+      const authority = {
+        hostId: "local",
+        projectId: source.projectId,
+        bindingRevisionId: source.bindingRevisionId,
+        workingDirectory: ".",
+        providerInstanceId: source.provider.id,
+        modelId: "model-a",
+      };
+      await source.service.execute(source.windowId, {
+        ...authority,
+        kind: "create-work-thread",
+        threadId,
+        title: "Plan the launch",
+        access: "plan",
+      });
+      const prompt = "Message from another thread. Its agent wrote it.\n\nBook the venue.";
+      source.turns.push(
+        decodeWorkTurnState({
+          requestId: randomUUID(),
+          turnId: randomUUID(),
+          threadId,
+          projectId: source.projectId,
+          authority: { ...authority, confinementPosture: "project-root-confined" },
+          status: "completed",
+          prompt,
+          sender: {
+            kind: "thread",
+            textAt: { start: prompt.indexOf("Book"), end: prompt.length },
+          },
+          response: "Booked.",
+          transcript: [],
+          capabilities: {
+            workspace: "project-backed",
+            confinement: "project-root-confined",
+            shell: "denied",
+            git: "denied",
+            code: "denied",
+            worktree: "denied",
+            pullRequest: "denied",
+          },
+          version: 2,
+          acceptedAt: now,
+          updatedAt: now,
+        }),
+      );
+      const review = await source.options.work.snapshot(threadId, source.windowId);
+      if (review.error !== undefined) throw new Error(review.error);
+      expect(review.conversation.turns.map((turn) => turn.userText)).toEqual([prompt]);
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 it("moves reviewed documents into the selected empty scratch folder and refuses a named Project", () =>
   moveWork(false, "scratch"));
 it("keeps an intervening document and resumes the reviewed copy from its durable preparation", () =>

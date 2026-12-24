@@ -1,15 +1,18 @@
 // What a person reads where a message was not theirs: who sent it, and that an
 // agent wrote it. The window and the phone say it in the same words.
 
-import type { ThreadMessageSteeredIntoTurn } from "@octant/contracts";
 import type {
   MessageSender,
   MessageSenderKind,
   ThreadSentMessageReceipt,
 } from "@octant/contracts/message-sender";
-import { messageFirstWords, messageSenderIsAgent } from "@octant/domain/message-sender-policy";
+import {
+  messageFirstWords,
+  messageSenderIsAgent,
+  steeredMessageSender,
+} from "@octant/domain/message-sender-policy";
 
-export { messageSenderIsAgent };
+export { messageSenderIsAgent, steeredMessageSender };
 
 /** A thread as this client lists it now; a renamed thread reads by its new title. */
 export interface SenderThread {
@@ -138,17 +141,6 @@ export function messageSenderText(
   prompt: string | undefined,
 ): string | undefined {
   return sender.textNotKept === true ? undefined : (sender.text ?? prompt);
-}
-
-/**
- * Who a message taken into a running turn is from. A record from before the
- * host kept senders says only that the agent that started the thread wrote it,
- * which was always one on another computer.
- */
-export function steeredMessageSender(
-  entry: Pick<ThreadMessageSteeredIntoTurn, "sender" | "sentBy">,
-): MessageSender | undefined {
-  return entry.sender ?? (entry.sentBy === "peer-agent" ? { kind: "computer" } : undefined);
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { ThreadMessageSteeredIntoTurn } from "@octant/contracts";
 import {
   MAX_MESSAGE_SENDER_NAME_CHARACTERS,
   MAX_MESSAGE_SENDER_TEXT_CHARACTERS,
@@ -84,6 +85,17 @@ export function messageSenderAfterEdit(sender: MessageSender): MessageSender {
 export function messageSenderIsAgent(sender: Pick<MessageSender, "kind" | "textNotKept">): boolean {
   if (sender.kind === "automation") return false;
   return sender.kind !== "wake" || sender.textNotKept === true;
+}
+
+/**
+ * Who a message taken into a running turn is from. A record from before the
+ * host kept senders says only that the agent that started the thread wrote it,
+ * which was always one on another computer.
+ */
+export function steeredMessageSender(
+  entry: Pick<ThreadMessageSteeredIntoTurn, "sender" | "sentBy">,
+): MessageSender | undefined {
+  return entry.sender ?? (entry.sentBy === "peer-agent" ? { kind: "computer" } : undefined);
 }
 
 /** A name as the record may keep it, or nothing when it says nothing. */

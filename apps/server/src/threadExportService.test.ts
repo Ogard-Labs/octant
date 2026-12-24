@@ -668,6 +668,126 @@ describe("ThreadExportService", () => {
     ]);
   });
 
+  it("an export never lists what another agent steered in as the person's, also from before senders were kept", async () => {
+    const steeredAt = decodeUtcTimestamp("2026-10-03T18:00:05.000Z");
+    const view = chatView();
+    const chat = {
+      ...view,
+      turns: view.turns.map((turn) => ({
+        ...turn,
+        steeredMessages: [
+          {
+            messageId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            body: "Use the other branch.",
+            steeredAt,
+            sentBy: "peer-agent" as const,
+          },
+        ],
+      })),
+    };
+    const outcome = await service({ chat }).exportThread(windowId as never, "local-window", {
+      mode: "chat",
+      threadId,
+    });
+    expect(outcome.kind).toBe("exported");
+    if (outcome.kind !== "exported") return;
+    expect(outcome.bundle.transcript.entries.map((entry) => entry.sender)).toEqual([
+      undefined,
+      undefined,
+      "computer",
+    ]);
+  });
+
+  it("an export gives a person the sender's own words, and a hand-off the prompt as the host stored it", async () => {
+    const prompt = "Message from another thread. Its agent wrote it.\n\nUse the other branch.";
+    const words = "Use the other branch.";
+    const fixture = workFixture();
+    const turns = fixture.turns.map((turn) => ({
+      ...turn,
+      prompt,
+      transcript: [],
+      sender: {
+        kind: "thread",
+        textAt: { start: prompt.indexOf(words), end: prompt.length },
+      },
+    })) as unknown as ReadonlyArray<WorkTurnState>;
+    const exports = service({ work: { ...fixture, turns } });
+    const request = { mode: "work", threadId: workThreadId };
+    const first = async (options?: { readonly storedPrompts: true }) => {
+      const outcome = await exports.exportThread(
+        windowId as never,
+        "local-window",
+        request,
+        options,
+      );
+      if (outcome.kind !== "exported") throw new Error(outcome.reason);
+      return outcome.bundle.transcript.entries[0];
+    };
+    expect(await first()).toMatchObject({ role: "user", text: words, sender: "thread" });
+    const stored = await first({ storedPrompts: true });
+    expect(stored).toMatchObject({ role: "user", text: prompt });
+    expect(stored).not.toHaveProperty("sender");
+  });
+
+  it("a Code thread that moves takes another sender's message as the host stored it", async () => {
+    const codeThreadId = "00000000-0000-4000-8000-000000000904";
+    const prompt = "Message from another thread. Its agent wrote it.\n\nUse the other branch.";
+    const words = "Use the other branch.";
+    const code = {
+      readThread: async () => ({
+        threadId: codeThreadId,
+        title: "Branch",
+        projectId: decodeProjectId(projectId),
+        version: 1,
+        lastSequence: 1,
+        providerInstanceId: "50000000-0000-4000-8000-000000000001",
+        modelId: "model",
+        createdAt: now,
+        updatedAt: now,
+      }),
+      conversation: async () => ({
+        version: 3,
+        threadId: codeThreadId,
+        turns: [
+          {
+            operationId: "10000000-0000-4000-8000-000000000001",
+            providerInstanceId: "50000000-0000-4000-8000-000000000001",
+            modelId: "model",
+            sessionId: "60000000-0000-4000-8000-000000000001",
+            prompt: { contentId: "prompt", digest: "a".repeat(64), byteLength: prompt.length },
+            assistant: [{ contentId: "reply", digest: "b".repeat(64), byteLength: 5 }],
+            sender: {
+              kind: "thread",
+              textAt: { start: prompt.indexOf(words), end: prompt.length },
+            },
+            status: "completed",
+            startedAt: now,
+            updatedAt: now,
+          },
+        ],
+        nextCursor: 1,
+        hasMore: false,
+      }),
+      readEvidence: async (
+        _windowId: unknown,
+        _threadId: unknown,
+        _operationId: unknown,
+        contentId: string,
+      ) => ({ bytes: new TextEncoder().encode(contentId === "prompt" ? prompt : "Done.") }),
+    } as unknown as ThreadExportCodePort;
+    const exports = service({ code });
+
+    const read = await exports.exportThread(windowId as never, "local-window", {
+      mode: "code",
+      threadId: codeThreadId,
+    });
+    const { exported } = await exports.codeForMove(windowId as never, codeThreadId as never);
+    if (read.kind !== "exported" || exported.kind !== "exported") throw new Error("Not exported.");
+    expect(read.bundle.transcript.entries[0]).toMatchObject({ text: words, sender: "thread" });
+    expect(exported.bundle.transcript.entries[0]).toMatchObject({ role: "user", text: prompt });
+    expect(exported.bundle.transcript.entries[0]).not.toHaveProperty("sender");
+  });
+
   it("exports a Work thread's journaled transcript and completion evidence", async () => {
     const fixture = workFixture();
     const outcome = await service({

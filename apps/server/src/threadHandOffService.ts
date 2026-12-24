@@ -95,7 +95,10 @@ export class ThreadHandOffService {
     } catch {
       return refused("not-found");
     }
-    const exported = await this.#exports.exportThread(windowId, actorKind, request);
+    // The provider reads each message in the frame the host stored it with.
+    const exported = await this.#exports.exportThread(windowId, actorKind, request, {
+      storedPrompts: true,
+    });
     if (exported.kind === "refused") return refused(exported.reason);
     const bundle = exported.bundle;
     const decision = decideThreadHandOff(bundle);

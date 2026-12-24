@@ -329,6 +329,34 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("names who sent an older follow-up to a window and to the host's own export alike", async () => {
+    const operation = operationId(41);
+    const sender = { kind: "automation", name: "Daily brief" } as const;
+    const fixture = runtimeFixture({
+      olderFollowUpSenders: () => (turnKey) => (turnKey === operation ? sender : undefined),
+    });
+    try {
+      fixture.appendOperationEvent({
+        threadId,
+        operationId: operation,
+        expectedCursor: 0,
+        event: decodeCodeOperationEvent({
+          kind: "conversation-turn-started",
+          providerInstanceId: thread().providerInstanceId,
+          modelId: thread().modelId,
+          sessionId,
+          prompt: storedEvidence(41, "Check the release."),
+          checkoutId,
+        }),
+      });
+      const window = await fixture.runtime.conversation(windowId, threadId, 0, 10);
+      expect(window.turns).toMatchObject([{ operationId: operation, sender }]);
+      expect(await fixture.runtime.conversationForHostExport?.(threadId, 0, 10)).toEqual(window);
+    } finally {
+      fixture.close();
+    }
+  });
+
   it("refuses a Windows Strict terminal before it can start", async () => {
     const fixture = runtimeFixture({});
     fixture.setThread(decodeCodeThread({ ...thread(), strict: true }));
@@ -18244,6 +18272,7 @@ function runtimeFixture(options: {
     | "none";
   /** The limit rule's summary a provider switch leads with, when one waits. */
   handoverSummary?: Parameters<typeof createCodeOperationRuntime>[0]["handoverSummary"];
+  olderFollowUpSenders?: Parameters<typeof createCodeOperationRuntime>[0]["olderFollowUpSenders"];
   accountSessionCarrier?: Parameters<typeof createCodeOperationRuntime>[0]["accountSessionCarrier"];
   /** Whether the selector reports the thread as having taken in outside content. */
   externalContentIngested?: boolean;
@@ -18693,6 +18722,9 @@ function runtimeFixture(options: {
       ? {}
       : { providerSwitchContext: options.providerSwitchContext ?? selectConversation }),
     ...(options.handoverSummary === undefined ? {} : { handoverSummary: options.handoverSummary }),
+    ...(options.olderFollowUpSenders === undefined
+      ? {}
+      : { olderFollowUpSenders: options.olderFollowUpSenders }),
     ...(options.accountSessionCarrier === undefined
       ? {}
       : { accountSessionCarrier: options.accountSessionCarrier }),
