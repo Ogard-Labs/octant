@@ -739,7 +739,18 @@ describe("ProjectOverview", () => {
 
   it("gives a Code Project its Review flows choice under Models, read-only where its neighbours are, and no other Project one", async () => {
     const user = userEvent.setup();
-    const onChange = vi.fn(async () => true);
+    // The page reads the choice from Code settings itself.
+    const updateSettings = vi.fn(async () => true);
+    const reviewFlowsSettings = {
+      status: "ready",
+      updateSettings,
+      bootstrap: {
+        settings: {
+          defaultExecutionPolicy: "approval-gated",
+          defaultPermissionPersistence: "current-session",
+        },
+      },
+    } as never;
     const project = (overrides: object) =>
       ({
         id: "20000000-0000-4000-8000-000000000001",
@@ -761,7 +772,7 @@ describe("ProjectOverview", () => {
         onRelink={vi.fn()}
         onRename={vi.fn()}
         project={project(overrides)}
-        reviewFlows={{ off: false, onChange }}
+        reviewFlowsSettings={reviewFlowsSettings}
         {...extra}
       />
     );
@@ -790,7 +801,7 @@ describe("ProjectOverview", () => {
 
     render(page({ type: "work", binding: { canonicalRoot: "/opaque/work-root" } }));
     expect(screen.queryByRole("button", { name: "Manage Models" })).not.toBeInTheDocument();
-    expect(onChange).not.toHaveBeenCalled();
+    expect(updateSettings).not.toHaveBeenCalled();
   });
 
   it("shows a Code Project's threads once: the sessions list owns the page", () => {

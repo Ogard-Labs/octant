@@ -36,6 +36,7 @@
     "./review-flows-policy": "./src/reviewFlowsPolicy.ts",
     "./model-role-names": "./src/modelRoleNames.ts",
     "./thread-helper-model-policy": "./src/threadHelperModelPolicy.ts",
+    "./helper-model-roles": "./src/helperModelRoles.ts",
     "./secret-shaped-text-policy": "./src/secretShapedTextPolicy.ts",
     "./secret-guard-policy": "./src/secretGuardPolicy.ts",
     "./display-masking-policy": "./src/displayMaskingPolicy.ts",

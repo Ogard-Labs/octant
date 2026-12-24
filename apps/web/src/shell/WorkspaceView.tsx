@@ -127,7 +127,6 @@ import {
 import { TabActivationProvider, type TabActivationRegistry } from "./TabActivation";
 import type { WorkspaceSurfaceDragHandle } from "./useWorkspaceTabDrag";
 import { nativeCodeWorkspaceApprovals } from "../code/codeWorkspaceApprovals";
-import { codeProjectReviewFlows } from "../code/codeProjectReviewFlows";
 import type { ThreadMoveRequest } from "../app/shellActions";
 import {
   Component,
@@ -3502,10 +3501,6 @@ function renderNonCodeTab(
       );
     }
     const availability = props.availabilityByProject.get(project.id);
-    const projectReviewFlows =
-      project.type === "code"
-        ? codeProjectReviewFlows(props.codeController, project.id)
-        : undefined;
     return (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading workspace" />}>
         <ProjectOverview
@@ -3536,7 +3531,7 @@ function renderNonCodeTab(
                   ),
                 },
               })}
-          {...(projectReviewFlows === undefined ? {} : { reviewFlows: projectReviewFlows })}
+          {...(project.type === "code" ? { reviewFlowsSettings: props.codeController } : {})}
           {...(props.spendCeilingClient === undefined
             ? {}
             : { spendCeilingClient: props.spendCeilingClient })}

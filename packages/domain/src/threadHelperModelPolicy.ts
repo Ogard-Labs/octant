@@ -1,9 +1,5 @@
-import type {
-  HelpersOfStartedThreads,
-  NativeHarnessRoutingConfiguration,
-  ThreadHelperModel,
-} from "@octant/contracts";
-import { MODEL_ROLES_NOT_FOR_HELPERS, modelRolesRouteHelpers } from "./nativeHarnessRoutingPolicy";
+import type { HelpersOfStartedThreads, ThreadHelperModel } from "@octant/contracts";
+import { modelRolesRouteHelpers } from "./nativeHarnessRoutingPolicy";
 
 /** The one model a person picked for a thread's helpers. */
 export type PickedHelperModel = Extract<ThreadHelperModel, { readonly kind: "model" }>;
@@ -77,19 +73,10 @@ export function helperModelSource(
 }
 
 /**
- * Whether model roles are set up for helpers: a role a helper is routed by
- * holds a model. With none, no helper is routed by a role, and each takes its
- * thread's model. A helper is routed by every role but the few no helper may
- * name, which are the roles `modelRolesForHelpers` lists; this reads them
- * without their names, since the window asks at start-up.
+ * Whether model roles are set up for helpers. It lives apart from these rules
+ * so the window's start-up code reads it alone.
  */
-export function helperModelRolesSetUp(
-  configuration: Pick<NativeHarnessRoutingConfiguration, "slots">,
-): boolean {
-  return configuration.slots.some(
-    (slot) => !MODEL_ROLES_NOT_FOR_HELPERS.includes(slot.id) && slot.candidates.length > 0,
-  );
-}
+export { helperModelRolesSetUp } from "./helperModelRoles";
 
 /** One choice the Agents row offers. `settings` is Use Settings: no choice on the thread. */
 export type ThreadHelperModelOption = "settings" | ThreadHelperModel["kind"];

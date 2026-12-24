@@ -11,6 +11,16 @@ export interface CodeProjectReviewFlows {
 }
 
 /**
+ * What the choice is read from and saved through: the window's Code settings.
+ * A Project's page receives this and reads the choice itself, so a window
+ * that opens no Project page loads none of the reading.
+ */
+export type CodeProjectReviewFlowsSettings = Pick<
+  CodeController,
+  "bootstrap" | "status" | "updateSettings"
+>;
+
+/**
  * A Code Project's own Review flows choice, read from and saved to Code
  * settings (docs/design/review-flows.md#a-projects-choice). Use Settings
  * removes the Project's entry, so Settings applies again. The whole map is
@@ -18,7 +28,7 @@ export interface CodeProjectReviewFlows {
  * Undefined until the window has read Code settings.
  */
 export function codeProjectReviewFlows(
-  controller: Pick<CodeController, "bootstrap" | "status" | "updateSettings">,
+  controller: CodeProjectReviewFlowsSettings,
   projectId: ProjectId,
 ): CodeProjectReviewFlows | undefined {
   const settings = controller.bootstrap?.settings;

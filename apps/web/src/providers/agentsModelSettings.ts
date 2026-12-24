@@ -12,7 +12,7 @@ import {
   type ThreadHelperModel,
 } from "@octant/contracts";
 import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
-import { helperModelRolesSetUp } from "@octant/domain/thread-helper-model-policy";
+import { helperModelRolesSetUp } from "@octant/domain/helper-model-roles";
 
 /**
  * What Settings says about the model a thread's agents run on, as a model

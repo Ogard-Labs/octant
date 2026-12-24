@@ -6,7 +6,7 @@ import {
   type NativeHarnessSlotId,
 } from "@octant/contracts";
 import { WORKER_ROLE_NAMES } from "./coordinatorWorkerChoicePolicy";
-import { MODEL_ROLES_NOT_FOR_HELPERS } from "./nativeHarnessRoutingPolicy";
+import { MODEL_ROLES_NOT_FOR_HELPERS } from "./helperModelRoles";
 
 /**
  * The names a person sees for the built-in model roles, by the id each is

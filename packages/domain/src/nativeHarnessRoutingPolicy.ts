@@ -89,18 +89,10 @@ export function nativeHarnessJobForRole(role: AgentRunRole): NativeHarnessJob {
 }
 
 /**
- * Built-in roles no helper may name, so a review flow's check is never offered
- * them either. Sees images and Advisor do other jobs, and Planner and Small
- * jobs are roles Settings itself hides. Every other role, the person's own
- * included, is one a helper may name. The list is here, apart from the roles'
- * names, so the window's start-up code can read it without them.
+ * The built-in roles no helper may name. They live apart from these rules so
+ * the window's start-up code reads them alone.
  */
-export const MODEL_ROLES_NOT_FOR_HELPERS: ReadonlyArray<NativeHarnessSlotId> = [
-  NATIVE_HARNESS_BUILT_IN_SLOTS.vision,
-  NATIVE_HARNESS_BUILT_IN_SLOTS.advisor,
-  NATIVE_HARNESS_BUILT_IN_SLOTS.plan,
-  NATIVE_HARNESS_BUILT_IN_SLOTS.smol,
-];
+export { MODEL_ROLES_NOT_FOR_HELPERS } from "./helperModelRoles";
 
 /**
  * Whether model roles route a thread's helper that names no model. They

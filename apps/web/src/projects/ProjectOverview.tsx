@@ -62,6 +62,10 @@ import { ProjectDesktopRecipeSection } from "./ProjectDesktopRecipeSection";
 import { ProjectAutoReviewerSection } from "./ProjectAutoReviewerSection";
 import { KeptGenerationChoice } from "./KeptGenerationChoice";
 import { ProjectPullRequestReviewerSection } from "../code/PullRequestReviewerSettings";
+import {
+  codeProjectReviewFlows,
+  type CodeProjectReviewFlowsSettings,
+} from "../code/codeProjectReviewFlows";
 
 const LazyProjectLinearTargetSection = lazy(() =>
   import("./ProjectLinearTargetSection").then((module) => ({
@@ -72,10 +76,7 @@ import {
   ProjectModelRolesSection,
   type ProjectModelRolesSectionProps,
 } from "./ProjectModelRolesSection";
-import {
-  ProjectReviewFlowsChoice,
-  type ProjectReviewFlowsChoiceProps,
-} from "./ProjectReviewFlowsChoice";
+import { ProjectReviewFlowsChoice } from "./ProjectReviewFlowsChoice";
 import { ProjectPermissionModeSection } from "./ProjectPermissionModeSection";
 import { ProjectProviderPolicySection } from "./ProjectProviderPolicySection";
 import { ProjectNativeProvidersSection } from "./ProjectNativeProvidersSection";
@@ -236,11 +237,11 @@ export interface ProjectOverviewProps {
   /** Absent when the window cannot reach the host's model roles; the Models section is then not shown. */
   readonly modelRoles?: Omit<ProjectModelRolesSectionProps, "projectId" | "disabled">;
   /**
-   * A Code Project's own Review flows choice, kept in Code settings and shown
-   * under Models. Absent until the window has read those settings; the choice
-   * is then not shown.
+   * The Code settings a Code Project's own Review flows choice is read from
+   * and saved through. The choice is shown under Models once the window has
+   * read those settings. Absent where the page has none to read.
    */
-  readonly reviewFlows?: ProjectReviewFlowsChoiceProps;
+  readonly reviewFlowsSettings?: CodeProjectReviewFlowsSettings;
 }
 
 const MAX_ICON_BYTES = 262_144;
@@ -272,7 +273,10 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const archived = props.project.lifecycle === "archived";
   const connectionStale = props.connectionStale === true;
   // Review flows reach only a Code Project's coordinators and workers.
-  const reviewFlows = props.project.type === "code" ? props.reviewFlows : undefined;
+  const reviewFlows =
+    props.project.type === "code" && props.reviewFlowsSettings !== undefined
+      ? codeProjectReviewFlows(props.reviewFlowsSettings, props.project.id)
+      : undefined;
   const allowRootRelink = props.allowRootRelink !== false;
   const { onAddExtraFolder, onRemoveExtraFolder } = props;
   const unavailable = props.project.type !== "chat" && props.availability?.status === "unavailable";
