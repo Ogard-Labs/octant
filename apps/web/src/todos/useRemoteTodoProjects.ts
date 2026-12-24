@@ -3,7 +3,7 @@ import type { RemoteSessionBridge } from "@octant/client-runtime";
 import type { CodeNavigation } from "@octant/contracts/code";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { RemoteProductClients } from "../remote/remoteProductClients";
+import { pairedComputerNavigation } from "../host/pairedComputerNavigation";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
 import { newestTodoThread } from "./todoThreadModel";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
@@ -64,7 +64,7 @@ const EMPTY_ROWS: readonly RemoteTodoThreadRows[] = [];
 type ThreadLinks = Readonly<Record<TodoThreadLink["mode"], Set<string>>>;
 
 async function linkedRows(
-  clients: RemoteProductClients,
+  clients: ReturnType<typeof pairedComputerNavigation>,
   mode: TodoThreadLink["mode"],
   links: ThreadLinks,
   signal: AbortSignal,
@@ -88,7 +88,7 @@ async function linkedRows(
       );
     }
     case "code":
-      return codeTodoThreadRows(await clients.code.navigation(), ids);
+      return codeTodoThreadRows(await clients.forTodos(), ids);
     case "work": {
       const { threads, runtime } = await clients.workThread.navigation();
       return buildWorkThreadNavigation(
@@ -105,7 +105,6 @@ export function useRemoteTodoProjects(
   /** Only the open page renders status for a to-do's newest linked thread. */
   visibleTodos: readonly Todo[] | undefined,
 ): RemoteTodoProjects {
-  const [clients] = useState(() => new WeakMap<RemoteSessionBridge, RemoteProductClients>());
   const links = useMemo(() => {
     const needed = new Map<string, ThreadLinks>();
     for (const todo of visibleTodos ?? []) {
@@ -139,30 +138,15 @@ export function useRemoteTodoProjects(
         readyBridges.get(row.hostId) === row.bridge;
       setProjects((current) => (current.every(valid) ? current : current.filter(valid)));
       setThreadRows((current) => (current.every(valid) ? current : current.filter(valid)));
-      if (ready.length === 0) return;
-      let createRemoteProductClients:
-        | (typeof import("../remote/remoteProductClients"))["createRemoteProductClients"]
-        | undefined;
-      try {
-        ({ createRemoteProductClients } = await import("../remote/remoteProductClients"));
-      } catch {
-        return;
-      }
-      if (signal.aborted) return;
-      // Keep each bridge's incremental navigation cursors across visible refreshes.
-      // The list readers reset them when the underlying paired session changes.
-      const readyWithClients = ready.map((slot) => {
-        let product = clients.get(slot.bridge);
-        if (product === undefined) {
-          product = createRemoteProductClients(slot.bridge);
-          clients.set(slot.bridge, product);
-        }
-        return { ...slot, clients: product };
-      });
+      if (ready.length === 0 || signal.aborted) return;
+      const readyWithClients = ready.map((slot) => ({
+        ...slot,
+        clients: pairedComputerNavigation(slot.bridge),
+      }));
       const [projectResults, navigationResults] = await Promise.all([
         Promise.allSettled(
           readyWithClients.map(async (slot) => {
-            const view = await slot.clients.project.bootstrap();
+            const view = await slot.clients.listProjects();
             return view.active
               .filter((project) => project.lifecycle === "active")
               .map((project) => ({
@@ -193,17 +177,26 @@ export function useRemoteTodoProjects(
         ),
       ]);
       if (!signal.aborted) {
+        // A reconnect can replace a session without replacing its bridge.
+        const current = (index: number) => {
+          const slot = readyWithClients[index];
+          return slot !== undefined && slot.clients.isCurrent(transports?.get(slot.hostId));
+        };
         setProjects(
-          projectResults.flatMap((result) => (result.status === "fulfilled" ? result.value : [])),
+          projectResults.flatMap((result, index) =>
+            current(index) && result.status === "fulfilled" ? result.value : [],
+          ),
         );
         setThreadRows(
-          navigationResults.flatMap((result) =>
-            result.status === "fulfilled" && result.value !== undefined ? [result.value] : [],
+          navigationResults.flatMap((result, index) =>
+            current(index) && result.status === "fulfilled" && result.value !== undefined
+              ? [result.value]
+              : [],
           ),
         );
       }
     },
-    [clients, links, transports],
+    [links, transports],
   );
   useVisibleRefresh(transports === undefined ? undefined : refresh, revision, 30_000);
   return {

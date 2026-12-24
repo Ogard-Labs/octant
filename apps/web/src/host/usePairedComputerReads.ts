@@ -61,15 +61,8 @@ export function usePairedComputerReads(input: {
       const { hostId, bridge } = slot;
       if (!bridge || pending.has(reader)) return;
       pending.add(reader);
-      const isCurrent = () => {
-        if (current.get(hostId) !== reader) return false;
-        const live = transports.get(hostId);
-        return (
-          live?.state.kind === "ready" &&
-          live.bridge === bridge &&
-          pairedComputerNavigation(bridge) === reader
-        );
-      };
+      const isCurrent = () =>
+        current.get(hostId) === reader && reader.isCurrent(transports.get(hostId));
       try {
         const contribution = await readHostContribution(slot, () => reader.forSidebar(hostId));
         if (!isCurrent() || samePollingData(cache.get(hostId), contribution)) return;

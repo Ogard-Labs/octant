@@ -1,6 +1,6 @@
 import { decodeTodoListView } from "@octant/contracts/todos";
 import { decodeHostId } from "@octant/contracts/host";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type {
   FederatedHostTransportSlot,
   HostFederationTransports,
@@ -15,16 +15,19 @@ const remoteReads = vi.hoisted(() => ({
   chatNavigation: vi.fn(),
   codeNavigation: vi.fn(),
   workNavigation: vi.fn(),
+  isCurrent: vi.fn(() => true),
 }));
 
-vi.mock("../remote/remoteProductClients", () => ({
-  createRemoteProductClients: () => ({
-    project: { bootstrap: remoteReads.projectBootstrap },
+vi.mock("../host/pairedComputerNavigation", () => {
+  const reader = {
+    isCurrent: remoteReads.isCurrent,
+    listProjects: remoteReads.projectBootstrap,
     chat: { navigation: remoteReads.chatNavigation },
-    code: { navigation: remoteReads.codeNavigation },
+    forTodos: remoteReads.codeNavigation,
     workThread: { navigation: remoteReads.workNavigation },
-  }),
-}));
+  };
+  return { pairedComputerNavigation: () => reader };
+});
 
 const hostId = decodeHostId("22222222-2222-4222-8222-222222222222");
 const bridge = {} as unknown as RemoteSessionBridge;
@@ -91,6 +94,23 @@ describe("paired to-do thread navigation", () => {
     expect(remoteReads.codeNavigation).not.toHaveBeenCalled();
     unmount();
   });
+  it("drops replies after the session is replaced on the same bridge", async () => {
+    const delayed = Promise.withResolvers<unknown>();
+    remoteReads.projectBootstrap.mockReturnValueOnce(delayed.promise);
+    remoteReads.chatNavigation.mockResolvedValueOnce({ threads: [] });
+    remoteReads.codeNavigation.mockResolvedValueOnce({ threads: [], runtime: [] });
+    const { result, unmount } = renderHook(() => useRemoteTodoProjects(transports, 0, linkedTodos));
+    await waitFor(() => expect(remoteReads.projectBootstrap).toHaveBeenCalledOnce());
+    remoteReads.isCurrent.mockReturnValue(false);
+    await act(async () => {
+      delayed.resolve({ active: [{ lifecycle: "active" }] });
+    });
+    expect(result.current.projects).toEqual([]);
+    expect(result.current.threadRows).toEqual([]);
+    remoteReads.isCurrent.mockReturnValue(true);
+    unmount();
+  });
+
   it("keeps a completed Chat thread when Code navigation fails", async () => {
     const completedAt = "2026-11-14T10:00:00.000Z";
     remoteReads.projectBootstrap.mockResolvedValue({ active: [] });

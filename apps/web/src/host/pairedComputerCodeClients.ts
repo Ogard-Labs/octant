@@ -17,7 +17,7 @@ import {
   createGithubCloneClient,
   type GithubCloneClient,
 } from "@octant/client-runtime/github-clone-client";
-import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
+import type { ProjectClient } from "@octant/client-runtime/project-client";
 import { createProviderClient, type ProviderClient } from "@octant/client-runtime/provider-client";
 import {
   createThreadVideoResults,
@@ -66,7 +66,7 @@ export interface PairedComputerCodeClients {
 export function createPairedComputerCodeClients(
   bridge: RemoteSessionBridge,
 ): PairedComputerCodeClients {
-  const { port, code } = pairedComputerNavigation(bridge);
+  const { port, code, project } = pairedComputerNavigation(bridge);
   return {
     browserAutomation: createBrowserAutomationClient(port),
     code: {
@@ -75,7 +75,7 @@ export function createPairedComputerCodeClients(
       navigation: () => pairedComputerNavigation(bridge).refresh(),
     },
     desktop: createDesktopPaneClient(port),
-    project: createProjectClient(port),
+    project,
     provider: createProviderClient({ ...port, probeViaCommand: true }),
     videoResults: createThreadVideoResults(port),
     folderBrowse: createFolderBrowseClient(port),

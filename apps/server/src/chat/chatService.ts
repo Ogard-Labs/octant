@@ -7,6 +7,7 @@ import {
   type ConversationInputReceipt,
 } from "@octant/contracts/conversation-inputs";
 import type { TurnAcceptance } from "../hostDrain";
+import { TurnAdmissions } from "../turnAdmissions";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
@@ -1576,8 +1577,7 @@ export class ChatService {
   readonly #activeAttempts = new Map<string, AbortController>();
   readonly #activeThreadExecutions = new Set<string>();
   readonly #threadAdmissions = new Map<string, Promise<void>>();
-  /** Admissions of a turn or a resumed attempt, queued or being prepared, per thread. */
-  readonly #startingTurns = new Map<string, number>();
+  readonly #startingTurns = new TurnAdmissions<ChatThreadId>();
 
   constructor(options: ChatServiceOptions) {
     this.#persistence = options.persistence;
@@ -6314,9 +6314,9 @@ export class ChatService {
       }
       this.#admitHarnessTurn(thread);
       this.#assertNotCompacting(thread.id);
-      const startingKey = String(thread.id);
-      this.#startingTurns.set(startingKey, (this.#startingTurns.get(startingKey) ?? 0) + 1);
-      try {
+      // The question answer already holds thread admission. Only a recovered
+      // question needs a new turn, so count its preparation from here.
+      return this.#startingTurns.track(thread.id, async () => {
         const timestamp = decodeTimestamp(this.#clock());
         const continuationPrompt = restoredQuestionContinuationPrompt(question, answer);
         const submissionId = decodeChatSubmissionId(
@@ -6446,11 +6446,7 @@ export class ChatService {
           prompt: continuationPrompt,
           prepared,
         };
-      } finally {
-        const remaining = (this.#startingTurns.get(startingKey) ?? 1) - 1;
-        if (remaining === 0) this.#startingTurns.delete(startingKey);
-        else this.#startingTurns.set(startingKey, remaining);
-      }
+      });
     });
     if (outcome.kind === "live") return { kind: "attempt-updated", attempt: outcome.attempt };
     void this.#runAttempt({
@@ -10289,19 +10285,11 @@ export class ChatService {
    * would be failed by that plan after its summary was paid for.
    */
   isTurnStarting(threadId: ChatThreadId): boolean {
-    return this.#startingTurns.has(String(threadId));
+    return this.#startingTurns.has(threadId);
   }
 
-  async #withTurnAdmission<T>(threadId: ChatThreadId, work: () => Promise<T>): Promise<T> {
-    const key = String(threadId);
-    this.#startingTurns.set(key, (this.#startingTurns.get(key) ?? 0) + 1);
-    try {
-      return await this.#withThreadAdmission(threadId, work);
-    } finally {
-      const remaining = (this.#startingTurns.get(key) ?? 1) - 1;
-      if (remaining === 0) this.#startingTurns.delete(key);
-      else this.#startingTurns.set(key, remaining);
-    }
+  #withTurnAdmission<T>(threadId: ChatThreadId, work: () => Promise<T>): Promise<T> {
+    return this.#startingTurns.track(threadId, () => this.#withThreadAdmission(threadId, work));
   }
 
   #assertNotMoving(threadId: string): void {

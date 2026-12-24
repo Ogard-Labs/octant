@@ -1304,8 +1304,10 @@ describe("RemoteWorkspace", () => {
 
   it("opens the thread a desktop window chose from its list of another computer's threads", async () => {
     const { clients, coordinator } = coordinatorFixture();
-    render(
+    const onActiveThreadChange = vi.fn();
+    const { unmount } = render(
       <RemoteCodeSurface
+        onActiveThreadChange={onActiveThreadChange}
         actsAsHostPerson
         clients={clients}
         connected
@@ -1322,6 +1324,9 @@ describe("RemoteWorkspace", () => {
     expect(
       await screen.findByRole("article", { name: "Proposed worker: Fix the flaky test" }),
     ).toBeInTheDocument();
+    expect(onActiveThreadChange).toHaveBeenLastCalledWith(coordinator.id);
+    unmount();
+    expect(onActiveThreadChange).toHaveBeenLastCalledWith(undefined);
   });
 
   it("opens a to-do-selected Code thread while continuation links are isolated", async () => {

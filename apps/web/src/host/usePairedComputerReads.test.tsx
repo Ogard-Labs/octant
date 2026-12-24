@@ -4,6 +4,7 @@ import type { HostFederationTransports } from "@octant/client-runtime/host-feder
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { createPairedComputerCodeClients } from "./pairedComputerCodeClients";
+import { pairedComputerNavigation } from "./pairedComputerNavigation";
 import { createRefreshTicks, usePairedComputerReads } from "./usePairedComputerReads";
 
 function navigation(title: string) {
@@ -126,6 +127,43 @@ it("shares the navigation cursor until reconnect and remembers an older computer
   await advance();
   expect(slot.read).toHaveBeenLastCalledWith(undefined);
   expect(slot.pending).toHaveBeenCalledTimes(4);
+});
+
+it("only shares concurrent project discovery reads, keeping command refreshes independent", async () => {
+  const host = computer(1);
+  const reader = pairedComputerNavigation(host.bridge);
+  const surface = createPairedComputerCodeClients(host.bridge);
+  const bootstrap = vi.spyOn(surface.project, "bootstrap").mockRejectedValue(new Error("offline"));
+  const first = reader.listProjects();
+  expect(pairedComputerNavigation(host.bridge).listProjects()).toBe(first);
+  await expect(surface.project.bootstrap()).rejects.toThrow("offline");
+  await expect(first).rejects.toThrow("offline");
+  await expect(reader.listProjects()).rejects.toThrow("offline");
+  expect(bootstrap).toHaveBeenCalledTimes(3);
+});
+
+it("shares one navigation read between To-dos and the sidebar in either order for one session", async () => {
+  vi.useFakeTimers();
+  const host = computer(1);
+  const reader = pairedComputerNavigation(host.bridge);
+  await Promise.all([reader.forTodos(), reader.forSidebar(host.hostId)]);
+  expect(host.read).toHaveBeenCalledTimes(1);
+  expect(host.pending).toHaveBeenCalledTimes(2);
+  await reader.forSidebar(host.hostId);
+  await reader.forTodos();
+  expect(host.read).toHaveBeenCalledTimes(2);
+  expect(host.pending).toHaveBeenCalledTimes(3);
+  await reader.refresh();
+  await Promise.all([reader.forTodos(), reader.forSidebar(host.hostId)]);
+  expect(host.read).toHaveBeenCalledTimes(3);
+  await reader.refresh();
+  await advance(5_001);
+  await reader.forTodos();
+  expect(host.read).toHaveBeenCalledTimes(5);
+  host.connection.session.mockReturnValue({});
+  await pairedComputerNavigation(host.bridge).forSidebar(host.hostId);
+  expect(host.read).toHaveBeenCalledTimes(6);
+  expect(host.read).toHaveBeenLastCalledWith(undefined);
 });
 
 it("the sidebar can join a paired Code read but command refreshes always reach the host", async () => {

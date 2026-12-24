@@ -5,6 +5,7 @@ import type {
   CodeThreadId,
 } from "@octant/contracts";
 import { turnBlocksInPlaceRestore } from "@octant/domain/code-policy";
+import { TurnAdmissions } from "../turnAdmissions";
 import type { CodeTurnOutcome } from "./codeTurnRunner";
 
 type StartCommand = Extract<CodeOperationCommand, { kind: "start-provider-turn" }>;
@@ -23,7 +24,7 @@ interface OwnedTurn {
  * Journal state, grants, and resource cleanup stay with the runtime.
  */
 export class CodeTurnOwnership<Turn extends OwnedTurn> {
-  readonly #checking = new Map<string, number>();
+  readonly #checking = new TurnAdmissions<CodeThreadId>();
   readonly #pending = new Map<string, StartCommand[]>();
   readonly #active: Map<string, Turn>;
 
@@ -37,15 +38,7 @@ export class CodeTurnOwnership<Turn extends OwnedTurn> {
 
   /** Compaction and session adoption must wait even during the model probe. */
   holdAdmission(threadId: CodeThreadId): () => void {
-    this.#checking.set(threadId, (this.#checking.get(threadId) ?? 0) + 1);
-    let held = true;
-    return () => {
-      if (!held) return;
-      held = false;
-      const count = this.#checking.get(threadId);
-      if (count === undefined || count <= 1) this.#checking.delete(threadId);
-      else this.#checking.set(threadId, count - 1);
-    };
+    return this.#checking.hold(threadId);
   }
 
   turnUnderWay(threadId: string): boolean {

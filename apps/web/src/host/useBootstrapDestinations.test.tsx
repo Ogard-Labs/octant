@@ -11,7 +11,9 @@ import { useBootstrapDestinations } from "./useBootstrapDestinations";
 const DEVBOX_HOST_ID = decodeHostId("55555555-5555-4555-8555-555555555555");
 
 function makeMockBridge(standing: { readonly actsAsHostPerson: boolean }): RemoteSessionBridge {
+  const session = {};
   const connection: RemoteConnection = {
+    session: () => session,
     authenticatedFetch: vi.fn(async (input) => {
       if (input.path === "/api/remote/auth/device") {
         return Response.json({
