@@ -8,6 +8,7 @@ import type {
 import { useEffect, useState, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -16,6 +17,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { CloudCopyForm, copyDestinations } from "./CloudDocumentDestination";
 import { CloudEntries } from "./CloudFolder";
 import { CloudPane } from "./CloudPane";
+import { CloudSheetRange } from "./CloudSheetRange";
 import type { CloudDocuments, CloudRoot } from "./cloudDocuments";
 import { useCloudWrite } from "./useCloudWrite";
 
@@ -181,6 +183,10 @@ function Selection(
   const destinations = copyDestinations(documents, opened.copyFormat, opened.copyDestinationRef);
   const canCopy = opened.canCopy && destinations.length > 0;
   const editable = writable && (canSave || canCopy);
+  const rangePreview =
+    base.content.kind === "formula" && base.content.anchor.includes(":") ? (
+      <CloudSheetRange anchor={base.content.anchor} text={base.content.text} />
+    ) : null;
 
   function finish(
     result: CloudDocumentResult,
@@ -243,6 +249,7 @@ function Selection(
       ) : (
         <NativeSelection
           edit={edit}
+          rangePreview={conflict ? null : rangePreview}
           anchor={anchor}
           onAnchorChange={setAnchor}
           locked={locked}
@@ -316,7 +323,7 @@ function Selection(
               {base.content.kind !== "bytes" && (
                 <div>
                   <h3 className="oct-meta">Current version · {base.content.anchor}</h3>
-                  <p className="whitespace-pre-wrap">{base.content.text}</p>
+                  {rangePreview ?? <p className="whitespace-pre-wrap">{base.content.text}</p>}
                   <p className="oct-meta">
                     The selection may have moved. Compare it with your edit before copying.
                   </p>
@@ -384,6 +391,7 @@ function Selection(
 
 function NativeSelection(props: {
   readonly edit: Native;
+  readonly rangePreview: ReactNode;
   readonly anchor: string;
   readonly onAnchorChange: (anchor: string) => void;
   readonly dirty: boolean;
@@ -393,6 +401,7 @@ function NativeSelection(props: {
   readonly onSelect: (anchor: string) => void;
 }) {
   const { edit, anchor } = props;
+  const [restoredChanges] = useState(props.dirty);
   const label = { paragraph: "Paragraph", formula: "Formula", shape: "Shape" }[edit.kind];
   const disabled = props.locked || props.dirty;
   const selectionLabel = {
@@ -400,6 +409,23 @@ function NativeSelection(props: {
     formula: "Cell or range",
     shape: "Shape ID",
   }[edit.kind];
+  const field = (
+    <label className="grid min-w-0 gap-1">
+      <span className="oct-meta">
+        {label} · {edit.anchor}
+        {props.editable ? "" : " · Read only"}
+      </span>
+      {edit.kind === "formula" && edit.anchor.includes(":") && (
+        <span className="oct-meta">Separate cells with tabs and rows with line breaks.</span>
+      )}
+      <OctantTextarea
+        value={edit.text}
+        maxLength={65536}
+        readOnly={!props.editable || props.locked || anchor !== edit.anchor}
+        onChange={(event) => props.onChange(event.currentTarget.value)}
+      />
+    </label>
+  );
   return (
     <>
       <form
@@ -422,21 +448,24 @@ function NativeSelection(props: {
           Open selection
         </OctantButton>
       </form>
-      <label className="grid min-w-0 gap-1">
-        <span className="oct-meta">
-          {label} · {edit.anchor}
-          {props.editable ? "" : " · Read only"}
-        </span>
-        {edit.kind === "formula" && edit.anchor.includes(":") && (
-          <span className="oct-meta">Separate cells with tabs and rows with line breaks.</span>
-        )}
-        <OctantTextarea
-          value={edit.text}
-          maxLength={65536}
-          readOnly={!props.editable || props.locked || anchor !== edit.anchor}
-          onChange={(event) => props.onChange(event.currentTarget.value)}
-        />
-      </label>
+      {props.rangePreview ? (
+        <>
+          <div className="grid min-w-0 gap-1">
+            <h3 className="oct-meta">Opened range · {edit.anchor}</h3>
+            {props.rangePreview}
+          </div>
+          {(props.editable || props.dirty) && (
+            <OctantCollapsible
+              summary={props.dirty ? "Your changes" : "Edit as text"}
+              open={restoredChanges}
+            >
+              {field}
+            </OctantCollapsible>
+          )}
+        </>
+      ) : (
+        field
+      )}
     </>
   );
 }

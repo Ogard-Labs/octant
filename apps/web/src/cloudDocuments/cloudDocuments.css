@@ -22,3 +22,19 @@
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
 }
+
+.cloud-document-body .preview-workbook .preview-viewer__body,
+.cloud-sheet-text {
+  max-height: min(45vh, 28rem);
+  min-width: 0;
+  overflow: auto;
+}
+
+.cloud-document-body .preview-workbook .preview-table :is(td, .rownum) {
+  white-space: pre;
+}
+
+.cloud-sheet-text {
+  white-space: pre-wrap;
+  user-select: text;
+}
