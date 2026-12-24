@@ -432,6 +432,284 @@ describe("WorkTurnService", () => {
     await fixture.waitForIdle();
     expect(fixture.projection.lookup(ids.request)?.status).toBe("cancelled");
   });
+  it("does not cancel a Work turn that finishes during the window access check", async () => {
+    const release = deferred<void>();
+    const authorize = deferred<void>();
+    const fixture = serviceFixture({
+      turnRuntime: {
+        run: async () => {
+          await release.promise;
+          return { kind: "completed", response: "Done" };
+        },
+      },
+    });
+    await fixture.service.startFirstTurn(ids.window, startCommand());
+    const thread = await fixture.threads.read();
+    fixture.threads.read.mockImplementationOnce(async () => {
+      await authorize.promise;
+      return thread;
+    });
+    const stopping = fixture.service.cancelFirstTurn(ids.window, {
+      kind: "cancel-work-turn",
+      requestId: ids.request,
+      turnId: ids.turn,
+      threadId: ids.thread,
+    });
+    release.resolve();
+    await fixture.waitForIdle();
+    authorize.resolve();
+    await expect(stopping).resolves.toMatchObject({
+      kind: "turn-already-terminal",
+      status: "completed",
+    });
+    expect(fixture.projection.lookup(ids.request)?.status).toBe("completed");
+  });
+
+  it("keeps Stop terminal when it arrives after acceptance but before launch", async () => {
+    const drain = new HostDrain({ now: Date.now });
+    const start = deferred<void>();
+    const prepared = deferred<void>();
+    const run = vi.fn<WorkTurnRuntimePort["run"]>();
+    const settle = vi.fn();
+    const fixture = serviceFixture({
+      runtimeScratch: {
+        forLaunch: async () => {
+          start.resolve();
+          await prepared.promise;
+          return undefined;
+        },
+      },
+      turnRuntime: { run },
+      nativeHarness: {
+        contextFor: () => [],
+        acceptTurn: (scope) => drain.accept(scope),
+        turnStarted: (scope) => drain.turnStarted(scope),
+        turnCompleted: vi.fn(async () => undefined),
+        turnEnded: (scope) => drain.turnEnded(scope),
+      },
+      spendCeiling: { admit: vi.fn().mockReturnValue({ status: "admitted" }), settle },
+    });
+    const accepted = fixture.service.startFirstTurn(ids.window, startCommand());
+    await start.promise;
+    expect(drain.enter(10)).toEqual({ state: "draining", running: 1 });
+    await fixture.service.cancelFirstTurn(ids.window, {
+      kind: "cancel-work-turn",
+      requestId: ids.request,
+      turnId: ids.turn,
+      threadId: ids.thread,
+    });
+    prepared.resolve();
+    await expect(accepted).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { status: "cancelled" },
+    });
+    expect(fixture.projection.lookup(ids.request)?.status).toBe("cancelled");
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+    expect(run).not.toHaveBeenCalled();
+    expect(settle).toHaveBeenCalledOnce();
+    expect(drain.status()).toEqual({ state: "drained" });
+  });
+
+  it("settles a preparation failure after acceptance and releases the thread and spend", async () => {
+    const settle = vi.fn();
+    const run = vi.fn<WorkTurnRuntimePort["run"]>();
+    const fixture = serviceFixture({
+      turnRuntime: { run },
+      runtimeScratch: {
+        forLaunch: async () => {
+          throw new Error("scratch unavailable");
+        },
+      },
+      spendCeiling: { admit: vi.fn().mockReturnValue({ status: "admitted" }), settle },
+    });
+    await expect(fixture.service.startFirstTurn(ids.window, startCommand())).rejects.toThrow(
+      "scratch unavailable",
+    );
+    expect(run).not.toHaveBeenCalled();
+    expect(fixture.projection.lookup(ids.request)?.status).toBe("failed");
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+    expect(fixture.service.isTurnStarting(ids.thread)).toBe(false);
+    expect(settle).toHaveBeenCalledOnce();
+  });
+
+  it.each(["preparation", "runtime"])(
+    "settles a rejected Work %s, closes tools once and admits the next turn",
+    async (phase) => {
+      const fault = new Error("launch failed");
+      const close = vi.fn(async () => undefined);
+      const finish = vi.fn(() => undefined);
+      const run = vi.fn<WorkTurnRuntimePort["run"]>(async (input) => {
+        await input.appManagedTools?.close?.();
+        if (input.command.requestId === ids.request) throw fault;
+        return { kind: "completed", response: "Done" };
+      });
+      const fixture = serviceFixture({
+        turnRuntime: { run },
+        turnFileObserver: { observe: () => ({ finish }) } as never,
+        resolveAppManagedTools: () => ({
+          definitions: [],
+          execute: async () => ({ result: {} }),
+          close,
+        }),
+      });
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        await fixture.service.startFirstTurn(ids.window, startCommand(), {
+          admissionCurrent: (stage) => {
+            if (phase === "preparation" && stage === "preparation") throw fault;
+            return true;
+          },
+        });
+        await vi.waitFor(() => expect(logged).toHaveBeenCalledWith(expect.any(String), fault));
+        expect(fixture.projection.lookup(ids.request)).toMatchObject({
+          status: "failed",
+          failure: { category: "unavailable" },
+        });
+        expect(fixture.service.turnUnderWay(ids.thread)).toBe(false);
+        expect(close).toHaveBeenCalledOnce();
+        expect(run).toHaveBeenCalledTimes(phase === "runtime" ? 1 : 0);
+        expect(finish).toHaveBeenCalledTimes(phase === "runtime" ? 1 : 0);
+        const next = decodeWorkTurnRequestId(randomUUID());
+        await fixture.service.startFirstTurn(ids.window, {
+          ...startCommand(),
+          requestId: next,
+          turnId: randomUUID(),
+        });
+        await fixture.waitForIdle(next);
+        expect(fixture.projection.lookup(next)?.status).toBe("completed");
+      } finally {
+        logged.mockRestore();
+      }
+    },
+  );
+
+  it("replays an accepted image request after a racing retry released the staging slot", async () => {
+    const attachmentId = decodeWorkAttachmentId(randomUUID());
+    const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => ({
+      kind: "completed",
+      response: "Done",
+    }));
+    const fixture = serviceFixture({
+      attachments: await attachmentStore(),
+      supportsAttachments: () => true,
+      turnRuntime: { run },
+    });
+    await fixture.service.stageAttachment(ids.window, {
+      threadId: ids.thread,
+      attachmentId,
+      displayName: "mockup.png",
+      mediaType: "image/png",
+      bytes: new Uint8Array([137, 80, 78]),
+    });
+    const resolving = deferred<void>();
+    const resume = deferred<void>();
+    fixture.workingDirectories.resolve.mockImplementationOnce(async (root) => {
+      resolving.resolve();
+      await resume.promise;
+      return root;
+    });
+    const command = { ...startCommand(), attachmentIds: [attachmentId] };
+    const pending = fixture.service.startFirstTurn(ids.window, command);
+    await resolving.promise;
+    try {
+      await fixture.service.startFirstTurn(ids.window, command);
+      await fixture.waitForIdle();
+    } finally {
+      resume.resolve();
+    }
+    await expect(pending).resolves.toMatchObject({
+      kind: "accepted",
+      turn: { requestId: ids.request, status: "completed" },
+    });
+    expect(run).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["retry", "running"],
+    ["competing send", "running"],
+    ["retry", "completed"],
+    ["competing send", "completed"],
+  ])("settles a racing %s when the winning Work turn is %s", async (kind, status) => {
+    const gate = deferred<void>();
+    const preparing = deferred<void>();
+    const running = deferred<void>();
+    let first = true;
+    const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => {
+      await running.promise;
+      return { kind: "completed", response: "Done" };
+    });
+    const admit = vi.fn().mockReturnValue({ status: "admitted" });
+    const settle = vi.fn();
+    const fixture = serviceFixture({
+      turnRuntime: { run },
+      spendCeiling: { admit, settle },
+      resolveFileMentionContext: async () => {
+        if (first) {
+          first = false;
+          preparing.resolve();
+          await gate.promise;
+        }
+        return [];
+      },
+    });
+    const command = { ...startCommand(), fileMentionPaths: ["brief.txt"] };
+    const pending = fixture.service.startFirstTurn(
+      ids.window,
+      kind === "retry" ? command : { ...command, requestId: randomUUID(), turnId: randomUUID() },
+    );
+    await preparing.promise;
+    try {
+      await fixture.service.startFirstTurn(ids.window, command);
+      if (status === "completed") {
+        running.resolve();
+        await fixture.waitForIdle();
+        expect(fixture.projection.lookup(ids.request)?.status).toBe("completed");
+      }
+      gate.resolve();
+      if (kind === "retry")
+        await expect(pending).resolves.toMatchObject({
+          kind: "accepted",
+          turn: { requestId: ids.request },
+        });
+      else await expect(pending).rejects.toMatchObject({ failure: { category: "stale" } });
+      expect(fixture.projection.listForThread(ids.thread)).toHaveLength(1);
+      expect(admit).toHaveBeenCalledOnce();
+      expect(settle).toHaveBeenCalledTimes(status === "completed" ? 1 : 0);
+      expect(fixture.service.isTurnActive(ids.thread)).toBe(status === "running");
+      expect(run).toHaveBeenCalledOnce();
+    } finally {
+      gate.resolve();
+      running.resolve();
+      await fixture.waitForIdle();
+    }
+    expect(settle).toHaveBeenCalledOnce();
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+  });
+
+  it("keeps a historical wait in the transcript without holding a later settled turn busy", async () => {
+    const run = vi
+      .fn<WorkTurnRuntimePort["run"]>()
+      .mockResolvedValueOnce({
+        kind: "waiting",
+        failure: { category: "unavailable", message: "Paused" },
+      })
+      .mockResolvedValueOnce({ kind: "completed", response: "Done" });
+    const fixture = serviceFixture({ turnRuntime: { run } });
+    await fixture.service.startFirstTurn(ids.window, startCommand());
+    await fixture.waitForIdle();
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(true);
+    const next = decodeWorkTurnRequestId(randomUUID());
+    await fixture.service.startFirstTurn(ids.window, {
+      ...startCommand(),
+      requestId: next,
+      turnId: randomUUID(),
+    });
+    await fixture.waitForIdle(next);
+    expect(fixture.projection.lookup(ids.request)?.status).toBe("waiting");
+    expect(fixture.projection.lookup(next)?.status).toBe("completed");
+    expect(fixture.service.isTurnActive(ids.thread)).toBe(false);
+  });
+
   it("hands the thread's runtime scratch to its turn", async () => {
     const run = vi.fn<WorkTurnRuntimePort["run"]>(async () => ({
       kind: "completed" as const,

@@ -8,7 +8,7 @@ import {
   type AttachedFileByPath,
 } from "../attachments/attachedFiles";
 import type { TurnAcceptance } from "../hostDrain";
-import { TurnAdmissions } from "../turnAdmissions";
+import { TurnOwnership } from "../turnOwnership";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputReceipt } from "@octant/contracts/conversation-inputs";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
@@ -203,7 +203,7 @@ import {
 } from "../persistence/journalErrors";
 import { ProjectionApplicationFailed } from "../persistence/projection";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
-import type { WorkTurnFileObserver } from "./workTurnFileObserver";
+import type { WorkTurnFileObserver, WorkTurnObservation } from "./workTurnFileObserver";
 import type { WorkProjectStatusFiles } from "./workProjectStatusFiles";
 import { designSystemFolders, type DesignSystemFiles } from "../designSystems/designSystemFiles";
 import { designSystemTurnContext } from "../designSystems/designSystemContext";
@@ -340,6 +340,35 @@ interface WorkUsageFacts {
   readonly contextTokens?: number | undefined;
   readonly contextWindow?: number | undefined;
   readonly providerExecutionDurationMs?: number | undefined;
+}
+
+/** The service owns prepared tools until the runtime takes over cleanup. */
+class PreparedWorkTools {
+  #tools: AppManagedToolSet | undefined;
+
+  constructor(tools: AppManagedToolSet | undefined) {
+    this.#tools = tools;
+  }
+
+  get available(): AppManagedToolSet | undefined {
+    return this.#tools;
+  }
+
+  handOff(): void {
+    this.#tools = undefined;
+  }
+
+  async close(): Promise<void> {
+    const tools = this.#tools;
+    this.#tools = undefined;
+    if (tools?.close === undefined) return;
+    await Effect.runPromise(
+      Effect.promise(async () => tools.close?.()).pipe(
+        Effect.timeout("2 seconds"),
+        Effect.catchCause(() => Effect.logWarning("Prepared Work tool cleanup failed.")),
+      ),
+    );
+  }
 }
 
 export type WorkTurnAdmissionPhase = "admission" | "preparation";
@@ -937,7 +966,7 @@ export type RunningWorkTurnAccess = Map<
 export class WorkTurnService {
   readonly #moveHeld: WorkTurnServiceDependencies["moveHeld"];
   readonly #admitPrompt: WorkTurnServiceDependencies["admitPrompt"];
-  readonly #startingTurns = new TurnAdmissions<WorkThreadId>();
+  readonly #turns = new TurnOwnership<WorkThreadId, WorkTurnRequestId>();
   /**
    * Threads taking up a provider session begun outside Octant. A turn
    * admitted meanwhile would start a session of its own and the adopted one
@@ -1031,8 +1060,6 @@ export class WorkTurnService {
   readonly #agentRuns: WorkTurnServiceDependencies["agentRuns"];
   readonly #sideTaskReports: WorkTurnServiceDependencies["sideTaskReports"];
   readonly #helperQuestions: WorkTurnServiceDependencies["helperQuestions"];
-  readonly #controllers = new Map<string, AbortController>();
-  readonly #inflight = new Map<string, Promise<void>>();
   readonly #liveResponses = new Map<string, string>();
   readonly #liveTasks = new Map<string, ThreadTaskProgressList>();
   readonly #liveToolSteps = new Map<string, ThreadToolSteps>();
@@ -1339,13 +1366,6 @@ export class WorkTurnService {
     );
     if (delivered !== undefined)
       return decodeWorkTurnLookupResult({ kind: "accepted", turn: delivered });
-    if (
-      turns.some(
-        (turn) =>
-          turn.status === "accepted" || turn.status === "running" || turn.status === "waiting",
-      )
-    )
-      throw this.#failure("stale", "The Work parent already has an active turn.");
     return undefined;
   }
 
@@ -1402,15 +1422,6 @@ export class WorkTurnService {
     }
     const existing = this.#projection.lookup(command.requestId);
     if (existing !== undefined) return this.#lookupMatching(command, existing);
-    // Only the latest turn can still be waiting on the person or a limit's
-    // reset. One that stopped to wait keeps that status for good once a newer
-    // turn takes over, and counting it held every later report back.
-    const latest = this.#projection.latestForThread(command.threadId);
-    if (
-      latest?.status === "waiting" ||
-      turns.some((turn) => turn.status === "accepted" || turn.status === "running")
-    )
-      throw this.#failure("stale", "The Work parent already has an active turn.");
     return undefined;
   }
 
@@ -1443,12 +1454,38 @@ export class WorkTurnService {
     }
     const existing = this.#projection.lookup(command.requestId);
     if (existing !== undefined) return this.#lookupMatching(command, existing);
+    return undefined;
+  }
+
+  /** Recheck after preparation as well. Requests journal on separate
+   * aggregates, so their appends alone cannot exclude another live turn. */
+  #priorTurn(
+    command: StartWorkThreadTurnCommand,
+    windowId: WindowId,
+    externalInput: WorkExternalInputReceipt | undefined,
+  ): WorkTurnLookupResult | undefined {
+    if (command.delivery !== undefined) {
+      const delivered =
+        this.#agentResultDelivery(command) ??
+        this.#sideTaskReportDelivery(command, windowId) ??
+        this.#hostOnlyDelivery(command, windowId);
+      if (delivered !== undefined) return delivered;
+      if (this.isTurnActive(command.threadId))
+        throw this.#failure("stale", "The Work parent already has an active turn.");
+      return undefined;
+    }
+
+    // A concurrent retry can now read the winner. It must not reserve spend,
+    // replace the drain registration, or consume the same inputs again.
+    const existing = this.#projection.lookup(command.requestId);
+    if (existing !== undefined) return this.#lookupMatching(command, existing, externalInput);
     const latest = this.#projection.latestForThread(command.threadId);
     if (
-      latest?.status === "waiting" ||
-      turns.some((turn) => turn.status === "accepted" || turn.status === "running")
+      this.#turns.active.has(command.threadId) ||
+      latest?.status === "accepted" ||
+      latest?.status === "running"
     )
-      throw this.#failure("stale", "The Work parent already has an active turn.");
+      throw this.#failure("stale", "This Work thread already has a running turn.");
     return undefined;
   }
 
@@ -1524,7 +1561,7 @@ export class WorkTurnService {
         "This thread is taking up a session started elsewhere. Send again when it finishes.",
       );
     }
-    return this.#startingTurns.track(command.threadId, () =>
+    return this.#turns.admissions.track(command.threadId, () =>
       this.#admitTurn(authenticatedWindowId, command, options),
     );
   }
@@ -1643,9 +1680,14 @@ export class WorkTurnService {
     );
   }
 
+  /** Live host ownership for queue dispatch, independent of journaled waits. */
+  turnUnderWay(threadId: WorkThreadId): boolean {
+    return this.#turns.turnUnderWay(threadId);
+  }
+
   /** Whether a turn on this thread is being prepared and not yet accepted. */
   isTurnStarting(threadId: WorkThreadId): boolean {
-    return this.#startingTurns.has(threadId);
+    return this.#turns.admissions.has(threadId);
   }
 
   /**
@@ -2170,13 +2212,10 @@ export class WorkTurnService {
       throw this.#failure("unauthorized", "Work Project is unavailable for this turn.");
     }
 
-    const delivered = this.#agentResultDelivery(command);
-    if (delivered !== undefined) return delivered;
-    const reportDelivered = this.#sideTaskReportDelivery(command, authenticatedWindowId);
-    if (reportDelivered !== undefined) return reportDelivered;
-    const remoteDelivered = this.#hostOnlyDelivery(command, authenticatedWindowId);
-    if (remoteDelivered !== undefined) return remoteDelivered;
+    const prior = this.#priorTurn(command, authenticatedWindowId, externalInput);
+    if (prior !== undefined) return prior;
 
+    const latest = this.#projection.latestForThread(command.threadId);
     let projectRoot: string;
     if (server !== undefined) {
       // The folder as the server names it; nothing on this host opens it.
@@ -2241,6 +2280,10 @@ export class WorkTurnService {
 
     const starting = this.#startingAttachments(command.threadId, command.attachmentIds);
     if (starting.status === "unknown") {
+      // An identical request may have committed and released its staging
+      // slots while this one was resolving the working directory.
+      const winner = this.#priorTurn(command, authenticatedWindowId, externalInput);
+      if (winner !== undefined) return winner;
       throw this.#failure("invalid", "An image attached to this turn is no longer staged.");
     }
     // A file that is not an image goes natively where the provider takes it,
@@ -2432,18 +2475,20 @@ export class WorkTurnService {
               ...(options?.routineRun === undefined ? {} : { routineRun: options.routineRun }),
               ...(computerUseDestination === undefined ? {} : { computerUseDestination }),
             });
-    const preparedTools = windowsStrictLocal
-      ? undefined
-      : extensionTools === undefined
-        ? hostTools
-        : combineAppManagedToolSets(hostTools, extensionTools);
+    const preparedTools = new PreparedWorkTools(
+      windowsStrictLocal
+        ? undefined
+        : extensionTools === undefined
+          ? hostTools
+          : combineAppManagedToolSets(hostTools, extensionTools),
+    );
     let toolsLaunched = false;
     let releaseDrain: (() => void) | undefined;
+    let releaseTurn: (() => void) | undefined;
     try {
       const acceptedAt = decodeTimestamp(this.#clock());
       const nativeConversation = driver.conversationOwnership === "provider";
       const resumableHost = driver.conversationOwnership === "host-resumable";
-      const latest = this.#projection.latestForThread(command.threadId);
       const earlierProvider =
         latest?.handoff?.reason === "provider-switch" && latest.status !== "completed"
           ? latest.handoff.previousProviderInstanceId
@@ -2496,7 +2541,7 @@ export class WorkTurnService {
           String(command.authority.providerInstanceId) &&
         driver.toolCatalogContinuation?.({
           resumeCursor: previous.resumeCursor,
-          tools: preparedTools?.definitions ?? [],
+          tools: preparedTools.available?.definitions ?? [],
         }) === "handoff-required";
       if (catalogChanged && command.toolCatalogHandoff !== true) {
         throw this.#failure(
@@ -3033,12 +3078,13 @@ export class WorkTurnService {
           true;
 
       // Preparation awaits filesystem and provider context; recheck the journal before admission.
-      const afterPreparation = this.#agentResultDelivery(command);
+      const afterPreparation = this.#priorTurn(command, authenticatedWindowId, externalInput);
       if (afterPreparation !== undefined) return afterPreparation;
-      const afterPreparationReport = this.#sideTaskReportDelivery(command, authenticatedWindowId);
-      if (afterPreparationReport !== undefined) return afterPreparationReport;
-      const afterPreparationRemote = this.#hostOnlyDelivery(command, authenticatedWindowId);
-      if (afterPreparationRemote !== undefined) return afterPreparationRemote;
+      // Even a turn that has already finished changes the transcript and
+      // session this request was prepared against. Exact retries won above.
+      const tail = this.#projection.latestForThread(command.threadId);
+      if (tail?.requestId !== latest?.requestId || tail?.version !== latest?.version)
+        throw this.#failure("stale", "This Work thread changed while the turn was being prepared.");
 
       // Context and attachment reads can outlive the host's queue admission.
       if (!connectorHistoryCurrent())
@@ -3184,6 +3230,14 @@ export class WorkTurnService {
         }
         throw this.#mapFailure(error);
       }
+      const controller = new AbortController();
+      this.#turns.accept(command.threadId, command.requestId, controller);
+      let folderWatch: ReturnType<typeof setInterval> | undefined;
+      releaseTurn = () => {
+        clearInterval(folderWatch);
+        this.#turns.release(command.threadId, command.requestId, controller);
+        this.#settleSpendReservation(command.requestId);
+      };
       this.#consumeIssueContextFramed?.(String(command.threadId));
       // Admitted: the note is this turn's. A refused admission keeps it.
       if (restartNote !== undefined) this.#restartCutOffNotes?.delivered(String(command.threadId));
@@ -3198,10 +3252,8 @@ export class WorkTurnService {
       }
 
       const accepted = this.#projection.lookup(command.requestId);
-      if (accepted === undefined) {
-        this.#settleSpendReservation(command.requestId);
+      if (accepted === undefined)
         throw this.#failure("unavailable", "Work turn acceptance could not be projected.");
-      }
       if (
         command.delivery === undefined &&
         !isRoutineHostScope(authenticatedWindowId) &&
@@ -3224,8 +3276,6 @@ export class WorkTurnService {
         );
       }
 
-      const controller = new AbortController();
-      this.#controllers.set(String(command.requestId), controller);
       const selectedRoot =
         project === undefined
           ? undefined
@@ -3248,7 +3298,7 @@ export class WorkTurnService {
           return false;
         }
       };
-      const folderWatch =
+      folderWatch =
         command.authority.workingFolderId === undefined
           ? undefined
           : setInterval(() => {
@@ -3267,6 +3317,18 @@ export class WorkTurnService {
               threadId: String(command.threadId),
             })
           : undefined;
+      // Stop can arrive while the host prepares the sandbox. Never replace a
+      // journaled cancellation with a fresh "running" entry after that await.
+      if (controller.signal.aborted) {
+        this.#failTurn(command, {
+          category: "unavailable",
+          message: "The working folder is unavailable.",
+        });
+        return decodeWorkTurnLookupResult({
+          kind: "accepted",
+          turn: this.#projection.lookup(command.requestId),
+        });
+      }
       const hookRound =
         options?.projectHookRound ?? (isRoutineHostScope(authenticatedWindowId) ? undefined : 0);
       const hookRoot = project?.binding.canonicalRoot;
@@ -3295,7 +3357,7 @@ export class WorkTurnService {
         ...(runtimeScratch === undefined ? {} : { runtimeScratch }),
         ...(server === undefined ? {} : { serverTools: server.tools }),
         driver,
-        ...(preparedTools === undefined ? {} : { preparedTools }),
+        preparedTools,
         attachments: attachmentInputs,
         ...(preparedFeedback === undefined ? {} : { preparedProductFeedback: preparedFeedback }),
         contextPlan: planned,
@@ -3313,17 +3375,16 @@ export class WorkTurnService {
           : { callerAdmissionCurrent: () => options.admissionCurrent?.("preparation") !== false }),
         ...(options?.routineRun === undefined ? {} : { routineRun: options.routineRun }),
         signal: controller.signal,
-      }).finally(() => {
-        clearInterval(folderWatch);
+      });
+      const finish = () => {
         const endedInPlan = this.#runningAccess.get(String(command.threadId))?.access === "plan";
         if (
           this.#runningAccess.get(String(command.threadId))?.requestId === String(command.requestId)
         ) {
           this.#runningAccess.delete(String(command.threadId));
         }
-        this.#settleSpendReservation(command.requestId);
-        this.#controllers.delete(String(command.requestId));
-        this.#inflight.delete(String(command.requestId));
+        releaseDrain?.();
+        releaseTurn?.();
         this.#liveResponses.delete(String(command.requestId));
         this.#liveTasks.delete(String(command.requestId));
         this.#liveToolSteps.delete(String(command.requestId));
@@ -3359,27 +3420,40 @@ export class WorkTurnService {
         ) {
           void this.#onPlanApproved?.(command.threadId).catch(() => undefined);
         }
-      });
-      this.#inflight.set(String(command.requestId), launch);
-      // Nothing awaits a running turn on every path, so a settlement write that
-      // fails, such as one a provider abort reaches after the host stopped and
-      // closed its journal, is reported here rather than left unhandled.
-      void launch.catch((error: unknown) => {
-        console.error("[work-turns] A turn's settlement did not finish.", error);
-      });
+      };
+      // Once accepted, an unexpected launch or runtime rejection must also
+      // end the journaled turn. Release ownership only after settling it.
+      void launch
+        .then(finish, async (error: unknown) => {
+          try {
+            await preparedTools.close();
+            this.#failTurn(command, {
+              category: "unavailable",
+              message: "The Work turn stopped unexpectedly.",
+            });
+          } finally {
+            finish();
+          }
+          throw error;
+        })
+        .catch((error: unknown) => {
+          console.error("[work-turns] A turn's settlement did not finish.", error);
+        });
       toolsLaunched = true;
       return decodeWorkTurnLookupResult({ kind: "accepted", turn: this.#withLive(accepted) });
+    } catch (error) {
+      if (!toolsLaunched && releaseTurn !== undefined)
+        this.#failTurn(command, {
+          category: "unavailable",
+          message: "Could not prepare this Work turn for launch.",
+        });
+      throw error;
     } finally {
-      if (!toolsLaunched) releaseDrain?.();
-      if (!toolsLaunched)
-        await Effect.runPromise(
-          Effect.promise(async () => {
-            await preparedTools?.close?.();
-          }).pipe(
-            Effect.timeout("2 seconds"),
-            Effect.catchCause(() => Effect.logWarning("Prepared Work tool cleanup failed.")),
-          ),
-        );
+      if (!toolsLaunched) {
+        releaseDrain?.();
+        releaseTurn?.();
+        await preparedTools.close();
+      }
     }
   }
 
@@ -3514,14 +3588,17 @@ export class WorkTurnService {
   ): Promise<WorkTurnCancelResult> {
     this.#assertReady();
     const command = decodeCancelWorkTurnCommand(input);
+    const requested = this.#projection.lookup(command.requestId);
+    if (requested === undefined) throw this.#failure("invalid", "Work turn was not found.");
+    await this.#assertThreadAccess(authenticatedWindowId, requested.threadId, requested.projectId);
+    // The provider can finish while access is being checked. A late Stop
+    // must never replace the terminal event with a cancellation.
     const turn = this.#projection.lookup(command.requestId);
-    if (turn === undefined) {
-      throw this.#failure("invalid", "Work turn was not found.");
-    }
-    await this.#assertThreadAccess(authenticatedWindowId, turn.threadId, turn.projectId);
     if (
-      String(turn.threadId) !== String(command.threadId) ||
-      String(turn.turnId) !== String(command.turnId)
+      turn === undefined ||
+      turn.threadId !== command.threadId ||
+      turn.turnId !== command.turnId ||
+      turn.projectId !== requested.projectId
     ) {
       throw this.#failure("invalid", "Work turn identity does not match.");
     }
@@ -3535,7 +3612,7 @@ export class WorkTurnService {
       });
     }
     const requestKey = String(command.requestId);
-    const controller = this.#controllers.get(requestKey);
+    const controller = this.#turns.current(command.threadId, command.requestId);
     if (command.kind === "force-stop-work-turn") {
       if (
         controller === undefined ||
@@ -3573,7 +3650,7 @@ export class WorkTurnService {
         status: turn.status,
       });
     }
-    this.#controllers.get(String(command.requestId))?.abort();
+    controller?.abort();
     this.#settleSpendReservation(command.requestId);
     this.#persistUpdate(turn, {
       status: "cancelled",
@@ -3814,7 +3891,7 @@ export class WorkTurnService {
     // A turn that ran in Plan ends here only because the person approved
     // leaving it; an approved ask to plan first ends a turn at another level.
     if (running.access === "plan") this.#planApprovedTurns.add(running.requestId);
-    this.#controllers.get(running.requestId)?.abort();
+    this.#turns.current(threadId, running.requestId)?.abort();
   }
 
   /**
@@ -3864,7 +3941,7 @@ export class WorkTurnService {
      */
     readonly serverTools?: AppManagedToolSet;
     readonly driver: ProviderDriver;
-    readonly preparedTools?: AppManagedToolSet;
+    readonly preparedTools: PreparedWorkTools;
     readonly attachments: ReadonlyArray<ProviderAttachmentInput>;
     readonly preparedProductFeedback?: PreparedProductFeedbackTurn;
     readonly contextPlan: Extract<WorkTurnContextPlan, { readonly kind: "ok" }>;
@@ -3891,21 +3968,11 @@ export class WorkTurnService {
     if (current === undefined) return;
     this.#persistUpdate(current, { status: "running" });
 
-    // Watching starts before the provider does, so a file written in the first
-    // moments of the turn is seen. The provider writes with its own tools
-    // inside the bound folder and never calls the mutation service, so this is
-    // the only way the host learns what a turn produced.
-    const observation =
-      input.serverTools === undefined
-        ? this.#turnFileObserver?.observe(input.projectRoot, input.extraFolders)
-        : undefined;
-
     const launchStrict = this.#resolveStrict?.(String(input.command.threadId)) ?? true;
     const windowsStrict = (this.#platform ?? process.platform) === "win32" && launchStrict;
-    const appManagedTools = windowsStrict ? undefined : input.preparedTools;
-    if (windowsStrict && input.preparedTools !== undefined) {
-      await input.preparedTools.close?.().catch(() => undefined);
-    }
+    if (windowsStrict && input.preparedTools.available !== undefined)
+      await input.preparedTools.close();
+    const appManagedTools = input.preparedTools.available;
     const toolEffects = this.#nativeHarness?.toolEffects?.({
       threadId: String(input.command.threadId),
       turnId: String(input.command.requestId),
@@ -3930,16 +3997,8 @@ export class WorkTurnService {
       safeInputBudget: this.#safeInputBudgetTokens,
     });
     if (finalPlan.kind === "blocked") {
-      observation?.finish();
-      await Effect.runPromise(
-        Effect.promise(async () => {
-          await appManagedTools?.close?.();
-        }).pipe(
-          Effect.timeout("2 seconds"),
-          Effect.catchCause(() => Effect.logWarning("Prepared Work tool cleanup failed.")),
-        ),
-      );
-      this.#refuseTurn(input.command, {
+      await input.preparedTools.close();
+      this.#failTurn(input.command, {
         category: "invalid",
         message: finalPlan.message,
       });
@@ -3999,16 +4058,16 @@ export class WorkTurnService {
       refusal = { category: "unavailable", message: CONNECTOR_MENTION_RETENTION_REFUSAL };
     }
     if (input.signal.aborted || refusal !== undefined) {
-      observation?.finish();
-      await Effect.runPromise(
-        Effect.promise(async () => {
-          await appManagedTools?.close?.();
-        }).pipe(
-          Effect.timeout("2 seconds"),
-          Effect.catchCause(() => Effect.logWarning("Prepared Work tool cleanup failed.")),
-        ),
+      await input.preparedTools.close();
+      // A host-side folder revocation can abort before the provider is
+      // called. An explicit Stop has already settled its own cancellation.
+      this.#failTurn(
+        input.command,
+        refusal ?? {
+          category: "unavailable",
+          message: "The working folder is unavailable.",
+        },
       );
-      if (!input.signal.aborted && refusal !== undefined) this.#refuseTurn(input.command, refusal);
       return;
     }
     const harnessScope: NativeHarnessTurnScope | undefined =
@@ -4074,6 +4133,7 @@ export class WorkTurnService {
             }
             return input.admissionCurrent?.() !== false;
           };
+    let observation: WorkTurnObservation | undefined;
     try {
       if (input.access !== undefined) {
         this.#runningAccess.set(String(input.command.threadId), {
@@ -4087,7 +4147,10 @@ export class WorkTurnService {
         input.access,
         launchStrict,
       );
-      const ran = await this.#turnRuntime.run({
+      // Observe only the provider run. The runtime writes directly to disk.
+      if (input.serverTools === undefined)
+        observation = this.#turnFileObserver?.observe(input.projectRoot, input.extraFolders);
+      const running = this.#turnRuntime.run({
         prediction,
         ...(sendAdmissionCurrent === undefined ? {} : { admissionCurrent: sendAdmissionCurrent }),
         command: input.command,
@@ -4430,12 +4493,17 @@ export class WorkTurnService {
           });
         },
       });
+      // A synchronous launch error leaves the tools with the service. Once
+      // running, the runtime closes the original set in its own finalizer.
+      input.preparedTools.handOff();
+      const ran = await running;
       const outcome: WorkTurnRuntimeOutcome =
         withdrawnBeforeSend && ran.kind === "failed" && ran.failure.category === "unauthorized"
           ? { ...ran, failure: { ...ran.failure, cause: "admission-withdrawn" } }
           : ran;
       runOutcome = outcome;
       const wroteFiles = observation?.finish();
+      observation = undefined;
       const beforeCompletion = this.#projection.lookup(input.command.requestId);
       if (beforeCompletion === undefined) return;
       if (
@@ -4509,6 +4577,7 @@ export class WorkTurnService {
         await this.#onUsageLimitStop?.(input.command.threadId).catch(() => undefined);
       }
     } finally {
+      observation?.finish();
       // Every turn that reached the provider leaves a ledger row, whatever its
       // outcome: one that reported nothing is recorded as unreported, so a
       // spend ceiling refuses rather than counting it as free. A completed
@@ -4571,19 +4640,20 @@ export class WorkTurnService {
   }
 
   /**
-   * End a turn that never reached the provider, and tell the live stream.
+   * Settle a refused or unexpectedly interrupted turn without overwriting a
+   * cancellation or an outcome already committed by the runtime.
    *
    * A refusal is still the end of the turn: a reader attached before it — which
    * is exactly when a view attaches, at the start of the thread — otherwise
    * waits on a frame that never comes and shows nothing until a reload. Every
    * early refusal goes through here so none of them can forget to settle.
    */
-  #refuseTurn(
+  #failTurn(
     command: ReturnType<typeof decodeStartWorkThreadTurnCommand>,
     failure: NonNullable<WorkTurnState["failure"]>,
   ): void {
     const current = this.#projection.lookup(command.requestId);
-    if (current === undefined) return;
+    if (current?.status !== "accepted" && current?.status !== "running") return;
     this.#persistUpdate(current, { status: "failed", failure });
     const settled = this.#projection.lookup(command.requestId);
     if (settled !== undefined) this.#liveUpdates.settle(command.threadId, settled);
@@ -4887,14 +4957,13 @@ export class WorkTurnService {
 
   /** Whether a turn on this thread is accepted, running, or waiting on the person. */
   isTurnActive(threadId: WorkThreadId): boolean {
+    if (this.#turns.active.has(threadId) || this.#runningAccess.has(threadId)) return true;
+    // A waiting turn keeps its historical status when a later one takes
+    // over. Only a wait on the latest turn still holds the thread.
+    const turns = this.#projection.listForThread(threadId);
     return (
-      this.#runningAccess.has(String(threadId)) ||
-      this.#projection
-        .listForThread(threadId)
-        .some(
-          (turn) =>
-            turn.status === "accepted" || turn.status === "running" || turn.status === "waiting",
-        )
+      turns.at(-1)?.status === "waiting" ||
+      turns.some((turn) => turn.status === "accepted" || turn.status === "running")
     );
   }
 

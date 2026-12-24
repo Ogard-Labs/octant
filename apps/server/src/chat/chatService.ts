@@ -7,7 +7,7 @@ import {
   type ConversationInputReceipt,
 } from "@octant/contracts/conversation-inputs";
 import type { TurnAcceptance } from "../hostDrain";
-import { TurnAdmissions } from "../turnAdmissions";
+import { TurnOwnership } from "../turnOwnership";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import {
@@ -1574,10 +1574,8 @@ export class ChatService {
   readonly #agentRuns?: ChatServiceOptions["agentRuns"];
   readonly #sideTaskReports?: ChatServiceOptions["sideTaskReports"];
   readonly #helperQuestions?: ChatServiceOptions["helperQuestions"];
-  readonly #activeAttempts = new Map<string, AbortController>();
-  readonly #activeThreadExecutions = new Set<string>();
+  readonly #turns = new TurnOwnership<ChatThreadId, ChatAttempt["id"]>();
   readonly #threadAdmissions = new Map<string, Promise<void>>();
-  readonly #startingTurns = new TurnAdmissions<ChatThreadId>();
 
   constructor(options: ChatServiceOptions) {
     this.#persistence = options.persistence;
@@ -2181,7 +2179,7 @@ export class ChatService {
   // original waiting tool and must never follow the answer into that turn.
   #liveQuestionFiles(attempt: ChatAttempt): ChatAttempt {
     const question = attempt.pendingQuestion;
-    if (question?.attachmentKinds === undefined || this.#activeAttempts.has(String(attempt.id)))
+    if (question?.attachmentKinds === undefined || this.#turns.executions.has(String(attempt.id)))
       return attempt;
     const { attachmentKinds: _kinds, imageMediaTypes: _types, ...pendingQuestion } = question;
     return { ...attempt, pendingQuestion };
@@ -2342,7 +2340,7 @@ export class ChatService {
       readonly question: NonNullable<ChatAttempt["pendingQuestion"]>;
     }> = [];
     for (const row of rows) {
-      if (hidden.has(row.thread_id) || this.#activeThreadExecutions.has(row.thread_id)) continue;
+      if (hidden.has(row.thread_id) || this.#turns.active.has(row.thread_id)) continue;
       let threadId: ChatThreadId;
       try {
         threadId = decodeChatThreadId(row.thread_id);
@@ -2359,7 +2357,7 @@ export class ChatService {
       if (
         tail === undefined ||
         attempt === undefined ||
-        this.#activeAttempts.has(String(attempt.id))
+        this.#turns.executions.has(String(attempt.id))
       )
         continue;
       const question = openQuestion(attempt);
@@ -2377,7 +2375,7 @@ export class ChatService {
    */
   #threadsParkedOnQuestion(): ReadonlySet<string> {
     const threads = new Set<string>();
-    for (const attemptId of this.#activeAttempts.keys()) {
+    for (const attemptId of this.#turns.executions.keys()) {
       const attempt = this.#persistence.readChatAttempt(attemptId);
       if (attempt !== undefined && openQuestion(attempt) !== undefined) {
         threads.add(String(attempt.threadId));
@@ -2420,7 +2418,7 @@ export class ChatService {
         text: question.prompt,
         options: question.options,
         ...(question.questionnaire === undefined ? {} : { questionnaire: question.questionnaire }),
-        ...(question.attachmentKinds !== undefined && this.#activeAttempts.has(String(attempt.id))
+        ...(question.attachmentKinds !== undefined && this.#turns.executions.has(String(attempt.id))
           ? {
               attachmentKinds: question.attachmentKinds,
               ...(question.imageMediaTypes === undefined
@@ -2442,7 +2440,7 @@ export class ChatService {
         },
       });
     };
-    for (const threadId of this.#activeThreadExecutions) {
+    for (const threadId of this.#turns.active.keys()) {
       if (hidden.has(threadId)) continue;
       const thread = this.#persistence.readChatThread(decodeChatThreadId(threadId));
       if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff) continue;
@@ -2452,7 +2450,7 @@ export class ChatService {
       for (const turn of view.turns) {
         for (const attempt of turn.attempts) {
           const question = openQuestion(attempt);
-          if (question === undefined || !this.#activeAttempts.has(String(attempt.id))) continue;
+          if (question === undefined || !this.#turns.executions.has(String(attempt.id))) continue;
           appendQuestion(thread, turn, attempt, question);
         }
       }
@@ -2946,7 +2944,7 @@ export class ChatService {
         if (
           attempt.outcome !== "waiting" ||
           attempt.usageLimit !== undefined ||
-          this.#activeAttempts.has(String(attempt.id))
+          this.#turns.executions.has(String(attempt.id))
         )
           continue;
         const settled = transitionChatAttempt(attempt, {
@@ -3000,7 +2998,7 @@ export class ChatService {
       const reapAttempt = (attempt: ChatAttempt): void => {
         const disposition = reapsStaleProviderSession({
           attempt,
-          ownedByThisProcess: this.#activeAttempts.has(String(attempt.id)),
+          ownedByThisProcess: this.#turns.executions.has(String(attempt.id)),
           now,
           staleAfterMs,
         });
@@ -4060,7 +4058,7 @@ export class ChatService {
         orphanedWaitingAttempt.outcome === "waiting" &&
         orphanedWaitingAttempt.pendingQuestion !== undefined &&
         orphanedWaitingAttempt.usageLimit === undefined &&
-        !this.#activeAttempts.has(String(orphanedWaitingAttempt.id))
+        !this.#turns.executions.has(String(orphanedWaitingAttempt.id))
           ? transitionChatAttempt(orphanedWaitingAttempt, {
               outcome: "interrupted",
               updatedAt: timestamp,
@@ -4125,17 +4123,15 @@ export class ChatService {
         thread: updatedThread,
         turn,
         attempt: turn.attempts[0]!,
+        releaseDrain,
         prepared,
       };
     });
     if (accepted.kind === "existing") return { kind: "turn-created", turn: accepted.turn };
-    executionContext?.onTurnAccepted?.();
     await this.#runAttempt({
-      thread: threadAsRoutedFor(accepted.thread, accepted.attempt),
-      turn: accepted.turn,
-      attempt: accepted.attempt,
+      ...accepted,
       prompt: command.prompt,
-      prepared: accepted.prepared,
+      onTurnAccepted: executionContext?.onTurnAccepted,
       mayTitleFirstTurn: true,
       ...(executionContext?.windowId === undefined ? {} : { windowId: executionContext.windowId }),
     });
@@ -4340,15 +4336,19 @@ export class ChatService {
       }
       const attempt = turn.attempts[0];
       if (attempt === undefined) throw new Error("A Chat delivery turn must have an attempt.");
-      return { kind: "accepted" as const, thread: updatedThread, turn, attempt, prepared, prompt };
+      return {
+        kind: "accepted" as const,
+        thread: updatedThread,
+        turn,
+        attempt,
+        releaseDrain,
+        prepared,
+        prompt,
+      };
     });
     if (accepted.kind === "existing") return { kind: "turn-created", turn: accepted.turn };
     await this.#runAttempt({
-      thread: threadAsRoutedFor(accepted.thread, accepted.attempt),
-      turn: accepted.turn,
-      attempt: accepted.attempt,
-      prompt: accepted.prompt,
-      prepared: accepted.prepared,
+      ...accepted,
       ...(executionContext === undefined ? {} : { windowId: executionContext.windowId }),
     });
     return { kind: "turn-created", turn: accepted.turn };
@@ -4605,15 +4605,19 @@ export class ChatService {
       }
       const attempt = turn.attempts[0];
       if (attempt === undefined) throw new Error("A Chat delivery turn must have an attempt.");
-      return { kind: "accepted" as const, thread: updatedThread, turn, attempt, prepared, prompt };
+      return {
+        kind: "accepted" as const,
+        thread: updatedThread,
+        turn,
+        attempt,
+        releaseDrain,
+        prepared,
+        prompt,
+      };
     });
     if (accepted.kind === "existing") return { kind: "turn-created", turn: accepted.turn };
     await this.#runAttempt({
-      thread: threadAsRoutedFor(accepted.thread, accepted.attempt),
-      turn: accepted.turn,
-      attempt: accepted.attempt,
-      prompt: accepted.prompt,
-      prepared: accepted.prepared,
+      ...accepted,
       ...(executionContext === undefined ? {} : { windowId: executionContext.windowId }),
     });
     return { kind: "turn-created", turn: accepted.turn };
@@ -5561,12 +5565,12 @@ export class ChatService {
         releaseDrain();
         throw error;
       }
-      executionContext?.onTurnAccepted?.();
       return {
         thread: updatedThread,
         turn: updatedTurn,
         attempt: nextAttempt,
         prompt,
+        releaseDrain,
         prepared,
         mayTitleFirstTurn:
           view.turns.length === 1 &&
@@ -5575,12 +5579,8 @@ export class ChatService {
       };
     });
     await this.#runAttempt({
-      thread: threadAsRoutedFor(accepted.thread, accepted.attempt),
-      turn: accepted.turn,
-      attempt: accepted.attempt,
-      prompt: accepted.prompt,
-      prepared: accepted.prepared,
-      mayTitleFirstTurn: accepted.mayTitleFirstTurn,
+      ...accepted,
+      onTurnAccepted: executionContext?.onTurnAccepted,
       ...(executionContext?.windowId === undefined ? {} : { windowId: executionContext.windowId }),
     });
     return { kind: "attempt-updated", attempt: accepted.attempt };
@@ -5961,14 +5961,17 @@ export class ChatService {
         releaseDrain();
         throw error;
       }
-      return { thread: updatedThread, turn: updatedTurn, attempt: nextAttempt, prompt, prepared };
+      return {
+        thread: updatedThread,
+        turn: updatedTurn,
+        attempt: nextAttempt,
+        prompt,
+        releaseDrain,
+        prepared,
+      };
     });
     await this.#runAttempt({
-      thread: threadAsRoutedFor(accepted.thread, accepted.attempt),
-      turn: accepted.turn,
-      attempt: accepted.attempt,
-      prompt: accepted.prompt,
-      prepared: accepted.prepared,
+      ...accepted,
       mode: "resume",
       ...(executionContext?.windowId === undefined ? {} : { windowId: executionContext.windowId }),
     });
@@ -6045,7 +6048,7 @@ export class ChatService {
         message: "Chat attempt was not found.",
       });
     }
-    const controller = this.#activeAttempts.get(String(command.attemptId));
+    const controller = this.#turns.current(thread.id, command.attemptId);
     controller?.abort();
     // A Stop is only a request: the attempt keeps running until the runtime
     // confirms the turn ended, and the runner then records it cancelled. A
@@ -6095,7 +6098,8 @@ export class ChatService {
       });
     }
     const attemptId = String(command.attemptId);
-    if (!this.#activeAttempts.has(attemptId)) {
+    const controller = this.#turns.current(thread.id, command.attemptId);
+    if (controller === undefined) {
       throw new ChatServiceError({
         category: "unavailable",
         message: "This host is not running that turn.",
@@ -6108,7 +6112,7 @@ export class ChatService {
       });
     }
     // Stop the runner's own wait first so it does not report the kill as a failure.
-    this.#activeAttempts.get(attemptId)?.abort();
+    controller.abort();
     const killed = await this.#turnRunner.forceStop(attemptId);
     if (!killed) {
       throw new ChatServiceError({
@@ -6273,7 +6277,7 @@ export class ChatService {
       const tail = activeChatTurns(view?.turns ?? []).at(-1);
       const tailAttempt = tail?.attempts.at(-1);
       const recoverable =
-        !this.#activeAttempts.has(String(command.attemptId)) &&
+        !this.#turns.executions.has(String(command.attemptId)) &&
         !this.isTurnActive(thread.id) &&
         tail !== undefined &&
         tailAttempt !== undefined &&
@@ -6286,7 +6290,7 @@ export class ChatService {
         // provider session with no resume cursor): settle it interrupted so
         // the transcript names the outcome and does not hold an undeliverable
         // card forever.
-        if (!this.#activeAttempts.has(String(command.attemptId))) {
+        if (!this.#turns.executions.has(String(command.attemptId))) {
           const settled = transitionChatAttempt(attempt, {
             outcome: "interrupted",
             updatedAt: decodeTimestamp(this.#clock()),
@@ -6316,7 +6320,7 @@ export class ChatService {
       this.#assertNotCompacting(thread.id);
       // The question answer already holds thread admission. Only a recovered
       // question needs a new turn, so count its preparation from here.
-      return this.#startingTurns.track(thread.id, async () => {
+      return this.#turns.admissions.track(thread.id, async () => {
         const timestamp = decodeTimestamp(this.#clock());
         const continuationPrompt = restoredQuestionContinuationPrompt(question, answer);
         const submissionId = decodeChatSubmissionId(
@@ -6444,17 +6448,14 @@ export class ChatService {
           attempt: continuationAttempt,
           settledAttempt,
           prompt: continuationPrompt,
+          releaseDrain,
           prepared,
         };
       });
     });
     if (outcome.kind === "live") return { kind: "attempt-updated", attempt: outcome.attempt };
     void this.#runAttempt({
-      thread: threadAsRoutedFor(outcome.thread, outcome.attempt),
-      turn: outcome.turn,
-      attempt: outcome.attempt,
-      prompt: outcome.prompt,
-      prepared: outcome.prepared,
+      ...outcome,
       ...(context?.windowId === undefined ? {} : { windowId: context.windowId }),
     }).catch(() => undefined);
     return { kind: "attempt-updated", attempt: outcome.settledAttempt };
@@ -8870,7 +8871,9 @@ export class ChatService {
     };
   }
 
-  async #runAttempt(input: {
+  async #runAttempt(accepted: {
+    readonly onTurnAccepted?: ChatServiceExecutionContext["onTurnAccepted"];
+    readonly releaseDrain: () => void;
     readonly thread: ChatThread;
     readonly turn: ChatTurn;
     readonly attempt: ChatAttempt;
@@ -8880,9 +8883,9 @@ export class ChatService {
     readonly windowId?: WindowId;
     readonly mayTitleFirstTurn?: boolean;
   }): Promise<void> {
+    const input = { ...accepted, thread: threadAsRoutedFor(accepted.thread, accepted.attempt) };
     const controller = new AbortController();
-    this.#activeAttempts.set(String(input.attempt.id), controller);
-    this.#activeThreadExecutions.add(String(input.thread.id));
+    this.#turns.accept(input.thread.id, input.attempt.id, controller);
     const pendingContent = new Map<string, PreparedChatContent>();
     // Streamed deltas after the first journal only the reference each one
     // appended; the full attempt went out once when it turned `streaming`.
@@ -9123,6 +9126,9 @@ export class ChatService {
     };
 
     try {
+      // A Stop issued as soon as the caller learns about acceptance must
+      // already be able to find this attempt's controller.
+      input.onTurnAccepted?.();
       if (input.prepared.extensionSelections.length > 0) {
         // Revalidates the turn's own selections; a mark is skipped, never refused.
         await this.#resolveExtensionContext(
@@ -9449,9 +9455,12 @@ export class ChatService {
     } finally {
       // The turn's terminal persist folds the batch in; this guards a path
       // that ends without one, so no streamed delta is left unjournaled.
-      journalAppendedBatch();
-      this.#activeAttempts.delete(String(input.attempt.id));
-      this.#activeThreadExecutions.delete(String(input.thread.id));
+      try {
+        journalAppendedBatch();
+      } finally {
+        this.#turns.release(input.thread.id, input.attempt.id, controller);
+        input.releaseDrain();
+      }
     }
     const handedOff = await this.#withThreadAdmission(input.thread.id, () =>
       this.#handOffAfterUsageLimit(input.thread.id, input.attempt.id),
@@ -10092,10 +10101,15 @@ export class ChatService {
     return this.#scratchStore.acquire(threadId);
   }
 
+  /** Live host ownership for queue dispatch, independent of journaled waits. */
+  turnUnderWay(threadId: ChatThreadId): boolean {
+    return this.#turns.turnUnderWay(threadId);
+  }
+
   /** A queued or streaming attempt, or an execution this process still owns. */
   isTurnActive(threadId: ChatThreadId): boolean {
     const view = this.#persistence.readChatThreadView(threadId);
-    return hasAttemptInFlight(view) || this.#activeThreadExecutions.has(String(threadId));
+    return hasAttemptInFlight(view) || this.#turns.active.has(String(threadId));
   }
 
   /**
@@ -10235,7 +10249,7 @@ export class ChatService {
   }
 
   #assertNoActiveTurn(view: ChatThreadView | undefined, threadId: ChatThreadId): void {
-    if (hasAttemptInFlight(view) || this.#activeThreadExecutions.has(String(threadId))) {
+    if (hasAttemptInFlight(view) || this.#turns.active.has(String(threadId))) {
       throw new ChatServiceError({
         category: "waiting",
         message: "A Chat response is already running for this thread.",
@@ -10285,11 +10299,11 @@ export class ChatService {
    * would be failed by that plan after its summary was paid for.
    */
   isTurnStarting(threadId: ChatThreadId): boolean {
-    return this.#startingTurns.has(threadId);
+    return this.#turns.admissions.has(threadId);
   }
 
   #withTurnAdmission<T>(threadId: ChatThreadId, work: () => Promise<T>): Promise<T> {
-    return this.#startingTurns.track(threadId, () => this.#withThreadAdmission(threadId, work));
+    return this.#turns.admissions.track(threadId, () => this.#withThreadAdmission(threadId, work));
   }
 
   #assertNotMoving(threadId: string): void {
@@ -10306,7 +10320,7 @@ export class ChatService {
       this.#persistence.readChatThread(decodeChatThreadId(threadId))?.toolsOff !== true &&
       !this.#hiddenThreadIds().has(threadId) &&
       !this.#threadAdmissions.has(threadId) &&
-      !this.#startingTurns.has(threadId)
+      !this.#turns.admissions.has(threadId)
     );
   }
 
