@@ -13,7 +13,7 @@ export function rememberLocation(
   stack: PhoneStack | undefined,
   hosts: ReadonlyArray<KeptPairing>,
 ): UnlockLocation | undefined {
-  if (!stack || !hosts.length) return undefined;
+  if (!stack) return undefined;
   const pairings = new Map<string, KeptPairing>();
   function paired(hostId: string) {
     const host = hosts.find((item) => item.hostId === hostId);
@@ -74,7 +74,6 @@ export function locationAfterUnlock(
   location: UnlockLocation,
   hosts: ReadonlyArray<KeptPairing>,
 ): PhoneStack | undefined {
-  if (!hosts.length) return undefined;
   const stillPaired = location.pairings.every((saved) =>
     hosts.some(
       (host) =>

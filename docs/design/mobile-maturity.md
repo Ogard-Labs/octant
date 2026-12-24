@@ -84,10 +84,13 @@ These rules hold for every phase and are not reopened by any slice:
   Recheck that a device credential is set even on a quick return. Actions
   that require confirmation still ask every time.
   On return in the same run, reopen the active place and its pages once the
-  saved computers have been read. Keep only navigation details in memory,
-  discard destinations whose pairing changed and reload content through the
-  new session. Never replay a prompt, approval or pairing flow. A link, quick
-  action or share takes precedence.
+  saved computers have been read, also on a phone that has none yet. Keep only
+  navigation details in memory, discard destinations whose pairing changed and
+  reload content through the new session. The one exception is the way in to
+  [Octant Connect](octant-connect.md#where-it-appears): the address and email
+  address typed there stay in memory until the phone is signed in, never the
+  code. Never replay a prompt, approval or pairing flow. A link, quick action
+  or share takes precedence.
 - **Thread views.** The sliders beside the computer filter open List and
   Projects. The device remembers its arrangement, and one that had stored
   Activity, which grouped the same rows by day, opens on List (maintainer

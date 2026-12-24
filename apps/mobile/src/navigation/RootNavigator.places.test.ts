@@ -1960,6 +1960,37 @@ describe("the phone's navigation", () => {
     context.session = session;
   });
 
+  it("returns a phone without computers to its sign-in after unlocking, and opens it once", async () => {
+    const session = context.session as object;
+    const unlockLocation = { current: undefined as UnlockLocation | undefined };
+    const connectPage = () =>
+      container.querySelectorAll('[data-testid="settings"][data-page="connect"]').length;
+    let status: object = {};
+    context.session = {
+      ...session,
+      hosts: [],
+      health: [],
+      connect: { status: async () => status },
+    };
+    // The address is still being typed, so the sign-in itself has nothing to reopen for.
+    unlockLocation.current = {
+      stack: {
+        place: "threads",
+        pages: [{ name: "settingsTopic", params: { page: { kind: "connect" } } }],
+      },
+      pairings: [],
+    };
+    await render({ unlockLocation });
+    expect(connectPage()).toBe(1);
+    status = { signIn: { requestId: "waiting" } };
+    await transition("background");
+    await transition("active");
+    expect(connectPage()).toBe(1);
+    await back();
+    expect(connectPage()).toBe(0);
+    context.session = session;
+  });
+
   it("leaves a phone that has computers where it was while it waits to be accepted", async () => {
     const session = context.session as object;
     const waiting = { signedIn: { standing: { kind: "waiting", code: "418 052" } } };
