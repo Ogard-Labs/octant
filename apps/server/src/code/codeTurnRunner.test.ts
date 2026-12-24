@@ -2748,6 +2748,102 @@ describe("CodeTurnRunner", () => {
     expect(provider.acquire).not.toHaveBeenCalled();
   });
 
+  it("discards an early completion on a refused send and records only the accepted retry", async () => {
+    let refused = true;
+    const connection = fakeConnection({
+      subscribe: Effect.succeed(Stream.make(event({ kind: "completed" }))),
+      send: () =>
+        Effect.yieldNow.pipe(
+          Effect.andThen(() =>
+            refused
+              ? Effect.fail<ProviderFailure>({ category: "rate-limited", message: "retry later" })
+              : Effect.void,
+          ),
+        ),
+    });
+    const outcomes: CodeTurnOutcome[] = [];
+    const onTurnCompleted = vi.fn(async () => {});
+    const onPromptSent = vi.fn();
+    const runner = new CodeTurnRunner();
+    const run = () =>
+      Effect.runPromiseExit(
+        Effect.scoped(
+          runner.run(
+            input({
+              provider: { acquire: () => Effect.succeed(connection) },
+              persistOutcome: (next) => Effect.sync(() => outcomes.push(next)),
+              onTurnCompleted,
+              onPromptSent,
+            }),
+          ),
+        ),
+      );
+
+    expect((await run())._tag).toBe("Failure");
+    expect(outcomes).toEqual(["waiting"]);
+    expect(onPromptSent).not.toHaveBeenCalled();
+    expect(onTurnCompleted).not.toHaveBeenCalled();
+
+    refused = false;
+    expect((await run())._tag).toBe("Success");
+    expect(outcomes).toEqual(["waiting", "completed"]);
+    expect(onPromptSent).toHaveBeenCalledOnce();
+    expect(onTurnCompleted).toHaveBeenCalledOnce();
+  });
+
+  it("stops a blocked provider send and closes its subscription before journaling", async () => {
+    const controller = new AbortController();
+    const order: string[] = [];
+    const connection = fakeConnection({
+      subscribe: Effect.gen(function* () {
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            order.push("unsubscribed");
+          }),
+        );
+        return Stream.never;
+      }),
+      send: () => Effect.sync(() => controller.abort()).pipe(Effect.andThen(Effect.never)),
+    });
+    const exit = await Effect.runPromiseExit(
+      Effect.scoped(
+        new CodeTurnRunner().run(
+          input({
+            provider: { acquire: () => Effect.succeed(connection) },
+            signal: controller.signal,
+            persistOutcome: (next) => Effect.sync(() => order.push(next)),
+          }),
+        ),
+      ),
+    );
+    expect(exit._tag).toBe("Failure");
+    expect(connection.interrupt).toHaveBeenCalledOnce();
+    expect(order).toEqual(["unsubscribed", "interrupted"]);
+  });
+
+  it("keeps the provider's completed result when Stop arrives during its final event write", async () => {
+    const controller = new AbortController();
+    const outcomes: CodeTurnOutcome[] = [];
+    const connection = fakeConnection({
+      subscribe: Effect.succeed(Stream.make(event({ kind: "completed" }))),
+    });
+    await Effect.runPromise(
+      Effect.scoped(
+        new CodeTurnRunner().run(
+          input({
+            provider: { acquire: () => Effect.succeed(connection) },
+            signal: controller.signal,
+            persistEvent: () =>
+              Effect.sync(() => controller.abort()).pipe(Effect.andThen(Effect.yieldNow)),
+            persistOutcome: (next) => Effect.sync(() => outcomes.push(next)),
+          }),
+        ),
+      ),
+    );
+    expect(connection.interrupt).not.toHaveBeenCalled();
+    expect(outcomes).toEqual(["completed"]);
+  });
+
   it("journals the interrupted outcome when the provider confirms the cancellation while the outcome is still being written", async () => {
     // Observed with Vibe: the provider answers `session/cancel` with its own
     // interrupted event within milliseconds, while the outcome write is still

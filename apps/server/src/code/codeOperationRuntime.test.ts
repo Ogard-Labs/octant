@@ -2369,6 +2369,56 @@ describe("CodeOperationRuntime", () => {
     }
   });
 
+  it("keeps a terminal outcome when Stop reaches the controller while the provider session closes", async () => {
+    const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+    const stopping = Promise.withResolvers<void>();
+    const connection = {
+      ...providerConnection(queue),
+      stop: vi.fn(() => Effect.promise(() => stopping.promise)),
+    };
+    const settled = vi.fn(() => Promise.resolve());
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      onProjectHookTurnSettled: settled,
+    });
+    try {
+      const start = operationId(4_325);
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: start,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await Effect.runPromise(Queue.offer(queue, providerEvent({ kind: "completed" })));
+      await vi.waitFor(() => expect(connection.stop).toHaveBeenCalledOnce());
+      await expect(
+        fixture.runtime.execute(windowId, {
+          kind: "cancel-provider-turn",
+          operationId: operationId(4_326),
+          threadId,
+          checkoutId,
+          turnOperationId: start,
+        }),
+      ).resolves.toMatchObject({
+        state: "failed",
+        failure: { message: "That turn has already ended." },
+      });
+      expect(connection.interrupt).not.toHaveBeenCalled();
+      stopping.resolve();
+      await vi.waitFor(() => expect(settled).toHaveBeenCalledOnce());
+      const events = await operationEvents(fixture.runtime, start);
+      expect(terminalStates(events)).toEqual(["completed"]);
+      expect(events.some((event) => event.kind === "conversation-turn-stop-requested")).toBe(false);
+    } finally {
+      stopping.resolve();
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("answers a read at once once the turn ended waiting for a reply, while its session still stops", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const stopping = Promise.withResolvers<void>();
@@ -5154,6 +5204,7 @@ describe("CodeOperationRuntime", () => {
         );
         const events = await operationEvents(fixture.runtime, start);
         expect(terminalStates(events)).toEqual([state]);
+        expect(connection.interrupt).toHaveBeenCalledOnce();
         expect(
           events.some((event) => event.kind === "tool-activity" && event.toolCallId === "late"),
         ).toBe(true);
@@ -27126,6 +27177,7 @@ describe("continuing a Code turn a restart cut off", () => {
     const hosts: Host[] = [first.host];
     try {
       await first.host.runtime.close();
+      expect(first.connection.interrupt).toHaveBeenCalledOnce();
       expect(first.connection.stop).toHaveBeenCalledOnce();
       const next = restartAfter(first.host);
       hosts.push(next.host);
