@@ -335,6 +335,7 @@ export * from "./hubGuestPolicy";
 export * from "./providerCloudPolicy";
 export * from "./paperLocalSetup";
 export * from "./unifiedDiff";
+export * from "./newTestSkips";
 export * from "./browserCredentialUsePolicy";
 
 export * from "./browserPageScriptPolicy";
