@@ -1545,6 +1545,10 @@ function StudioFrameCanvas({
     hoveredLayerId !== selectedLayerId
       ? computeDistanceGuides(activeBox, hoveredRect)
       : [];
+  const caption =
+    widthOverride === undefined
+      ? frame.title
+      : `${frame.title} · ${String(widthOverride)} px and narrower`;
 
   return (
     <div
@@ -1577,11 +1581,7 @@ function StudioFrameCanvas({
           type="button"
           variant="bare"
         >
-          <span>
-            {widthOverride === undefined
-              ? frame.title
-              : `${frame.title} · ${String(widthOverride)} px and narrower`}
-          </span>
+          <span title={caption}>{caption}</span>
           <span className="design-studio__frame-dims">
             {`${String(dims.width)} × ${String(dims.height)}`}
           </span>

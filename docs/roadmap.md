@@ -17,7 +17,7 @@ Core built foundation:
 
 - **Chat, Work, and Code** — server-enforced modes, No-project scratch folders,
   checkout-bound Code Projects and multi-repo worktree sets, read-only Plan
-  mode, Work and Code coordinators, Ship `git-branch` delivery, Git/PR
+  access, Work and Code coordinators, Ship `git-branch` delivery, Git/PR
   workflows, and host-local routines.
 - **Durable local-first host** — authoritative SQLite journal, rebuildable
   projections, automatic startup projection recovery, retention/purge with

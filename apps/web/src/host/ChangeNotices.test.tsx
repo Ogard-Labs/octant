@@ -56,7 +56,7 @@ describe("change notices", () => {
     expect(acted).toEqual([["undo", raised.noticeId]]);
     expect((await screen.findByRole("alert")).textContent).toContain("changed again since");
 
-    await userEvent.click(screen.getByRole("button", { name: "Revoke Ada's phone" }));
+    await userEvent.click(screen.getByRole("button", { name: "Revoke Ada's phone…" }));
     expect(acted).toEqual([["undo", raised.noticeId]]);
     await userEvent.click(screen.getByRole("button", { name: "Revoke device" }));
     await waitFor(() => expect(acted.at(-1)).toEqual(["revoke", raised.noticeId]));
@@ -67,12 +67,12 @@ describe("change notices", () => {
     render(<ChangeNotices client={value} />);
     expect(await screen.findByText(/raised “Fix login”/)).toBeTruthy();
 
-    await userEvent.click(screen.getByRole("button", { name: "Revoke Ada's phone" }));
+    await userEvent.click(screen.getByRole("button", { name: "Revoke Ada's phone…" }));
     expect(screen.getByText("Revoke Ada's phone?")).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.queryByText("Revoke Ada's phone?")).toBeNull();
     expect(acted).toEqual([]);
-    expect(screen.getByRole("button", { name: "Revoke Ada's phone" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Revoke Ada's phone…" })).toBeTruthy();
   });
 
   it("offers no Undo for a replaced key and says the earlier key is not kept", async () => {
@@ -83,7 +83,7 @@ describe("change notices", () => {
     ).toBeTruthy();
     expect(screen.getByText(/No Undo: the earlier key is not kept/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
-    expect(screen.getByRole("button", { name: "End Build bot's access" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "End Build bot's access…" })).toBeTruthy();
   });
 
   it("from a window, undoes an added key by its notice and revokes the device through this computer's own controls", async () => {
@@ -111,7 +111,7 @@ describe("change notices", () => {
     // ordinary removal, and no dismissal — its journal records both.
     await waitFor(() => expect(local.undoAccessChangeNotice).toHaveBeenCalledWith(added.noticeId));
     expect(local.undoAccessChangeNotice).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole("button", { name: "Revoke Ada's phone" }));
+    await userEvent.click(screen.getByRole("button", { name: "Revoke Ada's phone…" }));
     await userEvent.click(screen.getByRole("button", { name: "Revoke device" }));
     await waitFor(() =>
       expect(local.revokeDevice).toHaveBeenCalledWith(

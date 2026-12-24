@@ -283,7 +283,7 @@ function LanguageServerReview(props: { readonly review: ExtensionPackageReviewLa
         <p className="extensions-settings__effective">
           It runs the repository&apos;s own tools. It starts only after you allow it for a checkout
           or a Project, and then it can write that checkout, run programs, and reach the hosts your
-          Project&apos;s network rules allow. It never runs in Plan or for a paired device.
+          Project&apos;s network rules allow. It never runs with Plan access or for a paired device.
         </p>
       )}
     </div>
@@ -360,7 +360,7 @@ function DebugAdapterReview(props: { readonly review: ExtensionPackageReviewDebu
       <p className="extensions-settings__effective">
         It runs programs from the checkout and can write the checkout. It reaches only the hosts the
         thread&apos;s network rules allow, and runs only a configuration you confirm and start
-        yourself. It never runs in Plan, for a paired device, or for an agent.
+        yourself. It never runs with Plan access, for a paired device, or for an agent.
       </p>
       {review.attach === undefined ? null : (
         <p className="extensions-settings__effective">

@@ -66,6 +66,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ClipboardEvent,
   type KeyboardEvent,
   type PointerEvent,
@@ -85,6 +86,7 @@ import {
   SPREADSHEET_DEFAULT_COLUMN_PX as DEFAULT_COLUMN_PX,
   SPREADSHEET_NEGATIVE_BAR_FILL,
   isSpreadsheetNumericColumn,
+  spreadsheetBarStyles,
 } from "./spreadsheetLook";
 import { SpreadsheetFormatMenu } from "./SpreadsheetFormatMenu";
 import { SpreadsheetSummaries } from "./SpreadsheetSummaries";
@@ -193,6 +195,7 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
   readonly conditionalFormats: CanvasSpreadsheetSheet["conditionalFormats"];
   readonly cellFormats: CanvasSpreadsheetSheet["cellFormats"];
   readonly dataBars: ReadonlyMap<string, SpreadsheetDataBar>;
+  readonly barStyles: ReadonlyArray<CSSProperties>;
   readonly banded: boolean;
   readonly editable: boolean;
   readonly marks: RowMarks;
@@ -301,7 +304,7 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
                 ) : (
                   // The bar has its own track beside the value, which no
                   // part of the bar ever covers.
-                  <span className="canvas-spreadsheet__barred">
+                  <span className="canvas-spreadsheet__barred" style={props.barStyles[colIdx]}>
                     <span aria-hidden="true" className="canvas-spreadsheet__bar">
                       <span
                         className="canvas-spreadsheet__bar-fill"
@@ -537,6 +540,10 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         ? new Map<string, SpreadsheetDataBar>()
         : spreadsheetDataBars(storedSheet),
     [storedSheet],
+  );
+  const barStyles = useMemo(
+    () => (storedSheet === undefined ? [] : spreadsheetBarStyles(storedSheet, dataBars)),
+    [dataBars, storedSheet],
   );
   const totals = useMemo(
     () => (activeSheet === undefined ? undefined : spreadsheetSheetTotals(activeSheet)),
@@ -844,6 +851,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
     return (
       <SpreadsheetRowView
         banded={activeSheet.banded === true}
+        barStyles={barStyles}
         columns={activeSheet.columns}
         cellFormats={activeSheet.cellFormats}
         conditionalFormats={activeSheet.conditionalFormats}

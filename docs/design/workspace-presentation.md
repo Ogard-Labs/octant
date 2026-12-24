@@ -629,7 +629,9 @@ Checks keep their own colour. Drawing either surface uses the navigation
 entry alone and asks no forge or tracker for more. The row's **Pull request** property shows or
 hides all three, and the details card below keeps the full lists. In a narrow
 sidebar the issue key truncates first, so its "+N" and the counts after it stay
-whole; its tooltip and name keep the whole key.
+whole; its tooltip and name keep the whole key. Where the short key and its
+"+N" no longer fit, the list folds them together and keeps the ticket, so a
+linked issue does not leave the row while its glyph has room.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
 beside the sidebar. A row that arrives under a pointer at rest (a pin or a

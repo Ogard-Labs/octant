@@ -14,6 +14,7 @@ import {
   type IconComponent,
 } from "../../ui/icons";
 import { useEffect, useId, useState } from "react";
+import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantMenu } from "../../ui/base/OctantMenu";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
@@ -216,9 +217,9 @@ export function PlanBlock({
         </p>
       )}
       {selection === "changed" && preview !== undefined ? (
-        <p className="canvas-plan__notice" role="status">
+        <OctantAlert layout="row" role="status" tone="warning">
           The plan changed. Choose Preview again to check v{preview.selected.sequence}.
-        </p>
+        </OctantAlert>
       ) : null}
       {view === "preview" && preview !== undefined ? (
         <PlanExecutionPreview
@@ -263,9 +264,19 @@ function PlanExecutionPreview({
   const { selected, head } = preview;
   const workersId = useId();
   const [workers, setWorkers] = useState(CODE_PLAN_DEFAULT_WORKERS);
-  if (preview.checking) return <p role="status">Checking the current version…</p>;
+  if (preview.checking) {
+    return (
+      <p className="canvas-plan__empty" role="status">
+        Checking the current version…
+      </p>
+    );
+  }
   if (preview.unsaved || pendingStatus) {
-    return <p role="status">Wait for the plan changes to save before reviewing tasks.</p>;
+    return (
+      <p className="canvas-plan__empty" role="status">
+        Wait for the plan changes to save before reviewing tasks.
+      </p>
+    );
   }
   const result = previewCanvasPlanExecution(block, selected, head, workers);
   return (
@@ -275,25 +286,31 @@ function PlanExecutionPreview({
         {head === undefined ? null : ` · Current v${head.sequence}`}
       </div>
       {result.kind === "unavailable" ? (
-        <div role="status">
-          Couldn’t verify the current version.{" "}
-          <OctantButton
-            onClick={() => void preview.refresh()}
-            size="sm"
-            variant="secondary"
-            type="button"
-          >
-            Check again
-          </OctantButton>
-        </div>
+        <OctantAlert
+          action={
+            <OctantButton
+              onClick={() => void preview.refresh()}
+              size="sm"
+              variant="secondary"
+              type="button"
+            >
+              Check again
+            </OctantButton>
+          }
+          layout="row"
+          role="status"
+          tone="warning"
+        >
+          Couldn't verify the current version.
+        </OctantAlert>
       ) : result.kind === "stale" ? (
-        <p className="canvas-plan__notice" role="status">
+        <OctantAlert layout="row" role="status" tone="warning">
           This version is out of date. Jump to current to review the latest plan.
-        </p>
+        </OctantAlert>
       ) : result.kind === "invalid" ? (
-        <p className="canvas-plan__notice" role="status">
+        <OctantAlert layout="row" role="status" tone="warning">
           {result.message}
-        </p>
+        </OctantAlert>
       ) : result.tasks.length === 0 ? (
         <p className="canvas-plan__empty">No tasks in this plan yet.</p>
       ) : (
@@ -324,7 +341,7 @@ function PlanExecutionPreview({
               </strong>
             </div>
             <span className="canvas-plan__task-facts" id={`${workersId}-note`}>
-              Preview starts no work and incurs no charges. Agent availability isn’t checked.
+              Preview starts no work and incurs no charges. Agent availability isn't checked.
             </span>
           </div>
           <ul className="canvas-plan__tasks">

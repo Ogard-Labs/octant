@@ -995,6 +995,17 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   margin-top: var(--oct-space-3);
 }
 
+/* A row with no sentence is its name and its control on one line. The empty
+   second line shared the control's height, so the name stood 2 to 4px above
+   the middle of its control. */
+:where(.settings-view) .setrow:has(> .setrow-hint:empty) {
+  grid-template-rows: auto;
+}
+
+:where(.settings-view) .setrow > .setrow-hint:empty {
+  display: none;
+}
+
 /* A row's small add form (`SettingsAddField`): the field at the controls'
    width, a select sized to its longest choice, and the button, on one line at
    the row's end; a refused entry says why under them. A field stacked over a

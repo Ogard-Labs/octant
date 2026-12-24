@@ -111,7 +111,7 @@ export function resolveProviderNativeSetup(
 
 /**
  * The provider's own MCP servers a Plan session starts: exactly the ones the
- * person marked "Read-only — allowed in Plan" on this host, and only where the
+ * person marked "Read-only — allowed with Plan access" on this host, and only where the
  * session loads the person's setup at all. Plan leaves the account's tool
  * servers off because a server's tools can write; the person's mark is what
  * lets one back in, never the server's own `readOnlyHint`, which is the

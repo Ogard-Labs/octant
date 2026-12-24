@@ -2079,6 +2079,8 @@ picks.
 first run, in Settings, in a Project, and for an automation's and a workflow's
 runs (maintainer decision, 2026-12-23). "Mode" is Chat, Work or Code and nothing
 else; the control was called Mode, Approvals and Permissions in different places.
+A sentence about a thread's level says what it has, **Plan access** and never
+"Plan mode", which names a provider's own.
 
 The access control in the composer bar always pairs its semantic icon with the
 current level's label and a subtle chevron (`Auto`, `Ask first`, `Accept edits`,
@@ -2600,7 +2602,7 @@ does not draw the row yet. The phone draws one line for the pull requests and
 wake-ups, which opens a sheet with each one's detail and actions. Its agents
 pill counts the tasks and subagents.
 
-## Plan-mode asks
+## Plan access asks
 
 When a Work or Code thread's agent asks to plan first, the pending request
 is a Permission card in the stack above the composer, named **Plan first**:

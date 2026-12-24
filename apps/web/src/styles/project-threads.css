@@ -81,6 +81,12 @@
   scrollbar-width: thin;
 }
 
+/* The room before the foot scrolls with the list, which runs to the foot's
+   line. As the foot's margin it cut a row in two over an empty strip. */
+.project-nav__list:not(:last-child) {
+  padding-bottom: var(--oct-space-2);
+}
+
 .project-nav__empty,
 .project-nav__status {
   margin: 0;
@@ -546,7 +552,6 @@
 .sidebar-live-dock {
   flex: none;
   max-height: 40%;
-  margin-top: var(--oct-space-2);
   padding-top: var(--oct-space-2);
   overflow-y: auto;
   border-top: 1px solid var(--oct-hairline);
@@ -666,6 +671,7 @@
    `--octant-dialog-part-margin: 0px`, so the room is not counted twice. */
 .octant-dialog__header {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-1);
   margin-bottom: var(--octant-dialog-part-margin, var(--oct-space-2));
 }

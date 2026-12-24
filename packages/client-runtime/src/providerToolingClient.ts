@@ -47,7 +47,7 @@ export interface ProviderToolingClient {
   /** Drops a change that was shown and not run, and deletes any secret held for it. */
   cancel(planId: string): Promise<ProviderToolingCancelResult>;
   /**
-   * The provider MCP servers the person marked "Read-only — allowed in Plan".
+   * The provider MCP servers the person marked "Read-only — allowed with Plan access".
    * Unlike the commands above, a device the person paired may read and change
    * these marks.
    */

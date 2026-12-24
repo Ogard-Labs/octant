@@ -391,7 +391,7 @@ const MANAGED_CREATION_REFUSAL_MESSAGES: Record<string, string> = {
     "A worktree on a server needs the Project's folder to be its repository's top folder.",
   "worktree-unavailable": "Git on the server could not make the worktree, so nothing was created.",
   "plan-on-server":
-    "Plan changes nothing on a server, so it cannot start a thread in a new worktree there. Choose another level or Current checkout.",
+    "Plan access changes nothing on a server, so it cannot start a thread in a new worktree there. Choose another level or Current checkout.",
 };
 
 /**

@@ -128,6 +128,21 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, ".sidebar-navigation__thread-spacer")).toMatch(/flex:\s*1 1 0/);
   });
 
+  it("keeps a linked issue's ticket on the list's row when its key no longer fits", () => {
+    // The room kept before the provider's mark is the line's own gap. A wider
+    // one left the fullest row a pixel short at the default width, and the
+    // whole ticket wrapped out of sight.
+    expect(shell).toMatch(
+      /padding-inline-end:\s*calc\(\s*var\(--thread-provider-slot, var\(--thread-provider-mark\)\) \+ var\(--feed-gap, var\(--oct-space-2\)\)/,
+    );
+    const fold = shell.match(
+      /\.project-nav\[data-activity-feed\]\s*:is\([^{]*\[data-count="issue-key"\]\s*\)\s*\{([^}]*)/,
+    )?.[1];
+    expect(fold).toMatch(/flex-wrap:\s*wrap/);
+    expect(fold).toMatch(/min-width:\s*var\(--oct-icon-md\)/);
+    expect(fold).toMatch(/max-height:\s*var\(--thread-line-context\)/);
+  });
+
   it("collapses an empty place in the header's actions so it adds no second gap between controls", () => {
     expect(root).toMatch(/\.workspace-pane__actions > :empty,[^{]*\{[^}]*display:\s*none/);
   });
@@ -536,6 +551,11 @@ describe("the shell's edges and gaps", () => {
     expect(rule(shell, last)).toMatch(
       /\.project-nav__list \{\s*padding-bottom: var\(--oct-space-2\);/,
     );
+    // The same over a foot: the list runs to the foot's line.
+    expect(rule(projectThreads, ".project-nav__list:not(:last-child)")).toContain(
+      "padding-bottom: var(--oct-space-2);",
+    );
+    expect(rule(projectThreads, ".sidebar-live-dock")).not.toContain("margin-top");
   });
 
   it("draws the rule beside reasoning at 1px in the strong border, which reads where the hairline did not", () => {

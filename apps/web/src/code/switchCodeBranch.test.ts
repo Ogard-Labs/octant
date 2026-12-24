@@ -100,7 +100,7 @@ describe("switchCodeBranch approval routing", () => {
 
     expect(outcome).toEqual({
       status: "refused",
-      message: "Plan mode is read-only; switching is unavailable.",
+      message: "Plan access is read-only; switching is unavailable.",
     });
     expect(requestApproval).not.toHaveBeenCalled();
     expect(executeOperation).not.toHaveBeenCalled();

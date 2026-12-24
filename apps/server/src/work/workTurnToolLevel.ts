@@ -2,9 +2,9 @@ import type { ProviderExecutionPolicy, WorkAccess } from "@octant/contracts";
 import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
 
 export const WORK_PLAN_IMAGE_REFUSAL =
-  "Plan mode cannot generate images. Leave Plan mode to generate one.";
+  "Plan access cannot generate images. Change the access level to generate one.";
 export const WORK_PLAN_MEMORY_REFUSAL =
-  "Plan mode cannot change Project memory. Leave Plan mode to make the change.";
+  "Plan access cannot change Project memory. Choose another access level first.";
 
 /**
  * What a Work turn's own tool families may do at a level. Plan in Work is

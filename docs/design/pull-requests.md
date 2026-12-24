@@ -87,7 +87,7 @@ hold for every action in it:
   applies); a stacked pull
   request may only target
   the branch of the thread or linked thread it stacks on.
-- **Refusals.** Plan mode allows `read`, `list`, `list-linked`, `template`, `unwatch`
+- **Refusals.** Plan access allows `read`, `list`, `list-linked`, `template`, `unwatch`
   and `guide`, and revoked
   forge access refuses every action that reaches the forge. `guide` only reads
   a review guide the host already holds, so Plan allows it. `unwatch` stops the thread's own watch,

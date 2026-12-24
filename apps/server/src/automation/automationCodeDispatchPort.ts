@@ -274,7 +274,7 @@ function startNamedPlaybook(
   if (executionPolicy === "plan") {
     return {
       status: "refused",
-      message: "The thread is in Plan, which is read-only, so its playbook did not start.",
+      message: "The thread has Plan access, which is read-only, so its playbook did not start.",
     };
   }
   return options.startPlaybookRun({

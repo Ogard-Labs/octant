@@ -26,6 +26,8 @@ button.masked-identity {
 
 .masked-identity__placeholder {
   display: inline-block;
+  /* A long value's dots end where the line does, not past it. */
+  max-width: 100%;
   overflow: hidden;
   font: inherit;
   font-variant-numeric: tabular-nums;

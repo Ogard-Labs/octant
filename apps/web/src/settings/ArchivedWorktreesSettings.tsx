@@ -116,7 +116,7 @@ export function ArchivedWorktreesSettings(props: ArchivedWorktreesSettingsProps)
                   type="button"
                   variant="secondary"
                 >
-                  Remove
+                  Remove…
                 </OctantButton>
               </SettingRow>
             );

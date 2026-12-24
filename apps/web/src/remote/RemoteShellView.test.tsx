@@ -836,7 +836,7 @@ describe("RemoteShellView", () => {
     }
     render(<PairedShell />);
 
-    await user.click(await screen.findByRole("button", { name: "Revoke this device" }));
+    await user.click(await screen.findByRole("button", { name: "Revoke this device…" }));
     const revokeSelfDialog = await screen.findByRole("dialog", { name: "Revoke this device?" });
     await user.click(within(revokeSelfDialog).getByRole("button", { name: "Revoke device" }));
     expect(await screen.findByText("Pairing entry")).toBeInTheDocument();

@@ -6998,7 +6998,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         };
         if (this.#options.planService === undefined) {
           await declineStructuredPlan(
-            "Structured thread plan storage is unavailable; stay in Plan mode.",
+            "Structured thread plan storage is unavailable; keep Plan access.",
           );
           return;
         }

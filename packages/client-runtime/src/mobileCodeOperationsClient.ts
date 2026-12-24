@@ -1028,7 +1028,7 @@ export async function createMobilePullRequest(input: {
   if (input.thread.executionPolicy === "plan") {
     return {
       status: "refused",
-      message: "Plan mode is read-only; creating a pull request is unavailable.",
+      message: "Plan access is read-only; creating a pull request is unavailable.",
     };
   }
   const asks = decidesCodeEffectsByApproval(input.thread.executionPolicy);
@@ -1180,7 +1180,7 @@ export async function pullMobileCodeBranch(input: {
   readonly confirmOperation?: (command: CodeOperationCommand) => Promise<string | undefined>;
 }): Promise<MobilePullBranchOutcome> {
   if (input.thread.executionPolicy === "plan") {
-    return { status: "refused", message: "Plan mode is read-only; pulling is unavailable." };
+    return { status: "refused", message: "Plan access is read-only; pulling is unavailable." };
   }
   try {
     const observed = await executeMobileCodeOperation(

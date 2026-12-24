@@ -291,8 +291,9 @@
     display: none;
   }
 
+  /* One width for every row's state, so the marks stand in one column. */
   .workflow-definitions {
-    --surface-table-columns: minmax(0, 1fr) auto;
+    --surface-table-columns: minmax(0, 1fr) 12rem;
   }
 
   .workflow-definitions__row {

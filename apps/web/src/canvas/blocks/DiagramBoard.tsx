@@ -432,9 +432,6 @@ export function DiagramBoard(props: DiagramBoardProps) {
             data-tone={group.tone}
           >
             <rect x={group.x} y={group.y} width={group.width} height={group.height} rx={8} />
-            <text x={group.x + 10} y={group.y + 15}>
-              {group.label}
-            </text>
           </g>
         ))}
         {layout.edges.map((edge) => (
@@ -455,6 +452,14 @@ export function DiagramBoard(props: DiagramBoardProps) {
                 {edge.label}
               </text>
             )}
+          </g>
+        ))}
+        {/* A group's name stands over the edges that cross its frame. */}
+        {layout.groups.map((group) => (
+          <g key={group.groupId} className="canvas-block__diagram-group" data-tone={group.tone}>
+            <text x={group.x + 10} y={group.y + 15}>
+              {group.label}
+            </text>
           </g>
         ))}
         {nodes.map((node) => (

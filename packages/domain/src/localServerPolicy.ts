@@ -256,7 +256,7 @@ export function describeLocalServerStopDenial(
 ): string {
   switch (decision.reason) {
     case "plan-read-only":
-      return "Plan threads can list and open local servers but never stop them.";
+      return "A thread with Plan access can list and open local servers but never stops them.";
     case "local-host-required":
       return "Stopping a leftover server must happen on the host, not from a paired device.";
     case "unclassified":

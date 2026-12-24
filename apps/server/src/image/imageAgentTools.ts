@@ -460,7 +460,7 @@ async function executeHostImageSave(
   }
   // Plan refuses before anything is read or asked.
   if (save.posture() === "refuse") {
-    return { status: "refused", error: "Plan mode cannot save files." };
+    return { status: "refused", error: "Plan access cannot save files." };
   }
   const read = await options.port
     .readArtifact(found.job.id, found.artifact.attachmentId)
@@ -476,7 +476,7 @@ async function executeHostImageSave(
   for (;;) {
     const posture = save.posture();
     if (posture === "refuse") {
-      return { status: "refused", error: "Plan mode cannot save files." };
+      return { status: "refused", error: "Plan access cannot save files." };
     }
     if (posture === "allow" || confirmed) break;
     const outcome = await options.port.ask({
@@ -523,7 +523,7 @@ async function executeHostIconSet(
     return { status: "refused", error: "That image is not a finished image of this thread." };
   }
   if (save.posture() === "refuse") {
-    return { status: "refused", error: "Plan mode cannot save files." };
+    return { status: "refused", error: "Plan access cannot save files." };
   }
   const read = await readArtifact(found.job.id, found.artifact.attachmentId).catch(() => undefined);
   if (read === undefined) {
@@ -537,7 +537,7 @@ async function executeHostIconSet(
       request.signal?.aborted === true
         ? "The turn was stopped."
         : save.posture() === "refuse"
-          ? "Plan mode cannot save files."
+          ? "Plan access cannot save files."
           : undefined,
   });
   if (rendered.status === "refused") return { status: "refused", error: rendered.reason };
@@ -569,7 +569,7 @@ async function executeHostIconSet(
   for (;;) {
     const posture = save.posture();
     if (posture === "refuse") {
-      return { status: "refused", error: "Plan mode cannot save files." };
+      return { status: "refused", error: "Plan access cannot save files." };
     }
     if (posture === "allow" || confirmed) break;
     const outcome = await options.port.ask({
@@ -591,7 +591,7 @@ async function executeHostIconSet(
     const refusedAfter = await checkAll();
     if (refusedAfter !== undefined) return { status: "refused", error: refusedAfter };
     if (save.posture() === "refuse") {
-      return { status: "refused", error: "Plan mode cannot save files." };
+      return { status: "refused", error: "Plan access cannot save files." };
     }
   }
   const written: string[] = [];
@@ -618,7 +618,7 @@ async function executeHostIconSet(
       request.signal?.aborted === true
         ? "The turn was stopped."
         : posture === "refuse"
-          ? "Plan mode cannot save files."
+          ? "Plan access cannot save files."
           : posture === "ask" && !confirmed
             ? "The thread now asks before edits; ask the person before saving the icon set."
             : undefined;

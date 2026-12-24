@@ -4969,7 +4969,7 @@ export function worktreeMoveRefusalMessage(
     case "server-project":
       return "A thread in a Project on a server cannot move into a worktree here.";
     case "plan":
-      return "Plan mode is read-only. Change the access level first.";
+      return "Plan access is read-only. Change the access level first.";
     case "turn-running":
       return "Wait until the current turn finishes.";
     case "checkout-in-use":

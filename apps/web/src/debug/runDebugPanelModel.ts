@@ -37,7 +37,7 @@ export function refusalText(reason: CodeDebugRefusalReason): string {
     case "mode-prohibited":
       return "Debugging is available in Code threads only.";
     case "plan-read-only":
-      return "Plan is read-only, so nothing can be started from it. Leave Plan to debug.";
+      return "Plan access is read-only, so nothing can be started. Change the access level to debug.";
     case "local-host-required":
       return LOCAL_ONLY_TEXT;
     case "approval-required":

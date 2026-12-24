@@ -507,7 +507,7 @@ export const NARRATE_MEDIA_TOOL_PLUGIN: MediaToolPluginDefinition = {
           return transcriptionRefused("Narration is unavailable for this turn.");
         }
         if (port.turn.inPlan()) {
-          return transcriptionRefused("Plan mode cannot create audio files.");
+          return transcriptionRefused("Plan access cannot create audio files.");
         }
         if (signal.aborted || !port.turn.allowed()) {
           return transcriptionRefused("Narration is unavailable for this turn.");

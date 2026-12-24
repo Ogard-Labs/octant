@@ -1135,6 +1135,12 @@ describe("the public-block visual language", () => {
     expect(controls).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(controls).toMatch(/border-radius:\s*var\(--oct-radius-sm\)/);
     expect(css).toMatch(/--oct-composer-cell:\s*28px/);
+    // The plus keeps its quiet fill as a menu's trigger, which carries no
+    // variant: on the control colour it vanished on a dark box under increased
+    // contrast.
+    expect(css).toMatch(
+      /\.composer-field__attach :is\(button, \[role="button"\]\)\s*\{\s*background:\s*color-mix\(in oklab, var\(--octant-text-strong\) 6%, transparent\)/,
+    );
     const send =
       /\.composer-field__actions button\[data-variant="default"\]\s*\{([^}]*)\}/.exec(css)?.[1] ??
       "";

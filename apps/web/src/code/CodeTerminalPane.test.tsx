@@ -442,7 +442,7 @@ describe("CodeTerminalPane", () => {
       />,
     );
 
-    expect(await screen.findByText("Plan mode keeps terminal replay read-only.")).toBeVisible();
+    expect(await screen.findByText("Plan access keeps terminal replay read-only.")).toBeVisible();
     const changeMode = screen.getByRole("button", { name: "Change access" });
     expect(changeMode).toBeVisible();
     fireEvent.click(changeMode);

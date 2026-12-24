@@ -54,6 +54,7 @@ import {
   X,
   type IconComponent,
 } from "../ui/icons";
+import { ProjectIconContext, useProjectIconSource } from "../projects/ProjectIcon";
 import {
   SidebarThreadRowContent,
   sidebarRowShowsComputer,
@@ -154,8 +155,8 @@ function samplePullRequest(
 ): PreviewPullRequest {
   return {
     identity: {
-      projectId:
-        "10000000-0000-4000-8000-000000000001" as PreviewPullRequest["identity"]["projectId"],
+      projectId: SAMPLE_PREVIEW_PROJECTS.octant
+        .projectId as PreviewPullRequest["identity"]["projectId"],
       repositoryOwner: "octant",
       repositoryName: "app",
       number,
@@ -170,6 +171,17 @@ function samplePullRequest(
   };
 }
 
+/**
+ * The Projects the previews' sample rows name. A row with a Project carries
+ * that Project's letters in its own colour, which follows from the id; without
+ * one it draws the folder of a thread with no Project.
+ */
+export const SAMPLE_PREVIEW_PROJECTS = {
+  octant: { projectId: "10000000-0000-4000-8000-000000000001", projectName: "Octant" },
+  website: { projectId: "10000000-0000-4000-8000-000000000002", projectName: "Website" },
+  docs: { projectId: "10000000-0000-4000-8000-000000000003", projectName: "Docs" },
+} as const;
+
 // Titles short enough to show whole in a sidebar-wide preview: a cut title
 // reads as a fault of the layout being chosen. Two samples run on other
 // computers, so the Computer field shows where a real row would show it.
@@ -177,7 +189,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   {
     id: "working",
     title: "Add sidebar row layouts",
-    projectName: "octant",
+    ...SAMPLE_PREVIEW_PROJECTS.octant,
     environment: { label: "Studio", kind: "remote" },
     checkout: { checkoutKind: "managed-worktree", label: "feat/row-layout" },
     pullRequest: samplePullRequest(18642, "open", "passing"),
@@ -199,7 +211,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
     id: "input",
     title: "Rename settings sections",
     active: true,
-    projectName: "website",
+    ...SAMPLE_PREVIEW_PROJECTS.website,
     environment: { label: "build-linux", kind: "remote" },
     checkout: { checkoutKind: "managed-worktree", label: "chore/settings" },
     provider: { displayName: "Codex", driverKind: "codex-cli" },
@@ -215,7 +227,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   {
     id: "unread",
     title: "Fix the flaky deploy check",
-    projectName: "octant",
+    ...SAMPLE_PREVIEW_PROJECTS.octant,
     environment: { label: "Laptop", kind: "local" },
     pullRequest: samplePullRequest(18630, "merged", "unknown"),
     issueKey: { reference: "ENG-41", name: "Linear issue ENG-41" },
@@ -232,7 +244,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   {
     id: "approval",
     title: "Update editor keybindings",
-    projectName: "website",
+    ...SAMPLE_PREVIEW_PROJECTS.website,
     environment: { label: "Laptop", kind: "local" },
     pullRequest: samplePullRequest(18660, "draft", "pending"),
     runningTerminalCount: 1,
@@ -249,7 +261,7 @@ export const SAMPLE_SIDEBAR_PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThre
   {
     id: "woke",
     title: "Review onboarding copy",
-    projectName: "docs",
+    ...SAMPLE_PREVIEW_PROJECTS.docs,
     environment: { label: "Laptop", kind: "local" },
     pullRequest: samplePullRequest(18664, "open", "failing"),
     provider: { displayName: "Claude", driverKind: "claude-code" },
@@ -267,7 +279,7 @@ export function SidebarRowPreviewList(props: {
   readonly layout: SidebarRowLayout;
   readonly view: SidebarRowLayoutView;
   readonly count?: number;
-  readonly threads?: ReadonlyArray<SidebarRowPreviewThread>;
+  readonly threads?: ReadonlyArray<SidebarRowPreviewThread> | undefined;
 }) {
   const source =
     props.threads !== undefined && props.threads.length > 0
@@ -411,10 +423,8 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
   const hiddenDisplays = hiddenDisplaysByView[view];
   const activePreset = matchingSidebarRowLayoutPreset(activeLayout, view);
   const hasLiveThreads = props.previewThreads !== undefined && props.previewThreads.length > 0;
-  const activePreviewThreads =
-    previewSource === "live" && hasLiveThreads
-      ? props.previewThreads
-      : SAMPLE_SIDEBAR_PREVIEW_THREADS;
+  const showsLiveThreads = previewSource === "live" && hasLiveThreads;
+  const projectIcons = useProjectIconSource();
 
   function updateActive(next: SidebarRowLayout): void {
     props.onChange({
@@ -935,7 +945,14 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
             (view === "activity" && isDefaultActivityRow(activeLayout)) || undefined
           }
         >
-          <SidebarRowPreviewList layout={activeLayout} threads={activePreviewThreads} view={view} />
+          {/* No computer is asked for a sample Project's icon. */}
+          <ProjectIconContext.Provider value={showsLiveThreads ? projectIcons : undefined}>
+            <SidebarRowPreviewList
+              layout={activeLayout}
+              threads={showsLiveThreads ? props.previewThreads : undefined}
+              view={view}
+            />
+          </ProjectIconContext.Provider>
         </div>
       </div>
     </div>

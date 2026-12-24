@@ -7258,7 +7258,7 @@ describe("CodeService managed thread creation", () => {
     await expect(
       fixture.service.execute(ids.window, { ...managedCommand, executionPolicy: "plan" }),
     ).rejects.toMatchObject({
-      failure: { message: expect.stringContaining("Plan changes nothing") },
+      failure: { message: expect.stringContaining("Plan access changes nothing") },
     });
     expect(port.commit).not.toHaveBeenCalled();
   });

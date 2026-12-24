@@ -4,7 +4,9 @@ import { resolveAppBackground } from "@octant/domain/theme-policy";
 import { INCREASED_CONTRAST_TEXT } from "@octant/theme/editor-colors";
 import { resolveEffectiveTokens } from "@octant/theme/fallback";
 import { useId, useState, type CSSProperties } from "react";
+import { ProjectIconContext } from "../projects/ProjectIcon";
 import {
+  SAMPLE_PREVIEW_PROJECTS,
   SidebarRowPreviewList,
   type SidebarRowPreviewThread,
 } from "../settings/SidebarRowLayoutDialog";
@@ -30,7 +32,7 @@ const PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThread> = [
   {
     id: "review",
     title: "Any open pull requests?",
-    projectName: "Website",
+    ...SAMPLE_PREVIEW_PROJECTS.website,
     environment: { kind: "local", label: "This computer" },
     checkout: { checkoutKind: "existing-worktree", label: "main" },
     age: { label: "4d" },
@@ -39,7 +41,7 @@ const PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThread> = [
     id: "layout",
     title: "Check the layout",
     active: true,
-    projectName: "Octant",
+    ...SAMPLE_PREVIEW_PROJECTS.octant,
     environment: { kind: "local", label: "This computer" },
     checkout: { checkoutKind: "existing-worktree", label: "main" },
     age: { label: "1h" },
@@ -47,7 +49,7 @@ const PREVIEW_THREADS: ReadonlyArray<SidebarRowPreviewThread> = [
   {
     id: "notes",
     title: "Release notes",
-    projectName: "Docs",
+    ...SAMPLE_PREVIEW_PROJECTS.docs,
     environment: { kind: "local", label: "This computer" },
     checkout: { checkoutKind: "existing-worktree", label: "main" },
     age: { label: "1w" },
@@ -169,11 +171,13 @@ export function AppearancePreview(props: {
         style={style}
       >
         <div className="project-nav settings-appearance-preview__threads" data-activity-feed>
-          <SidebarRowPreviewList
-            layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
-            view="activity"
-            threads={PREVIEW_THREADS}
-          />
+          <ProjectIconContext.Provider value={undefined}>
+            <SidebarRowPreviewList
+              layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
+              view="activity"
+              threads={PREVIEW_THREADS}
+            />
+          </ProjectIconContext.Provider>
         </div>
         <div className="settings-appearance-preview__conversation" data-octant-ground-sample>
           {drawn && (view === "start" || ground.scope === "everywhere") ? (

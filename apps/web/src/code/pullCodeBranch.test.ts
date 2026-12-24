@@ -107,7 +107,7 @@ describe("pullCodeBranch", () => {
       ),
     ).resolves.toEqual({
       status: "refused",
-      message: "Plan mode is read-only; pulling is unavailable.",
+      message: "Plan access is read-only; pulling is unavailable.",
     });
     expect(plan.executeOperation).not.toHaveBeenCalled();
   });

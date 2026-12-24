@@ -1886,11 +1886,16 @@ text, attachments open read-only and a linked attachment requires separate
 Files access. The reader can open a Google paragraph, cell range or slide shape
 and edit that selection where allowed. **Save** applies one change to the
 original. On conflict, show the current selection beside the proposed change
-when access still permits. **Save a copy** requires a name and an authorized
+when access still permits. **Save a copy…** requires a name and an authorized
 destination that supports the displayed format. **Check result** checks an
-unconfirmed operation without sending it again. Changing the active pane,
-binding or grant retires the previous view. Cloud documents stay out of
-Canvas, artifacts and replicas.
+unconfirmed operation without sending it again. Every field keeps a visible
+label, an unavailable **Create copy** or **Create document** names what it
+waits for, and a pane with nothing to list says so in its middle: an empty
+folder or mailbox, a search with no match and its **Clear search**, or a
+listing that could not be loaded. While account names are hidden, each
+account is numbered and its own name is revealed on the line under it.
+Changing the active pane, binding or grant retires the previous view. Cloud
+documents stay out of Canvas, artifacts and replicas.
 
 In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 `.pdf` file in Files or following a citation the host places in the same

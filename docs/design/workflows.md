@@ -310,7 +310,7 @@ The conditions, and the cause named for the first one that fails, in this order:
 | `suspended`               | Workflows is on and the platform is supported                                           |
 | `erasing`                 | no erasure barrier covers the run's Project, its tree's owner or the attempt's thread   |
 | `ingestion`               | for a run marked as holding outside content, the thread's ingestion receipt is recorded |
-| `plan-mode`               | the thread is not in Plan                                                               |
+| `plan-mode`               | the thread has no Plan access                                                           |
 | `thread-changed`          | the thread's level, provider instance, model and policy match                           |
 | `authority`               | the Project is active and the approved snapshot's live facts hold                       |
 
@@ -386,7 +386,7 @@ Work: a profile's version and default execution policy are not read. The
 execution posture above is what a Work step actually runs under.
 
 For a step on a continued thread, the same reader also answers the two thread
-causes of the table above. A thread in Plan is `plan-mode`. A thread whose level
+causes of the table above. A thread with Plan access is `plan-mode`. A thread whose level
 differs from the run's, or whose provider instance or model is not one the
 snapshot approved, is `thread-changed`. The posture follows from the level, so
 one comparison covers both. The thread is read as a Work thread, or failing
@@ -1037,8 +1037,9 @@ its lookup as `read-failed`.
 
 No launch that was accepted, or may have been, is sent again without a person's
 button. Revoked and Suspended are states over a run, not pauses: a pause the run
-had stays underneath with its reason and frozen time, and its buttons return when
-the state lifts. The button for Cancel reads **Stop run…**, as a playbook's and
+had stays underneath with its reason and frozen time. A Suspended run keeps the
+buttons that answer that pause; a Revoked run's return when it is reauthorized.
+The button for Cancel reads **Stop run…**, as a playbook's and
 an agent run's do, because each asks first; the command and its journal records
 keep the name `cancel`. Run again, and Retry after a cut-off turn, end in the
 same ellipsis: they ask first because the work may repeat.
@@ -1052,7 +1053,7 @@ same ellipsis: they ask first because the work may repeat.
 | `diverged`                | Replay differs                                                                                       | Cancel                                                         |
 | `authority-changed`       | A live fact no longer matches the snapshot, or the Project was archived                              | Continue, Reauthorize, Cancel                                  |
 | `thread-changed`          | A continued thread's level, provider, model or policy differs, or it is Done                         | Continue, Cancel                                               |
-| `plan-mode`               | A continued thread is in Plan                                                                        | Continue, Cancel                                               |
+| `plan-mode`               | A continued thread has Plan access                                                                   | Continue, Cancel                                               |
 | `spend-ceiling`           | The spend ceiling refused a turn                                                                     | Continue, Cancel                                               |
 | `limit`                   | A step or agent-turn limit                                                                           | Continue after raising the setting; Cancel only at the maximum |
 | `harness-paused`          | A harness session for the thread is paused                                                           | Continue, Cancel                                               |

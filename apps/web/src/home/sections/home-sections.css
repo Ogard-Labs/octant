@@ -95,6 +95,8 @@
   align-items: center;
   gap: normal;
   padding: 0;
+  /* The button's clear border set the mark a pixel in from the page's edge. */
+  border: 0;
   color: inherit;
   text-align: start;
 }

@@ -4916,7 +4916,7 @@ const REWIND_FILES_UNAVAILABLE: Readonly<
 > = {
   "server-project":
     "A thread in a Project on a server takes no checkpoints, so only the conversation can be rewound. Git on the server is the way back for files.",
-  plan: "This thread is in Plan, which changes no files, so only the conversation can be rewound.",
+  plan: "This thread has Plan access, which changes no files, so only the conversation can be rewound.",
   unrecorded:
     "A turn after this point changed files without a recorded checkpoint, so only the conversation can be rewound.",
   unreadable: "The checkout could not be read, so only the conversation can be rewound.",

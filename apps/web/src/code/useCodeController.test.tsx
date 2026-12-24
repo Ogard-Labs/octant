@@ -2027,7 +2027,7 @@ describe("useCodeController", () => {
   );
 
   it.each([
-    ["failed", "Plan mode cannot approve tools."],
+    ["failed", "Plan access cannot approve tools."],
     [
       "interrupted",
       "The provider session that asked ended when Octant stopped. Send a new message to continue.",
@@ -2201,7 +2201,7 @@ describe("useCodeController", () => {
     const operationId = "70000000-0000-4000-8000-000000000036";
     const refusedId = "70000000-0000-4000-8000-000000000037";
     const answeredId = "70000000-0000-4000-8000-000000000038";
-    const reason = "Plan mode cannot approve tools.";
+    const reason = "Plan access cannot approve tools.";
     async function* waitingFrames() {
       for (const [cursor, approvalId] of [
         [1, refusedId],

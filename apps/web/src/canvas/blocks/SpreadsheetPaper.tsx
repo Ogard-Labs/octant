@@ -18,6 +18,7 @@ import {
   SPREADSHEET_DEFAULT_COLUMN_PX,
   SPREADSHEET_NEGATIVE_BAR_FILL,
   isSpreadsheetNumericColumn,
+  spreadsheetBarStyles,
 } from "./spreadsheetLook";
 
 /**
@@ -53,6 +54,7 @@ function SheetOnPaper(props: {
 }) {
   const { sheet } = props;
   const bars = useMemo(() => spreadsheetDataBars(sheet), [sheet]);
+  const barStyles = useMemo(() => spreadsheetBarStyles(sheet, bars), [bars, sheet]);
   const totals = useMemo(() => spreadsheetSheetTotals(sheet), [sheet]);
   const totalsLabel = totals === undefined ? undefined : spreadsheetTotalsLabel(sheet);
   const widths = sheet.columns.map((column) => column.widthPx ?? SPREADSHEET_DEFAULT_COLUMN_PX);
@@ -129,7 +131,7 @@ function SheetOnPaper(props: {
                         {formatSpreadsheetCell(display, column, cellFormat)}
                       </span>
                     ) : (
-                      <span className="canvas-spreadsheet__barred">
+                      <span className="canvas-spreadsheet__barred" style={barStyles[colIdx]}>
                         <span aria-hidden="true" className="canvas-spreadsheet__bar">
                           <span
                             className="canvas-spreadsheet__bar-fill"

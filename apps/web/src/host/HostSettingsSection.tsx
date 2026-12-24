@@ -450,7 +450,7 @@ export function HostSettingsSection({
                 type="button"
                 variant="destructive"
               >
-                Stop
+                Stop…
               </OctantButton>
             </div>
           </SettingRow>
@@ -1160,7 +1160,7 @@ function ThreadRetention({
               type="button"
               variant="destructive"
             >
-              Purge
+              Purge…
             </OctantButton>
           </SettingRow>
           <SettingsFold title="What a purge removes">

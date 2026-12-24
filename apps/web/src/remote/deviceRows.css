@@ -124,8 +124,10 @@ html[data-octant-increased-contrast="true"] .device-rows {
   text-align: start;
 }
 
+/* A level, or three controls, stand under the words: beside them the words had
+   a narrow column of short lines. */
 @container (max-width: 52rem) {
-  .device-row:has(.device-row__level) .device-row__text {
+  .device-row:has(.device-row__level, .device-row__controls > :nth-child(3)) .device-row__text {
     flex-basis: 100%;
   }
 }

@@ -71,7 +71,7 @@ it exactly that one tool family, as that thread, and nothing wider.
   read marks the thread `thread.external-content-ingested@1`, because the Browser
   service records that on every observation whoever asked. In Plan a call may
   read the page already open and nothing else
-  ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode)). An
+  ([Browser for agents: Plan access](browser-agent-tool.md#plan-access)). An
   approval answered after the thread moved into Plan is treated as cancelled;
   one asked in Plan, which can only be for a read, is the person's answer.
 - **Stored profiles need a separate permission.** The transport switch lends

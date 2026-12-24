@@ -3,6 +3,7 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { ProjectIconContext } from "../projects/ProjectIcon";
 import {
   SidebarRowLayoutDialog,
   SidebarRowLayoutEditor,
@@ -52,6 +53,7 @@ function previewRowTexts(): ReadonlyArray<string> {
 const LIVE_THREAD: SidebarRowPreviewThread = {
   id: "real-1",
   title: "My actual sidebar thread",
+  projectId: "20000000-0000-4000-8000-000000000001",
   projectName: "real-repo",
   environment: { label: "This computer", kind: "local" },
 };
@@ -94,7 +96,7 @@ describe("SidebarRowLayoutDialog", () => {
     const rows = () => previewRowTexts();
     const expectNames = () => {
       expect(rows()).toHaveLength(5);
-      for (const row of rows()) expect(row).toMatch(/octant|website|docs/);
+      for (const row of rows()) expect(row).toMatch(/Octant|Website|Docs/);
       expect(rows().filter((row) => /Studio|build-linux/.test(row))).toHaveLength(2);
       // The rows on this computer leave the place to nothing, as the sidebar's do.
       expect(rows().some((row) => row.includes("Laptop"))).toBe(false);
@@ -108,6 +110,31 @@ describe("SidebarRowLayoutDialog", () => {
     await user.click(screen.getByRole("button", { name: "Copy from List" }));
     expect(rows().filter((row) => /Studio|build-linux/.test(row))).toHaveLength(2);
     expect(rows().some((row) => row.includes("Laptop"))).toBe(false);
+  });
+
+  it("draws each sample Project's letters in its own colour, and asks for an icon only for real threads", async () => {
+    const user = userEvent.setup();
+    const load = vi.fn(async () => null);
+    render(
+      <ProjectIconContext.Provider
+        value={{ peek: () => undefined, load, dispose: () => undefined }}
+      >
+        <ControlledDialog initialView="activity" previewThreads={[LIVE_THREAD]} />
+      </ProjectIconContext.Provider>,
+    );
+    const marks = () =>
+      Array.from(
+        screen
+          .getByRole("region", { name: "Row preview" })
+          .querySelectorAll<HTMLElement>(".project-mark"),
+      );
+    expect(marks().map((mark) => mark.textContent)).toEqual(["OC", "WE", "OC", "WE", "DO"]);
+    const hues = marks().map((mark) => mark.style.getPropertyValue("--project-mark-hue"));
+    expect(new Set(hues).size).toBe(3);
+    expect(load).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Your threads" }));
+    expect(load).toHaveBeenCalledWith(LIVE_THREAD.projectId);
   });
 
   it("updates the live preview when items move out of Hidden and change display style", async () => {

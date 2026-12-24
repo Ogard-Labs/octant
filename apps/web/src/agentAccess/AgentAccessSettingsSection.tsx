@@ -341,7 +341,7 @@ export function AgentAccessSettingsSection(props: {
                           type="button"
                           variant="secondary"
                         >
-                          Remove key
+                          Remove key…
                         </OctantButton>
                       </div>
                     ))}

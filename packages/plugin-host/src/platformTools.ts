@@ -383,7 +383,7 @@ export const SEND_TO_USER_TOOL_DEFINITION: ProviderToolDefinition = {
 export const PROPOSE_PLAN_TOOL_DEFINITION: ProviderToolDefinition = {
   name: PROPOSE_PLAN_TOOL_NAME,
   description:
-    "Propose a structured thread plan while in Plan mode and put it before the person for review and approval. The thread stays in Plan (read-only) until the person approves the plan; if they request changes, refine the plan and propose it again.",
+    "While the thread has Plan access, propose a structured thread plan and put it before the person for review and approval. The thread stays in Plan (read-only) until the person approves the plan; if they request changes, refine the plan and propose it again.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
@@ -755,7 +755,7 @@ function canAuthorizeMutations(port: PlatformToolHostPort): boolean {
 
 function unavailableMutationGate(port: PlatformToolHostPort): PlatformToolResult | undefined {
   if (port.turn.inPlan()) {
-    return fail("plan-mode-read-only", "Plan mode is read-only.");
+    return fail("plan-mode-read-only", "Plan access is read-only.");
   }
   if (mutationAsks(port) && port.confirm === undefined) {
     return fail("approval-unavailable", "Human confirmation is required for this change.");
@@ -1563,7 +1563,7 @@ export const builtinPlaybooksToolPlugin: PlatformToolPluginDefinition = {
             }),
           );
         }
-        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan mode is read-only.");
+        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan access is read-only.");
         const playbookRunId = playbookText(fields.playbookRunId);
         const step = playbookStepNumber(fields.step);
         switch (operation) {
@@ -1848,7 +1848,7 @@ export const builtinWorkflowsToolPlugin: PlatformToolPluginDefinition = {
             `Unknown operation. Use one of: ${WORKFLOW_OPERATIONS.join(", ")}.`,
           );
         }
-        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan mode is read-only.");
+        if (port.turn.inPlan()) return fail("plan-mode-read-only", "Plan access is read-only.");
         if (operation === "start") {
           const workflow = workflowsText(fields.workflow);
           const key = workflowsText(fields.key);
@@ -1969,7 +1969,7 @@ export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
             isError: true,
             result: {
               status: "refused",
-              message: "Plan proposals are only accepted while the thread is in Plan mode.",
+              message: "Plan proposals are only accepted while the thread has Plan access.",
             },
           };
         }
@@ -2010,7 +2010,7 @@ export const builtinPlanProposalToolPlugin: PlatformToolPluginDefinition = {
                 planId: outcome.planId,
                 revisionId: outcome.revisionId,
                 message:
-                  "The person chose to keep planning. Stay in Plan mode, refine the plan with them, and propose it again when ready.",
+                  "The person chose to keep planning. Keep Plan access, refine the plan with them, and propose it again when ready.",
               },
             };
           case "cancelled":

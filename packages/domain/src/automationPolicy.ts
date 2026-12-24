@@ -884,7 +884,7 @@ export function decideRoutineChangeRequest(input: {
     return {
       kind: "refused",
       reason: "plan-read-only",
-      message: `Plan mode is read-only and cannot ask to ${change} a routine. Describe it in the plan instead.`,
+      message: `Plan access is read-only and cannot ask to ${change} a routine. Describe it in the plan instead.`,
     };
   }
   if (routine === undefined || !isRoutineVisibleToTurn(routine, turn)) {

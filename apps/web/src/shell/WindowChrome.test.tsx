@@ -951,8 +951,13 @@ describe("WindowChrome", () => {
     const flattened = styles.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
     const washes = [...flattened.matchAll(/([^{}]*)\{[^{}]*var\(--octant-start-wash\)[^{}]*\}/g)];
     expect(washes.map((match) => match[1]?.trim())).toEqual([
-      '.shell--app-backdrop.shell-frame .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])',
+      '.shell--app-backdrop.shell-frame .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])::before',
     ]);
+    // The stage starts a step under the window's top, so the wash comes in
+    // over that row; at full strength there it left the step as a line.
+    expect(washes[0]?.[0]).toContain(
+      "mask-image: linear-gradient(transparent, currentColor var(--oct-pane-header-h));",
+    );
     // It keeps its place behind the question, which stands under that row.
     expect(washes[0]?.[0]).toContain(
       "440px at 50% calc(var(--octant-start-wash-head, 0px) + 260px)",

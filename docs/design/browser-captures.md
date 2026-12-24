@@ -33,8 +33,8 @@ the Browser pane
   nothing: no journal actor describes it, so it names no one
   ([Terminal Browser grant](terminal-browser-grant.md)).
 - Keeping writes only under the data directory, never a Project. A screenshot
-  in Plan mode is kept like any other, as the thread's own capture
-  ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode)).
+  with Plan access is kept like any other, as the thread's own capture
+  ([Browser for agents: Plan access](browser-agent-tool.md#plan-access)).
 
 ## Storage
 
@@ -791,7 +791,7 @@ attached the same way.
   and ending it. In Plan, `record-start`, `record-stop`, and `record: true` on
   a `steps` batch of reads run and keep the recording; a recorded `flow-run`
   is refused before its recording starts, because the replay acts
-  ([Browser for agents: Plan mode](browser-agent-tool.md#plan-mode);
+  ([Browser for agents: Plan access](browser-agent-tool.md#plan-access);
   maintainer decision, 2026-12-07). The
   recorded observation marks the thread as having read outside content, as a
   screenshot's does. The agent tool and the person record: the person through

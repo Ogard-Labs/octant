@@ -665,7 +665,7 @@ row, has no such request.
   copy, so a host that starts and stops again during it goes unnoticed; what
   they write stays in the old folder.
 - **The old folder** stays where it was. Settings lists it as **Previous data
-  folder** with **Move to Trash**, after a confirmation and refused while a host
+  folder** with **Move to Trash…**, after a confirmation and refused while a host
   owns it. Only the recorded folder is ever moved there, never the one in use.
 - **A missing folder.** A chosen folder is never made at start-up. When its
   disk is not connected the start is refused with its path and "connect that

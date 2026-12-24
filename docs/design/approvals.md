@@ -93,7 +93,7 @@ mechanisms are:
   is how the person ends its reach.
   What still applies to every call of Octant's own tools: the thread's live
   execution policy (the turn's requested ceiling, clamped by the thread's
-  current grant, so a thread put in Plan mode mid-turn refuses writes and
+  current grant, so a thread moved to Plan access mid-turn refuses writes and
   process launches on the next call, and a Plan turn is read-only throughout),
   the turn's confinement, path containment inside the captured root, and the
   approvals the posture requires. An approval can wait minutes for a person,
@@ -848,7 +848,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   start in the mode the person picked at first run (Auto
   pre-selected, else Ask first where no reviewer can run), changeable
   per thread from the composer, per Project, or in Settings › Threads › Access;
-  Plan mode is read-only; auto-accept-edits waives only project file writes;
+  Plan access is read-only; auto-accept-edits waives only project file writes;
   a Work thread takes its level from its Project's override, else from
   Settings › Threads or the first-run answer, when it is created (Auto, Ask
   first, the default, Accept edits, or Full access) and changes it
@@ -1543,7 +1543,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   - **Read-only MCP servers in Plan** (built for Claude Code, Codex and
     OpenCode). A server's own `readOnlyHint` is the server's claim and is
     never trusted. The person may mark one of a provider's own MCP servers
-    "Read-only — allowed in Plan", per server and per host, from Settings ›
+    "Read-only — allowed with Plan access", per server and per host, from Settings ›
     MCP servers (the Claude Code and Codex tooling page lists each account's
     servers with the switch, and any of the three providers' servers can be
     marked by name), at a window on this computer or on a device the person

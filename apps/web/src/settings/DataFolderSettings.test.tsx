@@ -145,7 +145,7 @@ describe("DataFolderSettings", () => {
       />,
     );
 
-    await user.click(await screen.findByRole("button", { name: "Move to Trash" }));
+    await user.click(await screen.findByRole("button", { name: "Move to Trash…" }));
     expect(trashPreviousDataFolder).not.toHaveBeenCalled();
     await user.click(
       within(

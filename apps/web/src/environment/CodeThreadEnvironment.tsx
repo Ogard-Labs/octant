@@ -523,7 +523,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                   disabled: true,
                   description:
                     props.threadPolicy === "plan"
-                      ? "Plan mode is read-only."
+                      ? "Plan access is read-only."
                       : "Available when the current turn finishes.",
                 }
               : {}),
@@ -547,7 +547,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                   disabled: true,
                   description:
                     props.threadPolicy === "plan"
-                      ? "Plan mode is read-only."
+                      ? "Plan access is read-only."
                       : "Available when the current turn finishes.",
                 }
               : {}),

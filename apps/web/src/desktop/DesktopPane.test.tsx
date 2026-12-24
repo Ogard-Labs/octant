@@ -256,7 +256,7 @@ describe("Desktop pane", () => {
     const fake = fakeClient({ overview: overviewOf([], plan) });
     render(<DesktopPane client={fake.client} threadId={threadId} />);
     expect(await screen.findByText("No desktop to start")).toBeTruthy();
-    expect(screen.getByText("A thread in Plan can't start a desktop.")).toBeTruthy();
+    expect(screen.getByText("A thread with Plan access can't start a desktop.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start desktop" })).toBeNull();
     cleanup();
 
@@ -265,7 +265,7 @@ describe("Desktop pane", () => {
     });
     render(<DesktopPane client={ended.client} threadId={threadId} />);
     expect(await screen.findByText("Desktop ended")).toBeTruthy();
-    expect(screen.getByText(/A thread in Plan can't start a desktop\.$/)).toBeTruthy();
+    expect(screen.getByText(/A thread with Plan access can't start a desktop\.$/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Start a new desktop" })).toBeNull();
     expect([...kinds(fake.requests), ...kinds(ended.requests)]).toEqual([]);
   });

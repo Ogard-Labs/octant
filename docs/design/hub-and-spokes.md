@@ -3710,7 +3710,7 @@ over instead**, the source offers a handover:
    runs past two minutes, the note goes without it. The note is at most
    32 KiB, passes the Secret guard and redaction, and names no absolute path.
    The turn is sent the way a thread hand-off document is: a fresh single-use
-   session on the thread's provider and model, in plan mode, with no tools
+   session on the thread's provider and model, with Plan access, no tools
    and an empty scratch folder, reading the thread's export cut in its prompt,
    so it can change nothing. It runs on Commit and push only, never for the
    preview, and only when the window's request says so; a request that does

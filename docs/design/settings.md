@@ -83,7 +83,9 @@ threads, the layout line with Compact/Default/Detailed and + Spacer, the four
 lines open (no fold), Row height, then Copy from and Reset at its foot, with
 no Done (maintainer decision, 2026-12-20: the page's fold, its own caption and
 its preview beside the layout made one editor read as a second one). The
-preview's sample titles are short enough to show whole at a sidebar's width.
+preview's sample titles are short enough to show whole at a sidebar's width, and
+each sample Project carries its two letters in a colour of its own, as a named
+Project does in the sidebar.
 The preview shares the sidebar row, typography and density. Its rows keep their
 natural height and scroll when they need more room. The height choices use
 plain labels with this preview. A disabled suggestion switch names the setting
@@ -283,7 +285,7 @@ Octant's desktop app on macOS and Linux, is where this
 computer's Octant keeps its data, with **Show in Finder** on a Mac and
 **Move…**, a line while a move waits
 for the next launch (**Don't move**, **Relaunch now**), and after a move
-**Previous data folder** with **Move to Trash**, and why that folder stays
+**Previous data folder** with **Move to Trash…**, and why that folder stays
 follows Your data's group as every Settings notice does; its rules are in [Desktop and
 host lifecycle](host-lifecycle.md#data-folder-location). Then come **Tool-call records** (**Keep tool inputs
 and outputs**), **Xcode builds** and **To-dos**, the computer that keeps
@@ -397,7 +399,7 @@ scope chosen above it covers ("Expired threads on this computer", the
 Project's or the thread's own name) and says in one sentence what goes: a
 computer or a Project loses only threads past their window, a Project also its
 memory and canvases, and a chosen thread goes whatever its window is.
-**Purge** is `destructive` and asks in the shared confirm dialog, whose question
+**Purge…** is `destructive` and asks in the shared confirm dialog, whose question
 names the same thing ("Purge Dive plan?") and says that it cannot be undone and
 that backups made before it still hold the history. With no Project or thread
 chosen it is held, and the row says to choose one.
@@ -477,9 +479,9 @@ reason the host gives in a row's sentence keeps each hyphenated word on one
 line ("per-user"), since the row broke it after its hyphen. A
 limit with a unit ends at the field column's edge with its
 unit after it, so the limits stand in one column. Its buttons say only their
-action (**Save**, **Pause**, **Refresh**, **Restart**, **Stop**,
+action (**Save**, **Pause**, **Refresh**, **Restart**, **Stop…**,
 **Reset**), the row's label naming what they act on and the spoken name
-keeping the whole phrase ("Save limits"). **Stop** is `destructive` and asks
+keeping the whole phrase ("Save limits"). **Stop…** is `destructive` and asks
 first, "Stop the background service?": running work is interrupted until Octant
 starts again, this window loses its connection, and threads and settings are
 kept. It names no number of threads, since the status counts open provider
@@ -490,11 +492,12 @@ Each computer's state on Computers & devices is a word before what its row
 offers (Connected, Can't be reached, Not allowed), never its host id or a
 reason code, and the line that says how an action went names the computer
 through the same label as its row ("Revoked this device's access to Office."),
-masked where the row is; it said the raw id. On a connected computer **Revoke** is `destructive` and asks first,
-since this device must then pair again; **Remove** is `destructive` and asks
+masked where the row is; it said the raw id. On a connected computer **Revoke…** is `destructive` and asks first,
+since this device must then pair again; **Remove…** is `destructive` and asks
 first while this device's key may still work, because it deletes that key. With a
 key that has expired, was revoked or lost, or whose computer changed identity,
-Remove only clears the entry, so it is `secondary` and asks nothing. Maintenance's rows are **Pane
+it only clears the entry, so it reads **Remove**, is `secondary` and asks
+nothing. Maintenance's rows are **Pane
 layout** and **Window size and position**. Resetting the pane layout
 replaces the current workspace's panes with one start pane and preserves
 threads, other layouts, sidebar and dock preferences.
@@ -774,7 +777,7 @@ the person's Octant Connect account, and servers, in that order. Each row's
 line opens on the word that says what it is:
 
 - **Paired** may connect. A paired device has its access level, **Rename** and
-  **Revoke** on its row, and a paired computer its own controls. **Revoke every
+  **Revoke…** on its row, and a paired computer its own controls. **Revoke every
   device** is the list's last row while a device is paired.
 - **Listed on Octant Connect** is signed in to the same account there, and
   nothing more. It has Connect's controls on its row (whether this app shows it,
@@ -871,7 +874,7 @@ The page says plainly what is not set up: while the remote listener is off
 and has no address, its facts are the listener group's first row, the one
 grey line "The remote listener is off. Enable it below to give paired devices
 an address to connect to.", not a table of dashes. While it is on, **Disable
-listener** is `destructive` and asks first, "Disable the remote listener?": the paired
+listener…** is `destructive` and asks first, "Disable the remote listener?": the paired
 devices, counted once the list has been read, stay paired but cannot reach this
 computer until the listener is enabled again, and work on this computer goes on.
 Every empty line on the page
@@ -1046,8 +1049,8 @@ nothing recorded the section is the one line "No devices added, removed or
 re-leveled yet.". It refreshes as each change is journaled. Above the list,
 each change notice, a paired device or an agent raising a thread's level or
 adding or replacing a provider key, is a row naming who changed what, with
-**Undo**, **Revoke** the device (or **End** the agent's access) and
-**Dismiss**; a replaced key's row has no Undo and says the earlier key is not
+**Undo**, **Revoke…** with the device's name (or **End…** the agent's access,
+both asking first) and **Dismiss**; a replaced key's row has no Undo and says the earlier key is not
 kept, and a refused action shows the host's reason. On a window, a key's
 Undo runs through the notice route this computer's desktop sends with its
 secret, and the revoke through this computer's own device and grant
@@ -1909,7 +1912,7 @@ group's last row, **Check every worktree now** with **Run cleanup now**, that
 runs a sweep immediately and refreshes the lists below (a group of its own
 under no heading, it read as a section that had lost its name). Each control saves as it changes. **Worktrees kept after archiving** follows it, listing the managed worktrees archived threads still keep, largest first: the thread's title, then
 a line of Project, branch in mono, and size ("more than" when the count stopped
-early), then the folder in mono. Each row's secondary **Remove** opens
+early), then the folder in mono. Each row's secondary **Remove…** opens
 `OctantConfirmDialog` in the destructive role ("Remove this worktree?", Cancel
 focused, **Remove worktree**), saying the folder and its ignored files go and
 the branch and its commits stay. A refusal (uncommitted changes, or a turn
@@ -1932,21 +1935,21 @@ hub-introduced device may not. The same restore is offered in the thread itself
 (see [Thread view](thread-view.md#cleaned-up-worktree)).
 **Worktrees on this computer** follows it: a first row says when the host last
 scanned ("Not scanned since Octant started" until then) and how many it found,
-with **Scan** and, when any qualify, **Remove N merged or gone**, which asks
+with **Scan** and, when any qualify, **Remove N merged or gone…**, which asks
 once in the destructive role (ignored files go with each folder), then removes
 each and reports how many stayed because they need a look. Worktrees are
 grouped under their repository's path in mono; each row is the branch (or
 "Detached HEAD"), then a line of facts (Folder is gone, Locked by Git, Merged
 or pushed, or Has commits only here; size; last used) and the folder in mono,
-with **Remove** (**Forget** when the folder is gone; disabled when locked).
+with **Remove…** (**Forget…** when the folder is gone; disabled when locked).
 Remove asks once in the destructive role; when the host answers that commits
 exist only on the branch it asks again listing up to ten of them, and when the
 worktree was used in the last 15 minutes it asks once more ("Remove a worktree
 in recent use?"). Each answer is **Remove worktree** or **Cancel**.
 **Xcode builds** is on Settings › Data & storage, on a Mac only, listing DerivedData folders whose project is
 gone or that Xcode has not opened for 30 days, largest first, each with its
-state, size and workspace path in mono, a **Remove** per row and **Remove N
-whose project is gone**, both asking once. **Open in applications** is on Settings › Editor & terminal: one row per detected app with its switch; an enabled app is moved as a
+state, size and workspace path in mono, a **Remove…** per row and **Remove N
+whose project is gone…**, both asking once. **Open in applications** is on Settings › Editor & terminal: one row per detected app with its switch; an enabled app is moved as a
 Sidebar destination is, by a handle to drag it by and up and down arrows as
 the keyboard way, shown for the row under the pointer or holding focus, with
 the move announced ("Finder moved to position 1 of 3"). Arrows on every row

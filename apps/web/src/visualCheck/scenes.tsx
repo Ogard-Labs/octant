@@ -21,6 +21,7 @@ import { CANVAS_DECK_RENDERERS } from "./canvasDeckScenes";
 import { CANVAS_LOOK_RENDERERS } from "./canvasLookScenes";
 import { CANVAS_MAKING_RENDERERS } from "./canvasMakingScenes";
 import { CANVAS_WHITEBOARD_RENDERERS } from "./canvasWhiteboardScenes";
+import { CLOUD_DOCUMENT_RENDERERS } from "./cloudDocumentScenes";
 import { DESIGN_STUDIO_RENDERERS } from "./designStudioScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
@@ -1425,6 +1426,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...CANVAS_CHART_RENDERERS,
   ...WORKFLOW_QUESTION_RENDERERS,
   ...WORKFLOW_PAGE_RENDERERS,
+  ...CLOUD_DOCUMENT_RENDERERS,
   // The rail with the pointer resting on Home: the compact tooltip beside the
   // face.
   { id: "tooltip-rail", render: () => <RailScene /> },

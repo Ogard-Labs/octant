@@ -594,7 +594,8 @@ transparent desktop window can skip that blur.
   dock, say) takes the same uniform veil. On a destination page over a ground
   the meta ink takes the secondary ink, as it does under Glass: a dark picture
   greys a light page as far as `#cfcfce`, where the muted ink read 3.4:1 and
-  the secondary ink holds 4.9:1.
+  the secondary ink holds 4.9:1. The sidebar and the rail do the same while a
+  ground runs under them.
 - **A float's edge is the card's hairline.** Every floating surface wears the
   in-page card's one outline, 1px of `--oct-hairline` drawn inside the edge so
   it follows the corner (`--octant-border-strong` under increased contrast),
@@ -931,9 +932,10 @@ interface size.
   selection is the accent at 12% over the ground and the active cell an accent
   frame, with the shared focus edge over it under the keyboard. A band is the
   foreground at 3% over the ground. The totals row is strong over a firmer rule
-  and stays at the foot of the grid. A data bar sits behind its value at 35%,
-  in the fourth of the sequential scale's five steps, or the diverging scale's
-  first for a negative value. A value outside its column's rule takes a 3px edge in
+  and stays at the foot of the grid. A data bar has a faint track of its own
+  beside its value, one length down the column, and is drawn in the fourth of
+  the sequential scale's five steps, or the diverging scale's first for a
+  negative value. A value outside its column's rule takes a 3px edge in
   the warning tone at its leading side and keeps its own text. Under forced
   colours each mark is drawn in system colours
   ([Canvas](docs/design/canvas.md#working-a-sheet)).
@@ -1705,7 +1707,8 @@ keeps the title and time together above the details. Saved custom layouts keep t
   glyph, as is every glyph on the line, each with its words in a tooltip and the row's
   name, the worktree or branch chip in the mono face one step under the line
   (12px), folded in the middle when long, and the provider's 12px mark at the
-  line's end. In a narrow sidebar the issue key truncates first. Who started
+  line's end. In a narrow sidebar the issue key truncates first, and where even
+  its short form does not fit, the list keeps the ticket alone. Who started
   the thread and a worker's coordinator are said on a line of their own, and a
   layout that carries the live step says on every Working row (while the view
   shows Status) what the turn is doing in plain words (Running bun bench.ts),
@@ -2017,6 +2020,8 @@ is costly to render mounts only while open.
 - **Words.** The title is a question that names the object ("Remove
   Storefront?", "Revoke access to Office?"), and the type refuses one with no
   question mark (`ConfirmQuestion`). The body says what is lost and what stays.
+  The button that opens it ends in an ellipsis ("Revoke…"), since it asks
+  before it acts; one that acts at once, and the answer itself, have none.
   The answer repeats the verb and its noun ("Remove worktree", "Rotate key"),
   never Confirm, OK or Yes; `ui:check` refuses the label Confirm everywhere but
   GitHub's sign-out, which keeps a second word of its own
@@ -3288,7 +3293,8 @@ The kit is `settings/primitives.tsx`; contents are in
   other fold's does, and its head takes the row hover wash over its whole
   rail, as a row a person presses does. A compact row is
   36px, one line, and a name that opens its detail reads as the name, with no
-  fill until the pointer is on it. The detail is one sentence, and only where the label and the
+  fill until the pointer is on it. A row with no detail keeps no empty second
+  line: its label stands on the middle of the control beside it. The detail is one sentence, and only where the label and the
   control do not already say it, wrapped so no word stands alone
   on its last line (with More beside it the sentence is inline and the page's
   paragraph rule did not reach it); what the row has to say beyond it
@@ -3664,7 +3670,7 @@ pass or redesign leaves these rules intact. If the lock in
   Keep 44pt and 48dp touch targets respectively and wrap as text grows. A
   simple permission pairs **Deny** and **Allow once** when they fit. With
   more choices, keep the reading order above and give each its own row. See
-  [Phone questions and approvals](docs/design/thread-view.md#plan-mode-asks).
+  [Phone questions and approvals](docs/design/thread-view.md#plan-access-asks).
 - **Once answered.** A sign-in leaves one quiet line at the end of the
   conversation (Saved securely, Declined) until its turn ends; an answered
   question leaves its summary in the transcript.

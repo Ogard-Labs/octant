@@ -189,7 +189,7 @@ async function runAgentIssueLink(input: {
     strict: input.updates.readStrict?.() !== false,
   });
   if (decision.decision === "refuse") {
-    return failure("plan-mode-read-only", "Plan does not change linked issues.");
+    return failure("plan-mode-read-only", "Plan access does not change linked issues.");
   }
   if (decision.decision === "ask") {
     const label = linkedIssueLabel(input.issue);
@@ -239,7 +239,7 @@ async function runAgentIssueUnlink(input: {
     strict: input.updates.readStrict?.() !== false,
   });
   if (decision.decision === "refuse") {
-    return failure("plan-mode-read-only", "Plan does not change linked issues.");
+    return failure("plan-mode-read-only", "Plan access does not change linked issues.");
   }
   if (decision.decision === "ask") {
     const label = linkedIssueLabel(input.issue);
@@ -282,7 +282,7 @@ async function runAgentIssueCreate(input: {
     thread: input.current?.executionPolicy ?? input.turnThread.executionPolicy,
   });
   if (posture === "plan") {
-    return failure("plan-mode-read-only", "Plan does not create issues.");
+    return failure("plan-mode-read-only", "Plan access does not create issues.");
   }
   const title = redactSecretsAndPrivateKeys(redactHostSecrets(input.issue.title)).trim();
   if (title.length === 0 || Buffer.byteLength(title) > 512) {
@@ -428,7 +428,7 @@ export async function runAgentIssueUpdate(input: {
     return failure(
       decision.reason === "plan" ? "plan-mode-read-only" : "issue-not-linked",
       decision.reason === "plan"
-        ? "Plan does not change issues."
+        ? "Plan access does not change issues."
         : `${linkedIssueLabel(input.issue)} is not linked to this thread; the agent updates only its thread's linked issues.`,
     );
   }

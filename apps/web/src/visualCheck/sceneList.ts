@@ -9,6 +9,7 @@ import { CANVAS_DECK_SCENES } from "./canvasDeckSceneList";
 import { CANVAS_LOOK_SCENES } from "./canvasLookSceneList";
 import { CANVAS_MAKING_SCENES } from "./canvasMakingSceneList";
 import { CANVAS_WHITEBOARD_SCENES } from "./canvasWhiteboardSceneList";
+import { CLOUD_DOCUMENT_SCENES } from "./cloudDocumentSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
@@ -189,6 +190,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "settings-usage-history", narrow: true },
   { id: "dock-artifacts" },
   { id: "dock-artifacts-tiled" },
+  // Documents a cloud service keeps, in the side panel and in Settings.
+  ...CLOUD_DOCUMENT_SCENES,
   { id: "agents-table", narrow: true },
   { id: "artifacts-table", narrow: true },
   { id: "automations-table", narrow: true },

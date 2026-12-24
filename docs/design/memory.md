@@ -95,7 +95,7 @@ authoritative.
   is archived, or the raising window goes away (built). The
   pending-requests read (Needs you) lists it to that window as a waiting ask,
   answerable from the list when the row holds the whole change (maintainer
-  decision, 2026-11-13). Plan mode refuses every write before asking; a turn
+  decision, 2026-11-13). Plan access refuses every write before asking; a turn
   the host starts with no person behind it (a routine's run, a resumed turn) is
   refused a write that needs a card, because no card can reach the person. A
   host-person-paired Full device's turn is offered the card on that device

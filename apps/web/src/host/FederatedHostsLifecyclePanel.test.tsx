@@ -108,7 +108,7 @@ describe("FederatedHostsLifecyclePanel", () => {
     expect(screen.getByText(/device credential expired/i)).toBeInTheDocument();
     expect(screen.getByText(/https:\/\/laptop\.tailnet:8443/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reconnect" })).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Remove" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: /^Remove/ })).toHaveLength(2);
 
     fireEvent.click(screen.getByRole("button", { name: "Reconnect" }));
     await waitFor(() => {
@@ -117,7 +117,7 @@ describe("FederatedHostsLifecyclePanel", () => {
     expect(await screen.findByText("Reconnected Office.")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("cursor-42");
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     await waitFor(() => {
       expect(lifecycle.removeLocal).toHaveBeenCalledWith(LAPTOP.hostId);
     });
@@ -149,7 +149,7 @@ describe("FederatedHostsLifecyclePanel", () => {
     };
     const lifecycle = createLifecycle([LOCAL, readyRemote]);
     render(<FederatedHostsLifecyclePanel lifecycle={lifecycle} />);
-    const revoke = await screen.findByRole("button", { name: "Revoke" });
+    const revoke = await screen.findByRole("button", { name: "Revoke…" });
     expect(revoke).toHaveAttribute("data-variant", "destructive");
     fireEvent.click(revoke);
     const dialog = screen.getByRole("dialog", { name: "Revoke access to Office?" });
@@ -177,7 +177,7 @@ describe("FederatedHostsLifecyclePanel", () => {
       { ...OFFICE, actions: { canReconnect: false, canRevoke: false, canRemove: true } },
     ]);
     const { rerender } = render(<FederatedHostsLifecyclePanel lifecycle={lifecycle} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Remove…" }));
     fireEvent.click(
       within(screen.getByRole("dialog")).getByRole("button", { name: "Remove computer" }),
     );
@@ -221,8 +221,9 @@ describe("FederatedHostsLifecyclePanel", () => {
   it("asks before Remove deletes a key that still works, and clears a dead entry at once", async () => {
     const lifecycle = createLifecycle([LOCAL, LAPTOP, OFFICE]);
     render(<FederatedHostsLifecyclePanel lifecycle={lifecycle} />);
-    const [laptop, office] = await screen.findAllByRole("button", { name: "Remove" });
-    if (laptop === undefined || office === undefined) throw new Error("Both rows offer Remove.");
+    // The ellipsis says which of the two asks.
+    const office = await screen.findByRole("button", { name: "Remove…" });
+    const laptop = screen.getByRole("button", { name: "Remove" });
 
     fireEvent.click(office);
     const dialog = screen.getByRole("dialog", { name: "Remove Office?" });
@@ -255,13 +256,13 @@ describe("FederatedHostsLifecyclePanel", () => {
     );
     expect(await screen.findByText("Computer 2")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke…" }));
     const revoke = screen.getByRole("dialog", { name: "Revoke access to Computer 2?" });
     expect(document.body.textContent).not.toMatch(/office/i);
     fireEvent.click(within(revoke).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
     const remove = screen.getByRole("dialog", { name: "Remove Computer 2?" });
     expect(document.body.textContent).not.toMatch(/office/i);
     fireEvent.click(within(remove).getByRole("button", { name: "Remove computer" }));

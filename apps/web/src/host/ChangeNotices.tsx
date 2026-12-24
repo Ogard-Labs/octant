@@ -95,8 +95,8 @@ export function ChangeNotices(props: ChangeNoticesProps) {
                 variant="secondary"
               >
                 {notice.actor.kind === "agent"
-                  ? `End ${notice.actor.name}'s access`
-                  : `Revoke ${notice.actor.label}`}
+                  ? `End ${notice.actor.name}'s access…`
+                  : `Revoke ${notice.actor.label}…`}
               </OctantButton>
               <OctantButton
                 aria-label={`Dismiss: ${describeNotice(notice)}`}

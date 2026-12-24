@@ -204,7 +204,7 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
           type="button"
           variant="secondary"
         >
-          {ROTATE_LABEL}
+          {ROTATE_LABEL}…
         </OctantButton>
         <OctantButton
           disabled={!ready}
@@ -213,7 +213,7 @@ export function RemoteDeviceSelfPanel(props: RemoteDeviceSelfPanelProps) {
           type="button"
           variant="destructive"
         >
-          Revoke this device
+          Revoke this device…
         </OctantButton>
         {rotatedAwaitingReconnect && state.kind === "idle" && reconnectOrigin !== undefined ? (
           <OctantButton

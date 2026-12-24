@@ -2363,13 +2363,13 @@ describe("SettingsView", () => {
     } as const;
     const browser = renderSettings(props);
     fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
-    expect(screen.queryByRole("button", { name: "Choose files" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Choose files…" })).toBeNull();
     expect(list).not.toHaveBeenCalled();
     browser.unmount();
 
     const openBrowserExternal = vi.fn();
     renderSettings({ ...props, hostBridge: { openBrowserExternal } as never });
-    expect(await screen.findByRole("button", { name: "Choose files" })).toHaveFocus();
+    expect(await screen.findByRole("button", { name: "Choose files…" })).toHaveFocus();
     expect(list).toHaveBeenCalledTimes(1);
     expect(start).not.toHaveBeenCalled();
     expect(openBrowserExternal).not.toHaveBeenCalled();

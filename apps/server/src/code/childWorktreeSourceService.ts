@@ -133,7 +133,7 @@ export class ChildWorktreeSourceService {
     }
     if (context.executionPolicy === "plan")
       return refuses(
-        "Plan cannot capture a checkpoint. Use Committed revision or change task access.",
+        "Plan access cannot capture a checkpoint. Use Committed revision or change task access.",
       );
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30_000);

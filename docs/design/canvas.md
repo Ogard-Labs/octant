@@ -1150,7 +1150,8 @@ and the envelope, refused every sheet with a cell.
   negative value runs back from the zero line in the diverging colour; a range
   with no two different values draws none. A bar has a faint track of its own
   beside its value, which stays set to the right at full contrast: no bar ever
-  covers a number.
+  covers a number. The track keeps room for the column's longest value, so
+  every bar in a column is drawn at one scale.
 - **Cell formats.** From Canvas schema version 55 a sheet's `cellFormats` (up
   to 32) each read a range of its own sheet, such as `B2` or `B2:D9`, within
   the 52 columns and 1,000 rows a sheet holds, in a
@@ -2029,15 +2030,16 @@ carries a link handle just past its right side, at the height its links
 leave from. It is hidden until the pointer is over its screen or the screen
 holds focus, stays while its Link here choice is open, and always shows on
 a device whose pointer cannot hover, such as a touch screen
-(`hover: none`). Dragged onto another screen and released, it
+(`hover: none`). While a link is being drawn, every screen it could end on
+carries a dashed mark and its own handle is hidden. Dragged onto another screen and released, it
 writes a link from one to the other; pressed, or reached from the keyboard,
 it offers Link here on every other screen, focus moves to the first, and Esc
 ends the choice and returns to the handle. The board writes a screen-level
 edge named by the first free `link-<n>`, or chooses the flow's own plain
 link between the two screens rather than writing a second; a hotspot's link
 is written where the hotspot lives, in its mockup or design frame. Each link
-is a control: chosen with a click or Enter, it draws in the accent, and a row
-under the board names it and offers **Moves in with** Cut, Fade, or Push (a
+is a control: chosen with a click or Enter, its line and arrowhead draw in
+the accent, and a row under the board names it and offers **Moves in with** Cut, Fade, or Push (a
 cut writes no `transition`) and Remove link; Esc lets it go. The write is the
 person's whole-document revision (`canvas-document-revise`), which the
 policy admits as any person's edit and refuses whole, before anything is
@@ -2708,6 +2710,9 @@ sequence identify the selection. Only a saved version matching the current
 ID and sequence can show readiness. Pending edits, an unverified history
 or an older version withhold it. Following a different version or losing
 the verified checkout ends the preview until the person selects it again.
+An older version, an unverified history, a changed plan and a plan over the
+limits are each said in a row alert that asks for attention, not in the red
+of a failure. The unverified history carries **Check again**.
 
 The preview uses the Canvas graph check and dependency order. It also rejects
 repeated prerequisites and applies the [reviewed plan limits](agent-runs.md#delegate-or-run-a-reviewed-plan)
@@ -5425,7 +5430,7 @@ agent co-editing cues without widening frame isolation.
      refused, streamed response-size cap, `wOF2` verified, cached under
      `<dataDir>/canvas-fonts/`). `resolveDesignFonts` reads cached Google Fonts
      locally only and never makes outbound network calls or writes cache files
-     during reads, previews, exports, or Plan mode.
+     during reads, previews, exports, or Plan access.
 - **Direct Figma-like Design Studio for static `design` frames.** Design Studio
   is a specialized editing surface over Artifacts rather than a separate library
   or store. When every block of an Artifact is a visual `design` block
@@ -5437,7 +5442,8 @@ agent co-editing cues without widening frame isolation.
   width and starts at its top; zoom reaches down to 15%, and each frame's
   caption (its name and size, in the ordinary face) stays at the app's
   caption size at every zoom, where scaled with the canvas it fell to about
-  6px; with Layers and Inspector starting collapsed as floating
+  6px, and ends where its frame does, leaving out the size and then cutting the
+  name, so two captions never run together; with Layers and Inspector starting collapsed as floating
   drawers in narrow side docks, and in any window 760px wide or under, and
   expandable to a full-viewport modal); mixed
   Artifacts and `size: "document"` articles keep their document view and offer
@@ -5863,10 +5869,10 @@ third party and makes a core capability depend on one vendor.
   rename) and journals every outcome as a receipt, including skipped and
   refused, with the refusal reason; a write failure never unwinds the
   version. Creating a missing mirror folder counts as a write. Check Plan
-  mode and folder approval before creating it and again before writing
+  access and folder approval before creating it and again before writing
   the bundle. The mirror settings read (`GET /api/artifacts/mirror`) returns the
   settings with each Project's latest outcome for the destination it uses
-  now, rebuilt from the receipts at startup. A Plan-mode refusal, which says
+  now, rebuilt from the receipts at startup. A Plan access refusal, which says
   nothing about the destination, and a receipt for a destination the Project
   no longer uses are not reported, so choosing a folder again clears a
   refusal at once. Mirror Settings shows each refused or failed Project with

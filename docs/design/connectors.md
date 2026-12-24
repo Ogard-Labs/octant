@@ -531,7 +531,7 @@ with the call and draws it under the tool row
   thread or connector "always allow": the page's script can click for itself,
   and the host cannot tell a person's click from the page's, so it asks per
   call under the hard line "Authority is checked on the host before any side
-  effect", and asks in Plan under "Plan mode is read-only". The card, in a
+  effect", and asks in Plan under "Plan access is read-only". The card, in a
   window and on the phone, says the app asked, not the model, and offers only
   **Allow once** and **Decline**.
 - **Stopping.** When the app's caller stops waiting (Stop, the view closing,
@@ -1236,8 +1236,10 @@ control offers **Client setup** independently of **Sign in**. Only that explicit
 setup action discovers the issuer and available authentication methods and
 prepares a retained, copyable exact callback; it neither dynamically registers
 an app nor starts consent. **Save client setup** rechecks the discovered resource,
-issuer and token endpoint and the prepared callback and refuses changed bindings. It accepts a
-registered public ID or an advertised HTTPS metadata-document identity. A
+issuer and token endpoint and the prepared callback and refuses changed bindings.
+While the button is unavailable the dialog says why beside its answers, and a
+missing entry is named under its field on saving. It accepts a registered public
+ID or an advertised HTTPS metadata-document identity. A
 confidential client chooses an item reference in an already linked secret store,
 using the same broker pointer validation and MCP credential namespace as a
 server's secret header; the host creates the opaque reference, and no raw
@@ -1819,9 +1821,11 @@ and the
 ## Cloud document access
 
 Choose **Settings → Skills & Extensions → Connectors → Cloud documents**
-in an active local Work or Code thread. Choose the account in **Document**
-to browse, search or open an item. The host checks the active thread and
-the physical Project or checkout binding for each request. Keep a route
+in an active local Work or Code thread. A sign-in that is waiting, refused or
+cancelled is said above the list of services, with **Cancel sign-in** while
+it waits. Choose the account in **Document** to browse, search or open an
+item. The host checks the active thread and the physical Project or checkout
+binding for each request. Keep a route
 unavailable when service terms, identity or operation guarantees cannot
 be established. This protects account isolation and prevents unintended
 external changes even with Strict off.
@@ -1904,7 +1908,7 @@ for any supported folder or drive access.
   possible warnings and user caps for unapproved sensitive or restricted
   scopes. Denying or disabling the experiment leaves user-owned grants alone.
 
-**Choose files** uses the system-browser desktop Picker with
+**Choose files…** uses the system-browser desktop Picker with
 `drive.file` alone, `prompt=consent`, `trigger_onepick=true` and the broker
 callback. Treat returned IDs as candidates. Verify account, scope, metadata,
 service eligibility and effective file permissions before opening. Selection
@@ -1914,7 +1918,7 @@ silently change route or account.
 Prefer `drive.file` for native operations where supported. A Drive listing
 proves no editor capability. Wider access needs an explicit service and
 access choice. Preserve both existing Drive profiles below. Its write
-profile includes broad read access and cannot implement **Choose files**.
+profile includes broad read access and cannot implement **Choose files…**.
 
 | Service | Resource host              | Read                     | Write                              |
 | ------- | -------------------------- | ------------------------ | ---------------------------------- |
@@ -1946,7 +1950,7 @@ consent and refresh authority independent.
 
 - **Files.** Request `Files.Read` for browse, search, metadata and content.
   Request `Files.ReadWrite` only for an explicit write connection. Offer
-  **Save a copy** with exclusive creation. The current upload path cannot
+  **Save a copy…** with exclusive creation. The current upload path cannot
   enforce a final version condition, so never replace the original. Explain that the provider permission can cover the user's
   files beyond the chosen item. Resolve the account's drive through
   `/me/drive`, then address items by drive and item ID. Limit use to the
@@ -2034,11 +2038,12 @@ Do not expose unrestricted MCP calls under a document grant.
 4. Require a matching receipt and authorized read-back of the same item,
    resulting version and affected region or bytes before reporting **Saved**.
    Refresh only that view. A definitive stale revision (including HTTP 412)
-   means **Conflict**. Keep the proposed edit, fetch current content only if
-   still authorized and offer comparison or **Save a copy**. Never silently
-   rebase. Native creation and **Save a copy** require an explicit request,
-   destination, account, format and name. Check source access for a copy and
-   require independent destination authority and exclusive creation for both.
+   is a conflict. Say that the original changed, keep the proposed edit, fetch
+   current content only if still authorized and offer comparison or
+   **Save a copy…**. Never silently rebase. Native creation and
+   **Save a copy…** require an explicit request, destination, account, format
+   and name. Check source access for a copy and require independent
+   destination authority and exclusive creation for both.
    When the copied Docs paragraph or Slides shape already has the requested
    text, preserve its formatting by skipping the text update. Recheck the
    source and verify the copy at its observed revision, even for empty text.
@@ -2049,7 +2054,7 @@ Do not expose unrestricted MCP calls under a document grant.
    until that same source is authorized again. Reconcile with an authorized
    read and provider evidence before any new attempt. If the
    outcome cannot be established, keep it unresolved. Never replay a write.
-   After **Back**, reopening **New document** at the same authorized
+   After **Back**, reopening **New document…** at the same authorized
    destination restores **Check result**. Return only a pending creation ID
    for that grant and thread. Keep unsent form text separate by destination
    and discard it when the form closes or that grant retires.

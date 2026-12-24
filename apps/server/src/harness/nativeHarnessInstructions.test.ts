@@ -64,7 +64,7 @@ describe("native harness instructions", () => {
     expect(about("code")).toEqual(about("chat"));
     expect(nativeHarnessInstructions("code").at(-1)?.text).toContain("This is a Code thread");
     expect(text).toContain("You can never mark a thread Done");
-    expect(text).toContain("Plan mode is read-only");
+    expect(text).toContain("Plan access only reads");
     // Nothing that changes between turns, or the provider's cached prefix breaks.
     expect(text).not.toMatch(/\d/);
   });

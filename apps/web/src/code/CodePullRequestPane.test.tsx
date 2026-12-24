@@ -510,7 +510,7 @@ describe("CodePullRequestPane", () => {
         scope={scope}
       />,
     );
-    expect(screen.getByText(/Plan mode is read-only/i)).toBeVisible();
+    expect(screen.getByText(/Plan access is read-only/i)).toBeVisible();
     expect(screen.queryByRole("button", { name: /create pull request/i })).not.toBeInTheDocument();
   });
 
@@ -528,7 +528,7 @@ describe("CodePullRequestPane", () => {
     );
 
     expect(
-      screen.getByText("Plan mode is read-only. Pull request creation is unavailable."),
+      screen.getByText("Plan access is read-only. Pull request creation is unavailable."),
     ).toBeVisible();
     const changeMode = screen.getByRole("button", { name: "Change access" });
     expect(changeMode).toBeVisible();

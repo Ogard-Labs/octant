@@ -73,7 +73,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
   octant_projects:
     "List, read, create, update, archive, or clone Octant Projects with octant_projects.",
   octant_propose_plan:
-    "In Plan mode, submit your finished step-by-step plan with octant_propose_plan so the person can review and approve it before leaving Plan.",
+    "With Plan access, submit your finished step-by-step plan with octant_propose_plan so the person can review and approve it before leaving Plan.",
   octant_propose_routine:
     "When something should run on a schedule or webhook, set up a routine with octant_propose_routine rather than a cron job or a loop.",
   octant_pull_request:

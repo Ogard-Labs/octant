@@ -447,7 +447,7 @@ export class TerminalProcessPort {
     if (input.executionPolicy === "plan") {
       throw new ProcessConfinementError(
         "invalid-configuration",
-        "Plan mode cannot start a terminal.",
+        "Plan access cannot start a terminal.",
       );
     }
     this.#dependencies.ensurePtyHelperExecutable();

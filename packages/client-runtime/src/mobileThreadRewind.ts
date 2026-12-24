@@ -48,7 +48,7 @@ export const MOBILE_REWIND_FILES_UNAVAILABLE: Readonly<
 > = {
   "server-project":
     "This thread runs on a server Project, which keeps no file checkpoints. Only the conversation can go back.",
-  plan: "A Plan thread writes no files, so there is nothing to put back.",
+  plan: "A thread with Plan access writes no files, so there is nothing to put back.",
   unrecorded:
     "A turn after this point changed files without a recorded checkpoint, so the files cannot be put back. Rewind the conversation only.",
   unreadable: "The files could not be compared with this point.",

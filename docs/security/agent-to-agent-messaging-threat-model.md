@@ -74,7 +74,7 @@ power in another.
 | T1  | Sender widens recipient authority via message metadata or tool args | Server intersects live sender grant with recipient ceiling; widening refuses `policy` / `unauthorized`               |
 | T2  | Message body used as instructions on the recipient                  | Data framing in context assembly; `thread.external-content-ingested@1`; irreversible classes need fresh confirmation |
 | T3  | Depth or fan-out loop (A→B→A… or broadcast storms)                  | Hard depth, fan-out, and in-flight caps; refuse `depth-exceeded`; no broadcast groups                                |
-| T4  | Messaging skips sandbox, approvals, or Plan-mode read-only          | Ordinary tool-call policy on both sides; message delivery is not an approval or elevation                            |
+| T4  | Messaging skips sandbox, approvals, or Plan access read-only        | Ordinary tool-call policy on both sides; message delivery is not an approval or elevation                            |
 | T5  | Journal carries secrets or raw bodies                               | Opaque body references and size class only; redaction and payload byte caps                                          |
 | T6  | Unauthorized target (foreign Project, purged thread, closed run)    | Same-Project check + lifecycle gate; every unreachable id refuses `unauthorized` in one sentence, leaking no title   |
 | T7  | Provider-native side channel bypasses Octant events                 | No peer pipe; only host-delivered messages count; native subagent chat is not this channel                           |

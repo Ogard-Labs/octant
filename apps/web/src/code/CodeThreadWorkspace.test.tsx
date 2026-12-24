@@ -2318,8 +2318,8 @@ describe("CodeThreadWorkspace", () => {
       <CodeThreadWorkspace
         controller={controller({
           turnStatus: "waiting",
-          turnError: "Plan mode cannot approve tools.",
-          providerAnswerRefusal: "Plan mode cannot approve tools.",
+          turnError: "Plan access cannot approve tools.",
+          providerAnswerRefusal: "Plan access cannot approve tools.",
           providerRequests: [
             {
               kind: "approval",
@@ -2333,7 +2333,7 @@ describe("CodeThreadWorkspace", () => {
     );
 
     expect(
-      screen.getByText("Permission · Plan mode cannot approve tools.").closest('[role="status"]'),
+      screen.getByText("Permission · Plan access cannot approve tools.").closest('[role="status"]'),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
   });

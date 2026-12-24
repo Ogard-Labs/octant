@@ -278,7 +278,8 @@ describe("LocalServersGroup", () => {
             listener({
               stop: {
                 status: "unavailable",
-                reason: "Plan threads can list and open local servers but never stop them.",
+                reason:
+                  "A thread with Plan access can list and open local servers but never stops them.",
               },
             }),
           ]),
@@ -287,7 +288,9 @@ describe("LocalServersGroup", () => {
     );
     expect(screen.queryByRole("button", { name: /^Stop .+ on port \d+$/ })).toBeNull();
     expect(
-      screen.getByText("Plan threads can list and open local servers but never stop them."),
+      screen.getByText(
+        "A thread with Plan access can list and open local servers but never stops them.",
+      ),
     ).toBeVisible();
   });
 

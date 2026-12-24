@@ -378,7 +378,7 @@ them in.
   whichever surface made it; a deletion is queued through the same service
   as a tombstone over every version head this host knows. Nothing is
   queued while sync is off or this host has no replica identity, nor for a
-  Code thread under Plan mode, so neither calls the store. Before queuing,
+  Code thread with Plan access, so neither calls the store. Before queuing,
   the title, every string a block carries, and each source's display name
   pass the share filter; a version that fails, or exceeds the bundle size
   bound, is journaled as a refused publish and never queued. A queued
@@ -461,7 +461,7 @@ them in.
   comment change a person makes on this host. Only a Canvas the replica
   carries - one this host published or imported - has its comments
   published; a Canvas that never left this host keeps them here, as does
-  Plan mode and sync off. A change is queued in the same queue as versions
+  Plan access and sync off. A change is queued in the same queue as versions
   (`replica.comment-queued@2`) with `after` taken at that moment, and a
   comment or reply whose text fails the share filter is journaled as a
   refused publish and never queued. A pulled comment entry is first taken
@@ -481,7 +481,7 @@ them in.
   sync about each saved answer or clear a person makes on this host. Only a
   Canvas the replica carries - one this host published or imported - has its
   answers published; a Canvas that never left this host keeps them here, as
-  does Plan mode and sync off. Each change is queued in the same queue as
+  does Plan access and sync off. Each change is queued in the same queue as
   versions and comments (`replica.choice-answer-queued@2`) with `after` taken
   at that moment; an answer whose chosen labels, written answer, or note fails
   the share filter is journaled as a refused publish and never queued. A pulled
@@ -530,7 +530,7 @@ them in.
   person chooses among those `decideReplicaArtifactBinding` finds
   compatible from the thread's durable state: same mode, active thread,
   active Project of that mode, a workspace the host resolves now, and not
-  Plan mode. It is checked again at the commit. The content first enters
+  Plan access. It is checked again at the commit. The content first enters
   the thread through thread external-content ingestion
   (`replica-artifact:<canvas>:<version>`, labelled with the writer's name),
   which taints it, then becomes the Canvas's first version there through
@@ -722,7 +722,7 @@ Tests beside the implementation in `apps/server/src/replica/`:
   store and an S3-compatible store ship in-tree on that seam. Direct cloud
   APIs for a host with no desktop sync client come later as plugins. Every
   publish, pull, refusal, and failure is journaled. A failed upload never
-  unwinds a local version. Plan mode, and a host with sync off, make no store
+  unwinds a local version. Plan access, and a host with sync off, make no store
   calls.
 - **Artifact replica sync.** The entry format, store contract, membership
   derivation, publish, pull, restore, comment sync, synced library, binding, and
@@ -739,7 +739,7 @@ Tests beside the implementation in `apps/server/src/replica/`:
   in Settings › Computers & devices › Sync and bind a synced artifact from its library.
   Store credentials and device keys live in their own
   credential-store namespaces and never leave the host; and with sync off, no
-  store chosen, or Plan mode, no store call is made.
+  store chosen, or Plan access, no store call is made.
 
 ## Replica membership and endpoints
 

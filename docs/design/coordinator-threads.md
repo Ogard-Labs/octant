@@ -133,7 +133,7 @@ make changes itself.
   Rationale: the gate was a limit Octant added, and a coordinator that could
   not write handed every small edit to a worker. Under the thread's Strict,
   read as each turn starts, it reads and its workers write: its own file,
-  shell, and Git actions go through the same read-only gate Plan mode
+  shell, and Git actions go through the same read-only gate Plan access
   applies, at every level, Full access included (built). Reading the
   checkout, GitHub reads, Canvas, `ask-user`, Project memory, and the
   coordinator operations below stay offered there, and child runs it

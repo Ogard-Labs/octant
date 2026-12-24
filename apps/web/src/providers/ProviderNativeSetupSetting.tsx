@@ -133,8 +133,8 @@ export function ProviderOwnMemorySetting(props: ProviderOwnMemorySettingProps) {
           On by default. {name} decides what it remembers and carries it across Projects; Octant
           does not show, journal, or clear it.{" "}
           {props.instance.driverKind === "claude"
-            ? "In Plan and in Chat it reads its memory and cannot change it."
-            : "Under Strict it stays off in Plan and in Chat, because it writes its memory in the background."}{" "}
+            ? "With Plan access and in Chat it reads its memory and cannot change it."
+            : "Under Strict it stays off with Plan access and in Chat, because it writes its memory in the background."}{" "}
           Octant’s Project memory and its memory of you work with this off. This switch does not
           change {name}’s telemetry or self-update; those follow Provider channels in Settings.
         </>

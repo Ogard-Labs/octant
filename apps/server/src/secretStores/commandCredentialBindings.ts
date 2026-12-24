@@ -248,7 +248,7 @@ export class CommandCredentialBindings {
     if (!commandCredentialPostureAllowed(context.executionPolicy))
       return refused(
         "posture-unsupported",
-        "Credential commands are unavailable in Plan or an unsupported access posture.",
+        "Credential commands are unavailable with Plan access or an unsupported access posture.",
       );
     if (
       this.#pending.size >= 64 ||

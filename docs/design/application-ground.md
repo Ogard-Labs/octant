@@ -245,7 +245,9 @@ carries a soft wash of the page's colour that fades out before the edges (under
 Glass the wash is the colour the page is tinted with; until v7 the ground stepped down to
 half instead, maintainer decision 2026-11-28). Its pane lays it from the stage's top
 edge, as it lays a thread's veil: laid by the start screen itself, which starts under
-the stage's top row, it began with a hard line across the stage there (2026-12-03). Every line of text the start
+the stage's top row, it began with a hard line across the stage there (2026-12-03). The
+wash comes in over that row, because the stage starts a step under the window's top edge
+and a wash at full strength left the step as a faint line. Every line of text the start
 screen sets straight on the ground (the question, its hint, the row of controls
 under the composer's box, and the list's section headers) also carries a
 thin glow in the page's colour, in either material: under Glass Strong, Ridges'

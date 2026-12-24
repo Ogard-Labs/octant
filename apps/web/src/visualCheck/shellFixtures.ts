@@ -436,7 +436,7 @@ const NAVIGATOR_VIEW = decodeChatThreadView({
           contextManifestId: "30000000-0000-4000-8000-000000000621",
           outcome: "completed",
           responseRefs: [
-            { contentId: NAVIGATOR_IDS.reply, digest: "b".repeat(64), byteLength: 102 },
+            { contentId: NAVIGATOR_IDS.reply, digest: "b".repeat(64), byteLength: 133 },
           ],
           citationIds: [],
           createdAt: VISUAL_NOW,
@@ -457,9 +457,9 @@ const NAVIGATOR_VIEW = decodeChatThreadView({
     {
       contentId: NAVIGATOR_IDS.reply,
       role: "assistant",
-      body: "Two threads. **Fix composer focus after send** needs an approval, and **Round prices on the order page** has a question for you.",
+      body: "**Fix composer focus after send** needs an approval. **Round prices on the order page** has finished, and you have not opened it yet.",
       digest: "b".repeat(64),
-      byteLength: 102,
+      byteLength: 133,
     },
   ],
   lastSequence: 1,

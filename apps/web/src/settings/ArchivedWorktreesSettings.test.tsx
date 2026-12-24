@@ -49,7 +49,7 @@ describe("ArchivedWorktreesSettings", () => {
     render(<ArchivedWorktreesSettings client={fake} projectNames={new Map()} />);
     const row = (await screen.findByText("Fix the sidebar")).closest("[data-setting-id]");
     if (!(row instanceof HTMLElement)) throw new Error("expected the worktree's row");
-    await user.click(within(row).getByRole("button", { name: "Remove" }));
+    await user.click(within(row).getByRole("button", { name: "Remove…" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/its commits stay/u)).toBeVisible();
@@ -68,7 +68,7 @@ describe("ArchivedWorktreesSettings", () => {
       message: "The worktree has uncommitted changes.",
     });
     render(<ArchivedWorktreesSettings client={fake} projectNames={new Map()} />);
-    await user.click(await screen.findByRole("button", { name: "Remove" }));
+    await user.click(await screen.findByRole("button", { name: "Remove…" }));
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Remove worktree" }),
     );
@@ -117,7 +117,7 @@ describe("ArchivedWorktreesSettings", () => {
     expect(screen.getByText(/2 repositories/u)).toBeVisible();
     expect(screen.getByText(/app, lib/u)).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: "Remove…" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Deletes all 2 worktrees under/i)).toBeVisible();
     expect(within(dialog).getByText(/initialized submodule/i)).toBeVisible();

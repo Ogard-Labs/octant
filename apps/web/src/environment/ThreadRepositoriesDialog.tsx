@@ -297,7 +297,7 @@ export default function ThreadRepositoriesDialog(
         Attachments start at Inspect with agent access off. You can give the agent access to files
         and repository diffs in this thread. Access lasts until you revoke it and never includes
         shell access. Attach a main repository before its linked worktrees.
-        {props.plan ? " Plan allows reading only." : ""}
+        {props.plan ? " Plan access allows reading only." : ""}
       </p>
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       {props.unavailable ? (
@@ -524,7 +524,7 @@ function RepositorySection(props: {
   const supportsDiffs = !repository.plainFolder && !repository.worktreeOf;
   const agentOptions = agentChoices.map((option) => {
     let reason: string | undefined;
-    if (option.id === "edit" && props.plan) reason = "Plan allows reading only.";
+    if (option.id === "edit" && props.plan) reason = "Plan access allows reading only.";
     else if (option.id === "edit" && access !== "edit") reason = "Set file access to Edit first.";
     else if (option.id === "read" && access === "inspect")
       reason = "Set file access to Read or Edit first.";

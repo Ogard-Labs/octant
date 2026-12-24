@@ -4826,15 +4826,13 @@ octant-composer-input.composer-input[disabled] {
   border-radius: var(--oct-radius-sm);
   box-shadow: none;
 }
-.composer-field__attach :is(button, [role="button"])[data-variant="secondary"] {
+.composer-field__attach :is(button, [role="button"]) {
   background: color-mix(in oklab, var(--octant-text-strong) 6%, transparent);
 }
-.composer-field__attach
-  :is(button, [role="button"])[data-variant="secondary"]:hover:not(:disabled) {
+.composer-field__attach :is(button, [role="button"]):hover:not(:disabled) {
   background: color-mix(in oklab, var(--octant-text-strong) 11%, transparent);
 }
-.composer-field__attach
-  :is(button, [role="button"])[data-variant="secondary"]:active:not(:disabled) {
+.composer-field__attach :is(button, [role="button"]):active:not(:disabled) {
   background: var(--oct-fill-1);
 }
 

@@ -1358,7 +1358,7 @@ describe("ACP child-server profiles", () => {
       expect(result).toEqual({
         category: "incompatible",
         message:
-          "OpenCode 2 cannot run in Chat or Plan mode because its ACP entrypoint requires a child server; use Code or Work mode.",
+          "OpenCode 2 cannot run in Chat or with Plan access because its ACP entrypoint requires a child server; use Work or Code with another access level.",
       });
     }
   });

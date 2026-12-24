@@ -1393,7 +1393,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         // calls a paid provider and stores the image.
         refusal: () =>
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan"
-            ? "Plan mode cannot generate images. Leave Plan mode to generate one."
+            ? "Plan access cannot generate images. Change the access level to generate one."
             : undefined,
       };
       const images = createThreadImageAgentTools(codeImagePortInput);
@@ -1423,7 +1423,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             }),
         refusal: () =>
           (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan"
-            ? "Plan mode cannot make video clips. Leave Plan mode to make one."
+            ? "Plan access cannot make video clips. Change the access level to make one."
             : undefined,
       };
       // Video follows the image rules: the same kept choice per Project, the

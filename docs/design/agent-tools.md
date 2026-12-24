@@ -41,7 +41,7 @@ tools from plugins or MCP servers the person added are not listed.
   get no line. A test fails when a first-party tool has neither a line nor a
   stated reason to go without one.
 - **Authority.** No definition and no instruction grants anything. The host
-  decides each call: Plan mode, the thread's access level, per-act approval,
+  decides each call: Plan access, the thread's access level, per-act approval,
   the thread's tool constraints, and outside-content taint. See
   [Architecture: Security and authority](../architecture.md#security-and-authority)
   and [Tool calls in Chat and Work](thread-view.md#tool-calls-in-chat-and-work).
@@ -293,7 +293,7 @@ verified](../architecture.md#hard-lines) for the [GitLab merge](pull-requests.md
 ## Octant Harness tools
 
 Model endpoints run through Octant Harness, which supplies its own core tools.
-Plan mode drops every tool whose approval class it refuses.
+Plan access drops every tool whose approval class it refuses.
 
 | Tool                                           | Modes                                              | Authority                                                                                                                                                                        |
 | ---------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

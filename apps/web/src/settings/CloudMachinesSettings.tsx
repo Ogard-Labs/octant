@@ -328,7 +328,7 @@ export function CloudMachinesSettings(props: {
                       type="button"
                       variant="ghost"
                     >
-                      Destroy
+                      Destroy…
                     </OctantButton>
                   ) : null}
                 </span>

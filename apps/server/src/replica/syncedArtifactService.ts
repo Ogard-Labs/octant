@@ -133,7 +133,7 @@ const BINDING_REFUSAL: Record<ReplicaBindingRefusal, string> = {
   "mode-mismatch": "That thread is in a different mode from this artifact.",
   "thread-inactive": "That thread is not active.",
   "project-unavailable": "That thread's Project is not available.",
-  "read-only": "That thread is in Plan mode, so nothing in it can change.",
+  "read-only": "That thread has Plan access, so nothing in it can change.",
   "workspace-unavailable": "That thread's folder or checkout is not available right now.",
 };
 

@@ -380,7 +380,7 @@ export function CodeGitPane(props: CodeGitPaneProps) {
       </header>
       {plan ? (
         <div className="code-delivery-pane__notice code-delivery-pane__notice--row">
-          <p>Plan mode is read-only. Git mutation is unavailable.</p>
+          <p>Plan access is read-only. Git mutation is unavailable.</p>
           {props.onOpenModeMenu === undefined ? null : (
             <OctantButton onClick={props.onOpenModeMenu} type="button" variant="outline">
               Change access

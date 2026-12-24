@@ -701,7 +701,7 @@ export function RemoteAccess({
               type="button"
               variant="destructive"
             >
-              Revoke
+              Revoke…
             </OctantButton>
           </div>
         </SettingRow>
@@ -986,7 +986,7 @@ export function RemoteAccess({
                   type="button"
                   variant="destructive"
                 >
-                  Disable listener
+                  Disable listener…
                 </OctantButton>
               ) : null}
             </div>

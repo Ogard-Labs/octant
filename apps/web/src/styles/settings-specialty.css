@@ -445,6 +445,13 @@
   margin-top: var(--oct-space-3);
 }
 
+/* Connecting a cloud account is a review of what the service grants, and its
+   IDs are long: at the question's width the acting answer dropped under
+   Cancel. */
+.settings-form-dialog:has(.cloud-document-access) {
+  --octant-dialog-width: var(--oct-dialog-md);
+}
+
 /* Keybindings: the search leads the list it filters. */
 .settings-view .keybinding-settings__search {
   width: 100%;

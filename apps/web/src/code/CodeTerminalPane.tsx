@@ -1045,7 +1045,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
           layout="row"
           tone="neutral"
         >
-          Plan mode keeps terminal replay read-only.
+          Plan access keeps terminal replay read-only.
         </OctantAlert>
       ) : null}
       {replayReady ? (

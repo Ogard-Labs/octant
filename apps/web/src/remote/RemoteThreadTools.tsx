@@ -641,7 +641,7 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
       <div className="flex flex-col gap-2 p-3">
         {view.thread.executionPolicy === "plan" ? (
           <OctantAlert layout="row" tone="neutral">
-            Plan mode keeps terminal replay read-only.
+            Plan access keeps terminal replay read-only.
           </OctantAlert>
         ) : null}
         {failure === undefined ? null : (

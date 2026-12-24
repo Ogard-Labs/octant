@@ -93,11 +93,11 @@ native apps.
   for it, or under a standing setting the person turned on.
 - An agent never marks a thread Done, and a spend ceiling the person set holds
   at every level.
-- Plan mode is read-only. That is the definition of Plan, not a guardrail: in
+- Plan access is read-only. That is the definition of Plan, not a guardrail: in
   Plan an agent may look and propose, and changes nothing in the workspace (the
   Code checkout or the Work folder), on the host, or in the outside world.
   Looking includes the page already open in the thread's own Browser
-  ([Browser in Plan](design/browser-agent-tool.md#plan-mode)), and proposing
+  ([Browser in Plan](design/browser-agent-tool.md#plan-access)), and proposing
   includes offers the person confirms (a side task, a routine) and a Tier-1
   provider's own plan hand-over: Claude Code's `ExitPlanMode` and Codex's
   proposed plan become the reply under a **Proposed plan** heading, and the

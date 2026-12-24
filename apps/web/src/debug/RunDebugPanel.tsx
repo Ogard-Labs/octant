@@ -1128,8 +1128,8 @@ function ConfirmationCard(props: {
       </h3>
       <p className="run-debug__card-lede">
         Confirming lets you start this program from this panel. It runs confined to this checkout,
-        reaching only the hosts this thread's network rules allow, and never in Plan, for a paired
-        device, or for an agent.
+        reaching only the hosts this thread's network rules allow, and never with Plan access, for a
+        paired device, or for an agent.
       </p>
       <dl className="run-debug__facts">
         <dt>Adapter</dt>

@@ -254,7 +254,7 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
                   type="button"
                   variant="secondary"
                 >
-                  Remove {String(safe.length)} merged or gone
+                  Remove {String(safe.length)} merged or gone…
                 </OctantButton>
               )}
               <OctantButton
@@ -295,7 +295,7 @@ export function HostWorktreesSettings(props: HostWorktreesSettingsProps) {
                   type="button"
                   variant="secondary"
                 >
-                  {worktree.missing ? "Forget" : "Remove"}
+                  {worktree.missing ? "Forget…" : "Remove…"}
                 </OctantButton>
               </SettingRow>
             ))}

@@ -1083,6 +1083,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   )
   > .workspace-layer::before {
   background: var(--oct-stage-veil);
+  /* Up to the window's top edge, where the stage starts a step under it. */
+  box-shadow: 0 calc(-1 * var(--octant-stage-top)) var(--oct-stage-veil);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -1096,6 +1098,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     )
     > .workspace-layer::before {
     background: transparent;
+    box-shadow: none;
   }
 }
 
@@ -1225,6 +1228,27 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
     box-shadow: 0 0 0 100vmax
       color-mix(in srgb, var(--octant-ground-opaque) var(--octant-sidebar-keep), transparent);
     content: "";
+  }
+
+  /* A dark picture greys the light sidebar over it, where the meta ink fell to
+     3.7:1. It steps up here as it does on a page over a ground. */
+  :where(
+      html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    )
+    .shell-frame:not(.shell--sidebar-collapsed, .shell--material-translucent):has(
+      > .app-backdrop[data-placement="welcome"]
+    ):has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
+    > :is(.sidebar-rail, .sidebar),
+  :where(
+      html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
+    )
+    .shell--app-backdrop-sidebar.shell-frame:not(
+      .shell--material-translucent,
+      .shell--sidebar-collapsed
+    )
+    > :is(.sidebar-rail, .sidebar) {
+    --octant-text-muted: var(--octant-text-secondary);
+    --oct-meta: var(--octant-text-secondary);
   }
 
   /* Under Glass that wash would be a second coat on the rail and the list, so
@@ -1627,17 +1651,30 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    stage's top, and a start screen's own box starts one header row down, so a
    wash on that box began with a hard line across the page under the window's
    controls (lightness 196 to 224 in light over a night photo, 2026-12-03). The
+   stage's top is itself a step under the window's, so the wash comes in over
+   the top row: at its full strength there it left that step as a line. The
    width is in viewport units because Chromium drops the whole declaration when
    a gradient's size mixes a percentage into clamp(). */
 .shell--app-backdrop.shell-frame
   .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]) {
   --octant-start-wash: var(--octant-stage-page);
+  background: transparent;
+}
+
+.shell--app-backdrop.shell-frame
+  .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
   background: radial-gradient(
     ellipse clamp(300px, 40vw, 640px) 440px at 50% calc(var(--octant-start-wash-head, 0px) + 260px),
     color-mix(in srgb, var(--octant-start-wash) 84%, transparent),
     color-mix(in srgb, var(--octant-start-wash) 50%, transparent) 60%,
     transparent 100%
   );
+  content: "";
+  mask-image: linear-gradient(transparent, currentColor var(--oct-pane-header-h));
+  pointer-events: none;
 }
 
 /* On the stage the question stands under the top row, and the wash with it. */

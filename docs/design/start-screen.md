@@ -173,7 +173,7 @@ windows show nothing.
 It shows the current folder and **Move…**, which runs the same picker, checks,
 confirmation and move as Settings; a move that waits for the next launch shows
 **Don't move** and **Relaunch now**. The rules are in [Desktop and host
-lifecycle](host-lifecycle.md#data-folder-location). **Move to Trash** for the
+lifecycle](host-lifecycle.md#data-folder-location). **Move to Trash…** for the
 previous folder stays in Settings. A move relaunches Octant and records no
 first-run outcome. While the folder the move copied from is still on disk,
 first run reopens at **Your first thread** with **Data folder** open on the new
@@ -709,7 +709,7 @@ each mode uses are listed in
 [Host reads and commands](host-reads-and-commands.md#answering-a-waiting-request).
 After an answer the read looks again and the row leaves with it. A refused
 answer (a stale version, a turn that ended, a turn that cannot take it, such as
-one in Plan mode, an unreachable host) says why in the row; a row the host no
+one with Plan access, an unreachable host) says why in the row; a row the host no
 longer lists stays until the next read or the next minute so the line can be
 seen. A Code answer the provider received counts as answered even when the
 host then stopped the turn. A list the host refused says "Octant could not read what waits for you." with

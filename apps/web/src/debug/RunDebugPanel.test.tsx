@@ -703,7 +703,7 @@ describe("Run and debug panel", () => {
     );
     await user.click(await screen.findByRole("button", { name: "Start Run the fixture" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Plan is read-only, so nothing can be started from it.",
+      "Plan access is read-only, so nothing can be started.",
     );
     expect(store.read(key).session).toBeUndefined();
   });
@@ -748,7 +748,7 @@ describe("Run and debug panel", () => {
       breakpoints: [],
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Plan is read-only, so nothing can be started from it.",
+      "Plan access is read-only, so nothing can be started.",
     );
     expect(
       screen.queryByRole("button", { name: "Restart Run the fixture" }),

@@ -2068,7 +2068,8 @@ export class GitMutationPort {
 const PLAN_ON_SERVER: CommandResult = {
   exitCode: 1,
   stdout: "",
-  stderr: "Plan is read-only, and Octant cannot hold Git to that on a server, so nothing ran.",
+  stderr:
+    "Plan access is read-only, and Octant cannot hold Git to that on a server, so nothing ran.",
 };
 
 type WorkingTreeCapture =

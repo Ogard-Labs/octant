@@ -408,20 +408,36 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 .design-studio__frame-bar {
   display: flex;
   /* As wide as its caption: stretched to the frame's width and scaled back up
-     by the zoom, its box ran past the window's edge at a narrow pane. */
+     by the zoom, its box ran past the window's edge at a narrow pane. It ends
+     where its frame is drawn to end, so two captions never run together. */
   justify-self: start;
+  max-width: calc(100% * var(--design-studio-zoom, 1));
   align-items: center;
   transform: scale(calc(1 / var(--design-studio-zoom, 1)));
   transform-origin: left bottom;
 }
 
+/* One line: a size with no room beside the name wraps under it, out of sight,
+   and then the name is cut. */
 .design-studio__frame-label {
   display: inline-flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-2);
+  justify-content: flex-start;
+  align-content: flex-start;
+  gap: 0 var(--oct-space-2);
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
   color: var(--oct-muted);
+}
+
+.design-studio__frame-label > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .design-studio__artboard-frame--selected .design-studio__frame-label {
@@ -601,11 +617,13 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 .design-studio__connect-here {
+  flex: none;
   margin-left: var(--oct-space-2);
 }
 
 /* The motion a link moves into this frame with, beside its name. */
 .design-studio__frame-entrance {
+  flex: none;
   margin-left: var(--oct-space-2);
   padding: 0 var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
@@ -647,7 +665,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   overflow: hidden;
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
-  background: var(--oct-surface);
+  background: var(--octant-float);
   box-shadow: var(--oct-shadow-float);
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
@@ -687,7 +705,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 .design-studio__inline-editor {
   position: absolute;
   z-index: 5;
-  background: var(--oct-surface);
+  background: var(--octant-float);
   border-radius: var(--oct-radius-sm);
   box-shadow: var(--oct-shadow-float);
 }
@@ -704,7 +722,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   padding: var(--oct-space-1) var(--oct-space-2);
   border-radius: var(--oct-radius-md);
   border: 1px solid var(--oct-border);
-  background: color-mix(in srgb, var(--oct-surface) 94%, transparent);
+  background: color-mix(in srgb, var(--octant-float) 94%, transparent);
   backdrop-filter: blur(10px);
   box-shadow: var(--oct-shadow-float);
 }
@@ -763,6 +781,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   justify-items: center;
   gap: var(--oct-space-1);
   height: auto;
+  /* A name on one line keeps to its drawing beside a name on two. */
+  align-content: start;
   padding: var(--oct-space-2) var(--oct-space-1);
   font-size: var(--oct-text-xs);
   white-space: normal;
@@ -830,7 +850,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   padding: var(--oct-space-2);
   border-radius: var(--oct-radius-md);
   border: 1px solid var(--oct-border);
-  background: var(--oct-surface);
+  background: var(--octant-float);
   box-shadow: var(--oct-shadow-float);
 }
 

@@ -1557,7 +1557,7 @@ describe("moving the caller's own thread into a worktree through the threads too
     const plan = harness({ worktreeMove: { request }, readPosture: () => "plan" });
     const refused = await plan.call({ operation: "move-to-worktree" });
     expect(refused.isError).toBe(true);
-    expect(JSON.stringify(refused.result)).toContain("Plan mode is read-only");
+    expect(JSON.stringify(refused.result)).toContain("Plan access is read-only");
     expect(request).not.toHaveBeenCalled();
   });
 });

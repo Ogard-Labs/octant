@@ -37,7 +37,7 @@ export async function pullCodeBranch(
   const { executionPolicy } = thread;
   const scope = { threadId: thread.id, checkoutId: thread.checkoutId };
   if (executionPolicy === "plan")
-    return { status: "refused", message: "Plan mode is read-only; pulling is unavailable." };
+    return { status: "refused", message: "Plan access is read-only; pulling is unavailable." };
   try {
     const observed = await client.executeOperation({
       kind: "observe-git",
