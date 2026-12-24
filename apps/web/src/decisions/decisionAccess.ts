@@ -115,11 +115,9 @@ export function inboxWaitingThreads(
   now: number,
   paired: readonly OtherComputerAsk[] = [],
   watched?: Pick<ThreadUtilityDockSubject, "mode" | "threadId">,
-  waitsWithoutDetails: readonly PairedWaitingRow[] = [],
 ) {
   const watchedKey = watched && inboxThreadKey(watched);
   const threads = new Set<string>();
-  const localTargets: ThreadAttentionSignal[] = [];
   // Opening a thread answers ordinary attention. Explicit decisions and
   // suggestions remain in the Inbox until the person acts on them.
   let watchedDecision = false;
@@ -130,7 +128,6 @@ export function inboxWaitingThreads(
       const key = inboxThreadKey(row);
       if (due(row, now)) {
         threads.add(key);
-        localTargets.push(localTarget(row));
         if (row.kind === "decision" && key === watchedKey) watchedDecision = true;
         if (row.kind === "question" || isLeadQuestionPendingRequest(row)) dueQuestions.add(key);
       } else if (row.kind === "question" || isLeadQuestionPendingRequest(row))
@@ -138,7 +135,6 @@ export function inboxWaitingThreads(
     }
     for (const ask of read.asks) {
       threads.add(inboxThreadKey(ask));
-      localTargets.push(localTarget(ask));
     }
     for (const suggestion of read.suggestions ?? []) {
       if (!due(suggestion, now)) continue;
@@ -161,48 +157,85 @@ export function inboxWaitingThreads(
     if (needsThePerson(signal)) threads.add(inboxThreadKey(signal));
   }
   const pairedTargets: PairedWaitingThread[] = [];
-  const pairedDue = new Map<string, boolean>();
   for (const { hostId, request, readOnly } of paired) {
-    const key = waitingThreadKey({ hostId, source: request.mode, threadId: request.threadId });
-    const ready = due(request, now);
-    if (waitsWithoutDetails.length > 0) pairedDue.set(key, ready || pairedDue.get(key) === true);
-    if (readOnly || !ready) continue;
-    threads.add(key);
+    if (readOnly || !due(request, now)) continue;
+    threads.add(waitingThreadKey({ hostId, source: request.mode, threadId: request.threadId }));
     // Paired computers expose Code threads through the desktop's Code surface.
     if (request.mode !== "code") continue;
     pairedTargets.push({
       hostId,
       source: "code",
       threadId: request.threadId,
-      reason: waitingReason(request),
+      reason:
+        request.kind === "question" ||
+        request.kind === "child-question" ||
+        request.kind === "decision"
+          ? "question-asked"
+          : "approval-required",
     });
-  }
-  // When only navigation answered, a live wait still has a destination.
-  // Cached details can suppress a deferred question but cannot authorize a reply.
-  const pairedWaiting: PairedWaitingRow[] = [];
-  for (const row of waitsWithoutDetails) {
-    const { hostId, threadId } = row;
-    const approval = row.awaitingKind === "approval";
-    const target: PairedWaitingThread = {
-      hostId,
-      threadId,
-      source: "code",
-      reason: approval ? "approval-required" : "needs-input",
-    };
-    const key = waitingThreadKey(target);
-    if (threads.has(key) || (!approval && pairedDue.get(key) === false)) continue;
-    pairedWaiting.push(row);
-    pairedTargets.push(target);
-    threads.add(key);
   }
   const watching = watchedKey !== undefined && threads.has(watchedKey) && !watchedDecision;
   return {
     signals: current,
-    localTargets,
     pairedTargets,
-    pairedWaiting,
     inbox: threads.size - (watching ? 1 : 0),
     unfocused: threads.size,
+  };
+}
+
+/** Requests can be ahead of the local thread list, or behind a paired
+ * computer's live navigation. Resolve those gaps before ranking destinations.
+ * Notification delivery still follows the original navigation signals. */
+export function windowWaitingThreads(
+  read: PendingRequestRead,
+  signals: readonly ThreadAttentionSignal[],
+  now: number,
+  paired: readonly OtherComputerAsk[],
+  watched?: Pick<ThreadUtilityDockSubject, "mode" | "threadId">,
+  waitsWithoutDetails: readonly PairedWaitingRow[] = [],
+) {
+  const inbox = inboxWaitingThreads(read, signals, now, paired, watched);
+  const targets = [...inbox.signals];
+  if (read.status === "ready" && !read.unavailable) {
+    for (const request of read.requests) {
+      if (request.kind === "decision" && request.historical) continue;
+      if (due(request, now)) targets.push(localTarget(request));
+    }
+    for (const ask of read.asks) targets.push(localTarget(ask));
+  }
+  const pairedWaiting: PairedWaitingRow[] = [];
+  if (waitsWithoutDetails.length) {
+    const listed = new Set(inbox.pairedTargets.map(waitingThreadKey));
+    const pairedDue = new Map<string, boolean>();
+    for (const { hostId, request } of paired) {
+      const key = waitingThreadKey({ hostId, source: request.mode, threadId: request.threadId });
+      if (!pairedDue.get(key)) pairedDue.set(key, due(request, now));
+    }
+    for (const row of waitsWithoutDetails) {
+      const key = waitingThreadKey({ ...row, source: "code" });
+      if (listed.has(key)) continue;
+      // A cached deferred question cannot suppress a new live approval.
+      if (row.awaitingKind !== "approval" && pairedDue.get(key) === false) continue;
+      listed.add(key);
+      pairedWaiting.push(row);
+    }
+  }
+  const pairedTargets = pairedWaiting.map(
+    ({ hostId, threadId, awaitingKind }): PairedWaitingThread => ({
+      hostId,
+      threadId,
+      source: "code",
+      reason: awaitingKind === "approval" ? "approval-required" : "needs-input",
+    }),
+  );
+  return {
+    ...inbox,
+    notificationSignals: inbox.signals,
+    signals: targets,
+    pairedTargets: [...inbox.pairedTargets, ...pairedTargets],
+    pairedWaiting,
+    inbox: inbox.inbox + pairedWaiting.length,
+    unfocused: inbox.unfocused + pairedWaiting.length,
   };
 }
 

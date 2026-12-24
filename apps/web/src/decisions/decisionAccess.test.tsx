@@ -20,6 +20,7 @@ import {
   decisionCount,
   decisionWakeTimes,
   inboxWaitingThreads,
+  windowWaitingThreads,
 } from "./decisionAccess";
 import { decision, decisionsFixture, suggestion } from "./decisions.test-fixtures";
 
@@ -88,20 +89,11 @@ describe("the window's decisions", () => {
     } as const;
     expect(inboxWaitingThreads(read, [signal], decisions.now)).toEqual({
       signals: [],
-      localTargets: [],
       pairedTargets: [],
-      pairedWaiting: [],
       inbox: 0,
       unfocused: 0,
     });
-    const due = {
-      signals: [signal],
-      localTargets: [{ ...signal, title: deferred.threadTitle }],
-      pairedTargets: [],
-      pairedWaiting: [],
-      inbox: 1,
-      unfocused: 1,
-    };
+    const due = { signals: [signal], pairedTargets: [], inbox: 1, unfocused: 1 };
     expect(inboxWaitingThreads(read, [signal], Date.parse(deferredUntil))).toEqual(due);
     expect(
       inboxWaitingThreads(
@@ -117,9 +109,9 @@ describe("the window's decisions", () => {
     const { decisions } = decisionsFixture({ requests: [question], suggestions: [suggestion] });
     const read = decisions.shared?.read;
     if (!read) throw new Error("Expected a loaded read.");
-    const waiting = inboxWaitingThreads(read, [], decisions.now);
+    const waiting = windowWaitingThreads(read, [], decisions.now, []);
     expect(waiting.inbox).toBe(2);
-    expect(waiting.localTargets).toEqual([
+    expect(waiting.signals).toEqual([
       {
         source: "work",
         threadId: question.threadId,
@@ -139,6 +131,11 @@ describe("the window's decisions", () => {
     const { decisions } = decisionsFixture();
     const shared = decisions.shared;
     if (shared?.read.status !== "ready") throw new Error("Expected a loaded read.");
+    const historical = { ...shared.read, requests: [earlier], asks: [], suggestions: [] };
+    expect(windowWaitingThreads(historical, [], decisions.now, [])).toMatchObject({
+      inbox: 1,
+      signals: [],
+    });
     const read = { ...shared.read, requests: [...shared.read.requests, earlier] };
     const code = { mode: "code", threadId: pendingIds.codeThread } as const;
     const work = { mode: "work", threadId: pendingIds.workThread } as const;

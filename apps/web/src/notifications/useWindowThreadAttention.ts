@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { decisionWakeTimes, inboxWaitingThreads } from "../decisions/decisionAccess";
+import { decisionWakeTimes, windowWaitingThreads } from "../decisions/decisionAccess";
 import type { OtherComputerAsk } from "../home/board/reads/sources";
 import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
 import { useSnoozeClock } from "../polling/useSnoozeClock";
@@ -72,7 +72,7 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
   const threadId = input.visible?.threadId;
   const waiting = useMemo(
     () =>
-      inboxWaitingThreads(
+      windowWaitingThreads(
         pending,
         signals,
         snoozeClockNow.getTime(),
@@ -91,25 +91,19 @@ export function useWindowThreadAttention(input: WindowAttentionInput) {
       : cursor
     : input.visible && inboxThreadKey(input.visible);
   const nextWaiting = useMemo(
-    () =>
-      nextWaitingThread(
-        [...waiting.signals, ...waiting.localTargets],
-        cursor,
-        failed,
-        waiting.pairedTargets,
-      ),
+    () => nextWaitingThread(waiting.signals, cursor, failed, waiting.pairedTargets),
     [waiting, cursor, failed],
   );
   const attentionNotifications = useThreadAttentionNotifications({
     ...(input.hostBridge === undefined ? {} : { hostBridge: input.hostBridge }),
-    signals: waiting.signals,
+    signals: waiting.notificationSignals,
     stops,
     waitingThreads: waiting,
     ...(input.visible === undefined ? {} : { watchedThreadKey: inboxThreadKey(input.visible) }),
     loadedSources: input.loadedSources,
   });
   return {
-    attentionSignals: waiting.signals,
+    attentionSignals: waiting.notificationSignals,
     attentionNotifications,
     waitingCount: waiting.inbox,
     pairedWaiting: waiting.pairedWaiting,
