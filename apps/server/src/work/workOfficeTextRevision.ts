@@ -22,10 +22,34 @@ interface TextRun {
 function hasWordRevision(node: OfficeNode): boolean {
   return (
     node.name.endsWith("PrChange") ||
+    node.name === "w:tblGridChange" ||
+    node.name === "w:tblPrExChange" ||
     ["w:ins", "w:del", "w:moveFrom", "w:moveTo", "w:cellIns", "w:cellDel", "w:cellMerge"].includes(
       node.name,
     ) ||
     node.children.some(hasWordRevision)
+  );
+}
+
+// An Office reader may process the contents of an extension or choose
+// either compatibility branch. Check every alternative, but stop at the
+// next Word element so a sibling row or paragraph stays independent.
+function* tableProperties(node: OfficeNode): Generator<OfficeNode> {
+  for (const child of node.children) {
+    if (["w:tblPr", "w:tblGrid", "w:tblPrEx", "w:trPr", "w:tcPr"].includes(child.name)) {
+      yield child;
+    } else if (!child.name.startsWith("w:")) {
+      yield* tableProperties(child);
+    }
+  }
+}
+
+function isWordCellMerge(property: OfficeNode): boolean {
+  return (
+    property.name === "w:vMerge" ||
+    property.name === "w:hMerge" ||
+    (property.name === "w:gridSpan" && property.attributes.get("w:val") !== "1") ||
+    property.children.some(isWordCellMerge)
   );
 }
 
@@ -211,25 +235,35 @@ export function reviseWord(file: OfficePackage, content: string): void {
   const lines = content.split("\n");
   const edits: OfficeEdit[] = [];
   let index = 0;
-  function visit(node: OfficeNode, parentPath: string, tracked: boolean) {
+  function visit(node: OfficeNode, parentPath: string, readOnly: boolean) {
     if (node.name === "w:p") {
       const line = lines[index++];
       requireOffice(line !== undefined && officeDescendants(node, "w:p").next().done);
-      if (!tracked && (parentPath === "w:body" || parentPath === "w:body/w:tbl/w:tr/w:tc")) {
+      // Only direct table → row → cell steps may repeat. A wrapper at
+      // any depth keeps its paragraphs in the text view but read-only.
+      if (!readOnly && /^w:body(?:\/w:tbl\/w:tr\/w:tc)*$/.test(parentPath)) {
         editParagraph(node, line, edits);
       } else {
         requireOffice([...officeDescendants(node, "w:t")].map(officeText).join("") === line);
       }
       return;
     }
-    // A tracked row or cell marks its properties, outside the paragraph.
-    const insideRevision =
-      tracked ||
-      node.children.some(
-        (child) => (child.name === "w:trPr" || child.name === "w:tcPr") && hasWordRevision(child),
-      );
+    // A revision in the enclosing structure also covers nested cells.
+    // Inspect only its properties so a tracked sibling stays independent.
+    const properties = ["w:tbl", "w:tr", "w:tc"].includes(node.name)
+      ? [...tableProperties(node)]
+      : [];
+    const protectedContent = readOnly || properties.some(hasWordRevision);
     const path = parentPath ? parentPath + "/" + node.name : node.name;
-    for (const child of node.children) visit(child, path, insideRevision);
+    const merged = properties.some(
+      (property) => property.name === "w:tcPr" && isWordCellMerge(property),
+    );
+    for (const child of node.children) {
+      // A nested edit needs an unmerged cell at every level. Keep the
+      // existing rules for paragraphs directly in a top-level cell.
+      const nestedMerge = merged && (child.name === "w:tbl" || parentPath.includes("/w:tc/"));
+      visit(child, path, protectedContent || nestedMerge);
+    }
   }
   visit(body, "", false);
   requireOffice(index === lines.length);

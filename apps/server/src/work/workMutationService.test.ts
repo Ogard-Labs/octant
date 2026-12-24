@@ -37,6 +37,7 @@ import { getWorkFormatAdapter } from "./workFormatAdapter";
 import {
   type OfficeFormat,
   wordParts,
+  nestedWordParts,
   workbookParts,
   sharedWorkbookParts,
   tableParts,
@@ -942,6 +943,147 @@ describe("WorkMutationService", () => {
       expect(await file.bytes()).toEqual(file.original);
       expect(file.append).not.toHaveBeenCalled();
       expect(await file.revise("Annual Report\nDraft\nReview")).toBe("revised");
+    });
+
+    it("revises only the selected copy of a split word in a nested table and preserves every other part", async () => {
+      const parts = nestedWordParts();
+      const file = await open("docx", parts);
+      const adapter = getWorkFormatAdapter("docx");
+      expect(adapter?.decode(file.original)).toBe("Annual Draft\nDraft\nDraft\n\nDraft\n\nReview");
+      const text = "Annual Draft\nDraft\nDraft\n\n Plan & <cost> \n\nReview";
+      expect(await file.revise(text)).toBe("revised");
+      const saved = await file.bytes();
+      expect(adapter?.decode(saved)).toBe(text);
+      substitute(
+        parts,
+        "word/document.xml",
+        "<w:t>Dr<",
+        '<w:t xml:space="preserve"> Plan &amp; &lt;cost&gt; <',
+      );
+      substitute(parts, "word/document.xml", ">aft<", "><");
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+      expect(file.sequence()).toBe(2);
+    });
+
+    const trackedChange = 'w:id="6" w:author="Sam"';
+    function alternateProperties(properties: string) {
+      return (
+        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="w">' +
+        properties +
+        "</mc:Choice><mc:Fallback>" +
+        properties +
+        "</mc:Fallback></mc:AlternateContent>"
+      );
+    }
+    function compatibilityBox(value: string) {
+      return (
+        '<x:box xmlns:x="urn:example" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x" mc:ProcessContent="x:box">' +
+        value +
+        "</x:box>"
+      );
+    }
+
+    it("preserves an unrelated alternate paragraph while editing an ordinary table cell", async () => {
+      const parts = wordParts();
+      const sibling = alternateProperties("<w:p/>");
+      substitute(parts, "word/document.xml", "</w:tc>", sibling + "</w:tc>");
+      const file = await open("docx", parts);
+      const original = getWorkFormatAdapter("docx")?.decode(file.original);
+      expect(original).toContain("Annual Draft\nDraft");
+      expect(
+        await file.revise((original ?? "").replace("Annual Draft\nDraft", "Annual Draft\nReport")),
+      ).toBe("revised");
+      expect(
+        new TextDecoder().decode(readWorkZip(await file.bytes()).get("word/document.xml")),
+      ).toContain(sibling);
+    });
+
+    it.each([
+      [
+        "an extension-wrapped span",
+        '<w:shd w:val="clear" w:fill="EEEEEE"/>',
+        compatibilityBox('<w:gridSpan w:val="2"/>'),
+      ],
+      [
+        "an extension-wrapped tracked row",
+        "<w:tr>",
+        "<w:tr>" + compatibilityBox('<w:trPr><w:ins w:id="6" w:author="Sam"/></w:trPr>'),
+      ],
+      [
+        "a tracked row in alternate content",
+        "<w:tr>",
+        "<w:tr>" + alternateProperties('<w:trPr><w:ins w:id="6" w:author="Sam"/></w:trPr>'),
+      ],
+      [
+        "an alternate column span",
+        '<w:shd w:val="clear" w:fill="EEEEEE"/>',
+        alternateProperties('<w:gridSpan w:val="2"/>'),
+      ],
+      [
+        "an alternate set of outer cell properties",
+        "<w:tc>",
+        "<w:tc>" + alternateProperties('<w:tcPr><w:vMerge w:val="restart"/></w:tcPr>'),
+      ],
+      ["a tracked outer row", "<w:tr>", `<w:tr><w:trPr><w:ins ${trackedChange}/></w:trPr>`],
+      ["a tracked outer cell", "<w:tc>", `<w:tc><w:tcPr><w:cellDel ${trackedChange}/></w:tcPr>`],
+      [
+        "a tracked change to the outer grid",
+        "</w:tblGrid>",
+        '<w:tblGridChange w:id="6"><w:tblGrid><w:gridCol w:w="900"/></w:tblGrid></w:tblGridChange></w:tblGrid>',
+      ],
+      [
+        "a tracked change to the inner table properties",
+        "</w:tblPr>",
+        `<w:tblPrChange ${trackedChange}><w:tblPr/></w:tblPrChange></w:tblPr>`,
+      ],
+      [
+        "a tracked change to row-specific table properties",
+        "<w:tr>",
+        `<w:tr><w:tblPrEx><w:tblPrExChange ${trackedChange}><w:tblPrEx/></w:tblPrExChange></w:tblPrEx>`,
+      ],
+      [
+        "a tracked inner row",
+        '<w:tr w:rsidR="00000001">',
+        `<w:tr><w:trPr><w:del ${trackedChange}/></w:trPr>`,
+      ],
+      [
+        "a tracked inner cell",
+        '<w:shd w:val="clear" w:fill="EEEEEE"/>',
+        `<w:cellMerge ${trackedChange} w:vMerge="rest"/>`,
+      ],
+      ["a merged outer cell", "<w:tc>", '<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>'],
+      ["a merged inner cell", '<w:shd w:val="clear" w:fill="EEEEEE"/>', "<w:hMerge/>"],
+      [
+        "an inner cell spanning columns",
+        '<w:shd w:val="clear" w:fill="EEEEEE"/>',
+        '<w:gridSpan w:val="2"/>',
+      ],
+      ["an ambiguous insertion between styles", "<w:b/></w:rPr><w:t>aft", "<w:i/></w:rPr><w:t>aft"],
+    ])("refuses the entire nested table revision with %s", async (_label, before, after) => {
+      const parts = nestedWordParts();
+      substitute(parts, "word/document.xml", before, after);
+      const file = await open("docx", parts);
+      expect(await file.revise("Annual Report\nDraft\nDraft\n\nDr-aft\n\nReview")).toBe(
+        "unsupported",
+      );
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(file.sequence()).toBe(1);
+    });
+
+    it("counts paragraphs in a wrapped nested table but keeps them read-only", async () => {
+      const parts = nestedWordParts();
+      const path = "word/document.xml";
+      substitute(parts, path, "<w:tbl><w:tblPr>", "<w:sdt><w:sdtContent><w:tbl><w:tblPr>");
+      substitute(parts, path, "</w:tbl>", "</w:tbl></w:sdtContent></w:sdt>");
+      const file = await open("docx", parts);
+      expect(await file.revise("Annual Draft\nDraft\nDraft\n\nPlan\n\nReview")).toBe("unsupported");
+      expect(await file.revise("Annual Report\nDraft\nDraft\n\nDraft\nReview")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(await file.revise("Annual Report\nDraft\nDraft\n\nDraft\n\nReview")).toBe("revised");
+      substitute(parts, path, ">Draft<", ">Report<");
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
     });
 
     it("keeps the value types, styles and formulas, drops cached results on every sheet and requests recalculation", async () => {
