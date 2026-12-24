@@ -60,6 +60,7 @@ export interface ExtensionMaterialLoaderPort {
 export interface ExtensionToolThread {
   readonly id: string;
   readonly projectId?: string | undefined;
+  readonly toolConstraints?: ReadonlyArray<string>;
   /**
    * The turn runs under Plan, the read-only posture. A remembered tool
    * approval never covers a call from such a turn; a person is asked.
@@ -73,6 +74,16 @@ export interface ExtensionToolThread {
 }
 
 export interface ExtensionToolExecutionPort {
+  /** Keep stable aliases bound to the exact session that provided this turn's listing. */
+  captureSession?(name: string): (() => boolean) | undefined;
+  /** Local reference pages bound to the selected Work or Code turn's tool set. */
+  references?(input: {
+    readonly mode: "work" | "code";
+    readonly thread: ExtensionToolThread;
+    readonly windowId: WindowId;
+    readonly definitions: ReadonlyArray<ProviderToolDefinition>;
+    readonly stillEffective: () => boolean;
+  }): AppManagedToolSet | undefined;
   availability(input: {
     readonly thread: ExtensionToolThread;
     readonly definitions: ReadonlyArray<ProviderToolDefinition>;
@@ -84,6 +95,7 @@ export interface ExtensionToolExecutionPort {
     readonly name: string;
     readonly inputJson: string;
     readonly signal?: AbortSignal;
+    readonly selectionCurrent?: () => boolean;
   }): Promise<{
     readonly result: unknown;
     readonly isError?: boolean;

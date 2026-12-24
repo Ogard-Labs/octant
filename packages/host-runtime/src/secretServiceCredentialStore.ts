@@ -112,6 +112,10 @@ const NAMESPACES = {
     attribute: SECRET_SERVICE_CLOUD_MACHINE_CREDENTIAL_ATTRIBUTE,
     label: "Octant cloud machine key",
   },
+  "cloud-document": {
+    attribute: "octant.cloud-documents.v1",
+    label: "Octant cloud document grant",
+  },
   "connect-key": {
     attribute: SECRET_SERVICE_CONNECT_KEY_ATTRIBUTE,
     label: "Octant Connect key",

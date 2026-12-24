@@ -128,6 +128,7 @@ export {
   type HostOAuthRevokeResult,
   type HostOAuthRuntime,
 } from "./hostOAuth";
+export * from "./cloudDocumentOAuthTypes";
 export {
   CredentialPurgeFailure,
   CredentialStoreFailure,
@@ -342,6 +343,7 @@ export {
   GOOGLE_WORKSPACE_MCP_OAUTH,
   googleWorkspaceMcpScopeAccess,
   googleWorkspaceMcpScopes,
+  isGoogleWorkspaceMcpDescriptorBinding,
 } from "./googleWorkspaceMcpOAuth";
 
 export {

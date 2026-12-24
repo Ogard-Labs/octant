@@ -33,6 +33,7 @@ const BROADEST = [
   "octant_create_video",
   "octant_credential",
   "octant_debug",
+  "octant_document",
   "octant_environment",
   "octant_github",
   "octant_html",

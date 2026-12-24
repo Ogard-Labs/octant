@@ -3,6 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import {
   CONFIGURATION_FAILURE_EXIT_CODE,
+  deriveHostRuntimeHostId,
   linkedSecretStoresStatePath,
   makeLinkedSecretStores,
   makeSecretServiceCredentialStore,
@@ -158,14 +159,16 @@ export async function defaultCredentialBrokerFactory(
   platform: NodeJS.Platform = process.platform,
 ): Promise<CredentialBroker | undefined> {
   if (platform !== "linux") return undefined;
+  const host = credentialHost();
   return startSecretServiceCredentialBroker(
     makeSecretServiceCredentialStore,
-    linkedSecretStoresForThisHost(),
+    host?.linkedStores,
+    host?.installationId,
   );
 }
 
 /** The record of linked secret stores sits in the host's data directory. */
-function linkedSecretStoresForThisHost(): LinkedSecretStores | undefined {
+function credentialHost() {
   try {
     const paths = resolveHostRuntimePaths({
       env: process.env,
@@ -174,7 +177,12 @@ function linkedSecretStoresForThisHost(): LinkedSecretStores | undefined {
       temporaryDirectory: tmpdir(),
       uid: process.getuid?.() ?? 0,
     });
-    return makeLinkedSecretStores({ statePath: linkedSecretStoresStatePath(paths.dataDirectory) });
+    return {
+      installationId: deriveHostRuntimeHostId(paths.dataDirectory),
+      linkedStores: makeLinkedSecretStores({
+        statePath: linkedSecretStoresStatePath(paths.dataDirectory),
+      }),
+    };
   } catch {
     // A data directory that fails validation stops the server anyway.
     return undefined;
@@ -189,6 +197,7 @@ function linkedSecretStoresForThisHost(): LinkedSecretStores | undefined {
 export function startSecretServiceCredentialBroker(
   makeStore: typeof makeSecretServiceCredentialStore = makeSecretServiceCredentialStore,
   linkedSecretStores?: LinkedSecretStores,
+  installationId?: string,
 ): Promise<CredentialBroker> {
   return startCredentialBroker(
     makeStore(),
@@ -207,6 +216,9 @@ export function startSecretServiceCredentialBroker(
     makeStore({ namespace: "thread-secret-credential" }),
     makeStore({ namespace: "cloud-machine-credential" }),
     makeStore({ namespace: "connect-key" }),
+    installationId === undefined
+      ? undefined
+      : { store: makeStore({ namespace: "cloud-document" }), installationId },
   );
 }
 

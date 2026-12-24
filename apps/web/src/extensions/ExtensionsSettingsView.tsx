@@ -453,6 +453,8 @@ export interface ExtensionsSettingsViewProps {
    * it appears as the "Claude and Codex" view beside the others.
    */
   readonly accountTools?: ReactNode;
+  readonly cloudDocuments?: ReactNode;
+  readonly focusCloudDocuments?: boolean;
   /** Changes when the skill folders in Settings change, so discovery runs again. */
   readonly skillFoldersKey?: string;
   readonly onSkillRootsChanged?: (statuses: ReadonlyArray<SkillRootStatus>) => void;
@@ -502,6 +504,12 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
     readonly itemId: string;
     readonly returnTo: "connectors" | "installed";
   }>();
+  useEffect(() => {
+    if (props.focusCloudDocuments) {
+      setConnectorDetail(undefined);
+      setView("connectors");
+    }
+  }, [props.focusCloudDocuments]);
   const openConnector = (itemId: string, returnTo: "connectors" | "installed") => {
     setConnectorDetail({ itemId, returnTo });
     setView("library");
@@ -532,7 +540,12 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   );
   // One strip at the head of every view, in every load state, so the switch
   // never moves when the view or the data changes.
-  const switchBar = <div className="extensions-settings__switch">{viewSwitch}</div>;
+  const switchBar = (
+    <>
+      <div className="extensions-settings__switch">{viewSwitch}</div>
+      {view === "connectors" ? props.cloudDocuments : null}
+    </>
+  );
   const [status, setStatus] = useState<LoadStatus>("loading");
   const [snapshot, setSnapshot] = useState<ExtensionSnapshot | undefined>();
   const [effective, setEffective] = useState<ExtensionEffectiveSnapshot | undefined>();

@@ -961,9 +961,9 @@ header, or nothing. The `connector-catalog` job in
 `bun run connectors:probe` weekly and on demand to check every address and
 setup page. The probe stays out of pull-request checks and the app. Fix or
 remove a failing entry in the catalog.
-Google's preview servers answer `initialize` without a credential and ask at
-the tool call, so the probe accepts that for a sign-in entry whose well-known
-resource metadata holds up, and says so. Nothing is fetched
+For the six Google Workspace services, the probe checks public
+`server/discover` and `tools/list` responses without a credential.
+Discovery never grants permission to call a tool. Nothing is fetched
 to show the list, so it adds no request and no marketplace disclosure; the
 catalog relates to the plugin marketplace only in that both end in an
 installed package under the one activation ladder. A remote browser's disabled
@@ -1760,12 +1760,13 @@ never leave the host's credential broker either way.
   verification step, so the device always shows the issuer's host name beside
   the user code.
 
-**Google Workspace connectors.** Gmail, Drive and Calendar are separate
+**Google Workspace connectors.** Gmail, Drive, Calendar, Docs, Sheets and Slides are separate
 connections at Google's documented `/mcp/v1` endpoints. Each service has its
 own account consent and offers read-only or read and write permissions. Gmail
 adds drafts and sending through `gmail.compose`. Drive adds changes to files
 authorized for the app through `drive.file`. Calendar adds event changes
-through `calendar.events`. The host requests and checks the exact selected
+through `calendar.events`. Docs, Sheets and Slides offer separate read or edit
+access for each service across the account. The host requests and checks the exact selected
 scope set whether Google advertises fewer, the same or more scopes. Earlier
 read-only grants retain their scope and adding write scope requires fresh
 consent. Plan requires a read-only Google grant.
@@ -1809,14 +1810,15 @@ OAuth exchange. See the [Workspace setup guide](https://developers.google.com/wo
 and the
 [user setup and workflow guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/integrations/google-workspace.md).
 
-## Cloud document access proposal
+## Cloud document access
 
-This design is for review. It enables no connector, permission, request or
-tool. Changes to traffic, credential handling, scopes, confinement or cost
-require explicit maintainer approval before implementation. Review any new
-[public plugin capability](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)
-separately. Keep a route unavailable where the service terms, identity or
-operation guarantees cannot be established.
+Choose **Settings → Skills & Extensions → Connectors → Cloud documents**
+in an active local Work or Code thread. Choose the account in **Document**
+to browse, search or open an item. The host checks the active thread and
+the physical Project or checkout binding for each request. Keep a route
+unavailable when service terms, identity or operation guarantees cannot
+be established. This protects account isolation and prevents unintended
+external changes even with Strict off.
 
 In Work and Code the person chooses an account and an existing item. The
 provider owns the document and its history. Opening, previewing, editing,
@@ -1826,23 +1828,17 @@ operations out of Chat and leave Bots off.
 
 ### Google transport and tool references
 
-Today [the HTTP client](../../apps/server/src/extensions/agentPluginMcpClient.ts)
-recognizes exact [catalog resources](../../packages/domain/src/googleWorkspaceConnectors.ts)
-for Gmail, Drive and Calendar. It sets `Mcp-Protocol-Version` to
-`2026-07-28`, sends `server/discover` with empty parameters and ignores
-the result. It includes [request metadata](../../apps/server/src/extensions/googleMcpForm.ts)
-on listing and calls, including continuations, but derives neither
-`Mcp-Method` nor `Mcp-Name`. The [catalog probe](../../scripts/check-connector-catalog.ts)
-checks `initialize` and metadata. It cannot establish that discovery,
-listing or an edit works.
-
-For the proposed Google profile, derive reserved headers from the actual
-JSON-RPC message. Reject conflicting configured headers case-insensitively.
-Use the supported version in both the discovery header and `params._meta`
-with client info and form capability. Validate the discovery result and
-require an agreed supported version before listing. Carry that version in
-both places throughout the session. Never downgrade or switch endpoints on
-failure.
+[The HTTP client](../../apps/server/src/extensions/agentPluginMcpClient.ts)
+uses the [Google profile](../../apps/server/src/extensions/googleMcpProtocol.ts)
+only at the exact [catalog resources](../../packages/domain/src/googleWorkspaceConnectors.ts)
+for Gmail, Drive, Calendar, Docs, Sheets and Slides. It refuses altered
+addresses at those hosts and configured overrides of reserved MCP headers,
+regardless of case. Each POST carries the client identity, form capability
+and protocol version `2026-07-28` in `params._meta`. The client derives
+`Mcp-Protocol-Version`, `Mcp-Method` and any `Mcp-Name` from that message.
+Discovery must advertise this version and tool support before listing.
+The client checks each JSON-RPC reply against its request ID and refuses
+redirects, downgrade and endpoint changes.
 
 | POST             | `Mcp-Method`              | Additional checks                                                                            |
 | ---------------- | ------------------------- | -------------------------------------------------------------------------------------------- |
@@ -1851,10 +1847,18 @@ failure.
 | Call or continue | `tools/call`              | `Mcp-Name` equals the listed wire name in `params.name`, never the model's alias             |
 | Cancel           | `notifications/cancelled` | Identify only the outstanding request by `requestId`, omit the notification ID and tool name |
 
-Keep redirects refused and session cleanup bounded. Leave other servers'
-`initialize`, negotiated version and `notifications/initialized` path intact.
-An approved credential-free probe would stop after discovery and listing.
-It must never call a tool.
+Google's [stateless protocol](https://developers.google.com/workspace/guides/mcp-elicitation)
+does not use a session header. Aborting the request closes its
+[HTTP response stream](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#cancellation).
+The additional cancellation notification is bounded and best effort.
+Neither proves a write was stopped. Other servers retain the existing
+`initialize`, negotiated version and `notifications/initialized` exchange.
+
+Run `bun run connectors:probe --google-discovery` for credential-free public
+discovery and listing only. The [catalog probe](../../scripts/check-connector-catalog.ts)
+uses the same client, blocks other methods and requires a nonempty listing.
+The full probe also checks setup metadata and documentation. Neither probe
+calls a tool or proves that an account can open or edit a file.
 
 Keep the [session manager's](../../apps/server/src/extensions/agentPluginMcpSessionManager.ts)
 2,048-character model description ceiling. Compute the existing per-tool
@@ -1870,7 +1874,7 @@ on demand and check the [prompt budget](agent-tools.md#how-tools-reach-a-model).
 
 ### Choosing Google access
 
-Show the active account, route and [access](credentials.md#cloud-document-grants-proposal)
+Show the active account, route and [access](credentials.md#cloud-document-grants)
 for each connected service. Distinguish provider reach from Octant's allowed
 items. Offer selected files first. Even if the app can reach previously
 authorized files, use only the current selection. Choosing an item never
@@ -1882,7 +1886,9 @@ for any supported folder or drive access.
   grant. Resolve the actual vendor account, connected app, available tools,
   item limits and supported operations through that route. Do not assume
   access to a direct Google or Graph grant. Offer Microsoft services through
-  Composio only where the same checks are possible.
+  Composio only where the same checks are possible. The current gateway
+  cannot prove vendor identity and selection for a document operation.
+  Its ordinary agent connection remains separate.
 - **Personal or existing client.** Guide a single user through a creator-only
   Personal setup or reuse a compatible Internal or External registration,
   respecting organization policy. Require an agentic Desktop client for MCP.
@@ -1892,7 +1898,7 @@ for any supported folder or drive access.
   possible warnings and user caps for unapproved sensitive or restricted
   scopes. Denying or disabling the experiment leaves user-owned grants alone.
 
-**Choose files** would use the system-browser desktop Picker with
+**Choose files** uses the system-browser desktop Picker with
 `drive.file` alone, `prompt=consent`, `trigger_onepick=true` and the broker
 callback. Treat returned IDs as candidates. Verify account, scope, metadata,
 service eligibility and effective file permissions before opening. Selection
@@ -1912,10 +1918,16 @@ profile includes broad read access and cannot implement **Choose files**.
 | Slides  | `slidesmcp.googleapis.com` | `presentations.readonly` | `presentations`                    |
 
 Use only the exact HTTPS `/mcp/v1` resource and the scope prefix
-`https://www.googleapis.com/auth/`. Docs, Sheets and Slides are candidates.
+`https://www.googleapis.com/auth/` for these agent connections.
 Verify each resource, scope and tool independently before offering it. Keep
 the [contract resource list](../../packages/contracts/src/hostOAuth.ts),
 catalog, sign-in discovery and broker validation in agreement.
+
+For direct personal access use a separate ordinary Desktop registration
+and the Drive REST grant. Check the Drive account permission ID, then
+reopen the selected file by ID. Use the native Docs, Sheets or Slides
+API only within that grant. A standalone editor scope cannot verify the
+Drive account. Never add identity or Drive permissions to fill that gap.
 
 ### OneDrive and Outlook
 
@@ -1923,10 +1935,13 @@ Offer **Files** and **Mail** independently with their own connect, switch,
 reconnect and disconnect controls. Resolve each direct operation against
 `https://graph.microsoft.com/v1.0` using its own delegated grant. Denial by
 a tenant, unsupported mailbox or cancelled consent affects only that choice.
+Use separate application IDs for Files and Mail to keep their delegated
+consent and refresh authority independent.
 
 - **Files.** Request `Files.Read` for browse, search, metadata and content.
-  Request `Files.ReadWrite` only for create, conditional replacement or
-  **Save a copy**. Explain that the provider permission can cover the user's
+  Request `Files.ReadWrite` only for an explicit write connection. Offer
+  **Save a copy** with exclusive creation. The current upload path cannot
+  enforce a final version condition, so never replace the original. Explain that the provider permission can cover the user's
   files beyond the chosen item. Resolve the account's drive through
   `/me/drive`, then address items by drive and item ID. Limit use to the
   selected personal or work/school drive and explicitly authorized libraries.
@@ -1957,12 +1972,14 @@ URLs in host memory only. An unrecognized destination fails closed.
 The host resolves each operation (browse, read, edit, create or copy) to a
 fixed service action and bounded inputs. Neither a plugin nor an agent can
 supply an arbitrary request, endpoint or credential. Keep vendor payloads at
-the adapter. A proposed `octant_document` tool would use a capability-scoped
-[platform tool port](../../packages/plugin-api/src/platformTools.ts) shared
-with first-party tools. Keep unsupported operations absent until a reviewed
-port can express them. Map each allowed tool and its validated arguments to
-one operation on the resolved item. Do not expose unrestricted MCP calls
-under a document grant.
+the adapter. The optional `octant_document` tool uses the selected-document
+[platform tool port](../../packages/plugin-api/src/platformTools.ts).
+It can read the selected native region or propose an edit against its
+observed revision. Require a separate, verified agent grant for that
+account, file and operation. An open pane or MCP connection alone cannot
+supply this proof. The current Workspace tool listings lack a stable
+account binding for the selection, so keep the tool absent on that route.
+Do not expose unrestricted MCP calls under a document grant.
 
 - [Document](workspace.md#panes-and-content-navigation) owns panes and
   selection. Exchange a host-issued `opaqueRef`, opaque `revision`, bounded
@@ -1992,14 +2009,14 @@ under a document grant.
 
 1. Bind the proposed change to the observed revision and target. Use native
    operations for a Doc paragraph, Sheet formula or range, or Slide shape.
-   Never drive an editor DOM or convert through Office. For OneDrive, pass
-   bounded working bytes to the preserving Office editor. It validates the
-   package and returns staged bytes. The connector alone owns remote commit.
+   Never drive an editor DOM or convert through Office. OneDrive and mail
+   supply bounded working bytes. Editing Office packages belongs to the
+   preserving Office editor. The connector alone owns remote commit.
 2. Establish **before editing** whether this route and item support a
    provider-enforced condition at the final commit. Test each service,
-   account class and upload method separately. Candidates include a required
-   revision ID for Docs or Slides and a final `If-Match` on the OneDrive item
-   ETag. A condition only at upload-session creation, a fresh read or a
+   account class and upload method separately. Send `requiredRevisionId`
+   for supported Docs paragraphs and Slides shapes. OneDrive replacement
+   would require a final `If-Match` on the item ETag. A condition only at upload-session creation, a fresh read or a
    successful read-back cannot prevent overwriting a collaborator. Default
    Sheets and any other unproven route to comparison and explicit copy only.
 3. One **Save** authorizes one supported change to that item at that revision,
@@ -2016,6 +2033,9 @@ under a document grant.
    rebase. Native creation and **Save a copy** require an explicit request,
    destination, account, format and name. Check source access for a copy and
    require independent destination authority and exclusive creation for both.
+   When the copied Docs paragraph or Slides shape already has the requested
+   text, preserve its formatting by skipping the text update. Recheck the
+   source and verify the copy at its observed revision, even for empty text.
 5. Refusal or cancellation before dispatch sends no mutation. After possible
    dispatch, interruption, disconnect, an ambiguous response or failed
    read-back means **Unconfirmed**. Keep unsaved edits in a bounded host
@@ -2023,6 +2043,15 @@ under a document grant.
    until that same source is authorized again. Reconcile with an authorized
    read and provider evidence before any new attempt. If the
    outcome cannot be established, keep it unresolved. Never replay a write.
+   After **Back**, reopening **New document** at the same authorized
+   destination restores **Check result**. Return only a pending creation ID
+   for that grant and thread. Keep unsent form text separate by destination
+   and discard it when the form closes or that grant retires.
+   For a copy, require both the original and the destination. After reconnect,
+   use only uniquely matching, independently authorized selections in this
+   window under the same accounts, app registrations and permissions. Bind
+   the verified receipt to the current selections so either side can recover
+   a lost confirmation.
 
 Journal the actor, operation ID, opaque source binding, expected revision
 reference and decision before dispatch, then the outcome and verified version
@@ -2041,23 +2070,19 @@ the repository root.
 bun run --cwd apps/server test -- src/extensions/agentPluginMcpClient.test.ts src/extensions/googleDriveDiscovery.test.ts src/extensions/oneDriveSave.test.ts src/extensions/outlookMail.test.ts
 ```
 
-The [client test](../../apps/server/src/extensions/agentPluginMcpClient.test.ts)
-uses an in-memory HTTP response to exercise today's Drive path. The
-[proposed exchange](../../apps/server/src/extensions/googleDriveDiscovery.test.ts)
-shares the client's catalogue paging code and checks the additional discovery
-metadata, reserved headers, reply IDs, supported version and tool capability.
-It stops after listing. Neither test contacts Google.
+The [Drive discovery tests](../../apps/server/src/extensions/googleDriveDiscovery.test.ts)
+exercise the HTTP client against synthetic responses. They check reserved
+headers, compatible versions and capabilities, reply IDs, invalid pages and
+paging limits. The [client test](../../apps/server/src/extensions/agentPluginMcpClient.test.ts)
+compares the entire exchange with the fixture, including the tool call,
+confirmation and cancellation. Neither test contacts Google.
 
-For the Google example, build each JSON-RPC 2.0 message from
-`method`, optional `id` and `params`, adding the shared `metadata` as
-`params._meta` and its version as `Mcp-Protocol-Version` alongside the listed
-headers. Feed each supplied `result` back under the corresponding request ID.
-The second list page supplies the tool. The remaining steps illustrate
-confirmation and cancellation. The first call requests input. Cancelling
-the pending continuation leaves the edit unconfirmed. Dropping discovery
-metadata, swapping a method or changing
-the wire name should fail the exchange. Revoking before the answer must
-prevent the continuation entirely.
+Each JSON-RPC 2.0 message uses the fixture's `method`, optional `id` and
+`params`, with the shared `metadata` in `params._meta` and its version in
+`Mcp-Protocol-Version`. The second page supplies the tool. The first call
+requests input. Cancelling the pending continuation leaves the edit
+unconfirmed. Revoking access before the answer prevents the continuation
+entirely, as covered by the [broker tests](../../apps/server/src/extensions/mcpServerSignIn.google.test.ts).
 
 The [OneDrive tests](../../apps/server/src/extensions/oneDriveSave.test.ts)
 use a local Graph model. The same item ID in two drives exercises identity
