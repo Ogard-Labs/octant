@@ -3877,7 +3877,9 @@ export class CodeService {
       }
       if (
         command.kind === "set-code-thread-coordinator-choices" &&
-        (isRoutineHostScope(authenticatedWindowId) || actor?.kind === "system")
+        (isRoutineHostScope(authenticatedWindowId) ||
+          actor?.kind === "agent" ||
+          actor?.kind === "system")
       ) {
         throw this.#failure(
           "unauthorized",

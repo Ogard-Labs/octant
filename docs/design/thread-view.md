@@ -2091,8 +2091,8 @@ when the list no longer holds it). Back and Escape return to the footer the same
 way and save nothing. A second Escape closes the picker, and a picker closed
 while in that list opens on its footer again. Every step works by keyboard:
 Enter on the row opens its menu, the arrows and Enter choose, and focus lands in
-the search field when the list opens. Benchmark advice and Shift-select belong
-to the thread's own model and are absent from that list.
+the search field when the list opens. Shift-select belongs to the thread's own
+model and is absent from that list.
 
 The composer's trigger keeps reading "Model · Level" for the thread's own
 model. The row is never shown on a coordinator or a worker, whose agents follow

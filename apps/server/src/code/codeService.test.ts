@@ -6297,7 +6297,7 @@ describe("CodeService commands", () => {
       expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     });
 
-    it("refuses a routine and the host's own actor, which are not a person", async () => {
+    it("refuses a routine, an agent and the host's own actor, which are not a person", async () => {
       const fixture = coordinatorFixture();
       await expect(
         fixture.service.execute(ROUTINE_HOST_SCOPE_ID, change(choices)),
@@ -6307,6 +6307,16 @@ describe("CodeService commands", () => {
           message: "Only a person can change a coordinator's model routing.",
         },
       });
+      await expect(
+        fixture.service.execute(ids.window, change(choices), undefined, {
+          actor: {
+            kind: "agent",
+            actorId: "88888888-8888-4888-8888-888888888888",
+            providerInstanceId: ids.provider,
+            threadId: ids.thread,
+          } as never,
+        }),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
       await expect(
         fixture.service.execute(ids.window, change(choices), undefined, {
           actor: { kind: "system", actorId: "octant-local" as never },
