@@ -1794,6 +1794,21 @@ unconfirmed operation without sending it again. Changing the active pane,
 binding or grant retires the previous view. Cloud documents stay out of
 Canvas, artifacts and replicas.
 
+Show an opened Google Sheets range as a read-only table. Use only the
+returned anchor and text. Typing another address or moving between cells
+does not open a selection. Keep the original column letters and row numbers,
+including empty cells. The host pads empty cells and refuses embedded tabs
+and line breaks. Require the exact row and column counts of one bounded A1
+rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
+and show the available text without assigning addresses. Show formulas as
+entered. Never calculate them or follow links.
+
+Use the [workbook controls](workspace-presentation.md#content-tabs)
+for keyboard navigation and reading the full selected value. Keep the table
+on the opened version. Where editing is already available, **Edit as text**
+reveals the separate proposal. On conflict the table shows the current
+version beside the retained proposal. A single cell keeps its formula field.
+
 In a local Work or Code window, choosing a `.docx`, `.xlsx`, `.pptx` or
 `.pdf` file in Files or following a citation the host places in the same
 authorized folders opens **Document** beside the conversation. **Open in tab**
@@ -2389,11 +2404,17 @@ existing positions and patches only the corresponding XML in memory.
   formulas and unsupported dependencies block the edit. This includes formula
   cells with metadata references whose cached data the host cannot invalidate.
   Charts and pivot data are preserved without refreshing their own caches.
-- **PowerPoint** follows presentation order. Each changed paragraph in a
-  title, centered title or body placeholder must have one unambiguous stretch
-  of text that can account for the edit. Adjacent plain runs count as one
-  stretch when their `a:rPr` properties are byte-for-byte identical or all
-  absent. The host keeps each run and its formatting. It refuses changes to
+- **PowerPoint** follows presentation order. A title or centered title supplies
+  the heading. Each nonempty paragraph in a subtitle (`subTitle`) or body
+  placeholder supplies one `-` line in slide shape order. An empty subtitle
+  takes no line, even if its shape has no text body. Grouped text and text
+  containing line breaks remain read-only. A line break inside a text run
+  appears as a space in the text view. The host matches lines
+  by position and keeps each placeholder's type and formatting.
+  Each changed paragraph must have one unambiguous stretch of text that can
+  account for the edit. Adjacent plain runs count as one stretch when their
+  `a:rPr` properties are byte-for-byte identical or all absent. The host
+  keeps each run and its formatting. It refuses changes to
   text-locked shapes, shapes with character-range animations and paragraphs
   with fields or line breaks. Edits cannot cross styles, hyperlinks (including
   paragraph and text-body list defaults) or extensions. The slide count, masters, notes,

@@ -16,6 +16,7 @@ import type {
   SimulatorDeviceInput,
   SimulatorDeviceInputResult,
 } from "@octant/contracts/simulator-device";
+import type { DeviceOwnership } from "../deviceOwnership";
 import { DeviceInputFeedback } from "../deviceScreen";
 import { simulatorInputThroughDesktop } from "./simulatorInputThroughDesktop";
 
@@ -23,6 +24,7 @@ const artifactFixture = mkdtempSync(join(tmpdir(), "octant-apple-build-"));
 afterAll(() => rmSync(artifactFixture, { recursive: true, force: true }));
 
 type ServiceConstructor = new (options: Record<string, unknown>) => {
+  readonly ownership: DeviceOwnership;
   discover(request: AppleDiscoveryRequest, context: ExecutionContext): Promise<any>;
   execute(
     request: AppleBuildRequest | AppleSimulatorRequest,
@@ -231,6 +233,49 @@ function discoveryExecutor() {
 }
 
 describe("AppleToolchainService discovery", () => {
+  it("retires ownership only on a complete Simulator inventory", async () => {
+    const base = discoveryExecutor();
+    let inventory = "";
+    const service = new AppleToolchainService({
+      execute: (input: Parameters<typeof base>[0]) =>
+        input.argv.includes("simctl") ? Promise.resolve(processResult(inventory)) : base(input),
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => ids.action,
+    });
+    const phone = { udid: ids.simulator, name: "Phone", isAvailable: true };
+    const listing = (...devices: unknown[]) =>
+      JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-18-5": devices } });
+    const retired = vi.fn();
+    try {
+      service.ownership.childBoot(ids.simulator, ids.thread, retired);
+      for (inventory of [
+        "{}",
+        '{"devices":[]}',
+        listing({ ...phone, state: "Creating" }),
+        listing({ ...phone, state: "Shutdown" }, { name: "Incomplete" }),
+        listing({ ...phone, state: "Booted" }, phone),
+        '{"devices":',
+      ]) {
+        await service.discover(discoveryRequest, context);
+        expect(await service.simulatorStateNow(ids.simulator as never, context)).toBeUndefined();
+        expect(retired).not.toHaveBeenCalled();
+      }
+      inventory = listing({ ...phone, state: "Booted" });
+      await service.discover(discoveryRequest, context);
+      expect(retired).not.toHaveBeenCalled();
+      inventory = listing({ ...phone, state: "Shutdown" });
+      expect(await service.simulatorStateNow(ids.simulator as never, context)).toBe("shutdown");
+      expect(retired).toHaveBeenCalledOnce();
+      service.ownership.childBoot(ids.simulator, ids.thread, retired);
+      inventory = '{"devices":{}}';
+      await service.discover(discoveryRequest, context);
+      expect(retired).toHaveBeenCalledTimes(2);
+    } finally {
+      await service.close();
+    }
+  });
+
   it("reads a Simulator's state from the host now, but keeps a passing state like booting out of its cache", async () => {
     const base = discoveryExecutor();
     let hostState = "Booted";
@@ -1430,6 +1475,91 @@ describe("AppleToolchainService lifecycle", () => {
       );
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["pane refresh", "boot"],
+    ["state probe", "boot"],
+    ["pane refresh", "test"],
+    ["state probe", "test"],
+    ["discovery", "test"],
+  ] as const)("ignores a stale shutdown from a %s after a newer %s", async (source, operation) => {
+    const base = discoveryExecutor();
+    const started = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    let delayed = false;
+    const service = new AppleToolchainService({
+      execute: async (input: Parameters<typeof base>[0]) => {
+        if (
+          input.argv.includes("build-for-testing") ||
+          input.argv.includes("test-without-building")
+        )
+          return processResult("ok");
+        if (input.argv[1] !== "simctl") return base(input);
+        if (input.argv[2] === "boot" || input.argv[2] === "bootstatus") return processResult("ok");
+        if (delayed) {
+          started.resolve();
+          await resume.promise;
+        }
+        return processResult(
+          JSON.stringify({
+            devices: {
+              "com.apple.CoreSimulator.SimRuntime.iOS-18-5": [
+                { name: "Phone", udid: ids.simulator, state: "Shutdown", isAvailable: true },
+              ],
+            },
+          }),
+        );
+      },
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => ids.action,
+    });
+    try {
+      await service.discover(discoveryRequest, context);
+      delayed = true;
+      const pending =
+        source === "pane refresh"
+          ? service.refreshedSnapshot(context)
+          : source === "discovery"
+            ? service.discover(discoveryRequest, context)
+            : service.simulatorStateNow(ids.simulator as never, context);
+      await started.promise;
+      const owner = {
+        id: ids.thread as never,
+        title: "Boot",
+        projectId: ids.project as never,
+        bindingRevisionId: ids.root as never,
+        checkoutId: ids.checkout as never,
+      };
+      const use = { id: ids.simulator, owner, actor: owner.id, operation, input: false };
+      const claim = service.ownership.begin(use);
+      if (claim.kind !== "claimed") throw new Error(claim.error);
+      const retired = vi.fn();
+      service.ownership.childBoot(ids.simulator, ids.thread, retired);
+      const boot = await service.execute(
+        operation === "boot"
+          ? simulatorRequest({ kind: "boot", approval: buildRequest().approval })
+          : buildRequest({ kind: "test" }),
+        context,
+      );
+      claim.finish(boot.outcome === "succeeded");
+      expect(boot.outcome).toBe("succeeded");
+      resume.resolve();
+      await pending;
+      expect(retired).not.toHaveBeenCalled();
+      expect(
+        service.ownership.refusal({
+          ...use,
+          owner: { ...owner, id: ids.action as never },
+        })?.error,
+      ).toBe("device-in-use");
+      if (operation === "boot")
+        expect(service.snapshot(context).simulators[0]?.state).toBe("booted");
+    } finally {
+      resume.resolve();
+      await service.close();
     }
   });
 
@@ -3044,12 +3174,14 @@ describe("AppleToolchainService Simulator input", () => {
       point: { x: 10, y: 20 },
       approval: { kind: "approved", approvalId: ids.approval as never },
     });
+    const used = vi.spyOn(service.ownership, "personUsed");
     const first = await service.execute(request, context);
     expect(first.outcome).toBe("succeeded");
     expect(first.requestedBy).toEqual(actor);
     expect(injectSimulatorInput).toHaveBeenCalledTimes(1);
 
     const second = await service.execute(request, context);
+    expect(used).toHaveBeenCalledExactlyOnceWith(request.simulatorId);
     expect(second).toEqual(first);
     expect(injectSimulatorInput).toHaveBeenCalledTimes(1);
     // The service says which answer was delivered and which was remembered, so

@@ -118,6 +118,7 @@ import {
   isDeviceLifecycleKind,
   isToolAllowedByAllowlist,
 } from "@octant/domain";
+import type { DeviceOwnership, DeviceUse } from "../deviceOwnership";
 import { DeviceInputFeedback } from "../deviceScreen";
 import type { AppleDiscoveryResult } from "../apple/appleToolchainService";
 import type { AndroidDiscoveryResult } from "../android/androidToolchainService";
@@ -413,6 +414,7 @@ const CODE_TOOL_HELP: Readonly<Record<string, string>> = {
  * not take, and mints no destination of its own.
  */
 interface CodeDeviceEvidencePort {
+  readonly ownership: DeviceOwnership;
   readonly readScreenshot: (
     windowId: WindowId,
     scope: {
@@ -446,8 +448,9 @@ export interface CodeAppleToolPort extends CodeDeviceEvidencePort {
   readonly execute: (
     windowId: WindowId,
     request: AppleActionRequest,
-    feedback?: DeviceInputFeedback,
-    destination?: "running-only",
+    feedback: DeviceInputFeedback | undefined,
+    destination: "running-only" | undefined,
+    current: () => boolean,
   ) => Promise<AppleBuildEvidence | undefined>;
   readonly snapshot: (
     windowId: WindowId,
@@ -466,6 +469,7 @@ export interface CodeAppleToolPort extends CodeDeviceEvidencePort {
       readonly checkoutId: CodeThread["checkoutId"];
     },
     simulatorId: AppleSimulatorId,
+    current: () => boolean,
   ) => Promise<AppleRuntimeSnapshot | undefined>;
   /**
    * Whether this window already holds the Simulator open to input on this
@@ -491,7 +495,8 @@ export interface CodeAndroidToolPort extends CodeDeviceEvidencePort {
   readonly execute: (
     windowId: WindowId,
     request: AndroidEmulatorRequest,
-    feedback?: DeviceInputFeedback,
+    feedback: DeviceInputFeedback | undefined,
+    current: () => boolean,
   ) => Promise<AndroidEmulatorEvidence | undefined>;
   readonly snapshot: (
     windowId: WindowId,
@@ -510,6 +515,7 @@ export interface CodeAndroidToolPort extends CodeDeviceEvidencePort {
       readonly checkoutId: CodeThread["checkoutId"];
     },
     emulatorId: AndroidEmulatorId,
+    current: () => boolean,
   ) => Promise<AndroidRuntimeSnapshot | undefined>;
   /** The Android counterpart of {@link CodeAppleToolPort.inputGrantIsOpen}. */
   readonly inputGrantIsOpen: (
@@ -985,6 +991,8 @@ export interface CodeAppManagedToolsOptions {
     readonly refusal?: (windowId: WindowId) => string | undefined;
     readonly approvals?: BrowserTransferApprovals;
   };
+  /** Only a server-bound Code child shares the parent thread's device claim. */
+  readonly deviceOwner?: DeviceUse["owner"];
   readonly apple?: CodeAppleToolPort;
   readonly android?: CodeAndroidToolPort;
   readonly wait?: (milliseconds: number) => Promise<void>;
@@ -4023,14 +4031,80 @@ function selectRunningDevice(
   };
 }
 
+function deviceThreadCurrent(options: CodeAppManagedToolsOptions) {
+  const thread = options.readThread(options.windowId, options.thread.id);
+  return (
+    thread !== undefined &&
+    thread.completedAt === undefined &&
+    currentThreadIdentityFailure(options, thread) === undefined
+  );
+}
+
+function deviceUse(
+  options: CodeAppManagedToolsOptions,
+  id: string,
+  operation: string,
+  input: boolean,
+): DeviceUse {
+  const {
+    id: ownerId,
+    projectId,
+    checkoutId,
+    bindingRevisionId,
+    title,
+  } = options.deviceOwner ?? options.thread;
+  return {
+    id,
+    operation,
+    input,
+    owner: { id: ownerId, projectId, checkoutId, bindingRevisionId, title },
+    actor: options.thread.id,
+  };
+}
+
+async function onDevice(
+  options: CodeAppManagedToolsOptions,
+  port: CodeDeviceEvidencePort,
+  use: DeviceUse | undefined,
+  signal: AbortSignal | undefined,
+  run: (current: () => boolean) => ReturnType<AppManagedToolSet["execute"]>,
+): ReturnType<AppManagedToolSet["execute"]> {
+  if (signal?.aborted) return failure("tool-interrupted");
+  if (!deviceThreadCurrent(options)) {
+    return failure("tool-authority-stale");
+  }
+  if (!use) return run(() => !signal?.aborted && deviceThreadCurrent(options));
+  const claim = port.ownership.begin(use);
+  if (claim.kind === "refused") return failure(claim.error, claim.message);
+  let succeeded = false;
+  try {
+    const result = await run(
+      () => !signal?.aborted && claim.current() && deviceThreadCurrent(options),
+    );
+    succeeded = !result.isError && deviceThreadCurrent(options);
+    if (claim.personUsed() && result.result && typeof result.result === "object") {
+      return {
+        ...result,
+        result: {
+          ...result.result,
+          note: "The person used this device during the call. Read it again with describe-ui or screenshot before sending input.",
+        },
+      };
+    }
+    return result;
+  } finally {
+    claim.finish(succeeded);
+  }
+}
+
 function inputFeedback(
   options: CodeAppManagedToolsOptions,
   approval: ToolActionApproval,
   coveredByInputGrant: () => boolean,
-  signal?: AbortSignal,
+  current: () => boolean,
 ) {
   return new DeviceInputFeedback(() => {
-    if (signal?.aborted || currentThreadIdentityFailure(options) !== undefined) return false;
+    if (!current()) return false;
     const posture = currentPosture(options);
     return (
       posture !== "plan" &&
@@ -4139,8 +4213,9 @@ async function appleTool(
   if (input.operation === "open") {
     const snapshot = selectedSnapshot ?? (await apple.snapshot(options.windowId, scope));
     if (snapshot === undefined) return failure("apple-unavailable");
+    const id = input.simulatorId;
     const destination = snapshot.simulators.find(
-      (simulator) => String(simulator.simulatorId) === input.simulatorId,
+      (simulator) => String(simulator.simulatorId) === id,
     );
     if (destination === undefined) {
       return failure(
@@ -4155,39 +4230,41 @@ async function appleTool(
     // it is a read under every posture and has no host action an approval
     // could bind to. Only opening a shut-down one boots, and that is gated below.
     if (destination.state === "booted" || destination.state === "booting") {
-      await apple.requestPaneOpen?.(options.windowId, scope, destination.simulatorId);
-      return {
-        result: paneShown(apple, inAppPaneResult, {
-          kind: "open",
-          outcome: "succeeded",
-          simulatorId: String(destination.simulatorId),
-          state: destination.state,
-        }),
-        isError: false,
-      };
+      const use = deviceUse(options, destination.simulatorId, "open", false);
+      return onDevice(options, apple, use, signal, async (current) => {
+        if (
+          apple.requestPaneOpen &&
+          !(await apple.requestPaneOpen(options.windowId, scope, destination.simulatorId, current))
+        )
+          return failure("apple-unavailable");
+        return {
+          result: paneShown(apple, inAppPaneResult, {
+            kind: "open",
+            outcome: "succeeded",
+            simulatorId: String(destination.simulatorId),
+            state: destination.state,
+          }),
+          isError: false,
+        };
+      });
     }
-    const request = appleActionRequest({ ...input, operation: "boot" }, scope, options.uuid);
-    if (request === undefined) return failure("invalid-apple-input");
-    if (signal?.aborted) return failure("tool-interrupted");
-    const decision = await deviceEffectApproval(
-      options,
-      { kind: "apple-action", request },
-      () => false,
-      signal,
-    );
-    if (decision.kind === "refused") return failure(decision.reason, decision.message);
-    await apple.requestPaneOpen?.(options.windowId, scope, destination.simulatorId);
-    const evidence = await apple.execute(options.windowId, {
-      ...request,
-      approval: decision.approval,
-    });
-    if (evidence === undefined) return failure("apple-unavailable");
-    return appleEvidenceResult(evidence, apple.requestPaneOpen !== undefined);
+    input = { ...input, operation: "boot" };
   }
 
   if (signal?.aborted) return failure("tool-interrupted");
   const prepared = appleActionRequest(input, scope, options.uuid);
   if (prepared === undefined) return failure("invalid-apple-input");
+  const use =
+    prepared.simulatorId === undefined
+      ? undefined
+      : deviceUse(
+          options,
+          prepared.simulatorId,
+          prepared.kind,
+          isAppleSimulatorInputKind(prepared.kind),
+        );
+  const refused = use && apple.ownership.refusal(use);
+  if (refused) return failure(refused.error, refused.message);
   const coveredByInputGrant = () =>
     isAppleSimulatorInputKind(prepared.kind) &&
     "simulatorId" in prepared &&
@@ -4216,50 +4293,56 @@ async function appleTool(
     }
     if (signal?.aborted) return failure("tool-interrupted");
   }
-  const opensPane =
-    (input.operation === "boot" || input.operation === "run") && input.simulatorId !== undefined;
-  if (opensPane && input.simulatorId !== undefined) {
-    const simulatorId = decodeToolSimulatorId(input.simulatorId);
-    if (simulatorId !== undefined) {
-      await apple.requestPaneOpen?.(options.windowId, scope, simulatorId);
+  return onDevice(options, apple, use, signal, async (current) => {
+    const opensPane =
+      (request.kind === "boot" || request.kind === "run") && request.simulatorId !== undefined;
+    if (opensPane && request.simulatorId !== undefined) {
+      const simulatorId = decodeToolSimulatorId(request.simulatorId);
+      if (simulatorId !== undefined) {
+        await apple.requestPaneOpen?.(options.windowId, scope, simulatorId, current);
+      }
     }
-  }
-  const feedback = isAppleSimulatorInputKind(request.kind)
-    ? inputFeedback(options, request.approval, coveredByInputGrant, signal)
-    : undefined;
-  const evidence = await apple.execute(
-    options.windowId,
-    request,
-    feedback,
-    inferredRun ? "running-only" : undefined,
-  );
-  if (evidence === undefined) return failure("apple-unavailable");
-  const result = appleEvidenceResult(evidence, opensPane && apple.requestPaneOpen !== undefined);
-  if (feedback && evidence.outcome === "succeeded") {
-    return { ...result, result: { ...result.result, screen: feedback.screen } };
-  }
-  if (
-    (input.operation === "describe-ui" || input.operation === "logs") &&
-    evidence.outcome === "succeeded"
-  ) {
-    if (signal?.aborted) return failure("tool-interrupted");
-    const reference = evidence.artifacts.find((artifact) => artifact.kind === "log")?.reference;
-    const text =
-      reference === undefined ? undefined : await apple.readLog(options.windowId, scope, reference);
-    if (signal?.aborted) return failure("tool-interrupted");
-    return deviceTextResult(result, evidence.truncated === true, text);
-  }
-  if (input.operation !== "screenshot" || evidence.outcome !== "succeeded") return result;
-  if (signal?.aborted) return failure("tool-interrupted");
-  const reference = evidence.artifacts.find(
-    (artifact) => artifact.kind === "screenshot",
-  )?.reference;
-  const bytes =
-    reference === undefined
-      ? undefined
-      : await apple.readScreenshot(options.windowId, scope, reference);
-  if (signal?.aborted) return failure("tool-interrupted");
-  return deviceScreenshotResult(result, bytes);
+    if (!current()) return failure("tool-interrupted");
+    const feedback = isAppleSimulatorInputKind(request.kind)
+      ? inputFeedback(options, request.approval, coveredByInputGrant, current)
+      : undefined;
+    const evidence = await apple.execute(
+      options.windowId,
+      request,
+      feedback,
+      inferredRun ? "running-only" : undefined,
+      current,
+    );
+    if (evidence === undefined) return failure("apple-unavailable");
+    const result = appleEvidenceResult(evidence, opensPane && apple.requestPaneOpen !== undefined);
+    if (feedback && evidence.outcome === "succeeded") {
+      return { ...result, result: { ...result.result, screen: feedback.screen } };
+    }
+    if (
+      (input.operation === "describe-ui" || input.operation === "logs") &&
+      evidence.outcome === "succeeded"
+    ) {
+      if (!current()) return failure("tool-interrupted");
+      const reference = evidence.artifacts.find((artifact) => artifact.kind === "log")?.reference;
+      const text =
+        reference === undefined
+          ? undefined
+          : await apple.readLog(options.windowId, scope, reference);
+      if (!current()) return failure("tool-interrupted");
+      return deviceTextResult(result, evidence.truncated === true, text);
+    }
+    if (input.operation !== "screenshot" || evidence.outcome !== "succeeded") return result;
+    if (!current()) return failure("tool-interrupted");
+    const reference = evidence.artifacts.find(
+      (artifact) => artifact.kind === "screenshot",
+    )?.reference;
+    const bytes =
+      reference === undefined
+        ? undefined
+        : await apple.readScreenshot(options.windowId, scope, reference);
+    if (!current()) return failure("tool-interrupted");
+    return deviceScreenshotResult(result, bytes);
+  });
 }
 
 const ANDROID_BOOT_TIMEOUT_MS = 180_000;
@@ -4347,9 +4430,8 @@ async function androidTool(
   if (input.operation === "open") {
     const snapshot = selectedSnapshot ?? (await android.snapshot(options.windowId, scope));
     if (snapshot === undefined) return failure("android-unavailable");
-    const destination = snapshot.emulators.find(
-      (emulator) => String(emulator.emulatorId) === input.emulatorId,
-    );
+    const id = input.emulatorId;
+    const destination = snapshot.emulators.find((emulator) => String(emulator.emulatorId) === id);
     if (destination === undefined) {
       return failure(
         "emulator-not-found",
@@ -4360,39 +4442,38 @@ async function androidTool(
       return failure("unavailable", "That Android emulator destination is unavailable.");
     }
     if (destination.state === "booted" || destination.state === "booting") {
-      await android.requestPaneOpen?.(options.windowId, scope, destination.emulatorId);
-      return {
-        result: paneShown(android, inAppAndroidPaneResult, {
-          kind: "open",
-          outcome: "succeeded",
-          emulatorId: String(destination.emulatorId),
-          state: destination.state,
-        }),
-        isError: false,
-      };
+      const use = deviceUse(options, destination.emulatorId, "open", false);
+      return onDevice(options, android, use, signal, async (current) => {
+        if (
+          android.requestPaneOpen &&
+          !(await android.requestPaneOpen(options.windowId, scope, destination.emulatorId, current))
+        )
+          return failure("android-unavailable");
+        return {
+          result: paneShown(android, inAppAndroidPaneResult, {
+            kind: "open",
+            outcome: "succeeded",
+            emulatorId: String(destination.emulatorId),
+            state: destination.state,
+          }),
+          isError: false,
+        };
+      });
     }
-    const request = androidActionRequest({ ...input, operation: "boot" }, scope, options.uuid);
-    if (request === undefined) return failure("invalid-android-input");
-    if (signal?.aborted) return failure("tool-interrupted");
-    const decision = await deviceEffectApproval(
-      options,
-      { kind: "android-action", request },
-      () => false,
-      signal,
-    );
-    if (decision.kind === "refused") return failure(decision.reason, decision.message);
-    await android.requestPaneOpen?.(options.windowId, scope, destination.emulatorId);
-    const evidence = await android.execute(options.windowId, {
-      ...request,
-      approval: decision.approval,
-    });
-    if (evidence === undefined) return failure("android-unavailable");
-    return androidEvidenceResult(evidence, android.requestPaneOpen !== undefined);
+    input = { ...input, operation: "boot" };
   }
 
   if (signal?.aborted) return failure("tool-interrupted");
   const prepared = androidActionRequest(input, scope, options.uuid);
   if (prepared === undefined) return failure("invalid-android-input");
+  const use = deviceUse(
+    options,
+    prepared.emulatorId,
+    prepared.kind,
+    isAndroidEmulatorInputKind(prepared.kind),
+  );
+  const refused = android.ownership.refusal(use);
+  if (refused) return failure(refused.error, refused.message);
   const coveredByInputGrant = () =>
     isAndroidEmulatorInputKind(prepared.kind) &&
     android.inputGrantIsOpen(options.windowId, options.thread.id, prepared.emulatorId);
@@ -4407,51 +4488,50 @@ async function androidTool(
     if (decision.kind === "refused") return failure(decision.reason, decision.message);
     request = { ...prepared, approval: decision.approval };
   }
-  const opensPane =
-    (input.operation === "boot" || input.operation === "install" || input.operation === "launch") &&
-    input.emulatorId !== undefined;
-  if (opensPane && input.emulatorId !== undefined) {
-    const emulatorId = decodeToolEmulatorId(input.emulatorId);
-    if (emulatorId !== undefined) {
-      await android.requestPaneOpen?.(options.windowId, scope, emulatorId);
+  return onDevice(options, android, use, signal, async (current) => {
+    const opensPane =
+      request.kind === "boot" || request.kind === "install" || request.kind === "launch";
+    if (opensPane) {
+      await android.requestPaneOpen?.(options.windowId, scope, request.emulatorId, current);
     }
-  }
-  const feedback = isAndroidEmulatorInputKind(request.kind)
-    ? inputFeedback(options, request.approval, coveredByInputGrant, signal)
-    : undefined;
-  const evidence = await android.execute(options.windowId, request, feedback);
-  if (evidence === undefined) return failure("android-unavailable");
-  const result = androidEvidenceResult(
-    evidence,
-    opensPane && android.requestPaneOpen !== undefined,
-  );
-  if (feedback && evidence.outcome === "succeeded") {
-    return { ...result, result: { ...result.result, screen: feedback.screen } };
-  }
-  if (
-    (input.operation === "describe-ui" || input.operation === "logs") &&
-    evidence.outcome === "succeeded"
-  ) {
-    if (signal?.aborted) return failure("tool-interrupted");
-    const reference = evidence.artifacts.find((artifact) => artifact.kind === "log")?.reference;
-    const text =
+    if (!current()) return failure("tool-interrupted");
+    const feedback = isAndroidEmulatorInputKind(request.kind)
+      ? inputFeedback(options, request.approval, coveredByInputGrant, current)
+      : undefined;
+    const evidence = await android.execute(options.windowId, request, feedback, current);
+    if (evidence === undefined) return failure("android-unavailable");
+    const result = androidEvidenceResult(
+      evidence,
+      opensPane && android.requestPaneOpen !== undefined,
+    );
+    if (feedback && evidence.outcome === "succeeded") {
+      return { ...result, result: { ...result.result, screen: feedback.screen } };
+    }
+    if (
+      (input.operation === "describe-ui" || input.operation === "logs") &&
+      evidence.outcome === "succeeded"
+    ) {
+      if (!current()) return failure("tool-interrupted");
+      const reference = evidence.artifacts.find((artifact) => artifact.kind === "log")?.reference;
+      const text =
+        reference === undefined
+          ? undefined
+          : await android.readLog(options.windowId, scope, reference);
+      if (!current()) return failure("tool-interrupted");
+      return deviceTextResult(result, evidence.truncated === true, text);
+    }
+    if (input.operation !== "screenshot" || evidence.outcome !== "succeeded") return result;
+    if (!current()) return failure("tool-interrupted");
+    const reference = evidence.artifacts.find(
+      (artifact) => artifact.kind === "screenshot",
+    )?.reference;
+    const bytes =
       reference === undefined
         ? undefined
-        : await android.readLog(options.windowId, scope, reference);
-    if (signal?.aborted) return failure("tool-interrupted");
-    return deviceTextResult(result, evidence.truncated === true, text);
-  }
-  if (input.operation !== "screenshot" || evidence.outcome !== "succeeded") return result;
-  if (signal?.aborted) return failure("tool-interrupted");
-  const reference = evidence.artifacts.find(
-    (artifact) => artifact.kind === "screenshot",
-  )?.reference;
-  const bytes =
-    reference === undefined
-      ? undefined
-      : await android.readScreenshot(options.windowId, scope, reference);
-  if (signal?.aborted) return failure("tool-interrupted");
-  return deviceScreenshotResult(result, bytes);
+        : await android.readScreenshot(options.windowId, scope, reference);
+    if (!current()) return failure("tool-interrupted");
+    return deviceScreenshotResult(result, bytes);
+  });
 }
 
 function inAppAndroidPaneResult<T extends Record<string, unknown>>(
@@ -6006,8 +6086,10 @@ function isDeviceRead(operation: string): boolean {
  * thread into a wider posture than its work needs. Identity staleness still
  * refuses: a rebased, re-homed, or archived thread speaks for nothing.
  */
-function currentThreadIdentityFailure(options: CodeAppManagedToolsOptions): string | undefined {
-  const current = options.readThread(options.windowId, options.thread.id);
+function currentThreadIdentityFailure(
+  options: CodeAppManagedToolsOptions,
+  current = options.readThread(options.windowId, options.thread.id),
+): string | undefined {
   if (
     current === undefined ||
     current.lifecycle !== "active" ||

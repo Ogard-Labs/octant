@@ -357,16 +357,28 @@ export function wireChildTools(deps: ChildToolsDependencies): {
     settleChildDevices: async () => {
       for (const device of await ledger.leftOver()) {
         // A device not seen stopped stays on the list for the next start.
-        const stopped =
-          device.platform === "apple"
-            ? await shutDownChildSimulator(deps.appleToolchainService, device, {
-                artifactRoot: appleArtifacts,
-                uuid: randomUUID,
-              })
-            : await shutDownChildEmulator(deps.androidToolchainService, device, {
-                artifactRoot: androidArtifacts,
-                uuid: randomUUID,
-              });
+        const ownership = (
+          device.platform === "apple" ? deps.appleToolchainService : deps.androidToolchainService
+        ).ownership;
+        const stopped = await ownership.cleanUp(
+          device.deviceId,
+          device.threadId,
+          async (current) =>
+            device.platform === "apple"
+              ? await shutDownChildSimulator(deps.appleToolchainService, device, {
+                  artifactRoot: appleArtifacts,
+                  uuid: randomUUID,
+                  current,
+                })
+              : await shutDownChildEmulator(deps.androidToolchainService, device, {
+                  artifactRoot: androidArtifacts,
+                  uuid: randomUUID,
+                  current,
+                }),
+          () => {
+            void ledger.remove(device);
+          },
+        );
         if (stopped) await ledger.remove(device);
       }
     },

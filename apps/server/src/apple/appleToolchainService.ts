@@ -42,6 +42,7 @@ import {
   redactedAppleOpenInputDiagnostic,
   type AppleExecutionScope,
 } from "@octant/domain";
+import { DeviceOwnership } from "../deviceOwnership";
 import {
   describeDeviceScreen,
   FEEDBACK_READ_MS,
@@ -316,6 +317,7 @@ function withSimulatorState(
 }
 
 export class AppleToolchainService {
+  readonly ownership = new DeviceOwnership();
   readonly #options: AppleToolchainServiceOptions;
   readonly #discovery = new Map<string, DiscoveryCacheEntry>();
   readonly #active = new Map<string, ActiveAction>();
@@ -324,6 +326,9 @@ export class AppleToolchainService {
   #sequence = 0;
   #lastToolchain: AppleToolchainDiscovery;
   #lastSimulators: ReadonlyArray<AppleSimulatorRecord> = [];
+  // A list started before a state change cannot retire a later boot's claim
+  // or cleanup record. Tests can boot a Simulator without changing the cache.
+  #simulatorRevision = 0;
   #simulatorListReadAt = 0;
   #simulatorListRefresh: Promise<void> | undefined;
   readonly #captureDirectory: string;
@@ -495,6 +500,7 @@ export class AppleToolchainService {
     const swift = await this.#command(["swift", "--version"], context, DISCOVERY_TIMEOUT_MS);
     const sdks = await this.#command(["xcodebuild", "-showsdks"], context, DISCOVERY_TIMEOUT_MS);
     const changesBeforeDeviceList = this.#stateChangesDuringDiscovery.length;
+    const revision = this.#simulatorRevision;
     const devices = await this.#command(
       ["xcrun", "simctl", "list", "devices", "available", "--json"],
       context,
@@ -508,7 +514,8 @@ export class AppleToolchainService {
     if (![version, swift, sdks].every(succeeded)) {
       return unavailableFailure("Apple project discovery is incomplete on this host.", "xcode");
     }
-    if (!succeeded(devices)) {
+    const inventory = parseSimulators(devices);
+    if (inventory === undefined) {
       return unavailableFailure("Apple project discovery is incomplete on this host.", "runtime");
     }
     if (!succeeded(project)) {
@@ -527,7 +534,7 @@ export class AppleToolchainService {
     });
     const simulators = this.#stateChangesDuringDiscovery
       .slice(changesBeforeDeviceList)
-      .reduce(withSimulatorState, parseSimulators(text(devices.stdout)));
+      .reduce(withSimulatorState, inventory);
     let metadata: ReturnType<typeof parseProjectMetadata>;
     try {
       metadata = parseProjectMetadata(text(project.stdout));
@@ -551,7 +558,10 @@ export class AppleToolchainService {
     );
     this.#lastToolchain = toolchain;
     this.#lastSimulators = simulators;
-    this.#options.observeSimulators?.(simulators);
+    if (revision === this.#simulatorRevision) {
+      this.#simulatorRevision += 1;
+      this.#observeSimulators(simulators);
+    }
     this.#sequence += 1;
     return { kind: "discovered", ...entry };
   }
@@ -904,6 +914,7 @@ export class AppleToolchainService {
   }
 
   async close(): Promise<void> {
+    this.ownership.close();
     const activeActions = [...this.#active.values()];
     for (const active of activeActions) active.controller.abort();
     const recordings = [...this.#recordings.values()];
@@ -980,14 +991,26 @@ export class AppleToolchainService {
     return observed?.state;
   }
 
+  #observeSimulators(simulators: ReadonlyArray<AppleSimulatorRecord>): void {
+    this.#options.observeSimulators?.(simulators);
+    this.ownership.reconcile(
+      new Set(
+        simulators
+          .filter((device) => device.state !== "shutdown")
+          .map((device) => device.simulatorId),
+      ),
+    );
+  }
+
   async #observeDestination(
     simulatorId: AppleSimulatorRecord["simulatorId"],
     context: AppleExecutionContext,
     signal: AbortSignal,
   ) {
+    const revision = this.#simulatorRevision;
     const simulators = await this.#listAvailableSimulators(context, signal);
-    if (simulators === undefined) return undefined;
-    this.#options.observeSimulators?.(simulators);
+    if (simulators === undefined || revision !== this.#simulatorRevision) return undefined;
+    this.#observeSimulators(simulators);
     const state = simulators.find((device) => device.simulatorId === simulatorId)?.state;
     // Only a settled state is written back. A passing one (booting, shutting
     // down) cached here made the shutdown policy refuse the Simulator, and the
@@ -1006,18 +1029,15 @@ export class AppleToolchainService {
       DISCOVERY_TIMEOUT_MS,
       signal,
     );
-    if (!succeeded(listed)) return undefined;
-    try {
-      return parseSimulators(text(listed.stdout));
-    } catch {
-      return undefined;
-    }
+    return parseSimulators(listed);
   }
 
   /** Adds Simulators the device list names that no cached list has; known ones keep their state. */
   async #addListedSimulators(context: AppleExecutionContext, signal: AbortSignal): Promise<void> {
+    const revision = this.#simulatorRevision;
     const fresh = await this.#listAvailableSimulators(context, signal);
-    if (fresh === undefined) return;
+    if (fresh === undefined || revision !== this.#simulatorRevision) return;
+    this.#observeSimulators(fresh);
     let added = false;
     const addMissing = (records: ReadonlyArray<AppleSimulatorRecord>) => {
       const missing = fresh.filter(
@@ -2247,6 +2267,19 @@ export class AppleToolchainService {
   }
 
   #record(value: AppleBuildEvidence, context: AppleExecutionContext): AppleBuildEvidence {
+    if (value.simulatorId !== undefined) {
+      if (value.kind === "test") this.#simulatorRevision += 1;
+      if (value.kind === "shutdown" && value.outcome === "succeeded")
+        this.ownership.stopped(value.simulatorId);
+      if (
+        (value.requestedBy?.kind === "local-user" || value.requestedBy?.kind === "remote-device") &&
+        (value.outcome === "succeeded" || value.outcome === "interrupted") &&
+        (isAppleSimulatorInputKind(value.kind) ||
+          value.kind === "open-url" ||
+          value.kind === "rotate")
+      )
+        this.ownership.personUsed(value.simulatorId);
+    }
     this.#recent.push({
       evidence: value,
       authority: context.authority,
@@ -2288,6 +2321,7 @@ export class AppleToolchainService {
     simulatorId: AppleSimulatorRecord["simulatorId"],
     state: AppleSimulatorRecord["state"],
   ): void {
+    this.#simulatorRevision += 1;
     const update = (records: ReadonlyArray<AppleSimulatorRecord>) =>
       withSimulatorState(records, { simulatorId, state });
     if (this.#discoveriesReading > 0) {
@@ -2452,27 +2486,40 @@ function platformForSdk(canonicalName: string): "ios" | "macos" | "watchos" | "t
   return "ios";
 }
 
-function parseSimulators(output: string): ReadonlyArray<AppleSimulatorRecord> {
-  const parsed = JSON.parse(output) as { readonly devices?: Record<string, ReadonlyArray<any>> };
-  const records: AppleSimulatorRecord[] = [];
-  for (const [runtime, devices] of Object.entries(parsed.devices ?? {})) {
-    const platform = platformForRuntime(runtime);
-    const runtimeVersion = runtimeVersionFor(runtime);
-    for (const device of devices) {
-      if (typeof device?.udid !== "string" || typeof device?.name !== "string") continue;
-      records.push(
-        decodeAppleSimulatorRecord({
-          simulatorId: simulatorId(device.udid),
-          name: device.name,
-          platform,
-          runtimeVersion,
-          state: simulatorState(device.state, device.isAvailable),
-          udid: device.udid,
-        }),
-      );
+/** Omitting an unreadable entry would make a held Simulator look gone. */
+function parseSimulators(
+  result: AppleProcessResult,
+): ReadonlyArray<AppleSimulatorRecord> | undefined {
+  if (!succeeded(result) || result.parserFailed) return undefined;
+  try {
+    const { devices } = JSON.parse(text(result.stdout)) as { readonly devices?: unknown };
+    if (!devices || typeof devices !== "object" || Array.isArray(devices)) return undefined;
+    const records: AppleSimulatorRecord[] = [];
+    for (const [runtime, entries] of Object.entries(devices)) {
+      if (!Array.isArray(entries)) return undefined;
+      const platform = platformForRuntime(runtime);
+      const runtimeVersion = runtimeVersionFor(runtime);
+      for (const device of entries) {
+        if (typeof device?.udid !== "string" || typeof device.isAvailable !== "boolean")
+          return undefined;
+        const state = simulatorState(device.state, device.isAvailable);
+        if (state === undefined) return undefined;
+        records.push(
+          decodeAppleSimulatorRecord({
+            simulatorId: simulatorId(device.udid),
+            name: device.name,
+            platform,
+            runtimeVersion,
+            state,
+            udid: device.udid,
+          }),
+        );
+      }
     }
+    return records;
+  } catch {
+    return undefined;
   }
-  return records;
 }
 
 function platformForRuntime(runtime: string): "ios" | "macos" | "watchos" | "tvos" | "visionos" {
@@ -2497,8 +2544,10 @@ function simulatorState(state: unknown, available: unknown) {
       return "booting" as const;
     case "Shutting Down":
       return "shutting-down" as const;
-    default:
+    case "Shutdown":
       return "shutdown" as const;
+    default:
+      return undefined;
   }
 }
 

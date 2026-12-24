@@ -13,6 +13,7 @@ import {
   buildCanvasDocx,
   buildCanvasEditablePptx,
   canvasEditableDeck,
+  canvasEditablePptxFileName,
   type CanvasEditableDeck,
   buildCanvasSpreadsheetXlsx,
   canvasDocxFileName,
@@ -54,7 +55,9 @@ function editableFile(
   const fileName =
     format === "docx"
       ? canvasDocxFileName(title)
-      : `${isCanvasShareSafeText(title) ? canvasExportStem(title) : "canvas"}.${format}`;
+      : format === "pptx"
+        ? canvasEditablePptxFileName(title)
+        : `${isCanvasShareSafeText(title) ? canvasExportStem(title) : "canvas"}.${format}`;
   return {
     kind: "rendered",
     fileName: format === "xlsx" ? canvasSpreadsheetXlsxDownloadName(fileName) : fileName,

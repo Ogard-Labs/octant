@@ -394,7 +394,16 @@ async function followInterruptedUpdates(os: "web" | "android") {
     expectStatus(waiting);
     const saved = await store.read(studio.hostId);
     expect(saved).toMatchObject({ targetVersion: target, hostKeyFingerprint: "mock-fingerprint" });
+    if (os === "android") {
+      await act(async () => vi.advanceTimersByTimeAsync(5000));
+      expectStatus("The paired session changed. Check update status again.");
+      const paused = requests();
+      await act(async () => vi.advanceTimersByTimeAsync(10_000));
+      expect(requests()).toEqual(paused);
+    }
+    const beforeRetry = requests().length;
     await tap(`host-updates-retry-${studio.hostId}`);
+    expect(requests().slice(beforeRetry)).toEqual([{ action: "inspect" }]);
     expectStatus(waiting);
     await change("background");
     const before = fetch.mock.calls.length;
