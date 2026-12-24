@@ -1,6 +1,9 @@
+import { MAX_PREVIEW_WORKBOOK_MERGES } from "@octant/contracts/previews";
+import { indexWorkbookMerges } from "@octant/domain/preview-policy";
+import { readMerge } from "./workWorkbookRange";
 import { MAX_WORK_OUTPUT_BYTES } from "./workBudget";
 import type { OfficePackage } from "./workOfficePackage";
-import { editRuns } from "./workOfficeTextRevision";
+import { editRun, editRuns } from "./workOfficeTextRevision";
 import {
   type OfficeEdit,
   type OfficeNode,
@@ -12,6 +15,7 @@ import {
   officeChild,
   officeText,
   requireOffice,
+  requireOfficeParents,
 } from "./workOfficeXml";
 import { parseCellRef, parseCsv, quoteCsvField, workbookText } from "./workXlsxAdapter";
 
@@ -35,14 +39,19 @@ function supportedText(value: string): boolean {
   return value.length <= 32767 && !/_x[\da-f]{4}_/i.test(value);
 }
 
-function editInput(cell: OfficeNode, value: string): OfficeEdit {
+function editInput(cell: OfficeNode, value: string, edits: OfficeEdit[]): void {
   const type = cell.attributes.get("t") ?? "n";
   if (type === "inlineStr") {
     const inline = officeChild(cell, "is");
     requireOffice(supportedText(value));
     const text = inline.children[0];
     if (text?.name !== "t") {
-      return { start: inline.start, end: inline.end, replacement: editRichString(inline, value) };
+      edits.push({
+        start: inline.start,
+        end: inline.end,
+        replacement: editRichString(inline, value),
+      });
+      return;
     }
     requireOffice(
       !inline.attributes.size &&
@@ -50,15 +59,17 @@ function editInput(cell: OfficeNode, value: string): OfficeEdit {
         onlyElements(inline) &&
         textValue(text, value) !== undefined,
     );
-    return editText(text, value);
+    editRun(text, value, edits);
+    return;
   }
   const stored = officeChild(cell, "v");
   if (type === "b") {
     requireOffice(value === "TRUE" || value === "FALSE");
-    return editText(stored, value === "TRUE" ? "1" : "0");
+    edits.push(editText(stored, value === "TRUE" ? "1" : "0"));
+    return;
   }
   requireOffice(type === "n" && supportedNumber(value));
-  return editText(stored, value);
+  edits.push(editText(stored, value));
 }
 
 interface SharedCell {
@@ -76,11 +87,15 @@ function textValue(text: OfficeNode, replacement?: string): string | undefined {
   )
     return undefined;
   const value = workbookText(text.xml.slice(text.openEnd, text.closeStart));
-  // A plain inline edit replaces the entire node's contents, including any edge spaces.
-  const output = replacement ?? value;
-  return supportedText(value) && (output.trim() === output || space === "preserve")
-    ? value
-    : undefined;
+  // With unmarked edge spaces the original display is ambiguous. Permit
+  // replacing them outright, but never silently reinterpret them as preserved.
+  if (
+    space !== "preserve" &&
+    value.trim() !== value &&
+    (replacement === undefined || replacement.trim() !== replacement)
+  )
+    return undefined;
+  return supportedText(value) ? value : undefined;
 }
 
 function onlyElements(node: OfficeNode): boolean {
@@ -342,10 +357,37 @@ function csv(rows: readonly (readonly string[])[]): string {
   return rows.map((row) => row.map(quoteCsvField).join(",")).join("\n");
 }
 
+/** Merge metadata can be omitted from a full preview chunk. Check the
+ * worksheet itself before accepting edits, including the top-left cell. */
+function requireUnmergedInputs(
+  root: OfficeNode,
+  rows: readonly (readonly string[])[],
+  changed: ReadonlySet<string>,
+) {
+  const groups = root.children.filter((child) => child.name === "mergeCells");
+  const group = groups[0];
+  if (!group) return;
+  const count = group.attributes.get("count");
+  requireOffice(
+    groups.length === 1 &&
+      group.children.length <= MAX_PREVIEW_WORKBOOK_MERGES &&
+      (count === undefined || (/^\d+$/.test(count) && Number(count) === group.children.length)),
+  );
+  const ranges = group.children.map((item) => {
+    const range = item.name === "mergeCell" && readMerge(officeAttribute(item, "ref"));
+    requireOffice(range);
+    return range;
+  });
+  const merges = indexWorkbookMerges(ranges, rows, undefined, () => false);
+  requireOffice(merges);
+  for (const key of changed) requireOffice(!merges.cells.has(key));
+}
+
 /** Legacy CSV addresses only the first sheet. Never interpret text as a formula. */
 export function reviseWorkbook(file: OfficePackage, previous: string, content: string): string {
   const workbook = file.main(workbookPath, "spreadsheetml.sheet.main", "workbook");
   requireOffice(workbook.attributes.get("xmlns") === sheetNs);
+  requireOfficeParents(workbook, { sheets: "workbook", sheet: "sheets", calcPr: "workbook" });
   const sheets = officeChild(workbook, "sheets").children;
   const names = new Set<string>();
   // Each projected row is a record, even when its last cached value was cleared.
@@ -366,7 +408,7 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
       if (next[x] !== value) changed.add(`${y}:${x}`);
     }
   }
-  requireOffice(changed.size);
+  const inspecting = previous === content;
   const ids = new Set<number>();
   const paths = new Set<string>();
   const shared: SharedCell[] = [];
@@ -394,6 +436,21 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
           (node) => node.name === "sheetProtection" || (index === 0 && node.name === "tableParts"),
         ),
     );
+    // A nested formula may have a direct cached value. Refuse it even on
+    // another sheet, since the ordinary invalidation pass cannot clear it.
+    requireOfficeParents(root, {
+      sheetData: "worksheet",
+      row: "sheetData",
+      c: "row",
+      f: "c",
+      v: "c",
+      is: "c",
+      sheetProtection: "worksheet",
+      tableParts: "worksheet",
+      mergeCells: "worksheet",
+      mergeCell: "mergeCells",
+    });
+    if (index === 0) requireUnmergedInputs(root, before, changed);
     const edits: OfficeEdit[] = index === 0 ? firstEdits : [];
     let lastRow = 0;
     for (const row of officeChild(root, "sheetData").children) {
@@ -447,7 +504,7 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
             cell.children.length === 1 && !cell.attributes.has("cm") && !cell.attributes.has("vm"),
           );
         if (cell.attributes.get("t") === "s") shared.push({ cell, replacement });
-        else if (replacement !== undefined) edits.push(editInput(cell, replacement));
+        else if (replacement !== undefined) editInput(cell, replacement, edits);
       }
     }
     if (index > 0) file.edit(path, edits);
@@ -457,5 +514,5 @@ export function reviseWorkbook(file: OfficePackage, previous: string, content: s
   editSharedStrings(file, shared, firstEdits);
   file.edit(firstSheetPath, firstEdits);
   if (formulas) file.edit(workbookPath, [recalculate(workbook)]);
-  return csv(after);
+  return inspecting ? previous : csv(after);
 }

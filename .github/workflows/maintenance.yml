@@ -21,12 +21,12 @@ permissions:
   contents: read
 
 jobs:
-  # Reports how long each host read takes over the seeded 6,000-thread store, and
-  # how long a first start of that store takes. Nothing here gates a pull request:
+  # Reports host reads and switching on small and large stores, plus startup
+  # and idle on empty and large stores. Nothing here gates a pull request:
   # wall time differs between runners. The gates are the byte, statement and plan
   # budgets in scripts/scale-budget.json, checked by `bun run test` in apps/server.
   scale-evidence:
-    name: Time host reads and a first start on the seeded store
+    name: Measure host startup, idle and thread reads
     if: github.event.schedule == '17 3 * * 1' || inputs.task == 'scale-evidence'
     concurrency:
       group: scale-evidence
@@ -46,20 +46,29 @@ jobs:
         env:
           OCTANT_SCALE_BENCHMARK: "1"
           OCTANT_SCALE_BENCHMARK_OUT: ${{ runner.temp }}/scale
-        run: bun run --cwd apps/server test:evidence src/scale/threadLists.benchmark.test.ts
-      - name: Time the first start of the seeded store
+        run: |
+          OCTANT_SCALE_SMALL=1 OCTANT_SCALE_BENCHMARK_OUT="$RUNNER_TEMP/scale/small" \
+            bun run --cwd apps/server test:evidence src/scale/threadLists.benchmark.test.ts
+          bun run --cwd apps/server test:evidence src/scale/threadLists.benchmark.test.ts
+      - name: Measure startup and idle CPU and memory
         run: |
           set -o pipefail
           bun run --cwd apps/server build
-          bun scripts/benchmark-server-start.ts 5 apps/server/dist node \
+          bun scripts/benchmark-server-start.ts 5 --idle | tee "$RUNNER_TEMP/scale/empty-start.jsonl"
+          bun scripts/benchmark-server-start.ts 5 --idle \
             --data-folder "$RUNNER_TEMP/scale/data" | tee "$RUNNER_TEMP/scale/server-start.json"
+          bun scripts/benchmark-server-start.ts 5 --primed --idle \
+            --data-folder "$RUNNER_TEMP/scale/data" | tee "$RUNNER_TEMP/scale/primed-start.jsonl"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: scale-evidence
           path: |
+            ${{ runner.temp }}/scale/small/scale-benchmark.json
+            ${{ runner.temp }}/scale/empty-start.jsonl
             ${{ runner.temp }}/scale/scale-benchmark.json
             ${{ runner.temp }}/scale/server-start.json
+            ${{ runner.temp }}/scale/primed-start.jsonl
           if-no-files-found: error
           retention-days: 30
 

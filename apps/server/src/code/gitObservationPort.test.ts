@@ -110,6 +110,77 @@ describe("GitObservationPort", () => {
     expect(gitOutput(root, "status", "--porcelain")).toBe("");
   });
 
+  it.each(["cancelled", "truncated"])(
+    "discards a %s order even when Git has printed a result tree",
+    async (interruption) => {
+      const root = createRepository();
+      const base = gitOutput(root, "rev-parse", "HEAD").trim();
+      const source = "a".repeat(40);
+      const tree = "b".repeat(40);
+      const controller = new AbortController();
+      const port = recordingPort(
+        () => {},
+        (args) => {
+          if (args.includes("merge-base")) return { exitCode: 0, stdout: base };
+          if (!args.includes("merge-tree")) return undefined;
+          if (interruption === "cancelled") {
+            controller.abort();
+            return { exitCode: 0, stdout: tree };
+          }
+          return { exitCode: 1, stdout: tree, truncatedStdout: tree };
+        },
+      );
+      const preview = () => port.previewBranchOrder(root, base, [base, source], controller.signal);
+      expect(await preview()).toBeUndefined();
+      if (controller.signal.aborted) expect(await preview()).toBeUndefined();
+    },
+  );
+
+  it.each([
+    ["termination", 'kill -TERM "$$"'],
+    ["stderr overflow", "printf '%2097153s' '' >&2"],
+  ])("does not mistake %s after a tree ID for a Git conflict", async (_, failure) => {
+    const root = createRepository();
+    const options = confinedOptions();
+    const gitExecutable = join(options.temporaryDirectory, "preview-git");
+    const base = "a".repeat(40);
+    const source = "b".repeat(40);
+    // Use the live process adapter. Only a numeric Git exit of 1 proves a conflict.
+    writeFileSync(
+      gitExecutable,
+      `#!/bin/sh
+case "$4" in
+  merge-base) echo ${base} ;;
+  merge-tree) echo ${"c".repeat(40)}; ${failure} ;;
+  *) exec /usr/bin/git "$@" ;;
+esac
+`,
+      { mode: 0o700 },
+    );
+    const prepare = vi.spyOn(options.confinement, "prepare");
+    const port = new GitObservationPort({ ...options, gitExecutable });
+    expect(
+      await port.previewBranchOrder(root, base, [base, source], new AbortController().signal),
+    ).toBeUndefined();
+    expect(prepare.mock.calls.some(([launch]) => launch.args.includes("merge-tree"))).toBe(true);
+  });
+
+  it("discards truncated discovery and path lists even at a complete record boundary", async () => {
+    const root = createRepository();
+    const base = gitOutput(root, "rev-parse", "HEAD").trim();
+    const signal = new AbortController().signal;
+    const port = recordingPort(
+      () => {},
+      (args) => {
+        if (!args.includes("--git-path") && !args.includes("diff")) return undefined;
+        const stdout = args.includes("diff") ? "src/first.ts\0" : join(root, ".git", "objects");
+        return { exitCode: 0, stdout, truncatedStdout: stdout };
+      },
+    );
+    expect(await port.branchChangePaths(root, base, base, signal)).toBeUndefined();
+    expect(await port.previewBranchOrder(root, base, [base, base], signal)).toBeUndefined();
+  });
+
   it("distinguishes conflicting edits from compatible edits and base-only conflicts without touching the sources", async () => {
     const root = createRepository();
     const port = new GitObservationPort(confinedOptions());

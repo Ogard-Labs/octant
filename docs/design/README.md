@@ -77,6 +77,7 @@ delivery progress.
 | Design systems        | [Project design systems](design-systems.md)               | How a Project's `DESIGN.md` is read, listed, edited, created, given to turns, or lent to Canvas                            |
 | Canvas public links   | [Canvas public links](canvas-public-links.md)             | Public share links, their approval card, payload, terms, host records, or the share service                                |
 | Artifact replica sync | [Artifact replica sync](artifact-replica-sync.md)         | Replica entries, stores, membership, publish, pull, restore, the synced library, or store selection                        |
+| Artifact format       | [Artifact format](artifact-format.md)                     | The bytes of a bundle or a replica entry, canonical text, store keys and requests, the member listing, or the vectors      |
 
 ### Providers, harness, and models
 

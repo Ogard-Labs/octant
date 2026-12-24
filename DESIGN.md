@@ -3752,15 +3752,16 @@ runner, scenes, fixtures and baselines still trigger drawing. If only known
 baseline PNGs change, the [selector](scripts/ci-visual-scope.ts) uses the scene
 list to run every shard that compares one of those pictures. Another input,
 an unknown picture, an uncertain diff or the `design change` label selects
-all ten shards. The required `Visual check` accepts a skip only when the
-selector explicitly omits drawing, including in the merge queue where the PR
-already compared the change.
+all ten shards. The required `Visual check` waits for each selected suite.
+It accepts a skip only when the selector omits that suite, including in the
+merge queue where the pull request already ran the checks.
 
-The same workflow runs the paired Canvas check separately on pull requests
-that touch the remote or Canvas renderer, the Canvas client or the workflow
-and its selectors. It checks public links at desktop and narrow widths in
-Chrome and keeps the `paired-canvas-rendered` artifact for 14 days. This job
-is independent of the required screen comparison. Manual runs can select
+The workflow selects paired Canvas separately on pull requests that touch
+the remote or Canvas renderer, Canvas client, visual replies, connector apps
+or the workflow and its selectors. It tests public links at desktop and narrow
+widths, visual replies and interactive apps in Chromium. It keeps the
+`paired-canvas-rendered` artifact for 14 days. A paired Canvas failure blocks
+the required check even when no screens need drawing. Manual runs can select
 the screens (default), paired Canvas or both.
 
 The scenes (`apps/web/visual-check.html`, source in

@@ -40,10 +40,8 @@ import {
 import { readConfinedWorkFile } from "./workConfinedRead";
 import { writeConfinedWorkFile } from "./workConfinedWrite";
 import { joinWorkPath } from "./workPathConfinement";
-import { OfficePackage } from "./workOfficePackage";
-import { reviseWord, reviseSlides } from "./workOfficeTextRevision";
-import { reviseWorkbook } from "./workOfficeWorkbookRevision";
-import { isOfficeXmlText, requireOffice } from "./workOfficeXml";
+import { reviseOfficeStructure } from "./workOfficeRevision";
+import { isOfficeXmlText } from "./workOfficeXml";
 import { officeRootCurrent, officeSave } from "./workOfficeSave";
 import type { WorkFileIdentity, WorkFileStat, WorkFilesystemPort } from "./workFilesystemPort";
 import {
@@ -484,7 +482,7 @@ export class WorkMutationService {
     const patch = office && !reproducesOfficePackage(adapter, previousBytes);
     try {
       bytes = patch
-        ? reviseOfficeStructure(adapter, previousBytes, request.content)
+        ? reviseOfficeStructure(adapter, previousBytes, request.content).bytes
         : adapter.encode(request.content);
     } catch (error) {
       if (error instanceof WorkAdapterBudgetError)
@@ -1852,39 +1850,6 @@ function reproducesOfficePackage(adapter: WorkFormatAdapter, bytes: Uint8Array):
     );
   } catch {
     return false;
-  }
-}
-
-/** A rich file can only be patched in place in memory. Never fall back to rebuilding it. */
-function reviseOfficeStructure(
-  adapter: WorkFormatAdapter,
-  source: Uint8Array,
-  content: string,
-): Uint8Array {
-  try {
-    const file = new OfficePackage(source);
-    let expected = content;
-    switch (adapter.format) {
-      case "docx":
-        reviseWord(file, content);
-        break;
-      case "pptx":
-        reviseSlides(file, content);
-        break;
-      case "xlsx": {
-        const previous = adapter.decode(source);
-        requireOffice(previous !== undefined && !validateWorkInputBudget(previous));
-        expected = reviseWorkbook(file, previous, content);
-        break;
-      }
-      default:
-        throw new WorkAdapterUnsupportedInputError("Unknown Office format");
-    }
-    const bytes = file.save();
-    requireOffice(adapter.decode(bytes) === expected);
-    return bytes;
-  } catch {
-    throw new WorkAdapterUnsupportedInputError("Cannot preserve Office structure");
   }
 }
 

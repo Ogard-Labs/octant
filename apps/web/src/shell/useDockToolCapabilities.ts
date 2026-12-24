@@ -6,6 +6,7 @@ import { decodeAgentRunParentThreadId } from "@octant/contracts/agent-run";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import { useEffect, useState } from "react";
+import { watchThreadCanvasCards } from "../canvas/watchThreadCanvasCards";
 import {
   hasActionableDelivery,
   isAuthorizedCanvasDocument,
@@ -130,35 +131,20 @@ export function useDockToolCapabilities(
         };
 
   useEffect(() => {
-    let alive = true;
-    if (!enabled) {
-      setCanvas({ ...(threadId === undefined ? {} : { threadId }), value: "unknown" });
+    if (!enabled || threadId === undefined || canvasClient === undefined) {
+      setCanvas({
+        ...(threadId === undefined ? {} : { threadId }),
+        value: enabled ? false : "unknown",
+      });
       return;
     }
-    if (threadId === undefined || canvasClient === undefined) {
-      setCanvas({ ...(threadId === undefined ? {} : { threadId }), value: false });
-      return () => {
-        alive = false;
-      };
-    }
     setCanvas({ threadId, value: "unknown" });
-    void canvasClient
-      .threadReferenceCards({
-        mode,
-        threadId,
-        projectId: projectId ?? null,
-      })
-      .then((outcome) => {
-        if (alive) {
-          setCanvas({ threadId, value: outcome.cards.some(isAuthorizedCanvasDocument) });
-        }
-      })
-      .catch(() => {
-        if (alive) setCanvas({ threadId, value: false });
-      });
-    return () => {
-      alive = false;
-    };
+    return watchThreadCanvasCards(
+      canvasClient,
+      { mode, threadId, projectId: projectId ?? null },
+      undefined,
+      (cards) => setCanvas({ threadId, value: cards?.some(isAuthorizedCanvasDocument) ?? false }),
+    );
   }, [canvasClient, enabled, mode, projectId, threadId]);
 
   useEffect(() => {

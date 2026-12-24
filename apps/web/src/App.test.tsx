@@ -5265,6 +5265,47 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Open Right sidebar" })).toBeNull();
   });
 
+  it("resumes the focused pane's context after Settings uncovers it", async () => {
+    const user = userEvent.setup();
+    const contextApi = contextClient();
+    render(
+      <App
+        chatClient={chats()}
+        contextClient={contextApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={client(splitChatShellBootstrap())}
+      />,
+    );
+    const subject = { aggregateType: "chat-thread", aggregateId: String(createdChatThreadId) };
+    await waitFor(() =>
+      expect(contextApi.inspect).toHaveBeenCalledWith({ subject }, expect.any(AbortSignal)),
+    );
+    await openSettingsFromSidebar(user);
+    const back = await screen.findByRole("button", { name: "Back to app" });
+    vi.mocked(contextApi.inspect).mockClear();
+    // Returning to the window leaves the thread behind Settings.
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      fireEvent(document, new Event("visibilitychange"));
+      visibility.mockReturnValue("visible");
+      fireEvent(document, new Event("visibilitychange"));
+      expect(contextApi.inspect).not.toHaveBeenCalled();
+    } finally {
+      visibility.mockRestore();
+    }
+    await user.click(back);
+    await waitFor(() =>
+      expect(contextApi.inspect).toHaveBeenCalledWith(
+        { subject, afterSequence: contextFixture().sequence },
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
   it("closes the previous pane's context popover and retargets usage when the active pane changes", async () => {
     const user = userEvent.setup();
     const contextApi: ContextClient = {

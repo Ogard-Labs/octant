@@ -1716,6 +1716,31 @@ describe("following a running Code turn", () => {
     ).toEqual(["Hel", "lo"]);
   });
 
+  it("tells of every piece of a long answer, also in the middle of a frame", async () => {
+    const whole = new TextEncoder().encode(`${frameLine(4, "Hel")}\n${frameLine(5, "lo")}\n`);
+    const pieces = [whole.slice(0, 10), whole.slice(10, 30), whole.slice(30)];
+    const { transport } = answering(
+      () =>
+        new Response(
+          new ReadableStream({
+            pull: (controller) => {
+              const piece = pieces.shift();
+              if (piece === undefined) controller.close();
+              else controller.enqueue(piece);
+            },
+          }),
+        ),
+    );
+    const onHeard = vi.fn();
+
+    await expect(
+      followMobileCodeOperation(transport, threadId, followedOperation, 3, undefined, onHeard),
+    ).resolves.toMatchObject({ status: "frames", cursor: 5 });
+
+    // Once for the answer itself and once for each piece of it.
+    expect(onHeard).toHaveBeenCalledTimes(4);
+  });
+
   it("asks for the conversation again when the host cannot continue the replay", async () => {
     const { transport } = answering(() => new Response("stale", { status: 409 }));
     await expect(

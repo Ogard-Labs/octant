@@ -79,15 +79,35 @@ To measure the host portion of switching Code threads, run the following
 with a disposable output directory. Set `OCTANT_SCALE_SMALL=1` to compare
 120 threads with the default 6,000. Use a different output directory for
 each run. The report times alternating reads of a live thread and a long
-conversation over a paired session, including the last 30 items. It excludes
-rendering and device network latency.
+conversation, including the last 30 items. It records the local window and
+paired session separately. Local switches include opening the thread through
+the shell to bind its Project. The paired session already has access. Both
+use in-process routes, excluding network latency and painting. Build the
+server once to measure process startup and idle usage on an empty profile
+and copies of the seeded store.
 
 ```sh
 output="$(mktemp -d)"
 OCTANT_SCALE_BENCHMARK=1 OCTANT_SCALE_BENCHMARK_OUT="$output" \
   bun run --cwd apps/server test:evidence src/scale/threadLists.benchmark.test.ts
 cat "$output/scale-benchmark.json"
+bun run --cwd apps/server build
+bun scripts/benchmark-server-start.ts 5 --idle
+bun scripts/benchmark-server-start.ts 5 --idle --data-folder "$output/data"
+bun scripts/benchmark-server-start.ts 5 --primed --idle --data-folder "$output/data"
 ```
+
+Readiness runs from process launch to storage reporting ready. On the last
+cached empty start or the last seeded start, `--idle` allows five seconds
+to settle, then measures host CPU as a percentage of one core and resident
+memory at both ends of 30 seconds without client traffic. This early window
+includes startup maintenance. With `--primed` the host first opens the same
+disposable copy twice to recover interrupted turns and populate caches. The
+last measured start also reports `sustainedIdleHost` for the next two minutes
+without traffic. No provider or personal store is needed. The [maintenance job](.github/workflows/maintenance.yml)
+keeps these results as evidence. The web test for `usePairedComputerReads`
+separately counts sidebar and Inbox requests during a simulated minute with
+three computers, both visible and hidden.
 
 To measure Code history reads against a temporary store with all migrations,
 run the opt-in evidence benchmark from the repository root:

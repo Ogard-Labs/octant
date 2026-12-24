@@ -1,5 +1,6 @@
 import { AppState } from "react-native";
 import { waitForDelayOrWake, waitForForeground } from "./foregroundWaits";
+import { orSilent, SILENT_WINDOW_READ_MS, watchForSilence } from "./silence";
 import { applyChatAttemptFrame, subscribeMobileChatEvents } from "@octant/client-runtime";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { ChatThreadView } from "@octant/contracts";
@@ -16,7 +17,8 @@ import {
  * view does not hold, a missing body), a gap and a return to the foreground
  * after a failure read the newest window again through `reread`. The host ends
  * a stream after so many frames, so one that brought some is opened again at
- * once: a wait there held back words already written. It keeps
+ * once: a wait there held back words already written. One that says nothing for
+ * longer than the host holds it was lost without a word, and is opened again. It keeps
  * reconnecting on error, pauses cleanly while backgrounded, and reports
  * `reconnecting` once two attempts in a row failed so the screen does not look
  * frozen while the host is away.
@@ -46,8 +48,9 @@ export async function runChatEventLoop(input: {
   let consecutiveFailures = 0;
 
   const reload = async (): Promise<boolean> => {
-    const next = await input.reread();
+    const next = await orSilent(input.reread(), undefined, SILENT_WINDOW_READ_MS);
     if (signal.aborted) return false;
+    if (next === undefined) throw new Error("The computer did not answer the read.");
     cursor = next.lastSequence;
     input.onView(next);
     needsReload = false;
@@ -92,6 +95,7 @@ export async function runChatEventLoop(input: {
             }
           })
         : undefined;
+    const silence = watchForSilence(() => attemptAbort.abort());
     try {
       if (backgrounded || AppState.currentState !== "active") {
         idleDelayMs = MOBILE_CHAT_IDLE_REFRESH_INITIAL_DELAY_MS;
@@ -104,6 +108,7 @@ export async function runChatEventLoop(input: {
         signal: attemptAbort.signal,
       })) {
         if (signal.aborted) return;
+        silence.heard();
         receivedFrame = true;
         const held = input.view();
         const grown = applyChatAttemptFrame(held, frame);
@@ -115,6 +120,7 @@ export async function runChatEventLoop(input: {
         if (grown !== held) input.onView(grown);
         cursor = Math.max(cursor, frame.sequence);
       }
+      silence.stop();
       if (signal.aborted) return;
       if (backgrounded || AppState.currentState !== "active") {
         // Paused by backgrounding: frames already applied stay, and the cursor
@@ -152,6 +158,7 @@ export async function runChatEventLoop(input: {
       }
       if (!(await waitForDelayOrWake(signal, idleDelayMs))) return;
     } finally {
+      silence.stop();
       appStateSub?.remove();
       signal.removeEventListener("abort", forwardAbort);
     }

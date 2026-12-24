@@ -2299,6 +2299,60 @@ describe("CanvasService adopting a version another computer wrote", () => {
     expect(String(head?.definition.provenance.threadId)).toBe(ids.thread);
     expect(String(head?.definition.provenance.projectId)).toBe(ids.project);
   });
+
+  const earlier = CANVAS_SCHEMA_VERSION - 1;
+  /** The same document as a computer wrote it under another schema version. */
+  const writtenUnder = (schemaVersion: number) => ({
+    ...definition,
+    schemaVersion,
+    title: "Written elsewhere",
+    blocks: definition.blocks.map((block) => ({ ...block, schemaVersion })),
+  });
+
+  it("opens a first version at the schema version it was written under", () => {
+    const { service, projection } = createService();
+    const adopted = service.adoptVersion(
+      {
+        canvasId: decodeCanvasId(synced),
+        versionId: syncedVersion as never,
+        content: writtenUnder(earlier) as never,
+        createdAt: now as never,
+      },
+      { mode: "chat", projectId: ids.project, originThreadId: ids.thread },
+      { id: ids.project, type: "chat", lifecycle: "active" },
+    );
+    expect(adopted.kind).toBe("adopted");
+    const held = projection.getById(decodeCanvasId(synced))?.currentVersion;
+    expect(held?.schemaVersion).toBe(earlier);
+    expect(held?.definition.schemaVersion).toBe(earlier);
+  });
+
+  it("follows a head with a version written under its schema version or a later one, never an earlier one", () => {
+    const { service, projection } = createService(
+      undefined,
+      undefined,
+      version({ schemaVersion: earlier, definition: writtenUnder(earlier) }),
+    );
+    const adopt = (versionId: string, schemaVersion: number) =>
+      service.adoptVersion(
+        {
+          canvasId,
+          versionId: versionId as never,
+          content: writtenUnder(schemaVersion) as never,
+          createdAt: later as never,
+        },
+        { mode: "chat", projectId: ids.project },
+        { id: ids.project, type: "chat", lifecycle: "active" },
+      ).kind;
+
+    expect(adopt(ids.version2, earlier)).toBe("adopted");
+    expect(adopt("33333333-3333-4333-8333-333333333334", CANVAS_SCHEMA_VERSION)).toBe("adopted");
+    expect(adopt("33333333-3333-4333-8333-333333333335", earlier)).toBe("denied");
+    const head = projection.getById(canvasId)?.currentVersion;
+    expect(head?.sequence).toBe(3);
+    expect(head?.schemaVersion).toBe(CANVAS_SCHEMA_VERSION);
+    expect(head?.definition.schemaVersion).toBe(CANVAS_SCHEMA_VERSION);
+  });
 });
 
 describe("CanvasService carrying a Canvas in with a moved thread", () => {

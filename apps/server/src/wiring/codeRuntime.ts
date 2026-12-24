@@ -1,3 +1,7 @@
+import {
+  readCodeThreadsWithIssueHistory,
+  readPullRequestSettleCandidates,
+} from "../persistence/codeProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { snoozeRaisedHand } from "@octant/domain/thread-completion-policy";
 import { selectedThreadRepositories } from "../code/threadRepositorySelections";
@@ -3875,7 +3879,12 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       hostCodeService === undefined
         ? undefined
         : new MergedThreadPutAway({
-            threads: () => persistence.readCodeThreads(),
+            threads: () =>
+              readPullRequestSettleCandidates(
+                persistence.connection,
+                projectPullRequestService.cachedSettleThreadIds(),
+              ),
+            readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
             projectExists: (projectId) => persistence.readProject(projectId) !== undefined,
             metadata: codeThreadMetadataService,
             cachedMerges: (thread) =>
@@ -3934,7 +3943,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         : new LinkedIssueWriteBack({
             writes: linkedIssues.writes,
             linked: (threadId) => linkedIssues.store.list(threadId),
-            threads: () => persistence.readCodeThreads(),
+            threads: () => readCodeThreadsWithIssueHistory(persistence.connection),
             readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
             keepCurrent: (projectId) => {
               const project = persistence.readProject(projectId);
@@ -4137,7 +4146,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         return { wakesPerHour: settings.messageWakesPerHour, rounds: settings.messageWakeRounds };
       },
       readThread: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
-      readThreads: () => persistence.readCodeThreads(),
+      readThreads: persistence.readCodeCoordinatorThreads,
       readProject: (projectId) => persistence.readProject(projectId),
       readSettings: () => persistence.readCodeSettings()?.settings,
       readReviewFlows: () => reviewFlows.document(),

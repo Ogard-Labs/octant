@@ -319,6 +319,42 @@ describe("cloud documents in the Document tool", () => {
     expect(client.save).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["refused", "unconfirmed"] as const)(
+    "keeps a conflicting edit off the original after a copy returns %s",
+    async (outcome) => {
+      const { user, client, open } = setup();
+      client.save.mockResolvedValueOnce({ outcome: "conflict" });
+      client.saveCopy.mockResolvedValueOnce({ outcome });
+      client.reconcile.mockResolvedValueOnce({ outcome: "write-refused", operation: "copy" });
+      client.open.mockResolvedValueOnce(opened).mockResolvedValue({
+        ...opened,
+        revision: next,
+        content: { ...paragraph, text: "Changed elsewhere" },
+      });
+      await open();
+      fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "Keep this" } });
+      await user.click(button("Save"));
+      await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+      await user.click(screen.getByRole("checkbox", { name: /copy of the current version/i }));
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Proposal");
+      await user.click(button("Create copy"));
+      if (outcome === "unconfirmed")
+        await user.click(await screen.findByRole("button", { name: "Check result" }));
+      expect(await screen.findByText("Changed elsewhere")).toBeVisible();
+      expect(screen.getByText(/earlier save was refused/)).toBeVisible();
+      expect(screen.getByDisplayValue("Keep this")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+      await user.click(button("Save a copy"));
+      expect(
+        screen.getByRole("checkbox", { name: /copy of the current version/i }),
+      ).not.toBeChecked();
+      expect(client.save).toHaveBeenCalledTimes(1);
+      expect(client.saveCopy).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("requires a fresh comparison after a second conflict and keeps the proposed text", async () => {
     const { user, client, open } = setup();
     client.save.mockResolvedValue({ outcome: "conflict" });
@@ -541,11 +577,18 @@ describe("cloud documents in the Document tool", () => {
   });
 
   it.each([
-    ["replace", "Saved"],
-    ["copy", "Copy saved"],
+    [{ outcome: "confirmed", operation: "replace" }, "Saved"],
+    [{ outcome: "confirmed", operation: "copy" }, "Copy saved"],
+    [
+      { outcome: "write-refused", operation: "replace" },
+      "The earlier save was refused. Check your access.",
+    ],
+    [saved, "Saved"],
+    [{ ...saved, opaqueRef: "new-file" }, "Copy saved"],
+    [{ outcome: "conflict" }, "Conflict. The earlier change wasn’t saved."],
   ] as const)(
-    "reports a confirmed %s and reopens the current selection without replay after restart",
-    async (operation, status) => {
+    "reports %j without replay when the reopened selection has no draft",
+    async (result, status) => {
       const { user, client, open } = setup();
       client.open
         .mockResolvedValueOnce({
@@ -559,11 +602,15 @@ describe("cloud documents in the Document tool", () => {
           revision: next,
           content: { ...paragraph, text: "Current" },
         });
-      client.reconcile.mockResolvedValueOnce({ outcome: "confirmed", operation });
+      client.reconcile.mockResolvedValueOnce(result);
       await open();
       await user.click(button("Check result"));
       expect(await screen.findByDisplayValue("Current")).toBeVisible();
-      expect(screen.getByText(status)).toBeVisible();
+      expect(screen.getByText(status)).toHaveAttribute("role", "status");
+      expect(screen.queryByText(/Your edits are still here/)).toBeNull();
+      expect(button("Save")).toBeDisabled();
+      fireEvent.change(screen.getByDisplayValue("Current"), { target: { value: "New edit" } });
+      expect(screen.getByRole("status")).toHaveTextContent("Unsaved changes");
       expect(client.open.mock.calls[1]?.[0]).toEqual({
         opaqueRef: file.opaqueRef,
         anchor: paragraph.anchor,
@@ -573,6 +620,153 @@ describe("cloud documents in the Document tool", () => {
       expect(client.reconcile).toHaveBeenCalledTimes(1);
     },
   );
+
+  it("shows just the comparison when the conflicting selection is still available", async () => {
+    const { user, client, open } = setup();
+    client.open
+      .mockResolvedValueOnce({
+        ...opened,
+        canSave: false,
+        canCopy: false,
+        pendingOperationId: next,
+      })
+      .mockResolvedValueOnce({
+        ...opened,
+        content: { ...paragraph, text: "Current" },
+        draft: {
+          revision,
+          outcome: "conflict",
+          operationId: next,
+          edit: { ...paragraph, text: "My edit" },
+        },
+      });
+    client.reconcile.mockResolvedValueOnce({ outcome: "conflict" });
+    await open();
+    await user.click(button("Check result"));
+    expect(await screen.findByDisplayValue("My edit")).toBeVisible();
+    expect(screen.getByText("Current")).toBeVisible();
+    expect(screen.getByText(/Your edits are still here/)).toBeVisible();
+    expect(screen.queryByText(/earlier change/)).toBeNull();
+    expect(client.save).not.toHaveBeenCalled();
+    expect(client.saveCopy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [saved, "Earlier change saved."],
+    [{ outcome: "confirmed", operation: "copy" }, "Earlier copy saved."],
+    [{ outcome: "conflict" }, "Conflict. The earlier change wasn’t saved."],
+  ] as const)(
+    "keeps %j separate from another selection’s unsaved draft",
+    async (result, message) => {
+      const { user, client, open } = setup();
+      client.open
+        .mockResolvedValueOnce({
+          ...opened,
+          canSave: false,
+          canCopy: false,
+          pendingOperationId: next,
+        })
+        .mockResolvedValueOnce({
+          ...opened,
+          draft: {
+            revision,
+            outcome: "conflict",
+            operationId: revision,
+            edit: { ...paragraph, text: "Other proposal" },
+          },
+        });
+      client.reconcile.mockResolvedValueOnce(result);
+      await open();
+      await user.click(button("Check result"));
+      expect(await screen.findByDisplayValue("Other proposal")).toBeVisible();
+      expect(screen.getByText(message)).toBeVisible();
+      expect(screen.getByText(/Your edits are still here/)).toBeVisible();
+      expect(screen.getByText("Unsaved changes")).toBeVisible();
+      expect(client.save).not.toHaveBeenCalled();
+      expect(client.saveCopy).not.toHaveBeenCalled();
+    },
+  );
+
+  it("ends a pending save only on proof of refusal and keeps the authorized edit", async () => {
+    const { user, client, open } = setup();
+    client.save.mockResolvedValueOnce({ outcome: "unconfirmed" });
+    client.reconcile
+      .mockResolvedValueOnce({ outcome: "refused" })
+      .mockResolvedValueOnce({ outcome: "write-refused", operation: "replace" });
+    await open();
+    fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "Pending edit" } });
+    await user.click(button("Save"));
+    await user.click(await screen.findByRole("button", { name: "Check result" }));
+    expect(await screen.findByDisplayValue("Pending edit")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    await user.click(button("Check result"));
+    expect(await screen.findByText("The save was refused. Check your access.")).toBeVisible();
+    expect(screen.getByDisplayValue("Pending edit")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+    expect(client.save).toHaveBeenCalledTimes(1);
+    expect(client.reconcile.mock.calls.map(([input]) => input.operationId)).toEqual(
+      Array(2).fill(client.save.mock.calls[0]?.[0].operationId),
+    );
+  });
+
+  it("shows a newer pending draft separately from the previous refusal", async () => {
+    const { user, client, open } = setup();
+    client.save.mockResolvedValueOnce({ outcome: "unconfirmed" });
+    client.reconcile
+      .mockResolvedValueOnce({ outcome: "write-refused", operation: "replace" })
+      .mockResolvedValueOnce({ outcome: "unconfirmed" });
+    await open();
+    fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "Older edit" } });
+    await user.click(button("Save"));
+    client.open.mockResolvedValueOnce({
+      ...opened,
+      canSave: false,
+      canCopy: false,
+      pendingOperationId: next,
+      draft: {
+        revision,
+        operationId: next,
+        outcome: "unconfirmed",
+        edit: { ...paragraph, text: "Newer edit" },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Check result" }));
+    expect(await screen.findByDisplayValue("Newer edit")).toBeVisible();
+    expect(screen.queryByDisplayValue("Older edit")).toBeNull();
+    expect(screen.getByText(/earlier save was refused/)).toBeVisible();
+    await user.click(button("Check result"));
+    expect(client.reconcile.mock.calls[1]?.[0].operationId).toBe(next);
+    expect(client.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("never promotes a reopened refused copy to a replacement without its comparison", async () => {
+    const { user, client, open } = setup();
+    client.open
+      .mockResolvedValueOnce({
+        ...opened,
+        canSave: false,
+        canCopy: false,
+        pendingOperationId: next,
+        draft: { revision, operationId: next, outcome: "unconfirmed", edit: paragraph },
+      })
+      .mockResolvedValueOnce({ ...opened, content: { ...paragraph, text: "Changed elsewhere" } });
+    client.reconcile.mockResolvedValueOnce({ outcome: "write-refused", operation: "copy" });
+    await open();
+    await user.click(button("Check result"));
+    expect(await screen.findByRole("button", { name: "Save a copy" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.getByDisplayValue("Draft")).toBeVisible();
+    client.saveCopy.mockResolvedValueOnce({ outcome: "refused" });
+    await user.click(button("Save a copy"));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Proposal");
+    await user.click(button("Create copy"));
+    expect(await screen.findByRole("button", { name: "Save a copy" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(client.saveCopy).toHaveBeenCalledTimes(1);
+    expect(client.save).not.toHaveBeenCalled();
+  });
 
   it("checks a journaled operation after restart without a renderer draft", async () => {
     const { user, client, open } = setup();
@@ -694,6 +888,24 @@ describe("cloud documents in the Document tool", () => {
     await user.click(button("New document"));
     await choose(/Reports/);
     expect(button("Create document")).toBeDisabled();
+    expect(client.create).not.toHaveBeenCalled();
+  });
+
+  it("clears a pending creation only for a verified refusal of that operation kind", async () => {
+    const { user, client, dock, documents } = setup();
+    const destination = documents.destinations[0];
+    if (!destination) throw new Error("Expected a destination");
+    client.reconcile
+      .mockResolvedValueOnce({ outcome: "write-refused", operation: "copy" })
+      .mockResolvedValueOnce({ outcome: "write-refused", operation: "create" });
+    render(dock({ ...documents, destinations: [{ ...destination, pendingCreationId: next }] }));
+    await user.click(button("New document"));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /Reports/ }));
+    await user.click(button("Check result"));
+    await user.click(button("Check result"));
+    expect(await screen.findByText(/document couldn’t be created/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
     expect(client.create).not.toHaveBeenCalled();
   });
 

@@ -791,6 +791,16 @@ export class CodeProjectPullRequestService {
     };
   }
 
+  /** A cache-only merge or closure can settle a thread even without a journaled PR. */
+  cachedSettleThreadIds(): ReadonlyArray<CodeThreadId> {
+    if (this.#githubRevoked || this.#cache === undefined) return [];
+    return this.#cache.rows.flatMap((row) =>
+      row.state === "merged" || row.state === "closed"
+        ? row.linkedThreads.map((thread) => thread.threadId)
+        : [],
+    );
+  }
+
   /**
    * The merged pull requests the refresh cache links to one thread, read by
    * the host's own put-away pass, which acts on its own threads and has no

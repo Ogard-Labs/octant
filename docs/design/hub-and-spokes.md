@@ -2269,8 +2269,9 @@ outside the agent's data frame. It tells the helper that the sending agent can
 read the reply. The message grants no permission to call tools or share
 private information.
 
-A delegated thread on B belongs to B: it appears in B's sidebar and board, and
-only a person can mark it Done there. A's thread shows the remote child's
+A delegated thread on B belongs to B. It appears in B's sidebar and optional
+Board. B applies its own [settlement rules](workspace.md#thread-visibility-and-completion)
+and retains person-only authority over legacy Done marks. A's thread shows the remote child's
 state as read through B, and cancelling the parent asks B to interrupt the
 child. A's agent reads the child through `octant_agents`: `status` lists the
 helpers its own thread sent, and `wait` on a request id reads B and returns the

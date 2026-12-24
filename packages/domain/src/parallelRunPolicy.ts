@@ -259,8 +259,13 @@ function sameScope(reviewed: IntegrationScope, current: IntegrationScope): boole
   );
 }
 
-function validObject(oid: string, width = oid.length): boolean {
-  return oid.length === width && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid) && !/^0+$/.test(oid);
+function validObject(oid: unknown, width?: number): boolean {
+  return (
+    typeof oid === "string" &&
+    (width === undefined || oid.length === width) &&
+    /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(oid) &&
+    !/^0+$/.test(oid)
+  );
 }
 
 function validPin({ branch, commit }: BranchPin): boolean {
@@ -432,6 +437,7 @@ type ReviewedTree =
     }
   | {
       readonly kind: "resolution";
+      readonly revision: CodeDigest;
       readonly tree: string;
       readonly parent: string;
       readonly attempt: number;
@@ -535,8 +541,20 @@ function validTreeChain({
       if (result) return false;
       continue;
     }
-    if (!result || !validObject(result.tree, preview.base.commit.length)) return false;
+    if (
+      !result ||
+      (result.kind !== "simulated" && result.kind !== "resolution") ||
+      !validObject(result.tree, preview.base.commit.length)
+    )
+      return false;
     if (result.kind === "simulated" && result.previousTree !== previousTree) return false;
+    if (
+      result.kind === "resolution" &&
+      (result.revision !== preview.revision ||
+        !Number.isSafeInteger(result.attempt) ||
+        result.attempt < 1)
+    )
+      return false;
     previousTree = result.tree;
   }
   return true;
@@ -587,19 +605,20 @@ export function assessBranchIntegrationProgress(
     const step = index + 1;
     const invalid = { kind: "refused", reason: "evidence", step } as const;
     const source = sources[index];
-    if (!source || source.threadId !== observation.threadId) return invalid;
+    if (!source || source.threadId !== observation?.threadId) return invalid;
     if (source.state === "included") {
       if (observation.kind !== "included") return invalid;
       continue;
     }
-    if (observation.kind === "included") return invalid;
     if (observation.kind !== "merged") {
+      if (observation.kind !== "conflict" && observation.kind !== "uncertain") return invalid;
       if (step !== steps.length || checkout.head.oid !== head) return invalid;
       return { kind: "held", reason: observation.kind, step, head };
     }
     const { parents, commit, tree, check, attempt } = observation;
     const expected = trees.get(source.threadId);
     if (
+      !Array.isArray(parents) ||
       parents.length !== 2 ||
       parents[0] !== head ||
       parents[1] !== source.commit ||
@@ -625,6 +644,18 @@ export function assessBranchIntegrationProgress(
   if (!progress.clean || checkout.head.oid !== head) {
     return { kind: "refused", reason: "destination" };
   }
-  if (steps.length < sources.length) return { kind: "remaining", step: steps.length + 1, head };
+  if (steps.length < sources.length) {
+    // After a restart only the first outstanding merge has a known parent.
+    // An included source leaves that parent unchanged.
+    let parent: string | undefined = head;
+    for (const source of sources.slice(steps.length)) {
+      if (source.state === "included") continue;
+      const expected = trees.get(source.threadId);
+      if (expected?.kind === "resolution" && (!parent || expected.parent !== parent))
+        return { kind: "refused", reason: "selection" };
+      parent = undefined;
+    }
+    return { kind: "remaining", step: steps.length + 1, head };
+  }
   return { kind: head === base.commit ? "unchanged" : "verified", head };
 }

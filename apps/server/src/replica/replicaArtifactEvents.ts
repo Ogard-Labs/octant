@@ -201,6 +201,16 @@ export const ReplicaArtifactPublishFailed = Schema.Struct({
 });
 
 /**
+ * The most UTF-16 code units the text of a kept entry is journaled with:
+ * twice the number of the bundle bound. A reader finds a longer entry
+ * unreadable, since it could not keep one it applied. An entry a host
+ * publishes stays well under it while the artifact's origin id is short, as
+ * an instance id is. A host id has no upper bound, and one megabytes long
+ * can carry a published entry past it.
+ */
+export const MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH = 2 * MAX_ARTIFACT_BUNDLE_BYTES;
+
+/**
  * What one pulled artifact entry did here. A kept entry carries its exact
  * text, so a restart rebuilds the synced library from the journal alone. A
  * refusal carries its reason and no content.
@@ -210,7 +220,9 @@ export const ReplicaArtifactReconciledEvent = Schema.Union([
     instanceId: ReplicaInstanceId,
     sequence: Sequence,
     outcome: ReplicaArtifactKeptOutcome,
-    text: Schema.String.pipe(Schema.check(Schema.isMaxLength(2 * MAX_ARTIFACT_BUNDLE_BYTES))),
+    text: Schema.String.pipe(
+      Schema.check(Schema.isMaxLength(MAX_REPLICA_ARTIFACT_ENTRY_TEXT_LENGTH)),
+    ),
   }),
   Schema.Struct({
     instanceId: ReplicaInstanceId,

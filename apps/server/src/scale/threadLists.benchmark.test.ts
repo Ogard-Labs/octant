@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { decodeCodeThreadId, decodeWorkspaceTabId } from "@octant/contracts";
 import { afterAll, expect, it } from "vitest";
 import { SCALE_FIXTURE } from "./scaleFixture";
 import { scaleReads, withScaleHost } from "./scaleHarness.test-support";
@@ -42,7 +44,7 @@ it.skipIf(!enabled)(
       directory,
       counter: createStatementCounter(),
       fixture,
-      body: async ({ persistence, summary, databasePath, get }) => {
+      body: async ({ persistence, summary, databasePath, get, windowGet, windowShell }) => {
         persistence.connection.pragma("wal_checkpoint(TRUNCATE)");
         mkdirSync(join(out, "data"), { recursive: true });
         copyFileSync(databasePath, join(out, "data", "octant.sqlite3"));
@@ -67,33 +69,64 @@ it.skipIf(!enabled)(
           };
         }
         // Alternate targets so a repeat read of the current thread cannot stand
-        // in for a switch. Measure the paired host response through body delivery,
-        // excluding selection and painting on the device.
+        // in for a switch. The local window and paired session each fetch the
+        // thread and last page through their own authority, including body delivery.
         const targets = [summary.liveCode.threadId, summary.sampledCode.threadId];
         expect(targets[0]).not.toEqual(targets[1]);
-        const switchTimes: number[] = [];
-        for (let round = 0; round < WARM_UP_RUNS + MEASURED_RUNS; round += 1) {
-          for (const id of targets) {
-            const started = performance.now();
-            const thread = `/api/code/threads/${id}`;
-            for (const path of [thread, `${thread}/conversation/window?limit=30`]) {
-              const response = await get(path);
-              if (response.status !== 200) throw new Error(`${path} answered ${response.status}`);
-              await response.arrayBuffer();
+        async function switches(read: typeof get, open?: (threadId: string) => Promise<void>) {
+          const times: number[] = [];
+          for (let round = 0; round < WARM_UP_RUNS + MEASURED_RUNS; round += 1) {
+            for (const id of targets) {
+              const started = performance.now();
+              if (open) await open(id);
+              const thread = `/api/code/threads/${id}`;
+              for (const path of [thread, `${thread}/conversation/window?limit=30`]) {
+                const response = await read(path);
+                if (response.status !== 200) throw new Error(`${path} answered ${response.status}`);
+                await response.arrayBuffer();
+              }
+              if (round >= WARM_UP_RUNS) times.push(performance.now() - started);
             }
-            if (round >= WARM_UP_RUNS) switchTimes.push(performance.now() - started);
           }
+          times.sort((a, b) => a - b);
+          return {
+            medianMs: percentile(times, 0.5),
+            p90Ms: percentile(times, 0.9),
+            runs: times.length,
+          };
         }
-        switchTimes.sort((a, b) => a - b);
+        const pairedCodeSwitch = await switches(get);
+        // Only an open pane gives a local window authority for that Project.
+        // Include the normal shell switch in the local measurement. The paired
+        // session already has access and has no local workspace to persist.
+        const { workspace, workspaceVersion } = await windowShell.bootstrap();
+        let version = workspaceVersion;
+        const localCodeSwitch = await switches(windowGet, async (threadId) => {
+          const opened = await windowShell.execute({
+            kind: "apply-workspace-operation",
+            windowId: workspace.windowId,
+            expectedVersion: version,
+            operation: {
+              kind: "switch-project-surface",
+              mode: "code",
+              surface: {
+                kind: "code-overview",
+                mode: "code",
+                threadId: decodeCodeThreadId(threadId),
+                id: decodeWorkspaceTabId(randomUUID()),
+                title: "Measured thread",
+              },
+            },
+          });
+          if (opened.kind !== "workspace-replaced") throw new Error("Thread did not open");
+          version = opened.version;
+        });
         stalls.disable();
         return {
           threads: summary.threads,
           reads,
-          pairedCodeSwitch: {
-            medianMs: percentile(switchTimes, 0.5),
-            p90Ms: percentile(switchTimes, 0.9),
-            runs: switchTimes.length,
-          },
+          pairedCodeSwitch,
+          localCodeSwitch,
           longestEventLoopStallMs: stalls.max / 1e6,
         };
       },

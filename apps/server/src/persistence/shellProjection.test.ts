@@ -19,6 +19,7 @@ import {
 } from "./shellPersistenceSchema";
 import {
   ShellProjection,
+  hasChatOrCodeThreads,
   readEnvironmentPresentation,
   readShellSettings,
   readWindowWorkspace,
@@ -667,6 +668,30 @@ describe("ShellProjection", () => {
       work: "20000000-0000-4000-8000-000000000002",
       code: "30000000-0000-4000-8000-000000000002",
     });
+  });
+
+  it("checks for retained threads without loading their contents to choose settle defaults", () => {
+    const connection = openConnection();
+    try {
+      expect(hasChatOrCodeThreads(connection)).toBe(false);
+      connection.exec(`
+        INSERT INTO chat_thread_projection
+          (thread_id, lifecycle, schema_version, thread_json, aggregate_version, updated_at, last_sequence)
+        VALUES ('chat', 'archived', 1, '{}', 1, 'today', 1)
+      `);
+      expect(hasChatOrCodeThreads(connection)).toBe(true);
+      connection.exec("UPDATE chat_thread_projection SET lifecycle = 'deleted'");
+      expect(hasChatOrCodeThreads(connection)).toBe(false);
+      connection.exec(`
+        INSERT INTO code_thread_projection
+          (thread_id, project_id, checkout_id, lifecycle, schema_version, thread_json,
+           aggregate_version, updated_at, last_sequence)
+        VALUES ('code', 'project', 'checkout', 'waiting', 1, '{}', 1, 'today', 1)
+      `);
+      expect(hasChatOrCodeThreads(connection)).toBe(true);
+    } finally {
+      connection.close();
+    }
   });
 
   it("returns undefined when no settings or workspace event has been projected", () => {

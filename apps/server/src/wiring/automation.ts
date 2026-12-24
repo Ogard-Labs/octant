@@ -112,6 +112,7 @@ import {
 } from "../completedThreadArchiveSweep";
 import { quietThreadHeld as createQuietThreadHeld, routineHoldsThread } from "../quietThreadHold";
 import { InactiveThreadSettleSweep, type InactiveSettleInput } from "../inactiveThreadSettleSweep";
+import { readChatThreads } from "../persistence/chatProjection";
 import { readChatThreadActivityTime, readChatThreadActivityTimes } from "../inactiveThreadActivity";
 import { AutomationCommandService } from "../automation/automationCommandService";
 import { createAutomationCodeDispatchPort } from "../automation/automationCodeDispatchPort";
@@ -1768,7 +1769,10 @@ export function wireAutomation(deps: AutomationDependencies) {
       codeCompletedThreadSource,
       {
         mode: "chat" as const,
-        threads: () => persistence.readChatThreads().filter((thread) => thread.toolsOff !== true),
+        threads: () =>
+          readChatThreads(persistence.connection, { settledOnly: true }).filter(
+            (thread) => thread.toolsOff !== true,
+          ),
         archive: (threadId: string, input: CompletedThreadArchiveInput) =>
           chatService.archiveCompletedThread(decodeChatThreadId(threadId), input),
       },

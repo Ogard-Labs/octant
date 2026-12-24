@@ -102,7 +102,13 @@ import { usageFromRuntimeEvent } from "../providers/providerContextFacts";
 import { providerWebSearchAtSend, type AppManagedToolSet } from "../providers/appManagedToolSet";
 import { recordedToolSet, type TurnToolEffects } from "../toolEffects/toolEffectLedger";
 import { heldTurnContext } from "../providers/heldTurnContext";
-import { subscribeThenSend } from "../providers/providerEventDelivery";
+import {
+  isTerminalTurnEvent,
+  observeCompletedTurn,
+  subscribeThenSend,
+  type TurnCompletionObserver,
+  waitForTurnStop,
+} from "../providers/providerEventDelivery";
 import {
   AnsweredRequests,
   countsTowardTurnEventBudget,
@@ -501,12 +507,7 @@ export interface ChatTurnRunnerInput {
   /** Runs after spend admission and the provider accepting the prompt. */
   readonly onPromptSent?: () => void;
   /** Observes a completed reply with its full text, the tool calls it made, and how the turn ran. */
-  readonly onTurnCompleted?: (input: {
-    readonly text: string;
-    readonly nativeNextMessages?: readonly string[] | undefined;
-    readonly toolCalls: number;
-    readonly turn: TurnEndSummary;
-  }) => Promise<void>;
+  readonly onTurnCompleted?: TurnCompletionObserver;
   /** Told once when the attempt is over, whatever its outcome, with what it cost and how it ran. */
   readonly onTurnEnded?: (turn: TurnEndSummary) => void;
   /** The endpoint is sending the request again. The same event the stats line counts. */
@@ -688,16 +689,12 @@ export class ChatTurnRunner {
       let parkedQuestionRequestId: string | undefined;
       const updatedAt = () => decodeTimestamp(clock());
       const observeCompleted = (nativeNextMessages?: readonly string[]) =>
-        input.onTurnCompleted === undefined
-          ? Effect.void
-          : Effect.promise(() =>
-              input.onTurnCompleted!({
-                text: responseText,
-                nativeNextMessages,
-                toolCalls: answeredToolRequests.count,
-                turn: endOfTurn(outputLimited ? "max-tokens" : "end-of-turn"),
-              }).catch(() => undefined),
-            );
+        observeCompletedTurn(input.onTurnCompleted, () => ({
+          text: responseText,
+          nativeNextMessages,
+          toolCalls: answeredToolRequests.count,
+          turn: endOfTurn(outputLimited ? "max-tokens" : "end-of-turn"),
+        }));
 
       const persistOutcome = (outcome: ChatAttemptOutcome, failure?: ChatAttemptFailure) =>
         Effect.gen(function* () {
@@ -1325,18 +1322,7 @@ export class ChatTurnRunner {
         input.signal === undefined
           ? undefined
           : yield* Effect.forkScoped(
-              Effect.gen(function* () {
-                if (input.signal!.aborted) {
-                  yield* cancelOwnedSession();
-                  return;
-                }
-                yield* Effect.callback<void>((resume) => {
-                  const onAbort = () => resume(Effect.succeed(undefined));
-                  input.signal!.addEventListener("abort", onAbort, { once: true });
-                  return Effect.sync(() => input.signal!.removeEventListener("abort", onAbort));
-                });
-                yield* cancelOwnedSession();
-              }),
+              waitForTurnStop(input.signal).pipe(Effect.flatMap(cancelOwnedSession)),
             );
 
       // Chat never runs at Full access.
@@ -1431,13 +1417,7 @@ export class ChatTurnRunner {
             Stream.mapError(markProviderFailure),
             Stream.filter((event) => event.sessionId === input.attempt.providerSessionId),
             Stream.map(makeTurnTextParagraphs()),
-            Stream.takeUntil(
-              (event) =>
-                event.kind === "waiting" ||
-                event.kind === "completed" ||
-                event.kind === "interrupted" ||
-                event.kind === "failed",
-            ),
+            Stream.takeUntil(isTerminalTurnEvent),
             Stream.runForEach((event) =>
               Effect.gen(function* () {
                 yield* shareEventLoop;

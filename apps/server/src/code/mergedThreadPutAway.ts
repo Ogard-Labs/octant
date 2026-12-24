@@ -37,6 +37,7 @@ export type SameMergedPullRequest = (
 
 export interface MergedThreadPutAwayOptions {
   readonly threads: () => ReadonlyArray<CodeThread>;
+  readonly readThread: (threadId: string) => CodeThread | undefined;
   readonly projectExists: (projectId: CodeThread["projectId"]) => boolean;
   /** The board's cached-only projection: it never calls GitHub or Git. */
   readonly metadata: Pick<CodeThreadMetadataService, "project">;
@@ -142,7 +143,7 @@ export class MergedThreadPutAway {
     this.#timer = undefined;
   }
 
-  /** One pass over every Code thread. Exposed so a test can drive it without the timer. */
+  /** One pass over potential matches. Exposed so a test can drive it without the timer. */
   async pass(): Promise<ReadonlyArray<CodeThreadId>> {
     const putAway: CodeThreadId[] = [];
     if (!this.#anyRuleOn()) return putAway;
@@ -167,7 +168,7 @@ export class MergedThreadPutAway {
    */
   async recheck(threadId: string): Promise<void> {
     if (this.#stopped || !this.#anyRuleOn()) return;
-    const thread = this.#options.threads().find((entry) => String(entry.id) === threadId);
+    const thread = this.#options.readThread(threadId);
     if (thread === undefined || thread.lifecycle !== "active" || isCoordinator(thread)) return;
     await this.#consider(thread);
   }

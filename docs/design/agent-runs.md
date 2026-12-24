@@ -1069,7 +1069,10 @@ checks the destination receipt, branch, head and parents, and accepts checks
 only for the matching attempt, commit and selection. Included sources keep
 the same head. A conflict, uncertain outcome, failed or interrupted check,
 pause or cancellation stops progress. A replacement must match a separately
-reviewed resolution for that source, parent and attempt and pass its checks.
+reviewed resolution for that selection revision, source, parent and attempt
+and pass its checks. After a restart, a pending resolution needs a verified
+parent before the simulation can report a next step. A missing merge in
+the prefix leaves that parent unknown.
 Each simulation starts from the preceding result tree, skipping included
 sources. If a resolution changes that tree, repeat the affected simulations
 before accepting progress. A plan-run selection, **Integrate**, durable

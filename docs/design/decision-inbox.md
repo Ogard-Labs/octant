@@ -22,8 +22,10 @@ across all threads, alongside other requests for attention.
   thread once per computer, plus questions without a thread and unseen assigned
   work. Home and New thread use this same count. When it includes items
   outside threads the label is “in Inbox”. Keep the usual suppression of
-  ordinary attention for the watched thread. Open decisions and suggestions
-  still count there. Within Inbox the
+  ordinary attention for the watched thread on its own computer, including
+  a paired thread whose request details are temporarily unavailable. A matching
+  thread ID on another computer still counts. Open decisions and suggestions
+  still count in the watched thread. Within Inbox the
   filters count individual items. A paired computer must be connected for
   its requests to count.
 - The window derives attention, failure and stop notices from one reading
