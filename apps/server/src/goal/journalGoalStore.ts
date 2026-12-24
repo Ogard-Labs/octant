@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   decodeThreadGoalUpdated,
   THREAD_GOAL_EVENT_NAMES,
   TOOL_EFFECT_AGGREGATE_TYPE,
   type EventEnvelope,
+  type ThreadGoal,
   type ThreadGoalUpdated,
 } from "@octant/contracts";
 import { invalidateCodeGoalChecks, type GoalAggregate } from "@octant/domain";
@@ -38,6 +40,46 @@ export interface JournalGoalStoreOptions {
   readonly uuid?: () => string;
 }
 
+interface CodeGoalChanges {
+  readonly snapshot: number;
+  readonly passedAt: ReadonlyMap<string, number>;
+  lastChange: number;
+}
+
+/**
+ * Old snapshots can copy a pass even after a file edit. Only new evidence
+ * starts a new pass. Match each previous criterion once, just as revisions
+ * do, since adding or moving a criterion can change its numbered id.
+ */
+function passSequences(
+  goal: ThreadGoal,
+  sequence: number,
+  previous: ThreadGoal | null | undefined,
+  passedAt: ReadonlyMap<string, number> | undefined,
+): ReadonlyMap<string, number> {
+  const passes = new Map<string, number>();
+  if (goal.status === "complete") return passes;
+  const unclaimed = previous?.id === goal.id ? [...(previous.criteria ?? [])] : [];
+  for (const item of goal.criteria ?? []) {
+    const index = unclaimed.findIndex(
+      (prior) => prior.text === item.text && prior.check === item.check,
+    );
+    const prior = index === -1 ? undefined : unclaimed.splice(index, 1)[0];
+    if (
+      item.status !== "met" ||
+      item.check === undefined ||
+      item.evidence?.kind === "user-confirmation"
+    )
+      continue;
+    const carried =
+      prior?.status === "met" && isDeepStrictEqual(prior.evidence, item.evidence)
+        ? passedAt?.get(prior.id)
+        : undefined;
+    passes.set(item.id, carried ?? sequence);
+  }
+  return passes;
+}
+
 /**
  * Durable {@link GoalStore} backed by the authoritative event journal. Every
  * accepted Goal transition appends one `thread.goal-updated@1` event whose
@@ -58,7 +100,7 @@ export class JournalGoalStore implements GoalStore {
   readonly #journal: JournalPort;
   readonly #uuid: () => string;
   readonly #byThread = new Map<string, GoalAggregate>();
-  readonly #codeChanges = new Map<string, { snapshot: number; lastChange: number }>();
+  readonly #codeChanges = new Map<string, CodeGoalChanges>();
   readonly #files = new ThreadFileChanges();
 
   constructor(options: JournalGoalStoreOptions) {
@@ -141,19 +183,14 @@ export class JournalGoalStore implements GoalStore {
     ])) {
       this.#apply(decodeEnvelope(envelope), envelope.globalSequence);
     }
-    // A snapshot includes prior invalidations. Only open goals with a pass
-    // need the tail, and a write can start before that pass and settle after.
+    // A write can start before the earliest retained pass and settle after.
     let earliest = Infinity;
-    for (const [threadId, { snapshot }] of this.#codeChanges) {
-      const goal = this.#byThread.get(threadId)?.goal;
-      if (
-        goal?.status === "complete" ||
-        !goal?.criteria?.some((item) => item.status === "met" && item.check !== undefined)
-      )
-        continue;
-      earliest = Math.min(earliest, snapshot);
+    for (const [threadId, { passedAt }] of this.#codeChanges) {
+      if (passedAt.size === 0) continue;
+      const firstPass = Math.min(...passedAt.values());
+      earliest = Math.min(earliest, firstPass);
       this.#replayThreadChanges(threadId, TOOL_EFFECT_AGGREGATE_TYPE, 0);
-      this.#replayThreadChanges(threadId, "code-operation", snapshot);
+      this.#replayThreadChanges(threadId, "code-operation", firstPass);
     }
     // Editor saves name the thread inside file, outside the thread index.
     if (!Number.isFinite(earliest)) return;
@@ -183,12 +220,19 @@ export class JournalGoalStore implements GoalStore {
     if (change === undefined) return;
     const { threadId } = change;
     const previous = this.#codeChanges.get(threadId);
-    if (previous === undefined || event.globalSequence <= previous.snapshot) return;
+    if (previous === undefined) return;
     const current = this.#byThread.get(threadId);
     if (current === undefined || current.goal === null || current.goal.status === "complete")
       return;
-    previous.lastChange = Math.max(previous.lastChange, event.globalSequence);
-    const goal = invalidateCodeGoalChecks(current.goal, change.turnId);
+    // A duplicate from before the snapshot cannot interrupt a running check,
+    // but it can still invalidate evidence carried into that snapshot.
+    if (event.globalSequence > previous.snapshot) {
+      previous.lastChange = Math.max(previous.lastChange, event.globalSequence);
+    }
+    const goal = invalidateCodeGoalChecks(current.goal, change.turnId, {
+      sequence: event.globalSequence,
+      passedAt: previous.passedAt,
+    });
     if (goal !== current.goal) this.#byThread.set(threadId, { ...current, goal });
   }
 
@@ -199,15 +243,19 @@ export class JournalGoalStore implements GoalStore {
       return;
     }
     const code = this.#codeChanges.get(threadId);
-    if (code !== undefined) code.snapshot = sequence;
-    else if (
-      retained === undefined &&
-      this.#journal.latestAggregateEvent({
-        aggregateType: "code-thread",
-        aggregateId: threadId,
-      }) !== undefined
+    if (
+      code !== undefined ||
+      (retained === undefined &&
+        this.#journal.latestAggregateEvent({
+          aggregateType: "code-thread",
+          aggregateId: threadId,
+        }) !== undefined)
     ) {
-      this.#codeChanges.set(threadId, { snapshot: sequence, lastChange: 0 });
+      this.#codeChanges.set(threadId, {
+        snapshot: sequence,
+        passedAt: passSequences(payload.goal, sequence, retained, code?.passedAt),
+        lastChange: code?.lastChange ?? 0,
+      });
     }
     this.#byThread.set(threadId, { goal: payload.goal, history: [...payload.history] });
   }

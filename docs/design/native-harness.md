@@ -613,7 +613,9 @@ the model at another size.
   that turn's ID. A direct edit counts even in the same turn. A pass cannot
   cover changes recorded while its command ran.
   The lead reruns each unmet check through ordinary `goal-check` admission
-  and approval. Reading or replaying the goal runs nothing. Older evidence
+  and approval. Reading or replaying the goal runs nothing. Replay compares
+  each pass's original journal position with later edits. A confirmation or
+  revision that carries the same evidence forward cannot renew it. Older evidence
   without a turn ID still loads and completed goals stay complete.
   The last passing check completes a Code goal only if every criterion
   still holds. A model saying it is done completes nothing. This rule

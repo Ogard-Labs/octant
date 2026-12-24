@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { TOOL_EFFECT_AGGREGATE_TYPE, TOOL_EFFECT_EVENT_NAMES } from "@octant/contracts";
+import { createNativeHarnessGoalPort } from "../harness/nativeHarnessGoal";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
@@ -153,7 +154,7 @@ async function codeGoal(journal: Journal) {
     },
   });
   const store = new JournalGoalStore({ journal });
-  journal.subscribeCommitted(({ events }) => store.onCommittedEvents(events));
+  const stopTracking = journal.subscribeCommitted(({ events }) => store.onCommittedEvents(events));
   const service = new GoalService({ store, clock: () => now });
   await service.execute({
     kind: "create-thread-goal",
@@ -169,7 +170,7 @@ async function codeGoal(journal: Journal) {
       { text: "Lint passes", check: "lint" },
     ],
   });
-  return { store, service };
+  return { service, stopTracking };
 }
 
 function pass(service: GoalService, criterionId: string, turnId?: string) {
@@ -190,35 +191,125 @@ function pass(service: GoalService, criterionId: string, turnId?: string) {
   });
 }
 
+function save(journal: Journal, threadId: string, state: string) {
+  const id = randomUUID();
+  return append(journal, "code-file", id, "code.file-reference-updated@1", {
+    kind: "file-reference-updated",
+    file: {
+      id,
+      threadId,
+      checkoutId: randomUUID(),
+      relativePath: "parser.ts",
+      digest: "a".repeat(64),
+      byteLength: 12,
+      state,
+      version: 1,
+      updatedAt: now,
+    },
+  });
+}
+
 describe("JournalGoalStore", () => {
+  it("does not refresh a legacy pass when a later snapshot records a person's confirmation", async () => {
+    const path = storePath();
+    const first = openJournal(path);
+    const { service, stopTracking } = await codeGoal(first.journal);
+    // An older host retained all passing checks when writing the next snapshot.
+    stopTracking();
+    await pass(service, "c1");
+    save(first.journal, ids.thread, "completed");
+    const confirmed = await pass(service, "c2");
+    expect(confirmed.goal.criteria?.map((item) => item.status)).toEqual(["met", "met", "unmet"]);
+    first.close();
+
+    const { journal } = openJournal(path);
+    const store = new JournalGoalStore({ journal });
+    const goals = new GoalService({ store, clock: () => now });
+    const port = createNativeHarnessGoalPort({ goals, threadId: ids.thread, uuid: randomUUID });
+    expect(port.read()?.criteria?.map((item) => item.status)).toEqual(["unmet", "met", "unmet"]);
+    expect(port.read()?.criteria?.[1]).toEqual(confirmed.goal.criteria?.[1]);
+    const check = async (criterionId: string) => {
+      const criterion = port.read()?.criteria?.find((item) => item.id === criterionId);
+      if (criterion?.check === undefined) throw new Error("Missing command");
+      return port.recordCheck({
+        criterionId,
+        checked: {
+          goalId: confirmed.goal.id,
+          text: criterion.text,
+          check: criterion.check,
+          fileChangeSequence: port.codeFileChangeSequence(),
+        },
+        outcome: "met",
+        evidence: {
+          kind: "test",
+          referenceId: randomUUID(),
+          summary: "Passed",
+          observedAt: confirmed.goal.createdAt,
+        },
+      });
+    };
+    expect(await check("c3")).toMatchObject({ status: "recorded", goal: { status: "active" } });
+    expect(await check("c1")).toMatchObject({ status: "recorded", goal: { status: "complete" } });
+  });
+
+  it("retains newer passes when a legacy revision reorders criteria and leaves completed goals alone", async () => {
+    const { journal } = openJournal(storePath());
+    const { service, stopTracking } = await codeGoal(journal);
+    stopTracking();
+    await pass(service, "c1");
+    save(journal, ids.thread, "completed");
+    const newer = await pass(service, "c3");
+    await service.execute({
+      kind: "revise-thread-goal",
+      threadId: ids.thread,
+      goalId: ids.goal,
+      revisionId: ids.nextRevision,
+      expectedVersion: newer.goal.version,
+      objective: newer.goal.objective,
+      criteria: [
+        { text: "Lint passes", check: "lint" },
+        { text: "Reviewed" },
+        { text: "Tests pass", check: "test" },
+      ],
+    });
+    expect(
+      new JournalGoalStore({ journal }).read(ids.thread).goal?.criteria?.map((item) => item.status),
+    ).toEqual(["met", "unmet", "unmet"]);
+    const confirmed = await pass(service, "c2");
+    const finished = await service.execute({
+      kind: "complete-thread-goal",
+      threadId: ids.thread,
+      goalId: ids.goal,
+      expectedVersion: confirmed.goal.version,
+    });
+    expect(new JournalGoalStore({ journal }).read(ids.thread)).toEqual(finished);
+  });
+
+  it("uses the rerun's journal position when both passes have the same timestamp", async () => {
+    const { journal } = openJournal(storePath());
+    const { service, stopTracking } = await codeGoal(journal);
+    stopTracking();
+    await pass(service, "c1");
+    const saved = save(journal, ids.thread, "completed");
+    const rechecked = await pass(service, "c1");
+    const rebuilt = new JournalGoalStore({ journal });
+    const sequence = rebuilt.codeFileChangeSequence(ids.thread);
+    rebuilt.onCommittedEvents(saved);
+    expect(rebuilt.codeFileChangeSequence(ids.thread)).toBe(sequence);
+    expect(rebuilt.read(ids.thread)).toEqual(rechecked);
+  });
+
   it("withdraws only older automated passes after a save, live and after restart, without spending a goal version", async () => {
     const path = storePath();
     const first = openJournal(path);
     const { service } = await codeGoal(first.journal);
     await pass(service, "c1");
     const before = await pass(service, "c2");
-    const save = (threadId: string, state: string) => {
-      const id = randomUUID();
-      return append(first.journal, "code-file", id, "code.file-reference-updated@1", {
-        kind: "file-reference-updated",
-        file: {
-          id,
-          threadId,
-          checkoutId: randomUUID(),
-          relativePath: "parser.ts",
-          digest: "a".repeat(64),
-          byteLength: 12,
-          state,
-          version: 1,
-          updatedAt: now,
-        },
-      });
-    };
-    save(ids.otherThread, "completed");
-    save(ids.thread, "failed");
+    save(first.journal, ids.otherThread, "completed");
+    save(first.journal, ids.thread, "failed");
     expect(service.read(ids.thread)).toEqual(before);
     expect(new JournalGoalStore({ journal: first.journal }).read(ids.thread)).toEqual(before);
-    const saved = save(ids.thread, "completed");
+    const saved = save(first.journal, ids.thread, "completed");
     const changed = service.read(ids.thread);
     expect(changed.goal?.version).toBe(before.goal.version);
     expect(changed.goal?.criteria?.map((item) => item.status)).toEqual(["unmet", "met", "unmet"]);

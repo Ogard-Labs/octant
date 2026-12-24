@@ -137,12 +137,20 @@ export function threadGoalCriteriaMet(goal: ThreadGoal): boolean {
  * A turn summary can describe edits made before that turn's checks. Direct
  * edits always count, including ones later in the very same turn.
  */
-export function invalidateCodeGoalChecks(goal: ThreadGoal, summaryTurnId?: string): ThreadGoal {
+export function invalidateCodeGoalChecks(
+  goal: ThreadGoal,
+  summaryTurnId?: string,
+  change?: {
+    readonly sequence: number;
+    readonly passedAt: ReadonlyMap<string, number>;
+  },
+): ThreadGoal {
   if (goal.status === "complete" || goal.criteria === undefined) return goal;
   const expires = (criterion: ThreadGoalCriterion) =>
     criterion.status === "met" &&
     criterion.check !== undefined &&
     criterion.evidence?.kind !== "user-confirmation" &&
+    (change === undefined || (change.passedAt.get(criterion.id) ?? 0) < change.sequence) &&
     (summaryTurnId === undefined || criterion.evidence?.turnId !== summaryTurnId);
   if (!goal.criteria.some(expires)) return goal;
   return {
