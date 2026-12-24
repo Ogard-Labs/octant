@@ -756,16 +756,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (pinnedHistoricalVersionRef.current === nextTipVersionId) {
         pinnedHistoricalVersionRef.current = undefined;
       }
-    } else if (outcome.kind === "unauthorized") {
+    } else {
       // For a pinned version this may be the only read on a live update.
-      // An older in-flight get must not restore the denied snapshot.
+      // An older in-flight get must not restore an inaccessible snapshot.
       loadToken.current += 1;
       setLoading(false);
       pinnedHistoricalVersionRef.current = undefined;
       tipVersionIdRef.current = "";
       setTipVersionId("");
       setHistory([]);
-      clearCanvas("Canvas is not authorized in this workspace.");
+      clearCanvas(
+        outcome.kind === "unavailable"
+          ? outcome.reason
+          : "Canvas is not authorized in this workspace.",
+      );
     }
   }, [clearCanvas, props.client, props.tab.canvasId]);
 
@@ -2098,7 +2102,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         action === "save-docx"
       ) {
         setHtmlFileBusy(false);
-        if (action === "save-docx") {
+        if (action === "save-docx" || action === "save-xlsx") {
           // A save can outlive this tab or finish after a different version
           // was selected. Only follow the version that the edit just saved.
           if (
@@ -2124,7 +2128,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       const choice =
         selection?.form === "docx"
           ? { form: selection.form, versionId: selection.versionId }
-          : selection;
+          : selection?.form === "xlsx"
+            ? { form: selection.form, versionId: selection.versionId, xlsx: selection.xlsx }
+            : selection;
       const request = {
         schemaVersion: 1 as const,
         kind: "canvas-html-file" as const,
@@ -2145,7 +2151,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             : await saveCanvasHtmlFile(
                 htmlFile,
                 request,
-                selection?.form === "docx" ? selection.preview : undefined,
+                selection !== undefined && "preview" in selection ? selection.preview : undefined,
               ),
       );
       setHtmlFileBusy(false);
@@ -4695,7 +4701,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         htmlFile !== undefined ? (
           <CanvasSpreadsheetDownloadDialog
             format={dialog === "save-xlsx" ? "xlsx" : "csv"}
-            source={{ versionId: selectedVersionId, sequence: expectedSequence, workbooks }}
+            source={{
+              versionId: selectedVersionId,
+              sequence: expectedSequence,
+              workbooks,
+              definition,
+            }}
             headVersionId={tipVersionId}
             onClose={() => setDialog(undefined)}
             onDownload={(choice) => {

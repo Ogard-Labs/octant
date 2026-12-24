@@ -5995,13 +5995,30 @@ the dialog. If the Canvas becomes unavailable, close the dialog so that a
 later reload cannot substitute another workbook. Both downloads include
 rows hidden by a filter.
 
-**Save as Excel (.xlsx)…** lists every worksheet in the chosen workbook
-under its exported name, with column and data row counts. **Download XLSX**
-keeps all those sheets together, including supported formulas and formatting.
-Show that detected paths and secrets are redacted and that other workbooks,
-summaries and the rest of the Canvas stay out. Omit a validation list, tone
-rule or range name that would expose a detected path or secret. Replace a
-formula with literal `[redacted]` when its source or evaluated text is unsafe,
+**Save as Excel (.xlsx)…** saves pending edits first. If a different version
+is selected during that save, stop and let the reader review it afresh. Show
+the file name, size and every worksheet under its exported name, with full
+column and data row counts. In one keyboard-scrollable preview, sample the
+first three columns and three data rows of each sheet, keeping the header
+even for empty sheets. Show how much is sampled. Use unformatted values
+calculated with the whole workbook. Apply the writer’s redaction to labels,
+cells and formulas before shortening long text to 48 characters plus an
+ellipsis. Redact unsafe workbook titles in the picker too. Recheck names
+after replacing punctuation. If the suggested file name now contains a
+detected path or secret, show and download it as `canvas.xlsx`.
+
+**Download XLSX** keeps all sheets together, including filtered rows, totals,
+supported formulas and formatting. Explain that unsupported formulas become
+values or errors, detected paths and secrets are redacted, and other workbooks,
+summaries, discarded directions and the rest of the Canvas stay out. The
+window and host enforce the 7 MiB limit. Before handing the file to the
+browser, check the Canvas, version, Excel file type, name, size and every
+workbook part against the review, including cells outside the sample. Report
+that the download was requested.
+
+Omit a validation list, tone rule or range name that would expose a detected
+path or secret. Replace a formula with literal `[redacted]` when its source
+or evaluated text is unsafe,
 so recalculation cannot restore the text. Write only the displayed value or
 error for unsupported formulas. Resolve a sheet reference by name first and
 then by exact sheet ID, writing its exported name into the formula. A hidden,

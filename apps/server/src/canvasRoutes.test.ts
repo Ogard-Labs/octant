@@ -64,6 +64,7 @@ import {
   canvasDocxPreview,
   canvasLookDesignSystem,
   canvasPaperLook,
+  canvasSpreadsheetXlsxPreview,
   defaultShellSettings,
   defaultWindowWorkspace,
   parseCanvasSpreadsheetCsv,
@@ -5752,7 +5753,7 @@ describe("keeping what a person chose", () => {
 });
 
 describe("editable Canvas downloads", () => {
-  function setup(extraBlocks: ReadonlyArray<CanvasBlock> = []) {
+  function setup(extraBlocks: ReadonlyArray<CanvasBlock> = [], title = "Costs: Q3") {
     const projection = new CanvasProjection();
     const refreshCanvasExportTargets = vi.fn(async () => {});
     let active = projectId;
@@ -5800,7 +5801,7 @@ describe("editable Canvas downloads", () => {
       createdAt: later,
       definition: {
         ...first.definition,
-        title: "Costs: Q3",
+        title,
         document: { subtitle: "Selected budget" },
         designSystem: canvasLookDesignSystem("editorial", "dark"),
         blocks: [
@@ -5878,6 +5879,18 @@ describe("editable Canvas downloads", () => {
       },
     };
   }
+
+  it("decodes the reviewed Excel fallback when filename normalization exposes a credential", async () => {
+    const { budget, selected, download } = setup([], "Bearer:abcdefghijklm");
+    const preview = canvasSpreadsheetXlsxPreview(budget, selected.definition);
+    if (preview.kind !== "ready") throw new Error("Expected an Excel preview.");
+    const file = await download("xlsx", selected.versionId, { xlsx: { blockId: budget.blockId } });
+    if (file.kind !== "ready-binary") throw new Error("Expected an Excel workbook.");
+    expect(file.fileName).toBe("canvas.xlsx");
+    expect(file.fileName).toBe(preview.fileName);
+    expect(file.versionId).toBe(selected.versionId);
+    expect(preview.matches(Buffer.from(file.base64, "base64"))).toBe(true);
+  });
 
   it("reopens the selected version's exact Word, workbook and CSV bytes without discarded blocks", async () => {
     const { budget, first, selected, download, journal, refreshCanvasExportTargets } = setup();

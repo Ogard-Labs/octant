@@ -19,6 +19,7 @@ import {
   canvasExportStem,
   canvasPaperLook,
   canvasShareActiveBlocks,
+  canvasSpreadsheetXlsxDownloadName,
   serializeCanvasSpreadsheetCsv,
 } from "@octant/domain";
 
@@ -54,7 +55,12 @@ function editableFile(
     format === "docx"
       ? canvasDocxFileName(title)
       : `${isCanvasShareSafeText(title) ? canvasExportStem(title) : "canvas"}.${format}`;
-  return { kind: "rendered", fileName, mimeType: mimeTypes[format], bytes };
+  return {
+    kind: "rendered",
+    fileName: format === "xlsx" ? canvasSpreadsheetXlsxDownloadName(fileName) : fileName,
+    mimeType: mimeTypes[format],
+    bytes,
+  };
 }
 
 /** Both delivery paths use the same verified file. Only the folder review needs its slide text. */
