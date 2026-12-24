@@ -1,17 +1,22 @@
 import {
+  CANVAS_MAX_DECK_SLIDES,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
   decodeCanvasBlockId,
+  decodeCanvasDefinition,
 } from "@octant/contracts/canvas";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { describe, expect, it } from "vitest";
 import {
   CANVAS_DECK_PPTX_DESCRIPTION,
   CANVAS_DECK_PPTX_SLIDE_EMU,
   buildCanvasDeckPptx,
   buildCanvasEditablePptx,
+  canvasEditablePptxPreview,
 } from "./canvasDeckPptx";
 import { canvasEditableDeck } from "./canvasEditableDeck";
 import { readCanvasPowerPointImport } from "./canvasPowerPointImport";
+import { buildSupportBundleZip } from "./supportBundlePolicy";
 
 /** The entries of a stored zip, read back from its local headers. */
 function entries(bytes: Uint8Array): ReadonlyMap<string, Uint8Array> {
@@ -228,6 +233,138 @@ describe("editable PowerPoint downloads", () => {
       ],
     });
   });
+
+  it("checks the original text and each outgoing paragraph before showing or writing them", () => {
+    const unsafe = block({
+      kind: "rich-text",
+      blockId: "intro",
+      text: "Sales\n- file:internal",
+    });
+    const labels = block({
+      kind: "deck",
+      blockId,
+      title: "Review",
+      slides,
+      header: "Source\u000b/private/plan.txt",
+      footer: "Q3 \ud800",
+    });
+    const choice = canvasEditableDeck([unsafe, metric, table, labels], blockId);
+    if (choice.kind !== "ready") throw new Error(choice.message);
+    expect(choice.slides[0]).toMatchObject({
+      header: "[redacted]",
+      footer: "Q3 �",
+      body: { lines: ["[redacted]"] },
+    });
+    const files = entries(buildCanvasEditablePptx(choice, new Date(0), {}));
+    const slide = text(files, "ppt/slides/slide1.xml");
+    expect(slide).not.toMatch(/private|internal/);
+    expect(slide).toContain("<a:t>Q3 �</a:t>");
+  });
+
+  it("checks the entire reviewed presentation, including relationships and version metadata", () => {
+    const createdAt = decodeUtcTimestamp("2026-12-22T12:00:00.000Z");
+    const definition = decodeCanvasDefinition({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      title: "/private/report.txt",
+      blocks: [intro, metric, table, deck],
+      sourceManifest: [],
+      provenance: {
+        hostId: "local",
+        mode: "chat",
+        projectId: null,
+        threadId: "44444444-4444-4444-8444-444444444444",
+        actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" },
+        providerInstanceId: "55555555-5555-4555-8555-555555555555",
+        modelId: "model-1",
+        createdAt,
+      },
+    });
+    const preview = canvasEditablePptxPreview({ definition, createdAt }, blockId);
+    if (preview.kind !== "ready") throw new Error("Expected a presentation");
+    expect(preview.fileName).toBe("canvas.pptx");
+    expect(preview.slideCount).toBe(3);
+    expect(preview.text).toContain("Sales & support\n- East\n- West");
+    expect(preview.text).toContain("87%\nRetention");
+    expect(preview.text).toContain("North · 12%\n[redacted] · 9%");
+    expect(preview.text).not.toMatch(/Private notes|secret-row-id|private|0123456789abcdef/);
+    const choice = canvasEditableDeck(definition.blocks, blockId);
+    if (choice.kind !== "ready") throw new Error(choice.message);
+    const date = new Date(createdAt);
+    const bytes = buildCanvasEditablePptx(choice, date, {});
+    expect(preview.byteLength).toBe(bytes.byteLength);
+    expect(preview.matches(bytes)).toBe(true);
+    expect(preview.matches(buildCanvasEditablePptx(choice, new Date(0), {}))).toBe(false);
+    const files = entries(bytes);
+    for (const [name, before, after] of [
+      ["ppt/_rels/presentation.xml.rels", "slide3.xml", "slide2.xml"],
+      ["docProps/core.xml", "Review", "Hidden"],
+      ["ppt/slides/slide3.xml", "North", "South"],
+    ] as const) {
+      const changed = buildSupportBundleZip(
+        [...files].map(([path, contents]) => ({
+          path,
+          contents: path === name ? text(files, path).replace(before, after) : contents,
+        })),
+        date,
+      );
+      expect(changed.byteLength).toBe(preview.byteLength);
+      expect(preview.matches(changed)).toBe(false);
+    }
+  });
+
+  it.each([
+    ["headline", 480, 6],
+    ["split", 320, 3],
+  ] as const)(
+    "keeps every slide at the %s text and table limits and refuses overflow",
+    (layout, characters, width) => {
+      const prose = "A".repeat(characters - 14) + "\nB".repeat(7);
+      const paragraph = (text: string) => block({ kind: "rich-text", blockId: "text", text });
+      const grid = (count: number) =>
+        block({
+          kind: "table",
+          blockId: "grid",
+          columns: Array.from({ length: count }, (_, i) => ({
+            id: `c${i}`,
+            label: `Column ${i}`,
+            type: "text",
+          })),
+          rows: Array.from({ length: 6 }, () => Array.from({ length: count }, () => "Cell")),
+        });
+      const full = block({
+        kind: "deck",
+        blockId,
+        title: "Results",
+        slides: Array.from({ length: CANVAS_MAX_DECK_SLIDES }, (_, index) => ({
+          slideId: `s${index}`,
+          blockId: index % 2 === 0 ? "text" : "grid",
+          layout,
+        })),
+      });
+      const choice = canvasEditableDeck([paragraph(prose), grid(width), full], blockId);
+      if (choice.kind !== "ready") throw new Error(choice.message);
+      const reopened = readCanvasPowerPointImport(
+        buildCanvasEditablePptx(choice, new Date(0), {}),
+        undefined,
+      );
+      if (!reopened.ok) throw new Error(reopened.message);
+      expect(reopened.parts.filter((part) => part.kind === "heading")).toHaveLength(
+        CANVAS_MAX_DECK_SLIDES,
+      );
+      const last = reopened.parts.at(-1);
+      expect(last?.kind === "table" && last.header).toHaveLength(width);
+      expect(last?.kind === "table" && last.rows).toHaveLength(6);
+      for (const sources of [
+        [paragraph(prose + "X"), grid(width)],
+        [paragraph(prose), grid(width + 1)],
+      ]) {
+        expect(canvasEditableDeck([...sources, full], blockId)).toMatchObject({
+          kind: "unavailable",
+          message: expect.stringContaining("Print / Save PDF"),
+        });
+      }
+    },
+  );
 
   it("refuses the entire deck on unsupported content or an ambiguous or missing source", () => {
     for (const source of [

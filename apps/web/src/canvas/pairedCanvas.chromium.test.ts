@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import { parseCanvasSpreadsheetXlsx } from "@octant/domain";
+import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
 import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
 import { resolve } from "node:path";
 import { chromium, type BrowserServer, type Page } from "playwright-core";
@@ -64,6 +65,72 @@ async function checkWordDownload(page: Page, origin: string, artifacts: string) 
       expect(word.parts).toContainEqual({ kind: "text", markdown: "**Approved** text" });
       expect(word.parts).toContainEqual({ kind: "text", markdown: "\\[redacted\\]" });
       await page.getByText("Download requested for Earlier report.docx.").waitFor();
+    }
+  }
+}
+
+async function checkPowerPointDownload(page: Page, origin: string, artifacts: string) {
+  for (const mode of ["light", "dark"]) {
+    for (const width of [340, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${origin}/canvas-inventory-browser-evidence.html?powerpoint=${mode}`);
+      await page.getByRole("button", { name: "More Canvas actions" }).press("Enter");
+      await page.getByRole("menuitem", { name: "Save as PowerPoint (.pptx)…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Save as PowerPoint" });
+      const button = dialog.getByRole("button", { name: "Download PPTX" });
+      await button.waitFor();
+      expect(await button.isDisabled()).toBe(true);
+      expect(await dialog.innerText()).toContain("Slide 2 cannot be made editable");
+      expect(await page.locator("html").getAttribute("data-octant-theme-mode")).toBe(mode);
+      const file = `powerpoint-${mode}-${width}`;
+      await checkOfficeDialog(
+        page,
+        "Save as PowerPoint",
+        resolve(artifacts, `${file}-blocked.png`),
+      );
+      await dialog.getByRole("combobox", { name: "Deck" }).press("Enter");
+      await page.getByRole("option", { name: "2. Report" }).waitFor();
+      expect(await page.getByRole("option", { name: /Discarded deck/ }).count()).toBe(0);
+      await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "option");
+      await page.keyboard.press("End");
+      await page.waitForFunction(() => document.activeElement?.textContent?.includes("2. Report"));
+      await page.keyboard.press("Enter");
+      const preview = dialog.getByRole("region", { name: "PowerPoint preview" });
+      await preview.waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "combobox");
+      expect(await dialog.innerText()).toContain("Version 1 · A newer version is available.");
+      expect(await dialog.innerText()).toMatch(/Earlier report\.pptx · \d+ KB · 3 editable slides/);
+      expect(await preview.innerText()).toContain("Design · 150\n[redacted] · 80");
+      expect(await preview.innerText()).not.toMatch(/private|My own notes|Last slide|Signed Q3/);
+      await page.keyboard.press("Tab");
+      expect(
+        await preview.evaluate(
+          (element) =>
+            element === document.activeElement && element.scrollWidth <= element.clientWidth + 1,
+        ),
+      ).toBe(true);
+      await checkOfficeDialog(page, "Save as PowerPoint", resolve(artifacts, `${file}.png`));
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      expect(await button.evaluate((element) => element === document.activeElement)).toBe(true);
+      const pending = page.waitForEvent("download");
+      await page.keyboard.press("Enter");
+      const download = await pending;
+      expect(download.suggestedFilename()).toBe("Earlier report.pptx");
+      const path = resolve(artifacts, `${file}.pptx`);
+      await download.saveAs(path);
+      const deck = readCanvasPowerPointImport(await readFile(path), undefined);
+      if (!deck.ok) throw new Error(deck.message);
+      expect(deck.found.images).toBe(0);
+      expect(deck.parts.filter((part) => part.kind === "heading")).toHaveLength(3);
+      expect(deck.parts.find((part) => part.kind === "table")).toMatchObject({
+        header: ["Team", "Cost"],
+        rows: [
+          ["Design", "150"],
+          ["[redacted]", "80"],
+        ],
+      });
+      await page.getByText("Download requested for Earlier report.pptx.").waitFor();
     }
   }
 }
@@ -236,7 +303,7 @@ async function checkFolderCopy(page: Page, origin: string, artifacts: string) {
 
 // Hosted, isolated rendered QA; ordinary local unit runs do not launch an app.
 it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
-  "checks paired public links, reviewed Word and Excel downloads and a folder copy through receipt history",
+  "checks paired public links, reviewed Office downloads and a folder copy through receipt history",
   async () => {
     const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE ?? "/usr/bin/google-chrome";
     expect(process.env.CI).toBe("true");
@@ -345,6 +412,7 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
         path: resolve(artifacts, "public-links-unavailable.png"),
       });
       await checkWordDownload(page, origin, artifacts);
+      await checkPowerPointDownload(page, origin, artifacts);
       await checkExcelDownload(page, origin, artifacts);
       await checkFolderCopy(page, origin, artifacts);
       expect(failures).toEqual([]);

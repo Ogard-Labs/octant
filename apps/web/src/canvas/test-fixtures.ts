@@ -1,10 +1,19 @@
 import {
   CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlockId,
   decodeCanvasDefinition,
   decodeCanvasSpreadsheetBlock,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
-import { loginSequenceExample, orderStateExample, settingsScreenExample } from "@octant/domain";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
+import {
+  buildCanvasEditablePptx,
+  canvasEditableDeck,
+  canvasPaperLook,
+  loginSequenceExample,
+  orderStateExample,
+  settingsScreenExample,
+} from "@octant/domain";
 import { decodeCanvasActionBlock, type CanvasActionBlock } from "@octant/contracts/canvas-actions";
 
 const ids = {
@@ -317,6 +326,96 @@ export function earlierSpreadsheetDocument(format: "csv" | "xlsx") {
     ],
   });
   return { definition, forecast };
+}
+
+/** Two equally named choices and one discarded deck in the historical version. */
+export function earlierPowerPointDocument() {
+  const createdAt = decodeUtcTimestamp("2026-09-05T05:06:07.000Z");
+  const mixed = {
+    ...base,
+    kind: "deck",
+    blockId: "mixed",
+    title: "Report",
+    slides: [
+      { slideId: "a", blockId: "end" },
+      { slideId: "b", blockId: "progress" },
+    ],
+  };
+  const definition = decodeCanvasDefinition({
+    ...canvasFixture,
+    title: "Earlier report",
+    blocks: [
+      { ...base, kind: "rich-text", blockId: "intro", text: "First slide\n- East\n- West" },
+      {
+        ...base,
+        kind: "metric",
+        blockId: "ratio",
+        label: "Volume",
+        value: 0.45,
+        format: "percent",
+      },
+      { ...base, kind: "rich-text", blockId: "end", text: "Last slide" },
+      { ...base, kind: "progress", blockId: "progress", label: "Tracker", value: 0.2 },
+      {
+        ...base,
+        kind: "table",
+        blockId: "costs",
+        columns: [
+          { id: "team", label: "Team", type: "text" },
+          { id: "amount", label: "Cost", type: "number" },
+        ],
+        rows: [
+          ["Design", 150],
+          ["/private/details.txt", 80],
+        ],
+      },
+      {
+        ...mixed,
+        blockId: "old",
+        title: "Discarded deck",
+        slides: [
+          { slideId: "f", blockId: "end" },
+          { slideId: "g", blockId: "progress" },
+        ],
+      },
+      mixed,
+      {
+        ...base,
+        kind: "deck",
+        blockId: "review",
+        title: "Report",
+        header: "Quarterly review",
+        footer: "Operations",
+        slides: [
+          { slideId: "c", blockId: "intro", title: "Highlights", notes: "My own notes" },
+          { slideId: "d", blockId: "ratio", takeaway: "/private/details.txt" },
+          { slideId: "e", blockId: "costs", title: "Budget" },
+        ],
+      },
+    ],
+    directions: [
+      {
+        directionId: "old",
+        name: "Old plan",
+        status: "discarded",
+        origin: {
+          versionId: "22222222-2222-4222-8222-222222222222",
+          sequence: 1,
+          blockId: "intro",
+        },
+        blockIds: ["old"],
+        createdAt: chatProvenance.createdAt,
+      },
+    ],
+  });
+  const deck = canvasEditableDeck(definition.blocks, decodeCanvasBlockId("review"));
+  if (deck.kind !== "ready") throw new Error(deck.message);
+  const bytes = buildCanvasEditablePptx(
+    deck,
+    new Date(createdAt),
+    canvasPaperLook(definition.designSystem),
+  );
+  return { definition, createdAt, bytes };
 }
 
 /** A saved document with a mix of editable content, media and discarded text. */
