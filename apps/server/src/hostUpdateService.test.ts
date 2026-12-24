@@ -1,5 +1,13 @@
 import { createHash, createPrivateKey, generateKeyPairSync, randomUUID, sign } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { format } from "node:util";
@@ -27,8 +35,10 @@ import {
 import {
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
+  HostUpdateLockError,
   HostUpdatePolicyStore,
   HostUpdateStateStore,
+  claimHostUpdateContextFile,
   encodeHeadlessArtifactManifest,
   encodeHeadlessArtifactSignature,
   isPathConfinedWithin,
@@ -37,6 +47,8 @@ import {
   readInstallationRecord,
   resolveHostRuntimePaths,
   signHeadlessArtifactManifest,
+  writeHostUpdateContextFile,
+  writeHostUpdatePendingFile,
   writeHostUpdateResultFile,
   writeInstallationRecord,
   type HeadlessArtifactManifest,
@@ -56,6 +68,7 @@ import {
   launchOutOfServiceUpgrade,
   resolveHostUpdateEnvironment,
   type LaunchOutOfServiceUpgradeInput,
+  type LaunchOutOfServiceUpgradeResult,
 } from "./hostUpdateRunner";
 import { HostUpdateService } from "./hostUpdateService";
 import { Journal } from "./persistence/journal";
@@ -1239,6 +1252,51 @@ describe("HostUpdateService standalone headless lifecycle", () => {
     expect(pinned.state).toBe("update-available");
     expect(pinned.toVersion).toBe("0.2.0");
     expect(downloadCalls).toHaveLength(2);
+    // A signed download may vanish between completion and preparation. A different
+    // verified build in the same folder must never become the reviewed offer.
+    for (const selector of [
+      { ring: "stable", targetVersion: "0.3.0" },
+      { ring: "candidate", targetVersion: "0.3.0-candidate.20261218.2" },
+    ] as const) {
+      const ready = {
+        target: TARGET,
+        ring: selector.ring,
+        state: "ready",
+        downloadId: decodeAggregateId(randomUUID()),
+        version: selector.targetVersion,
+      } as const;
+      vi.spyOn(builds, "download").mockReturnValueOnce(ready);
+      vi.spyOn(builds, "downloadProgress").mockReturnValueOnce(ready);
+      expect(
+        await service.handle({
+          action: "prepare",
+          requestId: decodeAggregateId(randomUUID()),
+          expectedCurrentVersion: "0.1.0",
+          ...selector,
+        }),
+      ).toMatchObject({ state: "refused", failureReason: "build-unverified" });
+    }
+    const replacingId = decodeAggregateId(randomUUID());
+    const intent = {
+      requestId: replacingId,
+      expectedCurrentVersion: "0.1.0",
+      targetVersion: "0.2.0",
+    };
+    expect(await service.handle({ ...intent, action: "prepare" })).toMatchObject({
+      state: "update-available",
+    });
+    const replacement = buildSignedHeadlessFixture({
+      version: "0.2.0",
+      storeVersion: 2,
+      ring: "stable",
+      privateKeyBase64: keys.privateKeyBase64,
+    });
+    const archive = join(folder, `octant-0.2.0-${TARGET}.tar.gz`);
+    writeFileSync(archive, replacement.tarBytes);
+    expect(
+      await service.handle({ ...intent, action: "start", drain: { kind: "stop-now" } }),
+    ).toMatchObject({ state: "refused", failureReason: "digest-mismatch" });
+    writeFileSync(archive, broken.tarBytes);
     // The device may have spent time at a confirmation prompt since inspecting the host.
     await policyStore.update({ mode: "pinned", pinnedVersion: "0.1.0" });
     const started = await service.handle({
@@ -1342,23 +1400,33 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       lastHealthyStoreVersion: 1,
     });
     const keys = makeKeyPair();
-    const release = buildSignedHeadlessFixture({
-      version: "0.2.0",
-      storeVersion: 2,
-      ring: "stable",
-      privateKeyBase64: keys.privateKeyBase64,
-    });
+    const candidateKeys = makeKeyPair();
+    const signedRelease = (
+      version: string,
+      ring: "stable" | "candidate" = "stable",
+      storeVersion = 2,
+    ) =>
+      buildSignedHeadlessFixture({
+        version,
+        storeVersion,
+        ring,
+        privateKeyBase64: (ring === "stable" ? keys : candidateKeys).privateKeyBase64,
+      });
+    let release = signedRelease("0.2.0");
     const baseUrl = "https://updates.octant.example";
-    const listingUrl = `${baseUrl}/stable/${TARGET}.octant-headless.json`;
     const fetchRelease = vi.fn(async (input: string | URL | Request, _init?: RequestInit) => {
+      const listingUrl = `${baseUrl}/${release.feedDocument.release.ring}/${TARGET}.octant-headless.json`;
       if (String(input) === listingUrl) return Response.json(release.feedDocument);
       if (String(input) === release.artifactUrl)
         return new Response(new Uint8Array(release.tarBytes));
       return new Response(null, { status: 404 });
     });
-    const launchUpgrade = vi.fn(async (_input: LaunchOutOfServiceUpgradeInput) => ({
-      status: "launched" as const,
-    }));
+    const launchUpgrade = vi.fn(
+      async (input: LaunchOutOfServiceUpgradeInput): Promise<LaunchOutOfServiceUpgradeResult> => {
+        renameSync(input.updateContextPath, `${input.updateContextPath}.claimed`);
+        return { status: "launched" as const };
+      },
+    );
     const answerApproval = vi.fn(async () => undefined);
     const approval = decodeWorkRequestRecordInput({
       projectId: randomUUID(),
@@ -1378,7 +1446,10 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       actorId: Schema.decodeUnknownSync(ActorId)(randomUUID()),
     } as const;
 
-    function boot(version: "0.1.0" | "0.2.0") {
+    function boot(
+      version: "0.0.9" | "0.1.0" | "0.2.0",
+      options: { readonly root?: string; readonly readStore?: () => Promise<number> } = {},
+    ) {
       const { connection, journal } = createJournalFixture(dir, clock);
       const requests = new WorkRequestService({
         eventStore: new WorkRequestEventStore({ journal, uuid: randomUUID }),
@@ -1404,7 +1475,7 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         pendingApprovals: requests.listPending(approval.projectId).length,
       });
       const currentVersion = () => version;
-      const readInstalledStoreVersion = async () => (version === "0.1.0" ? 1 : 2);
+      const readInstalledStoreVersion = async () => (version === "0.2.0" ? 2 : 1);
       const service = new HostUpdateService({
         hostKind: "headless",
         currentVersion,
@@ -1413,7 +1484,7 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         arch: ARCH,
         uid: process.getuid?.() ?? 0,
         stateDirectory: dir,
-        installRoot,
+        installRoot: options.root ?? installRoot,
         resultPath,
         pendingPath,
         policyStore,
@@ -1424,11 +1495,15 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         journal,
         clock,
         uuid: randomUUID,
-        readInstalledStoreVersion,
+        readInstalledStoreVersion: options.readStore ?? readInstalledStoreVersion,
         launchUpgrade,
         builds: createHeadlessBuilds({
           folder: join(dir, "builds"),
-          trustedKeys: { stable: [keys.publicKeyBase64], candidate: [], preview: [] },
+          trustedKeys: {
+            stable: [keys.publicKeyBase64],
+            candidate: [candidateKeys.publicKeyBase64],
+            preview: [],
+          },
           feed: {
             baseUrl,
             ring: () => "stable",
@@ -1463,6 +1538,7 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
         drain,
         requests,
         connect: pairedClients(service, dir),
+        policyStore,
         stateStore,
         replay: () =>
           journal.replay({
@@ -1481,6 +1557,23 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       answerApproval,
       fetchRelease,
       launchUpgrade,
+      offer: (version: string, ring: "stable" | "candidate" = "stable") => {
+        release = signedRelease(version, ring);
+      },
+      cache: (version: string, ring: "stable" | "candidate", storeVersion: number) => {
+        const build = signedRelease(version, ring, storeVersion);
+        mkdirSync(join(dir, "builds"), { recursive: true });
+        writeFileSync(join(dir, "builds", `octant-${version}-${TARGET}.tar.gz`), build.tarBytes);
+      },
+      retain: (version: string, storeVersion: number) => {
+        const build = signedRelease(version, "stable", storeVersion);
+        const root = join(installRoot, "versions", version);
+        mkdirSync(root, { recursive: true });
+        writeFileSync(
+          join(root, HEADLESS_ARTIFACT_MANIFEST_FILENAME),
+          readFileSync(join(build.root, HEADLESS_ARTIFACT_MANIFEST_FILENAME)),
+        );
+      },
       advance: (seconds: number) => {
         now += seconds * 1000;
       },
@@ -1488,6 +1581,539 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       dir,
     };
   }
+
+  it.each([
+    { code: "operation-busy", status: 409 },
+    { code: "lock-unavailable", status: 503 },
+  ] as const)(
+    "keeps the saved channel and pin when a policy write fails with $code",
+    async ({ code, status }) => {
+      const fixture = await setup();
+      const host = fixture.boot("0.1.0");
+      const client = host.connect(owner);
+      await client.post({
+        action: "set-policy",
+        policy: { mode: "pinned", pinnedVersion: "0.1.0" },
+      });
+      const before = await host.policyStore.read();
+      const state = await host.stateStore.read();
+      vi.spyOn(host.policyStore, "update").mockRejectedValueOnce(
+        new HostUpdateLockError("policy", code),
+      );
+      const change = {
+        action: "set-policy",
+        policy: { mode: "manual", ring: "candidate", pinnedVersion: null },
+      } as const;
+      expect(await client.post(change, status)).toMatchObject({
+        error: expect.stringContaining("policy"),
+      });
+      expect(await host.policyStore.read()).toEqual(before);
+      expect(await host.stateStore.read()).toEqual(state);
+      expect(host.service.cachedPolicyMode()).toBe("pinned");
+      expect(await client.post(change)).toMatchObject({
+        policy: { mode: "manual", ring: "candidate" },
+      });
+      expect(fixture.fetchRelease).not.toHaveBeenCalled();
+      expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+    },
+  );
+
+  it("refreshes the signed listing on cadence while a downloaded release is still cached", async () => {
+    const fixture = await setup();
+    const host = fixture.boot("0.1.0");
+    const client = host.connect(owner);
+    await client.post({ action: "set-policy", policy: { mode: "download", cadenceHours: 1 } });
+    client.disconnect();
+    const staged = { kind: "defer", reason: "download-only", version: "0.2.0" };
+    expect(await host.scheduler.tick()).toEqual(staged);
+    expect(fixture.fetchRelease).toHaveBeenCalledTimes(2);
+    const lastCheck = (await host.stateStore.read()).lastCheckAt;
+    fixture.advance(60);
+    expect(await host.scheduler.tick()).toEqual(staged);
+    expect((await host.stateStore.read()).lastCheckAt).toEqual(lastCheck);
+    expect(fixture.fetchRelease).toHaveBeenCalledTimes(2);
+    fixture.advance(2 * 3600);
+    expect(await host.scheduler.tick()).toEqual(staged);
+    // Refresh the signed listing without downloading the same bytes again.
+    expect(fixture.fetchRelease).toHaveBeenCalledTimes(3);
+    fixture.offer("0.3.0");
+    fixture.advance(2 * 3600);
+    expect(await host.scheduler.tick()).toEqual({ ...staged, version: "0.3.0" });
+    expect((await host.stateStore.read()).availableVersion).toBe("0.3.0");
+    expect(fixture.fetchRelease).toHaveBeenCalledTimes(5);
+    expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+  });
+
+  it("lifts the drain and backs off after a full disk prevents runner handoff", async () => {
+    const fixture = await setup();
+    const host = fixture.boot("0.1.0");
+    const client = host.connect(owner);
+    await client.post({ action: "set-policy", policy: { mode: "install-when-idle" } });
+    client.disconnect();
+    const history = host.replay();
+    fixture.launchUpgrade.mockRejectedValueOnce(
+      Object.assign(new Error(`No space for the runner in ${fixture.dir}`), { code: "ENOSPC" }),
+    );
+    expect(await host.scheduler.tick()).toMatchObject({ kind: "install" });
+    await expect.poll(() => host.service.isUpdateInFlight(), { timeout: 5000 }).toBe(false);
+    expect(host.drain.status()).toEqual({ state: "not-draining" });
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+    expect(await host.connect(owner).post({ action: "status" })).toMatchObject({
+      state: "failed",
+      fromVersion: "0.1.0",
+      failureReason: "install-failed",
+    });
+    const replayed = host.replay();
+    expect(replayed.slice(0, history.length)).toEqual(history);
+    expect(replayed.slice(history.length)).toMatchObject([
+      { eventName: HOST_UPDATE_REQUESTED_EVENT_NAME },
+      { eventName: HOST_UPDATE_STEP_EVENT_NAME },
+    ]);
+    expectRedacted(JSON.stringify(replayed.slice(history.length)), fixture.dir);
+    host.stop();
+    const restarted = fixture.boot("0.1.0");
+    await restarted.service.reconcileStartupResult();
+    const [launch] = fixture.launchUpgrade.mock.calls[0] ?? [];
+    if (!launch) throw new Error("Missing failed handoff");
+    expect(
+      await restarted.connect(owner).post({
+        action: "status",
+        requestId: decodeAggregateId(launch.requestId),
+      }),
+    ).toMatchObject({ state: "failed", failureReason: "install-failed", step: "swap" });
+    expect(await restarted.scheduler.tick()).toMatchObject({ kind: "idle", reason: "backoff" });
+    expect(restarted.replay()).toEqual(replayed);
+    expect(fixture.launchUpgrade).toHaveBeenCalledOnce();
+  });
+
+  it.each(["upgrade", "rollback"])(
+    "retains a claimed %s when the launcher loses its reply",
+    async (mode) => {
+      const fixture = await setup();
+      const host = fixture.boot("0.1.0");
+      fixture.launchUpgrade.mockImplementationOnce(async ({ updateContextPath }) => {
+        if (!(await claimHostUpdateContextFile(updateContextPath, "claimed")))
+          throw new Error("Missing context");
+        if (mode === "upgrade") throw new Error("Lost reply");
+        return { status: "failed" };
+      });
+      if (mode === "upgrade") {
+        await host.connect(owner).post(schedule);
+        fixture.advance(60);
+        expect(await host.scheduler.tick()).toMatchObject({ kind: "install" });
+      } else {
+        fixture.retain("0.0.9", 1);
+        await host.service.rollback({
+          requestId: decodeAggregateId(randomUUID()),
+          expectedCurrentVersion: "0.1.0",
+          targetVersion: "0.0.9",
+          drain: { kind: "stop-now" },
+        });
+      }
+      await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce(), {
+        timeout: 5000,
+      });
+      const launch = fixture.launchUpgrade.mock.calls[0]?.[0];
+      if (!launch) throw new Error("Missing launch");
+      await vi.waitFor(async () =>
+        expect(
+          await readHostUpdateContextFile(`${launch.updateContextPath}.claimed`),
+        ).toBeDefined(),
+      );
+      const pending = await readHostUpdatePendingFile(fixture.pendingPath);
+      if (!pending) throw new Error("Lost pending install");
+      expect(host.service.isUpdateInFlight()).toBe(true);
+      expect(
+        host.replay().filter((row) => row.eventName === HOST_UPDATE_STEP_EVENT_NAME),
+      ).toHaveLength(0);
+      host.stop();
+
+      const { startedAt: _startedAt, ...intent } = pending;
+      await writeHostUpdateResultFile(fixture.resultPath, {
+        ...intent,
+        outcome: "updated",
+        step: "health-check",
+        completedAt: decodeUtcTimestamp(fixture.clock()),
+      });
+      const alias = join(fixture.dir, "install-alias");
+      symlinkSync(fixture.installRoot, alias, "dir");
+      const restarted = fixture.boot(mode === "upgrade" ? "0.2.0" : "0.0.9", { root: alias });
+      await restarted.service.reconcileStartupResult();
+      expect(
+        await restarted.service.handle({ action: "status", requestId: intent.requestId }),
+      ).toMatchObject({ state: "updated" });
+      expect(restarted.service.isUpdateInFlight()).toBe(false);
+      expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+      expect(
+        restarted.replay().filter((row) => row.eventName === HOST_UPDATE_STEP_EVENT_NAME),
+      ).toHaveLength(1);
+    },
+  );
+
+  it("reports a failed handoff without assuming the previous version is still selected", async () => {
+    const fixture = await setup();
+    const first = fixture.boot("0.1.0");
+    const client = first.connect(owner);
+    await client.post({ action: "set-policy", policy: { mode: "install-when-idle" } });
+    client.disconnect();
+    expect(await first.scheduler.tick()).toMatchObject({ kind: "install" });
+    await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce(), { timeout: 5000 });
+    const pending = await readHostUpdatePendingFile(fixture.pendingPath);
+    if (!pending) throw new Error("Missing pending upgrade");
+    first.stop();
+    const { startedAt: _startedAt, ...intent } = pending;
+    await writeHostUpdateResultFile(fixture.resultPath, {
+      ...intent,
+      outcome: "failed",
+      step: "swap",
+      failureReason: "install-failed",
+      completedAt: decodeUtcTimestamp(fixture.clock()),
+    });
+    // The runner switched the binary before it failed to reinstall the unit.
+    for (const boot of [1, 2]) {
+      const host = fixture.boot("0.2.0");
+      await host.service.reconcileStartupResult();
+      const status = await host.service.handle({ action: "status", requestId: intent.requestId });
+      expect(status, `boot ${boot}`).toMatchObject({
+        state: "failed",
+        failureReason: "install-failed",
+        message:
+          "Octant could not finish the update from 0.1.0 to 0.2.0. Check the service status and running version.",
+      });
+      host.stop();
+    }
+    expect(fixture.launchUpgrade).toHaveBeenCalledOnce();
+  });
+
+  it("preserves installation failures across successful cached retries and quarantines on the third failure", async () => {
+    const fixture = await setup();
+    let host = fixture.boot("0.1.0");
+    const client = host.connect(owner);
+    await client.post({ action: "set-policy", policy: { mode: "install-when-idle" } });
+    client.disconnect();
+    for (const attempt of [1, 2, 3]) {
+      expect(await host.scheduler.tick()).toMatchObject({ kind: "install", version: "0.2.0" });
+      await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledTimes(attempt), {
+        timeout: 5000,
+      });
+      const pending = await readHostUpdatePendingFile(fixture.pendingPath);
+      if (!pending) throw new Error("Missing pending upgrade");
+      host.stop();
+      const { startedAt: _startedAt, ...intent } = pending;
+      await writeHostUpdateResultFile(fixture.resultPath, {
+        ...intent,
+        outcome: "failed",
+        step: "swap",
+        failureReason: "install-failed",
+        completedAt: decodeUtcTimestamp(fixture.clock()),
+      });
+      host = fixture.boot("0.1.0");
+      const writes = vi.spyOn(host.stateStore, "write");
+      await Promise.all([
+        host.service.reconcileStartupResult(),
+        host.service.handle({ action: "status", requestId: intent.requestId }),
+        host.service.inspect(),
+      ]);
+      expect(writes).toHaveBeenCalledTimes(1);
+      expect(await host.stateStore.read()).toMatchObject({
+        failedInstall: { version: "0.2.0", count: attempt },
+        quarantinedVersions: attempt === 3 ? ["0.2.0"] : [],
+      });
+      expect(await host.scheduler.tick()).toMatchObject({ kind: "idle", reason: "backoff" });
+      fixture.advance(3600);
+    }
+    expect(await host.scheduler.tick()).toMatchObject({ kind: "defer", reason: "quarantined" });
+    expect(fixture.launchUpgrade).toHaveBeenCalledTimes(3);
+    expect(fixture.fetchRelease).toHaveBeenCalledTimes(2);
+    await host.service.clearQuarantine("0.2.0");
+    expect((await host.stateStore.read()).failedInstall).toBeUndefined();
+  });
+
+  it("does not start the same request while preparation is reading policy", async () => {
+    const fixture = await setup();
+    fixture.cache("0.2.0", "stable", 2);
+    const host = fixture.boot("0.1.0");
+    const read = host.policyStore.read.bind(host.policyStore);
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    vi.spyOn(host.policyStore, "read").mockImplementationOnce(async () => {
+      entered.resolve();
+      await resume.promise;
+      return read();
+    });
+    const requestId = decodeAggregateId(randomUUID());
+    const request = { requestId, expectedCurrentVersion: "0.1.0" };
+    const preparing = host.service.handle({ ...request, action: "prepare" });
+    await entered.promise;
+    const start = () =>
+      host.service.handle({
+        ...request,
+        action: "start",
+        targetVersion: "0.2.0",
+        drain: { kind: "wait", minutes: 1 },
+      });
+    try {
+      expect(await start()).toMatchObject({ state: "preparing" });
+      expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+    } finally {
+      resume.resolve();
+    }
+    expect(await preparing).toMatchObject({ state: "update-available" });
+    expect(await start()).toMatchObject({ state: "running" });
+    await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce(), { timeout: 5000 });
+  });
+
+  it("keeps a paired fleet check on the saved channel and reports a pin before fetching", async () => {
+    const fixture = await setup();
+    const first = fixture.boot("0.1.0");
+    const ownerClient = first.connect(owner);
+    await ownerClient.post({
+      action: "set-policy",
+      policy: { mode: "pinned", pinnedVersion: "0.1.0" },
+    });
+    ownerClient.disconnect();
+    first.stop();
+    const host = fixture.boot("0.1.0");
+    const client = host.connect(owner);
+    const prepare = async (ring?: "stable") => {
+      const requestId = decodeAggregateId(randomUUID());
+      let status = decodeHostUpdateStatus(
+        await client.post({
+          action: "prepare",
+          requestId,
+          expectedCurrentVersion: "0.1.0",
+          ...(ring ? { ring } : {}),
+        }),
+      );
+      if (status.state === "preparing") {
+        await expect
+          .poll(
+            async () => {
+              status = decodeHostUpdateStatus(await client.post({ action: "status", requestId }));
+              return status.state;
+            },
+            { timeout: 5000 },
+          )
+          .not.toBe("preparing");
+      }
+      return status;
+    };
+    expect(await prepare()).toMatchObject({ state: "refused", failureReason: "pinned" });
+    expect(fixture.fetchRelease).not.toHaveBeenCalled();
+    expect(await prepare("stable")).toMatchObject({
+      state: "update-available",
+      toVersion: "0.2.0",
+    });
+    await client.post({ action: "set-policy", policy: { mode: "pinned", pinnedVersion: "0.2.0" } });
+    const start = (ring?: "stable") =>
+      client.post({
+        action: "start",
+        requestId: decodeAggregateId(randomUUID()),
+        expectedCurrentVersion: "0.1.0",
+        drain: { kind: "stop-now" },
+        ...(ring ? { ring } : {}),
+      });
+    // A cached version matching the pin is not an explicit exact request.
+    expect(await start()).toMatchObject({ state: "refused", failureReason: "pinned" });
+    expect(await start("stable")).toMatchObject({ state: "refused", failureReason: "pinned" });
+    await client.post({ action: "set-policy", policy: { mode: "manual", pinnedVersion: null } });
+    const offered = await prepare();
+    if (!offered.requestId) throw new Error("Missing request");
+    expect(offered).toMatchObject({ state: "update-available", ring: "stable" });
+    await client.post({ action: "set-policy", policy: { ring: "candidate" } });
+    expect(
+      await client.post({
+        action: "start",
+        requestId: offered.requestId,
+        expectedCurrentVersion: "0.1.0",
+        drain: { kind: "stop-now" },
+      }),
+    ).toMatchObject({ state: "refused", failureReason: "version-mismatch" });
+    expect(await start()).toMatchObject({
+      state: "refused",
+      ring: "candidate",
+      failureReason: "build-unverified",
+    });
+    expect(await prepare()).toMatchObject({ state: "refused", ring: "candidate" });
+    expect(String(fixture.fetchRelease.mock.calls.at(-1)?.[0])).toContain("/candidate/");
+    expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { cached: "0.1.0-candidate.20261218.1", storeVersion: 2 },
+    { cached: "0.3.0-candidate.20261218.1", storeVersion: 1 },
+  ])(
+    "checks the channel feed when cached $cached is ineligible",
+    async ({ cached, storeVersion }) => {
+      const fixture = await setup();
+      const host = fixture.boot("0.2.0");
+      const client = host.connect(owner);
+      const offered = "0.3.0-candidate.20261218.2";
+      fixture.cache("0.2.0", "stable", 2);
+      fixture.cache(cached, "candidate", storeVersion);
+      fixture.offer(offered, "candidate");
+      if (storeVersion === 1) {
+        expect(
+          await client.post({
+            action: "prepare",
+            requestId: decodeAggregateId(randomUUID()),
+            expectedCurrentVersion: "0.2.0",
+            ring: "candidate",
+            targetVersion: cached,
+          }),
+        ).toMatchObject({ state: "refused", failureReason: "downgrade-refused" });
+        expect(fixture.fetchRelease).not.toHaveBeenCalled();
+      }
+      const requestId = decodeAggregateId(randomUUID());
+      await client.post({
+        action: "prepare",
+        requestId,
+        expectedCurrentVersion: "0.2.0",
+        ring: "candidate",
+      });
+      await expect
+        .poll(() => client.post({ action: "status", requestId }))
+        .toMatchObject({
+          state: "update-available",
+          toVersion: offered,
+          ring: "candidate",
+        });
+      expect(fixture.fetchRelease).toHaveBeenCalledTimes(2);
+      expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+    },
+  );
+
+  it("selects the saved channel before comparing cached versions on a direct start", async () => {
+    const fixture = await setup();
+    const host = fixture.boot("0.1.0");
+    const client = host.connect(owner);
+    await client.post({ action: "set-policy", policy: { mode: "download", ring: "stable" } });
+    expect(await host.scheduler.tick()).toMatchObject({ kind: "defer", reason: "download-only" });
+    writeFileSync(
+      join(fixture.dir, "builds", `octant-0.3.0-candidate.20261218.1-${TARGET}.tar.gz`),
+      "other ring",
+    );
+    expect(
+      await client.post({
+        action: "start",
+        requestId: decodeAggregateId(randomUUID()),
+        expectedCurrentVersion: "0.1.0",
+        drain: { kind: "stop-now" },
+      }),
+    ).toMatchObject({ state: "running", toVersion: "0.2.0", ring: "stable" });
+    await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce());
+  });
+
+  it("does not launch when the maintenance window expires during the drain", async () => {
+    const fixture = await setup();
+    const host = fixture.boot("0.1.0");
+    const client = host.connect(owner);
+    await client.post(schedule);
+    client.disconnect();
+    fixture.advance(60);
+    const enter = host.drain.enter.bind(host.drain);
+    vi.spyOn(host.drain, "enter").mockImplementationOnce((minutes) => {
+      fixture.advance(30 * 60);
+      return enter(minutes);
+    });
+
+    await host.scheduler.tick();
+    await expect.poll(() => host.service.isUpdateInFlight(), { timeout: 5000 }).toBe(false);
+    expect(await host.service.handle({ action: "status" })).toMatchObject({
+      state: "deferred",
+      failureReason: "outside-window",
+    });
+    expect(host.drain.status()).toEqual({ state: "not-draining" });
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+    expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+    expect(await host.scheduler.tick()).toMatchObject({ kind: "defer", reason: "outside-window" });
+    fixture.advance(24 * 3600 - 30 * 60);
+    expect(await host.scheduler.tick()).toMatchObject({ kind: "install" });
+    await expect.poll(() => fixture.launchUpgrade.mock.calls.length, { timeout: 5000 }).toBe(1);
+  });
+
+  it.each([
+    { mode: "manual" },
+    { mode: "pinned", pinnedVersion: "0.2.0" },
+    { ring: "candidate" },
+  ] as const)("rechecks changed policy %j after a scheduled drain", async (patch) => {
+    const fixture = await setup();
+    const host = fixture.boot("0.1.0");
+    const client = host.connect(owner);
+    await client.post(schedule);
+    client.disconnect();
+    fixture.advance(60);
+    // Hold the drain while changing the saved policy through the management API.
+    const turn = { mode: "work", threadId: fixture.approval.threadId };
+    host.drain.turnStarted(turn);
+    expect(await host.scheduler.tick()).toMatchObject({ kind: "install" });
+    await expect.poll(() => host.drain.status().state, { timeout: 5000 }).toBe("draining");
+    await host.connect(owner).post({ action: "set-policy", policy: patch });
+    host.drain.turnEnded(turn);
+    await expect.poll(() => host.service.isUpdateInFlight(), { timeout: 5000 }).toBe(false);
+    expect(await host.service.handle({ action: "status" })).toMatchObject({ state: "deferred" });
+    expect(host.drain.status()).toEqual({ state: "not-draining" });
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+    expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+  });
+
+  it("defers on a turn and an approval across timeout, then admits only one competing start", async () => {
+    const fixture = await setup();
+    const host = fixture.boot("0.1.0");
+    const client = host.connect(owner);
+    await client.post(schedule);
+    client.disconnect();
+    fixture.advance(60);
+    const enter = host.drain.enter.bind(host.drain);
+    const turn = { mode: "work", threadId: fixture.approval.threadId };
+    vi.spyOn(host.drain, "enter").mockImplementationOnce((minutes) => {
+      host.drain.turnStarted(turn);
+      host.requests.record(fixture.approval);
+      const status = enter(minutes);
+      fixture.advance(61);
+      return status;
+    });
+    await host.scheduler.tick();
+    await expect.poll(() => host.service.isUpdateInFlight(), { timeout: 5000 }).toBe(false);
+    expect(host.drain.status()).toEqual({ state: "not-draining" });
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+    expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+    expect(fixture.answerApproval).not.toHaveBeenCalled();
+    host.drain.turnEnded(turn);
+    expect(await host.scheduler.tick()).toMatchObject({
+      kind: "defer",
+      reason: "pending-approval",
+    });
+    const request = host.requests.lookup(fixture.approval.requestId);
+    if (!request) throw new Error("Missing pending approval");
+    await host.requests.resolve({
+      kind: "resolve-work-request",
+      requestId: request.requestId,
+      expectedVersion: request.version,
+      resolution: { kind: "approval", approved: false },
+    });
+    const start = host.service.startUnattended.bind(host.service);
+    const manualId = decodeAggregateId(randomUUID());
+    vi.spyOn(host.service, "startUnattended").mockImplementationOnce(async (input) => {
+      const [scheduled, manual] = await Promise.all([
+        start(input),
+        host.service.handle({
+          action: "start",
+          requestId: manualId,
+          expectedCurrentVersion: "0.1.0",
+          targetVersion: "0.2.0",
+          ring: "stable",
+          drain: { kind: "wait", minutes: 1 },
+        }),
+      ]);
+      expect([scheduled.state, manual.state].sort()).toEqual(["refused", "running"]);
+      return scheduled;
+    });
+    await host.scheduler.tick();
+    await expect.poll(() => fixture.launchUpgrade.mock.calls.length, { timeout: 5000 }).toBe(1);
+    expect(await host.scheduler.tick()).toEqual({ kind: "idle", reason: "update-in-flight" });
+    expect(fixture.launchUpgrade).toHaveBeenCalledTimes(1);
+  });
 
   it("refuses paired clients below Full before any scheduled policy change, fetch or install", async () => {
     const fixture = await setup();
@@ -1536,6 +2162,298 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
     expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
     expect(fixture.answerApproval).not.toHaveBeenCalled();
     expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+  });
+
+  it("ignores an unrelated result while a rollback is validating its target", async () => {
+    const fixture = await setup();
+    fixture.retain("0.0.9", 1);
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<number>();
+    const host = fixture.boot("0.1.0", {
+      readStore: () => {
+        entered.resolve();
+        return resume.promise;
+      },
+    });
+    const rollback = host.service.rollback({
+      requestId: decodeAggregateId(randomUUID()),
+      expectedCurrentVersion: "0.1.0",
+      targetVersion: "0.0.9",
+      drain: { kind: "stop-now" },
+    });
+    await entered.promise;
+    try {
+      const requestId = decodeAggregateId(randomUUID());
+      await writeHostUpdateResultFile(fixture.resultPath, {
+        schemaVersion: 1,
+        requestId,
+        actor: { kind: "local-user", actorId: Schema.decodeUnknownSync(ActorId)(randomUUID()) },
+        hostKind: "headless",
+        fromVersion: "0.1.0",
+        toVersion: "0.1.5",
+        ring: "stable",
+        drain: { kind: "stop-now" },
+        storeMigration: false,
+        outcome: "rolled-back",
+        step: "roll-back",
+        completedAt: decodeUtcTimestamp(fixture.clock()),
+      });
+      expect(await host.service.handle({ action: "status", requestId })).toMatchObject({
+        state: "idle",
+      });
+      expect((await host.stateStore.read()).quarantinedVersions).toEqual([]);
+      expect(host.replay()).toHaveLength(0);
+    } finally {
+      resume.resolve(1);
+    }
+    expect(await rollback).toMatchObject({ state: "running" });
+    await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce());
+  });
+
+  it("reserves rollback during validation and keeps it exclusive across restart", async () => {
+    const fixture = await setup();
+    fixture.retain("0.0.9", 1);
+    fixture.cache("0.2.0", "stable", 2);
+    const host = fixture.boot("0.1.0");
+    await host.connect(owner).post(schedule);
+    const rollback = {
+      action: "rollback",
+      requestId: decodeAggregateId(randomUUID()),
+      expectedCurrentVersion: "0.1.0",
+      targetVersion: "0.0.9",
+      drain: { kind: "stop-now" },
+    } as const;
+    const start = {
+      ...rollback,
+      action: "start",
+      requestId: decodeAggregateId(randomUUID()),
+      targetVersion: "0.2.0",
+    } as const;
+    const competitor = { ...rollback, requestId: decodeAggregateId(randomUUID()) };
+    const busy = { state: "refused", failureReason: "already-updating" };
+    const [first, duplicate, other, install] = await Promise.all([
+      host.service.rollback(rollback),
+      host.service.rollback(rollback),
+      host.service.rollback(competitor),
+      host.service.handle(start),
+    ]);
+    expect(first.state).toBe("running");
+    expect(duplicate).toEqual(first);
+    expect(other).toMatchObject(busy);
+    expect(install).toMatchObject(busy);
+    await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce());
+    const pending = await readHostUpdatePendingFile(fixture.pendingPath);
+    if (!pending) throw new Error("Missing pending rollback");
+    host.stop();
+
+    const restarted = fixture.boot("0.1.0");
+    // A paired request can arrive before startup reconciliation completes.
+    const client = restarted.connect(owner);
+    expect(await client.post(start)).toMatchObject(busy);
+    expect(await client.post(competitor)).toMatchObject(busy);
+    expect(await client.post(rollback)).toMatchObject({
+      state: "running",
+      requestId: rollback.requestId,
+      toVersion: rollback.targetVersion,
+    });
+    expect(restarted.service.isUpdateInFlight()).toBe(true);
+    fixture.advance(60);
+    expect(await restarted.scheduler.tick()).toEqual({ kind: "idle", reason: "update-in-flight" });
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toEqual(pending);
+    expect(restarted.replay()).toHaveLength(1);
+    expect(fixture.launchUpgrade).toHaveBeenCalledOnce();
+  });
+
+  it.each(["offered", "interrupted", "legacy"])(
+    "reconciles a %s rollback context after interruption",
+    async (phase) => {
+      const fixture = await setup();
+      fixture.retain("0.0.9", 1);
+      fixture.launchUpgrade.mockResolvedValueOnce({ status: "launched" });
+      const host = fixture.boot("0.1.0");
+      const rollback = {
+        action: "rollback",
+        requestId: decodeAggregateId(randomUUID()),
+        expectedCurrentVersion: "0.1.0",
+        targetVersion: "0.0.9",
+        drain: { kind: "stop-now" },
+      } as const;
+      expect(await host.service.rollback(rollback)).toMatchObject({ state: "running" });
+      await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce());
+      host.stop();
+      const path = fixture.launchUpgrade.mock.calls[0]?.[0].updateContextPath;
+      if (!path) throw new Error("Missing runner path");
+      const context = await readHostUpdateContextFile(path);
+      if (!context?.claimRequired) throw new Error("Missing atomic handoff");
+      if (phase === "interrupted") {
+        expect(await claimHostUpdateContextFile(path, "interrupted")).toBe(true);
+      } else if (phase === "legacy") {
+        const { claimRequired: _claim, ...legacy } = context;
+        await writeHostUpdateContextFile(path, legacy);
+      }
+
+      const restarted = fixture.boot("0.1.0");
+      await restarted.service.reconcileStartupResult();
+      if (phase === "legacy") {
+        expect(restarted.service.isUpdateInFlight()).toBe(true);
+        expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeDefined();
+        return;
+      }
+      expect(await claimHostUpdateContextFile(path, "claimed")).toBe(false);
+      expect(restarted.service.isUpdateInFlight()).toBe(false);
+      expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+      expect(await restarted.service.rollback(rollback)).toMatchObject({
+        state: "failed",
+        failureReason: "runner-launch-failed",
+      });
+      expect(restarted.replay()).toHaveLength(2);
+      expect(fixture.launchUpgrade).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("does not relaunch a recorded rollback interrupted before runner handoff", async () => {
+    const fixture = await setup();
+    fixture.retain("0.0.9", 1);
+    const host = fixture.boot("0.1.0");
+    host.drain.turnStarted({ mode: "work", threadId: randomUUID() });
+    const request = {
+      action: "rollback",
+      requestId: decodeAggregateId(randomUUID()),
+      expectedCurrentVersion: "0.1.0",
+      targetVersion: "0.0.9",
+      drain: { kind: "wait", minutes: 1 },
+    } as const;
+    expect(await host.connect(owner).post(request)).toMatchObject({ state: "running" });
+    expect(host.drain.status().state).toBe("draining");
+    host.stop();
+
+    const restarted = fixture.boot("0.1.0");
+    const client = restarted.connect(owner);
+    const status = await client.post({ action: "status", requestId: request.requestId });
+    expect(status).toMatchObject({ state: "refused", requestId: request.requestId });
+    expect(await client.post(request)).toEqual(status);
+    expect(restarted.service.isUpdateInFlight()).toBe(false);
+    expect(restarted.replay()).toHaveLength(1);
+    expect(fixture.launchUpgrade).not.toHaveBeenCalled();
+  });
+
+  it.each(["before", "after"])("recovers a crash %s writing rollback quarantine", async (when) => {
+    const fixture = await setup();
+    const first = fixture.boot("0.1.0");
+    await first.connect(owner).post(schedule);
+    fixture.advance(60);
+    expect(await first.scheduler.tick()).toMatchObject({ kind: "install" });
+    await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce(), { timeout: 5000 });
+    const pending = await readHostUpdatePendingFile(fixture.pendingPath);
+    if (!pending) throw new Error("Missing pending install");
+    first.stop();
+    const { startedAt: _startedAt, ...intent } = pending;
+    await writeHostUpdateResultFile(fixture.resultPath, {
+      ...intent,
+      outcome: "rolled-back",
+      step: "roll-back",
+      failureReason: "health-check-failed",
+      storeRestored: true,
+      completedAt: decodeUtcTimestamp(fixture.clock()),
+    });
+    const interrupted = fixture.boot("0.1.0");
+    const write = interrupted.stateStore.write.bind(interrupted.stateStore);
+    vi.spyOn(interrupted.stateStore, "write").mockImplementation(async (state) => {
+      if (when === "after") await write(state);
+      throw new Error("Interrupted state write");
+    });
+    await expect(interrupted.service.reconcileStartupResult()).rejects.toThrow(
+      "Interrupted state write",
+    );
+    expect(interrupted.service.isUpdateInFlight()).toBe(true);
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toEqual(pending);
+    interrupted.stop();
+    const recovered = fixture.boot("0.1.0");
+    await recovered.service.reconcileStartupResult();
+    expect(await recovered.stateStore.read()).toMatchObject({
+      lastAppliedResultId: pending.requestId,
+      failedInstall: { version: pending.toVersion, count: 1 },
+      quarantinedVersions: [pending.toVersion],
+    });
+    expect(
+      recovered.replay().filter((row) => row.eventName === HOST_UPDATE_STEP_EVENT_NAME),
+    ).toHaveLength(1);
+    expect(recovered.service.isUpdateInFlight()).toBe(false);
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+  });
+
+  it("keeps a pending install reserved when an older result arrives at startup", async () => {
+    const fixture = await setup();
+    const host = fixture.boot("0.1.0");
+    await host.connect(owner).post(schedule);
+    fixture.advance(60);
+    expect(await host.scheduler.tick()).toMatchObject({ kind: "install" });
+    await vi.waitFor(() => expect(fixture.launchUpgrade).toHaveBeenCalledOnce(), { timeout: 5000 });
+    const pending = await readHostUpdatePendingFile(fixture.pendingPath);
+    if (!pending) throw new Error("Missing pending install");
+    host.stop();
+    const { startedAt: _startedAt, ...intent } = pending;
+    const result = {
+      ...intent,
+      outcome: "rolled-back",
+      step: "roll-back",
+      failureReason: "health-check-failed",
+      storeRestored: true,
+      completedAt: decodeUtcTimestamp(fixture.clock()),
+    } as const;
+    const restarted = fixture.boot("0.1.0");
+    const state = await restarted.stateStore.read();
+    const history = restarted.replay();
+    await writeHostUpdateResultFile(fixture.resultPath, {
+      ...result,
+      requestId: decodeAggregateId(randomUUID()),
+      toVersion: "0.1.5",
+    });
+    await restarted.service.reconcileStartupResult();
+    expect(await restarted.stateStore.read()).toEqual(state);
+    await writeHostUpdateResultFile(fixture.resultPath, {
+      ...intent,
+      requestId: decodeAggregateId(randomUUID()),
+      toVersion: "0.1.5",
+      outcome: "updated",
+      step: "install",
+      completedAt: result.completedAt,
+    });
+    await restarted.service.reconcileStartupResult();
+    expect(await readInstallationRecord(fixture.installRoot)).toMatchObject({
+      record: { lastHealthyVersion: "0.1.0" },
+    });
+    expect(await restarted.stateStore.read()).toEqual(state);
+    expect(restarted.replay()).toEqual(history);
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toEqual(pending);
+    expect(restarted.service.isUpdateInFlight()).toBe(true);
+    const client = restarted.connect(owner);
+    const running = { state: "running", requestId: pending.requestId, storeMigration: true };
+    expect(await client.post({ action: "status", requestId: pending.requestId })).toMatchObject(
+      running,
+    );
+    expect((await restarted.service.inspect()).status).toMatchObject(running);
+    const start = {
+      action: "start",
+      requestId: pending.requestId,
+      expectedCurrentVersion: pending.fromVersion,
+      targetVersion: pending.toVersion,
+      drain: pending.drain,
+    } as const;
+    expect(await client.post(start)).toMatchObject(running);
+    expect(
+      await client.post({ ...start, requestId: decodeAggregateId(randomUUID()) }),
+    ).toMatchObject({
+      state: "refused",
+      failureReason: "already-updating",
+    });
+    fixture.advance(60);
+    expect(await restarted.scheduler.tick()).toEqual({ kind: "idle", reason: "update-in-flight" });
+    await writeHostUpdateResultFile(fixture.resultPath, result);
+    await expect.poll(() => restarted.service.isUpdateInFlight(), { timeout: 5000 }).toBe(false);
+    expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+    expect(await client.post(start)).toMatchObject({ state: result.outcome });
+    expect(fixture.launchUpgrade).toHaveBeenCalledOnce();
   });
 
   it.each(["updated", "rolled-back"] as const)(
@@ -1597,9 +2515,16 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       await vi.waitFor(() => expect(launchUpgrade).toHaveBeenCalledTimes(1), { timeout: 5000 });
       const [launch] = launchUpgrade.mock.calls[0] ?? [];
       if (!launch) throw new Error("No upgrade handoff");
-      const context = await readHostUpdateContextFile(launch.updateContextPath);
+      const context = await readHostUpdateContextFile(`${launch.updateContextPath}.claimed`);
       if (!context) throw new Error("Missing runner context");
-      const { resultPath, cleanupWorkDir: _dir, cleanupLaunchdPlist: _plist, ...intent } = context;
+      const {
+        resultPath,
+        claimRequired,
+        cleanupWorkDir: _dir,
+        cleanupLaunchdPlist: _plist,
+        ...intent
+      } = context;
+      expect(claimRequired).toBe(true);
       expect(intent).toMatchObject({
         requestId: launch.requestId,
         fromVersion: "0.1.0",
@@ -1619,13 +2544,14 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       const failure = rolledBack
         ? { failureReason: "health-check-failed" as const, storeRestored: true }
         : {};
-      await writeHostUpdateResultFile(resultPath, {
+      const result = {
         ...intent,
         outcome,
         step,
         ...failure,
         completedAt: decodeUtcTimestamp(fixture.clock()),
-      });
+      } as const;
+      await writeHostUpdateResultFile(resultPath, result);
       const restarted = fixture.boot(version);
       await restarted.service.reconcileStartupResult();
       expect(await restarted.service.reconcileStartupResult()).toBeUndefined();
@@ -1693,6 +2619,62 @@ describe("scheduled headless upgrades with disconnected paired clients", () => {
       }
       expect(launchUpgrade).toHaveBeenCalledTimes(1);
       expect(answerApproval).toHaveBeenCalledTimes(1);
+
+      restarted.stop();
+      const again = fixture.boot(version);
+      await again.service.reconcileStartupResult();
+      const peer = again.connect(owner);
+      const status = { action: "status", requestId: intent.requestId } as const;
+      expect(
+        await peer.post({ ...status, requestId: decodeAggregateId(randomUUID()) }),
+      ).toMatchObject({
+        state: "idle",
+      });
+      const known = decodeHostUpdateStatus(await peer.post(status));
+      expect(known).toMatchObject({
+        requestId: intent.requestId,
+        state: outcome,
+        step,
+        ...failure,
+        fromVersion: intent.fromVersion,
+        toVersion: intent.toVersion,
+        ring: intent.ring,
+        drain: intent.drain,
+      });
+      expect(
+        await peer.post({
+          action: "start",
+          requestId: intent.requestId,
+          expectedCurrentVersion: intent.fromVersion,
+          targetVersion: intent.toVersion,
+          drain: intent.drain,
+        }),
+      ).toEqual(known);
+      expect(
+        await again.service.startUnattended({
+          requestId: intent.requestId,
+          expectedCurrentVersion: intent.fromVersion,
+          version: intent.toVersion,
+          ring: intent.ring,
+        }),
+      ).toEqual(known);
+      expect(again.replay()).toEqual(replayed);
+      const accounting = await again.stateStore.read();
+      again.stop();
+
+      // Cleanup can fail after the terminal event was committed.
+      await writeHostUpdateResultFile(resultPath, result);
+      await writeHostUpdatePendingFile(fixture.pendingPath, {
+        ...intent,
+        startedAt: decodeUtcTimestamp(fixture.clock()),
+      });
+      const redelivery = fixture.boot(version);
+      await redelivery.service.reconcileStartupResult();
+      expect(await redelivery.stateStore.read()).toEqual(accounting);
+      expect(redelivery.replay()).toEqual(replayed);
+      expect(await readHostUpdatePendingFile(fixture.pendingPath)).toBeUndefined();
+      expect(redelivery.service.isUpdateInFlight()).toBe(false);
+      expect(launchUpgrade).toHaveBeenCalledTimes(1);
     },
   );
 });

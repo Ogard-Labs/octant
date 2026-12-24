@@ -1,10 +1,8 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { ArrowDown, ArrowUp, X } from "../ui/icons";
-import { useCallback, useContext, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   DEFAULT_HELPERS_OF_STARTED_THREADS,
   DEFAULT_NATIVE_HARNESS_JOB_SLOTS,
-  decodeHostId,
   type HelpersOfStartedThreads,
   NATIVE_HARNESS_BUILT_IN_SLOT_IDS,
   NativeHarnessJob,
@@ -33,7 +31,6 @@ import {
 import { settingId } from "../settings/registry";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantSplitButton } from "../ui/base/OctantSplitButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { readableModelId } from "../providers/providerModelLabel";
@@ -41,8 +38,6 @@ import { ModelRoleEditor } from "./ModelRoleEditor";
 import { ModelRoleRemovalConfirm } from "./ModelRoleRemovalConfirm";
 import { nativeHarnessReadinessById, roleSuggestionModels } from "./modelRoleOptions";
 import { RoleSuggestionPreview } from "./RoleSuggestionPreview";
-import { BenchmarkAdviceContext } from "../usage/benchmarks/BenchmarkAdviceContext";
-import { BenchmarkRoleSuggestion } from "./BenchmarkRoleSuggestion";
 import {
   ADVISOR_ROLE,
   UNRESOLVED_BUILT_IN_SLOT_IDS,
@@ -198,9 +193,6 @@ function OwnRoutingPanel(props: RoutingPanelProps & { readonly client: ModelRole
 }
 
 function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRouting }) {
-  const benchmarks = useContext(BenchmarkAdviceContext)?.client;
-  const [benchmarkRoles, setBenchmarkRoles] =
-    useState<ReadonlyArray<{ readonly id: string; readonly label: string }>>();
   const { routing } = props;
   const { settings, pending, status } = routing;
   // What the last change made here came to, when it was not saved.
@@ -418,9 +410,7 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
     </table>
   );
   const suggestable = visibleRoles.filter((role) => SUGGESTABLE_ROLE_IDS.has(role.id));
-  // One Suggest all for the whole table: per-row Suggest and Suggest from my
-  // benchmarks put two buttons on every role.
-  const suggestAll = !hasModels ? null : benchmarks === undefined ? (
+  const suggestAll = !hasModels ? null : (
     <OctantButton
       disabled={saving}
       onClick={() => suggest(suggestable.map((role) => role.id))}
@@ -429,22 +419,6 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
     >
       Suggest all
     </OctantButton>
-  ) : (
-    <OctantSplitButton
-      groupLabel="Suggest models for every role"
-      menu={{
-        // The button ends on the content edge, so its menu opens leftward
-        // from there instead of running 200px past it.
-        align: "end",
-        items: [{ label: "Suggest all from my benchmarks", value: "benchmarks" }],
-        onValueChange: () => setBenchmarkRoles(suggestable),
-        triggerLabel: "More ways to suggest",
-        value: "",
-      }}
-      onClick={() => suggest(suggestable.map((role) => role.id))}
-    >
-      Suggest all
-    </OctantSplitButton>
   );
 
   if (advisorOnly) {
@@ -631,42 +605,6 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
           </div>
         )}
       </SettingsSection>
-      {benchmarks === undefined || benchmarkRoles === undefined ? null : (
-        <BenchmarkRoleSuggestion
-          client={benchmarks}
-          roles={benchmarkRoles}
-          groups={props.groups}
-          disabled={saving}
-          onCancel={() => setBenchmarkRoles(undefined)}
-          onAccept={(picks) => {
-            setBenchmarkRoles(undefined);
-            if (picks.length === 0) return;
-            const hostId = decodeHostId(props.hostId);
-            let next = configuration;
-            for (const pick of picks) {
-              const saved = next.slots.find((slot) => String(slot.id) === pick.roleId);
-              const slot = slotWithCandidates(
-                pick.roleId,
-                saved,
-                pick.models.map((model) => ({
-                  hostId,
-                  providerInstanceId: model.providerInstanceId,
-                  modelId: model.modelId,
-                  ...(model.effort === undefined ? {} : { reasoning: model.effort }),
-                })),
-              );
-              next = {
-                ...next,
-                slots: [
-                  ...next.slots.filter((entry) => String(entry.id) !== pick.roleId),
-                  ...(slot === undefined ? [] : [slot]),
-                ],
-              };
-            }
-            void commit(next);
-          }}
-        />
-      )}
       {preview === undefined ? null : (
         <RoleSuggestionPreview
           onCancel={() => setPreview(undefined)}

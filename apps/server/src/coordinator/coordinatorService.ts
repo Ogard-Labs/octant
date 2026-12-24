@@ -240,12 +240,6 @@ export interface CoordinatorServicePorts {
     },
     options: { readonly requiredChecks: boolean },
   ) => Promise<CoordinatorDoneWhenPullRequestFact>;
-  /**
-   * Whether a Code thread in the coordinator's Project is currently Done
-   * (person's Done mark or objectively satisfied delivery target). Absent,
-   * falls back to the thread's own `markedDoneAt` record.
-   */
-  readonly isThreadDone?: (thread: CodeThread) => boolean | Promise<boolean>;
   /** Backoff bounds for done-when checks; absent uses the domain defaults. */
   readonly doneWhenSchedule?: {
     readonly initialDelayMs: number;
@@ -1311,7 +1305,7 @@ export class CoordinatorService {
           ]
             .map(
               ([handle, entry]) =>
-                `${handle} ${String(entry.started)} started, ${String(entry.done)} Done, ${String(entry.closed)} closed without Done`,
+                `${handle} ${String(entry.started)} started, ${String(entry.done)} settled, ${String(entry.closed)} archived before settling`,
             )
             .join(" · ")}`,
     );
@@ -1329,7 +1323,7 @@ export class CoordinatorService {
     const workers = this.#rosterOf(coordinator);
     const rows = workers.slice(0, MAX_COORDINATOR_ROSTER_ROWS).map((worker) => {
       const state = this.#workerState(worker);
-      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state ?? "unknown"} (updated ${worker.updatedAt})`;
+      return `- ${String(worker.id)}@${String(worker.projectId)}: ${state === "done" ? "settled" : (state ?? "unknown")} (updated ${worker.updatedAt})`;
     });
     const linked = this.#ports.linkedWorkers?.()?.roster(threadId) ?? [];
     const notices = this.#notices.get(threadId);
@@ -1337,7 +1331,7 @@ export class CoordinatorService {
     const changes = [...(notices?.entries() ?? [])].map(([key, notice]) =>
       notice.state === "continued-on-fallback"
         ? `- ${notice.worker ?? key}@${String(coordinator.projectId)} continued-on-fallback at ${notice.at}: its model stopped and Octant moved it to the next model of its role`
-        : `- ${key}@${String(coordinator.projectId)} became ${notice.state} at ${notice.at}`,
+        : `- ${key}@${String(coordinator.projectId)} became ${notice.state === "done" ? "settled" : notice.state} at ${notice.at}`,
     );
     const unmetDoneWhen =
       coordinator.coordinator === true && coordinator.coordinatorDoneWhen !== undefined
@@ -1645,10 +1639,7 @@ export class CoordinatorService {
         // Coordinators and designated planners have no Done state.
         threadFacts.set(id, "not-done");
       } else {
-        const done =
-          this.#ports.isThreadDone !== undefined
-            ? await Promise.resolve(this.#ports.isThreadDone(target)).catch(() => false)
-            : target.markedDoneAt !== undefined;
+        const done = target.completedAt !== undefined || target.markedDoneAt !== undefined;
         threadFacts.set(id, done ? "done" : "not-done");
       }
     }

@@ -1539,6 +1539,10 @@ export type ChatTranscriptSearch = typeof ChatTranscriptSearch.Type;
  */
 export const ChatNavigationThread = Schema.Struct({
   id: ChatThreadId,
+  /** Sidebar actions and lineage, without the thread's model or instructions. */
+  toolsOff: Schema.optional(Schema.Literal(true)),
+  restartContinuationOff: Schema.optional(Schema.Literal(true)),
+  branchedFrom: Schema.optional(Schema.Struct({ threadId: ChatThreadId })),
   projectId: Schema.optional(ProjectId),
   title: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(512)),
   providerInstanceId: ProviderInstanceId,
@@ -1788,8 +1792,7 @@ export const ChatDeleted = Schema.Struct({
 });
 export type ChatDeleted = typeof ChatDeleted.Type;
 
-export const ChatPublicEvent = Schema.Union([
-  ChatSettingsUpdated,
+const chatThreadEvents = [
   ChatThreadCreated,
   ChatThreadUpdated,
   ChatThreadRewound,
@@ -1807,10 +1810,19 @@ export const ChatPublicEvent = Schema.Union([
   ThreadFollowUpUpdated,
   ChatDeletionRequested,
   ChatDeleted,
-]);
+] as const;
+
+export const ChatPublicEvent = Schema.Union([ChatSettingsUpdated, ...chatThreadEvents]);
 export type ChatPublicEvent = typeof ChatPublicEvent.Type;
 
-export const ChatCommandResult = ChatPublicEvent;
+export const ChatCommandResult = Schema.Union([
+  Schema.Struct({
+    ...ChatSettingsUpdated.fields,
+    /** Current host policy, absent on older hosts and never journaled. */
+    webSearchReady: Schema.optional(Schema.Boolean),
+  }),
+  ...chatThreadEvents,
+]);
 export type ChatCommandResult = typeof ChatCommandResult.Type;
 
 /**

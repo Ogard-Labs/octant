@@ -1,27 +1,33 @@
-import { createRemoteProductFetch } from "@octant/client-runtime";
-import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
 import {
   mergeAllHostsReadModels,
-  refreshAllHostsReadModels,
+  readHostContribution,
   type FederatedReadItem,
   type HostReadModelCache,
 } from "@octant/client-runtime/host-federation-merged-reads";
-import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
-import { pairedComputerReadItems } from "@octant/client-runtime/paired-computer-reads";
-import {
-  createPendingRequestClient,
-  type PendingRequestClient,
-} from "@octant/client-runtime/pending-request-client";
-import { useEffect, useRef, useState } from "react";
-import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import type {
+  FederatedHostTransportSlot,
+  HostFederationTransports,
+} from "@octant/client-runtime/host-federation-transports";
+import { isPairedComputerAsk } from "@octant/client-runtime/paired-computer-reads";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
+import { pairedComputerNavigation } from "./pairedComputerNavigation";
 
 /** Often enough that a thread started elsewhere shows up while the person looks, rarely enough for a paired session. */
 const REFRESH_MS = 15_000;
 
-// As for the paired computer's Code surface: the session owns the destination,
-// so the base URL only shapes the path, and no window capability leaves here.
-const REMOTE_CLIENT_BASE_URL = "http://127.0.0.1";
+export interface PairedReadFailure {
+  readonly hostId: string;
+  readonly computer: string;
+}
+
+interface PairedReads {
+  readonly items: readonly FederatedReadItem[];
+  readonly failures: readonly PairedReadFailure[];
+}
+
+const EMPTY: PairedReads = { items: [], failures: [] };
 
 /**
  * Every paired computer's Code threads and asks, for this window's lists
@@ -39,81 +45,145 @@ export function usePairedComputerReads(input: {
    * that asks each computer on its own does not wait for the slowest one.
    */
   readonly onRefreshStarted?: () => void;
-}): ReadonlyArray<FederatedReadItem> {
+}) {
   const { transports, cache, onChange } = input;
   const onRefreshStarted = useRef(input.onRefreshStarted);
   onRefreshStarted.current = input.onRefreshStarted;
-  const [items, setItems] = useState<ReadonlyArray<FederatedReadItem>>([]);
-  const lastItemsRef = useRef<ReadonlyArray<FederatedReadItem>>(items);
+  const [reads, setReads] = useState(EMPTY);
+  const lastReads = useRef(EMPTY);
+  const retryRef = useRef<((hostId: string) => void) | undefined>(undefined);
+  const retry = useCallback((hostId: string) => retryRef.current?.(hostId), []);
   useEffect(() => {
-    if (transports === undefined || cache === undefined) return;
-    let running = false;
-    let stopped = false;
-    // A client learns that an older computer refuses the workflow-questions
-    // word, so it lives as long as the computer's session and each poll after
-    // the first sends one request, not two.
-    const pendingRequestClients = new WeakMap<object, PendingRequestClient>();
-    // A list baseline belongs to the paired session, even when a reconnect
-    // reuses the same bridge. Keep it across polls of that session only.
-    const codeClients = new WeakMap<object, CodeClient>();
-    const refresh = async () => {
-      onRefreshStarted.current?.();
-      if (running) return;
-      running = true;
+    if (transports === undefined || cache === undefined) {
+      lastReads.current = EMPTY;
+      setReads(EMPTY);
+      return;
+    }
+    // A reconnect replaces just that computer's reader, even when its bridge
+    // survives. A slow computer never blocks the other lists or the run monitor.
+    type Reader = ReturnType<typeof pairedComputerNavigation>;
+    const current = new Map<string, Reader>();
+    const pending = new Set<Reader>();
+    const listed = new Set<string>();
+    const failures = new Map<string, PairedReadFailure>();
+    const publish = () => {
+      // A removed pairing can still have a cache row while the host lifecycle
+      // finishes clearing it. Never publish that row in a new list.
+      const { items } = mergeAllHostsReadModels(
+        cache.list().filter((host) => listed.has(host.hostId)),
+      );
+      const next = { items, failures: [...failures.values()] };
+      if (samePollingData(lastReads.current, next)) return;
+      lastReads.current = next;
+      setReads(next);
+      onChange?.();
+    };
+    const read = async (slot: FederatedHostTransportSlot, reader: Reader) => {
+      const { hostId, bridge } = slot;
+      if (!bridge || pending.has(reader)) return;
+      pending.add(reader);
+      const isCurrent = () =>
+        current.get(hostId) === reader && reader.isCurrent(transports.get(hostId));
       try {
-        await refreshAllHostsReadModels({
-          transports,
-          cache,
-          fetchContribution: async (slot) => {
-            if (slot.kind !== "remote" || slot.bridge === undefined) return [];
-            const port = {
-              baseUrl: REMOTE_CLIENT_BASE_URL,
-              fetch: createRemoteProductFetch({ bridge: slot.bridge }),
-              windowCapability: "",
-            };
-            let pendingRequestClient = pendingRequestClients.get(slot.bridge);
-            if (pendingRequestClient === undefined) {
-              pendingRequestClient = createPendingRequestClient(port);
-              pendingRequestClients.set(slot.bridge, pendingRequestClient);
-            }
-            const session = slot.connection?.session() ?? slot.bridge;
-            let codeClient = codeClients.get(session);
-            if (codeClient === undefined) {
-              codeClient = createCodeClient({ ...port, threadEvents: "poll" });
-              codeClients.set(session, codeClient);
-            }
-            const [navigation, pendingRequests] = await Promise.all([
-              codeClient.navigation(),
-              pendingRequestClient.list().catch(() => undefined),
-            ]);
-            return pairedComputerReadItems({
-              hostId: String(slot.hostId),
-              navigation,
-              pendingRequests,
-            });
-          },
+        let requestsUnavailable = false;
+        const contribution = await readHostContribution(slot, async () => {
+          const sidebar = await reader.forSidebar(hostId);
+          requestsUnavailable = sidebar.requestStatus === "unavailable";
+          return sidebar.items;
         });
-        if (!stopped) {
-          const next = mergeAllHostsReadModels(cache.list()).items;
-          if (!samePollingData(lastItemsRef.current, next)) {
-            lastItemsRef.current = next;
-            setItems(next);
-            onChange?.();
+        if (!isCurrent()) return;
+        const previous = cache.get(hostId);
+        // Only the thread list answered. Keep its live status and mark cached
+        // requests read-only, including across repeated failed refreshes.
+        const stale = requestsUnavailable
+          ? (previous?.items ?? []).filter(isPairedComputerAsk).map((item) => ({
+              ...item,
+              freshness: "stale" as const,
+              readOnly: true,
+            }))
+          : [];
+        const next = stale.length
+          ? { ...contribution, items: [...contribution.items, ...stale] }
+          : contribution;
+        const changed = requestsUnavailable !== failures.has(hostId);
+        if (requestsUnavailable) failures.set(hostId, { hostId, computer: slot.displayName });
+        else failures.delete(hostId);
+        if (!changed && samePollingData(previous, next)) return;
+        cache.put(next);
+      } catch {
+        if (!isCurrent()) return;
+        failures.set(hostId, { hostId, computer: slot.displayName });
+        cache.markStale(hostId);
+      } finally {
+        pending.delete(reader);
+        // Renewal during a read can replace the session without a transport
+        // update. Bind its reader now instead of keeping the old authority.
+        if (current.get(hostId) === reader && !reader.isCurrent(transports.get(hostId)))
+          sync(false);
+      }
+      publish();
+    };
+    let initial = true;
+    const sync = (tick: boolean, retryHostId?: string) => {
+      let changed = initial || !tick;
+      initial = false;
+      listed.clear();
+      const visible = documentIsVisible();
+      for (const slot of transports.list()) {
+        if (slot.kind !== "remote") continue;
+        const { hostId, bridge } = slot;
+        listed.add(hostId);
+        const reader =
+          slot.state.kind === "ready" && bridge?.connection()?.session()
+            ? pairedComputerNavigation(bridge)
+            : undefined;
+        const bound = reader !== undefined && current.get(hostId) === reader;
+        if (!bound) {
+          // An inherited row stays read-only until this session has answered.
+          // Invalidate on disconnect or replacement even in a hidden window.
+          current.delete(hostId);
+          // On retry, keep the previous warning until the new session answers.
+          if ((!reader || !visible) && failures.delete(hostId)) changed = true;
+          if (cache.get(hostId)?.freshness === "ready") {
+            cache.markStale(hostId);
+            changed = true;
           }
         }
-      } finally {
-        running = false;
+        if (!reader || !visible || (!tick && bound && hostId !== retryHostId)) continue;
+        current.set(hostId, reader);
+        void read(slot, reader);
       }
+      for (const hostId of current.keys()) {
+        if (!listed.has(hostId)) {
+          current.delete(hostId);
+          failures.delete(hostId);
+          changed = true;
+        }
+      }
+      if (changed) publish();
     };
-    const stop = scheduleVisibleInterval(() => void refresh(), REFRESH_MS, {
-      runImmediately: true,
-    });
+    retryRef.current = (hostId) => {
+      // Resolve the current session even if the transport stayed ready.
+      if (failures.has(hostId) && documentIsVisible()) sync(false, hostId);
+    };
+    const unsubscribe = transports.subscribe(() => sync(false));
+    if (!documentIsVisible()) sync(false);
+    const stop = scheduleVisibleInterval(
+      () => {
+        onRefreshStarted.current?.();
+        sync(true);
+      },
+      REFRESH_MS,
+      { runImmediately: true },
+    );
     return () => {
-      stopped = true;
+      current.clear();
+      retryRef.current = undefined;
+      unsubscribe();
       stop();
     };
   }, [transports, cache, onChange]);
-  return items;
+  return { ...reads, retry };
 }
 
 /** A count of refreshes started, read where it is needed rather than rendered from the shell. */

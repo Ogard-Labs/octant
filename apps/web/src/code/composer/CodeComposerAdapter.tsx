@@ -37,6 +37,7 @@ import {
 import { StartPlanUsageStrip } from "../../usage/ComposerPlanUsage";
 import { serverCodeProjectFor, useServerCodeProjects } from "../../projects/serverProjectEntries";
 import { useCloudMachineProjectWake } from "../../projects/useCloudMachineProjectWake";
+import { CodeComparisonAction } from "./CodeComparisonAction";
 import { ComposerAttachButton } from "../../composer/ComposerAttachButton";
 import type { CodeCheckoutId, CodeRepositoryId } from "@octant/contracts/code";
 import type { HostId, HostIdentity } from "@octant/contracts/host";
@@ -82,8 +83,6 @@ import {
   type WorktreeRemoteFacts,
   type WorktreeSourceResolution,
 } from "@octant/domain/code-worktree-source-policy";
-import { suggestCodeDeliveryOutcome } from "@octant/domain/delivery-target-policy";
-import type { CodeDeliveryOutcomeKind } from "@octant/contracts/code";
 import { FolderOpen, HostTower, X, type IconComponent } from "../../ui/icons";
 import {
   readSeenPlacementNotices,
@@ -337,7 +336,7 @@ export interface CodeComposerSubmitInput {
     readonly remoteName: string;
     readonly proposedBaseRepository: string;
     readonly proposedBaseBranch: string;
-    readonly outcomeKind: CodeDeliveryOutcomeKind;
+    readonly outcomeKind: "local-implementation";
   };
   /**
    * Set when `proposedBaseBranch` is the stand-in rather than a branch the
@@ -633,11 +632,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const skipProjectReset = useRef(storedCheckout !== undefined);
   const initialBaseBranch =
     storedCheckout?.baseBranch ?? props.branchName ?? props.baseBranch ?? "";
-  // The delivery target is derived from the tray, not typed into a form: the
-  // base branch is the branch picker, the base repository is the connected
-  // GitHub repository (or the local Project), and the remote is the one the
-  // worktree starts from. A separate "Delivery target" form asked the person
-  // to restate choices the tray already showed.
+  // Git reads use the connected repository and the remote the worktree starts from.
   const baseRepository =
     props.baseRepository ??
     (props.projectName === undefined || props.projectName.trim() === ""
@@ -717,14 +712,11 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
    * The base branch as a value, not a guess.
    *
    * `undefined` means the host has not said yet. Every caller below decides
-   * for itself what that means: the tray says "Default branch", the source
-   * preview stays off rather than previewing a branch nobody picked, and the
-   * delivery target is only proposed once there is something true to propose.
+   * for itself what to show. The tray says "Default branch" and the source
+   * preview waits for a branch.
    */
   const resolvedBaseBranch = withoutGit || baseBranch.trim() === "" ? undefined : baseBranch.trim();
   /**
-   * What a submitted delivery target names as its base.
-   *
    * The contract requires a non-empty branch, so a host that cannot list refs
    * still needs one. This is the only place a name is assumed rather than
    * observed, and it is never shown: the tray says "Default branch" until the
@@ -748,14 +740,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       props.execute !== undefined &&
       resolvedBaseBranch !== undefined,
   });
-  // What the task delivers is read from the prompt, not asked up front:
-  // nothing about delivery is a question on the start screen. The thread's
-  // board shows the reading once the thread exists, and an agent may propose
-  // raising it from there.
-  const outcomeKind: CodeDeliveryOutcomeKind = useMemo(
-    () => suggestCodeDeliveryOutcome(prompt),
-    [prompt],
-  );
   const trimmed = prompt.trim();
   const sendKeys = useComposerSendKeys();
   const [submitting, setSubmitting] = useState(false);
@@ -1190,6 +1174,20 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     props.fixedPrompt === undefined &&
     primaryModel !== undefined;
   const fanningOut = fanOutOffered && extraModels.length > 0;
+  // Use only evidence the start screen already has. Opening the preview must
+  // never prompt a new checkout read, fetch or provider probe.
+  const comparisonProject =
+    startsInBackground &&
+    props.fixedPrompt === undefined &&
+    !isServer &&
+    !withoutGit &&
+    props.projectAvailable !== false &&
+    props.draftProject?.lifecycle === "active" &&
+    props.draftProject.id === projectId &&
+    props.draftProject.origin !== "scratch" &&
+    (worktreeRemoteFacts.remotes.length > 0 || (worktreeRefs?.length ?? 0) > 0)
+      ? props.draftProject
+      : undefined;
   const modelLabel = (selection: ModelPickerSelection | undefined): string =>
     draftStartModelLabel(providerGroups, selection);
 
@@ -1293,7 +1291,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
           remoteName: resolvedWorktreeRemote,
           proposedBaseRepository: baseRepository,
           proposedBaseBranch: submittedBaseBranch,
-          outcomeKind,
+          // Required by the thread wire format, independent of the prompt.
+          outcomeKind: "local-implementation",
         },
         ...(resolvedBaseBranch === undefined ? { baseBranchAssumed: true as const } : {}),
         workspace,
@@ -1449,7 +1448,6 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       baseRepository,
       baseBranch,
       worktreeBranch,
-      outcomeKind,
       startFromOrigin,
       resolvedWorktreeRemote,
       images,
@@ -2005,13 +2003,25 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                   }
                 />
               ),
+              leading: comparisonProject && (
+                <CodeComparisonAction
+                  key={JSON.stringify([
+                    hostId,
+                    comparisonProject.id,
+                    comparisonProject.bindingRevisionId,
+                  ])}
+                  project={comparisonProject}
+                  groups={providerGroups}
+                  models={primaryModel ? [primaryModel, ...extraModels] : extraModels}
+                />
+              ),
               trailing: (
                 <>
                   <span className="code-composer-adapter__context-picker">
                     <ComposerModelPicker
                       ariaLabel="Provider and model"
                       groups={providerGroups}
-                      draftScope={{
+                      projectScope={{
                         mode: "code",
                         projectId: isServer ? undefined : props.projectId,
                         executionPolicy,

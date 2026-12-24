@@ -149,7 +149,7 @@ describe("WorkPromotionFlow", () => {
     },
   );
 
-  it("fails closed when the target Code Project has no authoritative delivery target", async () => {
+  it("fails closed when the target Code Project has no Git binding", async () => {
     const user = userEvent.setup();
     const approve = vi.fn(async () => undefined);
     const controller: WorkPromotionController = {
@@ -180,7 +180,7 @@ describe("WorkPromotionFlow", () => {
 
     await user.click(screen.getByRole("button", { name: "Approve" }));
     expect(approve).not.toHaveBeenCalled();
-    expect(screen.getByRole("alert")).toHaveTextContent(/confirmed delivery/i);
+    expect(screen.getByRole("alert")).toHaveTextContent(/Git branch and remote/i);
   });
 
   /**

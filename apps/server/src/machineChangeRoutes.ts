@@ -119,6 +119,12 @@ function streamResponse(
   if (signal.aborted) abort();
   else signal.addEventListener("abort", abort, { once: true });
   const body = new ReadableStream<Uint8Array>({
+    // The headers leave with the first bytes, and until they arrive a follower
+    // cannot tell a quiet computer from one that does not answer. Every client
+    // skips an empty line.
+    start(controller) {
+      controller.enqueue(encoder.encode("\n"));
+    },
     async pull(controller) {
       try {
         if (signal.aborted) {

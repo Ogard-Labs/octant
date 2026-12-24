@@ -41,7 +41,7 @@ afterEach(() => {
   for (const close of closers.splice(0)) close();
 });
 
-function world() {
+function world(spokeReachable = () => true) {
   const spokeKey = keyPair();
   const records: HubMembershipChangedPayload[] = [];
   let thread: "open" | "waiting" = "open";
@@ -54,6 +54,7 @@ function world() {
     hub: {
       target: () => ({ memberId: HUB }),
       sendGrants: async (update: HubVisitorGrantsUpdate) => {
+        if (!spokeReachable()) return { sent: false };
         for (const hub of hubs) hub.receiveGrants(SPOKE, update);
         return { sent: true };
       },
@@ -79,7 +80,8 @@ function world() {
       hubMemberId: () => memberId,
       rosterFingerprintFor: (member) =>
         String(member) === SPOKE ? publicKeyFingerprint(spokeKey.publicKey) : undefined,
-      ask: async (_spoke, request) => spoke.fetch(request, memberId),
+      ask: async (_spoke, request) =>
+        spokeReachable() ? spoke.fetch(request, memberId) : undefined,
       record: (change) => records.push(change),
       now: () => NOW,
       pollMs: 5,
@@ -227,24 +229,44 @@ describe("visitor links on the hub", () => {
     const link = await shareComment(context);
     const visitor = browser();
     await call(context.hub, "visitor-open", link.linkId, visitor, { secret: link.secret });
-    expect((await call(context.standby, "visitor-stream", link.linkId, visitor)).status).toBe(200);
+    const stream = await call(context.standby, "visitor-stream", link.linkId, visitor);
+    expect(stream.status).toBe(200);
+    if (!(stream.body instanceof ReadableStream)) throw new Error("no stream");
+    const reader = stream.body.getReader();
+    const decoder = new TextDecoder();
+    expect(decoder.decode((await reader.read()).value)).toContain("Working on it.");
     await context.spoke.stop(link.linkId);
-    // The hub dropped the grant when the spoke withdrew it; a standby that
-    // still held it is refused by the spoke at its next fetch.
+    context.edit();
+    expect(decoder.decode((await reader.read()).value)).toBe(
+      'event: end\ndata: {"reason":"revoked"}\n\n',
+    );
+    expect((await reader.read()).done).toBe(true);
+    expect(context.standby.status()).toMatchObject({ streams: 0, grants: 0 });
     expect((await call(context.hub, "visitor-stream", link.linkId, visitor)).status).toBe(404);
-    const standbyGrants = context.standby.status().grants;
-    expect(standbyGrants).toBe(0);
   });
 
-  it("a standby still holding a stopped link's grant is refused by the spoke", async () => {
-    const context = world();
-    const link = await shareComment(context);
+  it("rechecks each link when the spoke returns before its new grants reach the standby", async () => {
+    let reachable = true;
+    const context = world(() => reachable);
+    const stopped = await shareComment(context);
+    const kept = await shareComment(context);
     const visitor = browser();
-    await call(context.hub, "visitor-open", link.linkId, visitor, { secret: link.secret });
-    const held = context.standby.heldGrants();
-    await context.spoke.stop(link.linkId);
-    context.standby.receiveGrants(SPOKE, { grants: held });
-    expect((await call(context.standby, "visitor-stream", link.linkId, visitor)).status).toBe(410);
+    for (const { linkId, secret } of [stopped, kept]) {
+      const opened = await call(context.hub, "visitor-open", linkId, visitor, { secret });
+      expect(opened.status).toBe(200);
+    }
+    const read = (id: string) => call(context.standby, "visitor-stream", id, visitor);
+    reachable = false;
+    await context.spoke.stop(stopped.linkId);
+    context.edit();
+    expect(context.standby.status().grants).toBe(2);
+    expect((await read(kept.linkId)).status).toBe(503);
+
+    reachable = true;
+    expect((await read(stopped.linkId)).status).toBe(410);
+    expect(await firstEvent(await read(kept.linkId))).toContain("Edit 1");
+    await context.spoke.look();
+    expect(context.standby.heldGrants().map(({ grant }) => grant.linkId)).toEqual([kept.linkId]);
   });
 
   it("keeps and journals nothing for a grant list that matches the one it holds", async () => {

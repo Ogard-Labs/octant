@@ -15,6 +15,47 @@ const failed: ThreadStopSignal = {
 };
 
 describe("in-app notices", () => {
+  it("keeps an unfinished quote in the title from hiding a match in the detail", () => {
+    const item = { ...failed, title: 'token="pending', detail: 'password="private-value"' };
+    render(
+      <AttentionNotices
+        notices={[{ id: "one", item }]}
+        displayMask={{ enabled: true }}
+        onOpenThread={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("•••• — ••••");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("private-value");
+  });
+
+  it("masks a visible notice without changing the thread that opens", async () => {
+    const item = {
+      ...failed,
+      title: "Ask Ada   Smith",
+      detail: "See /Users/henrik/plan on 192.0.2.9",
+    };
+    const props = {
+      notices: [{ id: "one", item }],
+      onOpenThread: vi.fn(),
+      onDismiss: vi.fn(),
+    };
+    const view = render(<AttentionNotices {...props} />);
+    expect(screen.getByRole("alert")).toHaveTextContent(item.detail);
+    view.rerender(
+      <AttentionNotices
+        {...props}
+        displayMask={{ enabled: true, identities: ["Ada", "Ada Smith"] }}
+      />,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Ask •••• — See /Users/••••/plan on ••••");
+    expect(view.container.innerHTML).not.toMatch(/Ada|henrik|192\.0\.2\.9/);
+    await userEvent.click(screen.getByRole("button", { name: "Open thread" }));
+    expect(props.onOpenThread).toHaveBeenCalledExactlyOnceWith(item);
+    view.rerender(<AttentionNotices {...props} displayMask={{ enabled: false }} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Ask Ada");
+  });
+
   beforeEach(() => {
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
   });
@@ -46,12 +87,20 @@ describe("in-app notices", () => {
     // at all closes it.
     type Props = {
       readonly stops: ReadonlyArray<ThreadStopSignal>;
-      readonly watchedThreadId?: string;
+      readonly watchedThreadKey?: string;
     };
     const arriving = () =>
-      renderHook((props: Props) => useThreadAttentionNotifications({ signals: [], ...props }), {
-        initialProps: { stops: [] } as Props,
-      });
+      renderHook(
+        (props: Props) =>
+          useThreadAttentionNotifications({
+            signals: [],
+            waitingThreads: { inbox: 0, unfocused: 0 },
+            ...props,
+          }),
+        {
+          initialProps: { stops: [] } as Props,
+        },
+      );
     const quiet = arriving();
     quiet.rerender({ stops: [failed] });
     expect(quiet.result.current.notices).toEqual([]);
@@ -61,7 +110,7 @@ describe("in-app notices", () => {
     const { result, rerender } = arriving();
     rerender({ stops: [failed] });
     expect(result.current.notices.map((notice) => notice.item)).toEqual([failed]);
-    rerender({ stops: [failed], watchedThreadId: "thread-a" });
+    rerender({ stops: [failed], watchedThreadKey: "code:thread-a" });
     expect(result.current.notices).toEqual([]);
 
     // A notice leaves once its event is no longer outstanding.

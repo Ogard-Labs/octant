@@ -46,6 +46,69 @@ export async function verifyThreadReturn(page: Page, artifacts: string) {
     await page.screenshot({ path: resolve(artifacts, `thread-return-${width}.png`) });
     await page.keyboard.press("Enter");
     await expect.poll(atEnd).toBeLessThan(2);
+    await page.evaluate(() => window.showThreadReturn("plan"));
+    await probe.getByRole("button", { name: "Gantt" }).focus();
+    await page.keyboard.press("ArrowRight");
+    const openPlan = probe.getByRole("button", { name: "Preview task execution" });
+    await expect.poll(() => openPlan.evaluate((el) => document.activeElement === el)).toBe(true);
+    await page.keyboard.press("Enter");
+    const limit = probe.getByRole("combobox", { name: "Agents at once" });
+    expect(await limit.textContent()).toBe("3");
+    await page.keyboard.press("Tab");
+    const hasFocus = () => limit.evaluate((el) => document.activeElement === el);
+    expect(await hasFocus()).toBe(true);
+    const summary = probe.getByRole("status");
+    for (const [key, count] of [
+      ["Home", "1"],
+      ["End", "8"],
+    ] as const) {
+      await page.keyboard.press("Enter");
+      // The popup mounts before the select transfers keyboard focus. Sending
+      // End or Enter during that transition can reselect the previous limit.
+      const focused = page.locator(":focus");
+      await page.getByRole("option", { selected: true }).and(focused).waitFor();
+      await page.keyboard.press(key);
+      await page.getByRole("option", { name: count, exact: true }).and(focused).waitFor();
+      await page.keyboard.press("Enter");
+      await page.getByRole("listbox").waitFor({ state: "hidden" });
+      await expect.poll(hasFocus).toBe(true);
+      expect(await limit.textContent()).toBe(count);
+      expect(await summary.textContent()).toBe(
+        count === "1"
+          ? "2 ready · 1 could start · 1 would queue · 1 waiting on prerequisites"
+          : "2 ready · 2 could start together · 1 waiting on prerequisites",
+      );
+      expect(await probe.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      if (count === "1")
+        await page.screenshot({
+          path: resolve(artifacts, `plan-queue-${width}.png`),
+          animations: "disabled",
+        });
+    }
+    await page.evaluate(() => window.showThreadReturn("comparison"));
+    const comparison = probe.getByRole("region", { name: "Parallel run outcomes" });
+    const mixed = comparison.getByRole("listitem", { name: "Attempt B" });
+    await mixed.getByText("Committed and uncommitted").waitFor();
+    expect(await mixed.innerText()).toContain("Uncommitted · Shared");
+    expect(await mixed.innerText()).toContain("PreviousReleaseAndDownloadHistoryPanel.tsx");
+    expect(await comparison.innerText()).toContain("Git could not verify a clean merge");
+    const ready = comparison.getByRole("button", { name: "Bring it home" });
+    expect(await ready.count()).toBe(1);
+    await comparison.getByRole("button", { name: "Re-read" }).focus();
+    await page.keyboard.press("Enter");
+    expect(await probe.getAttribute("data-reviewed")).toBe(`return-${width}`);
+    await page.keyboard.press("Tab");
+    expect(await ready.evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(await probe.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(
+      await comparison
+        .getByRole("list")
+        .evaluateAll((lists) => lists.every((list) => list.scrollWidth <= list.clientWidth + 1)),
+    ).toBe(true);
+    await page.screenshot({
+      path: resolve(artifacts, `parallel-comparison-${width}.png`),
+      animations: "disabled",
+    });
     await page.evaluate(() => window.showThreadReturn("conflicts"));
     const warning = probe.getByRole("status", { name: "Branch conflicts" });
     await warning.waitFor();

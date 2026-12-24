@@ -128,6 +128,7 @@ export {
   type HostOAuthRevokeResult,
   type HostOAuthRuntime,
 } from "./hostOAuth";
+export * from "./cloudDocumentOAuthTypes";
 export {
   CredentialPurgeFailure,
   CredentialStoreFailure,
@@ -342,6 +343,7 @@ export {
   GOOGLE_WORKSPACE_MCP_OAUTH,
   googleWorkspaceMcpScopeAccess,
   googleWorkspaceMcpScopes,
+  isGoogleWorkspaceMcpDescriptorBinding,
 } from "./googleWorkspaceMcpOAuth";
 
 export {
@@ -431,6 +433,7 @@ export {
   type WindowsDesktopLauncher,
 } from "./windowsDesktopLauncher";
 export {
+  claimHostUpdateContextFile,
   clearHostUpdatePendingFile,
   clearHostUpdateResultFile,
   decodeHostUpdateContextFile,
@@ -468,6 +471,12 @@ export {
   type InstallationRecord,
   type ResolvedInstallation,
 } from "./installOwnership";
+export {
+  HostUpdateLockError,
+  installDirectoryIdentity,
+  withInstallOperation,
+  type InstallOperation,
+} from "./hostUpdateLock";
 export {
   hostUpdatePolicyPath,
   HostUpdatePolicyStore,

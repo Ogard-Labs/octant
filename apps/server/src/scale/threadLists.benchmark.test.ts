@@ -3,6 +3,7 @@ import { monitorEventLoopDelay } from "node:perf_hooks";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, expect, it } from "vitest";
+import { SCALE_FIXTURE } from "./scaleFixture";
 import { scaleReads, withScaleHost } from "./scaleHarness.test-support";
 import { createStatementCounter } from "./statementCounter.test-support";
 
@@ -14,6 +15,12 @@ import { createStatementCounter } from "./statementCounter.test-support";
 // folder that receives scale-benchmark.json and a copy of the seeded store
 // (data/octant.sqlite3) for scripts/benchmark-server-start.ts --data-folder.
 const enabled = process.env.OCTANT_SCALE_BENCHMARK === "1";
+// Use exactly the same transcript distribution and Projects at both sizes.
+// The smaller store also has a live turn to switch back to.
+const fixture =
+  process.env.OCTANT_SCALE_SMALL === "1"
+    ? { ...SCALE_FIXTURE, threadsPerMode: 40, liveRunsPerMode: 1 }
+    : SCALE_FIXTURE;
 const WARM_UP_RUNS = 1;
 const MEASURED_RUNS = 9;
 const directory = mkdtempSync(join(tmpdir(), "octant-scale-benchmark-"));
@@ -27,13 +34,14 @@ function percentile(sorted: ReadonlyArray<number>, fraction: number): number {
 }
 
 it.skipIf(!enabled)(
-  "reports the time of each host read over the seeded 6,000-thread store without asserting it",
+  "reports the time of each host read over a seeded store without asserting it",
   { timeout: 1_800_000 },
   async () => {
     const out = process.env.OCTANT_SCALE_BENCHMARK_OUT ?? directory;
     const report = await withScaleHost({
       directory,
       counter: createStatementCounter(),
+      fixture,
       body: async ({ persistence, summary, databasePath, get }) => {
         persistence.connection.pragma("wal_checkpoint(TRUNCATE)");
         mkdirSync(join(out, "data"), { recursive: true });
@@ -58,8 +66,36 @@ it.skipIf(!enabled)(
             runs: times.length,
           };
         }
+        // Alternate targets so a repeat read of the current thread cannot stand
+        // in for a switch. Measure the paired host response through body delivery,
+        // excluding selection and painting on the device.
+        const targets = [summary.liveCode.threadId, summary.sampledCode.threadId];
+        expect(targets[0]).not.toEqual(targets[1]);
+        const switchTimes: number[] = [];
+        for (let round = 0; round < WARM_UP_RUNS + MEASURED_RUNS; round += 1) {
+          for (const id of targets) {
+            const started = performance.now();
+            const thread = `/api/code/threads/${id}`;
+            for (const path of [thread, `${thread}/conversation/window?limit=30`]) {
+              const response = await get(path);
+              if (response.status !== 200) throw new Error(`${path} answered ${response.status}`);
+              await response.arrayBuffer();
+            }
+            if (round >= WARM_UP_RUNS) switchTimes.push(performance.now() - started);
+          }
+        }
+        switchTimes.sort((a, b) => a - b);
         stalls.disable();
-        return { reads, longestEventLoopStallMs: stalls.max / 1e6 };
+        return {
+          threads: summary.threads,
+          reads,
+          pairedCodeSwitch: {
+            medianMs: percentile(switchTimes, 0.5),
+            p90Ms: percentile(switchTimes, 0.9),
+            runs: switchTimes.length,
+          },
+          longestEventLoopStallMs: stalls.max / 1e6,
+        };
       },
     });
     mkdirSync(out, { recursive: true });

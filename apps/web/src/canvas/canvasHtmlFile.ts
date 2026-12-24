@@ -1,5 +1,7 @@
 import type { CanvasBlockId, CanvasNodeId } from "@octant/contracts/canvas";
+import { canvasSpreadsheetXlsxDownloadName } from "@octant/domain";
 import {
+  CANVAS_DOCX_MIME_TYPE,
   CANVAS_PPTX_MIME_TYPE,
   type CanvasHtmlFileRequest,
   type CanvasHtmlFileResult,
@@ -20,20 +22,37 @@ export type CanvasHtmlFileLoader = (
   request: CanvasHtmlFileRequest,
 ) => Promise<CanvasHtmlFileResult>;
 
+const officeFormats = {
+  docx: { name: "Word", mimeType: CANVAS_DOCX_MIME_TYPE },
+  pptx: { name: "PowerPoint", mimeType: CANVAS_PPTX_MIME_TYPE },
+  xlsx: {
+    name: "Excel",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  },
+};
+
+function officeFormat(form: CanvasHtmlFileRequest["form"]) {
+  return form === "docx" || form === "xlsx" || form === "pptx" ? officeFormats[form] : undefined;
+}
+
 export async function saveCanvasHtmlFile(
   load: CanvasHtmlFileLoader,
   request: CanvasHtmlFileRequest,
+  preview?: { readonly fileName: string; readonly matches: (bytes: Uint8Array) => boolean },
 ): Promise<string> {
+  const office = officeFormat(request.form);
+  if (office !== undefined && preview === undefined)
+    return `Review the ${office.name} file before downloading.`;
   const result = await render(load, request);
   if (
-    request.form === "pptx" &&
+    office !== undefined &&
     result.kind !== "refused" &&
     (result.kind !== "ready-binary" ||
       result.canvasId !== request.canvasId ||
       result.versionId !== request.versionId ||
-      result.mimeType !== CANVAS_PPTX_MIME_TYPE)
+      result.mimeType !== office.mimeType)
   ) {
-    return "This computer did not return a PowerPoint file for the selected version.";
+    return `The returned file does not match the selected version or ${office.name} format.`;
   }
   if (result.kind === "ready-tsx") {
     // A TSX module is source text, saved as text rather than as a page.
@@ -43,12 +62,20 @@ export async function saveCanvasHtmlFile(
   }
   if (result.kind === "ready-binary") {
     try {
+      const fileName =
+        request.form === "xlsx"
+          ? canvasSpreadsheetXlsxDownloadName(result.fileName)
+          : result.fileName;
       const bytes = decodeBase64Bytes(result.base64);
-      if (!download(bytes, result.fileName, result.mimeType))
-        return "This window cannot save files.";
-      return request.form === "pptx"
-        ? `Download requested for ${result.fileName}.`
-        : `Saved ${result.fileName}.`;
+      if (
+        office !== undefined &&
+        preview !== undefined &&
+        (preview.fileName !== fileName || !preview.matches(bytes))
+      ) {
+        return `The ${office.name} file differs from the preview. Review this version again.`;
+      }
+      if (!download(bytes, fileName, result.mimeType)) return "This window cannot save files.";
+      return office !== undefined ? `Download requested for ${fileName}.` : `Saved ${fileName}.`;
     } catch {
       return "Could not confirm the download. Check Downloads before trying again.";
     }
@@ -307,10 +334,7 @@ async function render(
     return {
       kind: "refused",
       code: "unavailable",
-      message:
-        request.form === "pptx"
-          ? "The PowerPoint file could not be made."
-          : "The HTML file could not be made.",
+      message: `The ${officeFormat(request.form)?.name ?? "HTML"} file could not be made.`,
     };
   }
 }

@@ -121,6 +121,9 @@ const GOOGLE_WORKSPACE_MCP_RESOURCES: ReadonlySet<string> = new Set([
   "https://gmailmcp.googleapis.com/mcp/v1",
   "https://drivemcp.googleapis.com/mcp/v1",
   "https://calendarmcp.googleapis.com/mcp/v1",
+  "https://docsmcp.googleapis.com/mcp/v1",
+  "https://sheetsmcp.googleapis.com/mcp/v1",
+  "https://slidesmcp.googleapis.com/mcp/v1",
 ]);
 
 /**

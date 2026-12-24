@@ -136,6 +136,25 @@ describe("CodeFileListingService", () => {
     expect(JSON.stringify(result.listing)).not.toContain("/repo");
   });
 
+  it("lists only the root for discovery and keeps the normal containment checks", async () => {
+    const port = fakePort({
+      "/repo": { kind: "dir", children: ["build", "App.xcodeproj", "escape.xcworkspace"] },
+      "/repo/build": { kind: "dir", children: ["objects"] },
+      "/repo/App.xcodeproj": { kind: "dir", children: ["project.xcworkspace"] },
+      "/repo/escape.xcworkspace": { kind: "symlink", target: "/outside" },
+      "/outside": { kind: "dir", children: [] },
+    });
+    const result = await service(port).list({ threadId, checkoutId, rootPath, rootOnly: true });
+    expect(port.enumerated).toEqual([rootPath]);
+    expect(result).toMatchObject({
+      status: "listed",
+      listing: {
+        entries: [{ path: "App.xcodeproj" }, { path: "build" }],
+        truncated: false,
+      },
+    });
+  });
+
   it("skips a symlink whose target escapes the checkout root", async () => {
     const result = await service(
       fakePort({

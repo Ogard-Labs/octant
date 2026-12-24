@@ -72,8 +72,8 @@ export interface StatusPresentation {
 }
 
 /**
- * A thread's state as the sidebar resolves it, and `done` for a thread whose
- * work finished and was looked at, which Home's pinned list still names.
+ * The sidebar's thread states, plus Home's label for a settled thread
+ * or a legacy mark.
  */
 export type ThreadPresentationState = SidebarThreadStatus | "done";
 
@@ -88,7 +88,7 @@ export const THREAD_STATUS_PRESENTATION = {
   waiting: { tone: "neutral", glyph: "clock-fading", label: "Waiting" },
   woke: { tone: "neutral", glyph: "clock", label: "Snooze ended" },
   unread: { tone: "positive", glyph: "check-circle", label: "Ready" },
-  done: { tone: "positive", glyph: "check-circle", label: "Done" },
+  done: { tone: "positive", glyph: "check-circle", label: "Settled" },
 } as const satisfies Readonly<Record<ThreadPresentationState, StatusPresentation>>;
 
 /** What a thread waiting on the person asks for. */

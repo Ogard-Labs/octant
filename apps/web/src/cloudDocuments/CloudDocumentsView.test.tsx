@@ -1,0 +1,821 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { decodeCodeCheckoutId } from "@octant/contracts/code";
+import { decodeProjectId } from "@octant/contracts/projects";
+import type { CloudDocumentEntry } from "@octant/contracts/cloud-documents";
+import { describe, expect, it, vi } from "vitest";
+import { writeHideAccountIdentities } from "../privacy/hideAccountIdentities";
+import DocumentModule from "../dockModules/DocumentModule";
+import type { CloudDocuments } from "./cloudDocuments";
+
+const projectId = decodeProjectId("10000000-0000-4000-8000-000000000001");
+const checkoutId = decodeCodeCheckoutId("20000000-0000-4000-8000-000000000002");
+const revision = "30000000-0000-4000-8000-000000000003";
+const next = "40000000-0000-4000-8000-000000000004";
+const subject = { mode: "work", projectId, threadId: "meeting" } as const;
+const file = { kind: "document", title: "Forecast", opaqueRef: "file-1" } as const;
+const paragraph = { kind: "paragraph", text: "Draft", anchor: "section-1" } as const;
+const opened = {
+  outcome: "opened",
+  revision,
+  content: paragraph,
+  canSave: true,
+  canCopy: true,
+  copyFormat: "docs",
+} as const;
+const saved = { outcome: "saved", opaqueRef: file.opaqueRef, revision: next } as const;
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+
+function setup(items: ReadonlyArray<CloudDocumentEntry> = [file]) {
+  const client = {
+    roots: vi.fn(),
+    create: vi.fn(),
+    browse: vi.fn().mockResolvedValue({ outcome: "listed", items }),
+    open: vi.fn().mockResolvedValue(opened),
+    openLink: vi.fn().mockResolvedValue({ outcome: "resolved", item: file }),
+    save: vi.fn().mockResolvedValue(saved),
+    saveCopy: vi.fn().mockResolvedValue({ ...saved, opaqueRef: "new-file" }),
+    reconcile: vi.fn().mockResolvedValue(saved),
+  };
+  const documents: CloudDocuments = {
+    scopeKey: "grant-1",
+    client,
+    roots: [
+      {
+        opaqueRef: "personal",
+        label: "Drive",
+        account: "Lea",
+        service: "files",
+        route: "Personal",
+        access: "read-write",
+      },
+      {
+        opaqueRef: "work",
+        label: "OneDrive",
+        canOpenLink: true,
+        account: "Lea at work",
+        service: "files",
+        route: "Microsoft",
+        access: "read-only",
+      },
+      {
+        opaqueRef: "mail",
+        label: "Outlook",
+        account: "Lea",
+        service: "mail",
+        route: "Microsoft",
+        access: "read-only",
+      },
+    ],
+    destinations: [
+      {
+        opaqueRef: "folder-1",
+        account: "Lea",
+        label: "Reports",
+        formats: ["docs", "docx", "sheets", "slides"],
+      },
+    ],
+  };
+  const user = userEvent.setup();
+  const dock = (scope: CloudDocuments, mode: "work" | "code" = "work") => (
+    <DocumentModule
+      cloudDocuments={scope}
+      onOpenFile={vi.fn()}
+      subject={mode === "work" ? subject : { ...subject, mode, checkoutId }}
+    />
+  );
+  async function open(mode: "work" | "code" = "work") {
+    const view = render(dock(documents, mode));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    await screen.findByDisplayValue("Draft");
+    return view;
+  }
+  return { user, client, documents, dock, open };
+}
+
+describe("cloud documents in the Document tool", () => {
+  for (const mode of ["work", "code"] as const) {
+    it(
+      "reads the opened Sheet coordinates by keyboard and drops them with the grant in " + mode,
+      async () => {
+        const { user, client, open, dock, documents } = setup();
+        const anchor = "'Q1! Lee''s costs'!Z27:AB28";
+        const formula = '=HYPERLINK("https://example.test","<b>Open</b>")';
+        const long = "note ".repeat(500);
+        client.open
+          .mockResolvedValueOnce({
+            ...opened,
+            content: { kind: "formula", anchor: "A1", text: "Draft" },
+            canSave: false,
+            canCopy: false,
+          })
+          .mockResolvedValueOnce({
+            ...opened,
+            content: { kind: "formula", anchor, text: "Food\t\t" + formula + "\n\t" + long + "\t" },
+            canSave: false,
+            canCopy: false,
+          });
+        const view = await open(mode);
+        fireEvent.change(screen.getByRole("textbox", { name: "Cell or range" }), {
+          target: { value: anchor },
+        });
+        await user.click(button("Open selection"));
+        const grid = await screen.findByRole("grid", { name: anchor });
+        expect(grid).toHaveAttribute("aria-readonly", "true");
+        expect(
+          within(grid)
+            .getAllByRole("columnheader")
+            .map((cell) => cell.textContent),
+        ).toEqual(["", "Z", "AA", "AB"]);
+        expect(
+          within(grid)
+            .getAllByRole("rowheader")
+            .map((cell) => cell.textContent),
+        ).toEqual(["27", "28"]);
+        expect(
+          within(grid)
+            .getAllByRole("gridcell")
+            .map((cell) => cell.textContent),
+        ).toEqual(["Food", "", formula, "", long, ""]);
+        expect(screen.queryByRole("link")).toBeNull();
+        expect(view.container.querySelector("textarea")).toBeNull();
+        expect(screen.getByText(/Formulas are not calculated/)).toBeVisible();
+        const typed = screen.getByRole("textbox", { name: "Cell or range" });
+        fireEvent.change(typed, { target: { value: "A1:B2" } });
+        expect(grid).toHaveAccessibleName(anchor);
+        const contents = (cell: string) =>
+          screen.getByRole("region", { name: "Cell " + cell + " contents" });
+        contents("Z27").focus();
+        await user.tab();
+        expect(screen.getByRole("gridcell", { name: "Z27 Food" })).toHaveFocus();
+        await user.keyboard("{ArrowRight}");
+        expect(contents("AA27")).toHaveTextContent("Empty cell");
+        await user.keyboard("{End}");
+        expect(contents("AB27").textContent).toBe(formula);
+        await user.keyboard("{ArrowDown}{ArrowLeft}");
+        expect(contents("AA28").textContent).toBe(long);
+        await user.keyboard("{Control>}{End}{/Control}");
+        expect(screen.getByRole("gridcell", { name: "AB28 Empty cell" })).toHaveFocus();
+        expect(grid.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+        await user.tab({ shift: true });
+        expect(contents("AB28")).toHaveFocus();
+        expect(client.open.mock.calls.map(([request]) => request)).toEqual([
+          { opaqueRef: file.opaqueRef },
+          { opaqueRef: file.opaqueRef, anchor },
+        ]);
+        expect(client.save).not.toHaveBeenCalled();
+        expect(client.saveCopy).not.toHaveBeenCalled();
+        view.rerender(dock({ ...documents, roots: documents.roots.slice(1) }, mode));
+        expect(screen.queryByRole("grid")).toBeNull();
+        expect(view.container.textContent).not.toContain(formula);
+        await user.click(button(/OneDrive/));
+        expect(screen.queryByRole("status", { name: "Formula bar" })).toBeNull();
+        expect(client.open).toHaveBeenCalledTimes(2);
+      },
+    );
+
+    it.each([
+      [paragraph, "Revised paragraph"],
+      [{ kind: "shape", anchor: "title", text: "Draft" }, "Revised heading"],
+      [{ kind: "formula", anchor: "Budget!A1", text: "Draft" }, "=B1+B2"],
+    ] as const)(
+      "commits one verified selection in " + mode + " with a single Save (%j)",
+      async (content, text) => {
+        const { user, client, open } = setup();
+        client.open.mockResolvedValue({ ...opened, content });
+        await open(mode);
+        fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: text } });
+        await user.click(button("Save"));
+        expect(await screen.findByText("Saved")).toBeVisible();
+        expect(client.save).toHaveBeenCalledTimes(1);
+        expect(client.save.mock.calls[0]?.[0]).toEqual({
+          opaqueRef: file.opaqueRef,
+          operationId: expect.any(String),
+          revision,
+          edit: { ...content, text },
+        });
+        expect(button("Save")).toBeDisabled();
+        expect(client.saveCopy).not.toHaveBeenCalled();
+      },
+    );
+  }
+
+  it("keeps copy-only text edits separate from the opened range and compares a conflicting draft", async () => {
+    const { user, client, dock, documents } = setup();
+    const content = { kind: "formula", anchor: "Costs!C8:D8", text: "Rent\t=E8" };
+    const sheet = { ...opened, content, canSave: false, copyFormat: "sheets" };
+    client.open.mockResolvedValueOnce(sheet).mockResolvedValueOnce({
+      ...sheet,
+      revision: next,
+      content: { ...content, text: "Rent\t100" },
+    });
+    client.saveCopy.mockResolvedValueOnce({ outcome: "conflict" });
+    render(dock(documents));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    await screen.findByRole("grid", { name: content.anchor });
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    await user.click(screen.getByText("Edit as text"));
+    const editor = screen.getByRole("textbox", { name: /Formula/ });
+    expect(editor).toHaveValue(content.text);
+    const text = "Rent\t=E8+1";
+    fireEvent.change(editor, { target: { value: text } });
+    expect(screen.getByRole("gridcell", { name: "D8 =E8" })).toBeVisible();
+    expect(editor).toBeVisible();
+    expect(button("Open selection")).toBeDisabled();
+    await user.click(button("Save a copy"));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /Reports/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Costs");
+    await user.click(button("Create copy"));
+    expect(await screen.findByRole("gridcell", { name: "D8 100" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: /Formula/ })).toHaveValue(text);
+    expect(client.saveCopy).toHaveBeenCalledTimes(1);
+    expect(client.saveCopy.mock.calls[0]?.[0]).toMatchObject({
+      revision,
+      opaqueRef: file.opaqueRef,
+      edit: { ...content, text },
+    });
+    expect(client.save).not.toHaveBeenCalled();
+  });
+
+  it("scopes navigation, search and paging to the selected folder and account", async () => {
+    const { user, dock, documents, client } = setup();
+    const folder = { kind: "folder", opaqueRef: "finance", title: "Finance" };
+    client.browse
+      .mockResolvedValueOnce({ outcome: "listed", items: [folder] })
+      .mockResolvedValueOnce({ outcome: "listed", items: [] })
+      .mockResolvedValueOnce({ outcome: "listed", items: [file], cursor: next });
+    render(dock(documents));
+    expect(client.browse).not.toHaveBeenCalled();
+    await user.click(button(/OneDrive/));
+    await user.click(await screen.findByRole("button", { name: /Finance/ }));
+    await user.type(screen.getByRole("searchbox"), "costs{Enter}");
+    await user.click(await screen.findByRole("button", { name: "Next page" }));
+    expect(client.browse.mock.calls.map(([input]) => input)).toEqual([
+      { opaqueRef: "work" },
+      { opaqueRef: "finance" },
+      { opaqueRef: "finance", query: "costs" },
+      { opaqueRef: "finance", query: "costs", cursor: next },
+    ]);
+  });
+
+  it("resolves a link only on request and opens the returned item by reference", async () => {
+    const { user, dock, documents, client } = setup();
+    render(dock(documents));
+    await user.click(button(/OneDrive/));
+    await user.click(button("Open from link"));
+    await user.type(
+      screen.getByRole("textbox", { name: "Document link" }),
+      "https://example.test/report{Enter}",
+    );
+    expect(await screen.findByDisplayValue("Draft")).toHaveAttribute("readonly");
+    expect(client.openLink.mock.calls[0]?.[0]).toEqual({
+      opaqueRef: "work",
+      link: "https://example.test/report",
+    });
+    expect(client.open.mock.calls[0]?.[0]).toEqual({ opaqueRef: file.opaqueRef });
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  it("keeps the proposed change on conflict, compares and copies only to the chosen account and format", async () => {
+    const { user, client, open } = setup();
+    client.save.mockResolvedValue({ outcome: "conflict" });
+    client.open.mockResolvedValueOnce(opened).mockResolvedValue({
+      ...opened,
+      revision: next,
+      content: { ...paragraph, text: "Changed elsewhere" },
+    });
+    await open();
+    const edit = { ...paragraph, text: "Keep this" };
+    fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: edit.text } });
+    await user.click(button("Save"));
+    expect(await screen.findByText("Changed elsewhere")).toBeVisible();
+    expect(screen.getByDisplayValue(edit.text)).toBeVisible();
+    expect(client.open.mock.calls[1]?.[0]).toEqual({
+      opaqueRef: file.opaqueRef,
+      anchor: paragraph.anchor,
+    });
+    await user.click(button("Save a copy"));
+    expect(button("Create copy")).toBeDisabled();
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Proposal");
+    expect(client.saveCopy).not.toHaveBeenCalled();
+    expect(button("Create copy")).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /copy of the current version/i }));
+    await user.click(button("Create copy"));
+    expect(await screen.findByText("Copy saved")).toBeVisible();
+    expect(client.saveCopy.mock.calls[0]?.[0]).toEqual({
+      opaqueRef: file.opaqueRef,
+      revision: next,
+      edit,
+      operationId: expect.any(String),
+      destinationRef: "folder-1",
+      name: "Proposal",
+      format: "docs",
+    });
+    expect(client.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("requires a fresh comparison after a second conflict and keeps the proposed text", async () => {
+    const { user, client, open } = setup();
+    client.save.mockResolvedValue({ outcome: "conflict" });
+    client.saveCopy.mockResolvedValueOnce({ outcome: "conflict" });
+    const latest = "50000000-0000-4000-8000-000000000005";
+    client.open
+      .mockResolvedValueOnce(opened)
+      .mockResolvedValueOnce({
+        ...opened,
+        revision: next,
+        content: { ...paragraph, text: "First change" },
+      })
+      .mockResolvedValueOnce({
+        ...opened,
+        revision: latest,
+        content: { ...paragraph, text: "Another change" },
+        draft: {
+          edit: { ...paragraph, text: "Older proposal" },
+          revision,
+          outcome: "conflict",
+          operationId: next,
+        },
+      });
+    await open();
+    fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "My edit" } });
+    await user.click(button("Save"));
+    for (const text of ["First change", "Another change"]) {
+      expect(await screen.findByText(text)).toBeVisible();
+      expect(screen.getByDisplayValue("My edit")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+      await user.click(button("Save a copy"));
+      const choice = screen.getByRole("checkbox", { name: /copy of the current version/i });
+      expect(choice).not.toBeChecked();
+      await user.click(choice);
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Proposal");
+      await user.click(button("Create copy"));
+    }
+    expect(await screen.findByText("Copy saved")).toBeVisible();
+    expect(client.saveCopy.mock.calls.map(([input]) => input.revision)).toEqual([next, latest]);
+    expect(client.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("withholds a comparison and copy if the requested selection no longer matches", async () => {
+    const { user, client, open } = setup();
+    client.save.mockResolvedValueOnce({ outcome: "conflict" });
+    await open();
+    client.open.mockResolvedValueOnce({
+      ...opened,
+      revision: next,
+      content: { ...paragraph, text: "Other selection", anchor: "2" },
+    });
+    fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "My edit" } });
+    await user.click(button("Save"));
+    expect(await screen.findByText("This item is unavailable")).toBeVisible();
+    expect(screen.queryByText("Other selection")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+    await user.click(button("Check access"));
+    expect(await screen.findByDisplayValue("My edit")).toBeVisible();
+    expect(client.saveCopy).not.toHaveBeenCalled();
+  });
+
+  it("checks the original operation after interruption without reissuing a write", async () => {
+    const { user, client, open } = setup();
+    client.save.mockRejectedValue(new Error("private diagnostics"));
+    client.reconcile.mockResolvedValueOnce({ outcome: "unconfirmed" });
+    await open();
+    fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "Pending edit" } });
+    await user.click(button("Save"));
+    expect(await screen.findByText(/save is unconfirmed/i)).toBeVisible();
+    expect(screen.queryByText(/private diagnostics/)).toBeNull();
+    expect(screen.getByDisplayValue("Pending edit")).toHaveAttribute("readonly");
+    await user.click(button("Check result"));
+    await user.click(button("Check result"));
+    expect(await screen.findByText("Saved")).toBeVisible();
+    expect(client.save).toHaveBeenCalledTimes(1);
+    expect(client.reconcile.mock.calls[0]?.[0]).toEqual({
+      opaqueRef: file.opaqueRef,
+      operationId: client.save.mock.calls[0]?.[0].operationId,
+    });
+  });
+
+  it("renders mail as inert text, never follows references and only offers copies of attachments", async () => {
+    const message = { kind: "message", title: "Quarterly plan", opaqueRef: "m1" } as const;
+    const { user, client, documents, dock } = setup([message]);
+    const text = '<img src="https://example.test/tracker"><a href="https://example.test">link</a>';
+    client.open
+      .mockResolvedValueOnce({ ...opened, content: { kind: "message", text } })
+      .mockResolvedValueOnce({
+        ...opened,
+        content: { kind: "bytes", base64: "aGVsbG8=" },
+        copyFormat: "docx",
+      });
+    client.browse
+      .mockResolvedValueOnce({ outcome: "listed", items: [message] })
+      .mockResolvedValueOnce({
+        outcome: "listed",
+        items: [
+          { kind: "attachment", opaqueRef: "a1", title: "Report.docx" },
+          { kind: "reference", opaqueRef: "r1", title: "Linked report" },
+        ],
+      });
+    const { container } = render(dock(documents));
+    await user.click(button(/Outlook/));
+    await user.click(await screen.findByRole("button", { name: /Quarterly plan/ }));
+    expect(await screen.findByText(text)).toBeVisible();
+    expect(container.querySelector("a,img,iframe,script")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+    await user.click(button("Show attachments"));
+    expect(await screen.findByText("Linked report")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Linked report/ })).toBeNull();
+    await user.click(button(/Report.docx/));
+    expect(await screen.findByText("hello")).toBeVisible();
+    expect(button("Save a copy")).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    await user.click(button("Save a copy"));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Report");
+    expect(button("Create copy")).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), ".docx");
+    await user.click(button("Create copy"));
+    expect(client.saveCopy.mock.calls[0]?.[0]).toMatchObject({
+      opaqueRef: "a1",
+      destinationRef: "folder-1",
+      format: "docx",
+      name: "Report.docx",
+      edit: { kind: "bytes", base64: "aGVsbG8=" },
+    });
+    expect(client.save).not.toHaveBeenCalled();
+    expect(client.browse.mock.calls[1]?.[0]).toEqual({ opaqueRef: "m1" });
+    expect(client.open.mock.calls[1]?.[0]).toEqual({ opaqueRef: "a1" });
+  });
+
+  it("lists and opens attachments on request even when the message body is unavailable", async () => {
+    const message = { kind: "message", title: "Large message", opaqueRef: "m1" } as const;
+    const { user, client, documents, dock } = setup([message]);
+    client.open.mockResolvedValueOnce({ outcome: "refused" }).mockResolvedValueOnce({
+      ...opened,
+      content: { kind: "bytes", base64: "aGVsbG8=" },
+      copyFormat: "docx",
+    });
+    client.browse
+      .mockResolvedValueOnce({ outcome: "listed", items: [message] })
+      .mockResolvedValueOnce({
+        outcome: "listed",
+        items: [{ kind: "attachment", opaqueRef: "a1", title: "Report.docx" }],
+      });
+    render(dock(documents));
+    await user.click(button(/Outlook/));
+    await user.click(await screen.findByRole("button", { name: "Large message" }));
+    expect(await screen.findByText("Message body unavailable")).toBeVisible();
+    expect(client.browse).toHaveBeenCalledTimes(1);
+    await user.click(button("Show attachments"));
+    await user.click(await screen.findByRole("button", { name: "Report.docx" }));
+    expect(await screen.findByText("hello")).toBeVisible();
+    expect(client.browse.mock.calls[1]?.[0]).toEqual({ opaqueRef: "m1" });
+    expect(client.open.mock.calls[1]?.[0]).toEqual({ opaqueRef: "a1" });
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  it("offers only a copy for a non-atomic range, using the chosen destination to check a lost reply", async () => {
+    const { user, client, open } = setup();
+    client.open.mockResolvedValue({
+      ...opened,
+      content: { kind: "formula", anchor: "Budget!A1", text: "Draft" },
+      canSave: false,
+      copyFormat: "sheets",
+    });
+    client.saveCopy.mockResolvedValueOnce({ outcome: "unconfirmed" });
+    client.reconcile.mockResolvedValueOnce({ ...saved, opaqueRef: "new-sheet" });
+    await open();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "=B1+B2" } });
+    await user.click(button("Save a copy"));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Budget");
+    await user.click(button("Create copy"));
+    await user.click(await screen.findByRole("button", { name: "Check result" }));
+    expect(await screen.findByText("Copy saved")).toBeVisible();
+    expect(client.reconcile.mock.calls[0]?.[0]).toEqual({
+      opaqueRef: "folder-1",
+      operationId: client.saveCopy.mock.calls[0]?.[0].operationId,
+    });
+    expect(client.saveCopy).toHaveBeenCalledTimes(1);
+    expect(client.save).not.toHaveBeenCalled();
+  });
+
+  it("does not apply an edit to an anchor that was typed but never opened", async () => {
+    const { user, client, open } = setup();
+    await open();
+    const anchor = screen.getByRole("textbox", { name: "Paragraph number" });
+    fireEvent.change(anchor, { target: { value: "2" } });
+    expect(screen.getByDisplayValue("Draft")).toHaveAttribute("readonly");
+    expect(button("Save a copy")).toBeDisabled();
+    client.open.mockResolvedValueOnce({
+      ...opened,
+      content: { ...paragraph, anchor: "2", text: "Second" },
+    });
+    await user.click(button("Open selection"));
+    expect(await screen.findByDisplayValue("Second")).toBeVisible();
+    expect(client.open.mock.calls[1]?.[0]).toEqual({ opaqueRef: file.opaqueRef, anchor: "2" });
+    expect(client.save).not.toHaveBeenCalled();
+  });
+
+  it("hides a refused draft until a fresh read of that selection is authorized", async () => {
+    const { user, client, open } = setup();
+    client.save.mockResolvedValueOnce({ outcome: "refused" });
+    await open();
+    client.open.mockResolvedValueOnce({ outcome: "refused" });
+    fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "Private edit" } });
+    await user.click(button("Save"));
+    expect(await screen.findByText("This item is unavailable")).toBeVisible();
+    expect(screen.queryByDisplayValue("Private edit")).toBeNull();
+    await user.click(button("Check access"));
+    expect(await screen.findByDisplayValue("Private edit")).toBeVisible();
+    expect(client.save).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["replace", "Saved"],
+    ["copy", "Copy saved"],
+  ] as const)(
+    "reports a confirmed %s and reopens the current selection without replay after restart",
+    async (operation, status) => {
+      const { user, client, open } = setup();
+      client.open
+        .mockResolvedValueOnce({
+          ...opened,
+          canSave: false,
+          canCopy: false,
+          pendingOperationId: next,
+        })
+        .mockResolvedValueOnce({
+          ...opened,
+          revision: next,
+          content: { ...paragraph, text: "Current" },
+        });
+      client.reconcile.mockResolvedValueOnce({ outcome: "confirmed", operation });
+      await open();
+      await user.click(button("Check result"));
+      expect(await screen.findByDisplayValue("Current")).toBeVisible();
+      expect(screen.getByText(status)).toBeVisible();
+      expect(client.open.mock.calls[1]?.[0]).toEqual({
+        opaqueRef: file.opaqueRef,
+        anchor: paragraph.anchor,
+      });
+      expect(client.save).not.toHaveBeenCalled();
+      expect(client.saveCopy).not.toHaveBeenCalled();
+      expect(client.reconcile).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("checks a journaled operation after restart without a renderer draft", async () => {
+    const { user, client, open } = setup();
+    client.open.mockResolvedValueOnce({
+      ...opened,
+      canSave: false,
+      canCopy: false,
+      pendingOperationId: next,
+    });
+    client.reconcile.mockResolvedValueOnce({ outcome: "unconfirmed" });
+    await open();
+    await user.click(button("Check result"));
+    expect(client.reconcile.mock.calls[0]?.[0]).toEqual({
+      opaqueRef: file.opaqueRef,
+      operationId: next,
+    });
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+  });
+
+  it("keeps confirmation visible even if the refreshed selection is unavailable", async () => {
+    const { user, client, open } = setup();
+    await open();
+    client.save.mockResolvedValueOnce({ outcome: "unconfirmed" });
+    client.reconcile.mockResolvedValueOnce({ outcome: "confirmed", operation: "replace" });
+    client.open.mockResolvedValueOnce({ outcome: "refused" });
+    fireEvent.change(screen.getByDisplayValue("Draft"), { target: { value: "Pending edit" } });
+    await user.click(button("Save"));
+    await user.click(await screen.findByRole("button", { name: "Check result" }));
+    expect(await screen.findByText("This item is unavailable")).toBeVisible();
+    expect(screen.getByText("Saved")).toBeVisible();
+    expect(screen.queryByDisplayValue("Pending edit")).toBeNull();
+    expect(client.save).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([false, true])(
+    "requires a chosen location and format to create a document (lost reply %s)",
+    async (lostReply) => {
+      const { user, client, dock, documents } = setup();
+      client.create.mockResolvedValueOnce(lostReply ? { outcome: "unconfirmed" } : saved);
+      client.reconcile.mockResolvedValueOnce({ outcome: "confirmed", operation: "create" });
+      render(dock(documents));
+      await user.click(button("New document"));
+      expect(button("Create document")).toBeDisabled();
+      expect(screen.getByRole("textbox", { name: "Name" })).toBeDisabled();
+      expect(screen.getByRole("textbox", { name: "Initial content" })).toBeDisabled();
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Brief");
+      await user.click(screen.getByRole("combobox", { name: "Format" }));
+      await user.click(await screen.findByRole("option", { name: "Google Docs" }));
+      await user.type(screen.getByRole("textbox", { name: "Initial content" }), "New paragraph");
+      expect(client.create).not.toHaveBeenCalled();
+      await user.click(button("Create document"));
+      if (lostReply) {
+        await screen.findByRole("button", { name: "Check result" });
+        await user.click(button("Back"));
+        await user.click(button("New document"));
+        expect(screen.queryByRole("button", { name: "Create document" })).toBeNull();
+        expect(client.reconcile).not.toHaveBeenCalled();
+        await user.click(await screen.findByRole("button", { name: "Check result" }));
+        expect(client.reconcile.mock.calls[0]?.[0]).toEqual({
+          opaqueRef: "folder-1",
+          operationId: client.create.mock.calls[0]?.[0].operationId,
+        });
+      }
+      expect(await screen.findByText("Document created")).toBeVisible();
+      expect(client.create).toHaveBeenCalledTimes(1);
+      expect(client.create.mock.calls[0]?.[0]).toEqual({
+        destinationRef: "folder-1",
+        format: "docs",
+        name: "Brief",
+        operationId: expect.any(String),
+        edit: { kind: "paragraph", anchor: "1", text: "New paragraph" },
+      });
+      expect(client.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it("checks a journaled creation only at its chosen destination, without resending the write", async () => {
+    const { user, client, dock, documents } = setup();
+    const destination = documents.destinations[0];
+    if (!destination) throw new Error("Expected a destination");
+    const pending = { ...destination, pendingCreationId: next };
+    const other = { ...destination, opaqueRef: "other", label: "Archive" };
+    client.reconcile
+      .mockResolvedValueOnce({ outcome: "unconfirmed" })
+      .mockResolvedValueOnce({ outcome: "refused" })
+      .mockResolvedValueOnce(saved);
+    render(dock({ ...documents, destinations: [other, pending] }, "code"));
+    await user.click(button("New document"));
+    const choose = async (name: RegExp) => {
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name }));
+    };
+    await choose(/Archive/);
+    expect(button("Create document")).toBeDisabled();
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Archive only");
+    await user.type(screen.getByRole("textbox", { name: "Initial content" }), "Draft");
+    await choose(/Reports/);
+    expect(screen.queryByDisplayValue("Archive only")).toBeNull();
+    expect(screen.queryByDisplayValue("Draft")).toBeNull();
+    await choose(/Archive/);
+    expect(screen.getByDisplayValue("Archive only")).toBeVisible();
+    expect(screen.getByDisplayValue("Draft")).toBeVisible();
+    await choose(/Reports/);
+    expect(client.reconcile).not.toHaveBeenCalled();
+    await user.click(button("Check result"));
+    await user.click(button("Back"));
+    await user.click(button("New document"));
+    await choose(/Reports/);
+    await user.click(button("Check result"));
+    await user.click(button("Check result"));
+    expect(await screen.findByText("Document created")).toBeVisible();
+    expect(client.reconcile.mock.calls.map(([input]) => input)).toEqual(
+      Array(3).fill({ opaqueRef: destination.opaqueRef, operationId: next }),
+    );
+    await user.click(button("Back"));
+    await user.click(button("New document"));
+    await choose(/Reports/);
+    expect(button("Create document")).toBeDisabled();
+    expect(client.create).not.toHaveBeenCalled();
+  });
+
+  it("follows the latest journal entry without replacing an unsent proposal", async () => {
+    const { user, client, dock, documents } = setup();
+    const destination = documents.destinations[0];
+    if (!destination) throw new Error("Expected a destination");
+    const pending = (pendingCreationId: string) =>
+      dock({ ...documents, destinations: [{ ...destination, pendingCreationId }] });
+    client.reconcile.mockResolvedValueOnce({ outcome: "unconfirmed" }).mockResolvedValueOnce(saved);
+    const view = render(dock(documents));
+    await user.click(button("New document"));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /Reports/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Unsent");
+    view.rerender(pending(revision));
+    expect(screen.queryByDisplayValue("Unsent")).toBeNull();
+    await user.click(button("Check result"));
+    view.rerender(pending(next));
+    await user.click(button("Check result"));
+    expect(await screen.findByDisplayValue("Unsent")).toBeVisible();
+    expect(client.reconcile.mock.calls.map(([input]) => input.operationId)).toEqual([
+      revision,
+      next,
+    ]);
+    expect(client.create).not.toHaveBeenCalled();
+  });
+
+  it.each(["thread", "grant", "revocation"])(
+    "retires local creation recovery after a change of %s",
+    async (change) => {
+      const { user, client, dock, documents } = setup();
+      client.create.mockRejectedValueOnce(new Error("lost reply"));
+      const view = render(dock(documents));
+      await user.click(button("New document"));
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name: /Reports/ }));
+      await user.type(screen.getByRole("textbox", { name: "Name" }), "Private");
+      await user.click(screen.getByRole("combobox", { name: "Format" }));
+      await user.click(await screen.findByRole("option", { name: "Google Docs" }));
+      await user.click(button("Create document"));
+      await screen.findByRole("button", { name: "Check result" });
+      await user.click(button("Back"));
+      if (change === "thread") view.rerender(dock(documents, "code"));
+      else if (change === "grant") view.rerender(dock({ ...documents, scopeKey: "grant-2" }));
+      else view.rerender(dock({ ...documents, destinations: [] }));
+      view.rerender(dock(documents));
+      await user.click(button("New document"));
+      expect(button("Create document")).toBeDisabled();
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await user.click(await screen.findByRole("option", { name: /Reports/ }));
+      expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+      expect(screen.queryByDisplayValue("Private")).toBeNull();
+      expect(client.reconcile).not.toHaveBeenCalled();
+      expect(client.create).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("offers only the authorized copy destination even when two accounts have identical labels", async () => {
+    const { user, client, dock, documents } = setup();
+    const destinations = ["other", "allowed"].map((opaqueRef) => ({
+      opaqueRef,
+      account: "Lea",
+      label: "My Drive",
+      formats: ["docs"] as const,
+    }));
+    client.open.mockResolvedValue({ ...opened, copyDestinationRef: "allowed" });
+    const view = render(dock({ ...documents, destinations }));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    await user.click(await screen.findByRole("option", { name: /My Drive.*Lea/ }));
+    await user.type(screen.getByRole("textbox", { name: "Name" }), "Report");
+    await user.click(button("Create copy"));
+    expect(await screen.findByText("Copy saved")).toBeVisible();
+    expect(client.saveCopy.mock.calls[0]?.[0].destinationRef).toBe("allowed");
+    view.rerender(dock({ ...documents, destinations: destinations.slice(0, 1) }));
+    expect(screen.queryByRole("button", { name: "Save a copy" })).toBeNull();
+    view.rerender(dock({ ...documents, destinations, scopeKey: "other-pane" }));
+    await user.click(button("New document"));
+    await user.click(screen.getByRole("combobox", { name: "Destination" }));
+    expect(await screen.findAllByRole("option", { name: /My Drive.*Lea/ })).toHaveLength(2);
+  });
+
+  it("honors hidden account names in the chooser and copy form", async () => {
+    const { user, dock, documents } = setup();
+    writeHideAccountIdentities(true);
+    const view = render(dock(documents));
+    try {
+      expect(view.container.innerHTML).not.toContain("Lea");
+      await user.click(button(/^Drive/));
+      await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+      await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+      await user.click(screen.getByRole("combobox", { name: "Destination" }));
+      await screen.findByRole("option", { name: /Reports.*Account 1/ });
+      expect(document.body.innerHTML).not.toContain("Lea");
+    } finally {
+      view.unmount();
+      writeHideAccountIdentities(false);
+    }
+  });
+  it("drops late replies on a grant change and does not offer access in Chat or unbound Code", async () => {
+    const { client, user, dock, documents } = setup();
+    const request = Promise.withResolvers<typeof opened>();
+    client.open.mockReturnValueOnce(request.promise);
+    const view = render(dock(documents));
+    await user.click(button(/^Drive/));
+    await user.click(await screen.findByRole("button", { name: /Forecast/ }));
+    view.rerender(dock({ ...documents, scopeKey: "grant-2" }));
+    await act(async () => request.resolve(opened));
+    expect(client.open.mock.calls[0]?.[1].aborted).toBe(true);
+    expect(screen.queryByDisplayValue("Draft")).toBeNull();
+    for (const mode of ["chat", "code"] as const) {
+      view.rerender(
+        <DocumentModule
+          cloudDocuments={documents}
+          subject={{ ...subject, mode }}
+          onOpenFile={vi.fn()}
+        />,
+      );
+      expect(screen.queryByRole("button", { name: /Drive/ })).toBeNull();
+    }
+  });
+});

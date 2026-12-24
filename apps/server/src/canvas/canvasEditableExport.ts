@@ -1,5 +1,6 @@
 import type { CanvasVersion } from "@octant/contracts/canvas";
 import {
+  CANVAS_DOCX_MIME_TYPE,
   CANVAS_HTML_FILE_MAX_BYTES,
   CANVAS_PPTX_MIME_TYPE,
   type CanvasExportRefusal,
@@ -12,11 +13,14 @@ import {
   buildCanvasDocx,
   buildCanvasEditablePptx,
   canvasEditableDeck,
+  canvasEditablePptxFileName,
   type CanvasEditableDeck,
   buildCanvasSpreadsheetXlsx,
+  canvasDocxFileName,
   canvasExportStem,
   canvasPaperLook,
   canvasShareActiveBlocks,
+  canvasSpreadsheetXlsxDownloadName,
   serializeCanvasSpreadsheetCsv,
 } from "@octant/domain";
 
@@ -24,7 +28,7 @@ type EditableFormat = Extract<CanvasHtmlFileForm, "docx" | "xlsx" | "csv" | "ppt
 
 const mimeTypes = {
   pptx: CANVAS_PPTX_MIME_TYPE,
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  docx: CANVAS_DOCX_MIME_TYPE,
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   csv: "text/csv;charset=utf-8",
 } as const;
@@ -48,8 +52,18 @@ function editableFile(
       message: `The ${format.toUpperCase()} file exceeds the ${String(CANVAS_HTML_FILE_MAX_BYTES / (1024 * 1024))} MB limit.`,
     };
   }
-  const stem = isCanvasShareSafeText(title) ? canvasExportStem(title) : "canvas";
-  return { kind: "rendered", fileName: `${stem}.${format}`, mimeType: mimeTypes[format], bytes };
+  const fileName =
+    format === "docx"
+      ? canvasDocxFileName(title)
+      : format === "pptx"
+        ? canvasEditablePptxFileName(title)
+        : `${isCanvasShareSafeText(title) ? canvasExportStem(title) : "canvas"}.${format}`;
+  return {
+    kind: "rendered",
+    fileName: format === "xlsx" ? canvasSpreadsheetXlsxDownloadName(fileName) : fileName,
+    mimeType: mimeTypes[format],
+    bytes,
+  };
 }
 
 /** Both delivery paths use the same verified file. Only the folder review needs its slide text. */
@@ -94,15 +108,15 @@ export function renderCanvasEditableExport(
 ): EditableFile | CanvasExportRefusal {
   if (format === "pptx") return renderCanvasEditablePowerPoint(version, choice.pptx);
   const { definition } = version;
-  // Filter before deriving Word’s outline and notes or resolving a workbook.
-  const blocks = canvasShareActiveBlocks(definition);
   const modifiedAt = new Date(version.createdAt);
   const look = canvasPaperLook(definition.designSystem);
   let bytes: Uint8Array;
   if (format === "docx") {
-    bytes = buildCanvasDocx({ ...definition, blocks }, modifiedAt, look);
+    bytes = buildCanvasDocx(definition, modifiedAt, look);
   } else {
-    const workbooks = blocks.filter((block) => block.kind === "spreadsheet");
+    const workbooks = canvasShareActiveBlocks(definition).filter(
+      (block) => block.kind === "spreadsheet",
+    );
     const blockId = format === "xlsx" ? choice.xlsx?.blockId : choice.csv?.blockId;
     // Only a legacy request with no selection may take the first workbook.
     const matches =

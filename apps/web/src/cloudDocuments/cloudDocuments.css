@@ -1,0 +1,40 @@
+.dock-document-tool.cloud-document {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cloud-document-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--oct-space-3);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding: var(--oct-space-3);
+}
+
+.cloud-document-body .cloud-document-row {
+  height: auto;
+  justify-content: flex-start;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2);
+  white-space: normal;
+  text-align: start;
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-regular);
+}
+
+.cloud-document-body .preview-workbook .preview-viewer__body,
+.cloud-sheet-text {
+  max-height: min(45vh, 28rem);
+  min-width: 0;
+  overflow: auto;
+}
+
+.cloud-document-body .preview-workbook .preview-table :is(td, .rownum) {
+  white-space: pre;
+}
+
+.cloud-sheet-text {
+  white-space: pre-wrap;
+  user-select: text;
+}

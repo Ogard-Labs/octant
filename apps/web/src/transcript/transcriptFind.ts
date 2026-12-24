@@ -6,6 +6,22 @@
 /** The DOM `Range`, named apart from the virtualizer's own `Range`. */
 export type TextMatch = ReturnType<Document["createRange"]>;
 
+/** A visual match targets the whole host frame, never the page's document. */
+type TranscriptMatch = TextMatch | HTMLElement;
+
+export function matchTarget(match: TranscriptMatch): HTMLElement | null {
+  return match instanceof HTMLElement ? match : match.startContainer.parentElement;
+}
+
+const CANVAS_SELECTOR = "[data-transcript-canvas]";
+
+export function readTranscriptCanvasIds(row: Element): ReadonlyArray<string> {
+  return Array.from(
+    row.querySelectorAll(CANVAS_SELECTOR),
+    (element) => element.getAttribute("data-transcript-canvas") ?? "",
+  );
+}
+
 /** Phrasing elements: text on either side of one reads as a single run. */
 const INLINE_TAGS = new Set([
   "a",
@@ -47,14 +63,41 @@ interface Piece {
  * text nodes of one block are searched as a single run; it never crosses a
  * block boundary.
  */
-export function findTranscriptMatches(root: HTMLElement, query: string): TextMatch[] {
+export function findTranscriptMatches(
+  root: HTMLElement,
+  query: string,
+  visuals: ReadonlySet<string>,
+): TranscriptMatch[] {
   const needle = query.toLowerCase();
   if (needle === "") return [];
-  const ranges: TextMatch[] = [];
+  const matches: TranscriptMatch[] = [];
   for (const row of root.querySelectorAll("[data-transcript-row]")) {
+    const ranges: TextMatch[] = [];
     visitTextRuns(row, (pieces, lowered) => matchRun(pieces, lowered, needle, ranges));
+    // The visual usually precedes the answer and follows the tool rows.
+    // Preserve this order even for several visuals in one reply.
+    let offset = 0;
+    if (visuals.size > 0) {
+      for (const frame of row.querySelectorAll<HTMLElement>(CANVAS_SELECTOR)) {
+        if (!visuals.has(frame.dataset.transcriptCanvas ?? "")) continue;
+        while (offset < ranges.length) {
+          const range = ranges[offset];
+          if (
+            range === undefined ||
+            !(
+              frame.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_PRECEDING
+            )
+          )
+            break;
+          matches.push(range);
+          offset++;
+        }
+        matches.push(frame);
+      }
+    }
+    for (const range of ranges.slice(offset)) matches.push(range);
   }
-  return ranges;
+  return matches;
 }
 
 /** Plain text only: an index must not keep an unmounted row's DOM alive. */
@@ -143,8 +186,17 @@ function isHidden(node: Text): boolean {
 const ALL = "transcript-find";
 const CURRENT = "transcript-find-current";
 
-/** Paints matches with the CSS Custom Highlight API; a host without it shows none. */
-export function paintTranscriptMatches(ranges: ReadonlyArray<TextMatch>, current: number): void {
+/** The active visual keeps its outline even without CSS Custom Highlights. */
+export function paintTranscriptMatches(
+  matches: ReadonlyArray<TranscriptMatch>,
+  current: number,
+): void {
+  const ranges: TextMatch[] = [];
+  for (const [index, match] of matches.entries()) {
+    if (match instanceof HTMLElement)
+      match.dataset.findVisual = index === current ? "current" : "match";
+    else if (index !== current) ranges.push(match);
+  }
   if (
     typeof CSS === "undefined" ||
     CSS.highlights === undefined ||
@@ -152,19 +204,21 @@ export function paintTranscriptMatches(ranges: ReadonlyArray<TextMatch>, current
   ) {
     return;
   }
-  CSS.highlights.set(ALL, new Highlight(...ranges.filter((_, index) => index !== current)));
-  const active = ranges[current];
-  if (active === undefined) CSS.highlights.delete(CURRENT);
+  CSS.highlights.set(ALL, new Highlight(...ranges));
+  const active = matches[current];
+  if (active === undefined || active instanceof HTMLElement) CSS.highlights.delete(CURRENT);
   else CSS.highlights.set(CURRENT, new Highlight(active));
 }
 
-export function clearTranscriptMatches(): void {
+export function clearTranscriptMatches(root: HTMLElement | null): void {
+  root
+    ?.querySelectorAll("[data-find-visual]")
+    .forEach((frame) => frame.removeAttribute("data-find-visual"));
   if (typeof CSS === "undefined" || CSS.highlights === undefined) return;
   CSS.highlights.delete(ALL);
   CSS.highlights.delete(CURRENT);
 }
 
-export function revealTranscriptMatch(range: TextMatch | undefined): void {
-  const target = range?.startContainer.parentElement;
-  target?.scrollIntoView?.({ block: "center" });
+export function revealTranscriptMatch(match: TranscriptMatch | undefined): void {
+  if (match !== undefined) matchTarget(match)?.scrollIntoView?.({ block: "center" });
 }

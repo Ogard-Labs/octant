@@ -236,6 +236,43 @@ async function mountPanel(transport: MobileRemoteTransport) {
 }
 
 describe("the phone's pull request review guide", () => {
+  it.each([HEAD_SHA, undefined])(
+    "uses only the loaded diff of a known head (%s)",
+    async (headSha) => {
+      const { calls, transport } = createTransport({
+        headSha,
+        guideResponse: { stale: false, running: false, modelPicked: true },
+        diffText: [
+          "diff --git a/src/auth.test.ts b/src/auth.test.ts",
+          "--- a/src/auth.test.ts",
+          "+++ b/src/auth.test.ts",
+          "@@ -0,0 +1 @@",
+          "+it.skip('refreshes access', run);",
+        ].join("\n"),
+      });
+      const container = await mountPanel(transport);
+      const evidenceReads = () => calls.filter((call) => call.path === "/api/code/evidence/batch");
+      expect(evidenceReads()).toHaveLength(0);
+      await act(async () =>
+        container
+          .querySelector<HTMLElement>("[data-testid='mobile-pr-changed-file-src/auth.test.ts']")
+          ?.click(),
+      );
+      await flush();
+      const notice = () =>
+        container.querySelector("[data-testid='mobile-pr-test-skips']")?.textContent;
+      const expected = headSha
+        ? "Possible new test skips\nrefreshes access (src/auth.test.ts:1)"
+        : undefined;
+      expect(notice()).toBe(expected);
+      await act(async () =>
+        container.querySelector<HTMLElement>("[data-testid='mobile-pr-file-back']")?.click(),
+      );
+      expect(notice()).toBe(expected);
+      expect(evidenceReads()).toHaveLength(1);
+    },
+  );
+
   it("lists stops in order with Needs your decision, highlights fresh anchor lines, warns on truncated patches, and offers no write controls", async () => {
     const { calls, transport } = createTransport({
       diffText: SAMPLE_DIFF,

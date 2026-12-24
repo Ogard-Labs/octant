@@ -69,7 +69,9 @@ import { ThreadBoardPullRequestSummaries } from "../threadBoard/ThreadBoardPullR
 
 const GROUPING_STORAGE_KEY = "octant.work.board.grouping";
 const SHOW_EMPTY_GROUPS_STORAGE_KEY = "octant.work.board.show-empty-groups";
-const ALL_STATUSES: readonly WorkBoardStatus[] = THREAD_BOARD_STATUS_COLUMN_ORDER;
+const ALL_STATUSES: readonly WorkBoardStatus[] = THREAD_BOARD_STATUS_COLUMN_ORDER.filter(
+  (status) => status !== "done",
+);
 
 export interface WorkThreadOpenTarget {
   readonly threadId: WorkThreadId;
@@ -426,7 +428,9 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
           />
         )}
         columnMode={canSizeColumns ? (allColumns ? "all" : "focus") : undefined}
-        shownStatuses={filters.statuses}
+        {...(filters.statuses.size === ALL_STATUSES.length
+          ? {}
+          : { shownStatuses: filters.statuses })}
         showEmptyGroups={showEmptyGroups || (canSizeColumns && allColumns)}
       />
     </Surface>
@@ -503,7 +507,7 @@ export function WorkBoardCardView(props: {
         <span className="board-card-activity">{card.childRuns.latestSummary}</span>
       ) : null}
       {/* A card says what needs the person. The footer names who runs the task.
-          The folder, model, delivery, and artifact
+          The folder, model and artifact
           facts live in the list view and on the task. Stacked on the card they
           made every task a wall of metadata with the same weight as its title. */}
       <span className={props.layout === "list" ? "issuerow-meta" : "board-card-facts"}>
@@ -570,7 +574,7 @@ function waitingReasonText(card: WorkBoardCard): string | undefined {
   if (card.recovery.kind === "recovering") {
     return `Recovery: ${card.recovery.reasons.map(recoveryReasonLabel).join(", ")}`;
   }
-  // As on Code's board: a finished thread awaiting confirmation says so in the board's words.
+  // Ignore older hosts’ requests for delivery confirmation.
   if (card.statusReason === "delivery-waiting") {
     return workBoardStatusReasonLabel(card.statusReason);
   }
@@ -622,10 +626,6 @@ function cardFacts(
   if (card.goal.kind === "present") {
     facts.push({ key: "goal", text: `Goal · ${card.goal.status}` });
   }
-  facts.push({
-    key: "delivery",
-    text: `${card.deliveryTarget} · ${card.deliverySatisfaction}`,
-  });
   if (card.childRuns.active > 0 || card.childRuns.unacknowledgedResults > 0) {
     const parts: string[] = [];
     if (card.childRuns.active > 0) {
@@ -705,10 +705,6 @@ function cardDetailRows(
     value: providerLabel === undefined ? String(card.providerInstanceId) : providerLabel,
   });
   rows.push({ label: "Model", value: card.modelId });
-  rows.push({
-    label: "Delivery",
-    value: `${card.deliveryTarget} · ${card.deliverySatisfaction}`,
-  });
   rows.push({ label: "Reason", value: workBoardStatusReasonLabel(card.statusReason) });
   if (card.activeRequest.kind === "pending") {
     rows.push({ label: "Active request", value: card.activeRequest.summary });

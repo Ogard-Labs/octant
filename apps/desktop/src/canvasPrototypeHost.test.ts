@@ -109,9 +109,9 @@ function fakePage() {
   return {
     port,
     inputs,
-    navigate: () => {
+    navigate: (isMainFrame = true) => {
       let cancelled = false;
-      navigate?.({ preventDefault: () => (cancelled = true) });
+      navigate?.({ isMainFrame, preventDefault: () => (cancelled = true) });
       return cancelled;
     },
     bridge: (payload: unknown) => bridge?.(payload),
@@ -501,6 +501,21 @@ describe("a page in the prototype host", () => {
     // A page's `beforeunload` cannot keep it, or the host, from closing.
     expect(page?.port.refuseUnloadPrompts).toHaveBeenCalledOnce();
     expect(page?.navigate()).toBe(true);
+  });
+
+  it("stops a connector app leaving its own document and withdraws its bridge", async () => {
+    const { host: started, sent, pages } = host();
+    await started.start();
+    started.receive({ ...open, connectorApp: true });
+    const page = pages[0];
+    sent.length = 0;
+    expect(page?.navigate(false)).toBe(true);
+    expect(page?.port.close).not.toHaveBeenCalled();
+    expect(page?.navigate()).toBe(true);
+    page?.gone();
+    page?.bridge({ channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "heartbeat" });
+    expect(page?.port.close).toHaveBeenCalledOnce();
+    expect(sent).toEqual([{ kind: "gone", surfaceId }]);
   });
 
   it("passes on the page's bridge messages and input, and says when the page is gone", async () => {

@@ -137,7 +137,7 @@ import {
   type StageBarControls,
   type StagePageActions,
 } from "./StageHeaderBar";
-import type { MobilePullRequestRouteParams, MobileStackParams } from "./routes";
+import type { OpenThread, MobilePullRequestRouteParams, MobileStackParams } from "./routes";
 import { locationAfterUnlock, rememberLocation, type UnlockLocation } from "./unlockLocation";
 
 export interface RootNavigatorProps {
@@ -164,6 +164,7 @@ const PadStage = createNativeStackNavigator<PadStageParams>();
 interface PadOpenThread {
   readonly row: MobileInboxRow;
   readonly focusTurnId?: string | undefined;
+  readonly focusVisualId?: string | undefined;
   readonly focusDiff?: MobileStackParams["thread"]["focusDiff"];
   readonly focusMessage?: MobileStackParams["thread"]["focusMessage"];
   readonly focusDesign?: MobileStackParams["thread"]["focusDesign"];
@@ -178,7 +179,7 @@ interface PadStageState {
   readonly besideBar: StageBarControls;
   readonly openPullRequest: MobilePullRequestRouteParams | undefined;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
-  readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
+  readonly onOpenThread: OpenThread;
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly inspectorHost: ThreadInspectorHost | undefined;
   readonly stageBar: StageBarControls;
@@ -209,7 +210,7 @@ function PadOpenThreadView(props: {
   readonly marksRead?: boolean | undefined;
 }) {
   const { reading, rows: listedRows } = useMobileThreads();
-  const { row, focusTurnId, focusNonce } = props.open;
+  const { row, focusTurnId, focusVisualId, focusNonce } = props.open;
   // Read only while on screen: a page pushed over the stage (Settings, a pull
   // request) leaves the thread mounted, and its new turns were marked read
   // with every refresh while the person could not see them.
@@ -228,6 +229,7 @@ function PadOpenThreadView(props: {
       focusDiff={props.open.focusDiff}
       focusDesign={props.open.focusDesign}
       focusTurnId={focusTurnId}
+      focusVisualId={focusVisualId}
       inspectorHost={props.inspectorHost}
       key={threadKey(row)}
       onOpenPullRequest={props.onOpenPullRequest}
@@ -581,6 +583,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       focusDiff={route.params.focusDiff}
       focusDesign={route.params.focusDesign}
       focusTurnId={route.params.focusTurnId}
+      focusVisualId={route.params.focusVisualId}
       focusNonce={route.params.focusNonce}
       decisionReview={
         review && step
@@ -894,7 +897,7 @@ function PadShell(props: {
   readonly onOpenBeside: (row: MobileInboxRow) => void;
   readonly onCloseBeside: () => void;
   readonly openPullRequest: MobilePullRequestRouteParams | undefined;
-  readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
+  readonly onOpenThread: OpenThread;
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
@@ -1156,7 +1159,7 @@ function PadShellInner(props: {
   readonly onSelectRole: (role: ThreadRoleFilter) => void;
   readonly selectedThreadKey: string | undefined;
   readonly selectedPullRequestKey: string | undefined;
-  readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
+  readonly onOpenThread: OpenThread;
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenSettings: () => void;
   readonly onOpenTodos: () => void;
@@ -1255,11 +1258,11 @@ function PlacesShell({
         onOpenPullRequest={(params) =>
           navigation.navigate("prs", { screen: "pullRequest", initial: false, params })
         }
-        onOpenThread={(row, focusTurnId) =>
+        onOpenThread={(row, focusTurnId, focusVisualId) =>
           navigation.navigate("threads", {
             screen: "thread",
             initial: false,
-            params: { row, focusTurnId, focusNonce: ++searchRequests.current },
+            params: { row, focusTurnId, focusVisualId, focusNonce: ++searchRequests.current },
           })
         }
         onOpenTodos={() => navigation.navigate("threads", { screen: "todos", initial: false })}
@@ -1413,6 +1416,7 @@ function MobileNavigator(
     (
       row: MobileInboxRow,
       focusTurnId?: string,
+      focusVisualId?: string,
       focusDiff?: MobileStackParams["thread"]["focusDiff"],
       focusMessage?: MobileStackParams["thread"]["focusMessage"],
       focusDesign?: MobileStackParams["thread"]["focusDesign"],
@@ -1425,6 +1429,7 @@ function MobileNavigator(
       setPadThread({
         row,
         focusTurnId,
+        focusVisualId,
         focusDiff,
         focusMessage,
         focusDesign,
@@ -1519,6 +1524,7 @@ function MobileNavigator(
         setPadThread({
           row: carriedRow,
           focusTurnId: pad.thread.focusTurnId,
+          focusVisualId: pad.thread.focusVisualId,
           focusDiff: pad.thread.focusDiff,
           focusMessage: pad.thread.focusMessage,
           focusNonce: padThreadNonce.current,
@@ -1900,6 +1906,7 @@ function MobileNavigator(
                   openPadThread(
                     params.row,
                     params.focusTurnId,
+                    params.focusVisualId,
                     params.focusDiff,
                     params.focusMessage,
                     params.focusDesign,

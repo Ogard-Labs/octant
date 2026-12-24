@@ -123,7 +123,7 @@ export function CoordinatorWorkerAsksBar(props: {
               : worker.live === "working"
                 ? "Working"
                 : worker.completedAt !== undefined
-                  ? "Done"
+                  ? "Settled"
                   : "Idle";
         return (
           <View

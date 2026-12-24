@@ -33,7 +33,7 @@ export interface ConnectComputer {
 export interface ConnectComputerHere extends ConnectComputer {
   /** `changed`: paired with a code, and not under the key it has now, so the person replaces it. */
   readonly here: "on" | "off" | "adding" | "waiting" | "changed";
-  /** Why it could not be added, while it waits. */
+  /** Why it could not be added, while it waits, or why this app cannot get to it. */
   readonly refusal?: ConnectAddRefusal;
 }
 
@@ -43,6 +43,8 @@ export interface ConnectHeldPairing {
   readonly keyId: string;
   /** The computer no longer takes this pairing, so it is asked for another. */
   readonly refused: boolean;
+  /** This app is connected to it now, whichever way. */
+  readonly connected: boolean;
 }
 type Held = ConnectHeldPairing & { readonly changed?: true };
 
@@ -62,6 +64,8 @@ export interface ConnectComputersPort {
   /** Rejects when the pairings cannot be read. */
   readonly held: (hostId: string) => Promise<ConnectHeldPairing | undefined>;
   readonly save: (computer: ConnectAddedComputer, keyId: string) => Promise<void>;
+  /** Keeps where a computer this app has already says it answers now, and tries it there. */
+  readonly rememberRoutes: (computer: ConnectAddedComputer) => Promise<void>;
   /** Forgets the pairing and its key in this app; the computer is not asked. */
   readonly remove: (hostId: string) => Promise<void>;
   /** Keeps two windows of one app from adding the same computer at once. */
@@ -75,8 +79,23 @@ interface Kept {
   readonly off: ReadonlyArray<string>;
   /** `added`: this app has it through Connect alone. `paired`: the person paired it with a code. */
   readonly known: Readonly<Record<string, "added" | "paired">>;
+  /** Which device this app was on each when that was noted. Another one is a new pairing by code. */
+  readonly devices: Readonly<Record<string, string>>;
 }
-const NOTHING: Kept = { off: [], known: {} };
+const NOTHING: Kept = { off: [], known: {}, devices: {} };
+
+const without = <A>(all: Readonly<Record<string, A>>, hostId: string): Record<string, A> => {
+  const { [hostId]: _one, ...others } = all;
+  return others;
+};
+
+const forgotten = (kept: Kept, hostId: string): Kept => ({
+  ...kept,
+  known: without(kept.known, hostId),
+  devices: without(kept.devices, hostId),
+});
+/** The computer itself said nothing. */
+const NO_ANSWER: ReadonlySet<ConnectAddRefusal> = new Set(["offline", "unreachable"]);
 
 /** One for the app. Steps run one after another. */
 export class ConnectComputers {
@@ -113,9 +132,8 @@ export class ConnectComputers {
         await this.#keep({ ...kept, off: others });
         return await this.#sync();
       }
-      const { [hostId]: _known, ...known } = kept.known;
       // Kept first, so a sync elsewhere does not add it back.
-      await this.#keep({ off: [...others, hostId], known });
+      await this.#keep({ ...forgotten(kept, hostId), off: [...others, hostId] });
       this.#show(hostId, { here: "off" });
       await this.#port.remove(hostId);
     });
@@ -147,8 +165,7 @@ export class ConnectComputers {
     for (const [hostId, how] of Object.entries(kept.known)) {
       if (theirs.has(hostId)) continue;
       if (how === "added") await this.#port.remove(hostId);
-      const { [hostId]: _gone, ...known } = kept.known;
-      kept = { ...kept, known };
+      kept = forgotten(kept, hostId);
       await this.#keep(kept);
     }
     if (listed.length === 0 && kept.off.length > 0) {
@@ -158,15 +175,29 @@ export class ConnectComputers {
     const missing: Array<{
       readonly computer: ConnectComputer;
       readonly held: ConnectHeldPairing | undefined;
+      readonly lost: boolean;
     }> = [];
     const shown: ConnectComputerHere[] = [];
     for (const computer of listed) {
       const { hostId } = computer;
-      const held = await this.#held(computer, kept.known[hostId]);
+      let held = await this.#held(computer, kept.known[hostId]);
       if (held === undefined && kept.known[hostId] !== undefined) {
         // The person removed it where this app lists its computers.
-        const { [hostId]: _removed, ...known } = kept.known;
-        kept = { off: [...kept.off.filter((each) => each !== hostId), hostId], known };
+        const off = [...kept.off.filter((each) => each !== hostId), hostId];
+        kept = { ...forgotten(kept, hostId), off };
+        await this.#keep(kept);
+      }
+      const device = held === undefined ? undefined : await this.#deviceOf(held);
+      const noted = kept.devices[hostId];
+      if (device !== undefined && kept.known[hostId] !== undefined && device !== noted) {
+        // Paired with a code since. The computer has to hear whose device that
+        // is, or it stays there when the person takes this app off.
+        if (noted === undefined) {
+          kept = { ...kept, devices: { ...kept.devices, [hostId]: device } };
+        } else {
+          kept = forgotten(kept, hostId);
+          held = await this.#held(computer, undefined);
+        }
         await this.#keep(kept);
       }
       const off = kept.off.includes(hostId) && held === undefined;
@@ -175,15 +206,27 @@ export class ConnectComputers {
         continue;
       }
       const works = held !== undefined && !held.refused;
-      const asks = !off && !(works && kept.known[hostId] !== undefined);
-      const answers = computer.online && computer.reachable;
-      if (asks && answers) missing.push({ computer, held });
+      // Nothing is carried to one that Connect only introduces. Its addresses may
+      // have changed since this app was last there, and it can say so itself.
+      const lost =
+        kept.known[hostId] === "added" && !computer.reachable && held?.connected === false;
+      const asks = !off && (!works || kept.known[hostId] === undefined || lost);
+      if (asks && computer.online) missing.push({ computer, held, lost });
+      // Asked again each time, so what it said last stands until it says otherwise.
+      const earlier = this.#shown?.find((each) => each.hostId === hostId)?.refusal;
+      const refusal = !computer.online ? "offline" : earlier === "offline" ? undefined : earlier;
       shown.push({
         ...computer,
-        here: off ? "off" : works ? "on" : answers ? "adding" : "waiting",
-        ...(off || works || answers
-          ? {}
-          : { refusal: computer.online ? ("not-reachable" as const) : ("offline" as const) }),
+        ...(off
+          ? { here: "off" }
+          : works
+            ? {
+                here: "on",
+                ...(lost && computer.online && refusal !== undefined ? { refusal } : {}),
+              }
+            : refusal === undefined
+              ? { here: "adding" }
+              : { here: "waiting", refusal }),
       });
     }
     this.#shown = shown;
@@ -192,7 +235,7 @@ export class ConnectComputers {
     // kept one by one, since each keeps the whole list.
     let keeping: Promise<unknown> = Promise.resolve();
     await Promise.all(
-      missing.map(async ({ computer, held }) => {
+      missing.map(async ({ computer, held, lost }) => {
         const key = await this.#keyFor(held);
         const answer = await this.#port
           .add({
@@ -204,6 +247,10 @@ export class ConnectComputers {
         if (answer.status === "refused") {
           // One paired with a code works as before; Connect only learns of it later.
           if (!works) this.#show(computer.hostId, { here: "waiting", refusal: answer.kind });
+          // One this app cannot get to has no other way to say that it is off there.
+          else if (lost && !NO_ANSWER.has(answer.kind)) {
+            this.#show(computer.hostId, { here: "on", refusal: answer.kind });
+          }
           return;
         }
         const save = keeping.then(() => this.#save(answer.computer, key, held));
@@ -243,6 +290,11 @@ export class ConnectComputers {
     return replaces ? { ...held, refused: true } : { ...held, changed: true };
   }
 
+  async #deviceOf({ keyId, origin }: ConnectHeldPairing): Promise<string | undefined> {
+    const record = await this.#port.keys.findByOrigin(origin);
+    return record?.keyId === keyId ? record.deviceId : undefined;
+  }
+
   /** The key it is paired with already, so the computer knows it for the same device; else a new one. */
   async #keyFor(held: ConnectHeldPairing | undefined) {
     const { keys } = this.#port;
@@ -272,7 +324,9 @@ export class ConnectComputers {
     if (key.made === undefined && held !== undefined) {
       const record = await keys.findByOrigin(held.origin);
       if (record?.keyId === held.keyId && record.deviceId === deviceId && held.origin === origin) {
-        return await this.#know(computer.hostId, "paired");
+        await this.#port.rememberRoutes(computer);
+        const { known } = await this.#read();
+        return await this.#know(computer.hostId, known[computer.hostId] ?? "paired", deviceId);
       }
     }
     const keyId =
@@ -297,14 +351,15 @@ export class ConnectComputers {
       throw error;
     }
     if (held !== undefined) await keys.remove(held.keyId).catch(() => undefined);
-    await this.#know(computer.hostId, "added");
+    await this.#know(computer.hostId, "added", deviceId);
   }
 
-  async #know(hostId: string, how: "added" | "paired"): Promise<void> {
+  async #know(hostId: string, how: "added" | "paired", deviceId: string): Promise<void> {
     const kept = await this.#read();
     await this.#keep({
       off: kept.off.filter((each) => each !== hostId),
       known: { ...kept.known, [hostId]: how },
+      devices: { ...kept.devices, [hostId]: deviceId },
     });
   }
 
@@ -326,13 +381,18 @@ export class ConnectComputers {
     const text = await this.#port.storage.getItem(STORE_KEY);
     if (text === null || text === "") return NOTHING;
     try {
-      const { known, off } = JSON.parse(text) as { known?: unknown; off?: unknown };
+      const { devices, known, off } = JSON.parse(text) as Partial<Record<keyof Kept, unknown>>;
       return {
         off: Array.isArray(off) ? off.filter((id): id is string => typeof id === "string") : [],
         known: Object.fromEntries(
           Object.entries(typeof known === "object" && known !== null ? known : {}).filter(
             (entry): entry is [string, "added" | "paired"] =>
               entry[1] === "added" || entry[1] === "paired",
+          ),
+        ),
+        devices: Object.fromEntries(
+          Object.entries(typeof devices === "object" && devices !== null ? devices : {}).filter(
+            (entry): entry is [string, string] => typeof entry[1] === "string",
           ),
         ),
       };

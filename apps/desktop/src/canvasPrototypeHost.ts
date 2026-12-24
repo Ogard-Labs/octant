@@ -386,6 +386,7 @@ export type CanvasPrototypeHostEvent =
   | { readonly kind: "gone"; readonly surfaceId: string };
 
 export interface CanvasPrototypeCancellable {
+  readonly isMainFrame: boolean;
   readonly preventDefault: () => void;
 }
 
@@ -842,20 +843,28 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
     page.refuseUnloadPrompts();
     // The page this process loads is the only one: a page that moves itself,
     // or is redirected, loads nothing.
-    page.onNavigation((event) => event.preventDefault());
+    const gone = () => {
+      if (pages.get(surfaceId) !== page) return;
+      close(surfaceId);
+      options.send({ kind: "gone", surfaceId });
+    };
+    page.onNavigation((event) => {
+      event.preventDefault();
+      // A connector app leaving its document also loses the active bridge.
+      // A blocked child frame must not take the app down with it.
+      if (command.connectorApp === true && event.isMainFrame) gone();
+    });
     page.onPaint(pacer.painted);
     page.onCursor((cursor) => options.send({ kind: "cursor", surfaceId, cursor }));
     page.onBridge(
       capBridgeMessages((payload) => {
         // Another page's call is dropped here, before it crosses a process.
+        if (pages.get(surfaceId) !== page) return;
         if (isAppCall(payload) && !apps.has(surfaceId)) return;
         options.send({ kind: "bridge", surfaceId, payload });
       }),
     );
-    page.onGone(() => {
-      close(surfaceId);
-      options.send({ kind: "gone", surfaceId });
-    });
+    page.onGone(gone);
     unserved.set(surfaceId, command.page);
     if (command.network === true) networked.add(surfaceId);
     if (command.connectorApp === true) apps.add(surfaceId);

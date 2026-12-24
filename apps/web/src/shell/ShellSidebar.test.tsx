@@ -150,7 +150,9 @@ describe("ShellSidebar", () => {
       />,
     );
     await user.click(bandButton("New thread"));
-    await user.click(screen.getByRole("button", { name: "Board" }));
+    expect(screen.queryByRole("button", { name: "Board" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "More destinations" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Board" }));
     expect(actions["new-chat"]).toHaveBeenCalledOnce();
     expect(actions["thread-board"]).toHaveBeenCalledOnce();
   });
@@ -180,7 +182,8 @@ describe("ShellSidebar", () => {
     // under it said the same thing with the same icon (maintainer, 2026-12-03).
     expect(screen.getAllByRole("button", { name: "New thread" })).toHaveLength(1);
     await user.click(bandButton("New thread"));
-    await user.click(screen.getByRole("button", { name: "Board" }));
+    await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Board" }));
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await user.click(await screen.findByRole("menuitem", { name: "Plugins" }));
     expect(actions["new-work-thread"]).toHaveBeenCalledOnce();
@@ -212,9 +215,9 @@ describe("ShellSidebar", () => {
     );
 
     await user.click(bandButton("New thread"));
-    for (const label of ["Board", "Pull requests"]) {
-      await user.click(screen.getByRole("button", { name: label }));
-    }
+    await user.click(screen.getByRole("button", { name: "Pull requests" }));
+    await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Board" }));
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await user.click(await screen.findByRole("menuitem", { name: "Plugins" }));
     expect(actions["new-code-thread"]).toHaveBeenCalledOnce();
@@ -677,7 +680,7 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("button", { name: "Thread list view" })).not.toBeInTheDocument();
   });
 
-  it("draws no tiles over the list, whatever an older store says, and keeps Inbox and Board as rows with the rail's dot", () => {
+  it("draws no tiles over the list, whatever an older store says, and keeps Inbox as a row with the rail's dot", () => {
     // The default settings still carry the stored switch the tiles once read
     // (on), so this is the store of an install that had them.
     const actions = { "new-code-thread": vi.fn(), inbox: vi.fn(), "thread-board": vi.fn() };
@@ -701,7 +704,7 @@ describe("ShellSidebar", () => {
     // The rail's dot, not a number: the number is in the row's name.
     expect(inbox.querySelector(".sidebar-item__dot")).not.toBeNull();
     expect(inbox.querySelector(".count")).toBeNull();
-    expect(screen.getByRole("button", { name: "Board" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Board" })).toBeNull();
   });
 
   it("tucks thread search behind its header toggle at rest and expands inline on demand", async () => {
@@ -1428,11 +1431,11 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
     expect(within(rail).queryByRole("group", { name: "Workspace mode" })).toBeNull();
     expect(within(rail).queryByRole("button", { name: "Code" })).toBeNull();
-    // The rail lists places: the Board stands for Running, To review and
-    // Done today.
+    // More still reaches the shared Board with the sidebar collapsed.
     expect(within(rail).queryByRole("button", { name: /^Running/ })).toBeNull();
     expect(within(rail).queryByRole("button", { name: /^Done today/ })).toBeNull();
-    await user.click(within(rail).getByRole("button", { name: "Board" }));
+    await user.click(within(rail).getByRole("button", { name: "More destinations" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Board" }));
     expect(actions["thread-board"]).toHaveBeenCalledOnce();
     const inbox = within(rail).getByRole("button", { name: "Inbox, 3 waiting" });
     expect(inbox).toHaveTextContent("3");
@@ -1619,7 +1622,7 @@ describe("ShellSidebar", () => {
           ...defaultShellSettings(),
           sidebarDestinations: {
             order: ["pull-requests", "board"],
-            visibility: [],
+            visibility: [{ id: "board", visibility: "shown" }],
           },
         }}
         workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "code" }}

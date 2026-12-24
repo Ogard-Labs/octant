@@ -1,3 +1,4 @@
+import { DeviceOwnership } from "../deviceOwnership";
 import { PersonalMoveRecord } from "@octant/contracts/thread-move-requests";
 import { OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
@@ -3810,6 +3811,7 @@ describe("CodeOperationRuntime", () => {
           snapshot: vi.fn(),
           requestPaneOpen: vi.fn(async () => undefined),
           readScreenshot: vi.fn(),
+          ownership: new DeviceOwnership(),
           inputGrantIsOpen: () => false,
         } as never,
       });
@@ -20168,6 +20170,103 @@ describe("an accepted Code turn that never reaches its provider", () => {
     });
   }
 
+  it("a different operation on the same session cannot claim the running turn", async () => {
+    const connection = providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()));
+    const fixture = runtimeFixture({ provider: providerDriver(connection) });
+    const command = start(fixture.prompt);
+    const competing = { ...command, operationId: operationId(62) };
+    try {
+      await expect(fixture.runtime.execute(windowId, command)).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "running",
+      });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+      await expect(fixture.runtime.execute(windowId, competing)).resolves.toMatchObject({
+        kind: "provider-turn-state",
+        state: "failed",
+      });
+      expect(fixture.runtime.operationLive?.(command.operationId)).toBe(true);
+      expect(fixture.runtime.operationLive?.(competing.operationId)).toBe(false);
+      expect(connection.send).toHaveBeenCalledOnce();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("a refused retry cannot release an earlier start still verifying its model", async () => {
+    const connection = providerConnection(Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()));
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const fixture = runtimeFixture({
+      provider: providerDriver(connection),
+      verifyModelToolsOnFirstUse: async () => {
+        entered.resolve();
+        await release.promise;
+      },
+    });
+    const command = start(fixture.prompt);
+    const first = fixture.runtime.execute(windowId, command);
+    try {
+      await entered.promise;
+      const retry = await fixture.runtime.execute(windowId, command, {
+        admissionCurrent: () => false,
+      });
+      expect(retry).toMatchObject({ kind: "operation-failed" });
+      expect(fixture.runtime.operationLive?.(command.operationId)).toBe(true);
+      fixture.runtime.settleCutOffTurns?.(threadId);
+      release.resolve();
+      await expect(first).resolves.toMatchObject({ kind: "provider-turn-state", state: "running" });
+      await vi.waitFor(() => expect(connection.send).toHaveBeenCalledOnce());
+    } finally {
+      release.resolve();
+      await first.catch(() => undefined);
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it.each(["snapshot", "throw"])(
+    "releases the turn if launch cannot replay its rows (%s)",
+    async (mode) => {
+      const connection = providerConnection(
+        Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>()),
+      );
+      const activeTurns: CodeActiveTurns = new Map();
+      const fixture = runtimeFixture({ provider: providerDriver(connection), activeTurns });
+      const original = CodeOperationEventStore.prototype.replay;
+      const replay = vi
+        .spyOn(CodeOperationEventStore.prototype, "replay")
+        .mockImplementation(function (this: CodeOperationEventStore, input) {
+          const active = activeTurns.get(threadId);
+          if (
+            active !== undefined &&
+            active.operationId === input.operationId &&
+            active.launch === undefined
+          ) {
+            if (mode === "throw") throw new Error("launch journal unavailable");
+            return { status: "snapshot-required", reason: "gap" };
+          }
+          return original.call(this, input);
+        });
+      try {
+        const startTurn = fixture.runtime.execute(windowId, start(fixture.prompt));
+        if (mode === "throw") await expect(startTurn).rejects.toThrow("launch journal unavailable");
+        else await expect(startTurn).resolves.toMatchObject({ state: "running" });
+        expect(connection.send).not.toHaveBeenCalled();
+        expect(fixture.runtime.turnUnderWay?.(threadId)).toBe(false);
+        expect(fixture.runtime.operationLive?.(operationId(61))).toBe(false);
+        expect(fixture.runtimeWorks().at(-1)).toMatchObject({
+          state: mode === "throw" ? "failed" : "waiting",
+        });
+      } finally {
+        replay.mockRestore();
+        await fixture.runtime.close();
+        fixture.close();
+      }
+    },
+  );
+
   it("stops reading as working, and a restart does not call it cut off, when its result cannot be journaled", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);
@@ -23642,6 +23741,7 @@ describe("Project access inside a Code turn's tool calls", () => {
         snapshot: vi.fn(),
         requestPaneOpen: vi.fn(async () => undefined),
         readScreenshot: vi.fn(),
+        ownership: new DeviceOwnership(),
         inputGrantIsOpen: () => false,
       } as never,
     });
@@ -27211,28 +27311,31 @@ describe("continuing a Code turn a restart cut off", () => {
     }
   });
 
-  it("allows host-initiated and person-initiated Code turns on Google Antigravity personal sign-in", async () => {
-    const antigravity = provider();
-    const host = runtimeFixture({
-      provider: {
-        ...providerDriver(antigravity.connection),
-        kind: "antigravity",
-      } as ProviderDriver,
-    });
-    try {
-      await expect(host.runtime.execute(ROUTINE_HOST_SCOPE_ID, start(71))).resolves.toMatchObject({
-        kind: "provider-turn-state",
-        state: "running",
+  it.each([
+    { initiator: "host", scope: ROUTINE_HOST_SCOPE_ID },
+    { initiator: "person", scope: windowId },
+  ])(
+    "allows a $initiator to start a Code turn on Google Antigravity personal sign-in",
+    async ({ scope }) => {
+      const antigravity = provider();
+      const host = runtimeFixture({
+        provider: {
+          ...providerDriver(antigravity.connection),
+          kind: "antigravity",
+        } as ProviderDriver,
       });
-
-      await expect(host.runtime.execute(windowId, start(72))).resolves.toMatchObject({
-        kind: "provider-turn-state",
-        state: "running",
-      });
-    } finally {
-      host.close();
-    }
-  });
+      try {
+        await expect(host.runtime.execute(scope, start(71))).resolves.toMatchObject({
+          kind: "provider-turn-state",
+          state: "running",
+        });
+        await vi.waitFor(() => expect(antigravity.connection.send).toHaveBeenCalledOnce());
+      } finally {
+        await host.runtime.close();
+        host.close();
+      }
+    },
+  );
 
   it("holds a thread whose cut-off turn never reached its provider, instead of continuing the previous turn's session", async () => {
     const first = await hostRunningTurn();

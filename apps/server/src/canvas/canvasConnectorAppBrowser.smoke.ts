@@ -1,9 +1,10 @@
 // Connector app adapter smoke.
 //
 // Serves a connector app's page as `renderConnectorAppPage` writes it, under
-// its own policy, to a real Chromium in the two places an app runs: a frame
-// sandboxed to `allow-scripts allow-forms` (a browser and the phone), and a
-// top-level page that is its own parent (the desktop's prototype host). The
+// its own policy, to a real Chromium in an app's three environments. The browser uses a frame
+// sandboxed to `allow-scripts allow-forms`, the phone uses a local WebView
+// shell with an opaque child, and the desktop uses a
+// top-level page that is its own parent. The
 // app speaks the MCP Apps wire the way the extension's own client does: it
 // posts JSON-RPC to `window.parent` and trusts only replies whose source is
 // `window.parent`. The smoke proves the adapter answers `ui/initialize`,
@@ -19,6 +20,14 @@
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
 import { createServer, type Server } from "node:http";
+import {
+  CONNECTOR_APP_BRIDGE_CHANNEL,
+  CONNECTOR_APP_CONTEXT_ID,
+} from "@octant/contracts/connector-apps";
+import {
+  connectorAppPairedShell,
+  connectorAppDisplayContext,
+} from "@octant/client-runtime/connector-app-calls";
 import { chromium, type Frame } from "playwright-core";
 import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/playwrightBrowserRuntime";
 import {
@@ -180,6 +189,31 @@ window.addEventListener("message", function (event) {
     const child = framed.frames().find((frame) => frame !== framed.mainFrame());
     if (child === undefined) throw new Error("The app frame did not load.");
     await child.waitForLoadState();
+    // The host can change layout after initialization. Repeating the current
+    // mode must not emit another transition or repeat the tool result.
+    await read(child);
+    await framed.evaluate(
+      ({ channel, id }) => {
+        const frame = document.querySelector("iframe")?.contentWindow;
+        for (const displayMode of ["fullscreen", "fullscreen", "inline"]) {
+          frame?.postMessage(
+            { channel, type: "app-result", id, payload: JSON.stringify({ displayMode }) },
+            "*",
+          );
+        }
+      },
+      { channel: CONNECTOR_APP_BRIDGE_CHANNEL, id: CONNECTOR_APP_CONTEXT_ID },
+    );
+    await child.waitForFunction(
+      () =>
+        (
+          window as { __seen?: { notifications: { method: string }[] } }
+        ).__seen?.notifications.filter(
+          (item) => item.method === "ui/notifications/host-context-changed",
+        ).length === 2,
+      undefined,
+      { timeout: 5000 },
+    );
     outcomes.framed = await read(child);
     outcomes.hostCalls = await framed.evaluate(() => (window as { __calls?: unknown }).__calls);
     // Escape pressed while the app's frame has the keyboard reaches only the
@@ -197,6 +231,77 @@ window.addEventListener("message", function (event) {
       .catch(() => undefined);
     outcomes.escapeCalls = await framed.evaluate(() =>
       (window as { __calls?: ReadonlyArray<unknown> }).__calls?.slice(3),
+    );
+    // A phone fetches through the paired transport. Run its real local shell
+    // with a stand-in for the native postMessage and injectJavaScript boundary.
+    const mobile = await context.newPage();
+    const phoneDocument = renderConnectorAppPage({
+      kind: "connector-app",
+      issuedTo: "remote-device:test",
+      html: APP.replace(
+        "<title>",
+        `<script>window.__declared=${JSON.stringify(`${declared}/phone`)};window.__other=${JSON.stringify(`${other}/other`)};</script><title>`,
+      ),
+      inputJson: '{"city":"Oslo"}',
+      resultJson: JSON.stringify(result),
+      domains: { connect: [declared], resource: [], frame: [] },
+      permissions: [],
+      strict: true,
+      platform: "mobile",
+    });
+    await mobile.evaluate(() => {
+      Object.assign(window, {
+        ReactNativeWebView: {
+          postMessage(raw: string) {
+            const data = JSON.parse(raw);
+            if (data.relayId !== "test-mount") return;
+            if (data.type === "app-left") {
+              Object.assign(window, { left: true });
+              return;
+            }
+            const call = JSON.parse(data.payload);
+            const payload =
+              call.request !== undefined
+                ? '{"result":{}}'
+                : call.name === "blocked"
+                  ? '{"refused":"declined"}'
+                  : '{"result":{"content":[{"type":"text","text":"Saved hi"}]}}';
+            window.dispatchEvent(
+              new MessageEvent("message", { data: { ...data, type: "app-result", payload } }),
+            );
+          },
+        },
+      });
+    });
+    await mobile.setContent(connectorAppPairedShell(phoneDocument.html, [], "test-mount"));
+    const embedded = mobile.frames().find((frame) => frame !== mobile.mainFrame());
+    if (!embedded) throw new Error("The paired app did not load.");
+    await read(embedded);
+    await mobile.evaluate(
+      (updates) => {
+        for (const data of updates) window.dispatchEvent(new MessageEvent("message", { data }));
+      },
+      [connectorAppDisplayContext(true), connectorAppDisplayContext(false)],
+    );
+    await embedded.waitForFunction(
+      () =>
+        (
+          window as { __seen?: { notifications: { method: string }[] } }
+        ).__seen?.notifications.filter(
+          (item) => item.method === "ui/notifications/host-context-changed",
+        ).length === 2,
+      undefined,
+      { timeout: 5000 },
+    );
+    outcomes.paired = await read(embedded);
+    await embedded.evaluate(() => {
+      window.location.href = "about:blank";
+    });
+    await mobile.waitForFunction(
+      () =>
+        (window as { left?: boolean }).left === true && !window.document.querySelector("iframe"),
+      undefined,
+      { timeout: 5000 },
     );
     const top = await context.newPage();
     await top.goto(`http://127.0.0.1:${port}/app?platform=desktop`);
@@ -220,7 +325,7 @@ window.addEventListener("message", function (event) {
   const escapeCalls = JSON.stringify(outcomes.escapeCalls);
   if (escapeCalls !== JSON.stringify([{ request: { kind: "display-mode", mode: "inline" } }]))
     failures.push(`framed: Escape in the app asked the host for ${escapeCalls}`);
-  for (const where of ["framed", "topLevel"]) {
+  for (const where of ["framed", "paired", "topLevel"]) {
     const value = outcomes[where] as {
       notifications: ReadonlyArray<{ method: string; params: unknown }>;
       replies: Record<
@@ -234,7 +339,7 @@ window.addEventListener("message", function (event) {
       fetches: Record<string, string>;
     };
     const platform = value.replies.initialize?.result?.hostContext?.platform;
-    if (platform !== (where === "framed" ? "web" : "desktop"))
+    if (platform !== (where === "framed" ? "web" : where === "paired" ? "mobile" : "desktop"))
       failures.push(`${where}: initialize answered with platform ${String(platform)}`);
     const methods = value.notifications.map((notification) => notification.method);
     if (!methods.includes("ui/notifications/tool-input")) failures.push(`${where}: no tool input`);
@@ -245,18 +350,31 @@ window.addEventListener("message", function (event) {
       failures.push(`${where}: result not delivered whole`);
     if (value.replies.unbuilt?.error === undefined)
       failures.push(`${where}: an unbuilt request was not refused`);
-    if (where === "framed") {
+    if (where !== "topLevel") {
+      const changes = value.notifications
+        .filter((item) => item.method === "ui/notifications/host-context-changed")
+        .map((item) => item.params);
+      if (
+        JSON.stringify(changes) !==
+          JSON.stringify([{ displayMode: "fullscreen" }, { displayMode: "inline" }]) ||
+        methods.filter((method) => method === "ui/notifications/tool-result").length !== 1
+      )
+        failures.push(`${where}: layout changes did not reach the running app in order`);
       if (
         JSON.stringify(value.replies.call?.result?.content) !==
         '[{"type":"text","text":"Saved hi"}]'
       )
-        failures.push(`framed: the call's result was ${JSON.stringify(value.replies.call)}`);
+        failures.push(`${where}: the call's result was ${JSON.stringify(value.replies.call)}`);
       if (value.replies.refusedCall?.error === undefined)
-        failures.push("framed: a refused call did not answer an error");
+        failures.push(`${where}: a refused call did not answer an error`);
       if (value.replies.note?.result === undefined)
-        failures.push(`framed: the note was answered ${JSON.stringify(value.replies.note)}`);
+        failures.push(`${where}: the note was answered ${JSON.stringify(value.replies.note)}`);
     }
-    if (value.fetches.declared !== "allowed:200")
+    if (
+      where === "paired"
+        ? !String(value.fetches.declared).startsWith("refused")
+        : value.fetches.declared !== "allowed:200"
+    )
       failures.push(`${where}: declared fetch ${value.fetches.declared}`);
     if (!String(value.fetches.other).startsWith("refused"))
       failures.push(`${where}: undeclared fetch ${value.fetches.other}`);

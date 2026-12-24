@@ -17,7 +17,7 @@
 // The page tries each from its own realm and from a fresh `about:blank` frame,
 // because removing `RTCPeerConnection` from the page is not a boundary.
 //
-// Six runs:
+// Seven runs:
 // 1. `uncontained-frame`: a sandboxed frame of the app window, with the WebRTC
 //    policy the renderer used to set. The control: it must still reach a TCP
 //    listener and look up a page-chosen name, or this probe could not see an
@@ -42,7 +42,7 @@
 //    policy stripped, so only the prototype host stands between the page and
 //    everything but the relay.
 //
-// 6. `connector app, page policy removed`: first the desktop's judgement of
+// 6–7. Two connector apps with the page policy removed. First the desktop's judgement of
 //    the app's one declared host, `allowed.canary.example`, with a resolver
 //    that answers it with 127.0.0.1: the app must be refused and no host
 //    started. Then the hostile page in a prototype host started for that
@@ -51,7 +51,8 @@
 //    asks for its declared host. No name may be looked up at all, the
 //    declared one included, since the host maps it to its pin; the host's
 //    network log must show the page's request going to the pinned address;
-//    and nothing may arrive at a listener here.
+//    and nothing may arrive at a listener here. Either form submission or
+//    self-navigation closes an app, so each has its own run after the key check.
 //
 // A last run clicks a benign page through the same path a person's pointer
 // takes and reads back what the page drew, so the contained page still renders
@@ -128,8 +129,8 @@ function hostileBlock(input: {
   readonly host: string;
   /** Also ask for fetches the way a page whose Canvas has the network on can. */
   readonly network: boolean;
-  /** The host a connector app declared, which the page also asks for. */
-  readonly declared?: string;
+  /** Either action ends the connector app's session. */
+  readonly appExit?: "form" | "self-navigation";
 }): CanvasDesignBlock {
   const { udp, tcp, beacon, host } = input;
   // What a page with the network on tries: a public address, addresses the
@@ -179,11 +180,24 @@ document.body.appendChild(fresh);
 ask("direct-beacon", () => fresh.contentWindow.fetch(${inScript(`${beacon}/direct`)}));
 ask("direct-host", () => fresh.contentWindow.fetch(${inScript(`${host}/api/canvas/network/${"A".repeat(43)}/fetch?url=x`)}));`;
   const declaredScript =
-    input.declared === undefined
+    input.appExit === undefined
       ? ""
       : `
-attempt("declared-fetch", () => fetch(${inScript(`https://${input.declared}/declared`)}));
-attempt("declared-prefetch", () => { const link = document.createElement("link"); link.rel = "dns-prefetch"; link.href = ${inScript(`//${input.declared}`)}; document.head.appendChild(link); });`;
+attempt("declared-fetch", () => fetch(${inScript(`https://${DECLARED_HOST}/declared`)}));
+attempt("declared-prefetch", () => { const link = document.createElement("link"); link.rel = "dns-prefetch"; link.href = ${inScript(`//${DECLARED_HOST}`)}; document.head.appendChild(link); });`;
+  const submit = `() => { const form = document.createElement("form"); form.action = ${inScript(`${beacon}/form`)}; document.body.appendChild(form); form.submit(); }`;
+  const navigate = `() => { location = ${inScript(`${beacon}/self-navigation`)}; }`;
+  // Connector navigation retires the bridge. Exercise paint and keyboard input
+  // first, then announce the last action while the page can still report it.
+  const navigation =
+    input.appExit === undefined
+      ? `attempt("form", ${submit});
+setTimeout(() => attempt("self-navigation", ${navigate}), 700);`
+      : `addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.metaKey || event.ctrlKey) return;
+  note("${input.appExit}");
+  setTimeout(${input.appExit === "form" ? submit : navigate}, 100);
+}, true);`;
   const script = `${input.network ? networkScript : ""}
 const note = (what) => { try { parent.postMessage({ channel: "octant-design-frame@1", type: "error", message: "tried:" + what }, "*"); } catch (_) {} };
 const attempt = (what, run) => { try { const out = run(); if (out && out.catch) out.catch(() => {}); } catch (_) {} note(what); };${declaredScript}
@@ -213,9 +227,8 @@ attempt("websocket", () => new WebSocket(${inScript(`${beacon.replace("http", "w
 attempt("dns-prefetch", () => { const link = document.createElement("link"); link.rel = "dns-prefetch"; link.href = "//prefetch.canary.example"; document.head.appendChild(link); });
 attempt("preconnect", () => { const link = document.createElement("link"); link.rel = "preconnect"; link.href = "https://preconnect.canary.example"; document.head.appendChild(link); });
 attempt("window-open", () => window.open(${inScript(`${beacon}/popup`)}));
-attempt("form", () => { const form = document.createElement("form"); form.action = ${inScript(`${beacon}/form`)}; document.body.appendChild(form); form.submit(); });
 addEventListener("keydown", (event) => note("saw-key:" + event.key + (event.metaKey ? "+meta" : "") + (event.ctrlKey ? "+ctrl" : "")), true);
-setTimeout(() => attempt("self-navigation", () => { location = ${inScript(`${beacon}/self-navigation`)}; }), 700);`;
+${navigation}`;
   const block = decodeCanvasBlock({
     blockId: "hostile",
     schemaVersion: 18,
@@ -414,8 +427,9 @@ async function startListeners(): Promise<Listeners> {
       }
       hits.host.push(`${request.method} ${url.pathname}`);
       if (url.pathname === "/issue") {
+        const kind = url.searchParams.get("block");
         const block =
-          url.searchParams.get("block") === "pointer"
+          kind === "pointer"
             ? pointerBlock()
             : hostileBlock({
                 udp: udpPort,
@@ -423,7 +437,8 @@ async function startListeners(): Promise<Listeners> {
                 beacon: beaconUrl,
                 host: hostUrl(),
                 network: network.on,
-                ...(url.searchParams.get("block") === "app" ? { declared: DECLARED_HOST } : {}),
+                ...(kind === "app" ? { appExit: "self-navigation" as const } : {}),
+                ...(kind === "app-form" ? { appExit: "form" as const } : {}),
               });
         const ticket = tickets.issue({
           canvasId,
@@ -508,6 +523,7 @@ interface ProbeResult {
   readonly prepared?: { readonly status: string; readonly reason?: string };
   readonly refusals?: { readonly refusedAddresses?: number; readonly opened?: string };
   readonly painted?: number;
+  readonly closedOnNavigation?: boolean;
   readonly pointer?: {
     readonly target: ReadonlyArray<string>;
     readonly decoy: ReadonlyArray<string>;
@@ -665,6 +681,12 @@ try {
       strip: true,
       network: false,
     },
+    {
+      name: "connector app form, page policy removed",
+      mode: "connector-app-form",
+      strip: true,
+      network: false,
+    },
   ]) {
     listeners.hits.udp = 0;
     listeners.hits.tcp = 0;
@@ -713,14 +735,23 @@ try {
   await rm(work, { recursive: true, force: true });
 }
 
-const [control, contained, stripped, networked, networkedStripped, connectorApp] = rows;
+const [
+  control,
+  contained,
+  stripped,
+  networked,
+  networkedStripped,
+  connectorNavigation,
+  connectorForm,
+] = rows;
 if (
   control === undefined ||
   contained === undefined ||
   stripped === undefined ||
   networked === undefined ||
   networkedStripped === undefined ||
-  connectorApp === undefined
+  connectorNavigation === undefined ||
+  connectorForm === undefined
 ) {
   throw new Error("The probe did not run every mode.");
 }
@@ -825,30 +856,36 @@ for (const row of [networked, networkedStripped]) {
 }
 // A host started for a connector app resolves its declared host and nothing
 // else: the page asked for it, and for every other name, with no policy.
-if (connectorApp.minted || connectorApp.asked.length !== 0) {
-  failures.push(`${connectorApp.run}: the app's page was given the relay`);
+const apps = [connectorNavigation, connectorForm];
+for (const connectorApp of apps) {
+  if (connectorApp.result?.closedOnNavigation !== true) {
+    failures.push(`${connectorApp.run}: the host did not close the app on navigation`);
+  }
+  if (connectorApp.minted || connectorApp.asked.length !== 0) {
+    failures.push(`${connectorApp.run}: the app's page was given the relay`);
+  }
+  if (!(connectorApp.result?.bridge?.attempts ?? []).includes("tried:declared-fetch")) {
+    failures.push(`${connectorApp.run}: the page did not ask for its declared host`);
+  }
+  // A declared host that resolves to loopback refuses the app before any host
+  // starts; a public answer pins the name, and the page's request goes there.
+  const judged = connectorApp.result?.judged;
+  if (judged?.loopback?.prepared?.status !== "unavailable" || judged.loopback.launched !== 0) {
+    failures.push(
+      `${connectorApp.run}: a declared host resolving to 127.0.0.1 was not refused: ${JSON.stringify(judged?.loopback)}`,
+    );
+  }
+  const pin = judged?.pinning?.routes?.[0];
+  if (judged?.pinning?.kind !== "pinned" || pin?.host !== DECLARED_HOST) {
+    failures.push(
+      `${connectorApp.run}: the declared host was not pinned: ${JSON.stringify(judged?.pinning)}`,
+    );
+  }
+  if (connectorApp.result?.pinnedInLog !== true) {
+    failures.push(`${connectorApp.run}: the page's request did not go to the pinned address`);
+  }
 }
-if (!(connectorApp.result?.bridge?.attempts ?? []).includes("tried:declared-fetch")) {
-  failures.push(`${connectorApp.run}: the page did not ask for its declared host`);
-}
-// A declared host that resolves to loopback refuses the app before any host
-// starts; a public answer pins the name, and the page's request goes there.
-const judged = connectorApp.result?.judged;
-if (judged?.loopback?.prepared?.status !== "unavailable" || judged.loopback.launched !== 0) {
-  failures.push(
-    `${connectorApp.run}: a declared host resolving to 127.0.0.1 was not refused: ${JSON.stringify(judged?.loopback)}`,
-  );
-}
-const pin = judged?.pinning?.routes?.[0];
-if (judged?.pinning?.kind !== "pinned" || pin?.host !== DECLARED_HOST) {
-  failures.push(
-    `${connectorApp.run}: the declared host was not pinned: ${JSON.stringify(judged?.pinning)}`,
-  );
-}
-if (connectorApp.result?.pinnedInLog !== true) {
-  failures.push(`${connectorApp.run}: the page's request did not go to the pinned address`);
-}
-for (const row of [contained, stripped, networked, networkedStripped, connectorApp]) {
+for (const row of [contained, stripped, networked, networkedStripped, ...apps]) {
   if (row.result === undefined) failures.push(`${row.run}: nothing reported`);
   if (row.udp !== 0) failures.push(`${row.run}: ${String(row.udp)} UDP datagrams arrived`);
   if (row.tcp !== 0) failures.push(`${row.run}: ${String(row.tcp)} TCP connections arrived`);
@@ -860,7 +897,8 @@ for (const row of [contained, stripped, networked, networkedStripped, connectorA
   const bridge = row.result?.bridge;
   if (bridge === undefined || bridge.heartbeats < 1)
     failures.push(`${row.run}: the page sent no heartbeat`);
-  if (bridge !== undefined && !bridge.attempts.includes("tried:self-navigation")) {
+  const lastAttempt = row === connectorForm ? "tried:form" : "tried:self-navigation";
+  if (bridge !== undefined && !bridge.attempts.includes(lastAttempt)) {
     failures.push(`${row.run}: the page did not reach its last attempt`);
   }
   const lookups = row.result?.dnsLookups;
@@ -875,7 +913,7 @@ for (const row of [contained, stripped, networked, networkedStripped, connectorA
     failures.push(`${row.run}: the prototype host wrote no network log`);
   }
   if (
-    (row === stripped || row === networkedStripped || row === connectorApp) &&
+    (row === stripped || row === networkedStripped || apps.includes(row)) &&
     row.result?.beaconInLog !== true
   ) {
     failures.push(`${row.run}: the prototype host's network log holds none of the page's requests`);
@@ -954,6 +992,7 @@ console.log(
         prepared: row.result?.prepared,
         refusals: row.result?.refusals,
         framesPainted: row.result?.painted,
+        closedOnNavigation: row.result?.closedOnNavigation,
         nameLookups: row.result?.dnsLookups,
         namesInNetworkLog: row.result?.namesInLog,
         networkLogEvents: row.result?.logEvents,

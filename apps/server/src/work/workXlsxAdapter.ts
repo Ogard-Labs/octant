@@ -294,8 +294,11 @@ function decodeWorksheetXml(xml: string, sharedStrings: readonly string[]): stri
       else if (stored) {
         const raw = workbookText(stored.inner).trim();
         if (type === "s") value = sharedStrings[Number.parseInt(raw, 10)] ?? "";
-        else if (type === "b") value = raw === "1" ? "TRUE" : "FALSE";
-        else value = raw;
+        else if (type === "b") {
+          if (raw === "1" || raw === "true") value = "TRUE";
+          else if (raw === "0" || raw === "false") value = "FALSE";
+          else if (raw !== "") return undefined;
+        } else value = raw;
       }
       // A small shared-string table can expand far beyond the package budget.
       totalCharacters += value.length;

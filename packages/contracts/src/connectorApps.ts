@@ -26,6 +26,8 @@ export const ConnectorAppRunRequest = Schema.Struct({
   /** Where the page is drawn, told to the app so it can lay itself out. */
   platform: Schema.Literals(["web", "desktop", "mobile"]),
   scheme: Schema.optional(Schema.Literals(["light", "dark"])),
+  /** Redeem through the authenticated device transport for a native sandbox frame. */
+  pairedPage: Schema.optional(Schema.Literal(true)),
 });
 export type ConnectorAppRunRequest = typeof ConnectorAppRunRequest.Type;
 
@@ -55,6 +57,8 @@ export const ConnectorAppRunOutcome = Schema.Union([
     permissions: Schema.Array(ConnectorAppPermission),
     hosts: Schema.Array(boundedNonEmptyText(256)),
     frameOrigins: Schema.Array(boundedNonEmptyText(512)),
+    /** Only the paired device can redeem this ticket, through design-page-document. */
+    pairedPage: Schema.optional(Schema.Literal(true)),
     page: Schema.optional(
       Schema.String.check(
         Schema.isPattern(/^\/api\/canvas\/design-page\?ticket=[A-Za-z0-9_-]{43}$/),
@@ -91,6 +95,8 @@ export const decodeConnectorAppRunOutcome = Schema.decodeUnknownSync(
  * equal.
  */
 export const CONNECTOR_APP_BRIDGE_CHANNEL = "octant-design-frame@1";
+/** Bridge calls start at one. Zero carries unsolicited host context on the reply channel. */
+export const CONNECTOR_APP_CONTEXT_ID = 0;
 export const CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES = 512 * 1024;
 export const CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES = 2 * 1024 * 1024;
 /** The calls one page may have waiting; the next is refused at once. */

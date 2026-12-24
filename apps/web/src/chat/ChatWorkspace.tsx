@@ -2503,7 +2503,6 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
             )}
             stash={stash}
             readOnly={readOnly}
-            benchmarkProjectId={view.thread.projectId}
             notices={[
               ...paneNotices,
               archivedThreadNotice({
@@ -2616,12 +2615,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               : { onCaretIndexChange: props.controller.setPendingDraftCaret })}
             isSending={isSending}
             {...(turnRunning ? { whileTurnRuns: turnSendPreference } : {})}
-            onQueueKey={(event) =>
-              queueKeys.takeKey(event, {
-                connectionLost,
-                sendNow: (messageId) => messageQueue.change({ kind: "send-now", messageId }),
-              })
-            }
+            onQueueKey={(event) => queueKeys.takeKey(event, connectionLost)}
             queueing={queueFollowUp}
             threadBusy={threadBusy}
             queue={

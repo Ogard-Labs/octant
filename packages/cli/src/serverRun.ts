@@ -3,6 +3,7 @@ import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import {
   CONFIGURATION_FAILURE_EXIT_CODE,
+  deriveHostRuntimeHostId,
   linkedSecretStoresStatePath,
   makeLinkedSecretStores,
   makeSecretServiceCredentialStore,
@@ -38,7 +39,7 @@ export interface ServerRunOptions {
   readonly instanceId?: () => string;
   readonly bridgeSecret?: () => string;
   readonly credentialBrokerFactory?: () => Promise<CredentialBroker | undefined>;
-  readonly installSignalHandler?: (handler: () => void) => () => void;
+  readonly signalSource?: NodeJS.EventEmitter & { readonly platform: NodeJS.Platform };
   readonly afterSpawn?: () => void | Promise<void>;
   readonly sleep?: (delayMs: number) => Promise<void>;
   readonly now?: () => number;
@@ -82,13 +83,21 @@ export async function runServerRunCommand(options: ServerRunOptions = {}): Promi
         finish();
       };
     });
-  const removeSignalHandler = (options.installSignalHandler ?? defaultInstallSignalHandler)(() => {
+  const signals = options.signalSource ?? process;
+  const service = env.OCTANT_HOST_SERVICE_MODE === "service";
+  const linuxService = service && signals.platform === "linux";
+  const stop = (): void => {
+    if (linuxService && shutdownRequested) return;
     shutdownRequested = true;
     currentChild?.kill("SIGTERM");
     // After the child has already exited, there is no process to signal.
     // Settle the backoff so SIGTERM does not wait out the delay.
     settlePendingDelay?.();
-  });
+  };
+  signals.once("SIGINT", stop);
+  // A second systemd stop can arrive while the child or broker is still closing.
+  if (linuxService) signals.on("SIGTERM", stop);
+  else signals.once("SIGTERM", stop);
   let failures = 0;
   let firstSpawn = true;
   let lastExitCode = 0;
@@ -103,7 +112,6 @@ export async function runServerRunCommand(options: ServerRunOptions = {}): Promi
         OCTANT_SERVER_INSTANCE_ID: (options.instanceId ?? randomUUID)(),
         ...(options.port === undefined ? {} : { OCTANT_SERVER_PORT: String(options.port) }),
       };
-      const service = childEnv.OCTANT_HOST_SERVICE_MODE === "service";
       if (service) childEnv.OCTANT_HOST_SUPERVISOR_PID = String(process.pid);
       else delete childEnv.OCTANT_HOST_SUPERVISOR_PID;
       delete childEnv.OCTANT_CREDENTIAL_BROKER_URL;
@@ -143,8 +151,13 @@ export async function runServerRunCommand(options: ServerRunOptions = {}): Promi
       if (shutdownRequested) return lastExitCode;
     }
   } finally {
-    removeSignalHandler();
-    await credentialBroker?.close();
+    // The upgrade runner can still stop the supervisor after the owner exits.
+    try {
+      await credentialBroker?.close();
+    } finally {
+      signals.removeListener("SIGINT", stop);
+      signals.removeListener("SIGTERM", stop);
+    }
   }
 }
 
@@ -158,14 +171,16 @@ export async function defaultCredentialBrokerFactory(
   platform: NodeJS.Platform = process.platform,
 ): Promise<CredentialBroker | undefined> {
   if (platform !== "linux") return undefined;
+  const host = credentialHost();
   return startSecretServiceCredentialBroker(
     makeSecretServiceCredentialStore,
-    linkedSecretStoresForThisHost(),
+    host?.linkedStores,
+    host?.installationId,
   );
 }
 
 /** The record of linked secret stores sits in the host's data directory. */
-function linkedSecretStoresForThisHost(): LinkedSecretStores | undefined {
+function credentialHost() {
   try {
     const paths = resolveHostRuntimePaths({
       env: process.env,
@@ -174,7 +189,12 @@ function linkedSecretStoresForThisHost(): LinkedSecretStores | undefined {
       temporaryDirectory: tmpdir(),
       uid: process.getuid?.() ?? 0,
     });
-    return makeLinkedSecretStores({ statePath: linkedSecretStoresStatePath(paths.dataDirectory) });
+    return {
+      installationId: deriveHostRuntimeHostId(paths.dataDirectory),
+      linkedStores: makeLinkedSecretStores({
+        statePath: linkedSecretStoresStatePath(paths.dataDirectory),
+      }),
+    };
   } catch {
     // A data directory that fails validation stops the server anyway.
     return undefined;
@@ -189,6 +209,7 @@ function linkedSecretStoresForThisHost(): LinkedSecretStores | undefined {
 export function startSecretServiceCredentialBroker(
   makeStore: typeof makeSecretServiceCredentialStore = makeSecretServiceCredentialStore,
   linkedSecretStores?: LinkedSecretStores,
+  installationId?: string,
 ): Promise<CredentialBroker> {
   return startCredentialBroker(
     makeStore(),
@@ -207,6 +228,9 @@ export function startSecretServiceCredentialBroker(
     makeStore({ namespace: "thread-secret-credential" }),
     makeStore({ namespace: "cloud-machine-credential" }),
     makeStore({ namespace: "connect-key" }),
+    installationId === undefined
+      ? undefined
+      : { store: makeStore({ namespace: "cloud-document" }), installationId },
   );
 }
 
@@ -279,14 +303,5 @@ function defaultSpawn(spec: ServerRunSpawnSpec): ServerRunChild {
   return {
     exited: child.exited,
     kill: (signal) => void child.kill(signal),
-  };
-}
-
-function defaultInstallSignalHandler(handler: () => void): () => void {
-  process.once("SIGINT", handler);
-  process.once("SIGTERM", handler);
-  return () => {
-    process.removeListener("SIGINT", handler);
-    process.removeListener("SIGTERM", handler);
   };
 }

@@ -529,10 +529,6 @@ function ReportSections(props: {
         previousLabel={props.previousLabel}
         report={report}
       />
-      <SamePromptSection
-        report={report}
-        {...(props.onOpenSubject === undefined ? {} : { onOpenSubject: props.onOpenSubject })}
-      />
       <ModelSection report={report} />
       <TrendTableSection report={report} />
       <FailureSection report={report} />
@@ -605,7 +601,7 @@ function TrendTableSection({ report }: { readonly report: TurnDiagnosticsReport 
 
 function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
   return (
-    <SurfaceSection label="Benchmarks by model">
+    <SurfaceSection label="Turn health by model">
       <p className="usage-workspace__note">
         Each pair shows the median (p50) and 95th percentile (p95). Higher speed means faster
         output, excluding time in tools. Input cache hit is the share of input served from cache.
@@ -615,7 +611,7 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
           label and value pairs, so no column is cut at the group's edge or
           scrolls sideways. */}
       <div className="usage-table-scroll">
-        <table aria-label="Benchmarks by model" className="usage-table turn-diagnostics__models">
+        <table aria-label="Turn health by model" className="usage-table turn-diagnostics__models">
           <thead>
             <tr>
               <th scope="col">Model</th>
@@ -898,102 +894,6 @@ function TroubledTurnSection(props: {
           </tbody>
         </table>
       </div>
-    </SurfaceSection>
-  );
-}
-
-/**
- * Prompts that were sent to two or more models, each model's figures side by
- * side. The report holds a keyed digest, never the prompt, so a person reads
- * the prompt in the newest thread that sent it.
- */
-function SamePromptSection(props: {
-  readonly report: TurnDiagnosticsReport;
-  readonly onOpenSubject?: (subjectType: string, subjectId: string) => void;
-}) {
-  const when = useWhen();
-  const { samePrompt } = props.report;
-  return (
-    <SurfaceSection
-      label="Same prompt"
-      {...(samePrompt.length === 0
-        ? {
-            note: "When the same prompt runs on two models, their speed, tokens, and cost appear here side by side.",
-          }
-        : {})}
-    >
-      {samePrompt.length === 0 ? (
-        <EmptyLine>No prompt in this range was sent to more than one model.</EmptyLine>
-      ) : (
-        <>
-          <p className="usage-workspace__note">
-            Prompts sent to two or more models, newest first. Open the thread to read the prompt.
-            Speed and first token are the typical turn (p50).
-          </p>
-          {samePrompt.map((entry) => {
-            const subjectType = SUBJECT_TYPE[entry.mode];
-            return (
-              <div className="turn-diagnostics__same-prompt" key={entry.promptDigest}>
-                <div className="turn-diagnostics__same-prompt-head">
-                  <span>Last sent {when(entry.lastSentAt)}</span>
-                  {props.onOpenSubject === undefined ? null : (
-                    <OctantButton
-                      aria-label={`Open the thread that last sent the prompt of ${when(entry.lastSentAt)}`}
-                      onClick={() => props.onOpenSubject?.(subjectType, entry.threadId)}
-                      type="button"
-                      variant="ghost"
-                    >
-                      Open thread
-                    </OctantButton>
-                  )}
-                </div>
-                <div className="usage-table-scroll">
-                  <table
-                    aria-label={`Models that were sent the prompt of ${when(entry.lastSentAt)}`}
-                    className="usage-table"
-                  >
-                    <thead>
-                      <tr>
-                        <th scope="col">Model</th>
-                        <th scope="col">Provider</th>
-                        <th scope="col">Turns</th>
-                        <th scope="col">Failed</th>
-                        <th scope="col">First token</th>
-                        <th scope="col">Speed</th>
-                        <th scope="col">Tokens in / out</th>
-                        <th scope="col">Cost</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {entry.pairs.map((row) => (
-                        <tr key={`${String(row.providerInstanceId)}/${String(row.modelId)}`}>
-                          <th scope="row" title={String(row.modelId)}>
-                            {readableModelId(String(row.modelId))}
-                          </th>
-                          <td>
-                            <UsageName id={String(row.providerInstanceId)} kind="provider" />
-                          </td>
-                          <td>{row.turns}</td>
-                          <td>{countAndShare(row.failedTurns, row.turns)}</td>
-                          <td>{milliseconds(row.timeToFirstTokenP50Ms)}</td>
-                          <td>{rate(row.decodeTokensPerSecondP50)}</td>
-                          <td>
-                            {row.inputTokens.toLocaleString("en")} /{" "}
-                            {row.outputTokens.toLocaleString("en")}
-                          </td>
-                          <td>
-                            {row.costUsd === undefined ? "Not reported" : dollars(row.costUsd)}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            );
-          })}
-        </>
-      )}
     </SurfaceSection>
   );
 }

@@ -352,10 +352,11 @@ describe("picture drawings", () => {
     const waiting: Array<() => void> = [];
     let drawing = 0;
     let mostAtOnce = 0;
+    const ready = Promise.withResolvers<boolean>();
     const renderer = createPlaywrightCanvasPreviewRenderer({
       webAssetsPath: "/nonexistent/web/dist",
       executableCandidates: ["/nonexistent/chromium"],
-      executable: async () => true,
+      executable: () => ready.promise,
       // Each drawing holds its browser until the test lets it go, then fails.
       launch: async () => {
         drawing += 1;
@@ -375,6 +376,9 @@ describe("picture drawings", () => {
         },
       });
     const asked = Array.from({ length: CANVAS_PICTURE_DRAWINGS_WAITING + 1 }, ask);
+    // The queue is bounded even before the browser has finished installing.
+    await expect(ask()).resolves.toEqual({ kind: "unavailable", reason: "busy" });
+    ready.resolve(true);
     await vi.waitFor(() => expect(waiting).toHaveLength(1));
     // One drawing runs and the rest wait for it, so one more is refused at once.
     await expect(ask()).resolves.toEqual({ kind: "unavailable", reason: "busy" });

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { ReplayCursor } from "@octant/contracts";
 import {
@@ -98,7 +105,6 @@ export async function rehearseUpgradeRecovery(input: {
   const databasePath = join(dataDirectory, "octant.sqlite3");
   const backupPath = backupPathFor(databasePath, "pre-upgrade");
   const installRoot = join(input.root, "install");
-  const versionRoot = (version: string) => join(installRoot, "versions", version);
   const current = () => readlinkSync(join(installRoot, "current"));
   const activeBuild = () =>
     decodeHeadlessArtifactManifest(
@@ -113,6 +119,9 @@ export async function rehearseUpgradeRecovery(input: {
     ...install,
     artifactRoot: input.writeArtifact(previous, oldSchema),
   });
+  // The installer writes an absolute target under the canonical installation root.
+  const versions = join(realpathSync(installRoot), "versions");
+  const versionRoot = (version: string) => join(versions, version);
   assert.equal(current(), versionRoot(previous));
 
   let owner: SqliteConnection | undefined = openSqlite(databasePath);

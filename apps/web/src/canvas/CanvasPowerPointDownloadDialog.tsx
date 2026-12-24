@@ -1,26 +1,29 @@
-import type { CanvasBlock, CanvasDeckBlock, CanvasVersionId } from "@octant/contracts/canvas";
-import type { CanvasHtmlFilePptx } from "@octant/contracts/canvas-export";
+import type { CanvasDeckBlock, CanvasVersion, CanvasVersionId } from "@octant/contracts/canvas";
+import {
+  CANVAS_HTML_FILE_MAX_BYTES,
+  type CanvasHtmlFilePptx,
+} from "@octant/contracts/canvas-export";
 import {
   canvasDeckExportText,
-  canvasEditableDeck,
-  canvasEditableSlidePreview,
+  canvasEditablePptxPreview,
+  type CanvasEditablePptxPreview,
 } from "@octant/domain";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { formatBytes } from "../ui/formatBytes";
 
 export interface CanvasPowerPointDownload {
   readonly versionId: CanvasVersionId;
   readonly form: "pptx";
   readonly pptx: CanvasHtmlFilePptx;
+  readonly preview: Extract<CanvasEditablePptxPreview, { kind: "ready" }>;
 }
 
-interface PowerPointSource {
-  readonly versionId: CanvasVersionId;
-  readonly sequence: number;
-  readonly blocks: ReadonlyArray<CanvasBlock>;
+interface PowerPointSource extends Pick<CanvasVersion, "versionId" | "sequence" | "definition"> {
+  readonly createdAt: CanvasVersion["createdAt"] | undefined;
   readonly decks: ReadonlyArray<CanvasDeckBlock>;
 }
 
@@ -31,11 +34,25 @@ export function CanvasPowerPointDownloadDialog(props: {
   readonly onClose: () => void;
   readonly onDownload: (choice: CanvasPowerPointDownload) => void;
 }) {
-  const [{ versionId, sequence, blocks, decks }] = useState(props.source);
+  const [{ versionId, sequence, definition, createdAt, decks }] = useState(props.source);
   const [index, setIndex] = useState(0);
   const selected = decks[index];
-  const deck = canvasEditableDeck(blocks, selected?.blockId);
-  const reason = deck.kind === "unavailable" ? deck.message : undefined;
+  const preview = useMemo(
+    () =>
+      createdAt === undefined
+        ? {
+            kind: "unavailable" as const,
+            message: "Reload this version to verify the PowerPoint file.",
+          }
+        : canvasEditablePptxPreview({ definition, createdAt }, selected?.blockId),
+    [createdAt, definition, selected],
+  );
+  const reason =
+    preview.kind === "unavailable"
+      ? preview.message
+      : preview.kind === "too-large"
+        ? `This file exceeds the ${formatBytes(CANVAS_HTML_FILE_MAX_BYTES)} limit.`
+        : undefined;
   return (
     <OctantDialog
       open
@@ -63,22 +80,28 @@ export function CanvasPowerPointDownloadDialog(props: {
             onValueChange={(value) => setIndex(Number(value))}
           />
         </label>
-        {deck.kind === "ready" ? (
+        {preview.kind === "ready" ? (
           <>
             <p className="canvas-export__note" role="status">
-              {deck.slides.length} editable slides
+              {preview.fileName} · {formatBytes(preview.byteLength)} · {preview.slideCount} editable
+              slides
             </p>
             <pre
-              className="canvas-export__payload"
+              key={index}
+              className="canvas-export__payload wrap-anywhere"
               aria-label="PowerPoint preview"
               role="region"
               tabIndex={0}
             >
-              {deck.slides.map(canvasEditableSlidePreview).join("\n\n")}
+              {preview.text}
             </pre>
             <p className="canvas-export__note">
-              Text and tables stay editable. Layout and fonts may differ. Detected paths and secrets
-              are redacted. Speaker notes, animations and other blocks stay in Octant.
+              Text and tables stay editable. Detected paths and secrets appear as [redacted].
+              Speaker notes, animations, discarded directions and other blocks stay in Octant.
+            </p>
+            <p className="canvas-export__note">
+              Layout and fonts may differ. To keep the layout, open version {sequence} and choose
+              Print / Save PDF from More Canvas actions.
             </p>
           </>
         ) : (
@@ -96,8 +119,13 @@ export function CanvasPowerPointDownloadDialog(props: {
           disabled={reason !== undefined}
           aria-describedby={reason === undefined ? undefined : "canvas-powerpoint-unavailable"}
           onClick={() => {
-            if (selected === undefined || deck.kind !== "ready") return;
-            props.onDownload({ versionId, form: "pptx", pptx: { blockId: selected.blockId } });
+            if (selected === undefined || preview.kind !== "ready") return;
+            props.onDownload({
+              versionId,
+              form: "pptx",
+              pptx: { blockId: selected.blockId },
+              preview,
+            });
           }}
         >
           Download PPTX

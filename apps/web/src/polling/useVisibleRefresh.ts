@@ -3,9 +3,10 @@ import { documentIsVisible, scheduleVisibleInterval } from "./documentVisibility
 
 /** Coalesce notices received during a read into one follow-up read. */
 export function useVisibleRefresh(
-  refresh: (signal: AbortSignal) => Promise<void>,
+  refresh: ((signal: AbortSignal) => Promise<void>) | undefined,
   revision: number | undefined,
-  intervalMs: number,
+  /** Omit the timer to follow changes and reconnects only. */
+  intervalMs: number | undefined,
 ): void {
   const revisionRef = useRef(revision);
   revisionRef.current = revision;
@@ -18,6 +19,7 @@ export function useVisibleRefresh(
   >(undefined);
 
   useEffect(() => {
+    if (refresh === undefined) return;
     const controller = new AbortController();
     let inFlight = false;
     let readAgain = false;

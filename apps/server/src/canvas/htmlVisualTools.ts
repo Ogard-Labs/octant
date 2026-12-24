@@ -5,6 +5,7 @@ import {
   CANVAS_DESIGN_ASSET_SCHEME,
   CANVAS_MAX_DESIGN_ASSETS,
   type CanvasDesignAsset,
+  type CanvasDesignAssetResolution,
 } from "@octant/contracts/canvas";
 import type { OctantMode } from "@octant/contracts";
 import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/domain";
@@ -20,6 +21,7 @@ import {
   composeBuiltinPlatformToolSet,
   detectHtmlInlineLayoutIssues,
 } from "@octant/plugin-host/platform-tools";
+import type { CanvasKeptImageOutcome } from "./canvasKeptImageStore";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
@@ -36,10 +38,13 @@ export interface HtmlVisualToolDeps {
   readonly workspaceRoot?: string;
   /** Confined filesystem port for reading workspace `.html` files and images; defaults to `liveWorkFilesystem`. */
   readonly filesystem?: WorkFilesystemPort;
+  readonly canReadImages?: () => boolean;
+  readonly keepImage?: (bytes: Uint8Array) => Promise<CanvasKeptImageOutcome>;
   readonly previewHtml: (input: {
     readonly html: string;
     readonly width: number;
     readonly appearance: "dark" | "light";
+    readonly publicAssets?: ReadonlyArray<string>;
     readonly signal?: AbortSignal;
   }) => Promise<HtmlPreviewOutcome | { readonly status: "unavailable"; readonly message: string }>;
   readonly renderInlineHtml: (input: {
@@ -47,6 +52,7 @@ export interface HtmlVisualToolDeps {
     readonly html: string;
     readonly height: number;
     readonly assets?: ReadonlyArray<CanvasDesignAsset>;
+    readonly pictures?: ReadonlyArray<CanvasDesignAssetResolution>;
     readonly signal?: AbortSignal;
   }) => Promise<
     | { readonly status: "rendered"; readonly canvasId: string; readonly versionId?: string }
@@ -93,7 +99,7 @@ function normalizeWorkspaceCandidate(
       return undefined;
     }
   } else {
-    candidate = path.resolve(baseDir ?? canonicalRoot, rawPath);
+    candidate = path.resolve(canonicalRoot, baseDir ?? "", rawPath);
   }
   if (candidate !== canonicalRoot && !candidate.startsWith(`${canonicalRoot}${path.sep}`)) {
     return undefined;
@@ -110,38 +116,32 @@ async function readConfinedWorkspaceImage(
 ): Promise<ResolvedLocalImage | undefined> {
   const stripped = candidate.trim().split(/[?#]/, 1)[0] ?? "";
   if (stripped.length === 0) return undefined;
-  const attempts = path.isAbsolute(stripped)
-    ? [normalizeWorkspaceCandidate(stripped, workspaceRoot, canonicalRoot)]
-    : [
-        ...(baseDir === undefined
-          ? []
-          : [normalizeWorkspaceCandidate(stripped, workspaceRoot, canonicalRoot, baseDir)]),
-        normalizeWorkspaceCandidate(stripped, workspaceRoot, canonicalRoot),
-      ];
-  for (const attempt of attempts) {
-    if (attempt === undefined) continue;
-    const resolved = await resolveContainedWorkPath(filesystem, canonicalRoot, attempt);
-    if (resolved === undefined || !resolved.stat.isFile) continue;
-    if (isProtectedSecretPath(attempt) || isProtectedSecretPath(resolved.canonical)) continue;
-    if (resolved.stat.size === 0 || resolved.stat.size > CANVAS_DESIGN_ASSET_MAX_BYTES) continue;
-    if ((await filesystem.realpath(workspaceRoot).catch(() => undefined)) !== canonicalRoot) {
-      return undefined;
-    }
-    const bytes = await readConfinedWorkFile({
-      filesystem,
-      canonicalPath: resolved.canonical,
-      expected: resolved.stat,
-      maximumBytes: CANVAS_DESIGN_ASSET_MAX_BYTES,
-      ...(resolved.stat.changedAt === undefined ? {} : { unchangedSince: resolved.stat.changedAt }),
-    });
-    if (bytes === undefined || bytes.byteLength === 0) continue;
-    const mediaType = sniffGeneratedImageMediaType(bytes);
-    if (mediaType === undefined) continue;
-    const relativePath = path.relative(canonicalRoot, resolved.canonical).split(path.sep).join("/");
-    if (relativePath.length === 0 || relativePath.startsWith("..")) continue;
-    return { relativePath, mediaType, bytes };
+  // A missing picture beside an HTML file must not silently become a
+  // different picture with the same name at the workspace root.
+  const sourcePath = normalizeWorkspaceCandidate(stripped, workspaceRoot, canonicalRoot, baseDir);
+  if (sourcePath === undefined) return undefined;
+  const resolved = await resolveContainedWorkPath(filesystem, canonicalRoot, sourcePath);
+  if (resolved === undefined || !resolved.stat.isFile) return undefined;
+  if (isProtectedSecretPath(sourcePath) || isProtectedSecretPath(resolved.canonical))
+    return undefined;
+  if (resolved.stat.size === 0 || resolved.stat.size > CANVAS_DESIGN_ASSET_MAX_BYTES)
+    return undefined;
+  if ((await filesystem.realpath(workspaceRoot).catch(() => undefined)) !== canonicalRoot) {
+    return undefined;
   }
-  return undefined;
+  const bytes = await readConfinedWorkFile({
+    filesystem,
+    canonicalPath: resolved.canonical,
+    expected: resolved.stat,
+    maximumBytes: CANVAS_DESIGN_ASSET_MAX_BYTES,
+    ...(resolved.stat.changedAt === undefined ? {} : { unchangedSince: resolved.stat.changedAt }),
+  });
+  if (bytes === undefined || bytes.byteLength === 0) return undefined;
+  const mediaType = sniffGeneratedImageMediaType(bytes);
+  if (mediaType === undefined) return undefined;
+  const relativePath = path.relative(canonicalRoot, resolved.canonical).split(path.sep).join("/");
+  if (relativePath.length === 0 || relativePath.startsWith("..")) return undefined;
+  return { relativePath, mediaType, bytes };
 }
 
 async function rewriteWorkspaceImages(input: {
@@ -150,9 +150,12 @@ async function rewriteWorkspaceImages(input: {
   readonly workspaceRoot: string;
   readonly baseDir?: string;
   readonly mode: "preview" | "render";
+  readonly keepImage?: HtmlVisualToolDeps["keepImage"];
+  readonly canReadImages?: HtmlVisualToolDeps["canReadImages"];
 }): Promise<{
   readonly html: string;
   readonly assets: ReadonlyArray<CanvasDesignAsset>;
+  readonly pictures?: ReadonlyArray<CanvasDesignAssetResolution>;
   readonly warnings: ReadonlyArray<string>;
 }> {
   const resolvedRoot = path.resolve(input.workspaceRoot);
@@ -177,11 +180,16 @@ async function rewriteWorkspaceImages(input: {
 
   const replacements = new Map<string, string>();
   const assets: CanvasDesignAsset[] = [];
+  const pictures: CanvasDesignAssetResolution[] = [];
   const assetIdByRelPath = new Map<string, string>();
   const warnings: string[] = [];
   let totalBytes = 0;
 
   for (const raw of candidates) {
+    if (input.canReadImages?.() !== true) {
+      warnings.push("Local images need Full access. Embed the picture as a data URI instead.");
+      break;
+    }
     const resolved = await readConfinedWorkspaceImage(
       input.filesystem,
       raw,
@@ -195,36 +203,41 @@ async function rewriteWorkspaceImages(input: {
       );
       continue;
     }
-    if (input.mode === "preview") {
-      if (totalBytes + resolved.bytes.length > CANVAS_DESIGN_ASSETS_MAX_BYTES) {
-        warnings.push(`Local image "${raw.slice(0, 120)}" exceeded the inline image budget.`);
-        continue;
+    const existing = assetIdByRelPath.get(resolved.relativePath);
+    if (existing !== undefined) {
+      replacements.set(raw, existing);
+      continue;
+    }
+    if (
+      assetIdByRelPath.size >= CANVAS_MAX_DESIGN_ASSETS ||
+      totalBytes + resolved.bytes.length > CANVAS_DESIGN_ASSETS_MAX_BYTES
+    ) {
+      warnings.push("The pictures exceed the inline image budget. Use fewer or smaller pictures.");
+      break;
+    }
+    if (input.canReadImages() !== true) {
+      warnings.push("Full access is no longer available for local images.");
+      break;
+    }
+    totalBytes += resolved.bytes.length;
+    const data = Buffer.from(resolved.bytes).toString("base64");
+    let address = `data:${resolved.mediaType};base64,${data}`;
+    if (input.mode === "render") {
+      const kept = await input.keepImage?.(resolved.bytes);
+      if (kept?.status !== "kept") {
+        warnings.push(kept?.reason ?? "The image could not be kept with this visual.");
+        break;
       }
-      totalBytes += resolved.bytes.length;
-      replacements.set(
-        raw,
-        `data:${resolved.mediaType};base64,${Buffer.from(resolved.bytes).toString("base64")}`,
-      );
-      continue;
+      const assetId = `img-${String(assets.length + 1)}` as CanvasDesignAsset["assetId"];
+      assets.push({
+        assetId,
+        source: { kind: "kept-image", sha256: kept.sha256, byteLength: kept.byteLength },
+      });
+      pictures.push({ assetId, status: "resolved", mediaType: resolved.mediaType, data });
+      address = `${CANVAS_DESIGN_ASSET_SCHEME}${assetId}`;
     }
-    const existingId = assetIdByRelPath.get(resolved.relativePath);
-    if (existingId !== undefined) {
-      replacements.set(raw, `${CANVAS_DESIGN_ASSET_SCHEME}${existingId}`);
-      continue;
-    }
-    if (assets.length >= CANVAS_MAX_DESIGN_ASSETS) {
-      warnings.push(
-        `Local image "${raw.slice(0, 120)}" exceeded the ${String(CANVAS_MAX_DESIGN_ASSETS)}-image limit per visual.`,
-      );
-      continue;
-    }
-    const assetId = `img-${String(assets.length + 1)}`;
-    assetIdByRelPath.set(resolved.relativePath, assetId);
-    assets.push({
-      assetId: assetId as CanvasDesignAsset["assetId"],
-      source: { kind: "project-file", path: resolved.relativePath },
-    });
-    replacements.set(raw, `${CANVAS_DESIGN_ASSET_SCHEME}${assetId}`);
+    assetIdByRelPath.set(resolved.relativePath, address);
+    replacements.set(raw, address);
   }
 
   if (replacements.size === 0) {
@@ -263,7 +276,7 @@ async function rewriteWorkspaceImages(input: {
       },
     );
 
-  return { html: rewritten, assets, warnings };
+  return { html: rewritten, assets, pictures, warnings };
 }
 
 /**
@@ -273,15 +286,6 @@ async function rewriteWorkspaceImages(input: {
  */
 export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtmlVisualHostPort {
   const filesystem = deps.filesystem ?? liveWorkFilesystem;
-  const sourceDirByHtml = new Map<string, string>();
-  const rememberSourceDir = (html: string, dir: string) => {
-    if (sourceDirByHtml.size >= 8) {
-      const oldest = sourceDirByHtml.keys().next().value;
-      if (oldest !== undefined) sourceDirByHtml.delete(oldest);
-    }
-    sourceDirByHtml.set(html, dir);
-  };
-
   return {
     readSource: async ({ html: inlineHtml, path: rawPath }) => {
       if (inlineHtml !== undefined) {
@@ -385,16 +389,17 @@ export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtml
           message: `HTML file must be 1 to ${MAX_HTML_BYTES} UTF-8 bytes.`,
         };
       }
-      rememberSourceDir(content, path.dirname(resolved.canonical));
-      return { ok: true, html: content };
+      const baseDir = path.relative(canonicalRoot, path.dirname(resolved.canonical));
+      return { ok: true, html: content, baseDir };
     },
-    preview: async (input, signal) => {
-      const baseDir = sourceDirByHtml.get(input.html);
+    preview: async ({ baseDir, ...input }, signal) => {
       const resolved =
         deps.workspaceRoot === undefined
           ? { html: input.html, warnings: [] as ReadonlyArray<string> }
           : await rewriteWorkspaceImages({
               filesystem,
+              canReadImages: deps.canReadImages,
+              keepImage: deps.keepImage,
               html: input.html,
               workspaceRoot: deps.workspaceRoot,
               ...(baseDir === undefined ? {} : { baseDir }),
@@ -413,22 +418,30 @@ export function createHtmlVisualHostPort(deps: HtmlVisualToolDeps): PlatformHtml
         warnings: [...(outcome.warnings ?? []), ...resolved.warnings],
       };
     },
-    render: async (input, signal) => {
-      const baseDir = sourceDirByHtml.get(input.html);
+    render: async ({ baseDir, ...input }, signal) => {
       const resolved =
         deps.workspaceRoot === undefined
-          ? { html: input.html, assets: [] as ReadonlyArray<CanvasDesignAsset> }
+          ? { html: input.html, assets: [], pictures: [], warnings: [] }
           : await rewriteWorkspaceImages({
               filesystem,
+              canReadImages: deps.canReadImages,
+              keepImage: deps.keepImage,
               html: input.html,
               workspaceRoot: deps.workspaceRoot,
               ...(baseDir === undefined ? {} : { baseDir }),
               mode: "render",
             });
+      if (resolved.warnings.length > 0) {
+        return { status: "refused", message: resolved.warnings[0] ?? "Cannot keep the images." };
+      }
+      if (signal?.aborted || (resolved.assets.length > 0 && !deps.canReadImages?.())) {
+        return { status: "refused", message: "The visual no longer has permission to publish." };
+      }
       return deps.renderInlineHtml({
         ...input,
         html: resolved.html,
         ...(resolved.assets.length === 0 ? {} : { assets: resolved.assets }),
+        ...(resolved.pictures === undefined ? {} : { pictures: resolved.pictures }),
         ...(signal === undefined ? {} : { signal }),
       });
     },

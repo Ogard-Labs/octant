@@ -8,6 +8,7 @@ import {
   type HostUpdatePolicyPatch,
 } from "@octant/contracts/host-update";
 import { defaultHostUpdatePolicy } from "@octant/domain";
+import { withHostUpdatePolicyLock } from "./hostUpdateLock";
 import type { HostRuntimePaths } from "./paths";
 
 const POLICY_FILENAME = "host-update-policy.json";
@@ -29,7 +30,12 @@ export interface HostUpdateSchedulerState {
   readonly availableRing?: AppReleaseRing;
   readonly availableStoreVersion?: number;
   readonly lastFailureAt?: string;
+  /** Backoff for the latest failed attempt, including feed and download errors. */
   readonly consecutiveFailures: number;
+  /** A successful download does not count as a successful installation. */
+  readonly failedInstall?: { readonly version: string; readonly count: number };
+  /** Written with the counters before committing the runner's terminal event. */
+  readonly lastAppliedResultId?: string;
   readonly quarantinedVersions: ReadonlyArray<string>;
   readonly lastDeferredReason?: string;
   readonly lastDeferredAt?: string;
@@ -69,9 +75,23 @@ export class HostUpdatePolicyStore {
     return decodeHostUpdatePolicy(parsed);
   }
 
+  /** After a cleanup scan, re-read the pin and keep it stable during deletion. */
+  async withStablePin<T>(remove: (pinnedVersion: string | undefined) => Promise<T>): Promise<T> {
+    return withHostUpdatePolicyLock(this.#path, async () =>
+      remove((await this.read()).pinnedVersion),
+    );
+  }
+
   async update(
     patch: HostUpdatePolicyPatch,
     fallbackRing: AppReleaseRing = "stable",
+  ): Promise<HostUpdatePolicy> {
+    return withHostUpdatePolicyLock(this.#path, () => this.#update(patch, fallbackRing));
+  }
+
+  async #update(
+    patch: HostUpdatePolicyPatch,
+    fallbackRing: AppReleaseRing,
   ): Promise<HostUpdatePolicy> {
     const current = await this.read(fallbackRing).catch(() =>
       defaultHostUpdatePolicy(decodeUtcTimestamp(this.#now()), fallbackRing),
@@ -135,6 +155,19 @@ export class HostUpdateStateStore {
         r.consecutiveFailures >= 0
           ? r.consecutiveFailures
           : 0;
+      const failed = r.failedInstall;
+      const failedInstall =
+        typeof failed === "object" &&
+        failed !== null &&
+        "version" in failed &&
+        typeof failed.version === "string" &&
+        failed.version.length <= 64 &&
+        "count" in failed &&
+        typeof failed.count === "number" &&
+        Number.isSafeInteger(failed.count) &&
+        failed.count > 0
+          ? Object.freeze({ version: failed.version, count: Math.min(failed.count, 3) })
+          : undefined;
       const ring =
         r.availableRing === "stable" ||
         r.availableRing === "candidate" ||
@@ -144,6 +177,10 @@ export class HostUpdateStateStore {
       return Object.freeze({
         schemaVersion: 1,
         consecutiveFailures: failures,
+        ...(failedInstall === undefined ? {} : { failedInstall }),
+        ...(typeof r.lastAppliedResultId === "string" && r.lastAppliedResultId.length === 36
+          ? { lastAppliedResultId: r.lastAppliedResultId }
+          : {}),
         quarantinedVersions: Object.freeze(quarantined),
         ...(typeof r.lastCheckAt === "string" ? { lastCheckAt: r.lastCheckAt } : {}),
         ...(typeof r.availableVersion === "string" ? { availableVersion: r.availableVersion } : {}),

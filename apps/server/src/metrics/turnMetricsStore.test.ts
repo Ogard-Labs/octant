@@ -146,7 +146,7 @@ describe("turn metrics store", () => {
     expect(restarted?.turns[0]?.diagnostics).toEqual(diagnostics);
   });
 
-  it("lists a prompt sent to two models as one comparison after a restart", () => {
+  it("replays older turn metrics without comparing their prompt digests", () => {
     const connection = openConnection();
     const live = storeOn(connection);
     const promptDigest = "cd".repeat(32);
@@ -162,11 +162,10 @@ describe("turn metrics store", () => {
     );
     const options = { generatedAt: now, bucket: "day", timeZone: "UTC" } as const;
 
-    const samePrompt = storeOn(connection).report({}, everything, options).samePrompt;
-
-    expect(samePrompt).toHaveLength(1);
-    expect(samePrompt[0]).toMatchObject({ promptDigest, threadId: threadB });
-    expect(samePrompt[0]?.pairs.map((pair) => pair.modelId).sort()).toEqual(["model-a", "model-b"]);
+    const report = storeOn(connection).report({}, everything, options);
+    expect(report.models).toHaveLength(2);
+    expect(report.samePrompt).toEqual([]);
+    expect(JSON.stringify(report)).not.toContain(promptDigest);
   });
 
   it("refuses a turn whose failure line spans more than one line", () => {

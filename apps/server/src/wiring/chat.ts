@@ -601,7 +601,11 @@ export function wireChat(deps: ChatDependencies) {
           throw new Error("Queued attachment cleanup is not available.");
         for (const guard of attachmentPurgeGuards) await guard(threadId);
       },
-      agentRuns: agentRunPersistence,
+      agentRuns: {
+        getById: (runId) => agentRunPersistence.getById(runId),
+        resultText: (runId) => agentRunPersistence.resultText(runId),
+        startedFromSideTask: (run) => sideTasks.offerOfAgentRun(run) !== undefined,
+      },
       sideTaskReports: sideTaskReportAdmission,
       helperQuestions,
       // A routine's or a follow-up's turn runs as the host with no window, so

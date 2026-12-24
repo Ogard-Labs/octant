@@ -159,11 +159,11 @@ The codebase rests on a small set of invariants that every package obeys:
   provider or tool directly into server internals, or widening a seam for one
   vendor, is not. A capability that cannot be expressed through a seam is a
   reason to extend the seam in its own change, not to bypass it.
-- **Threads, boards, and Done.** Use the unified real-thread hierarchy and
-  server-authoritative Work/Code boards. Chat has no board. A Code thread is
-  Done when its user-confirmed delivery target is objectively satisfied, or
-  when a person marks it Done as their own override. A Work thread is Done when
-  a person marks it Done. An agent cannot mark any thread Done.
+- **Threads and evidence.** The host reports live work and requests for input.
+  Settle puts a thread aside, Snooze defers it and Archive takes it out of use
+  until restored. A turn result and its checks are evidence for review.
+  The optional Board reads this same state for Work and Code. Historical
+  completion marks remain reversible. See [Thread lifecycle](design/thread-lifecycle.md#thread-hierarchy-finish-receipts-and-done).
 - [Remote clients and owner devices](design/remote-client-authority.md#remote-clients-and-owner-devices).
 - [Paired Browser control](design/browser-agent-tool.md#paired-browser-control).
 - **Privacy is about third parties.** Preserve local-first and
@@ -485,7 +485,6 @@ Owning topic specifications:
 - [Provider cloud jobs](design/provider-runtimes.md#provider-cloud-jobs)
 - [CLI turn results and model selection](design/native-harness.md#cli-turn-results-and-model-selection)
 - [Context and usage accounting](design/provider-usage.md#context-and-usage-accounting)
-- [Benchmarks and Code cases](design/model-benchmarks.md#benchmarks-and-code-cases)
 - [Compacting a session on request](design/provider-sessions.md#compacting-a-session-on-request)
 - [Compacting a session by a rule](design/automatic-compaction.md#compacting-a-session-by-a-rule)
 - [Work fork](design/thread-lifecycle.md#work-fork)
@@ -571,6 +570,10 @@ plugins and connectors use the standard extension install/trust/enable flow.
 
 - [Extensions and skills](design/extensions.md#extensions-and-skills-1)
 - [Marketplace and MCP session policy](design/connectors.md#marketplace-and-mcp-session-policy)
+- [Cloud documents](design/connectors.md#cloud-document-access) stay with
+  their provider. The host brokers direct access separately from agent
+  grants. A selection in Work or Code confers no plugin authority and
+  creates no Canvas, artifact or replica.
 - [Canvas export destinations](design/canvas.md#canvas-export-destinations)
 - [Computer use plugin](design/computer-use.md#computer-use-plugin)
 - [Composer window capture](design/workspace.md#composer-window-capture)

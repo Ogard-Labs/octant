@@ -95,6 +95,8 @@ export const SimulatorDeviceInput = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("describe-ui"),
     ...destination,
+    /** An optional observation may expire without stopping a shared input helper. */
+    feedback: Schema.optional(Schema.Literal(true)),
   }),
 ]);
 export type SimulatorDeviceInput = typeof SimulatorDeviceInput.Type;

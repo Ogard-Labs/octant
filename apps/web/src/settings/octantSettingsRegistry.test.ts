@@ -14,6 +14,18 @@ import {
 const capabilities = { nativeBoundsAvailable: true, sidebarVibrancySupported: true };
 
 describe("octantSettingsRegistry", () => {
+  it.each(["Google Drive", "Outlook mail", "OneDrive", "Cloud documents"])(
+    "finds %s in Skills & Extensions only when document setup is available",
+    (query) => {
+      const match = expect.objectContaining({ sectionId: "skills", settingId: "cloud-documents" });
+      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+      expect(searchSettings(sections, capabilities, query)).not.toContainEqual(match);
+      expect(
+        searchSettings(sections, { ...capabilities, cloudDocumentsAvailable: true }, query),
+      ).toContainEqual(match);
+    },
+  );
+
   it.each([
     ["Chat thread titles", "automatic-model-thread-title"],
     ["ChatGPT plan title model", "automatic-model-thread-title"],
@@ -34,6 +46,16 @@ describe("octantSettingsRegistry", () => {
       );
     }
   });
+
+  it.each(["show Board", "hide To-dos", "Decisions sidebar"])(
+    "finds the placement setting for %s",
+    (query) => {
+      const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+      expect(searchSettings(sections, capabilities, query)).toContainEqual(
+        expect.objectContaining({ settingId: "sidebar-destinations" }),
+      );
+    },
+  );
 
   it("finds the pane reset by its target without offering to reset the sidebar or dock", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
@@ -1014,8 +1036,6 @@ describe("octantSettingsRegistry", () => {
       "pull request merges",
       "closes without merging",
       "no activity",
-      "mark it done",
-      "reports it finished",
       "keep threads with open pull request",
     ]) {
       expect(found(query), query).toContain("put-away-when-done");
@@ -1073,8 +1093,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "opencode-managed-available",
   "opencode-managed-update-action",
   "paired-computers-claim",
-  "put-away-on-done",
-  "put-away-on-report",
   "put-away-on-merge",
   "put-away-on-pr-closed",
   "keep-with-open-pr",

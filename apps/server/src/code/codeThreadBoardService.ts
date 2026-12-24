@@ -55,13 +55,8 @@ export interface CodeBoardThreadSource {
 }
 
 /**
- * Live runtime activity for a thread derived from the operation runtime works.
- * `executing` is true while a provider turn, tool, or subagent is actively
- * running. `waiting` covers runtime wait signals — pending approval or input, an
- * unresolved outcome, or an interrupted agent turn — that should surface a
- * Waiting status even when the delivery target is not itself waiting. The
- * delivery target's own satisfaction is evaluated separately by the metadata
- * projection and is not repeated here.
+ * A turn, tool or child can be executing while another operation needs
+ * input. Keep these signals independent of checkout and review evidence.
  */
 export interface CodeBoardRuntimeActivity {
   readonly executing: boolean;
@@ -508,10 +503,6 @@ function waitingReasonLabel(reason: CodeBoardCard["statusReason"]): string | und
       return "Asked you to decide how to continue.";
     case "interrupted":
       return "The last agent turn was interrupted.";
-    case "delivery-waiting":
-      // A state, not progress: nothing is running here. "Checking whether it is
-      // finished" stayed on a stopped thread's card for hours and read as live.
-      return "Not confirmed finished yet.";
     default:
       return undefined;
   }

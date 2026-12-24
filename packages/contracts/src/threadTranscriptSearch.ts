@@ -98,9 +98,9 @@ export type ThreadSearchScope = typeof ThreadSearchScope.Type;
 export const MAX_THREAD_SEARCH_PROJECTS = 32;
 
 /**
- * Where in the thread the text matched. A title or Canvas hit names no turn
- * (a Canvas hit names its Canvas); every other field names the turn that
- * holds it.
+ * Where in the thread the text matched. A title names no turn. A Canvas
+ * hit names its Canvas and, for a rendered visual, the turn showing it.
+ * Every other field names the turn that holds it.
  */
 export const ThreadSearchField = Schema.Literals(["title", "prompt", "reply", "tool", "canvas"]);
 export type ThreadSearchField = typeof ThreadSearchField.Type;

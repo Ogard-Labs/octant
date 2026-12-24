@@ -109,7 +109,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Settle threads automatically",
           scope: "host",
           keywords:
-            "settle threads when they're done finished merged merges merging pull request settle automatically mark shelf sidebar hide mark done you report reports agent closed closes without abandoned keep open have inactive inactivity no activity idle quiet stale days rule",
+            "settle threads when merged merges merging pull request automatically shelf sidebar hide closed closes without abandoned keep open have inactive inactivity no activity idle quiet stale days rule",
         },
         {
           id: settingId("completed-thread-archive"),
@@ -529,7 +529,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("sidebar-destinations"),
           label: "Sidebar destinations",
           scope: "app",
-          keywords: "sidebar destinations customize show hide rows menu reorder order",
+          keywords:
+            "sidebar destinations customize show hide rows menu reorder order board to-dos todos decisions",
         },
         {
           id: settingId("sidebar-more"),
@@ -1548,6 +1549,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       keywords:
         "skills extensions marketplace installed plugin package trust enable component desired effective provenance compatibility quarantine draining broken unavailable interrupted waiting offline failure mcp skill",
       settings: [
+        {
+          id: settingId("cloud-documents"),
+          label: "Cloud documents",
+          scope: "thread",
+          nativeRequired: "cloudDocumentsAvailable",
+          keywords: "connect account Google Drive Picker OneDrive Outlook mail files SharePoint",
+        },
         {
           id: settingId("marketplace-fetches"),
           label: "Marketplace fetches",
@@ -2676,7 +2684,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-reach"),
           label: "Reach this computer through Connect",
           scope: "host",
-          keywords: "octant connect relay away outside mobile data internet reach devices",
+          keywords:
+            "octant connect relay away outside mobile data internet reach devices discovery only direct tailscale vpn",
         },
         {
           id: settingId("connect-profile"),

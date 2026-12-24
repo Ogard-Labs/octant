@@ -15,7 +15,7 @@ function catalogue(page: (id: number) => unknown) {
   );
 }
 
-describe("proposed Google Drive catalogue exchange", () => {
+describe("Google Drive catalogue exchange", () => {
   it("discovers before listing and carries the same metadata and version through an empty page", async () => {
     const post = catalogue((id) => google.posts[id - 1]?.result);
     const tools = await discoverDriveTools(google.resource, {}, post);
@@ -36,7 +36,8 @@ describe("proposed Google Drive catalogue exchange", () => {
 
   it.each([
     [google.resource + "?other", {}],
-    ["https://gmailmcp.googleapis.com/mcp/v1", {}],
+    ["http://drivemcp.googleapis.com/mcp/v1", {}],
+    ["https://drivemcp.googleapis.com/mcp/v1/", {}],
     [google.resource, { "mCP-MeTHod": "tools/call" }],
     [google.resource, { "mcp-name": "fixture_edit" }],
     [google.resource, { "Mcp-Protocol-version": "2025-03-26" }],
@@ -44,7 +45,7 @@ describe("proposed Google Drive catalogue exchange", () => {
     "refuses an unrelated resource or reserved header before discovery",
     async (resource, headers) => {
       const post = vi.fn();
-      await expect(discoverDriveTools(resource, headers, post)).rejects.toThrow(/Drive/);
+      await expect(discoverDriveTools(resource, headers, post)).rejects.toThrow(/Google/);
       expect(post).not.toHaveBeenCalled();
     },
   );
@@ -56,10 +57,11 @@ describe("proposed Google Drive catalogue exchange", () => {
     reply(1, { supportedVersions: ["2025-03-26"], capabilities: { tools: {} } }),
     reply(1, { supportedVersions: [version], capabilities: { resources: {} } }),
     reply(1, { supportedVersions: [version], capabilities: { tools: [] } }),
+    reply(1, { ...discovery?.result, resultType: "input_required" }),
     reply(1, {}),
   ])("stops at incompatible or uncorrelated discovery %#", async (response) => {
     const post = vi.fn(() => response);
-    await expect(discoverDriveTools(google.resource, {}, post)).rejects.toThrow(/Drive/);
+    await expect(discoverDriveTools(google.resource, {}, post)).rejects.toThrow(/Google/);
     expect(post).toHaveBeenCalledTimes(1);
   });
 
@@ -67,6 +69,7 @@ describe("proposed Google Drive catalogue exchange", () => {
     [reply(2, secondPage?.result), /reply/],
     [reply(3, { tools: {} }), /page/],
     [reply(3, { tools: [{ name: "incomplete" }] }), /page/],
+    [reply(3, { tools: [{ name: "", inputSchema: { type: "object" } }] }), /page/],
     [reply(3, { tools: [], nextCursor: 7 }), /cursor/],
     [reply(3, firstPage?.result), /repeated/],
   ] as const)("discards partial results on a bad second page %#", async (response, error) => {

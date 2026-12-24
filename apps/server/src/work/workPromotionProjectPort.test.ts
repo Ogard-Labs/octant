@@ -174,7 +174,7 @@ describe("createWorkPromotionProjectPort", () => {
       remoteName: "origin",
       proposedBaseRepository: "octocat/octant",
       proposedBaseBranch: "feature/work-promotion",
-      outcomeKind: "opened-pr",
+      outcomeKind: "local-implementation",
       confirmedAt: occurredAt,
     });
   });

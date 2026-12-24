@@ -63,6 +63,12 @@ describe("EnvironmentFinishWaitPicker", () => {
       expect(screen.getByRole("button", { name: "Wait for thread" })).toBeEnabled(),
     );
     expect(screen.queryByRole("combobox", { name: "Computer" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("combobox", { name: "When" }));
+    await userEvent.click(await screen.findByRole("option", { name: "It is settled" }));
+    await userEvent.click(screen.getByRole("button", { name: "Wait for thread" }));
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ condition: "done", targetThreadId: LOCAL_OTHER_THREAD }),
+    );
   });
 
   it("lets a person pick a thread on another connected computer and submits targetMemberId for follow-up and existing automation waits", async () => {

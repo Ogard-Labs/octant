@@ -55,7 +55,7 @@ describe("remote forward list vs route classifier", () => {
     }
   });
 
-  it("forwards the benchmark reads, the stars write, and the suite and run writes, and classifies only the reads and stars for a hub-introduced device", () => {
+  it("keeps retired model benchmark routes off the forwarding list", () => {
     const policy = createRemoteRoutePolicy({ origin });
     const decide = (path: string) =>
       policy.inspect(
@@ -76,19 +76,14 @@ describe("remote forward list vs route classifier", () => {
       "suites/history",
       "runs/export",
       "cells/rate",
-    ]) {
-      expect(decide(`/api/benchmarks/${path}`)).toBe("allow");
-    }
-    for (const path of [
+      "advice",
       "suites/save",
       "suites/delete",
       "runs/start",
       "runs/cancel",
       "runs/purge",
     ]) {
-      // Forwarded for a device the host's own person paired; no catalogued
-      // action, so the product dispatch refuses every other device session.
-      expect(decide(`/api/benchmarks/${path}`)).toBe("allow");
+      expect(decide(`/api/benchmarks/${path}`)).toBe("reject");
       expect(
         classifyProductAction(new Request(`${origin}/api/benchmarks/${path}`, { method: "POST" })),
       ).toBeUndefined();

@@ -262,7 +262,11 @@ extension install leaves its package files in Nightly.
   artifact sync membership, service and owner records, logs, caches and
   health samples. A received conversation keeps its history. Move receipts,
   unfinished transfers and incoming Git handovers stay with the computers
-  that approved them. Octant's Canvas mirror receipts stay too,
+  that approved them. Cloud document connections and grants stay with the
+  host that issued them, even with "Copy keys" selected. Operation receipts
+  contain no document content and follow the normal import rules so an
+  unresolved save still blocks another write to that source. Octant's Canvas
+  mirror receipts stay too,
   so a purge in Nightly never removes a file Octant mirrored, and a mirror
   setting that writes to a folder outside the Project's repository is held
   back and listed, so Nightly never writes into a folder Octant writes to; the

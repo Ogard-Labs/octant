@@ -56,6 +56,8 @@ import {
   decodeCanvasVersionId,
   decodeProviderInstanceId,
   CANVAS_SCHEMA_VERSION,
+  CANVAS_VISUAL_TEXT_MAX_CHARS,
+  type CanvasDesignBlock,
   LOCAL_HOST_ID,
   decodeProviderModelId,
   type CanvasActionCancelRequest,
@@ -1587,6 +1589,36 @@ export class CanvasService {
     }
   }
 
+  /**
+   * An HTML reply has a host-measured snapshot of the page's visible words.
+   * Keep that snapshot on the creation event, outside the editable document
+   * and the thread's list of cards. Reading or replaying it runs no script.
+   */
+  createInlineVisual(
+    requestInput: unknown,
+    context: CanvasAuthorizationContext,
+    project: CanvasProjectRecord | undefined,
+    visual: {
+      readonly block: CanvasDesignBlock;
+      readonly authoredBy: CanvasActor;
+      readonly renderedText?: string | undefined;
+    },
+  ): CanvasCreateResult {
+    const renderedText = visual.renderedText
+      ?.replaceAll("\0", " ")
+      .replaceAll(/\s+/gu, " ")
+      .trim()
+      .slice(0, CANVAS_VISUAL_TEXT_MAX_CHARS)
+      .toWellFormed()
+      .trimEnd();
+    return this.#open(requestInput, context, project, {
+      blocks: [visual.block],
+      authoredBy: visual.authoredBy,
+      presentation: "inline",
+      ...(renderedText ? { renderedText } : {}),
+    });
+  }
+
   /** Open a canvas. `blocks` is the document an author wrote, when one did. */
   create(
     requestInput: unknown,
@@ -1777,6 +1809,7 @@ export class CanvasService {
       readonly designSystem?: CanvasDesignSystem;
       /** The blocks hold a page a person imported from outside Octant. */
       readonly importedPage?: true;
+      readonly renderedText?: string;
       /** The device the journal names for the create, when one asked. */
       readonly deviceActor?: EventActor;
       readonly documentSetup?: CanvasDocumentSetup;
@@ -1900,6 +1933,7 @@ export class CanvasService {
         version,
         occurredAt: admitted.receipt.createdAt,
         ...(document.importedPage === true ? { importedPage: true } : {}),
+        ...(document.renderedText === undefined ? {} : { renderedText: document.renderedText }),
         ...(fromMarkedTemplate ? { fromMarkedTemplate: true as const } : {}),
         ...(document.deviceActor === undefined ? {} : { actor: document.deviceActor }),
       });

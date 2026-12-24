@@ -134,7 +134,7 @@ export interface SidebarContainerProps {
     | "startNewCoordinator"
     | "markChatThreadRead"
     | "markCodeFollowUp"
-    | "markCodeThreadDone"
+    | "restoreCodeThreadDoneMark"
     | "markCodeThreadRead"
     | "markWorkThreadRead"
     | "markWorkThreadUnread"
@@ -448,7 +448,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       return (threadId, _title, projectId) =>
         setHandingOff({ mode, threadId, inProject: mode !== "chat" || projectId !== undefined });
     };
-    // Settle, reopen, snooze, wake, pin and Mark done are shared with the
+    // Settle, reopen, snooze, wake, pin and Archive are shared with the
     // command palette and with rows dragged within the sidebar.
     const rest = threadRestRowActions(actions);
     const noteChatThreadRest = (outcome: ChatThreadRestOutcome): void => {

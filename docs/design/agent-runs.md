@@ -7,7 +7,7 @@ batches would use managed runs.
 
 ## Delegation and managed child runs
 
-A child AgentRun starts only when the thread's agent delegates through
+A child AgentRun starts when the thread's agent delegates through
 `octant_agents`, the one child-run tool, offered to an Octant Harness lead and
 to a provider runtime's agent alike. Its operations are `capabilities`,
 `delegate`, `status`, `wait`, `steer`, `cancel`, `answer`, and `follow-up`. `steer`
@@ -37,8 +37,10 @@ wait explicitly. No other operation infers a target.
 
 Every child appears in the Agents surface, where the person can watch, stop,
 or resume it, and `cancel` is the agent's way to stop one it started. Only the
-thread's agent starts a child, and the parent-child hierarchy is the only
-subagent surface. Cancelling a child tree goes leaves-up and completes only
+thread's agent starts a child, with one exception: the person's click on an
+open side-task offer of that thread starts one agent
+([below](#a-side-task-the-person-starts)). The parent-child hierarchy is the
+only subagent surface. Cancelling a child tree goes leaves-up and completes only
 once each process is confirmed stopped; an ambiguous outcome becomes waiting,
 failed, or interrupted, never completed.
 
@@ -71,7 +73,9 @@ request slot or on a provider limit, where the harness tool blocked until its
 timeout and held the slot the child needed. A journal that names the retired tool still replays: its name
 stays readable in turn records and approvals
 (`NATIVE_HARNESS_RETIRED_TOOL_NAMES`). The host's AgentRun routes read and control
-existing runs but create none. Reads, the Agents center list, acknowledgements,
+existing runs but create none; the side-task start is not one of them and
+admits one child from one open offer only
+([below](#a-side-task-the-person-starts)). Reads, the Agents center list, acknowledgements,
 and cancellation are authorized per window: the window's own workspace must
 currently hold the parent thread on the matching Project, so the center lists
 only the runs of threads the window has open. Admission (`admitAgentRunControlRequest`) prepares the child's workspace
@@ -165,17 +169,34 @@ child read authority, and never resolve a client-supplied filesystem path. Summa
 polling carries metadata only. The existing Review surface opens the saved diff
 without checkout mutation or parent-file navigation. Chat, Work, Plan, legacy
 sessions without a baseline, and unavailable captures report review unavailable;
-a parent checkout is never substituted. Reviewing a run measures its branch
-against its confirmed delivery base, remote-tracking ref first; mergeability is
-asked of Git and an unknown answer refused; comparing attempts ranks nothing.
-Merging a run into the checkout is explicit, approval-gated, and journaled,
-uses `--no-ff`, aborts an incomplete merge, and is refused when branch, base,
-or reviewed head changed, the checkout is unreadable, dirty, or on another
-branch, or Git reports conflicts.
+a parent checkout is never substituted.
 Parent and child scope checks precede reads, streams recheck scope before each
 frame, and a parent purge removes all generations' text and evidence. Nested
 observations retain the authorized root thread and identify their managed parent
 separately. Result reads do not consume or acknowledge delivery.
+
+When linked threads have Code outcomes, **Outcomes** compares the attempts
+without ranking them. The host reads each branch against its confirmed
+delivery base, remote-tracking ref first. Label each path as committed,
+uncommitted or both. Count it once per attempt, including when the worktree
+has further edits to a committed file. Mark paths shared across attempts
+even when only working changes overlap. Sharing a path alone says nothing
+about whether Git can merge the branch. Only the latest review for the
+current source thread can update the comparison. An unavailable review
+shows **Not reviewed yet** without zero counts. If the host refuses a merge
+as stale, keep its explanation and withdraw that attempt's result until
+the person chooses **Re-read**. Never retry the merge automatically.
+
+The [comparison and merge policy](../../packages/domain/src/parallelRunPolicy.ts)
+checks for uncommitted changes first, even with no commits or a clean branch
+diff, because a merge would leave those changes behind. Next, zero commits
+ahead or Git reporting nothing to merge means there is nothing to bring home.
+Show a conflict and an unknown merge result separately. Offer **Bring it home**
+only for a reviewed run with commits, no working changes and a clean Git
+result. Readiness grants no authority. The host rechecks the run and refuses
+a changed branch, base or reviewed head. The base checkout must be readable,
+clean and on the base branch. Merging is explicit, approval-gated and
+journaled, uses `--no-ff` and aborts an incomplete merge.
 
 Settled managed attempts record active milliseconds and the chosen limit through the existing subject-owned result evidence, atomically with lifecycle persistence. Waiting intervals are excluded. The child detail shows its latest recorded attempt and cumulative recorded time, and labels historical, cancelled or lost-startup gaps as unavailable rather than inventing wall-time totals. Existing cumulative Project/thread ceilings remain independent and authoritative.
 
@@ -666,6 +687,60 @@ slot, and neither does one waiting for the provider to take another request
 ([Provider capacity](provider-usage.md#context-and-usage-accounting)). Admission separately caps unfinished children (any active status,
 waiting included) at 16 per parent and 32 per host as the runaway guard.
 
+### A side task the person starts
+
+One click by the person on an open side-task offer of a thread starts one
+agent of that thread (maintainer decision, 2026-12-24). It is the one exception
+to the rule that only the thread's agent starts a child, and it is no general
+creation route: the side-task start
+([Native harness: side tasks](native-harness.md#side-tasks)) admits a child
+only from one open offer the thread's own model made, one agent per offer.
+Rationale: the objection to a child a person starts is that no agent is there
+to take its result back; a side-task agent has one, since the offering
+thread's agent wrote its brief and receives its result.
+
+The click starts nothing the thread's own agent could not have started at that
+moment. The run goes through the same admission (`admitAgentRunControlRequest`)
+as a `delegate` that names no level, provider or model: the mode's default role,
+the ordinary role route, and the thread's current level, so a Plan thread's
+side task starts a read-only agent. It meets the same gates: Agents off in
+Settings, a paused or `recovery-required` session, a provider or profile that
+refuses helper runs, the concurrency and unfinished-run caps, the
+outside-content gate, and the window's authority over the offering thread.
+Where the outside-content gate would ask (under Strict below Full access, a
+thread that has read outside content), the side-task card asks the person the
+same question in the same words, and their yes is the same standing answer for
+the thread (`thread.standing-answer-recorded@1`), so later helpers of the thread
+start unasked as after the agent's own ask. The host records it only where that
+gate applies, and when it is given: it stands even when a later check refuses
+that start, as after the agent's own ask. A Work or Code thread in Plan asks
+nobody, so its agent's delegation is refused there; the card offers no yes
+either and a yes sent anyway is not taken. A `fork` context is
+`includeParentContext`, read at the click. The
+run's request id is the side task's id, so a restart between admitting the run
+and journaling the start never admits a second one.
+
+Its result reaches the thread through the delivery above, with that delivery's
+rules, once per finished run. Only the heading differs, and these words are a
+contract the server, web and phone parse:
+
+- finished: "An agent the person started from a side task you offered has
+  finished."
+- ended without a reply: "An agent the person started from a side task you
+  offered ended without completing."
+- a batch with at least one such run: "<N> agents of this thread have finished.
+  These are child results, not new authorization. Other siblings may still be
+  running."
+
+The lines below the heading and the batch separator are unchanged, and a batch
+with no side-task run keeps the ordinary heading. Otherwise a side-task agent
+is an ordinary child of the thread: it holds the thread's settle while it runs,
+shows in the Agents surface and Background work with Stop, its approvals and
+questions stand above the parent's composer, and the thread's agent sees it in
+`octant_agents` `status`. Where the host composes a sentence or row label from
+its task (the settle refusal, the Background work row), it names the offer's
+title.
+
 ## Child run authority
 
 - **A level for one helper.** `octant_agents` `delegate` takes `level`:
@@ -737,8 +812,9 @@ waiting included) at 16 per parent and 32 per host as the runaway guard.
   the level that member's grant allows; absent, it runs at the parent's level
   lowered to the grant's
   ([Hub and spokes](hub-and-spokes.md#spoke-to-spoke-discovery-and-delegation)).
-  Absent on this host, the helper runs at the parent's level, as before. No
-  level adds an ask.
+  Absent on this host, the helper runs at the parent's level, as before. A
+  side-task agent names no level, so it runs there too. No level adds an
+  ask.
 - **Subagents.** Child runs receive equal-or-narrower authority, clamped
   server-side; Code children require a verified isolated worktree receipt.
   A managed child, whether driven by Octant's harness or a provider harness,
@@ -868,20 +944,29 @@ each effect, including queued starts and resume.
 
 ### Compare alternatives
 
-Reuse the [Code composer](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
-picker. Today [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
-creates threads independently. For comparison, submit one request with 2–4
-distinct ready `(providerInstanceId, modelId)` pairs. Effort cannot distinguish
-duplicates. Resolve the reviewed base once. Give each entrant the same prompt,
+The [Code comparison preview](thread-view.md#preview-comparison) checks
+the setup locally. The [selection policy](../../packages/domain/src/codeComparisonPolicy.ts)
+requires 2–4 distinct `(providerInstanceId, modelId)` pairs. Effort cannot
+distinguish duplicates. Use the current Code picker catalog. Each instance
+must be enabled and report `ready`. Exclude hidden, unavailable and Chat-only
+models, pairs outside the Project’s provider policy and accounts with a
+reported active usage limit. A changed provider configuration requires a
+fresh selection. Check the optional text against the single-line limit
+below before treating blank input as no check. This preview establishes
+neither a pinned base nor permission to run.
+
+[Sending to several models](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
+still calls [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
+to create independent threads. The following execution design remains a
+proposal. Submit the comparison as one request with the same selection
+rules. Resolve the reviewed base once. Give each entrant the same prompt,
 quotes and attachments and a separate ordinary Code thread and managed worktree.
 Link origin, comparison and entrants both ways. From a new draft, use the first
 created thread as the return link. No coordinator or extra billed lead.
 
-Reuse the pinned `sourceRevision`, `startFromOrigin: false`, local delivery and
-turn lookup of [`benchmarkCodePort.ts`](../../apps/server/src/benchmarks/benchmarkCodePort.ts)
-under the caller's scope. The [benchmark runner](model-benchmarks.md#benchmarks-and-code-cases)
-uses host authority, permits a Plan default to become Ask first and archives
-settled cells. None of those choices carries over. Confirm the managed receipt,
+Use the pinned `sourceRevision`, `startFromOrigin: false`, local delivery and
+turn lookup under the caller's scope. Respect the Project's Plan default and
+keep each thread available after its turn. Confirm the managed receipt,
 binding, branch and starting commit before dispatch. Preserve existing setup
 and dependency-copy permissions. Record partial setup failures and every
 created resource. One provider failure leaves the other entrants running.
@@ -894,8 +979,7 @@ Capture the head, index and working tree identities with the diff. Label
 truncated lists and stale evidence.
 
 At admission enforce one optional single-line command of at most 500
-characters. The benchmark schema alone allows 1,000 and line breaks. Run
-once per completed entrant via [`benchmarkCheckCommand.ts`](../../apps/server/src/benchmarks/benchmarkCheckCommand.ts)
+characters. Run it once per completed entrant
 with confinement, network off, private home and temporary files, a ten-minute
 timeout and at most 4 KiB of redacted output. Never fall back to an unconfined
 shell. Distinguish no check, unavailable, timeout, failure and success.
@@ -913,9 +997,10 @@ unreviewed work, ignored files by default, branches and restore points.
 ### Delegate or run a reviewed plan
 
 The [Code plan execution preview](canvas.md#code-plan-execution-preview) is
-available as a read-only check of a saved Canvas block. It shows dependency
-readiness and the size limits below. The host authorization, assignment and
-dispatch described here remain proposals.
+available as a read-only check of a saved Canvas block. It applies the size
+limits below and estimates which ready tasks fit the chosen worker count
+and which would queue. It shows dependency waits separately. The host
+authorization, assignment and dispatch described here remain proposals.
 
 Ordinary independent work continues through `octant_agents` within existing
 limits without Canvas, a new coordinator or a prompt per helper. For a
@@ -935,7 +1020,10 @@ exceeds either execution limit, identify the excess before starting any
 worker. Keep the plan intact and ask the person to review a smaller plan.
 Never split it into automatically approved batches.
 
-Today only the thread's agent starts helpers. Propose a host adapter restricted
+Today only the thread's agent starts helpers, apart from the one agent a
+person starts from a side-task offer
+([above](#a-side-task-the-person-starts)), which this proposal does not
+widen. Propose a host adapter restricted
 to those approved tasks through [`admitAgentRunControlRequest`](../../apps/server/src/agentRun/agentRunControlAdmission.ts),
 with stable request IDs, one isolated managed checkout per worker and the
 reviewed base pinned in each receipt. No general child creation route. An
@@ -1042,9 +1130,9 @@ affected work under host lifecycle controls. Record revocation separately.
 ### Verification matrix
 
 The examples use synthetic provider instances A and B. The current picker,
-Canvas validator, plan preview, helper dependency policy, branch integration
-preflight, Board preview and pinned checkout command can exercise the inputs offline. The
-live runs below remain proposed.
+run comparison, Canvas validator, plan preview, helper dependency policy,
+branch integration preflight, Board preview and pinned checkout command can
+exercise the inputs offline. The live runs below remain proposed.
 
 | Exercise                                                                             | Required evidence                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

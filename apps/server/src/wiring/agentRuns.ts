@@ -2,7 +2,6 @@ import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chat
 import type { ComputerLinksPort } from "../environment/computerLinkRequests";
 import {
   enabledModes,
-  isAgentRunActiveStatus,
   modelRolesRouteHelpers,
   readsAsWorkCoordinator,
   resolveOrchestrationModelOptionValues,
@@ -109,6 +108,10 @@ import {
   type RemoteAgentRunDelegationPort,
 } from "../agentRun/agentRunManagedTools";
 import { filterCapabilityTargets } from "../agentRun/agentRunDelegation";
+import {
+  agentRunDelegationGates,
+  type AgentRunDelegationHost,
+} from "../agentRun/agentRunDelegationScope";
 import { agentMentionTargets, createAgentMentionSearch } from "../agentRun/agentMentionCatalog";
 import {
   answerChildQuestionAsAgent,
@@ -164,9 +167,11 @@ import { NativeHarnessRouter } from "../harness/nativeHarnessRouter";
 import { NativeHarnessRoutingStore } from "../harness/nativeHarnessRoutingStore";
 import { ThreadFollowUpSuggestionStore } from "../followUps/threadFollowUpSuggestionStore";
 import { SideTaskStore } from "../sideTasks/sideTaskStore";
+import { createSideTaskAgents } from "../sideTasks/sideTaskAgents";
 import { SideTaskReportStore } from "../sideTasks/sideTaskReportStore";
 import {
   createThreadUnfinishedWork,
+  runningManagedRunName,
   type ThreadUnfinishedWorkPorts,
 } from "../sideTasks/threadUnfinishedWork";
 import { runningProviderChild } from "../code/codeThreadMetadataService";
@@ -1143,10 +1148,11 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     reportsHeld: (parentThreadId) =>
       threadUnfinishedWorkHost.reportsHeld?.(parentThreadId) ?? false,
     runningChildRun: (parentThreadId) => {
-      const managed = persistence.agentRunProjection
-        .parentSummary(decodeAgentRunParentThreadId(parentThreadId))
-        .find((run) => isAgentRunActiveStatus(run.lifecycleStatus));
-      if (managed !== undefined) return managed.task;
+      const managed = runningManagedRunName(
+        sideTasks,
+        persistence.agentRunProjection.parentSummary(decodeAgentRunParentThreadId(parentThreadId)),
+      );
+      if (managed !== undefined) return managed;
       // Octant-managed helpers live apart from the provider's own child
       // events, which only a Code thread's history keeps. The whole history:
       // its summary drops the ends of turns a later completion supersedes.
@@ -1850,9 +1856,13 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         hostDrain.refusal() !== undefined || parentPaused(String(parentThreadId)),
     },
   });
-  // Admits the subagents a thread's agent delegates through
-  // `octant_agents`. No HTTP route starts a subagent: a child a
-  // person started by hand had no agent to hand its result back to.
+  // Admits the subagents a thread's agent delegates through `octant_agents`,
+  // and the one agent a person starts by hand: from an open side-task offer
+  // of the thread, with the brief that thread's agent wrote, at the thread's
+  // level and through this same admission. A child a person started by hand
+  // otherwise had no agent to hand its result back to; here the offering
+  // thread's agent wrote the task and receives the result. No other route
+  // starts a subagent.
   const agentRunAdmission: AgentRunControlAdmissionDependencies = {
     drainRefusal: () => hostDrain.refusal(),
     onExecutionAccepted: onAgentRunExecutionAccepted,
@@ -2191,6 +2201,70 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         requestId,
       }),
   };
+  // What any thread that starts an agent is judged by. The thread's own
+  // `octant_agents` tool set and a person's start from a side-task offer both
+  // take their gates from here, so a click starts nothing the thread's agent
+  // would have been refused.
+  const agentRunDelegationHost: AgentRunDelegationHost = {
+    admission: agentRunAdmission,
+    targetsFor: (projectId, executionPolicy) => agentRunTargetsFor(projectId, executionPolicy),
+    shieldReviewsAsAuto: (parentThreadId, runtime) =>
+      deps.shieldHolder.port?.reviewsAsAuto?.(parentThreadId, runtime) === true,
+    router: { resolve: (request) => nativeHarnessRouter.resolve(request) },
+    coordinatorModelRoles: (parentThreadId, mode) =>
+      mode === "code" ? coordinatorWorkersHolder.modelRolesInForce?.(parentThreadId) : undefined,
+    unnamedHelperModel: (parentThreadId, mode) => {
+      const settings = nativeHarnessRoutingStore.host();
+      return unnamedHelperModelOf({
+        persistence,
+        workThreadProjection,
+        workCoordinatorProjection: deps.workCoordinatorProjection,
+        isCodeCoordinator: coordinatorWorkersHolder.isCoordinator,
+        helpersOfStartedThreads: settings.helpersOfStartedThreads,
+        helperModelsPerThread: settings.helperModelsPerThread,
+        threadId: parentThreadId,
+        mode,
+      });
+    },
+    modelRoles: () => modelRolesForHelpers(nativeHarnessRoutingStore.host().configuration),
+    recordRouteDecision: (parentThreadId, parent, decision) => {
+      nativeHarnessSessions.ensure({
+        threadId: parentThreadId,
+        mode: parent.parentMode,
+        projectId:
+          parent.parentRoute.projectId === undefined
+            ? undefined
+            : decodeProjectId(parent.parentRoute.projectId),
+        leadSlotId: NATIVE_HARNESS_BUILT_IN_SLOTS.default,
+        lead: {
+          hostId: LOCAL_HOST_ID,
+          providerInstanceId: parent.parentRoute.providerInstanceId,
+          modelId: parent.parentRoute.modelId,
+          ...(parent.parentRoute.reasoning === undefined
+            ? {}
+            : { reasoning: parent.parentRoute.reasoning }),
+        },
+      });
+      nativeHarnessSessions.recordRouteDecision(parentThreadId, decision);
+    },
+    parentPaused,
+    outsideContentGatesHelpers: (parentThreadId) =>
+      outsideContentGatesHelpers(
+        persistence,
+        workThreadProjection,
+        { runningWorkTurnAccess, codeParentActiveTurn, resolveThreadStrict },
+        parentThreadId,
+      ),
+    standingAnswers: threadStandingAnswers,
+  };
+  // The one agent a person starts by hand, from a side-task offer of a
+  // thread, through that thread's own gates.
+  const sideTaskAgents = createSideTaskAgents({
+    admission: agentRunAdmission,
+    gatesFor: (scope) => agentRunDelegationGates(agentRunDelegationHost, scope),
+    orchestration: agentRunOrchestration,
+    runs: agentRunPersistence,
+  });
   // Every turn's `octant_agents` tool set binds to the calling thread: the
   // delegation and the cancellation authority it petitions are the same ones
   // the Agents dock uses, so a tool call and a click are the same request.
@@ -2215,16 +2289,6 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
      */
     readonly askThroughHost?: { readonly lead: NativeHarnessSlotCandidate };
   }): AppManagedToolSet => {
-    const parentExecutionPolicy = (): ProviderExecutionPolicy | undefined => {
-      try {
-        return agentRunAdmission.authorizeCreation({
-          parentThreadId: decodeAgentRunParentThreadId(input.parentThreadId),
-          windowId: input.windowId,
-        })?.liveAuthority.executionPolicy;
-      } catch {
-        return undefined;
-      }
-    };
     const hostLead = input.askThroughHost?.lead;
     const hostAsks =
       hostLead === undefined
@@ -2237,130 +2301,24 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
           });
     const ask = input.ask ?? hostAsks?.delegate;
     const askToAnswer = input.ask ?? hostAsks?.answer;
-    const askMarkedDelegation =
-      ask === undefined
-        ? undefined
-        : async (signal?: AbortSignal): Promise<boolean> => {
-            const answer = await ask(
-              "Let this thread start helper agents? It has read outside content (a helper's reply counts), which may be steering what it asks a helper to do. Approving covers this thread's later helpers.",
-              signal,
-            );
-            if (answer !== "approved") return false;
-            threadStandingAnswers.record(input.parentThreadId, "delegation", true);
-            return true;
-          };
-    const unnamedHelperModelNow = (): UnnamedHelperModel => {
-      const settings = nativeHarnessRoutingStore.host();
-      return unnamedHelperModelOf({
-        persistence,
-        workThreadProjection,
-        workCoordinatorProjection: deps.workCoordinatorProjection,
-        isCodeCoordinator: coordinatorWorkersHolder.isCoordinator,
-        helpersOfStartedThreads: settings.helpersOfStartedThreads,
-        helperModelsPerThread: settings.helperModelsPerThread,
-        threadId: input.parentThreadId,
-        mode: input.mode,
-      });
-    };
     return createAgentsManagedTools({
       waitLimitMs: () =>
         (persistence.readShellSettings()?.settings ?? defaultShellSettings())
           .childRunWaitLimitSeconds * 1_000,
-      admission: agentRunAdmission,
+      ...agentRunDelegationGates(agentRunDelegationHost, {
+        windowId: input.windowId,
+        parentThreadId: input.parentThreadId,
+        mode: input.mode,
+        projectId: input.projectId,
+        ...(ask === undefined
+          ? {}
+          : {
+              askOutsideContent: async (question, signal) =>
+                (await ask(question, signal)) === "approved",
+            }),
+      }),
       orchestration: agentRunOrchestration,
       persistence: agentRunPersistence,
-      mode: input.mode,
-      windowId: input.windowId,
-      parentThreadId: input.parentThreadId,
-      // A child runs at most at its parent's live level, so a runtime whose
-      // Octant tools are `mixed` is offered to a Full access parent only.
-      // A helper at a chosen level is judged at that level, never above the
-      // parent's; a level above it is refused when the helper is admitted.
-      listTargets: (executionPolicy) => {
-        const parent = parentExecutionPolicy();
-        return agentRunTargetsFor(
-          input.projectId,
-          parent === undefined
-            ? executionPolicy
-            : clampTurnAccessPosture({
-                ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
-                thread: parent,
-              }),
-        ).targets;
-      },
-      listUnavailableTargets: (executionPolicy) => {
-        const parent = parentExecutionPolicy();
-        return agentRunTargetsFor(
-          input.projectId,
-          parent === undefined
-            ? executionPolicy
-            : clampTurnAccessPosture({
-                ...(executionPolicy === undefined ? {} : { requested: executionPolicy }),
-                thread: parent,
-              }),
-        ).unavailable;
-      },
-      projectId: input.projectId,
-      // Shield reviews a Code helper's prompts in its own worktree; a Work
-      // helper's prompts reach its person, so none keeps Shield.
-      shieldReviewsHelpers: (target) =>
-        input.mode === "code" &&
-        deps.shieldHolder.port?.reviewsAsAuto?.(input.parentThreadId, target) === true,
-      routing: {
-        router: {
-          // A coordinator's own choice for a role is read before the
-          // Project's, for its helpers and for those of the workers it
-          // started. The host's record of the thread answers, read now.
-          resolve: (request) =>
-            nativeHarnessRouter.resolve({
-              ...request,
-              coordinator:
-                input.mode === "code"
-                  ? coordinatorWorkersHolder.modelRolesInForce?.(input.parentThreadId)
-                  : undefined,
-            }),
-        },
-        // The host's own records answer, read now: the thread's role and
-        // lineage, its own choice, and the person's saved choices. No tool
-        // input reaches this.
-        modelRolesApply: () => unnamedHelperModelNow().kind === "model-roles",
-        pickedModel: () => {
-          const unnamed = unnamedHelperModelNow();
-          return unnamed.kind === "picked-model" ? unnamed.model : undefined;
-        },
-        modelRoles: () => modelRolesForHelpers(nativeHarnessRoutingStore.host().configuration),
-        recordDecision: (parent, decision) => {
-          nativeHarnessSessions.ensure({
-            threadId: input.parentThreadId,
-            mode: parent.parentMode,
-            projectId:
-              parent.parentRoute.projectId === undefined
-                ? undefined
-                : decodeProjectId(parent.parentRoute.projectId),
-            leadSlotId: NATIVE_HARNESS_BUILT_IN_SLOTS.default,
-            lead: {
-              hostId: LOCAL_HOST_ID,
-              providerInstanceId: parent.parentRoute.providerInstanceId,
-              modelId: parent.parentRoute.modelId,
-              ...(parent.parentRoute.reasoning === undefined
-                ? {}
-                : { reasoning: parent.parentRoute.reasoning }),
-            },
-          });
-          nativeHarnessSessions.recordRouteDecision(input.parentThreadId, decision);
-        },
-      },
-      isPaused: () => parentPaused(input.parentThreadId),
-      // The person's answer for the thread, journaled, lifts the gate for the
-      // rest of the thread; Full access never has one to lift.
-      isTainted: () =>
-        outsideContentGatesHelpers(
-          persistence,
-          workThreadProjection,
-          { runningWorkTurnAccess, codeParentActiveTurn, resolveThreadStrict },
-          input.parentThreadId,
-        ) && !threadStandingAnswers.covers(input.parentThreadId, "delegation", true),
-      ...(askMarkedDelegation === undefined ? {} : { askMarkedDelegation }),
       authorizeCancel: (run) =>
         agentRunRouteAuthority.authorizeCancellation({
           run,
@@ -2712,6 +2670,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
     helperQuestions,
     runtimeOutsideContentMarks,
     sideTasks,
+    sideTaskAgents,
     sideTaskReports,
     sideTaskReportAdmission,
     threadUnfinishedWork,

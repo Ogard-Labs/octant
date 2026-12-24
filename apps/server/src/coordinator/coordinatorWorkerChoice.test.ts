@@ -471,7 +471,7 @@ describe("choosing a worker's model from the roles", () => {
       "Quick edit (quick-edit): b3 haiku name (Anthropic) 200k images:yes at limit until 14:00 UTC",
     );
     expect(context).toContain(
-      "Track record (this coordinator, last 20): b1 1 started, 0 Done, 0 closed without Done",
+      "Track record (this coordinator, last 20): b1 1 started, 0 settled, 0 archived before settling",
     );
     expect(context).not.toContain("A title an agent wrote");
     expect(context).not.toContain(PROMPT);

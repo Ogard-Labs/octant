@@ -1,8 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { FirstRunOption } from "./FirstRunOption";
 import { Check } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import type { FirstRunHandoff, FirstRunHandoffSetupTarget } from "./firstRunHandoffModel";
 
@@ -11,6 +10,8 @@ export interface FirstRunReadinessStepProps {
   readonly prompt: string | undefined;
   readonly onChoosePrompt: (prompt: string | undefined) => void;
   readonly options: ReactNode;
+  readonly permissions: ReactNode;
+  readonly onChange: (target: "project" | "model") => void;
   readonly children: ReactNode;
   readonly computerUse: ReactNode;
   /** Signing in to Octant Connect, its own section where this window may; absent hides it. */
@@ -110,6 +111,7 @@ function readinessHeading(facts: FirstRunHandoff["facts"]): string {
  */
 export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
   const heading = readinessHeading(props.handoff.facts);
+  const [memoryOpen, setMemoryOpen] = useState(false);
   return (
     <div className="first-run__step">
       <p className="first-run__intro">
@@ -118,39 +120,43 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           : "Skip setup to write a draft. You can finish setup before sending."}
       </p>
 
-      {/* One row style for the whole step, the Settings group's: a title, one
-          line, and one control at the row's end. A missing fact ends in Set
-          up, which opens the surface that answers it; a ready one in its
-          chip; once all are ready the first message follows as a fold. The
-          optional answers are the Settings fold. */}
       <section
         aria-label={heading}
         className="settings-card-section settings-card-section--open first-run__facts"
       >
         <h2>{heading}</h2>
         <ul className="setgroup first-run__providers" role="list">
-          {props.handoff.facts.map((fact) => (
-            <li className="setrow" data-state={fact.ready ? "ready" : "missing"} key={fact.id}>
-              <span className="setrow-label">{fact.label}</span>
-              <p className="setrow-hint">{fact.detail}</p>
-              <div className="setrow-control">
-                {fact.ready ? (
-                  <OctantStatusChip glyph="check" tone="positive">
-                    Ready
-                  </OctantStatusChip>
-                ) : (
-                  <OctantButton
-                    aria-label={`Set up ${fact.label}`}
-                    onClick={() => props.onSetup(FACT_TARGET[fact.id])}
-                    type="button"
-                    variant="outline"
-                  >
-                    Set up
-                  </OctantButton>
-                )}
-              </div>
-            </li>
-          ))}
+          {props.handoff.facts.map((fact) => {
+            // A ready model already names its provider.
+            if (fact.id === "provider" && props.handoff.model) return null;
+            return (
+              <li className="setrow" data-state={fact.ready ? "ready" : "missing"} key={fact.id}>
+                <span className="setrow-label">{fact.label}</span>
+                <p className="setrow-hint">{fact.detail}</p>
+                <div className="setrow-control">
+                  {fact.ready && fact.id !== "provider" ? (
+                    <OctantButton
+                      aria-label={`Change ${fact.label}`}
+                      onClick={() => props.onChange(fact.id === "project" ? "project" : "model")}
+                      type="button"
+                      variant="outline"
+                    >
+                      Change
+                    </OctantButton>
+                  ) : fact.ready ? null : (
+                    <OctantButton
+                      aria-label={`Set up ${fact.label}`}
+                      onClick={() => props.onSetup(FACT_TARGET[fact.id])}
+                      type="button"
+                      variant="outline"
+                    >
+                      Set up
+                    </OctantButton>
+                  )}
+                </div>
+              </li>
+            );
+          })}
           {props.handoff.ready && props.handoff.project ? (
             <li>
               <FirstRunOption
@@ -213,6 +219,8 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
         </section>
       )}
 
+      {props.permissions}
+
       {props.connect}
 
       <section
@@ -225,11 +233,15 @@ export function FirstRunReadinessStep(props: FirstRunReadinessStepProps) {
           {props.options}
           {props.dataFolder}
           {props.sessionImport}
-          <FirstRunOption label={props.children === null ? "Memory" : "Memory and capabilities"}>
+          <FirstRunOption
+            label={props.children === null ? "Memory" : "Memory and capabilities"}
+            open={memoryOpen}
+            onOpenChange={setMemoryOpen}
+          >
             <p className="first-run__caveat" role="note">
               {FIRST_RUN_MEMORY_NOTICE}
             </p>
-            {props.children}
+            {memoryOpen ? props.children : null}
           </FirstRunOption>
         </div>
       </section>

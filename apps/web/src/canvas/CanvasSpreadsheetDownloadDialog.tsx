@@ -1,11 +1,27 @@
-import type { CanvasSpreadsheetBlock, CanvasVersionId } from "@octant/contracts/canvas";
-import type { CanvasHtmlFileCsv, CanvasHtmlFileXlsx } from "@octant/contracts/canvas-export";
-import { canvasSpreadsheetXlsxSheetNames, serializeCanvasSpreadsheetCsv } from "@octant/domain";
+import type {
+  CanvasDefinition,
+  CanvasSpreadsheetBlock,
+  CanvasVersionId,
+} from "@octant/contracts/canvas";
+import {
+  CANVAS_HTML_FILE_MAX_BYTES,
+  type CanvasHtmlFileCsv,
+  type CanvasHtmlFileXlsx,
+} from "@octant/contracts/canvas-export";
+import {
+  canvasSpreadsheetExportText,
+  canvasSpreadsheetXlsxPreview,
+  type CanvasSpreadsheetXlsxPreview,
+  serializeCanvasSpreadsheetCsv,
+} from "@octant/domain";
 import { useMemo, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { formatBytes } from "../ui/formatBytes";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+
+type ExcelReview = Extract<CanvasSpreadsheetXlsxPreview, { kind: "ready" }>;
 
 export type CanvasSpreadsheetDownload =
   | { readonly versionId: CanvasVersionId; readonly form: "csv"; readonly csv: CanvasHtmlFileCsv }
@@ -13,11 +29,13 @@ export type CanvasSpreadsheetDownload =
       readonly versionId: CanvasVersionId;
       readonly form: "xlsx";
       readonly xlsx: CanvasHtmlFileXlsx;
+      readonly preview: ExcelReview;
     };
 
 interface SpreadsheetSource {
   readonly versionId: CanvasVersionId;
   readonly sequence: number;
+  readonly definition: Pick<CanvasDefinition, "title" | "designSystem">;
   readonly workbooks: ReadonlyArray<CanvasSpreadsheetBlock>;
 }
 
@@ -37,30 +55,76 @@ function options(names: ReadonlyArray<string>) {
   }));
 }
 
-function ExcelPreview({ book }: { readonly book: CanvasSpreadsheetBlock }) {
-  const names = canvasSpreadsheetXlsxSheetNames(book);
+function sampleCount(shown: number, total: number, unit: string) {
+  const count = shown === total ? String(total) : `First ${shown} of ${total}`;
+  return `${count} ${unit}${total === 1 ? "" : "s"}`;
+}
+
+function ExcelPreview({ preview }: { readonly preview: ExcelReview }) {
   return (
     <>
       <p className="canvas-export__note" role="status">
-        {book.sheets.length} {book.sheets.length === 1 ? "worksheet" : "worksheets"}
+        {preview.fileName} · {formatBytes(preview.byteLength)} · {preview.sheets.length}{" "}
+        {preview.sheets.length === 1 ? "worksheet" : "worksheets"}
       </p>
-      <ul className="canvas-export__statuses" aria-label="Worksheets in the Excel file">
-        {book.sheets.map((sheet, index) => (
-          <li key={names[index]}>
-            <span className="canvas-export__destination-name canvas-export__note">
-              {names[index]}
-            </span>
-            <span>
-              {sheet.columns.length} {sheet.columns.length === 1 ? "column" : "columns"} ·{" "}
-              {sheet.rows.length} {sheet.rows.length === 1 ? "data row" : "data rows"}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div
+        className="max-h-[min(40vh,20rem)] overflow-auto overscroll-contain wrap-anywhere"
+        role="region"
+        aria-label="Excel preview"
+        tabIndex={0}
+      >
+        <ul className="grid gap-3" aria-label="Worksheets in the Excel file">
+          {preview.sheets.map((sheet) => (
+            <li key={sheet.name} className="min-w-0">
+              <div className="mb-1 flex flex-wrap items-baseline justify-between gap-1">
+                <span className="text-sm font-medium">{sheet.name}</span>
+                <span className="canvas-export__note">
+                  {sampleCount(sheet.labels.length, sheet.columnCount, "column")} ·{" "}
+                  {sampleCount(sheet.rows.length, sheet.rowCount, "data row")}
+                </span>
+              </div>
+              <table
+                className="w-full table-fixed text-left text-xs tabular-nums whitespace-pre-wrap"
+                aria-label={sheet.name}
+              >
+                <thead>
+                  <tr className="border-b border-border">
+                    {sheet.labels.map((label, col) => (
+                      <th key={col} scope="col" className="p-1 text-left font-medium">
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sheet.rows.map((row, index) => (
+                    <tr key={index} className="border-b border-border">
+                      {row.map((value, col) => (
+                        <td
+                          key={col}
+                          className={
+                            typeof value === "number" ? "p-1 text-right align-top" : "p-1 align-top"
+                          }
+                        >
+                          {value === null ? null : String(value)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </li>
+          ))}
+        </ul>
+      </div>
       <p className="canvas-export__note">
-        Excel includes all rows, even filtered rows, with supported formulas and formatting.
-        Detected paths and secrets are redacted. Other workbooks, summaries and the rest of the
-        Canvas are omitted.
+        The sample shows unformatted values. An ellipsis (…) marks shortened text. Excel includes
+        all rows, even filtered rows, with supported formulas, totals and formatting. Unsupported
+        formulas become values or errors.
+      </p>
+      <p className="canvas-export__note">
+        Detected paths and secrets appear as [redacted]. Other workbooks, summaries, discarded
+        directions and the rest of the Canvas are omitted.
       </p>
     </>
   );
@@ -68,13 +132,18 @@ function ExcelPreview({ book }: { readonly book: CanvasSpreadsheetBlock }) {
 
 /** Pin the choices and preview to the version that opened the dialog, even across live revisions. */
 export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownloadDialogProps) {
-  const [{ versionId, sequence, workbooks }] = useState(props.source);
+  const [{ versionId, sequence, workbooks, definition }] = useState(props.source);
   const [bookIndex, setBookIndex] = useState(0);
   const [sheetIndex, setSheetIndex] = useState(0);
   const excel = props.format === "xlsx";
   const title = excel ? "Save as Excel" : "Save as CSV";
   const book = workbooks[bookIndex];
   const sheet = book?.sheets[sheetIndex];
+  const xlsx = useMemo(
+    () =>
+      excel && book !== undefined ? canvasSpreadsheetXlsxPreview(book, definition) : undefined,
+    [book, definition, excel],
+  );
   const preview = useMemo(() => {
     if (excel || book === undefined || sheet === undefined) return undefined;
     const csv = serializeCanvasSpreadsheetCsv(book, sheet.sheetId)?.replace(/\r\n$/, "");
@@ -85,9 +154,11 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
   const unavailable =
     book === undefined
       ? "This workbook is unavailable."
-      : !excel && preview === undefined
-        ? "This worksheet is unavailable."
-        : undefined;
+      : xlsx?.kind === "too-large"
+        ? `This file exceeds the ${formatBytes(CANVAS_HTML_FILE_MAX_BYTES)} limit.`
+        : !excel && preview === undefined
+          ? "This worksheet is unavailable."
+          : undefined;
   return (
     <OctantDialog
       open
@@ -108,7 +179,7 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
           <OctantSelectField
             aria-label="Workbook"
             value={String(bookIndex)}
-            options={options(workbooks.map((item) => item.title))}
+            options={options(workbooks.map((item) => canvasSpreadsheetExportText(item.title)))}
             onValueChange={(value) => {
               setBookIndex(Number(value));
               setSheetIndex(0);
@@ -116,9 +187,9 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
           />
         </label>
         {excel ? (
-          book === undefined ? null : (
-            <ExcelPreview book={book} />
-          )
+          xlsx?.kind === "ready" ? (
+            <ExcelPreview key={bookIndex} preview={xlsx} />
+          ) : null
         ) : (
           <>
             <label className="canvas-export__field">
@@ -126,7 +197,9 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
               <OctantSelectField
                 aria-label="Worksheet"
                 value={String(sheetIndex)}
-                options={options((book?.sheets ?? []).map((item) => item.name))}
+                options={options(
+                  (book?.sheets ?? []).map((item) => canvasSpreadsheetExportText(item.name)),
+                )}
                 onValueChange={(value) => setSheetIndex(Number(value))}
               />
             </label>
@@ -166,7 +239,13 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
           onClick={() => {
             if (book === undefined || unavailable !== undefined) return;
             if (excel) {
-              props.onDownload({ versionId, form: "xlsx", xlsx: { blockId: book.blockId } });
+              if (xlsx?.kind === "ready")
+                props.onDownload({
+                  versionId,
+                  form: "xlsx",
+                  xlsx: { blockId: book.blockId },
+                  preview: xlsx,
+                });
             } else if (sheet !== undefined) {
               props.onDownload({
                 versionId,

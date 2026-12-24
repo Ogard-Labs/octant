@@ -11,6 +11,8 @@ describe("SidebarDestinationSettings", () => {
 
     for (const label of [
       "New thread",
+      "To-dos",
+      "Decisions",
       "Board",
       "Pull requests",
       "Issues",
@@ -21,7 +23,7 @@ describe("SidebarDestinationSettings", () => {
       "Artifacts",
     ]) {
       expect(screen.getByRole("combobox", { name: `${label} visibility` })).toHaveTextContent(
-        ["New thread", "Board", "Pull requests", "Issues", "Linear", "Projects"].includes(label)
+        ["New thread", "Pull requests", "Issues", "Linear", "Projects"].includes(label)
           ? "Always show"
           : "Menu only",
       );
@@ -51,7 +53,7 @@ describe("SidebarDestinationSettings", () => {
     expect(next.order.indexOf("inbox")).toBeLessThan(next.order.indexOf("new-thread"));
   });
 
-  it("hides a primary destination and clears back to the default", async () => {
+  it("hides the optional Board even from More", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<SidebarDestinationSettings customization={untouched} onChange={onChange} />);

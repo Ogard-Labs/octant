@@ -34,7 +34,7 @@ export type GoToHit =
 export const MOST_PER_GROUP = 8;
 
 export const messageId = (hit: MobileTranscriptHit) =>
-  `${hit.hostId}:${hit.mode}:${hit.threadId}:${hit.turnId ?? hit.canvasId ?? "title"}`;
+  `${hit.hostId}:${hit.mode}:${hit.threadId}:${hit.canvasId ?? hit.turnId ?? "title"}`;
 
 function matches(text: string, words: ReadonlyArray<string>): boolean {
   const lower = text.toLowerCase();

@@ -39,7 +39,7 @@ function paragraph(text: string, style: Typography, look: CanvasPaperLook, escap
     `<a:r><a:rPr sz="${String(style.size * 100)}" b="${style.bold ? "1" : "0"}">` +
     `<a:solidFill><a:srgbClr val="${escape(color, "1F2328")}"/></a:solidFill>` +
     `<a:latin typeface="${escape(face ?? "Arial", "Arial")}"/></a:rPr>` +
-    `<a:t>${escape(content, content ? "[redacted]" : "")}</a:t></a:r></a:p>`
+    `<a:t>${escape(content, content.trim() ? "[redacted]" : "")}</a:t></a:r></a:p>`
   );
 }
 

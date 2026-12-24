@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from "react-native";
 import {
   fetchMobileCanvasDesignPageHtml,
@@ -17,11 +17,21 @@ import { Text } from "../ui/Text";
 import { InlineCanvasPage } from "./InlineCanvasPage";
 import { resolveInlineCanvasPageUrl } from "./inlineCanvasPageUrl";
 
-type VisualState =
+type StoppedVisual =
   | { readonly kind: "idle" }
-  | { readonly kind: "loading" }
-  | { readonly kind: "ready"; readonly src: string; readonly html?: string | undefined }
   | { readonly kind: "unavailable"; readonly reason: string };
+
+export type StoppedVisuals = Map<string, StoppedVisual>;
+
+type VisualState =
+  | StoppedVisual
+  | { readonly kind: "loading" }
+  | {
+      readonly kind: "ready";
+      readonly src: string;
+      readonly html?: string | undefined;
+      readonly signal: AbortSignal;
+    };
 
 /**
  * Runs a Canvas design or inline HTML visual block (`octant_html`) via the
@@ -38,19 +48,33 @@ export function InlineCanvasBlock(props: {
   readonly autoLoad?: boolean;
   /** Chromeless layout for inline visuals inside transcripts. */
   readonly chromeless?: boolean;
+  readonly stoppedVisuals?: RefObject<StoppedVisuals>;
   readonly testID?: string;
 }) {
   const { colors, scheme } = useTheme();
   const [state, setState] = useState<VisualState>({ kind: "idle" });
-  const { transport, origin, canvasId, versionId, block, autoLoad } = props;
-  const loadGenRef = useRef(0);
+  const { transport, origin, canvasId, versionId, block, autoLoad, chromeless } = props;
+  const localStops = useRef<StoppedVisuals>(new Map());
+  const stops = props.stoppedVisuals ?? localStops;
+  const visualKey = JSON.stringify([transport.hostId, canvasId, versionId, block.blockId]);
   const loadAbortRef = useRef<AbortController | undefined>(undefined);
+
+  const stop = useCallback(
+    (reason?: string) => {
+      loadAbortRef.current?.abort();
+      const next: StoppedVisual =
+        reason === undefined ? { kind: "idle" } : { kind: "unavailable", reason };
+      stops.current.set(visualKey, next);
+      setState(next);
+    },
+    [stops, visualKey],
+  );
 
   const load = useCallback(async () => {
     loadAbortRef.current?.abort();
-    const gen = ++loadGenRef.current;
+    stops.current.delete(visualKey);
     if (origin === undefined) {
-      setState({ kind: "unavailable", reason: "Connect to this computer to view this visual." });
+      stop("Connect to this computer to view this visual.");
       return;
     }
     const controller = new AbortController();
@@ -76,11 +100,11 @@ export function InlineCanvasBlock(props: {
         },
         controller.signal,
       );
-      if (controller.signal.aborted || loadGenRef.current !== gen) return;
+      if (controller.signal.aborted) return;
       if (outcome.kind === "ready") {
         const src = resolveInlineCanvasPageUrl(origin, outcome.page);
         if (src === undefined) {
-          setState({ kind: "unavailable", reason: "The host returned an unexpected visual path." });
+          stop("The host returned an unexpected visual path.");
           return;
         }
         if (Platform.OS !== "web") {
@@ -89,27 +113,24 @@ export function InlineCanvasBlock(props: {
             outcome.page,
             controller.signal,
           );
-          if (controller.signal.aborted || loadGenRef.current !== gen) return;
+          if (controller.signal.aborted) return;
           if (fetched.kind !== "ready") {
-            setState({ kind: "unavailable", reason: fetched.reason });
+            stop(fetched.reason);
             return;
           }
-          setState({ kind: "ready", src, html: fetched.html });
+          setState({ kind: "ready", src, html: fetched.html, signal: controller.signal });
           return;
         }
-        setState({ kind: "ready", src });
+        setState({ kind: "ready", src, signal: controller.signal });
         return;
       }
-      setState({
-        kind: "unavailable",
-        reason:
-          outcome.kind === "unauthorized"
-            ? "This session cannot run interactive visuals on this computer."
-            : outcome.reason,
-      });
+      stop(
+        outcome.kind === "unauthorized"
+          ? "This session cannot run interactive visuals on this computer."
+          : outcome.reason,
+      );
     } catch {
-      if (controller.signal.aborted || loadGenRef.current !== gen) return;
-      setState({ kind: "unavailable", reason: "Could not load this visual from the computer." });
+      if (!controller.signal.aborted) stop("Could not load this visual from the computer.");
     }
   }, [
     block.blockId,
@@ -121,62 +142,80 @@ export function InlineCanvasBlock(props: {
     colors.textSecondary,
     origin,
     scheme,
+    stop,
+    stops,
     transport,
     versionId,
+    visualKey,
   ]);
 
+  const loadOnOpen = autoLoad === true ? load : undefined;
   useEffect(() => {
-    if (autoLoad === true) void load();
-    return () => {
-      loadGenRef.current += 1;
-      loadAbortRef.current?.abort();
-    };
-  }, [autoLoad, load]);
+    const stopped = stops.current.get(visualKey);
+    if (stopped !== undefined) setState(stopped);
+    else if (loadOnOpen !== undefined) void loadOnOpen();
+    else setState({ kind: "idle" });
+    return () => loadAbortRef.current?.abort();
+  }, [loadOnOpen, stops, visualKey]);
+
+  const canStop = state.kind === "ready" || (chromeless === true && state.kind === "loading");
+  const runLabel = chromeless
+    ? state.kind === "unavailable"
+      ? "Run again"
+      : "Run"
+    : block.runsScript === true
+      ? "Run preview"
+      : "Preview";
+  const label = canStop ? "Stop" : runLabel;
+  const controls = (
+    <View style={[styles.bar, chromeless && styles.footer]}>
+      {chromeless ? (
+        state.kind === "ready" ? (
+          <Text style={[styles.note, { color: colors.textSecondary }]}>Running</Text>
+        ) : null
+      ) : (
+        <Text numberOfLines={1} style={[styles.title, { color: colors.textSecondary }]}>
+          {block.title}
+        </Text>
+      )}
+      <Pressable
+        accessibilityLabel={`${label} ${block.title}`}
+        accessibilityRole="button"
+        disabled={!canStop && state.kind === "loading"}
+        hitSlop={6}
+        onPress={() => (canStop ? stop() : void load())}
+        style={[
+          styles.pill,
+          chromeless ? styles.inlineButton : { backgroundColor: colors.control },
+        ]}
+        testID={`mobile-canvas-visual-${canStop ? "stop" : "run"}-${String(block.blockId)}`}
+      >
+        <Icon
+          color={canStop ? colors.textSecondary : colors.accent}
+          name={canStop ? "stop" : "play-outline"}
+          size={12}
+        />
+        <Text style={[styles.pillLabel, { color: canStop ? colors.textPrimary : colors.accent }]}>
+          {label}
+        </Text>
+      </Pressable>
+    </View>
+  );
 
   return (
     <View
-      style={props.chromeless === true ? styles.chromeless : styles.wrap}
+      style={chromeless ? styles.chromeless : styles.wrap}
       testID={props.testID ?? `mobile-canvas-visual-${String(block.blockId)}`}
     >
-      {props.chromeless === true ? null : (
-        <View style={styles.bar}>
-          <Text numberOfLines={1} style={[styles.title, { color: colors.textSecondary }]}>
-            {block.title}
-          </Text>
-          {state.kind === "ready" ? (
-            <Pressable
-              accessibilityRole="button"
-              hitSlop={6}
-              onPress={() => setState({ kind: "idle" })}
-              style={[styles.pill, { backgroundColor: colors.control }]}
-              testID={`mobile-canvas-visual-stop-${String(block.blockId)}`}
-            >
-              <Icon color={colors.textSecondary} name="stop" size={12} />
-              <Text style={[styles.pillLabel, { color: colors.textPrimary }]}>Stop</Text>
-            </Pressable>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              disabled={state.kind === "loading"}
-              hitSlop={6}
-              onPress={() => void load()}
-              style={[styles.pill, { backgroundColor: colors.control }]}
-              testID={`mobile-canvas-visual-run-${String(block.blockId)}`}
-            >
-              <Icon color={colors.accent} name="play-outline" size={12} />
-              <Text style={[styles.pillLabel, { color: colors.accent }]}>
-                {block.runsScript === true ? "Run preview" : "Preview"}
-              </Text>
-            </Pressable>
-          )}
-        </View>
-      )}
+      {chromeless ? null : controls}
       {state.kind === "loading" ? (
         <ActivityIndicator color={colors.accent} size="small" />
       ) : state.kind === "ready" ? (
         <InlineCanvasPage
           html={state.html}
-          onStop={(reason) => setState({ kind: "unavailable", reason })}
+          onStop={(reason) => {
+            if (!state.signal.aborted) stop(reason);
+          }}
           src={state.src}
           testID={`mobile-canvas-visual-frame-${String(block.blockId)}`}
           title={block.title}
@@ -184,6 +223,7 @@ export function InlineCanvasBlock(props: {
       ) : state.kind === "unavailable" ? (
         <Text style={[styles.note, { color: colors.textSecondary }]}>{state.reason}</Text>
       ) : null}
+      {chromeless ? controls : null}
     </View>
   );
 }
@@ -201,6 +241,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.sm,
+  },
+  footer: {
+    justifyContent: "flex-end",
+  },
+  inlineButton: {
+    minHeight: 44,
   },
   title: {
     flex: 1,

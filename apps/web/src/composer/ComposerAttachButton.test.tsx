@@ -47,14 +47,14 @@ describe("Composer attachment", () => {
 describe("Composer thread actions", () => {
   it("offers the thread's own actions as a group of the add menu and runs the one chosen", async () => {
     const user = userEvent.setup();
-    const markDone = vi.fn();
+    const showInfo = vi.fn();
     const choose = vi.fn();
     render(
       <ComposerAttachButton
         onFileSelected={vi.fn()}
         onRefused={vi.fn()}
         threadActions={[
-          { label: "Mark done", onSelect: markDone },
+          { label: "Thread info", onSelect: showInfo },
           { label: "Use Canvas instead of Claude artifacts", onSelect: choose, disabled: true },
         ]}
       />,
@@ -64,8 +64,8 @@ describe("Composer thread actions", () => {
     expect(
       screen.getByRole("menuitem", { name: "Use Canvas instead of Claude artifacts" }),
     ).toHaveAttribute("aria-disabled", "true");
-    await user.click(screen.getByRole("menuitem", { name: "Mark done" }));
-    expect(markDone).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("menuitem", { name: "Thread info" }));
+    expect(showInfo).toHaveBeenCalledOnce();
     expect(choose).not.toHaveBeenCalled();
   });
 });

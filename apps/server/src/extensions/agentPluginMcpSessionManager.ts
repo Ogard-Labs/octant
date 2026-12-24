@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { access, mkdtemp, open, realpath, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, isAbsolute, join, relative, win32 } from "node:path";
+import { googleWorkspaceServiceForResource, isToolAllowedByAllowlist } from "@octant/domain";
 import { windowsNativePath } from "@octant/domain/windows-confinement-policy";
 import {
   FORGE_CONNECTOR_MERGE_REFUSAL,
@@ -28,6 +29,7 @@ import {
   CONNECTOR_APP_TOOL_RESULT_MAX_BYTES,
   type ConnectorAppToolCallOutcome,
   type ConnectorAppToolCallRefusal,
+  type ConnectorAppToolCallRequest,
 } from "@octant/contracts/connector-apps";
 import type { ExtensionToolReach } from "@octant/domain/extension-tool-grant-policy";
 import { watchedTextOf, watchOutsideContent } from "@octant/domain/shield-watcher-policy";
@@ -60,6 +62,12 @@ import type { ExtensionPackageStore } from "./extensionPackageStore";
 import type { ExtensionToolExecutionPort, ExtensionToolThread } from "./extensionChatResolver";
 import type { ConnectorAccessTarget } from "./connectorAccessStore";
 import { isMcpInputRequired, readGoogleMcpForm } from "./googleMcpForm";
+import {
+  GOOGLE_REFERENCE_TOOL,
+  googleEditorTools,
+  googleToolReferenceSet,
+  type GoogleToolReference,
+} from "./googleMcpToolReference";
 import type { ExtensionRuntimeStartInput, ExtensionSupervisor } from "./extensionSupervisor";
 
 export interface AgentPluginMcpSessionKey {
@@ -74,6 +82,7 @@ export interface AgentPluginMcpSessionKey {
 
 interface McpSessionAuthentication {
   readonly googleReadOnly?: true;
+  readonly googleGrantCurrent?: () => boolean;
   readonly check: () => Promise<"unchanged" | "changed" | "unavailable">;
   readonly rejected: () => Promise<void>;
 }
@@ -81,7 +90,8 @@ interface McpSessionAuthentication {
 interface PreparedMcpTool {
   readonly listed: McpToolDefinition;
   readonly providerDefinition: ProviderToolDefinition;
-  readonly validateInput: ValidateFunction<unknown>;
+  /** No executor is installed for native update references. */
+  readonly validateInput?: ValidateFunction<unknown>;
 }
 
 export interface AgentPluginMcpSessionRecord extends AgentPluginMcpSessionKey {
@@ -92,6 +102,9 @@ export interface AgentPluginMcpSessionRecord extends AgentPluginMcpSessionKey {
   readonly askEveryCall: ReadonlyArray<string>;
   readonly authenticationGeneration: number;
   readonly authentication?: McpSessionAuthentication;
+  /** Host-attested connection whose Google tool descriptions this session holds. */
+  readonly referenceSource?: string;
+  readonly googleEditor?: true;
   /** Each tool's definition digest, taken once from the listing at connect. */
   readonly toolDefinitionDigests: ReadonlyMap<string, string>;
 }
@@ -114,6 +127,8 @@ export interface ExtensionToolCall {
   readonly reach: ExtensionToolReach;
   /** True when the catalog lists this tool as ask-every-call. */
   readonly askEveryCall?: boolean;
+  /** Check existing coverage for a local listing read, without requesting permission to run it. */
+  readonly referenceOnly?: true;
   /** The tool marks itself read-only; only an app's call reads it. */
   readonly readOnly?: true;
   readonly providerToolName: string;
@@ -481,20 +496,110 @@ export class AgentPluginMcpSessionManager {
 
   createToolExecutionPort(): ExtensionToolExecutionPort {
     return {
+      captureSession: (name) => {
+        const indexed = this.#toolIndex.get(name);
+        if (!indexed) return undefined;
+        const record = this.#sessions.get(indexed.sessionKey);
+        return record?.googleEditor
+          ? () => this.#currentRecord(indexed.sessionKey, record)
+          : undefined;
+      },
+      references: ({ thread, mode, windowId, definitions, stillEffective }) => {
+        const authorize = this.#authorizeToolCall;
+        const allowed = thread.toolConstraints ?? [];
+        if (
+          !authorize ||
+          thread.planTurn ||
+          !thread.projectId ||
+          !isToolAllowedByAllowlist(allowed, GOOGLE_REFERENCE_TOOL)
+        )
+          return undefined;
+        const references = new Map<string, GoogleToolReference>();
+        for (const { name } of definitions) {
+          if (!isToolAllowedByAllowlist(allowed, name)) continue;
+          const indexed = this.#toolIndex.get(name);
+          if (!indexed) continue;
+          const { sessionKey, toolName } = indexed;
+          const record = this.#sessions.get(sessionKey);
+          if (
+            !record ||
+            record.scope.mode !== mode ||
+            record.scope.threadId !== thread.id ||
+            record.scope.projectId !== thread.projectId
+          )
+            continue;
+          const source = record.referenceSource;
+          const tool = record.tools.find((entry) => entry.listed.name === toolName);
+          const definitionDigest = record.toolDefinitionDigests.get(toolName);
+          if (
+            !source ||
+            !definitionDigest ||
+            !tool ||
+            !offeredTo(tool.listed, "model") ||
+            !tool.listed.description ||
+            (tool.validateInput && tool.listed.description.trim().length <= 2_048)
+          )
+            continue;
+          references.set(name, {
+            description: tool.listed.description,
+            read: async (page, signal) => {
+              // This is a read of an already connected listing. Authentication.check
+              // can refresh a token, so use the host's local binding and generation.
+              const current = () =>
+                !signal.aborted &&
+                this.#currentRecord(sessionKey, record) &&
+                record.toolDefinitionDigests.get(toolName) === definitionDigest &&
+                stillEffective();
+              if (
+                !current() ||
+                (await this.#connectorResultSource?.(record)) !== source ||
+                (await this.#connectorCallsOff?.(record)) === true ||
+                !(await authorize({
+                  thread,
+                  windowId,
+                  extensionId: record.extensionId,
+                  packageId: record.packageId,
+                  componentId: record.componentId,
+                  serverName: record.serverName,
+                  version: record.version,
+                  digest: record.digest,
+                  definitionDigest,
+                  reach: record.reach,
+                  askEveryCall: record.askEveryCall.includes(toolName),
+                  providerToolName: name,
+                  mcpToolName: toolName,
+                  inputJson: "{}",
+                  signal,
+                  referenceOnly: true,
+                })) ||
+                !current()
+              )
+                return { result: { error: "extension-tool-reference-unavailable" }, isError: true };
+              this.#touchIdle(sessionKey);
+              return this.#taintToolResult(thread.id, page, source, "reference");
+            },
+          });
+        }
+        return googleToolReferenceSet(references);
+      },
       availability: ({ definitions }) => {
         if (definitions.length === 0) return "unavailable";
         const missing = definitions.some((definition) => !this.#toolIndex.has(definition.name));
         return missing ? "unavailable" : "available";
       },
-      execute: async ({ windowId, thread, name, inputJson, signal }) => {
+      execute: async ({ windowId, thread, name, inputJson, signal, selectionCurrent }) => {
         const indexed = this.#toolIndex.get(name);
         if (indexed === undefined) {
           return { result: { error: "extension-tool-unavailable" }, isError: true };
         }
         const record = this.#sessions.get(indexed.sessionKey);
-        if (record === undefined || !this.#currentRecord(indexed.sessionKey, record)) {
+        if (record === undefined) {
           return { result: { error: "extension-tool-unavailable" }, isError: true };
         }
+        const current = () =>
+          this.#currentRecord(indexed.sessionKey, record) &&
+          (!record.googleEditor || selectionCurrent?.() === true);
+        if (!current()) return { result: { error: "extension-tool-unavailable" }, isError: true };
         if (
           String(record.scope.threadId) !== String(thread.id) ||
           String(record.scope.projectId ?? "") !== String(thread.projectId ?? "")
@@ -503,7 +608,11 @@ export class AgentPluginMcpSessionManager {
         }
         const tool = record.tools.find((candidate) => candidate.listed.name === indexed.toolName);
         // A tool offered to its app alone was never in the model's definitions.
-        if (tool === undefined || !offeredTo(tool.listed, "model")) {
+        if (
+          !tool?.validateInput ||
+          !offeredTo(tool.listed, "model") ||
+          (record.googleEditor && !isToolAllowedByAllowlist(thread.toolConstraints ?? [], name))
+        ) {
           return { result: { error: "extension-tool-unavailable" }, isError: true };
         }
         let args: unknown;
@@ -562,17 +671,17 @@ export class AgentPluginMcpSessionManager {
         if (!approved) {
           // A session retired while its ask waited withdrew the ask; say why
           // the call was refused, as a late approval would have heard.
-          if (!this.#currentRecord(indexed.sessionKey, record))
+          if (!current())
             return { result: { error: "extension-tool-authentication-changed" }, isError: true };
           return { result: { error: "extension-tool-approval-required" }, isError: true };
         }
-        if (!this.#currentRecord(indexed.sessionKey, record))
+        if (!current())
           return { result: { error: "extension-tool-authentication-changed" }, isError: true };
         if (record.authentication !== undefined) {
           const authentication = await record.authentication
             .check()
             .catch(() => "unavailable" as const);
-          if (!this.#currentRecord(indexed.sessionKey, record))
+          if (!current())
             return { result: { error: "extension-tool-authentication-changed" }, isError: true };
           if (authentication !== "unchanged") {
             await this.invalidateAuthentication(record.extensionId, record.componentId);
@@ -587,10 +696,7 @@ export class AgentPluginMcpSessionManager {
             };
           }
         }
-        if (
-          (await this.#connectorCallsOff?.(record)) === true ||
-          !this.#currentRecord(indexed.sessionKey, record)
-        ) {
+        if ((await this.#connectorCallsOff?.(record)) === true || !current()) {
           return { result: { error: "extension-tool-authentication-changed" }, isError: true };
         }
         if (signal?.aborted)
@@ -616,7 +722,11 @@ export class AgentPluginMcpSessionManager {
         let connectorSource: ContentProvenance["connectorSource"];
         try {
           connectorSource = await this.#connectorResultSource?.(record);
-          if (!this.#currentRecord(indexed.sessionKey, record) || controller.signal.aborted)
+          if (
+            (record.googleEditor && connectorSource !== record.referenceSource) ||
+            !current() ||
+            controller.signal.aborted
+          )
             return {
               result: { error: "Connection access changed before dispatch." },
               isError: true,
@@ -627,7 +737,11 @@ export class AgentPluginMcpSessionManager {
           if (mergeRefused())
             return { result: { error: FORGE_CONNECTOR_MERGE_REFUSAL }, isError: true };
           let result = await record.session.callTool(indexed.toolName, args, controller.signal);
-          if (isMcpInputRequired(result) && this.#currentRecord(indexed.sessionKey, record)) {
+          if (isMcpInputRequired(result) && current()) {
+            // The editor surface admits known reads only. It cannot authorize
+            // a continuation that may commit a change.
+            if (record.googleEditor)
+              return { result: { error: "extension-tool-unavailable" }, isError: true };
             clearTimeout(timeout);
             const authorize = this.#authorizeGoogleToolCall;
             const form = record.session.googleApproval ? readGoogleMcpForm(result) : undefined;
@@ -661,7 +775,7 @@ export class AgentPluginMcpSessionManager {
             if (
               authentication !== "unchanged" ||
               (await this.#connectorCallsOff?.(record)) === true ||
-              !this.#currentRecord(indexed.sessionKey, record) ||
+              !current() ||
               controller.signal.aborted
             )
               return {
@@ -693,7 +807,14 @@ export class AgentPluginMcpSessionManager {
                 isError: true,
               };
           }
-          if (!this.#currentRecord(indexed.sessionKey, record))
+          if (
+            record.googleEditor &&
+            ((await this.#connectorResultSource?.(record)) !== record.referenceSource ||
+              (await this.#connectorCallsOff?.(record)) === true ||
+              controller.signal.aborted)
+          )
+            return { result: { error: "extension-tool-authentication-changed" }, isError: true };
+          if (!current())
             return {
               result: {
                 error:
@@ -726,7 +847,10 @@ export class AgentPluginMcpSessionManager {
             "isError" in result &&
             result.isError === true;
           const connectorApp =
-            framed.isError === true || resultIsError || tool.listed.app === undefined
+            record.googleEditor ||
+            framed.isError === true ||
+            resultIsError ||
+            tool.listed.app === undefined
               ? undefined
               : await this.#readConnectorApp({
                   sessionKey: indexed.sessionKey,
@@ -740,7 +864,7 @@ export class AgentPluginMcpSessionManager {
                 });
           return connectorApp === undefined ? framed : { ...framed, connectorApp };
         } catch (error) {
-          if (!this.#currentRecord(indexed.sessionKey, record))
+          if (!current())
             return {
               result: {
                 error:
@@ -761,6 +885,15 @@ export class AgentPluginMcpSessionManager {
             };
           }
           if (error instanceof McpJsonRpcError) {
+            if (
+              record.googleEditor &&
+              ((await this.#connectorResultSource?.(record).catch(() => undefined)) !==
+                record.referenceSource ||
+                (await this.#connectorCallsOff?.(record).catch(() => true)) === true ||
+                !current() ||
+                controller.signal.aborted)
+            )
+              return { result: { error: "extension-tool-authentication-changed" }, isError: true };
             return {
               ...this.#taintToolResult(thread.id, { error: error.serverMessage }, connectorSource),
               isError: true,
@@ -810,29 +943,24 @@ export class AgentPluginMcpSessionManager {
    * marks the thread and passes the Watcher, and goes back to the page as the
    * server sent it: it never reaches the model.
    */
-  async callToolForApp(input: {
-    readonly windowId: WindowId;
-    readonly thread: ExtensionToolThread;
-    readonly extensionId: string;
-    readonly componentId: string;
-    readonly version: string;
-    readonly digest: string;
-    readonly name: string;
-    readonly inputJson: string;
-    readonly signal?: AbortSignal;
-  }): Promise<ConnectorAppToolCallOutcome> {
+  async callToolForApp(
+    input: AppSessionMatch & {
+      readonly windowId: WindowId;
+      readonly name: string;
+      readonly inputJson: string;
+      readonly signal?: AbortSignal;
+    },
+  ): Promise<ConnectorAppToolCallOutcome> {
     const refused = (reason: ConnectorAppToolCallRefusal): ConnectorAppToolCallOutcome => ({
       kind: "refused",
       reason,
     });
     const { thread, signal } = input;
-    const found = [...this.#sessions].find(
-      ([key, candidate]) => appOwns(candidate, input) && this.#currentRecord(key, candidate),
-    );
+    const found = this.#appSession(input);
     if (found === undefined) return refused("connector-not-connected");
     const [sessionKey, record] = found;
     const tool = record.tools.find((candidate) => candidate.listed.name === input.name);
-    if (tool === undefined || !offeredTo(tool.listed, "app")) {
+    if (record.googleEditor || !tool?.validateInput || !offeredTo(tool.listed, "app")) {
       return refused("tool-not-offered-to-apps");
     }
     let args: unknown;
@@ -865,20 +993,7 @@ export class AgentPluginMcpSessionManager {
     const approved = await this.#whileAuthorizing(sessionKey, record, authorize, call);
     if (!this.#currentRecord(sessionKey, record)) return refused("connector-not-connected");
     if (!approved || signal?.aborted) return refused("declined");
-    if (record.authentication !== undefined) {
-      const authentication = await record.authentication
-        .check()
-        .catch(() => "unavailable" as const);
-      if (authentication !== "unchanged") {
-        if (this.#currentRecord(sessionKey, record))
-          await this.invalidateAuthentication(record.extensionId, record.componentId);
-        return refused("connector-not-connected");
-      }
-    }
-    if (
-      (await this.#connectorCallsOff?.(record)) === true ||
-      !this.#currentRecord(sessionKey, record)
-    )
+    if (!(await this.#appSessionReady(sessionKey, record)))
       return refused("connector-not-connected");
     this.#touchIdle(sessionKey);
     const controller = new AbortController();
@@ -933,14 +1048,64 @@ export class AgentPluginMcpSessionManager {
     }
   }
 
+  #appSession(input: AppSessionMatch): [string, AgentPluginMcpSessionRecord] | undefined {
+    return [...this.#sessions].find(
+      ([key, candidate]) => appOwns(candidate, input) && this.#currentRecord(key, candidate),
+    );
+  }
+
+  /** All app requests require the same live connection and current account. */
+  async #appSessionReady(key: string, record: AgentPluginMcpSessionRecord): Promise<boolean> {
+    if (record.authentication !== undefined) {
+      const authentication = await record.authentication
+        .check()
+        .catch(() => "unavailable" as const);
+      if (authentication !== "unchanged") {
+        if (this.#currentRecord(key, record))
+          await this.invalidateAuthentication(record.extensionId, record.componentId);
+        return false;
+      }
+    }
+    return this.#appConnected(key, record);
+  }
+
+  async #appConnected(key: string, record: AgentPluginMcpSessionRecord): Promise<boolean> {
+    return (
+      (await this.#connectorCallsOff?.(record).catch(() => true)) !== true &&
+      this.#currentRecord(key, record)
+    );
+  }
+
   /**
-   * The package an app came from, while it is still enabled for the thread's
-   * scope at the version and digest the app ran under; a live session is not
-   * needed. An app's message and saves are asked under its package's name.
+   * Displaying a stored page needs no session. Posting, saving and leaving
+   * notes require its original connector to be live and enabled. A pending
+   * prompt holds the session open and is withdrawn if it disconnects.
    */
-  appPackage(input: AppSessionMatch): { readonly packageId: string } | undefined {
-    const target = [...this.#desired.values()].find((candidate) => appOwns(candidate, input));
-    return target === undefined ? undefined : { packageId: target.packageId };
+  async authorizeAppRequest(
+    input: AppSessionMatch,
+    signal: AbortSignal | undefined,
+    approve?: (owner: {
+      readonly packageId: string;
+      readonly signal: AbortSignal;
+    }) => Promise<boolean>,
+  ): Promise<"approved" | "declined" | "connector-not-connected"> {
+    const found = this.#appSession(input);
+    if (!found) return "connector-not-connected";
+    const [key, record] = found;
+    if (signal?.aborted) return "declined";
+    if (approve !== undefined) {
+      // Check access before asking, then check credentials only on approval.
+      if (!(await this.#appConnected(key, record))) return "connector-not-connected";
+      const approved = await this.#whileAuthorizing(key, record, approve, {
+        packageId: record.packageId,
+        ...(signal === undefined ? {} : { signal }),
+      });
+      if (!this.#currentRecord(key, record)) return "connector-not-connected";
+      if (!approved || signal?.aborted) return "declined";
+    }
+    if (!(await this.#appSessionReady(key, record))) return "connector-not-connected";
+    this.#touchIdle(key);
+    return "approved";
   }
 
   /**
@@ -973,27 +1138,13 @@ export class AgentPluginMcpSessionManager {
     | { readonly kind: "refused"; readonly reason: ConnectorAppToolCallRefusal }
   > {
     const refused = (reason: ConnectorAppToolCallRefusal) => ({ kind: "refused", reason }) as const;
-    const found = [...this.#sessions].find(
-      ([key, candidate]) => appOwns(candidate, input) && this.#currentRecord(key, candidate),
-    );
+    const found = this.#appSession(input);
     if (found === undefined) return refused("connector-not-connected");
     const [sessionKey, record] = found;
+    if (record.googleEditor) return refused("tool-not-offered-to-apps");
     // As for an app's tool call: a connection whose account changed or whose
     // sign-in lapsed reads nothing until it is signed in again.
-    if (record.authentication !== undefined) {
-      const authentication = await record.authentication
-        .check()
-        .catch(() => "unavailable" as const);
-      if (authentication !== "unchanged") {
-        if (this.#currentRecord(sessionKey, record))
-          await this.invalidateAuthentication(record.extensionId, record.componentId);
-        return refused("connector-not-connected");
-      }
-    }
-    if (
-      (await this.#connectorCallsOff?.(record)) === true ||
-      !this.#currentRecord(sessionKey, record)
-    )
+    if (!(await this.#appSessionReady(sessionKey, record)))
       return refused("connector-not-connected");
     this.#touchIdle(sessionKey);
     const controller = new AbortController();
@@ -1181,6 +1332,7 @@ export class AgentPluginMcpSessionManager {
     threadId: ExtensionToolThread["id"],
     result: unknown,
     connectorSource?: ContentProvenance["connectorSource"],
+    kind: "result" | "reference" = "result",
   ): {
     readonly result: unknown;
     readonly isError?: boolean;
@@ -1196,7 +1348,10 @@ export class AgentPluginMcpSessionManager {
       if (typeof serialized !== "string") {
         return { result: { error: "extension-tool-unavailable" }, isError: true };
       }
-      body = serialized;
+      // A description can quote the framing delimiter. JSON escaping keeps
+      // that inert in the frame and restores the exact original on decoding.
+      body =
+        kind === "reference" ? serialized.replaceAll("<<<", "\\u003c\\u003c\\u003c") : serialized;
     } catch {
       return { result: { error: "extension-tool-unavailable" }, isError: true };
     }
@@ -1428,6 +1583,8 @@ export class AgentPluginMcpSessionManager {
     return (
       this.#sessions.get(key) === record &&
       this.#desired.has(key) &&
+      (record.referenceSource === undefined ||
+        record.authentication?.googleGrantCurrent?.() === true) &&
       record.authenticationGeneration === this.#authenticationGeneration(record)
     );
   }
@@ -1527,6 +1684,18 @@ export class AgentPluginMcpSessionManager {
     if (selectedLaunch === undefined) {
       throw new Error(`MCP server for ${target.componentId} is unavailable.`);
     }
+    const service =
+      selectedLaunch.transport === "streamable-http"
+        ? googleWorkspaceServiceForResource(selectedLaunch.url)
+        : undefined;
+    const editor = googleEditorTools(service);
+    const documentTurn =
+      (target.scope.mode === "work" || target.scope.mode === "code") &&
+      target.scope.projectId !== null &&
+      target.scope.threadId !== null;
+    if (editor && (!documentTurn || !target.userAdded)) {
+      throw new Error("Google document tools require a connected Work or Code Project.");
+    }
     const withSecrets =
       target.userAdded && this.#resolveUserAddedSecrets !== undefined
         ? await this.#resolveUserAddedSecrets(selectedLaunch, {
@@ -1560,6 +1729,14 @@ export class AgentPluginMcpSessionManager {
       target.userAdded && launch.transport === "streamable-http"
         ? await this.#bindUserAddedAuthentication?.(launch, target)
         : undefined;
+    const documentTools = documentTurn && (editor !== undefined || service?.id === "google-drive");
+    const source =
+      documentTools && authentication?.googleGrantCurrent?.() === true
+        ? await this.#connectorResultSource?.(target).catch(() => undefined)
+        : undefined;
+    const referenceSource = source && /^sha256:[a-f0-9]{64}$/.test(source) ? source : undefined;
+    if (editor && (!referenceSource || authentication?.googleGrantCurrent?.() !== true))
+      throw new Error("Google document tools require an active catalog connection.");
     if (
       controller.signal.aborted ||
       authenticationGeneration !== this.#authenticationGeneration(target)
@@ -1630,7 +1807,28 @@ export class AgentPluginMcpSessionManager {
     const tools: PreparedMcpTool[] = [];
     for (const tool of session.tools) {
       if (duplicateToolNames.has(tool.name)) continue;
-      const prepared = await prepareMcpTool(target, tool, compileInput);
+      if (editor) {
+        if (!offeredTo(tool, "model")) continue;
+        if (
+          tool.name === editor.update &&
+          tool.description?.trim() &&
+          !authentication?.googleReadOnly
+        ) {
+          // Keep the original listing for the per-tool digest. Its update schema
+          // is never compiled, advertised as executable or dispatched.
+          tools.push({
+            listed: tool,
+            providerDefinition: decodeProviderToolDefinition({
+              name: toolQualifiedName(target, tool.name),
+              description: `Reference only. Read the native edit description with ${GOOGLE_REFERENCE_TOOL}. Direct updates are unavailable.`,
+              inputSchema: { type: "object", additionalProperties: false },
+            }),
+          });
+          continue;
+        }
+        if (!editor.reads.includes(tool.name) || !tool.readOnly) continue;
+      }
+      const prepared = await prepareMcpTool(target, tool, compileInput, documentTools);
       if (prepared !== undefined) tools.push(prepared);
     }
     const record: AgentPluginMcpSessionRecord = {
@@ -1655,6 +1853,8 @@ export class AgentPluginMcpSessionManager {
             : "proxied-stdio",
       askEveryCall: target.askEveryCall ?? [],
       authenticationGeneration,
+      ...(referenceSource === undefined ? {} : { referenceSource }),
+      ...(editor ? { googleEditor: true } : {}),
       ...(authentication === undefined ? {} : { authentication }),
       toolDefinitionDigests: new Map(
         tools.map((tool) => [tool.listed.name, extensionToolDefinitionDigest(tool.listed)]),
@@ -1663,6 +1863,7 @@ export class AgentPluginMcpSessionManager {
     const key = sessionKey(target);
     if (
       controller.signal.aborted ||
+      (referenceSource !== undefined && authentication?.googleGrantCurrent?.() !== true) ||
       authenticationGeneration !== this.#authenticationGeneration(target) ||
       !this.#desired.has(key) ||
       this.#sessions.has(key)
@@ -1776,11 +1977,11 @@ export class AgentPluginMcpSessionManager {
    * still close a session at once, and the caller's record check refuses the
    * call afterwards.
    */
-  async #whileAuthorizing(
+  async #whileAuthorizing<Request extends { readonly signal?: AbortSignal }>(
     key: string,
     record: AgentPluginMcpSessionRecord,
-    authorize: (call: ExtensionToolCall) => Promise<boolean>,
-    call: ExtensionToolCall,
+    authorize: (call: Request & { readonly signal: AbortSignal }) => Promise<boolean>,
+    call: Request,
   ): Promise<boolean> {
     const scope = authorityScopeKey(record.scope);
     const withdrawn = new AbortController();
@@ -1875,6 +2076,7 @@ export class AgentPluginMcpSessionManager {
 
 /** The package, version and thread scope a kept app came from. */
 interface AppSessionMatch {
+  readonly mode: ConnectorAppToolCallRequest["mode"];
   readonly thread: ExtensionToolThread;
   readonly extensionId: string;
   readonly componentId: string;
@@ -1889,6 +2091,7 @@ function appOwns(candidate: AgentPluginMcpSessionKey, app: AppSessionMatch): boo
     candidate.componentId === app.componentId &&
     candidate.version === app.version &&
     candidate.digest === app.digest &&
+    candidate.scope.mode === app.mode &&
     String(candidate.scope.threadId) === String(app.thread.id) &&
     String(candidate.scope.projectId ?? "") === String(app.thread.projectId ?? "")
   );
@@ -2172,6 +2375,7 @@ async function prepareMcpTool(
   record: Pick<AgentPluginMcpSessionRecord, "extensionId" | "packageId" | "componentId" | "scope">,
   tool: McpToolDefinition,
   compileInput: ReturnType<typeof mcpCatalogueCompiler>,
+  documentTools: boolean,
 ): Promise<PreparedMcpTool | undefined> {
   try {
     if (
@@ -2184,7 +2388,7 @@ async function prepareMcpTool(
     }
     const providerDefinition = decodeProviderToolDefinition({
       name: toolQualifiedName(record, tool.name),
-      ...boundedToolDescription(tool.description),
+      ...boundedToolDescription(tool.description, documentTools),
       inputSchema: tool.inputSchema,
     });
     if (mcpInputSchemaIsUnsafeToValidate(providerDefinition.inputSchema)) return undefined;
@@ -2640,10 +2844,21 @@ function boundedTimeout(value: number | undefined, fallback: number, maximum: nu
     : Math.max(1, Math.min(Math.floor(value), maximum));
 }
 
-function boundedToolDescription(description: string | undefined): {
+function boundedToolDescription(
+  description: string | undefined,
+  documentTools: boolean,
+): {
   readonly description?: string;
 } {
   const value = description?.trim();
+  if (documentTools && value && value.length > 2_048) {
+    const suffix = " … [truncated]";
+    const prefix = value
+      .slice(0, 2_048 - suffix.length)
+      .replace(/[\uD800-\uDBFF]$/, "")
+      .trimEnd();
+    return { description: prefix + suffix };
+  }
   return value === undefined || value === "" ? {} : { description: value.slice(0, 2_048) };
 }
 

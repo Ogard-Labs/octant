@@ -164,19 +164,11 @@ export default function CoordinatorWorkersPanel(props: {
       />
       <Section
         folded
-        label="Done"
-        now={now}
-        onOpen={props.source.onOpenWorker}
-        onSelectPullRequest={props.onSelectPullRequest}
-        rows={sections.done}
-      />
-      <Section
-        folded
         label="Settled"
         now={now}
         onOpen={props.source.onOpenWorker}
         onSelectPullRequest={props.onSelectPullRequest}
-        rows={sections.putAway}
+        rows={sections.settled}
       />
     </aside>
   );

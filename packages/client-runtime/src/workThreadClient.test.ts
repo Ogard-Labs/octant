@@ -22,6 +22,38 @@ const capability = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const now = "2026-07-26T21:00:00.000Z";
 
 describe("createWorkThreadClient", () => {
+  const settings = { defaultAccess: "ask-first", version: 3, updatedAt: now };
+  it("reads just the Work defaults with the window's authority and abort signal", async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json(settings));
+    const client = createWorkThreadClient({ baseUrl, fetch, windowCapability: capability });
+    const { signal } = new AbortController();
+    await expect(client.settings?.(signal)).resolves.toEqual(settings);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(`${baseUrl}/api/work/settings`, {
+      method: "GET",
+      headers: { "x-octant-window-capability": capability },
+      signal,
+    });
+  });
+
+  it("uses bootstrap only if the host lacks the defaults route", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(Response.json({ threads: [], settings }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(Response.json({}));
+    const client = createWorkThreadClient({ baseUrl, fetch, windowCapability: capability });
+    await expect(client.settings?.()).resolves.toEqual(settings);
+    expect(fetch).toHaveBeenNthCalledWith(
+      2,
+      `${baseUrl}/api/work/threads/bootstrap`,
+      expect.anything(),
+    );
+    await expect(client.settings?.()).rejects.toThrow();
+    await expect(client.settings?.()).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
   it("loads Work thread bootstrap from the authenticated route", async () => {
     const fetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ threads: [thread()] }), {

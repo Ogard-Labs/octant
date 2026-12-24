@@ -10,9 +10,8 @@ export function workCoordinatorWorkerState(
   thread: Pick<ChatThreadNavigationItem, "activity" | "completedAt" | "workDone">,
 ): CoordinatorWorkerState {
   if (thread.activity === "attention") return "needs-you";
-  if (thread.workDone === true) return "done";
-  if (thread.completedAt !== undefined) return "put-away";
-  return thread.activity === "working" ? "working" : "idle";
+  if (thread.activity === "working") return "working";
+  return thread.completedAt !== undefined || thread.workDone === true ? "settled" : "idle";
 }
 
 /**

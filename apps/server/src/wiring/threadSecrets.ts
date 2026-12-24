@@ -332,8 +332,8 @@ export function codeThreadSecrets(
     readonly routineRun: boolean;
     /**
      * True only for local host-owned coordinator/worker starts, wakes, and
-     * continuations (never routines, peer-member thread actions, PR review
-     * wakes, or benchmarks).
+     * continuations (never routines, peer-member thread actions or PR review
+     * wakes).
      */
     readonly coordinatorHostTurn?: boolean | undefined;
     readonly hasHandleConsumer?:

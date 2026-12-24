@@ -1148,7 +1148,7 @@ export function decideAutomationFollowUp(input: {
     );
   }
   if (thread.done) {
-    return blocked("thread-done", `The thread was marked done, so ${subject}.`);
+    return blocked("thread-done", `The thread was settled, so ${subject}.`);
   }
   // Without it, every run would fail at launch while the routine stayed on;
   // paused, the person sees why and resumes it once the folder is back.
@@ -1202,10 +1202,7 @@ export function validateAutomationDefinition(
     definition.deliveryTarget.mode !== definition.mode ||
     definition.deliveryTarget.confirmed !== true
   ) {
-    return reject(
-      "delivery-target-invalid",
-      "Automation delivery target must be an exact confirmed template.",
-    );
+    return reject("delivery-target-invalid", "Confirm the automation settings for this mode.");
   }
   if (
     definition.lifecycle === "enabled" &&

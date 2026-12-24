@@ -58,7 +58,6 @@ import { usePlanUsageReading } from "../usage/PlanUsageContext";
 import { RailUsage } from "../usage/RailUsage";
 import { ProviderGlyph } from "./ProviderGlyph";
 import { useModelToolVerifier } from "./ModelToolVerificationContext";
-import { ComposerBenchmarkHint, type ComposerBenchmarkScope } from "./ComposerBenchmarkHint";
 import { findSupportedReasoningOption, isComposerReasoningOption } from "./composerReasoningOption";
 import { pickerHasReadyInstance } from "./pickerReadiness";
 import { useAgentsModelSettings } from "./agentsModelSettings";
@@ -108,8 +107,7 @@ const DEFAULT_LEVEL_LABEL = "Default";
 const STANDARD_TIER_ID = "__standard__";
 
 export interface ComposerModelPickerProps {
-  readonly draftScope?: ProjectPickerScope;
-  readonly benchmarkScope?: ComposerBenchmarkScope | undefined;
+  readonly projectScope?: Omit<ProjectPickerScope, "threadId">;
   readonly threadId?: string;
   readonly rememberChoice?: boolean;
   readonly groups: ReadonlyArray<PickerGroup>;
@@ -233,15 +231,13 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
   const [open, setOpen] = useState(false);
   const pickerElement = useRef<HTMLDivElement>(null);
   const composerOffset = useComposerPopupOffset(open, pickerElement);
-  const bound = input.benchmarkScope;
-  const projectScope: ProjectPickerScope | undefined =
-    input.draftScope ??
-    (bound !== undefined &&
-    input.threadId !== undefined &&
-    (bound.kind === "code" || bound.kind === "work")
-      ? { mode: bound.kind, threadId: input.threadId, projectId: bound.projectId }
-      : undefined);
-  const groups = useProjectModels(input.groups, open, projectScope);
+  const groups = useProjectModels(
+    input.groups,
+    open,
+    input.projectScope === undefined
+      ? undefined
+      : { ...input.projectScope, threadId: input.threadId },
+  );
   const props = { ...input, groups };
   const [selectionPending, setSelectionPending] = useState(false);
   const controlsDisabled = props.disabled === true || props.locked === true || selectionPending;
@@ -650,13 +646,6 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
         : [],
     );
   const levelOption = modelOptions.find(isComposerReasoningOption);
-  const selectedModelOptionValues: ProviderModelOptionValues =
-    props.modelOptionValues ??
-    Object.fromEntries(
-      modelOptions.flatMap((option) =>
-        option.value === undefined ? [] : ([[option.id, option.value]] as const),
-      ),
-    );
   const tierOption = modelOptions.find(
     (option) => !isComposerReasoningOption(option) && isComposerServiceTierOption(option),
   );
@@ -1574,24 +1563,6 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
             </span>
           </div>
         ) : null}
-        {!open ||
-        agentsList ||
-        controlsDisabled ||
-        props.benchmarkScope === undefined ||
-        props.selectedProviderInstanceId === undefined ||
-        props.selectedModelId === undefined ? null : (
-          <ComposerBenchmarkHint
-            key={`${props.benchmarkScope.kind}:${props.benchmarkScope.projectId}`}
-            scope={props.benchmarkScope}
-            groups={props.groups}
-            selected={{
-              providerInstanceId: props.selectedProviderInstanceId,
-              modelId: props.selectedModelId,
-              modelOptionValues: selectedModelOptionValues,
-            }}
-            onSelect={chooseModel}
-          />
-        )}
         <label className="composer-model-picker__search">
           <Search aria-hidden="true" size={16} />
           <OctantInput

@@ -37,7 +37,7 @@ const SOURCE_COMMANDS = [
 describe("the Windows release build on a rollback", () => {
   it("checks out the workflow's own revision for its tooling and the rollback source beside it", () => {
     const [first, second] = buildJobSteps();
-    expect(first?.trim()).toBe("uses: actions/checkout@v4");
+    expect(first?.trim()).toMatch(/^uses: actions\/checkout@[0-9a-f]{40} # v4\.\d+\.\d+$/);
     expect(second).toContain("ref: ${{ inputs.source_commit }}");
     expect(second).toContain("path: release-source");
   });

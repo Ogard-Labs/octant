@@ -1,5 +1,7 @@
 import type { OctantMode, SideTaskChildState } from "@octant/contracts";
+import { isAgentRunActiveStatus } from "@octant/domain";
 import type { ThreadUnfinishedWork } from "@octant/domain/thread-completion-policy";
+import type { AgentRunParentSummaryEntry } from "../agentRun/agentRunProjection";
 import type { SideTaskReportStore } from "./sideTaskReportStore";
 import type { SideTaskStore } from "./sideTaskStore";
 
@@ -25,6 +27,36 @@ export interface ThreadUnfinishedWorkPorts {
   readonly reportsHeld: (parentThreadId: string) => boolean;
   /** The task of a child run still going in the thread, if one is. */
   readonly runningChildRun: (parentThreadId: string) => string | undefined;
+}
+
+type NamedRun = Pick<AgentRunParentSummaryEntry, "runId" | "requestId" | "parentThreadId" | "task">;
+
+/**
+ * What the host calls one of a thread's managed runs when it names it to the
+ * person. An agent they started from a side task is named by the offer's
+ * title, the words they clicked: its task opens with the title and then runs
+ * on into the whole brief. Any other run is named by its task.
+ */
+export function agentRunNameForPerson(
+  sideTasks: Pick<SideTaskStore, "offerOfAgentRun">,
+  run: NamedRun,
+): string {
+  return (
+    sideTasks.offerOfAgentRun({
+      id: run.runId,
+      requestId: run.requestId,
+      parentThreadId: run.parentThreadId,
+    })?.title ?? run.task
+  );
+}
+
+/** The name of a managed run still going in the thread, if one is. */
+export function runningManagedRunName(
+  sideTasks: Pick<SideTaskStore, "offerOfAgentRun">,
+  runs: ReadonlyArray<NamedRun & Pick<AgentRunParentSummaryEntry, "lifecycleStatus">>,
+): string | undefined {
+  const running = runs.find((run) => isAgentRunActiveStatus(run.lifecycleStatus));
+  return running === undefined ? undefined : agentRunNameForPerson(sideTasks, running);
 }
 
 /**

@@ -17,10 +17,8 @@ import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy
  * commands a desktop row menu sends: snooze it until a time, wake it, put it
  * away or reopen it, and pin or unpin it, each through its own mode's command
  * (a host older than the Chat and Work pin refuses those, and its sentence
- * shows). It may also rename, archive or restore a thread, and mark a Code
- * thread done. A Work thread's Done needs its delivery target, which a
- * row does not carry, so it is refused here and left to Settle. The host checks
- * authority and the thread's version.
+ * shows). It may also rename, archive or restore a thread. Reopen also
+ * clears an older Done mark. The host checks authority and the thread's version.
  */
 export type MobileThreadRestAction =
   | { readonly kind: "snooze"; readonly until: string }
@@ -32,8 +30,7 @@ export type MobileThreadRestAction =
   | { readonly kind: "auto-settle"; readonly autoSettle: "default" | "never" }
   | { readonly kind: "rename"; readonly title: string }
   | { readonly kind: "archive" }
-  | { readonly kind: "unarchive" }
-  | { readonly kind: "mark-done" };
+  | { readonly kind: "unarchive" };
 
 export type MobileThreadRestResult =
   | {
@@ -57,19 +54,13 @@ function commandKind(
 ): string | undefined {
   if (action.kind === "pin") return `pin-${mode}-thread`;
   if (action.kind === "auto-settle") return `set-${mode}-thread-auto-settle`;
-  if (action.kind === "mark-done") return mode === "code" ? "mark-code-thread-done" : undefined;
   if (action.kind === "rename") return `rename-${mode}-thread`;
   if (action.kind === "archive" || action.kind === "unarchive")
     return `change-${mode}-thread-lifecycle`;
-  const verb =
-    action.kind === "put-away"
-      ? "complete"
-      : action.kind === "snooze"
-        ? "snooze"
-        : action.kind === "wake"
-          ? "wake"
-          : "reopen";
-  return `${verb}-${mode}-thread`;
+  if (action.kind === "put-away") return `complete-${mode}-thread`;
+  if (action.kind === "snooze" || action.kind === "wake" || action.kind === "reopen")
+    return `${action.kind}-${mode}-thread`;
+  return undefined;
 }
 
 export async function setMobileThreadRest(input: {
@@ -81,7 +72,7 @@ export async function setMobileThreadRest(input: {
   if (kind === undefined) {
     return {
       status: "refused",
-      message: "Only a Code thread can be marked done from the phone. Settle this one instead.",
+      message: "This thread action is unavailable.",
     };
   }
   // Marked only where the computer recorded the Settle: one that predates the

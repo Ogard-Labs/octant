@@ -230,7 +230,7 @@ export class RemoteAccessProjection implements Projection {
         // approval without one (every one before levels) reads as Full.
         if (
           record.eventKind === "device-approved" &&
-          record.reasonCode === "user-approved" &&
+          isPersonApproval(record.reasonCode) &&
           record.deviceId !== undefined &&
           record.accessLevel !== undefined
         ) {

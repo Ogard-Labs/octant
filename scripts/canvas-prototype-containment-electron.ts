@@ -15,7 +15,7 @@
 //   driven by the desktop's own surface code, as the app's main process does.
 // - `contained-pointer`: a benign page in the prototype host, clicked through
 //   the surface's input path, with what it drew read back.
-// - `connector-app`: first, the desktop's own judgement of declared hosts
+// - `connector-app` and `connector-app-form`: the desktop's judgement of declared hosts
 //   with a resolver that answers `allowed.canary.example` with 127.0.0.1,
 //   which must refuse the app and start no host. Then the hostile page in a
 //   prototype host started for a connector app that declared
@@ -47,11 +47,13 @@ import {
 } from "../apps/desktop/src/canvasPrototypeProtocol";
 
 const mode = process.env.OCTANT_PROBE_MODE ?? "";
-const contained = mode === "contained" || mode === "contained-pointer" || mode === "connector-app";
+const appBlock =
+  mode === "connector-app-form" ? "app-form" : mode === "connector-app" ? "app" : undefined;
+const contained = mode === "contained" || mode === "contained-pointer" || appBlock !== undefined;
 /** The host the connector app declares. It does not exist; the probe pins it. */
 const DECLARED_HOST = "allowed.canary.example";
 /** The hosts every page opened in the host declares. */
-const declaredHosts: ReadonlyArray<string> = mode === "connector-app" ? [DECLARED_HOST] : [];
+const declaredHosts: ReadonlyArray<string> = appBlock === undefined ? [] : [DECLARED_HOST];
 const declared =
   declaredHosts.length === 0 ? {} : { connectorApp: { hosts: declaredHosts, permissions: [] } };
 /** The routes the host is started with, once judged; none but for the connector app. */
@@ -337,7 +339,7 @@ async function containedRun(): Promise<never> {
   const surfaceId = randomUUID();
   const opened = await surface.open(recorded.owner, {
     surfaceId,
-    src: await ticketUrl(declaredHosts.length === 0 ? "" : "?block=app"),
+    src: await ticketUrl(appBlock === undefined ? "" : `?block=${appBlock}`),
     width: 375,
     height: 667,
     scaleFactor: 1,
@@ -355,7 +357,13 @@ async function containedRun(): Promise<never> {
     modifiers: [reserved],
   });
   surface.input(recorded.owner, surfaceId, { type: "keyDown", keyCode: "Escape", modifiers: [] });
-  await sleep(500);
+  // A navigating app loses the surface before the smoke stops the host.
+  // Shutdown itself also sends gone, so read the outcome before calling stop.
+  if (appBlock !== undefined) {
+    const deadline = Date.now() + 3000;
+    while (!recorded.gone.includes(surfaceId) && Date.now() < deadline) await sleep(50);
+  } else await sleep(500);
+  const closedOnNavigation = appBlock === undefined ? undefined : recorded.gone.includes(surfaceId);
   // The host leaves when its channel closes, and writes out its network log.
   surface.stop();
   await sleep(2000);
@@ -365,6 +373,7 @@ async function containedRun(): Promise<never> {
     ...(judged === undefined ? {} : { judged }),
     refusals: { refusedAddresses: refused.length, opened: opened.status },
     painted: recorded.frames.count,
+    closedOnNavigation,
     bridge: {
       heartbeats: recorded.bridge.filter((message) => message.type === "heartbeat").length,
       sizes: recorded.bridge

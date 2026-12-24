@@ -8,7 +8,7 @@ import {
   findCodeThread,
   pinCodeThread,
   renameCodeThread,
-  markCodeThreadDone,
+  restoreCodeThreadDoneMark,
   reopenCodeThread,
   setCodeThreadCoordinatorChoices,
   snoozeCodeThread,
@@ -48,7 +48,11 @@ describe("Code thread commands", () => {
     ["archives a thread", archiveCodeThread(thread), "change-code-thread-lifecycle"],
     ["completes a thread", completeCodeThread(thread), "complete-code-thread"],
     ["reopens a thread", reopenCodeThread(thread), "reopen-code-thread"],
-    ["marks a thread Done", markCodeThreadDone(thread), "mark-code-thread-done"],
+    [
+      "restores an old Done mark on Undo",
+      restoreCodeThreadDoneMark(thread),
+      "mark-code-thread-done",
+    ],
     [
       "snoozes a thread",
       snoozeCodeThread(thread, decodeUtcTimestamp("2026-07-22T12:00:00.000Z")),
@@ -70,7 +74,7 @@ describe("Code thread commands", () => {
       pinCodeThread(thread, true, expectedVersion),
       completeCodeThread(thread, expectedVersion),
       reopenCodeThread(thread, { expectedVersion }),
-      markCodeThreadDone(thread, expectedVersion),
+      restoreCodeThreadDoneMark(thread, expectedVersion),
     ]) {
       expect(command).toMatchObject({ expectedVersion });
     }

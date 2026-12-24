@@ -257,6 +257,69 @@ describe("PreviewChunk", () => {
     expect(() => decodePreviewChunk(withDetail({ column: 0 }))).toThrow();
   });
 
+  it("accepts bounded merged ranges on the first window even when they span later windows", () => {
+    const range = { startRow: 500, endRow: 501, startColumn: 1, endColumn: 2 };
+    const sheet = (mergedCells: unknown, startRow = 1) => ({
+      ...chunk,
+      kind: "workbook",
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow,
+        endRow: 500,
+        startColumn: 1,
+        endColumn: 2,
+      },
+      payload: { kind: "workbook", worksheetName: "Plan", rows: [["Plan"]], mergedCells },
+    });
+    for (const value of [[range], "unsupported"]) {
+      expect(decodePreviewChunk(sheet(value))).toEqual(sheet(value));
+      expect(() => decodePreviewChunk(sheet(value, 2))).toThrow();
+    }
+    for (const fields of [
+      { startColumn: 0 },
+      { startRow: 0.5 },
+      { endRow: 499 },
+      { startColumn: 3 },
+      { endRow: 500, endColumn: 1 },
+      { endRow: 100_001 },
+      { endColumn: 1001 },
+    ]) {
+      expect(() => decodePreviewChunk(sheet([{ ...range, ...fields }]))).toThrow();
+    }
+    expect(() => decodePreviewChunk(sheet(Array(1025).fill(range)))).toThrow();
+  });
+
+  it("accepts only bounded, nonempty freeze counts or an unsupported pane on the first sheet window", () => {
+    const pane = (frozenPane: unknown, startRow = 1) => ({
+      ...chunk,
+      kind: "workbook",
+      descriptor: {
+        kind: "workbook",
+        worksheet: 2,
+        startRow,
+        endRow: startRow,
+        startColumn: 1,
+        endColumn: 1,
+      },
+      payload: { kind: "workbook", worksheetName: "Plan", rows: [[0]], frozenPane },
+    });
+    for (const value of [{ rows: 1, columns: 0 }, { rows: 0, columns: 2 }, "unsupported"]) {
+      expect(decodePreviewChunk(pane(value))).toEqual(pane(value));
+    }
+    for (const value of [
+      { rows: 0, columns: 0 },
+      { rows: -1, columns: 1 },
+      { rows: 1, columns: 0.5 },
+      { rows: 100_001, columns: 0 },
+      { rows: 1, columns: 1_001 },
+      { rows: 1, columns: 0, topLeftCell: "C5" },
+      "split",
+    ])
+      expect(() => decodePreviewChunk(pane(value))).toThrow();
+    expect(() => decodePreviewChunk(pane({ rows: 1, columns: 0 }, 2))).toThrow();
+  });
+
   it("rejects a chunk whose payload kind disagrees with the chunk kind", () => {
     expect(() =>
       decodePreviewChunk({

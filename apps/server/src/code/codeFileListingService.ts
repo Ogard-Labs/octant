@@ -41,6 +41,8 @@ export interface CodeFileListingRequest {
   readonly rootPath: string;
   /** Subdirectory to list, relative to the checkout root. Absent lists the root. */
   readonly directory?: CodeRelativePath | undefined;
+  /** Request only immediate children of the checkout root. */
+  readonly rootOnly?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -125,6 +127,7 @@ export class CodeFileListingService {
       visited: new Set([start.canonical]),
       relative: request.directory === undefined ? "" : String(request.directory),
       depth: 0,
+      rootOnly: request.rootOnly === true,
       entries,
       threadId: request.threadId,
       checkoutId: request.checkoutId,
@@ -155,6 +158,7 @@ export class CodeFileListingService {
     readonly identity: CodeDirectoryStat;
     readonly relative: string;
     readonly depth: number;
+    readonly rootOnly: boolean;
     readonly entries: CodeFileListingEntry[];
     /**
      * Canonical directories already enumerated in this walk. A directory
@@ -213,7 +217,7 @@ export class CodeFileListingService {
         // The directory itself is listed either way; only its contents are
         // skipped when this canonical directory was already enumerated, which
         // is a repeat rather than a budget truncation.
-        if (input.visited.has(resolved.canonical)) continue;
+        if (input.rootOnly || input.visited.has(resolved.canonical)) continue;
         input.visited.add(resolved.canonical);
         children.push({ absolute: resolved.canonical, identity: resolved.stat, relative });
         continue;

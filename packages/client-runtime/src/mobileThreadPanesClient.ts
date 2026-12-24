@@ -16,9 +16,9 @@ import {
 import { GitHistoryResult, decodeGitHistoryQuery } from "@octant/contracts/git-history";
 import type { GitHistoryPage } from "@octant/contracts/git-history";
 import { UsageQueryResponse } from "@octant/contracts/usage-rpc";
-import { parseUnifiedDiff } from "@octant/domain";
+import { newTestSkips, parseUnifiedDiff } from "@octant/domain";
 import { createCodeClient } from "./codeClient";
-import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
+import { executeMobileCodeOperation, type MobileTestSkips } from "./mobileCodeOperationsClient";
 import {
   fetchMobileCodeBoard,
   MobileInboxFailure,
@@ -456,15 +456,13 @@ export function loadMobilePullRequestDiff(
       readonly truncated?: boolean;
     };
   },
-): Promise<
-  MobilePaneRead<{ readonly files: ReadonlyArray<MobileDiffFile>; readonly truncated: boolean }>
-> {
+): Promise<MobilePaneRead<MobileTestSkips & { readonly files: ReadonlyArray<MobileDiffFile> }>> {
   const failure = "Pull request diff could not be read.";
   return attempt(async () => {
     if (input.diff.byteLength === 0) {
       return {
         status: "ready",
-        value: { files: [], truncated: input.diff.truncated === true },
+        value: { files: [], skips: [], truncated: input.diff.truncated === true },
       };
     }
     const batch = await readJson(
@@ -494,6 +492,7 @@ export function loadMobilePullRequestDiff(
       status: "ready",
       value: {
         files: parseMobileUnifiedDiff(text),
+        skips: newTestSkips(text),
         truncated: input.diff.truncated === true,
       },
     };

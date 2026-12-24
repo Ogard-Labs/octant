@@ -195,7 +195,7 @@ afterEach(() => {
 });
 
 describe("AutomationDefinitionEditor creation", () => {
-  it("creates a contract-valid draft from exact host, mode, Project, profiles, trigger, and target", async () => {
+  it("creates a contract-valid draft from exact host, mode, Project, profiles, and trigger", async () => {
     const props = editorProps();
     render(<AutomationDefinitionEditor {...props} />);
 
@@ -218,11 +218,8 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
 
-    await userEvent.type(
-      screen.getByLabelText("Delivery"),
-      "A confirmed weekly summary document exists in the Project.",
-    );
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    expect(screen.queryByLabelText("Delivery")).toBeNull();
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
     await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
 
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
@@ -257,8 +254,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Authority profile", "Work default");
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
-    await userEvent.type(screen.getByLabelText("Delivery"), "A weekly summary exists.");
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
     const draft = await savedDraft(props);
     expect(draft.authorityProfile.effective).toMatchObject({
       filesystem: true,
@@ -277,8 +273,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Authority profile", "Ask for approvals Work");
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
-    await userEvent.type(screen.getByLabelText("Delivery"), "A weekly summary exists.");
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
   }
 
   async function savedDraft(props: ReturnType<typeof editorProps>) {
@@ -522,8 +517,7 @@ describe("AutomationDefinitionEditor creation", () => {
     ).not.toBeInTheDocument();
     await userEvent.click(await screen.findByRole("option", { name: "Run once" }));
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
-    await userEvent.type(screen.getByLabelText("Delivery"), "The build is green or explained.");
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
     const draft = await savedDraft(props);
     expect(String(draft.projectId)).toBe(String(SERVER_WORK_PROJECT.projectId));
     expect(draft.binding).toMatchObject({
@@ -593,8 +587,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.click(await screen.findByRole("option", { name: "Ask for approvals Chat" }));
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
-    await userEvent.type(screen.getByLabelText("Delivery"), "A short briefing is in the thread.");
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
 
     const draft = await savedDraft(props);
     expect(draft.mode).toBe("chat");
@@ -623,11 +616,10 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Authority profile", "Ask for approvals Code");
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
-    await userEvent.type(screen.getByLabelText("Delivery"), "A fix is merged.");
     const optIn = screen.getByLabelText("Merge the pull requests it opens");
     expect(optIn).toHaveAccessibleDescription(/required checks passing/);
     await userEvent.click(optIn);
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
     await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
 
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
@@ -651,8 +643,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: "Wed" }));
     fireEvent.change(screen.getByLabelText("Time of day"), { target: { value: "09:30" } });
     fireEvent.change(screen.getByLabelText("Timezone"), { target: { value: "Europe/Oslo" } });
-    await userEvent.type(screen.getByLabelText("Delivery"), "A weekly summary exists.");
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
     await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
 
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
@@ -680,8 +671,7 @@ describe("AutomationDefinitionEditor creation", () => {
     const interval = screen.getByLabelText("Repeat every (minutes)");
     expect(interval).toHaveAttribute("min", "1");
     fireEvent.change(interval, { target: { value: "0" } });
-    await userEvent.type(screen.getByLabelText("Delivery"), "The build was checked.");
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
     await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -698,7 +688,7 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(draft.trigger).toMatchObject({ kind: "interval", intervalMinutes: 1 });
   });
 
-  it("refuses to save without explicit delivery-target confirmation", async () => {
+  it("refuses to save without explicit run confirmation", async () => {
     const props = editorProps();
     render(<AutomationDefinitionEditor {...props} />);
 
@@ -709,11 +699,10 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Authority profile", "Ask for approvals Work");
     await chooseLabeledOption("Schedule", "Run once");
     fireEvent.change(screen.getByLabelText("Run at"), { target: { value: "2026-09-01T09:00" } });
-    await userEvent.type(screen.getByLabelText("Delivery"), "A weekly summary exists.");
     await userEvent.click(screen.getByRole("button", { name: "Save automation" }));
 
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Confirm the delivery before saving.");
+    expect(alert).toHaveTextContent("Confirm the run settings before saving.");
     expect(props.onSubmit).not.toHaveBeenCalled();
   });
 
@@ -784,7 +773,7 @@ describe("AutomationDefinitionEditor creation", () => {
 describe("AutomationDefinitionEditor editing", () => {
   const definition = automationDefinitionFixture();
 
-  it("prefills the definition, requires re-confirmation, and increments the target revision", async () => {
+  it("prefills the definition, requires re-confirmation, and increments the confirmation revision", async () => {
     const props = editorProps({ initial: definition });
     render(<AutomationDefinitionEditor {...props} />);
 
@@ -793,10 +782,8 @@ describe("AutomationDefinitionEditor editing", () => {
       "Summarize the Project's open work.",
     );
     expect(screen.getByLabelText("Project")).toHaveTextContent("Docs Project");
-    expect(screen.getByLabelText("Delivery")).toHaveValue(
-      "A confirmed weekly summary document exists in the Project.",
-    );
-    const confirmation = screen.getByLabelText("I confirm this delivery for every scheduled run");
+    expect(screen.queryByLabelText("Delivery")).toBeNull();
+    const confirmation = screen.getByLabelText("I confirm these settings for every run");
     expect(confirmation).not.toBeChecked();
 
     await userEvent.click(confirmation);
@@ -824,7 +811,7 @@ describe("AutomationDefinitionEditor editing", () => {
     expect(screen.getByLabelText("Authority profile")).toHaveTextContent("Work default");
     expect(props.onSubmit).not.toHaveBeenCalled();
     expect(blocked.authorityProfile.effective.shell).toBe(false);
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
     const [call] = props.onSubmit.mock.calls;
@@ -844,7 +831,7 @@ describe("AutomationDefinitionEditor editing", () => {
     });
     render(<AutomationDefinitionEditor {...props} />);
 
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
     const alert = await screen.findByRole("alert");
@@ -878,7 +865,7 @@ describe("choosing where a routine runs", () => {
   ];
 
   async function save(props: ReturnType<typeof editorProps>) {
-    await userEvent.click(screen.getByLabelText("I confirm this delivery for every scheduled run"));
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(props.onSubmit).toHaveBeenCalledOnce());
     return (props.onSubmit as ReturnType<typeof vi.fn>).mock.calls[0] as [

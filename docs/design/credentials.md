@@ -272,11 +272,11 @@ until the call settles ([Pull requests](pull-requests.md#local-actions)).
     automatic linking, unlocking, fallback or retry. Item references resolve at
     use, including rotated values, under the existing linked-store rules.
 
-## Cloud document grants (proposal)
+## Cloud document grants
 
-This is the proposed broker boundary for [cloud documents](connectors.md#cloud-document-access-proposal).
-It grants no access today. The one-use credential card above returns status
-only. Directory sign-in binds a model endpoint. Neither supplies a document
+The [document broker](../../packages/host-runtime/src/cloudDocumentOAuth.ts)
+isolates [cloud documents](connectors.md#cloud-document-access) from agent
+sign-ins. The one-use credential card above returns status only. Directory sign-in binds a model endpoint. Neither supplies a document
 credential. [MCP sign-in](../../apps/server/src/extensions/mcpServerSignIn.ts)
 currently keys a sign-in by extension and component. That pair alone cannot
 distinguish two accounts or authorize an operation on a chosen file.
@@ -292,16 +292,19 @@ Keep codes, verifiers and tokens in the host broker. Refuse redirects on
 metadata, key and token fetches. No embedded sign-in, client secret, account
 creation, ambient login or Octant relay.
 
-- **Google.** Keep the [closed Google endpoints](../../packages/host-runtime/src/googleWorkspaceMcpOAuth.ts)
-  and exact protected-resource match. Require the selected scopes in resource
-  metadata and the exact set at consent. Keep grants separate, including at
-  refresh. If a refresh omits scope, retain the original set. Reject a
-  missing initial scope or any returned set with missing or extra scopes.
-  Require a stable account identifier from a verified provider response under
+- **Google.** For direct access use an ordinary Desktop client and verify
+  the public Drive v3 discovery document, Google issuer and exact selected
+  scopes. No MCP resource accompanies consent, exchange or refresh. Keep
+  [agentic OAuth](../../packages/host-runtime/src/googleWorkspaceMcpOAuth.ts)
+  separate and bound to the exact protected MCP resource. If a refresh omits
+  scope, retain the original set. Reject a missing initial scope or any
+  returned set with missing or extra scopes. Use the Drive permission ID
+  from `about.get` as the stable personal account identifier under
   the chosen access before binding a document. A picker ID, email label or
   successful exchange alone cannot prove it. If identity cannot be verified
   within that grant, leave the operation unavailable.
-- **Microsoft.** Propose a dedicated delegated Graph binding for a compatible
+- **Microsoft.** Use separate application IDs for Files and Mail. Each
+  delegated Graph binding requires a compatible
   personal or work/school public desktop registration supplied by the person
   or organization. Use the public-cloud v2 authority at
   `login.microsoftonline.com`, selecting the consumer audience or an allowed
@@ -312,8 +315,11 @@ creation, ambient login or Octant relay.
   Require matching delegated permissions on grant and renewal. Never
   request application permissions or pool Files and Mail refresh grants.
 
-**Reuse.** Store each grant in the existing host credential store under its
-own opaque connection. Bind it to route, installation, client, issuer,
+**Reuse.** Keep session grants in memory. When the person opts into
+access across restarts, save the refresh grant and selection in the host
+credential store under its own document namespace and opaque connection.
+Reject a record that exceeds the platform limit (2,560 bytes on Windows).
+Never truncate it or fall back to plaintext. Bind it to route, installation, client, issuer,
 tenant where applicable, immutable account, service/resource and exact
 access. Keep the host's file or location selection separately. Reopen and
 refresh an unchanged binding without asking again. Serialize refresh per
@@ -332,7 +338,9 @@ forgets the local grant. Explain how to revoke access at the provider,
 including at Composio, and warn before an action could affect sibling
 grants. Never claim remote revocation from local removal. Recheck affected
 grants independently. Removing a file from Octant's selection alone cannot
-narrow the provider's OAuth permission.
+narrow the provider's OAuth permission. A failed deletion leaves the
+retired ID pending for cleanup. A transient store failure blocks use
+without reporting an empty account list as proof of revocation.
 
 ## Thread secret grants
 
@@ -392,8 +400,8 @@ narrow the provider's OAuth permission.
     paired at Full, in a local host-started turn on a coordinator or worker
     thread (worker starts, coordinator/worker wakes, child and side-task
     deliveries, plan/worktree/restart continuations, and usage-limit resumes —
-    never a routine run, peer-member thread action, automated PR
-    review/auto-merge wake, or benchmark), and in an attended Code or Work child
+    never a routine run, peer-member thread action or automated PR
+    review/auto-merge wake), and in an attended Code or Work child
     run outside
     Plan (where the card appears on the parent thread and Needs you labelled
     for the subagent, granted secrets stay isolated to the child's run id and

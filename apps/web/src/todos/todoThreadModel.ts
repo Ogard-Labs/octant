@@ -21,18 +21,17 @@ export function todoThreadKey(link: {
 
 /**
  * The row's badge is read from each thread host's navigation rows, including
- * already-authorized paired hosts; the list host takes no part. Done wins,
- * then a running turn, then a wait on the person, then the pull request a Code
- * thread opened.
+ * already-authorized paired hosts. Live activity outranks a legacy mark so
+ * a thread waiting on the person cannot be mistaken for a settled one.
  */
 export function todoThreadState(row: ChatThreadNavigationItem): TodoThreadState {
   const title = row.title;
-  if (row.completedAt !== undefined || row.markedDone === true) {
-    return { phase: "done", label: "Done", title };
-  }
-  if (row.activity === "working") return { phase: "running", label: "Running", title };
   if (row.activity === "attention" || row.awaitingKind !== undefined) {
     return { phase: "waiting", label: "Waiting on you", title };
+  }
+  if (row.activity === "working") return { phase: "running", label: "Running", title };
+  if (row.completedAt !== undefined || row.markedDone === true || row.workDone === true) {
+    return { phase: "done", label: "Settled", title };
   }
   const pullRequest = row.pullRequests?.items[0];
   if (pullRequest !== undefined) {

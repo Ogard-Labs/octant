@@ -192,6 +192,24 @@ Wrap long expressions within a bounded area. Keep lettered columns and
 numbered rows visible while scrolling. Frame the selected cell in the accent
 and keep keyboard focus visible.
 
+In a [local workbook](workspace.md#panes-and-content-navigation), keep frozen
+rows below the letters and frozen columns beside the row numbers. Their
+intersection stays in place when scrolling in either direction. Keep one
+selectable copy of each cell and preserve the sheet, selection and scroll
+position across refresh where possible. Recheck the layout when the pane
+resizes. Leave room for a scrolling row and at least half the data width
+when scrolling horizontally. If one axis needs more space, let it scroll
+and say which one. Keep the other axis frozen when it fits.
+
+Use one grid cell for a supported [merged range](workspace.md#panes-and-content-navigation).
+Expose its row and column spans and frame the whole selection. Keep the
+value at the top left so it stays visible when a range is larger than the
+scrolling area. Keep every row in a span together across row windows,
+including the focused and frozen cells. Mark the frozen edge at the end
+of the span. If a refresh merges the focused cell, move focus to the
+top-left cell. Leave focus elsewhere alone, including in the formula bar.
+Reset the formula bar's scroll position when the selected address changes.
+
 In slide previews, show simple tables between the surrounding text shapes.
 Give each table a name, mark the indicated row and column headers, wrap cell
 text and let a wide table scroll within the slide. Tab moves focus into a
@@ -548,12 +566,9 @@ state: its rows show their age and nothing more (maintainer decision,
 "By status" and so had to say one).
 An older host that omits the kind only reports approvals. Needs you groups
 these rows. Waiting describes a dependency. Finished describes
-an unread finished turn, and the row's tooltip, its accessible name and the
-thread's hover card say the same word; it is
-not Done, the Board's word for a thread the person confirmed, because the
-same thread stood under the Board's Waiting beside a sidebar row that said
-Done. It does
-not change the thread's completion state. The list's default row keeps ages for requests and unread results in
+an unread reply. The row's tooltip, its accessible name and the thread's
+hover card use the same word. Reading a reply and settling a thread are
+independent. The list's default row keeps ages for requests and unread results in
 the accessible name. It shows time beside Working, Waiting and Limited
 when the line has room. On lines narrower than 11em, the state takes
 priority and the time remains in the tooltip and accessible name.
@@ -761,13 +776,15 @@ its own rows: no strip stands under it. The strip that stood there until
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
 Settings page, and Settings leads the account menu.
 
-Inbox and the Board have rows under the head, or faces on the rail when it
-stands beside the list. With an active thread, [Decisions](decision-inbox.md)
-opens that thread's side panel. Inbox gathers all open decisions and threads
+Inbox has a row under the head or a face on the rail when it stands beside
+the list. The Board, To-dos and [Decisions](decision-inbox.md) start under
+More. With an active thread, Decisions opens that thread's side panel. Inbox gathers all open decisions and threads
 that need the person across Projects and modes. It counts each waiting thread
-once, including due suggestions, follow-ups, approvals, questions and subagent
-requests, plus workflow questions and unseen GitHub and Linear rows. Finished
-turns alone do not count. The dock badge counts the threads alone. The window reads the assigned
+once per computer, including due suggestions, follow-ups, approvals,
+questions and subagent requests, plus workflow questions and unseen GitHub
+and Linear rows. Finished turns alone do not count. Home and New thread use
+the same total, labelled “in Inbox” when it includes work outside threads.
+The dock badge counts the threads alone. The window reads the assigned
 work once when it starts, so the count is right before the Inbox is opened, and
 seeing a row there lowers it at once; the rail's Inbox icon carries the same
 count. Until 2026-11-29 the count held threads only and read "Inbox, 0" over a
@@ -821,8 +838,8 @@ rail face take one look: the neutral selected wash, a hairline edge and the stro
 ink, rows at the small corner and faces on their own shape, under Increased
 contrast too (maintainer decision, 2026-12-07).
 
-Primary sidebar destinations are Board and Pull requests when valid for the
-active mode. The destinations a person placed under Menu
+The primary sidebar destinations include Inbox, Projects and Pull requests
+when available. The destinations set to Menu
 only wait in a More row that closes the destination list (the rail's More
 button when the rail stands beside the sidebar) — an ellipsis opening a popup
 beside the rail with those destinations and Customize sidebar; the
@@ -918,8 +935,9 @@ find titles, messages, tool output, attachment names and Canvas text in the
 ordinary and archived threads this host makes available. Every word must
 appear and a quoted phrase must appear as written. Listed titles match at
 once. Host hits follow, marked `Tool output` when a tool's text matched and
-`Canvas` when a Canvas the thread made matched; a Canvas hit opens the Canvas
-itself, in its thread's mode and Project. A
+`Canvas` when a Canvas the thread made matched. A published visual hit
+with a turn scrolls to the visual and outlines it. Other Canvas hits open
+the Canvas itself in its thread's mode and Project. A
 message or tool hit names the turn that holds it and opens the thread
 scrolled to that turn in every mode: Chat reads the page that ends with the
 turn, and Work and Code read earlier pages, one at a time, until it arrives.
@@ -1042,10 +1060,7 @@ ask's card is inside Navigator's conversation, and its turn holds until it is
 answered, so with Navigator closed nothing else would say it is waiting
 (maintainer request, 2026-12-01). The face shows only what this window saw: a
 reply is new only when the window saw it end.
-The places are Home, Inbox, the active thread’s Decisions shortcut, the Board
-(three look-alike count icons for Running, To review and Done today made the
-rail the busiest column in the window, maintainer request, 2026-11-17), and the
-destination
+The places are Home, Inbox and the destination
 rows the person keeps shown (Settings › Sidebar › Sidebar destinations decides
 which and in what order, for the rail as for the sidebar; the Inbox can move
 but not be hidden, and a stored choice to hide it from before is ignored and
@@ -2154,11 +2169,15 @@ page](browser-agent-tool.md#a-paired-device-holds-the-page).
 
 ## Board
 
-Work and Code share four server-authoritative statuses, Ready, In progress,
+The optional Board shows active Work and Code threads. It labels a legacy
+completion mark **Settled** and omits this lane when no such cards exist.
+Settled threads otherwise live in the sidebar's Settled section.
+The host retains its original status names for older clients, Ready, In progress,
 Waiting and Done. The lanes share the width evenly, each at least 240px, and
 the row scrolls sideways when they do not fit. **Focus** collects empty lanes
 under one summary where the board is narrow. **All columns** shows all four,
-including any empty lanes hidden in View. Switching back
+including any empty lanes hidden in View, when a legacy card is present.
+Otherwise it shows Ready, In progress and Waiting. Switching back
 restores the saved preference. The header shows the current choice and its
 menu checks that choice. It applies only to the open status board, including
 its narrow layout. Project grouping and Code's List layout keep their own presentation.
@@ -2182,22 +2201,18 @@ lane's card there (project and age, title, one line of status, the footer).
 Under a status heading, as in a status lane, the card's own status word is
 said only to a screen reader: a Waiting card under Waiting said the word three
 times;
-the full row of facts, with its checkout, delivery, plan and review, is the
-List layout's, chosen in View. There the provider is named rather than the
-model's id (the id stays on hover), delivery reads in words ("Local
-implementation, waiting for you to confirm"), a stale read says "Details may
-be out of date", times use the app's date style, and what the thread waits on
-is a meta line, not a framed box. A thread the agent has finished but the
-person has not confirmed waits with the reason "Finished, waiting for you to
-confirm": Done on the board is the person's confirmation, so the sidebar may
-already show the agent's Done while the card waits.
+the full row of facts, with its checkout, plan and review, is the
+List layout's, chosen in View. There the provider is named and the model id
+stays on hover. A stale read says "Details may be out of date", times use
+the app's date style, and what the thread waits on is a meta line.
+Missing Git facts alone never imply a blocker or a finished turn.
 
 Each status heading has a mark, name, count and fine rule. Ready uses a ring,
 In progress a clock that turns into a spinner while a thread executes, Waiting
-a question mark and Done a check in a circle. Under Colour the last three use
+a question mark and Settled a check in a circle. Under Colour the last three use
 blue, purple and green. Lanes stand 16px apart on the page. An empty lane
 says "No threads" in one quiet meta line under its heading, with no box. This is a
-reading surface and cards cannot be dragged. The lanes stack when four readable
+reading surface and cards cannot be dragged. The lanes stack when the visible
 columns and their gaps no longer fit at the pane's interface text size. In
 stacked lanes and the narrow grouped list, Focus puts work first and names
 the remaining empty statuses together below it when empty groups are enabled.

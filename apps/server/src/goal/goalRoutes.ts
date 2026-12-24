@@ -96,7 +96,7 @@ export function createGoalRouteHandler(dependencies: GoalRouteDependencies) {
         return json({ error: "Goal request is not authorized for this thread." }, 403, origin);
       }
       try {
-        const result = await dependencies.service.execute(body.value);
+        const result = await dependencies.service.execute(body.value, "window");
         return json(result, 200, origin);
       } catch (error) {
         if (error instanceof GoalServiceError) {

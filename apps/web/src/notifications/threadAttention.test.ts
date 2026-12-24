@@ -26,23 +26,20 @@ describe("thread attention", () => {
       EMPTY_THREAD_ATTENTION,
     );
     expect(first.announce).toEqual([finished, asked]);
-    expect(first.badgeCount).toBe(1);
 
     const second = evaluateThreadAttention(
       { signals: [finished, asked], windowFocused: false },
       first.raised,
     );
     expect(second.announce).toEqual([]);
-    expect(second.badgeCount).toBe(1);
   });
 
-  it("announces a finished turn but never counts it toward the badge", () => {
+  it("announces a finished turn", () => {
     const outcome = evaluateThreadAttention(
       { signals: [finished], windowFocused: false },
       EMPTY_THREAD_ATTENTION,
     );
     expect(outcome.announce).toEqual([finished]);
-    expect(outcome.badgeCount).toBe(0);
   });
 
   it("re-announces a signal that cleared and came back", () => {
@@ -60,27 +57,25 @@ describe("thread attention", () => {
 
   it("stays quiet for the thread the user is watching in a focused window", () => {
     const watched = evaluateThreadAttention(
-      { signals: [finished, asked], watchedThreadId: "thread-a", windowFocused: true },
+      { signals: [finished, asked], watchedThreadKey: "chat:thread-a", windowFocused: true },
       EMPTY_THREAD_ATTENTION,
     );
     expect(watched.announce).toEqual([asked]);
-    expect(watched.badgeCount).toBe(1);
   });
 
-  it("badges but does not re-banner a signal the user already watched", () => {
+  it("does not re-banner a signal the user already watched", () => {
     const watched = evaluateThreadAttention(
-      { signals: [asked], watchedThreadId: "thread-b", windowFocused: true },
+      { signals: [asked], watchedThreadKey: "code:thread-b", windowFocused: true },
       EMPTY_THREAD_ATTENTION,
     );
     const blurred = evaluateThreadAttention(
-      { signals: [asked], watchedThreadId: "thread-b", windowFocused: false },
+      { signals: [asked], watchedThreadKey: "code:thread-b", windowFocused: false },
       watched.raised,
     );
     expect(blurred.announce).toEqual([]);
-    expect(blurred.badgeCount).toBe(1);
   });
 
-  it("badges a thread once even when it raises several signals", () => {
+  it("keeps different events on the same thread distinct", () => {
     const outcome = evaluateThreadAttention(
       {
         signals: [finished, { ...asked, threadId: "thread-a" }],
@@ -88,37 +83,24 @@ describe("thread attention", () => {
       },
       EMPTY_THREAD_ATTENTION,
     );
-    expect(outcome.badgeCount).toBe(1);
     expect(outcome.announce).toHaveLength(2);
   });
 
-  it("counts a thread with a waiting subagent once, without announcing it", () => {
-    const outcome = evaluateThreadAttention(
-      {
-        signals: [asked],
-        waitingThreadIds: ["thread-a", "thread-c", "thread-c"],
-        windowFocused: false,
-      },
-      EMPTY_THREAD_ATTENTION,
-    );
-    expect(outcome.badgeCount).toBe(3);
-    expect(outcome.announce).toEqual([asked]);
-  });
-
-  it("does not count a waiting subagent on the thread the user is watching", () => {
-    const outcome = evaluateThreadAttention(
-      {
-        signals: [],
-        waitingThreadIds: ["thread-a"],
-        watchedThreadId: "thread-a",
+  it("keeps the same id in different modes independent", () => {
+    const other = { ...asked, source: "work" as const };
+    expect(
+      evaluateThreadAttention({
+        signals: [asked, other],
+        watchedThreadKey: "code:thread-b",
         windowFocused: true,
-      },
-      EMPTY_THREAD_ATTENTION,
-    );
-    expect(outcome.badgeCount).toBe(0);
+      }).announce,
+    ).toEqual([other]);
+    expect(
+      evaluateThreadAttention({ signals: [asked, other], windowFocused: false }).announce,
+    ).toEqual([asked, other]);
   });
 
-  it("announces a stop once, never counts it toward the badge, and stays quiet for the watched thread", () => {
+  it("announces a stop once and stays quiet for the watched thread", () => {
     const failed: ThreadStopSignal = {
       threadId: "thread-c",
       reason: "turn-failed",
@@ -127,7 +109,6 @@ describe("thread attention", () => {
     };
     const first = evaluateThreadAttention({ signals: [], stops: [failed], windowFocused: false });
     expect(first.announce).toEqual([failed]);
-    expect(first.badgeCount).toBe(0);
     expect(
       evaluateThreadAttention({ signals: [], stops: [failed], windowFocused: false }, first.raised)
         .announce,
@@ -137,10 +118,9 @@ describe("thread attention", () => {
       signals: [],
       stops: [failed],
       windowFocused: true,
-      watchedThreadId: "thread-c",
+      watchedThreadKey: "work:thread-c",
     });
     expect(watched.announce).toEqual([]);
-    expect(watched.badgeCount).toBe(0);
   });
 
   it("announces a newer stop on the same thread even when no read saw the first one clear", () => {
@@ -185,6 +165,10 @@ describe("thread attention", () => {
       windowFocused: false,
     });
     expect(first.announce).toEqual([asked, limited]);
+    const hold = evaluateThreadAttention({ signals: [], stops: [limited], windowFocused: false });
+    expect(
+      evaluateThreadAttention({ signals: [finished], windowFocused: false }, hold.raised).announce,
+    ).toEqual([]);
     // The finished turn stays raised, so it does not banner once the stop clears.
     expect(
       evaluateThreadAttention({ signals: [finished, asked], windowFocused: false }, first.raised)

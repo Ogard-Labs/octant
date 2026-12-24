@@ -306,7 +306,12 @@
 }
 
 .preview-workbook .preview-viewer__body {
+  isolation: isolate;
   scroll-padding: var(--oct-control-height) 0 0 9ch;
+}
+
+.preview-workbook .preview-table {
+  --grid-base: var(--octant-workspace-base, var(--oct-bg));
 }
 
 .preview-workbook .preview-table td {
@@ -314,13 +319,69 @@
   border-right: 1px solid var(--oct-border-soft);
 }
 
+/* Keep the value visible at the leading edge of an oversized merge. */
+.preview-workbook .preview-table td[rowspan] {
+  vertical-align: top;
+  text-align: left;
+}
+
 .preview-workbook .preview-table .rownum {
+  /* Empty rows keep the same single-line height as the column labels. */
+  padding-block: var(--oct-space-2);
   border-bottom: 1px solid var(--oct-border-soft);
   font-weight: var(--oct-weight-regular);
 }
 
-.preview-workbook .preview-table td[aria-selected="true"] {
-  background: color-mix(in oklab, var(--oct-accent) 12%, transparent);
+/* Each cell has one place in the table. Pin the intersection over both
+   scrolling strips and keep the letter and number headers above them. */
+.preview-workbook .preview-table :is([data-frozen-row], [data-frozen-column]) {
+  position: sticky;
+  z-index: 1;
+}
+
+.preview-workbook .preview-table td[data-frozen-row][data-frozen-column] {
+  z-index: 2;
+}
+
+.preview-workbook .preview-table tbody td:is([data-frozen-row], [data-frozen-column]) {
+  background: var(--grid-base);
+}
+
+.preview-workbook
+  .preview-table
+  tbody
+  tr:nth-child(even)
+  td:where([data-frozen-row], [data-frozen-column]) {
+  background: color-mix(in oklab, var(--oct-fg) 3%, var(--grid-base));
+}
+
+.preview-workbook .preview-table th:is(.rownum, [scope="col"]) {
+  z-index: 3;
+  background: color-mix(in oklab, var(--oct-fg) 6%, var(--grid-base));
+}
+
+.preview-workbook .preview-table th:is([data-frozen-row], [data-frozen-column]) {
+  z-index: 4;
+}
+
+.preview-workbook .preview-table thead .rownum {
+  z-index: 5;
+}
+
+.preview-workbook .preview-table [data-frozen-row="edge"] {
+  border-bottom-color: var(--oct-border);
+}
+
+.preview-workbook .preview-table [data-frozen-column="edge"] {
+  border-right: 1px solid var(--oct-border);
+}
+
+.preview-workbook .preview-table tbody tr:hover td {
+  background: color-mix(in oklab, var(--oct-fg) 6%, var(--grid-base));
+}
+
+.preview-workbook .preview-table tbody tr td[aria-selected="true"] {
+  background: color-mix(in oklab, var(--oct-accent) 12%, var(--grid-base));
   box-shadow: inset 0 0 0 1px var(--oct-accent);
 }
 

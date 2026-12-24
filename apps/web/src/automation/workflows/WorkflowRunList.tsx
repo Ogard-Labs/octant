@@ -33,7 +33,7 @@ const TRIGGER_WORDS = {
   "weekly-local": "Weekly schedule",
   "file-arrival": "File arrival",
   "integration-event": "Integration event",
-  "thread-finished": "Thread finished",
+  "thread-finished": "Thread condition",
 } as const;
 
 const ORIGIN_WORDS: Readonly<Record<string, string>> = {

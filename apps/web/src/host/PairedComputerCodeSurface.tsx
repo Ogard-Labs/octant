@@ -53,6 +53,7 @@ export interface PairedComputerCodeSurfaceProps {
   readonly viewScope?: CreateHostViewScope;
   /** A thread on that computer to open, chosen from this window's list of its threads. */
   readonly initialThreadId?: CodeThreadId;
+  readonly onActiveThreadChange?: (threadId: CodeThreadId | undefined) => void;
   /** Counts each request to open `initialThreadId`, so the same thread can be reopened. */
   readonly initialThreadRequest?: number;
   /** Desktop pairing bridge, used by "Connect to reply" on a Watching thread. */
@@ -230,6 +231,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
         <ComposerStashScopeContext.Provider value={stashScope}>
           <HostProviderAccountsContext value={providerController.instances}>
             <RemoteCodeSurface
+              onActiveThreadChange={props.onActiveThreadChange}
               clients={clients}
               actsAsHostPerson={standing.actsAsHostPerson}
               readOnly={standing.accessLevel === "read-only"}

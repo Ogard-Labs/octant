@@ -29,12 +29,6 @@ describe("deriveThreadBoardStatus", () => {
     });
   });
 
-  it("keeps a satisfied delivery target Done even with an open decision", () => {
-    expect(
-      deriveThreadBoardStatus(statusInput({ deliverySatisfaction: "done", decisionPending: true })),
-    ).toEqual({ status: "done", reason: "delivery-satisfied" });
-  });
-
   it("shows a live provider request ahead of a stale decision", () => {
     expect(
       deriveThreadBoardStatus(statusInput({ awaitingInput: true, decisionPending: true })),
@@ -44,28 +38,20 @@ describe("deriveThreadBoardStatus", () => {
     ).toEqual({ status: "in-progress", reason: "executing" });
   });
 
-  it("derives Done when the delivery target is satisfied or a person marked the Work thread Done", () => {
-    expect(deriveThreadBoardStatus(statusInput({ deliverySatisfaction: "done" }))).toEqual({
-      status: "done",
-      reason: "delivery-satisfied",
-    });
-    expect(
-      deriveThreadBoardStatus(statusInput({ deliverySatisfaction: "done", recovering: true })),
-    ).toEqual({ status: "done", reason: "delivery-satisfied" });
-  });
-
-  it("keeps Done first: a satisfied target stays Done even while activity continues", () => {
-    expect(
-      deriveThreadBoardStatus(
-        statusInput({
-          deliverySatisfaction: "done",
-          executing: true,
-          awaitingInput: true,
-          interrupted: true,
-          recovering: true,
-        }),
-      ),
-    ).toEqual({ status: "done", reason: "delivery-satisfied" });
+  it("shows a legacy mark only on an idle thread", () => {
+    const mark = { deliverySatisfaction: "done" } as const;
+    expect(deriveThreadBoardStatus(statusInput(mark)).status).toBe("done");
+    for (const activity of [
+      { executing: true },
+      { awaitingInput: true },
+      { recovering: true },
+      { interrupted: true },
+      { decisionPending: true },
+    ]) {
+      expect(deriveThreadBoardStatus(statusInput({ ...mark, ...activity }))).toEqual(
+        deriveThreadBoardStatus(statusInput(activity)),
+      );
+    }
   });
 
   it("does not treat a completed model turn as Done when the target is unmet", () => {

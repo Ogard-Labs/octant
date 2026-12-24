@@ -579,6 +579,8 @@ export class PairingDeviceLifecycleService {
     readonly sourceClass: Exclude<SourceClass, "unknown">;
     /** Whose word let it in, which decides whether it acts as the person. */
     readonly by?: "hub-introduced" | "connect-accepted";
+    /** For a device that acts as the person: what they let it do. Full when left out. */
+    readonly accessLevel?: DeviceAccessLevel;
   }): DeviceRegistrationV1 {
     const label = normalizeDeviceLabel(input.deviceLabel);
     const keyFacts = canonicalDeviceKeyFacts(input.devicePublicKey);
@@ -636,6 +638,7 @@ export class PairingDeviceLifecycleService {
               reasonCode: input.by ?? "hub-introduced",
               correlationId,
               occurredAt: new Date(now).toISOString(),
+              ...(input.accessLevel === undefined ? {} : { accessLevel: input.accessLevel }),
             },
           },
         },

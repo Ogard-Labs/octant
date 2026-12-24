@@ -2074,7 +2074,9 @@ describe("completing and snoozing from a thread row", () => {
       keys: "[MouseRight]",
     });
     expect(screen.queryByRole("menuitem", { name: "Un-settle" })).toBeNull();
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Settle" }));
+    const settle = await screen.findByRole("menuitem", { name: "Settle" });
+    expect(screen.queryByRole("menuitem", { name: "Mark done" })).toBeNull();
+    await userEvent.click(settle);
     expect(onCompleteThread).toHaveBeenCalledWith("thread-one");
 
     rerender(
@@ -2093,46 +2095,29 @@ describe("completing and snoozing from a thread row", () => {
     expect(onReopenThread).toHaveBeenCalledWith("thread-one");
   });
 
-  it("marks a thread Done from its right-click menu where the host can, and offers Reopen once it is marked", async () => {
-    const onMarkThreadDone = vi.fn();
-    const onReopenThread = vi.fn();
-    const { rerender } = render(
-      <ProjectThreadRows
-        actions={{ onMarkThreadDone, onReopenThread }}
-        onSelectThread={vi.fn()}
-        threads={[thread]}
-      />,
-    );
+  it.each([{ markedDone: true }, { workDone: true }])(
+    "offers Reopen for an older thread with a Done mark (%o)",
+    async (legacyMark) => {
+      const onReopenThread = vi.fn();
+      render(
+        <ProjectThreadRows
+          actions={{ onCompleteThread: vi.fn(), onReopenThread }}
+          onSelectThread={vi.fn()}
+          threads={[{ ...thread, ...legacyMark }]}
+        />,
+      );
 
-    await userEvent.pointer({
-      target: screen.getByRole("button", { name: /Controller foundation/ }),
-      keys: "[MouseRight]",
-    });
-    expect(screen.queryByRole("menuitem", { name: "Un-settle" })).toBeNull();
-    // Mark done and Settle are different actions: each says what it does.
-    expect(await screen.findByRole("menuitem", { name: "Mark done" })).toHaveAccessibleDescription(
-      "Done on the board",
-    );
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Mark done" }));
-    expect(onMarkThreadDone).toHaveBeenCalledWith("thread-one");
-
-    rerender(
-      <ProjectThreadRows
-        actions={{ onMarkThreadDone, onReopenThread }}
-        onSelectThread={vi.fn()}
-        threads={[{ ...thread, markedDone: true }]}
-      />,
-    );
-    await userEvent.pointer({
-      target: screen.getByRole("button", { name: /Controller foundation/ }),
-      keys: "[MouseRight]",
-    });
-    // Marked Done but not settled, the way back is Reopen, not Un-settle.
-    expect(screen.queryByRole("menuitem", { name: "Mark done" })).toBeNull();
-    expect(screen.queryByRole("menuitem", { name: "Un-settle" })).toBeNull();
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Reopen" }));
-    expect(onReopenThread).toHaveBeenCalledWith("thread-one");
-  });
+      expect(screen.getByRole("button", { name: "Reopen thread" })).toBeInTheDocument();
+      await userEvent.pointer({
+        target: screen.getByRole("button", { name: /Controller foundation/ }),
+        keys: "[MouseRight]",
+      });
+      expect(screen.queryByRole("menuitem", { name: "Settle" })).toBeNull();
+      expect(screen.queryByRole("menuitem", { name: "Un-settle" })).toBeNull();
+      await userEvent.click(await screen.findByRole("menuitem", { name: "Reopen" }));
+      expect(onReopenThread).toHaveBeenCalledWith("thread-one");
+    },
+  );
 
   it("counts the full interval from the press in a Snooze submenu left open", async ({
     onTestFinished,

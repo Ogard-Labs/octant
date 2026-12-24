@@ -1,9 +1,15 @@
 /** The two numbers New thread's foot line says, read from the rail's own counts. */
 export interface HomeThreadCounts {
-  /** Threads waiting on the person: the rail Inbox's own count of them. */
+  /** The Inbox badge can include workflow questions and unseen assigned work. */
   readonly needYou: number;
+  readonly includesNonThreads?: boolean;
   /** Every working thread that is not snoozed or settled, wherever the sidebar lists it. */
   readonly working: number;
+}
+
+export function attentionLabel(counts: HomeThreadCounts): string {
+  if (counts.includesNonThreads) return "in Inbox";
+  return counts.needYou === 1 ? "thread needs you" : "threads need you";
 }
 
 export interface HomeStatusLineProps {
@@ -26,7 +32,7 @@ export function HomeStatusLine(props: HomeStatusLineProps) {
   const parts: ReadonlyArray<{ readonly count: number | undefined; readonly words: string }> = [
     {
       count: props.counts.needYou,
-      words: props.counts.needYou === 1 ? "thread needs you" : "threads need you",
+      words: attentionLabel(props.counts),
     },
     { count: props.counts.working, words: "working" },
     ...(props.pullRequests === undefined

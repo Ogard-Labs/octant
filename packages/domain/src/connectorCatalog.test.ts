@@ -103,19 +103,23 @@ describe("the connectors catalog", () => {
 
   it("lists generally available Google services with separate consent", () => {
     const google = connectorCatalog().filter((entry) => entry.id.startsWith("google-"));
-    expect(google).toHaveLength(3);
+    expect(google).toHaveLength(6);
     expect(google.map((entry) => entry.displayName)).toEqual([
       "Gmail",
       "Google Drive",
       "Google Calendar",
+      "Google Docs",
+      "Google Sheets",
+      "Google Slides",
     ]);
-    expect(new Set(google.map((entry) => entry.url)).size).toBe(3);
+    expect(new Set(google.map((entry) => entry.url)).size).toBe(google.length);
     for (const entry of google) {
       const service = GOOGLE_WORKSPACE_SERVICES.find((candidate) => candidate.id === entry.id);
       expect(service).toBeDefined();
       expect(entry.auth).toMatchObject({
         kind: "sign-in",
         clientSetup: "registered",
+        setupGuide: entry.docs,
         requestedScopes: service?.scopes,
         writeRequestedScopes: service?.writeScopes,
         permissionNotice: expect.stringContaining("read-write or read-only"),
@@ -123,6 +127,20 @@ describe("the connectors catalog", () => {
     }
     expect(featuredConnectors().some((entry) => entry.id.startsWith("google-"))).toBe(false);
   });
+
+  it.each(["docs", "sheets", "slides"])(
+    "describes the full %s access before consent",
+    (product) => {
+      const entry = connectorCatalog().find((candidate) => candidate.id === `google-${product}`);
+      expect(entry?.docs).toBe(
+        `https://developers.google.com/workspace/${product}/api/guides/configure-mcp-server`,
+      );
+      expect(entry?.description).toMatch(/read and edit all/i);
+      expect(entry?.auth).toMatchObject({
+        permissionNotice: expect.stringMatching(/all .*Saving requires separate file access/),
+      });
+    },
+  );
   it("offers repository read/write as a separate explicit GitHub preset without changing PAT or profile-read identities", () => {
     const repository = connectorCatalog().find((entry) => entry.id === "github-repositories");
     expect(repository).toMatchObject({

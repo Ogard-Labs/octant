@@ -1386,12 +1386,9 @@ export const ShellSettings = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS)),
   ),
   /**
-   * The master switch for settling a thread on its own: when a person marks a
-   * Work or Code thread Done, when a finished report passes, and when a Code
-   * thread's pull request merges. Settling only files the row in the Put away
-   * shelf; Reopen or a new message brings it back. On by default, including
-   * for a store persisted before the choice existed. `threadSettleRules`
-   * chooses among the triggers while this is on.
+   * Allows automatic settling under `threadSettleRules`. A finished report
+   * alone never settles a thread. Un-settle or a new message brings it back.
+   * On by default, including for stores saved before this choice existed.
    */
   putAwayThreadsWhenDone: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(true))),
   /** Which triggers settle a thread while the switch above is on. */

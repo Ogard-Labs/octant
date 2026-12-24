@@ -88,7 +88,6 @@ import {
   type NativeHarnessCompositionOptions,
 } from "../harness/nativeHarnessComposition";
 import { createNativeHarnessSecondOpinionPort } from "../harness/nativeHarnessSecondOpinion";
-import { createBenchmarkCheckCommands } from "../benchmarks/benchmarkCheckCommand";
 import {
   createNativeHarnessShell,
   type NativeHarnessShellOptions,
@@ -121,7 +120,7 @@ import {
   type SideTaskRouteDependencies,
 } from "../sideTasks/sideTaskRoutes";
 import { createFinishedReceiptRouteHandler } from "../finishedReceipts/finishedReceiptRoutes";
-import type { SideTaskStartDependencies } from "../sideTasks/sideTaskStart";
+import type { SideTaskStartDependencies, SideTaskTurnInput } from "../sideTasks/sideTaskStart";
 import { createSideTaskReportDetection } from "../sideTasks/sideTaskReports";
 import {
   createNativeHarnessSessionRouteHandler,
@@ -132,7 +131,6 @@ import {
   NativeHarnessTurnObserver,
   type NativeHarnessTurnAdmission,
 } from "../harness/nativeHarnessTurnObserver";
-import { openPromptDigester } from "../metrics/promptDigest";
 import { toTurnMetricsRecord, type TurnEndSummary } from "../metrics/turnEnd";
 import { createTurnEndObservers } from "./turnEndObservers";
 import { followUpSuggestionInstructionsFor } from "../followUps/followUpSuggestionInstructions";
@@ -225,6 +223,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "contributeChildTools"
     | "externalContentIngestionStore"
     | "sideTasks"
+    | "sideTaskAgents"
     | "sideTaskReports"
     | "finishedReceipts"
     | "threadFollowUpSuggestions"
@@ -326,6 +325,7 @@ export function wireHarness(deps: HarnessDependencies) {
     runningWorkTurnAccess,
     runningWorkTurnSandbox,
     sideTasks,
+    sideTaskAgents,
     sideTaskReports,
     finishedReceipts,
     threadFollowUpSuggestions,
@@ -849,8 +849,11 @@ export function wireHarness(deps: HarnessDependencies) {
   // exist, like the creator.
   const sideTaskHost: {
     current:
-      | (Pick<SideTaskStartDependencies, "fork" | "offeringTurn" | "sendTurn" | "continueHere"> &
-          Pick<SideTaskRouteDependencies, "childStates">)
+      | (Pick<SideTaskStartDependencies, "offeringTurn" | "continueHere"> &
+          Pick<SideTaskRouteDependencies, "childStates"> & {
+            /** A prompt sent as a thread's next turn, for an activated follow-up. */
+            readonly sendTurn: (input: SideTaskTurnInput) => Promise<boolean>;
+          })
       | undefined;
   } = { current: undefined };
   const followUpActions: FollowUpSuggestionActionDependencies = {
@@ -889,17 +892,15 @@ export function wireHarness(deps: HarnessDependencies) {
     store: sideTasks,
     windowAuthorityStore,
     authorizeThread: authorizeFollowUpThread,
-    create: createFollowUpOnHost,
-    fork: (input) =>
-      sideTaskHost.current?.fork(input) ??
-      Promise.resolve({ kind: "refused", message: "Forking is unavailable on this host." }),
+    // A start is one agent of the offering thread, admitted as that thread's
+    // own agent would be; no thread is created for it.
+    startAgent: sideTaskAgents.startAgent,
+    startedAgent: sideTaskAgents.startedAgent,
+    agentState: sideTaskAgents.agentState,
     offeringTurn: (input) => sideTaskHost.current?.offeringTurn(input) ?? "not-found",
-    sendTurn: (input) => sideTaskHost.current?.sendTurn(input) ?? Promise.resolve(false),
     continueHere: (input) =>
       sideTaskHost.current?.continueHere(input) ??
       Promise.resolve({ kind: "refused", message: "This thread cannot take a message now." }),
-    noteStarted: ({ parentThreadId, childThreadId }) =>
-      threadFollowUpSuggestions.noteSideTaskStarted(parentThreadId, childThreadId),
     childStates: (windowId) =>
       sideTaskHost.current?.childStates?.(windowId) ?? (() => Promise.resolve(undefined)),
     reports: sideTaskReports,
@@ -1124,11 +1125,6 @@ export function wireHarness(deps: HarnessDependencies) {
   });
   const observeTurnEnded = turnEnds.observeSummarizedEnd;
   const observeEveryTurnEnd = turnEnds.observeEveryEnd;
-  // Keyed with a host-local key kept in the provider data folder; a host that
-  // cannot keep the key records turns without digests.
-  const promptDigest = openPromptDigester(
-    join(providerDataDirectory, "metrics", "prompt-digest.key"),
-  );
   const { toolEffectLedger } = deps;
   const resolveConfiguredDriver = (
     providerInstanceId: ProviderInstanceId,
@@ -1261,7 +1257,6 @@ export function wireHarness(deps: HarnessDependencies) {
     hostRequestedInput: (threadId: string) => nativeHarnessSessions.hostRequestedInput(threadId),
     toolEffects: (turn: Parameters<ToolEffectLedger["forTurn"]>[0]) =>
       toolEffectLedger.forTurn(turn),
-    ...(promptDigest === undefined ? {} : { promptDigest }),
     titleFirstTurn,
     answerQuestion: (threadId: string, questionId: string, answer: string) => {
       return nativeHarnessQuestions.answer(threadId, questionId, answer);
@@ -1921,15 +1916,6 @@ export function wireHarness(deps: HarnessDependencies) {
       await googleCliCommands.recover(() => harnessProcessPort.reconcile());
     },
     credentialCommandProcess: harnessFullAccessProcessPort,
-    // The Seatbelt-confined, network-less launcher for Benchmarks check commands:
-    // a port of its own that refuses setsid(), no cloud, SSH or Google
-    // credentials, and a fresh private home and temp folder per cell.
-    benchmarkCheckCommands: createBenchmarkCheckCommands({
-      root: join(providerDataDirectory, "benchmarks", "checks"),
-      scriptDirectory: harnessScriptDirectory,
-      // The harness receipts, so a restart reaps a group a crash left.
-      receiptDirectory: join(providerDataDirectory, "harness", "receipts"),
-    }),
     prepareCredentialCommand,
     personMemorySweep,
     decisionReviewModelPort,

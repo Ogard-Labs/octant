@@ -65,14 +65,14 @@
   ring's updates, and nothing more, for the reason above.
 - **The feed lists each headless build.** Beside the desktop documents, each
   Octant ring's mailbox holds `<ring>/<target>.octant-headless.json` for
-  darwin-arm64, linux-x64 and linux-arm64: the version, target, ring, the
+  darwin-arm64, linux-x64, linux-arm64 and win32-x64. It includes the version, target, ring, the
   build's URL on its release and its SHA-256, signed with that ring's feed
   key over their canonical encoding. Its fields differ from a desktop
   release's (`target` where those name `platform` and `arch`), so neither
   kind's signature verifies as the other, and no desktop install reads the
   name. The release workflow's signing job writes it with
   `scripts/sign-update-feed.ts --headless` once the build is attached, using
-  the key that job already holds; Octant Nightly's preview ring lists none.
+  the key that job already holds. Nightly uses the preview ring.
   It is how a host downloads a build for a server it installs or updates
   over SSH ([Hub and spokes: adding a computer over
   SSH](hub-and-spokes.md#adding-a-computer-over-ssh)): only when no
@@ -137,12 +137,19 @@
     are refused. Forwarding on the private listener and the desktop
     paired-computer channel admits `POST /api/host-control/update` for
     person-paired devices only. The request body carries intent only (request
-    id, expected current version, and drain choice — never a URL, file path,
-    version choice, or command arguments); one update runs per host, idempotent
-    by request id. Every requested update and terminal or waiting step is
+    id, expected current version, drain choice and optional channel or exact
+    version). The host resolves the signed build itself and accepts no URL, file
+    path or command arguments. A fleet request without a channel or version
+    follows that computer's saved channel and skips pins before fetching.
+    On retry, prepare a new request on the paired computer without specifying
+    a channel or target version. Start it only if the running version, offered
+    version and reviewed channel still match. The host rechecks its policy
+    before installing the prepared archive.
+    One update runs per host, idempotent by request id. Every requested update and terminal or waiting step is
     journaled as `host-update.requested@1` and `host-update.step@1` with actor,
     versions, ring, drain choice, step, and a closed failure reason (never URLs
-    or raw command output).
+    or raw command output). Rollback holds the same exclusive reservation
+    and follows the same request ID rules.
   - **Standalone headless execution, offline restore, and result file.** A
     standalone headless host downloads and verifies its own signed release
     through `HeadlessBuilds` (Ed25519 signature over the signed listing and
@@ -163,11 +170,24 @@ bootstrap` on macOS) so stopping the service never kills the upgrader. A
     The CLI tells the operator to preserve the data directory, avoid any
     rejected backup and recover offline with a verified backup for this host
     and the previous version before restarting.
+    Before touching the installation, the runner claims the private update
+    context by atomic rename. A host restarting without a matching result
+    can win that same rename instead. It records the interrupted launch once
+    and the late runner must stop. A claimed, missing or legacy context
+    leaves the reservation in place. Elapsed time cannot prove the runner exited.
     The runner writes an atomic result file (`host-update-result.json`) in the
-    host's state directory; whichever version starts next journals the terminal
-    `host-update.step@1` outcome and serves it on `status`. The host data map
-    discloses that a headless host contacts the signed release feed only when
-    explicitly asked to update, with no automatic checks.
+    host's state directory. The host records the request ID alongside failure
+    counts and quarantine in the existing scheduler state before committing
+    the terminal `host-update.step@1` outcome. It retains the result through
+    both writes so a restart can finish either operation exactly once.
+    A late result cannot clear another request's marker. Status reads and
+    retries by ID recover the recorded outcome from the journal. Receiving
+    that result again leaves history and failure counts unchanged. If only
+    the request was recorded and no marker remains, report the missing
+    result and refuse to launch the same ID again. The host data map
+    discloses when the host contacts the signed release feed. Manual and pinned
+    hosts make no automatic checks. Other modes require an explicit opt-in
+    under the [host update policy](host-lifecycle.md#authoritative-host-update-management-and-automatic-policy).
   - **Remote desktop app updates.** On a desktop host, `/api/host-control/update`
     records the intent-only request and hands it to desktop main over the
     loopback-only `/api/desktop/host-update` bridge (authenticated with the
@@ -437,14 +457,17 @@ is current.
 
 ## Headless release builds and shell installer
 
-Headless archives (`linux-x64`, `linux-arm64`, `darwin-arm64`) are published and
+Headless archives (`linux-x64`, `linux-arm64`, `darwin-arm64`, `win32-x64`) are published and
 signed for all three rings: Stable (`stable`), Preview (`candidate`), and
 Nightly (`preview`).
 
 - `release-build.yml` invokes `release-headless.yml` for every flavor (including
   Nightly and `source_commit` / `rollback_ref` overrides). Build jobs check out
   `source_commit || github.sha` with `persist-credentials: false`, while signing
-  runs from the workflow checkout.
+  runs from the workflow checkout. On a Nightly rollback, both jobs check the
+  selected source's headless target list for the Windows x64 entry. A source
+  that predates Windows support skips only that target and leaves its feed
+  unchanged.
 - Each release tag `v<version>` receives the headless tarball, a signed
   per-version listing `octant-<version>-<target>.octant-headless.json` (served
   at `/updates/versions/<version>/<target>.octant-headless.json` so `feed-<ring>`
@@ -502,3 +525,103 @@ Nightly (`preview`).
   Corrupting that backup must leave the migrated store intact and Octant
   stopped for recovery. Only fixed descriptions and verdicts enter the matrix.
   Native service health, reboot and live pairing still need separate evidence.
+
+### Signed Linux service evidence
+
+Run the following only on separately approved disposable machines, once for
+`linux-x64` and once for `linux-arm64`. The fixture rehearsal reports
+`nativePackageEvidence: "unavailable"` even when its runner matches the target.
+A missing architecture stays unverified.
+
+For a **one-shot archive check** on a separate clean Linux test account, use
+`bun run smoke:headless-install --tarball "$ARCHIVE" --linux-target "$TARGET"`
+from the trusted checkout. The smoke checks the release signature and file
+inventory before inspecting the ELF files or running the archive. It installs
+into an empty prefix, starts and stops the service and removes the test unit.
+It refuses `--self-built` with this option and cannot establish reboot evidence.
+
+For the **public installer and boot check**, use a clean headless Ubuntu 24.04
+machine with a dedicated non-root account, linger already enabled, user systemd,
+GNU readelf, glibc 2.35 or newer, curl and OpenSSL 3. Require an approved way to
+run a command as that account **without opening a login session**, including
+after boot. Stop if any prerequisite or permission is missing. Keep the test
+account free of credentials, other installs, developer runtimes and checkouts.
+
+1. On a trusted build machine matching the Linux target, prepare the standalone
+   verifier with `bun build --compile scripts/verify-headless-linux.ts --outfile out/verify-headless-linux`.
+   Use the approved transfer path for this executable and a trusted copy of
+   `scripts/install-headless.sh` in `/opt/octant-check/`. Record their checksums
+   independently. Use the same verifier across all observations.
+2. In a fresh shell as the test account, set `TARGET` to the planned target,
+   `VERSION` to the exact authorized release without the leading `v`, and
+   `CHANNEL` to `stable`, `preview` or `nightly`. The following requires approval
+   for the public downloads, disposable installation, service enablement and
+   local test settings. It pins the release and records a sandbox setting to
+   give the journal a real event. Keep command output and receipts private.
+
+   ```sh
+   set -eu
+   umask 077
+   export PATH=/usr/bin:/bin
+   unset OCTANT_UPDATE_FEED_BASE_URL OCTANT_INSTALL_ROOT OCTANT_SERVER_PORT
+   test "$(id -u)" -ne 0
+   test "$(loginctl show-user "$(id -u)" -p Linger --value)" = yes
+   test "$(systemctl --user show octant.service -p LoadState --value)" = not-found
+   unit="$HOME/.config/systemd/user/octant.service"
+   test ! -e "$unit" && test ! -L "$unit" || exit 1
+   case "$TARGET:$(uname -m)" in linux-x64:x86_64|linux-arm64:aarch64) ;; *) exit 1 ;; esac
+   run="$HOME/octant-evidence"
+   mkdir -m 700 "$run"
+   export OCTANT_DATA_DIR="$run/data"
+   curl --proto '=https' --tlsv1.2 -fsS https://octant.sh/install.sh -o "$run/install.sh"
+   cmp "$run/install.sh" /opt/octant-check/install-headless.sh
+   install_release() {
+     sh "$run/install.sh" --channel "$CHANNEL" --version "$VERSION" \
+       --data-dir "$OCTANT_DATA_DIR" --bin-dir "$run/bin" --json
+   }
+   install_release > "$run/install.json"
+   "$run/bin/octant" update --pin "$VERSION"
+   "$run/bin/octant" server enable
+   "$run/bin/octant" server start
+   "$run/bin/octant" settings sandbox on
+   /opt/octant-check/verify-headless-linux installed "$TARGET" "$VERSION" "$run"
+   install_release > "$run/repeat.json"
+   ```
+
+3. Log out completely. Use the approved non-login channel with the same
+   account, home, target and version. Run the first command below and save
+   the result independently. Only after it passes, have the authorized
+   operator perform and record a cold power cycle. Run the second command
+   after systemd settles, **before any sign-in**. Never manually start the
+   service to obtain a pass.
+
+   ```sh
+   /opt/octant-check/verify-headless-linux before-boot "$TARGET" "$VERSION" "$HOME/octant-evidence"
+   # Separate invocation after the approved cold boot
+   /opt/octant-check/verify-headless-linux after-boot "$TARGET" "$VERSION" "$HOME/octant-evidence"
+   ```
+
+Each phase verifies the signed installed tree, kernel and ELF architectures,
+glibc loader and dependencies, active enabled service with zero systemd
+restarts, supervisor and child executables, authenticated owner, diagnostics,
+loopback health and an authenticated `octant listener status` read. The verifier
+never enables the listener. It checks SQLite integrity and hashes every prior
+journal row in sequence, allowing appends. The machine, account, host and
+listener identity must persist. The service invocation and host instance must
+survive repeat install and logout, then change along with the kernel boot ID.
+Both boot observations require zero login sessions.
+
+OpenTUI can ship both glibc and musl libraries for the same architecture.
+Both undergo ELF inspection when present. The glibc library is required and
+its dependencies must resolve. The optional musl library stays unloaded.
+
+Retain the three observation files (`installed.json`, `before-boot.json`,
+`after-boot.json`) and compare them with the separately saved results.
+They contain digests instead of raw IDs and event contents. Treat them as
+unsigned local observations. Only the final `verified` result counts
+for that target. A changed boot ID alone cannot distinguish a cold start from
+a warm restart. Keep the external power and login record with the evidence.
+On failure or missing inputs, preserve the run for diagnosis. The verifier
+refuses to overwrite evidence. After capture, use the approved disposal
+procedure for the test machine. Provider turns, pairing, upgrades, recovery
+and mixed-client checks require separate runs.

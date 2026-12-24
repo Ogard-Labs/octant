@@ -161,7 +161,10 @@ describe("WorkThreadBoardService derivation", () => {
       status: "waiting",
       statusReason: "decision-pending",
     });
-    expect(cardFor(view.cards, ids.done).status).toBe("done");
+    expect(cardFor(view.cards, ids.done)).toMatchObject({
+      status: "waiting",
+      statusReason: "decision-pending",
+    });
   });
 
   it("resolves one card per thread in play with a runtime-derived status", async () => {

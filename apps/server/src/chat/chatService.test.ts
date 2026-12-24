@@ -391,6 +391,7 @@ function openFixture(options?: {
   /** Refuses to construct a driver for an instance, as an unusable configuration does. */
   readonly refuseDriverFor?: (providerInstanceId: string) => Error | undefined;
   readonly settings?: ChatSettings;
+  readonly webSearchReady?: ChatServiceOptions["webSearchReady"];
   readonly probe?: ProviderProbeResult;
   readonly contextFacts?: ProviderDriver["contextFacts"];
   readonly seedSettings?: boolean;
@@ -486,6 +487,7 @@ function openFixture(options?: {
       runId: import("@octant/contracts").AgentRunId,
     ) => import("@octant/contracts").AgentRun | undefined;
     readonly resultText: (runId: import("@octant/contracts").AgentRunId) => string | undefined;
+    readonly startedFromSideTask?: (run: import("@octant/contracts").AgentRun) => boolean;
   };
   readonly unfinishedWork?: ChatServiceOptions["unfinishedWork"];
   readonly sideTaskReports?: {
@@ -879,6 +881,7 @@ function openFixture(options?: {
     actor: Schema.decodeUnknownSync(EventActor)({ kind: "system", actorId: ids.actor }),
   });
   const service = new ChatService({
+    ...(options?.webSearchReady === undefined ? {} : { webSearchReady: options.webSearchReady }),
     ...(options?.onUsageLimitHandedOff === undefined
       ? {}
       : { onUsageLimitHandedOff: options.onUsageLimitHandedOff }),
@@ -2940,7 +2943,7 @@ describe("ChatService", () => {
       title: "Side task",
     });
     if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
-    const turnsWhenAccepted: number[] = [];
+    const turnsWhenAccepted: Array<{ owned: boolean; sent: number }> = [];
 
     await service.execute(
       {
@@ -2951,11 +2954,16 @@ describe("ChatService", () => {
       },
       {
         windowId: "84000000-0000-4000-8000-000000000099" as WindowId,
-        onTurnAccepted: () => turnsWhenAccepted.push(fakeDriver.sentTurns.length),
+        onTurnAccepted: () => {
+          turnsWhenAccepted.push({
+            owned: service.turnUnderWay(created.thread.id),
+            sent: fakeDriver.sentTurns.length,
+          });
+        },
       },
     );
 
-    expect(turnsWhenAccepted).toEqual([0]);
+    expect(turnsWhenAccepted).toEqual([{ owned: true, sent: 0 }]);
     expect(fakeDriver.sentTurns).toHaveLength(1);
   });
 
@@ -3447,6 +3455,25 @@ describe("ChatService", () => {
         String(created.thread.id),
       ),
     ).toBe(beforeContent);
+  });
+
+  it("answers a settings save with the host's search policy even when research is off", async () => {
+    const webSearchReady = vi.fn(() => false);
+    const { service, persistence } = openFixture({ webSearchReady });
+    const result = await service.execute({
+      kind: "update-chat-settings",
+      expectedVersion: 1,
+      defaultResearchEnabled: false,
+      defaultResearchRouting: "automatic",
+      searxngBaseUrl: "https://search.example.test",
+      defaultPersonalityInstructions: "Be calm.",
+    });
+    expect(webSearchReady).toHaveBeenCalledWith("https://search.example.test/");
+    expect(result).toEqual({
+      kind: "settings-updated",
+      settings: persistence.readChatSettings()?.settings,
+      webSearchReady: false,
+    });
   });
 
   it("validates default provider, model, and SearXNG endpoint before saving", async () => {
@@ -4927,6 +4954,40 @@ describe("ChatService", () => {
     expect(selectionEntries?.[0]?.posture).toBe("compressible");
     expect(selectionEntries?.[0]?.label).toBe("report.pdf");
     expect(fakeDriver.acquireInputs[0]).toMatchObject({ mode: "chat" });
+  });
+
+  it("releases a Chat turn and the host drain if setup fails after acceptance", async () => {
+    const drain = new HostDrain({ now: Date.now });
+    const { service, fakeDriver } = openFixture({
+      runtimeScratch: {
+        forLaunch: async () => {
+          throw new Error("scratch unavailable");
+        },
+      },
+      nativeHarness: {
+        contextFor: () => [],
+        acceptTurn: (scope) => drain.accept(scope),
+        turnStarted: (scope) => drain.turnStarted(scope),
+        turnCompleted: async () => undefined,
+        turnEnded: (scope) => drain.turnEnded(scope),
+      },
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Scratch",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected a Chat thread.");
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      prompt: "Hello",
+    });
+    expect(fakeDriver.sentTurns).toHaveLength(0);
+    expect(service.read(created.thread.id).turns[0]?.attempts[0]?.outcome).toBe("interrupted");
+    expect(service.isTurnActive(created.thread.id)).toBe(false);
+    expect(drain.enter(10)).toEqual({ state: "drained" });
   });
 
   it("hands the thread's runtime scratch to the turn's runtime", async () => {
@@ -7560,6 +7621,7 @@ describe("ChatService", () => {
     if (scheduled.kind !== "thread-updated") throw new Error("Expected schedule.");
     const armed = service.read(created.thread.id);
     expect(armed.thread.usageResume?.status).toBe("scheduled");
+    expect((await service.bootstrap()).threads).toEqual([armed.thread]);
 
     const cancelled = await service.execute({
       kind: "cancel-chat-usage-resume",
@@ -7567,7 +7629,9 @@ describe("ChatService", () => {
       expectedVersion: armed.thread.version,
     });
     expect(cancelled).toMatchObject({ kind: "thread-updated" });
-    expect(service.read(created.thread.id).thread.usageResume).toBeUndefined();
+    const after = service.read(created.thread.id).thread;
+    expect(after.usageResume).toBeUndefined();
+    expect((await service.bootstrap()).threads).toEqual([after]);
   });
 
   it("refuses to schedule a resume for a parked attempt that discloses no reset", async () => {
@@ -14693,6 +14757,39 @@ describe("agent result delivery", () => {
     if (replayed.kind !== "turn-created") throw new Error("Expected turn-created result.");
     expect(replayed.turn.id).toEqual(delivered.turn.id);
     expect(withRuns.service.read(thread.id).turns).toHaveLength(1);
+  });
+
+  it("words the result of an agent the person started from a side task as that, not as a delegation", async () => {
+    const runs = new Map<string, AgentRun>();
+    const withRuns = openFixture({
+      agentRuns: {
+        getById: (runId) => runs.get(String(runId)),
+        resultText: () => "the agent's reply",
+        startedFromSideTask: (run) => runs.has(String(run.id)),
+      },
+    });
+    const created = await withRuns.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Parent",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const run = deliveryRunFor(created.thread.id);
+    runs.set(String(run.id), run);
+
+    const delivered = await withRuns.service.execute({
+      kind: "deliver-chat-agent-result",
+      threadId: created.thread.id,
+      expectedVersion: created.thread.version,
+      runId: run.id,
+    });
+    expect(delivered).toMatchObject({ kind: "turn-created" });
+    const sent = withRuns.fakeDriver.sentTurns[0];
+    expect(sent?.prompt).toContain(
+      "An agent the person started from a side task you offered has finished.",
+    );
+    expect(sent?.prompt).not.toContain("A subagent you delegated");
+    expect(sent?.prompt).toContain("the agent's reply");
   });
 
   it("delivers a child's result to a Chat parent that has already answered a turn", async () => {

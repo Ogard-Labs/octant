@@ -240,15 +240,15 @@ export function AutomationFileSourceStatus(props: {
                   </dd>
                 </div>
                 <div>
-                  <dt>Confirmed delivery</dt>
+                  <dt>Run confirmation</dt>
                   <dd>{review.automation.deliveryTarget.summary}</dd>
                 </div>
               </dl>
             )}
             <p>
-              Run once starts one new Work thread with the current profile, level and confirmed
-              delivery. Skip records these files as the new baseline without a run. Either starts a
-              new allowance of {automation.trigger.automaticStartLimit} automatic runs.
+              Run once starts one new Work thread with the confirmed settings. Skip records these
+              files as the new baseline without a run. Either starts a new allowance of{" "}
+              {automation.trigger.automaticStartLimit} automatic runs.
             </p>
             <p>{review?.source.heldFiles.length ?? 0} changed surviving files in this review:</p>
             <ul>

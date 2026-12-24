@@ -12,31 +12,24 @@ Update this specification with an approved change, following the
 
 ## First-run steps
 
-First run is a short run of counted steps: Providers, Project, Model (only
-when a model is on offer) and Mode, then **Your first thread**, the readiness
-view, which is the last step on the rail and in the count ("Step 5 of 5") and
-has the same footer as the others: Back and Skip setup outlined, the step's
-action filled, all 28px as a dialog's answers are. Setting up a provider from the Providers
-step, in its Add provider dialog or in Settings, answers that step:
-when the person comes back first run continues at Project, never on the step
-they left from, and the host still records no outcome until the person
+With a usable model, first run opens **Your first thread**. A person can go
+straight to a draft with **Start a thread**. If no model can answer yet,
+**Providers** opens first. A successful initial check can bring up the draft
+choices while the person waits. It leaves a page they have chosen or started
+using in place. **Skip setup** is always available outside an active import or
+save, as long as the host can record the outcome.
+
+The rail opens **First thread**, **Providers**, **Project** and, when available,
+**Model** directly. These are optional destinations. Each setup page has one
+**Continue** action that returns to the draft choices. The same happens after
+setting up a provider in Settings or successfully adding one in the dialog.
+The host saves the outcome only when the person
 finishes or skips.
 
 The readiness view is drawn in Settings' grouped rows. What a thread needs
-is one group of rows, each ending in **Ready** or a **Set up** button (the
-ordinary 28px button with 12px sides, so every Set up in the list is as
-wide); Updates is a switch row right under it. **Your other devices** is one
-row that opens signing in to [Octant Connect](octant-connect.md#where-it-appears),
-in a window on that computer. **Optional setup** is one
-group of folds whose heads are as tall as a row, last. Updates stands first
-because its switch is the one answer on this step a person must
-see: in a window about 700px tall it stays in view at first paint, while
-the folds may scroll. What opens inside a fold, such as Computer
-use's guide or the list of capabilities, is that fold's rows and text, with
-no second card: before, the step mixed tick lists, icon folds, cards and
-switches. The dialog is only as tall as its rail (about 22rem, more when
-Model is a step), because a fixed height left a band under Providers'
-short first step.
+depends on host capabilities. A usable model identifies its provider. Hosts
+that allow private drafts start with **No project** and offer a folder as an
+option. The [first-run rules](#first-run) describe these choices.
 
 ## First-run provider folder scan
 
@@ -242,8 +235,9 @@ and permissions. Built-in welcome pane titles read **New thread**, including
 for assistive technology. A custom pane title stays as written.
 If there is an unfinished draft, the action returns to it with its original
 kind. Otherwise a searchable list offers the current Project first when
-present, then **No project**, then the other enabled local folders. The last
-row adds a Project. Each folder shows its computer and directory name, with
+present, then **No project**, then the other enabled local and server
+folders. Server folders come from the same catalog as the composer. A server
+Work Project needs a binding revision to start a thread. The last row adds a Project. Each folder shows its computer and directory name, with
 the full path on hover. Cmd+1 to Cmd+9 select the first nine folders.
 Option+Cmd+N selects **No project** when offered. Scratch folders never
 appear as suggestions. Escape opens the draft directly. **New coordinator**
@@ -384,11 +378,10 @@ images counts as nothing chosen: switching back gives the pane to New thread
 with no Project, while a draft with text stays as it is.
 
 **The foot line.** One line of meta ink with strong-ink count figures: "2
-threads need you · 3 working · Home". The counts are ones the window already
-holds (the Inbox's waiting threads, and every working thread that is not
-snoozed or settled, which counts the pinned ones and coordinators that stand
-in the list and holds in the Projects arrangement, which has no foot), so
-nothing is read for them. A
+threads need you · 3 working · Home". The Inbox, Home and New thread share a single count including paired computers.
+It reads “in Inbox” when it includes workflow questions or unseen assigned
+work. Working includes pinned threads and coordinators still in the active
+list. Neither count starts another read. A
 count of none is left out, and the line keeps its one height whatever it says.
 **Home** opens [Home](#home) as the rail's Home does. The whole run centres
 symmetrically beneath the composer (maintainer decision, 2026-12-06); on narrow
@@ -613,9 +606,8 @@ of three host-drawn pieces:
   ([DESIGN.md: OctantStatusChip](../../DESIGN.md#octantstatuschip)) or the
   row's controls at its end; only a pass or a failure inks the chip, and a
   running or waiting word stays neutral; a row that answers where it stands draws itself in
-  its slot. A Code thread the agent finished that waits for the person to
-  confirm reads **Finished**, as its Board reason ("Finished, waiting for you
-  to confirm") does; **Waiting** is kept for one that waits on an answer or a decision. A pinned
+  its slot. Waiting describes a request or other blocker. Missing Git evidence
+  does not imply a finished turn. A pinned
   thread's line keeps its age whole and cuts the facts
   before it, so the chip beside a narrow row cuts a branch rather than
   reading "22m" as "2…".
@@ -1505,17 +1497,28 @@ rings each account's logo with what it has left, and names a limited account
 
 ## First run
 
-First-run setup asks only what a first task needs — a usable provider, a
-Project folder, a model, and the
-[mode](../architecture.md#security-and-authority) new threads start in
-(Auto pre-selected and marked Recommended, then Ask first, Accept edits, Plan,
-and Full access, in that order, each with the mode menu's line; Full access
-reads "No sandbox or prompts, still recorded" and is never pre-selected; Auto uses the provider's own reviewer or
-[Octant Shield](shield.md#octant-shield-1), so it is listed for every
-runtime, and where no reviewer can run the picker shows it unavailable with
-the reason; the pick becomes the default for every new Work and Code thread
-until changed in Settings › Chat & Work or Settings › Code, or for one Project) — and ends in one primary action, Start a thread,
-that opens the new-thread composer in that Project. Setup also asks once whether
+First run requires a usable provider and a model the selected thread can
+use. Offer **No project** as the initial choice only after Octant has read
+the local host's platform, Code settings and Project list. Windows and hosts
+that require a Git repository always need a Project. While any answer is
+missing, keep the folder requirement so setup cannot promise an unsupported
+draft or overlook a folder the person added.
+
+With **No project**, choosing **Start a thread** opens the normal Code draft.
+Sending the first message creates the private folder and starts the turn.
+If the person leaves the final step while settings are being saved, keep
+setup open and leave the draft unopened.
+
+**Your first thread** shows the [mode](../architecture.md#security-and-authority)
+new threads start in. Auto is selected where the provider's reviewer or
+[Octant Shield](shield.md#octant-shield-1) is available. Otherwise Ask first
+is selected and Auto shows the reason it is unavailable. Full access requires
+an explicit choice and the usual warning. Start accepts the displayed mode
+and waits for the host to record it. Skip leaves an untouched default alone.
+The choice applies to new Work and Code threads until the person changes it
+in Settings, in a Project or in the composer.
+
+Setup also asks once whether
 Octant may check for updates, and does not ask again whatever the answer
 (maintainer request, 2026-11-12). The question is an Updates card on the
 readiness view with one switch, Check for updates automatically, off until the
@@ -1530,8 +1533,8 @@ permission readiness are checked again when work is requested. After Skip, or
 in a later session with no ready instance, **Set up a provider** in the
 composer opens Providers & Models and returns to the same draft. In Code it
 is the primary action when both provider and Project are missing. Once a
-model is available, a draft without a Project outlines the Project picker
-and explains that Send starts a thread in the chosen folder. **Save draft** stays available throughout.
+model is available, a draft that requires a Project outlines the Project
+picker and explains that Send starts a thread in the chosen folder. **Save draft** stays available throughout.
 The Project picker groups saved Projects, folder and repository creation,
 and a route to Code settings beside the Git requirement when it applies.
 Clearing a selection where **No Project** is allowed keeps the draft without
@@ -1543,52 +1546,32 @@ lives in Settings › General, Appearance in Settings › Appearance, and
 Navigator's models in a section of Settings › Navigator & background tasks. No display name is inferred from the OS account. Continue retains
 compact recent-task rows and their status and Git cues.
 
-The first-run rail lists Providers, Project, Model when available, and Mode.
-An uncounted readiness view titled **Your first thread** follows these steps.
-The provider step explains how to skip setup and write a draft. The rail,
-step count, Continue and Back omit Model unless a provider can answer and
-the selected workspace offers a selectable model. If that choice disappears
-while Model is open, the wizard returns to Project. A missing model on the
-readiness view opens provider settings.
+The rail uses an icon and a short label for each destination. The current
+page is marked. **Model** appears only when a provider can answer and the
+selected workspace has a selectable model. Losing the last available model
+while the picker is open returns to **Providers**. The default model follows
+the selected folder's original kind. A model chosen on **Model** updates that
+default. The draft can also use the first selectable model without saving a
+new preference.
 
-Each step is pending, current, or completed. The marks are one set in one
-circle size: the current step is a filled card with its number filled, a pending
-step shows its number in a hairline ring, and a completed step shows a check.
-The step body scrolls, keeping save warnings and Back, Skip setup and Continue
-in view below it. Back and Skip setup are outlined, as a dialog's way out is,
-and so is every other action in a step (Set up a provider, Set up, Scan
-again, Check connection); filled grey, they were a third look beside the
-outlined Cancel of the app's other dialogs. **Check again** is a quiet ghost
-button straight after Set up a provider, because both act on the one list:
-at the row's far end it stood 405px from its partner. None is bare text. A group of
-answers is drawn as a Settings group (inset rows, rounded card), and the Mode
-step's choices are left-aligned rows that each lead with a radio mark. A
-check means the person moved forward from that step and the host holds its
-answer. A step nobody has reached stays pending even when its answer already
-exists, such as a Project made earlier, and so does a step walked past without
-one. The
-Project step offers active folders in a single list. It leaves out Chat
+The Project step offers active folders in a single list. It leaves out Chat
 Projects, hidden private folders and disabled kinds. An existing folder keeps
 its binding and its model defaults. **Choose a folder…** uses the same Project
 creation surface as New thread. Git initialization stays an explicit choice.
-A newly added folder becomes the first task's Project. The Model step records
-the default for the selected folder's original kind and shows which model
-will start the first thread. The permission step is independent of that choice.
-The readiness view reports provider, Project,
-and model separately; a missing fact opens its exact setup surface, and Start a thread
-appears only when all three hold. Its heading reads Ready to start only then and
-otherwise names what is missing (Needs a provider and a model). Answers still write through to the settings
+A newly added folder becomes the first task's Project. Where supported,
+**No project** clears the folder selection.
+
+The readiness view shows the model with its provider and the Project in
+Settings rows. **Change** opens the corresponding page. A missing prerequisite
+gets a **Set up** button and the heading names what is missing. The primary
+action offers **Start a thread** when the model and destination are usable.
+Answers still write through to the settings
 that own them. First run records its outcome only after every answer has landed. When
 the host refused an answer, the first press of Skip setup or the primary action
 says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
-The readiness view puts provider, Project and model first in a compact list.
-Each ready answer has a check. A missing answer's row ends in an outlined
-**Set up** button (named "Set up Provider" and so on) that opens its setup
-surface; the name stays plain row text, because an underlined name was a link
-style nothing else in the app used. On narrow screens details sit below each label.
-When all three are ready, **Choose a first message** offers three editable
+With a selected Project and model, **Choose a first message** offers three editable
 starting points for the selected workspace. Code can suggest reviewing recent
 changes when a connected repository is known. Choosing a suggestion previews
 the text. Selecting it
@@ -1628,9 +1611,10 @@ connected repository confirms a Git remote. A fallback host alone leaves it
 results. Both disclosures are optional and add no counted step.
 
 Where available, **Bring in past sessions** follows the checks.
-**Memory and capabilities** ends the group. **Explore capabilities**
-covers Browser, helper agents and person memory. Dismissing it leaves Computer
-use available. The separate **Updates** question follows the group. See
+**Memory and capabilities** ends the group. Opening it reads the current
+memory and helper settings. **Explore capabilities** covers Browser, helper
+agents and person memory. Dismissing it leaves Computer use available. The separate **Updates** question appears above permissions and
+optional setup. See
 [Optional capabilities](#optional-capability-card-in-your-first-task).
 
 The dialog keeps one height on every step, the height the tallest step takes
@@ -1645,14 +1629,13 @@ reserves room for the next row when possible. Keyboard focus stays on the opener
 immediate. Later results leave the
 scroll position alone. A recessed rail pairs the Octant
 mark with a welcome, short step names and a quiet line drawing. Step
-descriptions stay available to assistive technology. The main column pairs
-an action heading with the step count. The borderless footer anchors Back on
-the left and Skip setup and Continue on the right.
+descriptions stay available to assistive technology. The footer keeps
+**Skip setup** and the current action in view.
 The final actions fit in one row at 320 and 350 px with 13 or 16 px text.
 The dialog can use half of each outer margin before the actions wrap for
 larger labels. In a narrow dialog the
 steps move above the answers and scroll with them. At the smallest widths
-only their numbered or checked markers show. In a very short window the
+only their icons show. In a very short window the
 dialog can also scroll to keep the footer reachable.
 
 The Providers step opens with **Choose your providers** and a reminder that
@@ -1687,7 +1670,7 @@ contrast. Missing providers and unconfirmed installations that are off keep
 muted marks. The switch stands alone at the trailing edge. Its accessible
 name includes the Enable action, the provider and its state.
 With the host's provider registry available, **Set up a provider** opens the
-account wizard in place. Closing it returns to the same step. An enabled
+account wizard in place. Cancelling returns to Providers. An enabled
 Codex account or Claude Code subscription that needs authentication offers
 **Sign in** first, before the quieter **Manage** in both reading and
 keyboard order. The same sign-in is available when connecting a new account.

@@ -57,7 +57,6 @@
     "./code-checkout-fetch-policy": "./src/codeCheckoutFetchPolicy.ts",
     "./code-worktree-naming": "./src/codeWorktreeNaming.ts",
     "./code-worktree-source-policy": "./src/codeWorktreeSourcePolicy.ts",
-    "./delivery-target-policy": "./src/deliveryTargetPolicy.ts",
     "./push-label-policy": "./src/pushLabelPolicy.ts",
     "./linked-prompt-policy": "./src/linkedPromptPolicy.ts",
     "./push-notification-policy": "./src/pushNotificationPolicy.ts",

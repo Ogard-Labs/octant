@@ -55,12 +55,16 @@ Chat navigation answers at most 1,000 rows by descending `updatedAt`, cut in
 SQL. A reader that sends `reads=pages` is told the list was cut with `truncated` and
 `nextCursor`, and `?reads=pages&before=<cursor>` answers the next 1,000. A
 plain read gets the rows alone. Paging and changes cannot be combined. The
-running-thread read lists a running Chat of any age. The desktop sidebar takes
-its Chat rows from the Chat bootstrap and their activity marks from the newest
-page alone, so a Chat past the first 1,000 stays listed without a mark. A new,
-retried or resumed turn moves a Chat to the top of that order as it starts. The
-reply arriving or finishing does not move it again, so an unread or waiting Chat
-falls past the cut only when 1,000 other Chats changed after it last moved.
+running-thread read lists a running Chat of any age. Outside Chat, the desktop
+can build the sidebar from navigation alone, including Tools off, parent thread,
+restart and automatic settlement choices. It reads the full bootstrap when
+Chat or another surface needs its settings or detailed threads. A plain read
+of exactly 1,000 rows cannot prove the list is complete, so the desktop also
+takes the full bootstrap then. Older Chats stay listed, with activity marks
+from the newest page alone. A new, retried or resumed turn moves a Chat to
+the top of that order as it starts. The reply arriving or finishing does not
+move it again, so an unread or waiting Chat falls past the cut only when
+1,000 other Chats changed after it last moved.
 
 Code navigation, Code bootstrap and the running-thread read list threads that
 are not archived, and the Work bootstrap does the same, so a list stops growing
@@ -142,6 +146,17 @@ authority as that bootstrap. Both refuse a query string. The command line and
 the phone read them when they need no thread list: a default model, a default
 access level, or the branch prefix. A host that predates a route answers 404,
 and the client reads that mode's bootstrap instead.
+The desktop reads Work defaults at startup, on a settings change and after a
+required snapshot. A Work navigation notice with `workSettingsChanged: false`
+does not invalidate those defaults. Older hosts omit the field, so their
+Work navigation notices still trigger a read. An older response cannot
+replace a newer save.
+
+The repository copy action uses the local list of connected computers to
+decide whether to offer the dialog. Only the open dialog checks which
+computers the person may use. A fixed destination checks just that computer.
+Read remote Project lists for ranking only when there are multiple eligible
+destinations. A new connection must establish its own authority.
 
 ## Pending requests
 
@@ -608,8 +623,10 @@ while it ran joins that turn's prompt too. A Canvas is one `canvas` document fil
 thread its provenance names: its title and the text, titles, labels and cells
 of its blocks, read by field name (never an id, URL or colour); each version
 replaces the words, and a Canvas hit names its `canvasId` and `canvasTitle`
-and no turn. Who may
-read a Canvas is who may open that thread, so the listing rule above covers
+and, when available for a published visual, the turn that hosts it.
+The visible words captured at publication are a separate indexed part of that
+document. A revision removes that part. The host derives the turn from the
+last prompt in that thread at creation. Who may read a Canvas is who may open that thread, so the listing rule above covers
 it. A title, prompt, or Work reply keeps at most its
 first 256 KB, and a turn's joined tool steps their newest 32 KB.
 The projection is derived and rebuilt from the journal; Chat and Code text is

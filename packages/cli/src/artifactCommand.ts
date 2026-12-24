@@ -1,21 +1,20 @@
 import { randomUUID } from "node:crypto";
-import { chmod, lstat, mkdir, readFile, rm } from "node:fs/promises";
-import { join, resolve, sep } from "node:path";
+import { chmod, lstat, mkdir, rm } from "node:fs/promises";
+import { resolve, sep } from "node:path";
 import { decodeUtcTimestamp } from "@octant/contracts";
 import type { HostUpdateFailureReason, HostUpdateStep } from "@octant/contracts/host-update";
 import {
   acquireHostRuntimeOwner,
-  decodeHeadlessArtifactSignature,
+  claimHostUpdateContextFile,
   deriveHostRuntimeHostId,
   evaluateInstallationAction,
-  HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
+  installDirectoryIdentity,
   HostRuntimeOwnershipError,
   isInstallationOrigin,
   isPathConfinedWithin,
   prepareHostRuntimePaths,
   readHostRuntimeProcessStart,
   readHostUpdateContextFile,
-  readInstallationRecord,
   requestHostRuntimeControl,
   resolveInstallation,
   writeHostUpdateResultFile,
@@ -27,6 +26,8 @@ import {
   type HostUpdateContextFile,
   type HostUpdateResultFile,
   type InstallationOrigin,
+  type InstallOperation,
+  HostUpdateLockError,
 } from "@octant/host-runtime";
 import { pruneUpdateStorageAfterUpgrade } from "./updateStorageCleanup";
 import {
@@ -41,6 +42,7 @@ import {
   type HeadlessArtifactSignaturePolicy,
   type HeadlessBackupReceipt,
   type HeadlessUpgradePorts,
+  type UpgradeHeadlessArtifactOptions,
 } from "./artifactInstall";
 import { OfflineStoreRestoreError, restoreOfflineStoreBackup } from "./offlineStoreRestore";
 import { createUserServiceManager, type UserServiceManager } from "./serviceManager";
@@ -194,6 +196,7 @@ export interface RunHeadlessArtifactCliCommandOptions {
    * private first.
    */
   readonly stateDirectory?: string;
+  readonly configDirectory?: string;
   readonly ports: HeadlessUpgradePorts;
   readonly stdout: OutputWriter;
   readonly stderr: OutputWriter;
@@ -259,18 +262,13 @@ export async function runHeadlessArtifactCliCommand(
         installRoot: command.installRoot,
         runtime: options.runtime,
         signature: signaturePolicy(command.selfBuilt),
+        onInstalled: (operation) =>
+          recordInstalledOwnership({
+            operation,
+            selfBuilt: command.selfBuilt,
+            ...(command.origin === undefined ? {} : { origin: command.origin }),
+          }).catch(() => undefined),
       });
-      await recordInstalledOwnership({
-        installRoot: command.installRoot,
-        artifactRoot: command.artifactRoot,
-        selfBuilt: command.selfBuilt,
-        origin:
-          command.origin ??
-          (existingInstallation.origin === "unknown" ? "cli-install" : existingInstallation.origin),
-        ...(existingInstallation.record?.installedAt === undefined
-          ? {}
-          : { previousInstalledAt: existingInstallation.record.installedAt }),
-      }).catch(() => undefined);
       stdout.write(`Octant ${report.version} installed at ${command.installRoot}.\n`);
       return 0;
     }
@@ -306,11 +304,20 @@ export async function runHeadlessArtifactCliCommand(
         updateContext !== undefined ? { kind: "release-keys" } : signaturePolicy(command.selfBuilt);
       try {
         const report = await upgradeHeadlessArtifact({
+          ...(updateContext === undefined
+            ? {}
+            : { expectedFromVersion: updateContext.fromVersion }),
           artifactRoot: command.artifactRoot,
           installRoot: command.installRoot,
           runtime: options.runtime,
           signature: effectiveSignature,
+          sourceSignature: signaturePolicy(existingInstallation.owner === "self-built"),
           ports: options.ports,
+          onUpgraded: createUpgradeCompletion({
+            selfBuilt: effectiveSignature.kind === "self-built",
+            configDirectory: options.configDirectory,
+            dataDirectory: options.dataDirectory,
+          }),
         });
         if (updateContext !== undefined) {
           await finalizeUpdateContext(updateContext, options.stateDirectory, {
@@ -337,25 +344,6 @@ export async function runHeadlessArtifactCliCommand(
           });
         }
         if (report.outcome === "upgraded") {
-          await recordInstalledOwnership({
-            installRoot: command.installRoot,
-            artifactRoot: command.artifactRoot,
-            selfBuilt: effectiveSignature.kind === "self-built",
-            origin:
-              existingInstallation.origin === "unknown"
-                ? "cli-install"
-                : existingInstallation.origin,
-            ...(existingInstallation.record?.installedAt === undefined
-              ? {}
-              : { previousInstalledAt: existingInstallation.record.installedAt }),
-            healthyVersion:
-              report.fromVersion !== report.toVersion ? report.fromVersion : report.toVersion,
-          }).catch(() => undefined);
-          await pruneUpdateStorageAfterUpgrade({
-            installRoot: command.installRoot,
-            dataDirectory: options.dataDirectory,
-            keepFallbackCount: 1,
-          }).catch(() => undefined);
           stdout.write(
             `Octant upgraded from ${report.fromVersion} to ${report.toVersion}` +
               (report.storeMigration ? " with a store migration.\n" : ".\n"),
@@ -496,7 +484,7 @@ export async function runHeadlessArtifactCliCommand(
     }
     return report.outcome === "uninstalled" ? 0 : 1;
   } catch (error) {
-    if (error instanceof HeadlessInstallError) {
+    if (error instanceof HeadlessInstallError || error instanceof HostUpdateLockError) {
       stderr.write(`${error.message}\n`);
       return 1;
     }
@@ -530,6 +518,9 @@ async function loadConfinedUpdateContext(
   }
   const context = await readHostUpdateContextFile(contextPath);
   if (context === undefined || !isPathConfinedWithin(stateDirectory, context.resultPath)) {
+    return undefined;
+  }
+  if (context.claimRequired && !(await claimHostUpdateContextFile(contextPath, "claimed"))) {
     return undefined;
   }
   return context;
@@ -582,8 +573,13 @@ function mapUpgradeErrorToResult(error: unknown): {
   readonly step: HostUpdateStep;
   readonly failureReason: HostUpdateFailureReason;
 } {
+  if (error instanceof HostUpdateLockError && error.code === "operation-busy") {
+    return { step: "verify", failureReason: "already-updating" };
+  }
   if (error instanceof HeadlessInstallError) {
     switch (error.code) {
+      case "confirmation-mismatch":
+        return { step: "verify", failureReason: "version-mismatch" };
       case "artifact-unsigned":
         return { step: "verify", failureReason: "untrusted-signature" };
       case "artifact-rejected":
@@ -647,8 +643,7 @@ export function createLocalHeadlessUpgradePorts(
     },
     requestOwnerStop: async () => {
       const response = await options.control.request({ type: "stop", principal: "local" });
-      // No listening owner means the host is already stopped.
-      if (response === undefined) return true;
+      if (response === undefined) return "already-stopped";
       return response.ok === true;
     },
     acquireMaintenanceOwner: async () => {
@@ -734,12 +729,19 @@ export function createHostHeadlessUpgradePorts(
   paths: HostRuntimePaths,
   serviceManager: Pick<
     UserServiceManager,
-    "install" | "start" | "stop" | "status"
+    "checkInstallTarget" | "install" | "start" | "stop" | "status"
   > = createUserServiceManager({ paths, uid: paths.uid }),
 ): HeadlessUpgradePorts {
   return createLocalHeadlessUpgradePorts({
     dataDirectory: paths.dataDirectory,
-    control: { request: (request) => requestHostRuntimeControl(paths, request) },
+    control: {
+      request: async (request) => {
+        // Both upgrade and rollback reinstall the service after switching current.
+        // Reject an unsafe unit while the previous owner can still serve requests.
+        if (request.type === "stop") await serviceManager.checkInstallTarget?.();
+        return requestHostRuntimeControl(paths, request);
+      },
+    },
     serviceManager: {
       start: async () => {
         // requestOwnerStop stops main.mjs, and maintenance ownership releases as
@@ -779,44 +781,58 @@ export function createHostHeadlessUpgradePorts(
   });
 }
 
-async function recordInstalledOwnership(input: {
-  readonly installRoot: string;
-  readonly artifactRoot: string;
+/** Both upgrade paths must record the actual rollback source before pruning. */
+export function createUpgradeCompletion(options: {
   readonly selfBuilt: boolean;
-  readonly origin: InstallationOrigin;
-  readonly previousInstalledAt?: string;
-  readonly healthyVersion?: string;
+  readonly configDirectory: string | undefined;
+  readonly dataDirectory: string;
+}): NonNullable<UpgradeHeadlessArtifactOptions["onUpgraded"]> {
+  return async (report, operation) => {
+    try {
+      await recordInstalledOwnership({ operation, selfBuilt: options.selfBuilt, report });
+      if (options.configDirectory !== undefined)
+        await pruneUpdateStorageAfterUpgrade({
+          operation,
+          configDirectory: options.configDirectory,
+          dataDirectory: options.dataDirectory,
+        });
+    } catch {
+      // The upgrade is already healthy. Leave storage intact if recording failed.
+    }
+  };
+}
+
+async function recordInstalledOwnership(input: {
+  readonly operation: InstallOperation;
+  readonly selfBuilt: boolean;
+  readonly origin?: InstallationOrigin;
+  readonly report?: { readonly fromVersion: string; readonly toVersion: string };
 }): Promise<void> {
+  const { installRoot, rootIdentity } = input.operation;
+  const selected = await resolveInstallation({ installRoot });
+  if (
+    installDirectoryIdentity(installRoot) !== rootIdentity ||
+    !evaluateInstallationAction(selected, "upgrade-artifact").allowed ||
+    (input.report && selected.selectedVersion !== input.report.toVersion)
+  )
+    throw new HostUpdateLockError("installation", "lock-unavailable");
   const now = new Date().toISOString();
-  const sigText = input.selfBuilt
-    ? undefined
-    : await readFile(join(input.artifactRoot, HEADLESS_ARTIFACT_SIGNATURE_FILENAME), "utf8").catch(
-        () => undefined,
-      );
-  const sig = sigText === undefined ? undefined : decodeHeadlessArtifactSignature(sigText);
-  const existing = await readInstallationRecord(input.installRoot);
-  const prior = existing.status === "ok" ? existing.record : undefined;
-  await writeInstallationRecord(input.installRoot, {
+  const prior = selected.record;
+  const ring = input.selfBuilt ? prior?.ring : (selected.signedRing ?? prior?.ring);
+  const healthyVersion = input.report?.fromVersion ?? prior?.lastHealthyVersion;
+  const healthyAt = input.report ? now : prior?.lastHealthyAt;
+  await writeInstallationRecord(installRoot, {
     schemaVersion: 1,
     owner: input.selfBuilt ? "self-built" : "self-managed",
-    origin: input.origin,
-    installedAt: input.previousInstalledAt ?? prior?.installedAt ?? now,
+    origin: input.origin ?? prior?.origin ?? "cli-install",
+    installedAt: prior?.installedAt ?? now,
     updatedAt: now,
-    ...(sig !== undefined
-      ? { ring: sig.ring }
-      : prior?.ring !== undefined
-        ? { ring: prior.ring }
-        : {}),
-    ...(input.healthyVersion !== undefined
-      ? { lastHealthyVersion: input.healthyVersion, lastHealthyAt: now }
-      : prior?.lastHealthyVersion !== undefined
-        ? {
-            lastHealthyVersion: prior.lastHealthyVersion,
-            ...(prior.lastHealthyAt === undefined ? {} : { lastHealthyAt: prior.lastHealthyAt }),
-            ...(prior.lastHealthyStoreVersion === undefined
-              ? {}
-              : { lastHealthyStoreVersion: prior.lastHealthyStoreVersion }),
-          }
-        : {}),
+    ...(ring === undefined ? {} : { ring }),
+    ...(prior?.packageManager === undefined ? {} : { packageManager: prior.packageManager }),
+    ...(healthyVersion === undefined ? {} : { lastHealthyVersion: healthyVersion }),
+    ...(healthyAt === undefined ? {} : { lastHealthyAt: healthyAt }),
+    ...(prior?.lastHealthyVersion === healthyVersion && prior?.lastHealthyStoreVersion !== undefined
+      ? { lastHealthyStoreVersion: prior.lastHealthyStoreVersion }
+      : {}),
   });
 }

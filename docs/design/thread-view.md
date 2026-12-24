@@ -904,8 +904,8 @@ follows the page's own size messages within the running tier's bounds; a page
 that loads a second page or floods the window stops with a note. A host that
 cannot serve the app shows its reason as a quiet note. The view is loaded
 only when a row draws one. The desktop app draws the page in its prototype host,
-on a canvas in the same place, with Stop outside it. The phone draws a Work or
-Code turn's apps in a WebView 360pt tall under the turn's calls once their run
+on a canvas in the same place, with Stop outside it. The phone draws a Chat, Work or
+Code turn's apps in a WebView 360pt tall when inline under the turn's calls once their run
 is open (a live run, one the reply-detail level opens, or one the person
 opens), so opening a long thread on the phone starts no WebView for a settled
 turn's folded calls, with the same quiet line, notes,
@@ -1068,10 +1068,10 @@ pairs them in that order, renamed threads included; otherwise an id takes the
 text its thread's title reads as now, unless an unlisted or renamed thread could
 stand there instead. A chip only ever opens a thread the message mentioned.
 A mention of a thread the window does not list, text no id
-claims, and a message sent before ids were stored stay the text they were. A
-side task's receipt and its "Report from side task" row open the same card from
-the task's title, for the thread it started, while the window lists that
-thread. As on a sent chip, no line says what a turn reads. A report carries the
+claims, and a message sent before ids were stored stay the text they were. The
+receipt of a side task that started a thread, and its "Report from side task"
+row, open the same card from the task's title, for the thread it started, while
+the window lists that thread. As on a sent chip, no line says what a turn reads. A report carries the
 id of the thread that reported, so side tasks sharing a title never stand in for
 one another; a report journaled before reports carried it is delivered with the
 id of the thread it is filed under, and one already delivered without it stays
@@ -1241,7 +1241,13 @@ child's report back renders the same way but honestly attributed: a
 left-aligned "Report from side task" card naming the task and its outcome
 (finished, failed, or cancelled), the reply as Markdown when one was kept,
 and a note that it was cut short when the host truncated it — never the
-person's own right-aligned message.
+person's own right-aligned message. Only a thread a side task started reports
+this way; an agent started from a side task delivers the ordinary child-result
+card, whose task line reads "From a side task: <title>" with the full task
+behind Details. The title is the task's first paragraph when that is one line
+of at most 80 characters, which is the offer's title wherever the title and
+prompt fit the task together. A task sent as the prompt alone reads after the
+same label, a short first line of its own standing where the title would.
 
 Subagents the provider runtime started itself are rows in the same card,
 counted and previewed by the same rules as managed runs, finished ones
@@ -1360,22 +1366,11 @@ under the thread that suggested it in the sidebar, joined by a thin hairline
 elbow, even when it runs on its own worktree; the host remembers that link
 past later replies and restarts, and answers it to a window only for threads
 its sidebar already lists. A task whose parent is not in the same list stays
-where it is. A thread started from a side task joins the same nesting: the
-host replays the journaled start into the same link a suggested follow-up
-carries. Side-task offers stack above them as hairline cards: a target icon
-(branch for a worktree, new-message otherwise), the title, a dismiss control,
-the one-line reason, a collapsed "Prompt" disclosure, and one primary
-**Start in new worktree** / **Start in new thread** button. Once started, the
-receipt names where the work went and, beside its Open link, the child
-thread's live state in the sidebar rows' own vocabulary — **Working**,
-**Needs you**, or **Finished** — read from the same navigation facts those
-rows use, so receipt and row never disagree. A child the window cannot read
-shows no state rather than a guessed one. Beside the state the receipt
-carries a link-variant **Stop reporting** / **Resume reporting** control
-that switches whether the child's ended turns are owed back to this thread;
-the switch is journaled on the child's report record and reads back on the
-next list. A started receipt stays in the list while the child may still
-report, past the ten newest other offers (the fifty newest starts are kept).
+where it is. A thread a side task started before side tasks ran as agents
+joins the same nesting: the host replays the journaled start into the same
+link a suggested follow-up carries. Side tasks themselves are not follow-up
+cards; they sit inline in the transcript
+([Side tasks in the transcript](#side-tasks-in-the-transcript)).
 
 On the phone an Octant Harness reply's suggestions are chips at the end of the
 transcript. A tap shows where one runs and its prompt, and a button named for
@@ -1385,6 +1380,59 @@ already there or the new thread's. A start whose answer never reached the phone
 stays on screen as not confirmed, also after a reconnect, with **Try again**,
 until the computer answers for it or a later reply takes its place. The computer
 gives a repeat the first start's answer, so nothing starts twice.
+
+## Side tasks in the transcript
+
+A side task the agent offers mid-turn is a hairline card inline in the
+transcript, after the reply of the turn that offered it (an offer without a
+turn sits after the last reply), never above the composer
+([Native harness: side tasks](native-harness.md#side-tasks)). It shows the
+title, a dismiss control, the one-line reason, a collapsed "Prompt"
+disclosure, and one question: "Start an agent for this, or do it here?"
+(maintainer decision, 2026-12-24).
+
+- **Context.** Two choices, "Fresh" and "Include this conversation", start on
+  the one the agent suggested. "Include this conversation" is held while the
+  offering reply is still running, with the hint "Available when this reply
+  finishes."
+- **Actions.** A primary **Start agent** (reading "Starting…" while busy) and
+  an outline **Do it here**. One hint line says what an agent can do in the
+  mode: Chat "An agent researches and reports back here. It cannot change
+  anything.", Work "An agent works in this Project's folder and reports back
+  here.", Code "An agent works in its own worktree from the last commit and
+  reports back here."
+- **Outside content.** When the host refuses the start because the thread has
+  read outside content and its person has not yet let it start agents, the
+  card shows the host's question and the primary button reads **Allow and
+  start agent**; the offer stays open until the person answers. A Work or
+  Code thread in Plan is offered no such yes: the host's sentence says the
+  thread cannot be allowed to start agents in Plan. Any other refusal shows
+  the host's sentence on the card and leaves the offer open.
+- **Focus.** Starting an agent moves no focus and opens nothing.
+
+Once answered, the card shrinks to a one-line receipt. A started agent's
+receipt reads its title, "Agent started", the agent's status in the words the
+agent rows use, and **Open**, which opens the agent's pane beside the thread
+([A subagent as a thread](#a-subagent-as-a-thread)). When the agent's result
+could not be delivered to the thread (delivery `failed` or `invalidated`), the
+receipt says "Result not delivered here", so nothing is lost silently; Open
+still shows the agent and its result. An agent's receipt has no reporting
+control: its result comes back to the thread as a child result.
+
+The receipt of a thread a side task started before side tasks ran as agents
+keeps its form: where the work went and, beside its Open link, the child
+thread's live state in the sidebar rows' own vocabulary — **Working**,
+**Needs you**, or **Finished** — read from the same navigation facts those
+rows use, so receipt and row never disagree. A child the window cannot read
+shows no state rather than a guessed one. Beside the state the receipt
+carries a link-variant **Stop reporting** / **Resume reporting** control
+that switches whether the child's ended turns are owed back to this thread;
+the switch is journaled on the child's report record and reads back on the
+next list.
+
+Started receipts stay in the list past the ten newest other offers (the fifty
+newest starts are kept): an agent's receipt is the way back to it, and a
+thread started earlier may still report.
 
 ## Turn figures and plan usage
 
@@ -1787,6 +1835,24 @@ on the draft and lists each model's outcome: a refused model shows its reason
 and leaves the threads that started running. A reviewed planner proposal is one
 exact thread and starts on one model.
 
+### Preview comparison
+
+In the window’s Code start composer, **+ → Preview comparison** opens a local
+setup for an active repository Project. Offer it once the draft has Git refs
+or remotes. Leave it out of scratch, plain-folder, server, coordinator and
+fixed-proposal drafts. Switching computer, Project or folder binding closes it.
+
+Copy the draft’s chosen model and any models added with Shift into the
+preview. The person can change all four slots there. Validate against the
+[comparison rules](agent-runs.md#compare-alternatives) as the catalog and
+Project policy change. Keep a lost choice visible and explain which pair to
+replace. Preserve pasted line breaks so the person sees a check error before
+any lines could be joined.
+
+The only exit is dismissal. Discard the selections and check without changing
+the draft or its Send action. The preview makes no provider or host request,
+creates no thread or worktree and saves nothing.
+
 ### Saved drafts
 
 The desktop and web composer in Chat, Work, and Code offers **Saved drafts**
@@ -1935,12 +2001,12 @@ of an expanded list fades over the last 12px while more rows remain below.
 The popup is at most 456px wide and 352px tall. A short catalogue sizes
 to the longest unfiltered provider list plus its settings. At the default
 size, three models take 174px, or 224px with effort. A list past five models,
-grouped catalogues, a provider's unavailable note and benchmark advice use the
+grouped catalogues and a provider's unavailable note use the
 full frame, with the single-model exceptions below. The endpoint models' note
 and their group's name add their own room to a short list instead (given the
 full frame, three endpoint models stood over 120px of nothing). Each extra setting takes another
 row until the frame reaches its height limit.
-A single model without benchmark advice is as tall as its rows, with or
+A single model is as tall as its rows, with or
 without a runtime note, up to the full frame: a fixed floor left blank space
 under the model and down the rail whenever the note was shorter than the floor
 allowed for. Long notes scroll within half the pane to leave the model
@@ -2304,24 +2370,21 @@ host's current version; conflicting edits refresh the list and preserve the
 person's unsent text. A failed enqueue leaves the draft and attachments in the
 composer. Reopening a thread reads the accepted queue from the host without
 resending it. Queue controls remain keyboard accessible and wrap at narrow
-widths. Steering goes through the queue's own send. A message sent now (steered,
-or sent as the next turn) closes the thread's waiting [secret
-card](#secret-cards) when its sender may answer an approval card there; a
-message kept for the next turn, or sent into a paused or held queue, closes
-none. In Work and Code it also declines every approval card the thread shows,
-on the computer and on the phone, each through its own Deny; the first whose
-runtime takes a reason gets the message as its reason, and a message the
-runtime took that way is not sent again, though it still closes the waiting
-secret card, as a reason the runtime took from the card's own field does.
-A Chat message sent now declines no approval card; it closes only the waiting
-secret card, as before (maintainer decision, 2026-12-13).
-Otherwise the message follows the
-declines once. A message with files or added context passes no reason. If a
-denial is refused, a new approval arrives meanwhile, or the draft changed,
-nothing is sent and the message stays. Send now on a queued message does the
-same. A message kept for the next turn or sent into a paused or held queue, a
-queued message the queue sends later, a routine and a host service decline
-nothing.
+widths.
+
+Sending a follow-up or choosing **Send now** on the computer or phone leaves
+pending approvals unanswered. The person can still choose **Deny** or give
+feedback in the approval card's own field. Composer text never becomes a
+reason for denial. Steering goes through the queue. **Send now** acts on the
+existing message by ID in one queue command. The client never delivers its
+text separately or removes it after sending. If the host refuses the command,
+the message stays queued and the person can try again.
+
+In Work and Code a message sent now closes the thread's waiting
+[secret cards](#secret-cards) when its sender may answer an approval there.
+The host never treats the message as a secret. An explicit decline reason
+the runtime takes with a denial also closes those cards. A message kept for
+the next turn or sent into a paused or held queue leaves them open.
 
 Settings › General › Composer › **While a turn runs** chooses, for this client
 only, what a Chat, Work or Code message sent during a turn does: **Steer** (the
@@ -2381,10 +2444,10 @@ On the paired phone, a Work or Code thread's composer stays editable while a
 turn runs; what the person sends then joins the host's queue and waits for
 that turn to end, since the host never steers a paired device's message
 ([Drafts and accepted messages](thread-data.md#drafts-and-accepted-messages)
-says why, and why a decline reason from the device still reaches the agent
-with its denial). The
-queue shows above the phone's composer, and each message the host still holds
-unsent can be edited, removed or sent now there. A paired device's message
+says why, and why feedback on an explicit denial can reach the agent
+with that denial). The queue shows above the phone's composer. Each message
+the host still holds unsent can be edited, removed or sent now there.
+A paired device's message
 still never steers, so on the phone Send now moves it to the front for the
 next turn, and the phone has no Steer or Queue choice. A device paired by
 someone other than the host's own person may move only its own message: Send
@@ -2493,8 +2556,9 @@ that action is unambiguous. A single entry reads after the state as
   ("Missed Thu 2:30 PM") held for the thread.
 - **Working subagents** (Work and Code; maintainer decision, 2026-11-26):
   managed runs still queued, starting, or running, provider-started children
-  observed as working since the host started, and started side-task child
-  threads whose turn is currently working. While this row shows, the folded
+  observed as working since the host started (an agent started from a side
+  task is a managed run), and threads a side task started before side tasks
+  ran as agents whose turn is currently working. While this row shows, the folded
   subagents card yields its "Waiting on…" head line to counts so the two never
   repeat each other.
 
@@ -2525,8 +2589,9 @@ aligned columns:
 - **Wake-ups:** fire time and prompt, with **Cancel**, plus **Run now** for a
   missed wake-up.
 - **Working subagents:** first line of the task and kind ("Managed agent",
-  "Started by provider", or "Side task"), with **Open** for every kind and
-  **Stop** for managed runs only.
+  "Started by provider", or "Side task" for a thread a side task started),
+  with **Open** for every kind and **Stop** for managed runs only. An agent
+  started from a side task is a managed agent named by the offer's title.
 
 When the last entry ends while the dialog is open it says so and stays until
 closed. Showing the row or the dialog vouches for nothing: a watch a restart

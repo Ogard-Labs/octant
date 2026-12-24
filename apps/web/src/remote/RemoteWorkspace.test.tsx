@@ -372,6 +372,7 @@ describe("RemoteWorkspace", () => {
       computerUse: 0,
       chatNavigation: 0,
       workNavigation: 0,
+      workSettings: 0,
       codeNavigation: 0,
       projects: 0,
       extensions: 0,
@@ -1304,8 +1305,10 @@ describe("RemoteWorkspace", () => {
 
   it("opens the thread a desktop window chose from its list of another computer's threads", async () => {
     const { clients, coordinator } = coordinatorFixture();
-    render(
+    const onActiveThreadChange = vi.fn();
+    const { unmount } = render(
       <RemoteCodeSurface
+        onActiveThreadChange={onActiveThreadChange}
         actsAsHostPerson
         clients={clients}
         connected
@@ -1322,6 +1325,9 @@ describe("RemoteWorkspace", () => {
     expect(
       await screen.findByRole("article", { name: "Proposed worker: Fix the flaky test" }),
     ).toBeInTheDocument();
+    expect(onActiveThreadChange).toHaveBeenLastCalledWith(coordinator.id);
+    unmount();
+    expect(onActiveThreadChange).toHaveBeenLastCalledWith(undefined);
   });
 
   it("opens a to-do-selected Code thread while continuation links are isolated", async () => {
@@ -3296,6 +3302,7 @@ describe("RemoteWorkspace", () => {
     expect(
       await screen.findByRole("menuitem", { name: "Use Claude artifacts instead of Canvas" }),
     ).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Mark done" })).toBeNull();
     full.unmount();
 
     render(
@@ -3309,7 +3316,8 @@ describe("RemoteWorkspace", () => {
     );
     await screen.findByLabelText("Bound provider and model");
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
-    expect(await screen.findByRole("menuitem", { name: "Mark done" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Thread info" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: "Mark done" })).toBeNull();
     expect(
       screen.queryByRole("menuitem", { name: "Use Claude artifacts instead of Canvas" }),
     ).toBeNull();

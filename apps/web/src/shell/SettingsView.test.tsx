@@ -430,13 +430,15 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ putAwayThreadsWhenDone: false });
   });
 
-  it("starts the merge rule on and the closed and keep-open rules off, and turning one off saves only that rule", async () => {
+  it("starts the merge and close rules on and the keep-open rule off, and turning one off saves only that rule", async () => {
     const user = userEvent.setup();
     const { props } = renderSettings();
+    expect(screen.queryByRole("switch", { name: "When you mark it Done" })).toBeNull();
+    expect(screen.queryByRole("switch", { name: "When its agent reports it finished" })).toBeNull();
     expect(screen.getByRole("switch", { name: "When its pull request merges" })).toBeChecked();
     expect(
       screen.getByRole("switch", { name: "When its pull request closes without merging" }),
-    ).not.toBeChecked();
+    ).toBeChecked();
     expect(
       screen.getByRole("switch", { name: "Keep threads that have an open pull request" }),
     ).not.toBeChecked();
@@ -2324,6 +2326,39 @@ describe("SettingsView", () => {
     });
     // Named for the theme, not the page: it also resets Background and Text.
     expect(screen.getByRole("button", { name: "Reset theme" })).toHaveFocus();
+  });
+
+  it("opens Cloud documents on Connectors only with a local browser and thread setup client", async () => {
+    const list = vi.fn(async () => []);
+    const start = vi.fn();
+    const props = {
+      initialDeepLink: { section: "skills", setting: "cloud-documents" },
+      extensionClient: {
+        snapshot: async () => {
+          throw new Error("The agent catalog is unavailable");
+        },
+        listDiscoveredTooling: async () => ({ servers: [], plugins: [], notes: [] }),
+      } as never,
+      cloudDocumentSetupClient: {
+        list,
+        start,
+        status: vi.fn(),
+        cancel: vi.fn(),
+        disconnect: vi.fn(),
+      },
+    } as const;
+    const browser = renderSettings(props);
+    fireEvent.click(screen.getByRole("button", { name: "Connectors" }));
+    expect(screen.queryByRole("button", { name: "Choose files" })).toBeNull();
+    expect(list).not.toHaveBeenCalled();
+    browser.unmount();
+
+    const openBrowserExternal = vi.fn();
+    renderSettings({ ...props, hostBridge: { openBrowserExternal } as never });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Choose files" })).toHaveFocus());
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(start).not.toHaveBeenCalled();
+    expect(openBrowserExternal).not.toHaveBeenCalled();
   });
 
   it("sends a link to a setting's old page to the page it moved to", () => {

@@ -30,7 +30,11 @@ function columnLetter(index: number): string {
  */
 export function buildXlsxFixture(
   rows: ReadonlyArray<ReadonlyArray<string>>,
-  options: { readonly sharedStrings?: boolean } = {},
+  options: {
+    readonly sharedStrings?: boolean;
+    readonly views?: string;
+    readonly merges?: string;
+  } = {},
 ): Uint8Array {
   const shared: string[] = [];
   const sharedIndex = new Map<string, number>();
@@ -58,9 +62,13 @@ export function buildXlsxFixture(
     body += "</row>";
   }
   const worksheetXml =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData>' +
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+    (options.views ?? "") +
+    "<sheetData>" +
     body +
-    "</sheetData></worksheet>";
+    "</sheetData>" +
+    (options.merges ?? "") +
+    "</worksheet>";
   return writeWorkZip([
     {
       name: "[Content_Types].xml",

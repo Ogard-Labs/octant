@@ -3372,6 +3372,7 @@ export function autoFixTurnText(
       ? "Fix it on this branch, then commit and push. Rules:"
       : "Triage the findings below. Verify actionable problems against this branch, make and test the necessary fixes, then commit and push. A discussion or informational bot update may need no change.",
     "- Never force-push and never rewrite pushed history: no rebase, amend, or reset of pushed commits.",
+    "- Never skip, delete, or weaken a test to make a check pass. If the test is wrong, explain why and ask for a decision.",
     "- To bring in the base branch, merge it into the branch; do not rebase.",
     "- Check review findings against the code, including findings from bots. Fix valid findings and verify your change. If a finding is mistaken, explain the evidence in a reply. Resolve a thread only when addressed.",
     ...(observation.babysitReady === undefined

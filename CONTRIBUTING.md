@@ -75,6 +75,20 @@ and rely on required hosted CI for the rest of the integration suite.
 | Desktop/native lifecycle, sandbox, Keychain, terminal, IPC               | Desktop tests plus native-process or packaged-app smoke                                                        |
 | Broad integration, shared infrastructure, or uncertain dependency impact | `bun run verify` in the appropriate test environment                                                           |
 
+To measure the host portion of switching Code threads, run the following
+with a disposable output directory. Set `OCTANT_SCALE_SMALL=1` to compare
+120 threads with the default 6,000. Use a different output directory for
+each run. The report times alternating reads of a live thread and a long
+conversation over a paired session, including the last 30 items. It excludes
+rendering and device network latency.
+
+```sh
+output="$(mktemp -d)"
+OCTANT_SCALE_BENCHMARK=1 OCTANT_SCALE_BENCHMARK_OUT="$output" \
+  bun run --cwd apps/server test:evidence src/scale/threadLists.benchmark.test.ts
+cat "$output/scale-benchmark.json"
+```
+
 To measure Code history reads against a temporary store with all migrations,
 run the opt-in evidence benchmark from the repository root:
 

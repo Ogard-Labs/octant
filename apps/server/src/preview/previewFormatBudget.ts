@@ -28,17 +28,15 @@ export const MAX_PREVIEW_TABLE_ROWS = 100_000;
 export const MAX_PREVIEW_TABLE_COLUMNS = 1_000;
 
 /**
- * Maximum rows decoded from a single XLSX worksheet. Spreadsheet
+ * Maximum rows and columns decoded from a single XLSX worksheet. Spreadsheet
  * worksheets can reference row indices up to 1,048,576; bounding the
  * decoded row count prevents sparse worksheets from allocating enormous
  * padded grids.
  */
-export const MAX_PREVIEW_WORKBOOK_ROWS = 100_000;
-
-/**
- * Maximum columns decoded from a single XLSX worksheet.
- */
-export const MAX_PREVIEW_WORKBOOK_COLUMNS = 1_000;
+export {
+  MAX_PREVIEW_WORKBOOK_ROWS,
+  MAX_PREVIEW_WORKBOOK_COLUMNS,
+} from "@octant/contracts/previews";
 
 /**
  * Maximum worksheets decoded from a single workbook. A crafted container

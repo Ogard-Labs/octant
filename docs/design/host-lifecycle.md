@@ -482,9 +482,11 @@ existing listener, pairing and thread recovery rules.
 Linux headless units use `KillMode=mixed`. On stop, systemd sends SIGTERM
 to the `octant server run` supervisor, which forwards it to the host and
 waits for shutdown. An upgrade can retain a previous user unit that sends
-SIGTERM to both processes. The Linux service handles repeated SIGTERM until
-it releases host ownership so the second signal cannot interrupt cleanup
-with exit status 143. Systemd can still kill remaining processes in the
+SIGTERM to both processes. On intentional shutdown the Linux service keeps
+its SIGTERM handler through process exit. Releasing host ownership lets the
+updater stop the supervisor while the child is still exiting. The supervisor
+also keeps its stop handler while closing the credential broker. A late stop
+must not interrupt either cleanup step. Systemd can still kill processes in the
 control group after the supervisor exits or the stop times out. Unexpected
 failures retain their exit status and the existing restart policy.
 
@@ -1151,6 +1153,11 @@ SSH upkeep, rollback, repair, policy writes, and uninstall:
 - Service definitions allowlist only non-secret path/port/feed variables
   (validating `OCTANT_UPDATE_FEED_BASE_URL` as HTTPS) and add
   `Wants=network-online.target` / `After=network-online.target` on Linux.
+  Before an upgrade or rollback asks the owner to stop, the Linux runner
+  checks any existing systemd user unit it will replace. The unit must be
+  a regular file owned by the user with no group or other access. A symlink
+  or unsafe file leaves the running version in place. Installation repeats
+  the check because the unit can change while the owner stops.
 - Linux readiness (`octant up`, `octant doctor`) checks OS, arch, glibc vs musl,
   `systemd --user`, user D-Bus, `systemd-run --user`, `loginctl` linger
   (`bootReady` is true only when both unit enablement and linger are confirmed),
@@ -1183,18 +1190,27 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   again before handing off installation after the work drain. An explicit
   version must respect the pin. A pin without a named version holds the
   running version. If the policy cannot be read, the host refuses installation.
+  A stopped host also checks the persisted pin before fetching an update and
+  before installing it. An explicit check remains available while pinned.
 - **Unattended safety:** `HostAutoUpdateScheduler` runs on the host without
   requiring connected clients. Before handing off to the out-of-service runner,
-  it rechecks active turns and pending approvals; draining with
-  `deferOnTimeout: true` lifts the drain and transitions to `deferred` instead
-  of interrupting work. Disposal mid-drain always aborts before swapping.
-  Versions that roll back, require recovery, or fail three consecutive times are
-  quarantined until cleared explicitly.
+  the host rechecks the installation owner, quarantine, policy, channel,
+  maintenance window, drain, active turns and pending approvals. A missed
+  window waits for the next one. A drain timeout or new work lifts the drain
+  and defers the update. Disposal mid-drain always aborts before swapping.
+  The initial check and re-staging a missing archive share the same persisted
+  retry backoff. Between checks the host can use the last verified offer.
+  At the next check it refreshes the signed listing and reuses a cached
+  archive only if its digest matches. A successful download leaves the
+  installation failure count for that version intact across restarts.
+  Rollback, a required recovery or three consecutive installation failures
+  quarantine the version until someone explicitly clears it.
 - **Channel transitions and rollback:** Switching to a slower channel never
   silently downgrades and refuses older store schemas; it waits until a newer
-  compatible release publishes. `octant update --channel <c> --allow-downgrade`
-  (or `--version <v>`) permits fetching an older signed build on the same
-  `storeVersion` only. Explicit `octant rollback` / remote `rollback`
+  compatible release publishes. On a stopped host, use
+  `octant update --channel <c> --allow-downgrade` to request an older signed
+  build. A running host requires an explicit `--version <v>` instead. Both
+  paths require the same `storeVersion` for an older release. Explicit `octant rollback` / remote `rollback`
   re-verifies the retained target under `versions/<version>` and requires an
   exact `storeVersion` match (otherwise an offline backup restore is required).
   When a later upgrade targets a non-active version already retained under
@@ -1206,12 +1222,82 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   tampered, mismatched, or symlinked directories). To stay on an explicitly
   rolled-back version while automatic updates are enabled, pin it
   (`octant update --pin`) or switch policy to `manual`.
+- **Local update review:** Before installation, `octant update` shows the
+  running or selected version, the intended version, the channel and the
+  restart. A terminal accepts `y` or `yes` to continue. Any other reply or
+  end of input cancels with exit 2. Scripts and JSON installs require
+  `--yes`. A live host may prepare and verify a download before this review.
+  The CLI rejects unknown, repeated and conflicting options. Use `--check`
+  to preview an update. Run `--pin [<v>]` or `--unpin` separately from
+  installation so cancellation leaves the policy unchanged.
+- **Stopped hosts and recovery:** Only a missing local endpoint and confirmed
+  absence of a host owner permit an offline update. Windows authenticates the
+  owner through its native pipe and matches the owner and endpoint to the
+  local receipt before opening a command session. Refused registration ends
+  the command. An offline update checks the signed listing before
+  review, downloads afterwards and rechecks owner absence before switching.
+  A changed source, missing download or changed archive needs a fresh review.
+  The runner verifies the source before staging and again under the
+  maintenance lock. Every installer holds the installation lock before
+  making a private copy in `staging/.install-<version>-<nonce>`. A version
+  must be a single safe path component so a copy cannot leave staging.
+  The installer copies the manifest before the payload, then verifies the
+  staged bytes before promotion. Doctor skips these private directories.
+  If the update stopped a running service, it can resume the original after a
+  promotion conflict or a failed switch with an intact selection. After a
+  failed switch it checks the original manifest and components under the
+  original installation's signature policy. A changed selection requires
+  verification and the same store schema before restart.
+  After a health failure, the runner confirms that its candidate is still
+  selected before stopping the service and again under the maintenance lock
+  before restoring a backup or switching back. A later selection takes
+  precedence and its files and store stay intact.
+- **Installation lock:** Install, upgrade, rollback and cleanup share a
+  nonblocking lock for the canonical install root. Resolve the root once
+  for both locking and file operations so a redirected alias cannot move
+  cleanup to another installation. Capture the directory identity at
+  acquisition. Verify it again before pruning, discarding private copies
+  or deleting an unhealthy candidate. Never discard a directory selected
+  through `current`, even if it was a private copy when the upgrade began.
+  The runner holds the lock through
+  service startup, health observation, recovery, ownership recording and
+  automatic cleanup. The shorter host maintenance lock still releases before
+  service startup. A competing operation must retry after the first finishes.
+  The installation's parent directory must allow Octant to create a private
+  `.octant-install-<root-hash>.lock` file. SQLite takes an exclusive OS lock
+  on that empty file without writing any tables or history. Closing the
+  connection or exiting the process releases ownership. The empty file stays
+  beside the installation across cleanup and uninstall so every process locks
+  the same file. Octant refuses linked, nonregular or nonempty lock files.
 - **Storage retention (maintainer decision, 2026-12-18):** After a confirmed
   healthy upgrade (`octant server upgrade` or offline `octant update`), Octant
   automatically prunes `versions/`, `staging/`, and `headless-builds/` keeping
   the active version, **1** previous healthy fallback, and any pinned version
   (preserving in-flight files, `backups/`, and user data). `octant update cleanup`
-  runs the same confined planner on demand with `--dry-run`.
+  runs the same confined planner on demand with `--dry-run`. Explicit cleanup
+  binds the ownership check, preview and removal to one canonical directory
+  and limits deletion to reviewed entries that remain eligible. If the active
+  version or the versions directory cannot be established, every installed
+  version and cached archive stays in place.
+  After an interrupted install, both cleanup paths can reclaim a private
+  copy while holding the installation lock. A preview only checks an
+  existing lock and skips private copies if the lock is missing or busy.
+  Require the matching version and manifest, owned plain directories and
+  files, and no entries beyond the manifest inventory and signature.
+  Missing or partial components are expected. Preserve unrecognized
+  directories, linked staging paths, copies selected by `current` and
+  copies replaced after review. A pin or the last healthy version on
+  record protects matching private copies and archives even when that
+  version is absent from `versions/`. Both upgrade paths record the version
+  they upgraded from before automatic cleanup. If recording fails, the
+  healthy upgrade stands and Octant skips cleanup.
+  After scanning, cleanup takes the policy lock, rereads the pin and protects
+  both that version and its archive through deletion. An unreadable policy
+  prevents cleanup. The private empty `.host-update-policy.lock` file stays
+  in the configuration directory and follows the same release rules as the
+  installation lock. CLI and server policy writers take only the policy lock
+  while saving. Pins can change during health checks or a cleanup scan.
+  A writer that races deletion gets a retry response.
 - **Interactive onboarding & uninstall safety:** Default automatic update mode
   remains `manual` (zero background traffic until opted in); interactive
   `octant up --pair` (never `--yes`, `--local-only`, `--json`, or non-TTY) may

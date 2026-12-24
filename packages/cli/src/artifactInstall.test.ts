@@ -1,5 +1,8 @@
+import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync } from "node:crypto";
 import {
+  chmodSync,
+  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -7,22 +10,30 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import * as hostRuntime from "@octant/host-runtime";
 import {
   createReleaseFeedVerifier,
+  decodeHeadlessArtifactManifest,
   encodeHeadlessArtifactManifest,
   encodeHeadlessArtifactSignature,
   HEADLESS_ARTIFACT_MANIFEST_FILENAME,
   HEADLESS_ARTIFACT_SIGNATURE_FILENAME,
   signHeadlessArtifactManifest,
+  writeInstallationRecord,
+  withInstallOperation,
+  HostUpdatePolicyStore,
   type HeadlessArtifactManifest,
 } from "@octant/host-runtime";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createUpgradeCompletion } from "./artifactCommand";
 import {
   assertUninstallDataConfinement,
   buildWindowsDeferredUninstallScript,
@@ -36,6 +47,12 @@ import {
   type HeadlessUpgradePorts,
   type WindowsDeferredUninstallPlan,
 } from "./artifactInstall";
+import {
+  applyUpdateStorageCleanup,
+  planUpdateStorageCleanup,
+  pruneUpdateStorageAfterUpgrade,
+  type UpdateStorageCleanupPlan,
+} from "./updateStorageCleanup";
 
 const roots: string[] = [];
 
@@ -44,7 +61,7 @@ afterEach(() => {
 });
 
 function temporaryRoot(prefix: string): string {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), prefix));
   roots.push(root);
   return root;
 }
@@ -315,6 +332,318 @@ describe("installHeadlessArtifact", () => {
   });
 });
 
+describe("interrupted installation cleanup", () => {
+  async function interruptedInstall() {
+    const home = temporaryRoot("octant-interrupted-");
+    const installRoot = join(home, "install");
+    const options = { installRoot, cacheDirectory: join(home, "headless-builds") };
+    const policyStore = new HostUpdatePolicyStore({ path: join(home, "policy.json") });
+    const active = writeArtifact({ version: "1.0.0", storeVersion: 1 });
+    await installHeadlessArtifact({ installRoot, artifactRoot: active, runtime, signature });
+    const artifactRoot = writeArtifact({ version: "1.1.0", storeVersion: 1 });
+    // Exit after verification but before promotion. No JS finally block runs.
+    execFileSync(
+      "bun",
+      [
+        "--eval",
+        `
+          import { upgradeHeadlessArtifact } from "./artifactInstall.ts";
+          await upgradeHeadlessArtifact({
+            ...${JSON.stringify({ installRoot, artifactRoot, runtime })},
+            signature: { kind: "self-built" },
+            ports: { requestOwnerStop: async () => process.exit(0) },
+          });
+          process.exit(1);
+        `,
+      ],
+      { cwd: import.meta.dirname, timeout: 10000 },
+    );
+    const staging = join(installRoot, "staging");
+    const entries = readdirSync(staging);
+    expect(entries).toHaveLength(1);
+    const copy = join(staging, entries[0]!);
+    return { home, installRoot, options, policyStore, staging, copy, artifactRoot };
+  }
+
+  it("previews abandoned copies, excludes a live owner and reclaims only the reviewed copy", async () => {
+    const { installRoot, options, policyStore, staging, copy } = await interruptedInstall();
+    const plan = await planUpdateStorageCleanup(options);
+    expect(plan.removals).toMatchObject([{ category: "staging", path: copy }]);
+    expect(plan.reclaimableBytes).toBeGreaterThan(0);
+    expect(existsSync(copy)).toBe(true);
+    await withInstallOperation(installRoot, async () => {
+      expect((await planUpdateStorageCleanup(options)).removals).toEqual([]);
+      await expect(
+        stageHeadlessArtifact({ installRoot, artifactRoot: copy, runtime, signature }),
+      ).rejects.toMatchObject({ code: "operation-busy" });
+      await expect(applyUpdateStorageCleanup(plan, policyStore)).rejects.toMatchObject({
+        code: "operation-busy",
+      });
+      expect(existsSync(copy)).toBe(true);
+    });
+    const later = join(staging, ".install-1.1.0-111111111111");
+    cpSync(copy, later, { recursive: true });
+    expect(await applyUpdateStorageCleanup(plan, policyStore)).toEqual({
+      removedCount: 1,
+      reclaimedBytes: plan.reclaimableBytes,
+    });
+    expect(existsSync(copy)).toBe(false);
+    expect(existsSync(later)).toBe(true);
+    expect(existsSync(join(installRoot, "current", "bin", "octant"))).toBe(true);
+  });
+
+  it("leaves a preview read-only when the installation has no lock", async () => {
+    const home = temporaryRoot("octant-preview-");
+    const installRoot = join(home, "install");
+    const path = join(installRoot, "staging", ".install-1.1.0-111111111111");
+    cpSync(writeArtifact({ version: "1.1.0", storeVersion: 1 }), path, { recursive: true });
+    const plan = await planUpdateStorageCleanup({
+      installRoot,
+      cacheDirectory: join(home, "cache"),
+    });
+    expect(plan.removals).toEqual([]);
+    expect(readdirSync(home)).toEqual(["install"]);
+  });
+
+  it("preserves a copy selected for recovery after the scan", async () => {
+    const { installRoot, copy, options, policyStore } = await interruptedInstall();
+    const plan = await planUpdateStorageCleanup(options);
+    expect(plan.removals).toMatchObject([{ path: copy }]);
+    const current = join(installRoot, "current");
+    rmSync(current);
+    symlinkSync(copy, current, "junction");
+    expect((await planUpdateStorageCleanup(options)).removals).toEqual([]);
+    expect((await applyUpdateStorageCleanup(plan, policyStore)).removedCount).toBe(0);
+    expect(existsSync(join(current, "bin", "octant"))).toBe(true);
+  });
+
+  it("keeps the last healthy recovery copy and archive after upgrading from staging", async () => {
+    const { home, installRoot, copy, options } = await interruptedInstall();
+    const current = join(installRoot, "current");
+    rmSync(current);
+    symlinkSync(copy, current, "junction");
+    mkdirSync(options.cacheDirectory);
+    const archive = join(options.cacheDirectory, "octant-1.1.0-linux-x64.tar.gz");
+    writeFileSync(archive, "recovery");
+    const obsolete = join(options.cacheDirectory, "octant-0.9.0-linux-x64.tar.gz");
+    writeFileSync(obsolete, "obsolete");
+    const installedAt = "2026-12-18T12:00:00.000Z";
+    await writeInstallationRecord(installRoot, {
+      schemaVersion: 1,
+      owner: "self-managed",
+      origin: "installer-script",
+      installedAt,
+      updatedAt: installedAt,
+      lastHealthyVersion: "1.0.0",
+    });
+    await upgradeHeadlessArtifact({
+      installRoot,
+      artifactRoot: writeArtifact({ version: "1.2.0", storeVersion: 1 }),
+      runtime,
+      signature,
+      ports: upgradeFixture().ports,
+      onUpgraded: createUpgradeCompletion({
+        selfBuilt: false,
+        dataDirectory: home,
+        configDirectory: home,
+      }),
+    });
+    expect(readlinkSync(current)).toBe(join(installRoot, "versions", "1.2.0"));
+    expect(await hostRuntime.readInstallationRecord(installRoot)).toMatchObject({
+      status: "ok",
+      record: {
+        owner: "self-managed",
+        origin: "installer-script",
+        installedAt,
+        ring: "preview",
+        lastHealthyVersion: "1.1.0",
+      },
+    });
+    expect(existsSync(obsolete)).toBe(false);
+    expect(existsSync(copy)).toBe(true);
+    expect(existsSync(archive)).toBe(true);
+    expect((await planUpdateStorageCleanup(options)).removals).toEqual([]);
+  });
+
+  it("skips automatic cleanup when recording the healthy source fails", async () => {
+    const { home, installRoot, copy, options } = await interruptedInstall();
+    const write = vi
+      .spyOn(hostRuntime, "writeInstallationRecord")
+      .mockRejectedValueOnce(new Error("Disk full"));
+    try {
+      const result = await upgradeHeadlessArtifact({
+        installRoot,
+        artifactRoot: writeArtifact({ version: "1.2.0", storeVersion: 1 }),
+        runtime,
+        signature,
+        ports: upgradeFixture().ports,
+        onUpgraded: createUpgradeCompletion({
+          selfBuilt: false,
+          dataDirectory: home,
+          configDirectory: home,
+        }),
+      });
+      expect(result.outcome).toBe("upgraded");
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(existsSync(copy)).toBe(true);
+      expect((await planUpdateStorageCleanup(options)).removals).toMatchObject([{ path: copy }]);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it("honors a pin for a private copy at preview and again under the policy lock", async () => {
+    const { home, copy, options, policyStore } = await interruptedInstall();
+    const pinnedVersion = "1.1.0";
+    const plan = await planUpdateStorageCleanup(options);
+    expect(plan.removals).toMatchObject([{ path: copy }]);
+    class InterleavedPolicyStore extends HostUpdatePolicyStore {
+      override async withStablePin<T>(remove: (version: string | undefined) => Promise<T>) {
+        await policyStore.update({ mode: "pinned", pinnedVersion });
+        return super.withStablePin(remove);
+      }
+    }
+    const policy = new InterleavedPolicyStore({ path: join(home, "policy.json") });
+    expect((await applyUpdateStorageCleanup(plan, policy)).removedCount).toBe(0);
+    expect(existsSync(copy)).toBe(true);
+    expect((await planUpdateStorageCleanup({ ...options, pinnedVersion })).removals).toEqual([]);
+  });
+
+  it("keeps pruning bound to the locked installation if an alias changes", async () => {
+    const { home, installRoot, copy } = await interruptedInstall();
+    const other = join(home, "other");
+    const alias = join(home, "alias");
+    mkdirSync(other);
+    symlinkSync(other, alias, "junction");
+    await withInstallOperation(installRoot, async () => {
+      await withInstallOperation(alias, async (operation) => {
+        rmSync(alias);
+        symlinkSync(installRoot, alias, "junction");
+        const result = await pruneUpdateStorageAfterUpgrade({
+          operation,
+          dataDirectory: home,
+          configDirectory: home,
+        });
+        expect(result.removedCount).toBe(0);
+        expect(existsSync(copy)).toBe(true);
+      });
+    });
+  });
+
+  it("refuses automatic cleanup when the canonical root becomes a junction to a live installation", async () => {
+    const { home, installRoot, copy } = await interruptedInstall();
+    const other = join(home, "other");
+    mkdirSync(other);
+    await withInstallOperation(installRoot, async () => {
+      await withInstallOperation(other, async (operation) => {
+        renameSync(other, join(home, "moved"));
+        symlinkSync(installRoot, other, "junction");
+        const result = await pruneUpdateStorageAfterUpgrade({
+          operation,
+          dataDirectory: home,
+          configDirectory: home,
+        });
+        expect(result.removedCount).toBe(0);
+        expect(existsSync(copy)).toBe(true);
+      });
+    });
+  });
+
+  it("does not apply a preview to a new directory at the same canonical root", async () => {
+    const { home, installRoot, options, policyStore, staging } = await interruptedInstall();
+    const visible = join(staging, "visible");
+    writeFileSync(visible, "before");
+    const plan = await planUpdateStorageCleanup(options);
+    renameSync(installRoot, join(home, "moved"));
+    mkdirSync(staging, { recursive: true });
+    writeFileSync(visible, "replacement");
+    expect((await applyUpdateStorageCleanup(plan, policyStore)).removedCount).toBe(0);
+    expect(readFileSync(visible, "utf8")).toBe("replacement");
+  });
+
+  it("automatically prunes an incomplete copy and preserves other private entries", async () => {
+    const { home, installRoot, staging, copy, artifactRoot } = await interruptedInstall();
+    rmSync(join(copy, "bin", "octant"));
+    const malformed = join(staging, ".install-1.1.0-not-a-nonce");
+    const wrongVersion = join(staging, ".install-2.0.0-222222222222");
+    const unrelated = join(staging, ".install-1.1.0-333333333333");
+    const linked = join(staging, ".install-1.1.0-444444444444");
+    const unrecognized = join(staging, ".install-1.1.0-555555555555");
+    cpSync(copy, malformed, { recursive: true });
+    cpSync(copy, wrongVersion, { recursive: true });
+    mkdirSync(unrelated);
+    writeFileSync(join(unrelated, "note"), "keep");
+    symlinkSync(artifactRoot, linked, "junction");
+    cpSync(copy, unrecognized, { recursive: true });
+    writeFileSync(join(unrecognized, "note"), "keep");
+    await upgradeHeadlessArtifact({
+      installRoot,
+      artifactRoot,
+      runtime,
+      signature,
+      ports: upgradeFixture().ports,
+      onUpgraded: async (_report, operation) => {
+        const result = await pruneUpdateStorageAfterUpgrade({
+          operation,
+          dataDirectory: home,
+          configDirectory: home,
+        });
+        expect(result.removedCount).toBe(1);
+      },
+    });
+    expect(existsSync(copy)).toBe(false);
+    for (const item of [malformed, wrongVersion, unrelated, linked, unrecognized]) {
+      expect(existsSync(item)).toBe(true);
+    }
+  });
+
+  it.each(["copy", "staging"])("rejects a replaced %s after cleanup review", async (target) => {
+    const { home, staging, copy, options, policyStore } = await interruptedInstall();
+    const plan = await planUpdateStorageCleanup(options);
+    expect(plan.removals).toMatchObject([{ path: copy }]);
+    const original = join(home, "original");
+    if (target === "copy") {
+      renameSync(copy, original);
+      cpSync(original, copy, { recursive: true });
+    } else {
+      renameSync(staging, original);
+      symlinkSync(original, staging, "junction");
+      expect((await planUpdateStorageCleanup(options)).removals).toEqual([]);
+    }
+    expect((await applyUpdateStorageCleanup(plan, policyStore)).removedCount).toBe(0);
+    expect(existsSync(copy)).toBe(true);
+  });
+
+  it("rechecks staging and the archive retention inventory after acquiring the policy lock", async () => {
+    const { home, installRoot, staging, copy, options } = await interruptedInstall();
+    const visible = join(staging, "visible");
+    writeFileSync(visible, "keep");
+    mkdirSync(options.cacheDirectory);
+    const archive = join(options.cacheDirectory, "octant-0.9.0-linux-x64.tar.gz");
+    writeFileSync(archive, "keep");
+    const plan = await planUpdateStorageCleanup(options);
+    expect(plan.removals).toHaveLength(3);
+    class InterleavedPolicyStore extends HostUpdatePolicyStore {
+      override async withStablePin<T>(remove: (version: string | undefined) => Promise<T>) {
+        return super.withStablePin(async (pin) => {
+          for (const name of ["versions", "staging"]) {
+            const path = join(installRoot, name);
+            const original = join(home, name);
+            renameSync(path, original);
+            symlinkSync(original, path, "junction");
+          }
+          return remove(pin);
+        });
+      }
+    }
+    const policy = new InterleavedPolicyStore({ path: join(home, "policy.json") });
+    expect((await applyUpdateStorageCleanup(plan, policy)).removedCount).toBe(0);
+    expect(existsSync(copy)).toBe(true);
+    expect(readFileSync(visible, "utf8")).toBe("keep");
+    expect(readFileSync(archive, "utf8")).toBe("keep");
+  });
+});
+
 describe("upgradeHeadlessArtifact", () => {
   async function installedRoot(version: string, storeVersion: number): Promise<string> {
     const installRoot = join(temporaryRoot("octant-install-"), "install");
@@ -322,6 +651,340 @@ describe("upgradeHeadlessArtifact", () => {
     await installHeadlessArtifact({ artifactRoot: artifact, installRoot, runtime, signature });
     return installRoot;
   }
+
+  it("does not discard a verified staging copy selected while maintenance was being acquired", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    const fixture = upgradeFixture();
+    const current = join(installRoot, "current");
+    await expect(
+      upgradeHeadlessArtifact({
+        installRoot,
+        artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+        runtime,
+        signature,
+        ports: {
+          ...fixture.ports,
+          acquireMaintenanceOwner: async () => {
+            const staging = join(installRoot, "staging");
+            const [copy] = readdirSync(staging);
+            if (!copy) throw new Error("Expected a staged installation");
+            rmSync(current);
+            symlinkSync(join(staging, copy), current, "junction");
+            return fixture.ports.acquireMaintenanceOwner();
+          },
+        },
+      }),
+    ).rejects.toMatchObject({ code: "confirmation-mismatch" });
+    expect(fixture.events).toContain("service-started");
+    expect(readFileSync(join(current, "bin", "octant"), "utf8")).toBe("cli-1.1.0");
+  });
+
+  // Stand in for an older installer that does not participate in the operation lock.
+  async function selectExternally(installRoot: string, artifactRoot: string) {
+    const { artifactVersion } = decodeHeadlessArtifactManifest(
+      readFileSync(join(artifactRoot, HEADLESS_ARTIFACT_MANIFEST_FILENAME), "utf8"),
+    );
+    const versionRoot = join(installRoot, "versions", artifactVersion);
+    cpSync(artifactRoot, versionRoot, { recursive: true });
+    const link = join(installRoot, "current");
+    rmSync(link, { force: true });
+    symlinkSync(versionRoot, link, "junction");
+  }
+
+  it.each(["before-staging", "during-staging", "already-stopped"])(
+    "refuses an update when the reviewed source changed %s",
+    async (when) => {
+      const installRoot = await installedRoot("1.0.0", 1);
+      const fixture = upgradeFixture();
+      const changeSelection = () =>
+        selectExternally(installRoot, writeArtifact({ version: "1.2.0", storeVersion: 1 }));
+      if (when === "before-staging") await changeSelection();
+      await expect(
+        upgradeHeadlessArtifact({
+          artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+          expectedFromVersion: "1.0.0",
+          installRoot,
+          runtime,
+          signature,
+          ports: {
+            ...fixture.ports,
+            ...(when === "already-stopped"
+              ? { requestOwnerStop: async () => "already-stopped" as const }
+              : {}),
+            acquireMaintenanceOwner: async () => {
+              await changeSelection();
+              return fixture.ports.acquireMaintenanceOwner();
+            },
+          },
+        }),
+      ).rejects.toMatchObject({ code: "confirmation-mismatch" });
+      expect(readlinkSync(join(installRoot, "current"))).toBe(
+        join(installRoot, "versions", "1.2.0"),
+      );
+      expect(fixture.events).toEqual(
+        when === "before-staging"
+          ? []
+          : when === "already-stopped"
+            ? ["maintenance-acquired", "maintenance-released"]
+            : ["stop-requested", "maintenance-acquired", "maintenance-released", "service-started"],
+      );
+    },
+  );
+
+  it.each(["health", "maintenance"])(
+    "leaves a concurrent selection intact when it changes during %s",
+    async (phase) => {
+      const installRoot = await installedRoot("1.0.0", 1);
+      const fixture = upgradeFixture({ candidateHealthy: false });
+      const concurrentInstall = () =>
+        selectExternally(installRoot, writeArtifact({ version: "1.2.0", storeVersion: 2 }));
+      let acquisitions = 0;
+      await expect(
+        upgradeHeadlessArtifact({
+          artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 2 }),
+          installRoot,
+          runtime,
+          signature,
+          ports: {
+            ...fixture.ports,
+            observeHealth: async () => {
+              if (phase === "health") await concurrentInstall();
+              return "unready";
+            },
+            acquireMaintenanceOwner: async () => {
+              if (++acquisitions === 2) await concurrentInstall();
+              return fixture.ports.acquireMaintenanceOwner();
+            },
+          },
+        }),
+      ).rejects.toMatchObject({ code: "confirmation-mismatch" });
+      expect(readlinkSync(join(installRoot, "current"))).toBe(
+        join(installRoot, "versions", "1.2.0"),
+      );
+      expect(existsSync(join(installRoot, "versions", "1.1.0"))).toBe(true);
+      expect(fixture.events.includes("service-stopped")).toBe(phase === "maintenance");
+      expect(fixture.events.some((event) => event.startsWith("store-restored"))).toBe(false);
+    },
+  );
+
+  it
+    .skipIf(process.platform === "win32" || process.getuid?.() === 0)
+    .each(["running", "offline", "self-built", "tampered"])(
+    "respects the %s source when a promoted build cannot switch current",
+    async (state) => {
+      const running = state !== "offline";
+      const selfBuilt = state === "self-built" || state === "tampered";
+      const installRoot = join(temporaryRoot("octant-install-"), "install");
+      const sourceSignature = selfBuilt ? ({ kind: "self-built" } as const) : signature;
+      await installHeadlessArtifact({
+        artifactRoot: writeArtifact({
+          version: "1.0.0",
+          storeVersion: 1,
+          ...(selfBuilt ? { unsigned: true as const } : {}),
+        }),
+        installRoot,
+        runtime,
+        signature: sourceSignature,
+      });
+      const fixture = upgradeFixture();
+      // The versions and staging directories remain writable for promotion,
+      // but the temporary link cannot be created at the install root.
+      try {
+        await expect(
+          upgradeHeadlessArtifact({
+            artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+            installRoot,
+            runtime,
+            signature,
+            sourceSignature,
+            ports: {
+              ...fixture.ports,
+              requestOwnerStop: async () => (running ? true : "already-stopped"),
+              acquireMaintenanceOwner: async () => {
+                if (state === "tampered")
+                  writeFileSync(join(installRoot, "versions", "1.0.0", "bin", "octant"), "changed");
+                chmodSync(installRoot, 0o500);
+                return { release: async () => chmodSync(installRoot, 0o700) };
+              },
+            },
+          }),
+        ).rejects.toMatchObject({ code: state === "tampered" ? "artifact-rejected" : "EACCES" });
+      } finally {
+        chmodSync(installRoot, 0o700);
+      }
+      expect(readlinkSync(join(installRoot, "current"))).toBe(
+        join(installRoot, "versions", "1.0.0"),
+      );
+      expect(existsSync(join(installRoot, "versions", "1.1.0"))).toBe(true);
+      expect(fixture.events.includes("service-started")).toBe(running && state !== "tampered");
+    },
+  );
+
+  it("restarts the previously running version after a pre-switch promotion conflict", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    const fixture = upgradeFixture();
+    const target = join(installRoot, "versions", "1.1.0");
+    await expect(
+      upgradeHeadlessArtifact({
+        artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+        installRoot,
+        runtime,
+        signature,
+        ports: {
+          ...fixture.ports,
+          acquireMaintenanceOwner: async () => {
+            mkdirSync(target);
+            writeFileSync(join(target, "other-install"), "preserve");
+            return fixture.ports.acquireMaintenanceOwner();
+          },
+        },
+      }),
+    ).rejects.toMatchObject({ code: "version-already-installed" });
+    expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.0.0"));
+    expect(readFileSync(join(target, "other-install"), "utf8")).toBe("preserve");
+    expect(fixture.events).toEqual([
+      "stop-requested",
+      "maintenance-acquired",
+      "maintenance-released",
+      "service-started",
+    ]);
+  });
+
+  it("keeps a different store schema stopped after the selected version changes", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    const fixture = upgradeFixture();
+    await expect(
+      upgradeHeadlessArtifact({
+        artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+        installRoot,
+        runtime,
+        signature,
+        ports: {
+          ...fixture.ports,
+          acquireMaintenanceOwner: async () => {
+            await selectExternally(
+              installRoot,
+              writeArtifact({ version: "1.2.0", storeVersion: 2 }),
+            );
+            return fixture.ports.acquireMaintenanceOwner();
+          },
+        },
+      }),
+    ).rejects.toMatchObject({ code: "confirmation-mismatch" });
+    expect(fixture.events).not.toContain("service-started");
+  });
+
+  it.each(["stop", "lock"])(
+    "preserves a concurrently activated candidate on %s refusal",
+    async (refusal) => {
+      const installRoot = await installedRoot("1.0.0", 1);
+      const candidate = writeArtifact({ version: "1.1.0", storeVersion: 1 });
+      const active = join(installRoot, "versions", "1.1.0");
+      const concurrentInstall = () => selectExternally(installRoot, candidate);
+      const fixture = upgradeFixture();
+      await expect(
+        upgradeHeadlessArtifact({
+          artifactRoot: candidate,
+          installRoot,
+          runtime,
+          signature,
+          ports: {
+            ...fixture.ports,
+            requestOwnerStop: async () => {
+              if (refusal === "lock") return true;
+              await concurrentInstall();
+              return false;
+            },
+            acquireMaintenanceOwner: async () => {
+              await concurrentInstall();
+              throw new Error("busy");
+            },
+          },
+        }),
+      ).rejects.toMatchObject(
+        refusal === "lock" ? { message: "busy" } : { code: "owner-stop-refused" },
+      );
+      expect(readlinkSync(join(installRoot, "current"))).toBe(active);
+      expect(existsSync(join(active, HEADLESS_ARTIFACT_MANIFEST_FILENAME))).toBe(true);
+      expect(fixture.events).not.toContain("service-started");
+    },
+  );
+
+  it("protects the rollback source through health observation and excludes installs during restore", async () => {
+    const installRoot = await installedRoot("1.0.0", 1);
+    await installHeadlessArtifact({
+      installRoot,
+      artifactRoot: writeArtifact({ version: "1.1.0", storeVersion: 1 }),
+      runtime,
+      signature,
+    });
+    await writeInstallationRecord(installRoot, {
+      schemaVersion: 1,
+      owner: "self-managed",
+      origin: "cli-install",
+      installedAt: "2026-12-18T12:00:00.000Z",
+      updatedAt: "2026-12-18T12:00:00.000Z",
+      lastHealthyVersion: "1.0.0",
+    });
+    const fixture = upgradeFixture({ candidateHealthy: false });
+    const concurrent = {
+      installRoot,
+      artifactRoot: writeArtifact({ version: "1.3.0", storeVersion: 3 }),
+      runtime,
+      signature,
+    };
+    const policyStore = new HostUpdatePolicyStore({ path: join(installRoot, "policy.json") });
+    let stalePlan: UpdateStorageCleanupPlan | undefined;
+    let restored = false;
+    const report = await upgradeHeadlessArtifact({
+      installRoot,
+      artifactRoot: writeArtifact({ version: "1.2.0", storeVersion: 2 }),
+      runtime,
+      signature,
+      ports: {
+        ...fixture.ports,
+        observeHealth: async () => {
+          stalePlan = await planUpdateStorageCleanup({
+            installRoot,
+            cacheDirectory: join(installRoot, "cache"),
+          });
+          expect(stalePlan.removals.map((item) => item.label)).toEqual(["1.1.0"]);
+          await expect(applyUpdateStorageCleanup(stalePlan, policyStore)).rejects.toMatchObject({
+            code: "operation-busy",
+          });
+          await expect(
+            rollbackHeadlessArtifact({
+              installRoot,
+              runtime,
+              signature,
+              targetVersion: "1.1.0",
+              ports: fixture.ports,
+            }),
+          ).rejects.toMatchObject({ code: "operation-busy" });
+          return "unready";
+        },
+        restoreStore: async () => {
+          await expect(installHeadlessArtifact(concurrent)).rejects.toMatchObject({
+            code: "operation-busy",
+          });
+          await expect(
+            upgradeHeadlessArtifact({ ...concurrent, ports: fixture.ports }),
+          ).rejects.toMatchObject({ code: "operation-busy" });
+          restored = true;
+        },
+      },
+    });
+    expect(restored).toBe(true);
+    expect(report).toMatchObject({ outcome: "rolled-back", storeRestored: true });
+    if (!stalePlan) throw new Error("Missing cleanup preview");
+    expect(await applyUpdateStorageCleanup(stalePlan, policyStore)).toEqual({
+      removedCount: 0,
+      reclaimedBytes: 0,
+    });
+    expect(readlinkSync(join(installRoot, "current"))).toBe(join(installRoot, "versions", "1.1.0"));
+    expect(existsSync(join(installRoot, "versions", "1.1.0"))).toBe(true);
+    expect(existsSync(join(installRoot, "versions", "1.3.0"))).toBe(false);
+  });
 
   it("stages and verifies, backs up, stops, switches atomically, restarts, and reports upgraded", async () => {
     const installRoot = await installedRoot("1.0.0", 1);

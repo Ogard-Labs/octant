@@ -40,6 +40,8 @@ export interface BudgetOverrun {
 export const KEPT_OFF_FIRST_LOAD: ReadonlyArray<string> = [
   "packages/contracts/src/canvas.ts",
   "packages/contracts/src/automation.ts",
+  // The thread list needs observation IDs. Only the detail view needs the controls.
+  "apps/web/src/agents/ObservedChildActivity.tsx",
 ];
 
 /** The kept-off modules among the ids of modules that render code in the first load. */

@@ -49,8 +49,10 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
         noted: [] as Array<unknown>,
       },
       transcriptCalls: [] as Array<Record<string, unknown>>,
-      header: { actions: [] as ReadonlyArray<{ readonly testID?: string }> },
-      workReads: { count: 0, turns: [] as Array<unknown> },
+      header: {
+        actions: [] as ReadonlyArray<{ readonly testID?: string; readonly onPress: () => void }>,
+      },
+      workReads: { count: 0, turns: [] as Array<unknown>, marked: false },
       // What the list was told to do, with the turns it had been given by then.
       scrolls: [] as Array<unknown>,
     };
@@ -61,7 +63,13 @@ vi.mock("@octant/client-runtime", async () => ({
   loadMobileChatTail: context.chatTail,
   loadMobileWorkThread: async (transport: MobileRemoteTransport) => {
     await transport.authenticatedFetch({ method: "GET", path: "/thread" });
-    return { id: "e4000000-0000-4000-8000-000000000002", projectId: "project-1", version: 1 };
+    return {
+      id: "e4000000-0000-4000-8000-000000000002",
+      projectId: "project-1",
+      version: 1,
+      lifecycle: "active",
+      completionConfirmed: workReads.marked,
+    };
   },
   loadMobileWorkTurns: async (transport: MobileRemoteTransport) => {
     await transport.authenticatedFetch({ method: "GET", path: "/transcript" });
@@ -150,6 +158,7 @@ vi.mock("./MobileThreadsContext", async () => {
   return {
     useMobileThreads: () => ({
       rows: [],
+      refresh: async () => undefined,
       drafts,
       readingPositions,
       keptPages,
@@ -416,6 +425,7 @@ beforeEach(() => {
   transcriptCalls.length = 0;
   header.actions = [];
   workReads.count = 0;
+  workReads.marked = false;
   scrolls.length = 0;
   workReads.turns = [{ turnId: "turn-live", status: "completed" }];
 });
@@ -599,6 +609,47 @@ const codeRow = {
   },
 } as MobileInboxRow;
 const offered = () => header.actions.map((action) => action.testID);
+
+it("lets a person reopen an old Work mark missing from the list after a live read", async () => {
+  workReads.marked = true;
+  const commands: unknown[] = [];
+  const { root, reach } = await openScreen({
+    hostId,
+    authenticatedFetch: async ({ path, body }) => {
+      if (path !== "/api/work/threads/commands") return new Response("{}", { status: 404 });
+      commands.push(JSON.parse(String(body)));
+      workReads.marked = false;
+      return Response.json({
+        kind: "thread-updated",
+        thread: {
+          id: threadId,
+          projectId: "20000000-0000-4000-8000-000000000001",
+          title: row.title,
+          lifecycle: "active",
+          providerInstanceId: "10000000-0000-4000-8000-000000000001",
+          modelId: "model-a",
+          version: 2,
+          createdAt: row.freshness,
+          updatedAt: row.freshness,
+        },
+      });
+    },
+  });
+  const reopen = () => header.actions.find((action) => action.testID === "mobile-thread-reopen");
+  try {
+    expect(reopen()).toBeDefined();
+    context.standing = { actsAsHostPerson: false, accessLevel: "read-only" };
+    await reach("ready");
+    expect(reopen()).toBeUndefined();
+    context.standing = { actsAsHostPerson: true, accessLevel: "full" };
+    await reach("ready");
+    await act(async () => reopen()?.onPress());
+    expect(commands).toEqual([{ kind: "reopen-work-thread", threadId, expectedVersion: 1 }]);
+    expect(reopen()).toBeUndefined();
+  } finally {
+    act(() => root.unmount());
+  }
+});
 
 it("offers only what works without the computer while a saved page is shown", async () => {
   kept.pages.set(`${hostId}:code:${threadId}`, {
@@ -985,6 +1036,80 @@ it("leaves the field open, and sends nothing, until a running turn's queue has a
     await act(async () => context.composer.onSubmit?.());
     expect(posted.filter((path) => path === "/api/work/turns")).toEqual([]);
     expect(posted).toContain("/api/thread-message-queue/commands");
+  } finally {
+    await act(async () => context.composer.onChangeText?.(""));
+    act(() => root.unmount());
+  }
+});
+
+it("uses only the queue for a Work follow-up and Send now while an approval waits", async () => {
+  await leaveWorkThread();
+  workReads.turns = [runningTurn];
+  const messageId = "60000000-0000-4000-8000-000000000005";
+  const snapshot = {
+    scope: { mode: "work", threadId },
+    version: 1,
+    paused: false,
+    items: [
+      {
+        messageId,
+        status: "queued",
+        revision: 0,
+        createdAt: runningTurn.acceptedAt,
+        payload: { mode: "work", prompt: "Check the tests" },
+      },
+    ],
+  };
+  const posted: Array<unknown> = [];
+  const { node, root } = await openScreen({
+    hostId,
+    authenticatedFetch: async ({ method, path, body }) => {
+      if (method === "POST") posted.push(JSON.parse(String(body)));
+      if (path === "/api/thread-message-queue") return Response.json({ status: "ready", snapshot });
+      if (path === "/api/work/requests") {
+        return Response.json({
+          requests: [
+            {
+              requestId: "11111111-1111-4111-8111-111111111111",
+              projectId: "22222222-2222-4222-8222-222222222222",
+              threadId,
+              providerInstanceId: "33333333-3333-4333-8333-333333333333",
+              providerSessionId: "55555555-5555-4555-8555-555555555555",
+              providerRequestId: "provider-req-1",
+              detail: {
+                kind: "approval",
+                action: "write-file",
+                description: "Save brief.md.",
+                answers: { reason: true },
+              },
+              status: "pending",
+              requestedAt: runningTurn.acceptedAt,
+              version: 1,
+            },
+          ],
+        });
+      }
+      return new Response("{}", { status: 403 });
+    },
+  });
+  try {
+    const sendNow = node.querySelector<HTMLElement>(
+      `[data-testid="mobile-thread-queue-send-now-${messageId}"]`,
+    );
+    expect(sendNow).not.toBeNull();
+    // Opening the screen also uses POST to read the workspace and overview.
+    // From here every request must be a queue command, including on refusal.
+    posted.length = 0;
+    await act(async () => sendNow?.click());
+    await act(async () => context.composer.onChangeText?.("And the docs"));
+    await act(async () => context.composer.onSubmit?.());
+    expect(posted).toMatchObject([
+      { kind: "send-now", messageId, expectedVersion: 1 },
+      { kind: "enqueue", payload: { mode: "work", prompt: "And the docs" } },
+    ]);
+    // The host refused both commands, so the original queue and draft stay.
+    expect(node.textContent).toContain("Check the tests");
+    expect(context.composer.value).toBe("And the docs");
   } finally {
     await act(async () => context.composer.onChangeText?.(""));
     act(() => root.unmount());

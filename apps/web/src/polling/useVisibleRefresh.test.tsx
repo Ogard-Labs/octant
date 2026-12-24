@@ -26,6 +26,25 @@ describe("useVisibleRefresh", () => {
     vi.restoreAllMocks();
   });
 
+  it("follows changes without a recovery timer while a destination is idle", async () => {
+    vi.useFakeTimers();
+    const refresh = vi.fn(async (_signal: AbortSignal) => undefined);
+    const { rerender, unmount } = renderHook(
+      (revision: number) => useVisibleRefresh(refresh, revision, undefined),
+      { initialProps: 0 },
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    rerender(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(refresh).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
   it("reads once on mount, then once at the recovery cadence, and not in between", async () => {
     vi.useFakeTimers();
     const reads: Array<AbortSignal> = [];

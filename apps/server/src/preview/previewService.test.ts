@@ -492,6 +492,25 @@ describe("PreviewService.readChunks", () => {
       text: "B2*10",
     },
     {
+      fileName: "frozen.xlsx",
+      build: () =>
+        buildXlsxFixture([["Plan"], ["Budget"]], {
+          views:
+            '<sheetViews><sheetView workbookViewId="0"><pane state="frozen" ySplit="1"/></sheetView></sheetViews>',
+        }),
+      field: "frozenPane",
+      text: '"frozenPane"',
+    },
+    {
+      fileName: "merged.xlsx",
+      build: () =>
+        buildXlsxFixture([["Plan"], ["Cost", "Revenue"]], {
+          merges: '<mergeCells><mergeCell ref="A1:B1"/></mergeCells>',
+        }),
+      field: "mergedCells",
+      text: '"mergedCells"',
+    },
+    {
       fileName: "dates.xlsx",
       build: () =>
         buildDateWorkbookFixture({

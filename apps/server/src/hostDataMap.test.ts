@@ -136,6 +136,7 @@ describe("composeHostDataMap", () => {
         { service: "app.octant.thread-secret-credentials.v1" },
         { service: "app.octant.cloud-machine-credentials.v1" },
         { service: "app.octant.connect-keys.v1" },
+        { service: "app.octant.cloud-documents.v1" },
       ],
     });
     expect(decoded.host.outbound.map((entry) => entry.category)).toEqual([

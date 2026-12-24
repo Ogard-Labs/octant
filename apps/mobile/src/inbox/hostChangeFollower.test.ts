@@ -32,6 +32,7 @@ vi.mock("react-native", () => ({ AppState: appState }));
 import {
   createHostChangeCoalescer,
   followHostChanges,
+  SILENT_STREAM_MS,
   type HostChange,
 } from "./hostChangeFollower";
 
@@ -99,7 +100,7 @@ describe("following a computer's changes", () => {
     coalescer.stop();
   });
 
-  it("maps a notice to the modes it names and an approvals notice to all of them", async () => {
+  it("maps a notice to the modes it names, and says an ask moved only for an approvals notice", async () => {
     const controller = new AbortController();
     const changes: HostChange[] = [];
     void followHostChanges({
@@ -113,10 +114,30 @@ describe("following a computer's changes", () => {
     await vi.advanceTimersByTimeAsync(0);
     controller.abort();
     expect(changes).toEqual([
-      { modes: new Set(["code"]), projects: false },
-      { modes: "all", projects: false },
-      { modes: new Set(), projects: true },
+      { modes: new Set(["code"]), projects: false, asks: false },
+      { modes: "all", projects: false, asks: true },
+      { modes: new Set(), projects: true, asks: false },
     ]);
+  });
+
+  it("says every ask may have moved when the computer cannot tell what was missed", async () => {
+    const controller = new AbortController();
+    const changes: HostChange[] = [];
+    void followHostChanges({
+      client: {
+        subscribe: async function* () {
+          yield { kind: "snapshot-required", sequence: 40 } as never;
+        },
+      },
+      signal: controller.signal,
+      onOpen: () => undefined,
+      onDrop: () => undefined,
+      onRefused: () => undefined,
+      onChange: (change) => changes.push(change),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    controller.abort();
+    expect(changes).toEqual([{ modes: "all", projects: true, asks: true }]);
   });
 
   it("reopens from the position it held and says the stream resumed", async () => {
@@ -156,6 +177,74 @@ describe("following a computer's changes", () => {
       { cursor: 300, epoch: "e1" },
     ]);
     expect(opened).toEqual([false, true]);
+  });
+
+  it("opens a stream again at once when it has said nothing for ninety seconds", async () => {
+    const cursors: number[] = [];
+    let say: (() => void) | undefined;
+    const subscribe = vi.fn(async function* (
+      cursor: number,
+      signal: AbortSignal,
+      _epoch?: string,
+      onOpen?: () => void,
+    ) {
+      cursors.push(cursor);
+      onOpen?.();
+      const ended = new Promise<void>((resolve) =>
+        signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+      while (!signal.aborted) {
+        await Promise.race([ended, new Promise<void>((resolve) => (say = resolve))]);
+        if (signal.aborted) return;
+        yield { kind: "changed", sequence: 7, topics: ["todos"] } as never;
+      }
+    });
+    const heard: string[] = [];
+    const controller = new AbortController();
+    void followHostChanges({
+      client: { subscribe },
+      signal: controller.signal,
+      onOpen: (resumed) => heard.push(resumed ? "resumed" : "opened"),
+      onDrop: () => heard.push("dropped"),
+      onRefused: () => undefined,
+      onChange: () => undefined,
+    });
+    await vi.advanceTimersByTimeAsync(SILENT_STREAM_MS - 1_000);
+    say?.();
+    // Any frame, also one that changes nothing here, says the computer is there.
+    await vi.advanceTimersByTimeAsync(SILENT_STREAM_MS - 1_000);
+    expect(cursors).toEqual([0]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(cursors).toEqual([0, 7]);
+    expect(heard).toEqual(["opened", "dropped", "resumed"]);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(SILENT_STREAM_MS * 2);
+    expect(cursors).toEqual([0, 7]);
+  });
+
+  it("asks again when a computer has not answered at all for ninety seconds", async () => {
+    const subscribe = vi.fn(async function* (
+      _cursor: number,
+      signal: AbortSignal,
+    ): AsyncGenerator<never> {
+      await new Promise<void>((resolve) =>
+        signal.addEventListener("abort", () => resolve(), { once: true }),
+      );
+    });
+    const controller = new AbortController();
+    void followHostChanges({
+      client: { subscribe },
+      signal: controller.signal,
+      onOpen: () => undefined,
+      onDrop: () => undefined,
+      onRefused: () => undefined,
+      onChange: () => undefined,
+    });
+    await vi.advanceTimersByTimeAsync(SILENT_STREAM_MS - 1);
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(subscribe).toHaveBeenCalledTimes(2);
+    controller.abort();
   });
 
   it("stops following a computer that refuses the feed", async () => {

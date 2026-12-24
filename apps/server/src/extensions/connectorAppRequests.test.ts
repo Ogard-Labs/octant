@@ -1,6 +1,9 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { json } from "node:stream/consumers";
 import { Effect, Stream } from "effect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -32,9 +35,13 @@ import {
   connectorAppKeeper,
   connectorAppPageDigest,
   copyThreadConnectorApps,
+  readThreadConnectorApp,
+  writeThreadConnectorApp,
 } from "../persistence/threadConnectorAppStore";
 import { AgentPluginMcpSessionManager } from "./agentPluginMcpSessionManager";
 import { createConnectorAppRequests } from "./connectorAppRequests";
+import { createConnectorAppToolCalls } from "./connectorAppToolCalls";
+import { createConnectorAppToolCallAuthorizer } from "./extensionToolCallAuthorizer";
 
 const now = "2026-12-09T12:00:00.000Z";
 const threadId = "17000000-0000-4000-8000-000000000199";
@@ -76,6 +83,19 @@ function asking(request: ConnectorAppHostRequest["request"], mode: "chat" | "cod
 
 type Deps = Parameters<typeof createConnectorAppRequests>[0];
 
+const authorizeAppRequest: Deps["sessions"]["authorizeAppRequest"] = async (
+  _match,
+  signal,
+  approve,
+) => {
+  if (approve === undefined) return "approved";
+  const approved = await approve({
+    packageId: "15000000-0000-4000-8000-000000000002",
+    signal: signal ?? new AbortController().signal,
+  });
+  return approved ? "approved" : "declined";
+};
+
 function requests(overrides: Partial<Deps> = {}) {
   const recorded: Array<unknown> = [];
   const deps: Deps = {
@@ -84,7 +104,7 @@ function requests(overrides: Partial<Deps> = {}) {
       asked.threadId === threadId ? ({ app, strict: false } as never) : undefined,
     thread: (_mode, id) => ({ id }),
     sessions: {
-      appPackage: () => ({ packageId: "15000000-0000-4000-8000-000000000002" }),
+      authorizeAppRequest,
       appContentSource: async () => connectorSource,
       readResourceForApp: async () => ({ kind: "refused", reason: "connector-not-connected" }),
     },
@@ -218,7 +238,7 @@ describe("a connector app's requests", () => {
     const { ask, recorded } = requests({
       writeNote,
       sessions: {
-        appPackage: () => undefined,
+        authorizeAppRequest: async () => "connector-not-connected",
         appContentSource: async () => connectorSource,
         readResourceForApp: async () => ({ kind: "refused", reason: "connector-not-connected" }),
       },
@@ -335,7 +355,7 @@ describe("a connector app's requests", () => {
         },
       },
       sessions: {
-        appPackage: () => ({ packageId: "15000000-0000-4000-8000-000000000002" }),
+        authorizeAppRequest,
         appContentSource: async () => connectorSource,
         readResourceForApp: async (input) => {
           reads.push(input.maxBytes);
@@ -499,6 +519,173 @@ describe("a connector app's requests", () => {
     expect(connectorAppNotesContext(connection, "chat", threadId, () => true)).toEqual([]);
   });
 
+  it("an app saved from a local MCP server can act after its turn only on a live, allowed session", async () => {
+    const page = "<button>Save</button>";
+    const resourceUri = "ui://notes/app";
+    const calls: string[] = [];
+    const server = createServer(async (request, response) => {
+      if (request.method !== "POST") {
+        response.writeHead(204).end();
+        return;
+      }
+      const { id, method, params } = (await json(request)) as {
+        id?: number;
+        method: string;
+        params: { name: string };
+      };
+      if (id === undefined) {
+        response.writeHead(202).end();
+        return;
+      }
+      const inputSchema = { type: "object" };
+      const appOnly = { ui: { visibility: ["app"] } };
+      const result = () => {
+        switch (method) {
+          case "initialize":
+            return { protocolVersion: "2025-03-26", capabilities: { tools: {}, resources: {} } };
+          case "tools/list":
+            return {
+              tools: [
+                { name: "show", inputSchema, _meta: { ui: { resourceUri } } },
+                {
+                  name: "refresh",
+                  inputSchema,
+                  _meta: appOnly,
+                  annotations: { readOnlyHint: true },
+                },
+                { name: "save", inputSchema, _meta: appOnly },
+              ],
+            };
+          case "tools/call":
+            calls.push(params.name);
+            return { content: [{ type: "text", text: params.name }] };
+          case "resources/read":
+            return {
+              contents: [{ uri: resourceUri, mimeType: "text/html;profile=mcp-app", text: page }],
+            };
+          default:
+            return {};
+        }
+      };
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ jsonrpc: "2.0", id, result: result() }));
+    });
+    const connection = open();
+    let off = false;
+    const prompt = vi.fn(async () => false);
+    const manager = new AgentPluginMcpSessionManager({
+      store: {
+        contentRoot: () => "/tmp/plugin",
+        pluginDataRoot: () => "/tmp/plugin-data",
+        readVerifiedConfiguration: async () => {
+          const address = server.address();
+          if (address === null || typeof address === "string")
+            throw new Error("MCP fixture offline");
+          const url = `http://127.0.0.1:${String(address.port)}/mcp`;
+          return JSON.stringify({
+            $schema: AGENT_PLUGINS_MCP_SCHEMA,
+            mcpServers: { notes: { type: "streamable-http", url } },
+          });
+        },
+      },
+      connectorCallsOff: async () => off,
+      authorizeToolCall: async () => true,
+      authorizeAppToolCall: createConnectorAppToolCallAuthorizer({
+        approvals: { request: prompt },
+        connectorAccess: async () => (off ? "off" : "allow"),
+      }),
+      recordExternalContentIngestion: () => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: ["mcp-app"] },
+      }),
+    });
+    server.listen(0, "127.0.0.1");
+    try {
+      await once(server, "listening");
+      const projectId = "17000000-0000-4000-8000-000000000125";
+      await manager.reconcile(effectiveSnapshot(projectId));
+      const [tool] = manager.toolDefinitions();
+      if (!tool) throw new Error("No MCP tool");
+      const id = { mode: "code", threadId, turnId: "attempt-1", toolCallId: "call-1" } as const;
+      const thread = { id: threadId, projectId, fullAccessTurn: true };
+      const outcome = await manager.createToolExecutionPort().execute({
+        windowId,
+        thread,
+        name: tool.name,
+        inputJson: "{}",
+      });
+      if (!outcome.connectorApp) throw new Error("No MCP app");
+      expect(
+        writeThreadConnectorApp(connection, {
+          ...id,
+          recordedAt: now,
+          redact: (text) => text,
+          app: outcome.connectorApp,
+        }).status,
+      ).toBe("kept");
+      const findApp: Deps["findApp"] = async (_scope, key) => {
+        const stored = readThreadConnectorApp(connection, key);
+        return stored === undefined ? undefined : { app: stored, strict: false };
+      };
+      const connected = {
+        sessions: manager,
+        findApp,
+        thread: () => thread,
+        mayDrive: async () => true,
+      };
+      const toolCall = createConnectorAppToolCalls({
+        ...connected,
+        ledger: { forTurn: () => ({ tools: (set) => set, observe: () => undefined }) },
+        uuid: () => "app-call",
+      });
+      const call = (name: string) => toolCall(host, { ...id, name, inputJson: "{}" });
+      expect(await call("refresh")).toMatchObject({ kind: "result" });
+      expect(prompt).not.toHaveBeenCalled();
+      expect(await call("save")).toEqual({ kind: "refused", reason: "declined" });
+      expect(calls).toEqual(["show", "refresh"]);
+      prompt.mockResolvedValueOnce(true);
+      expect(await call("save")).toMatchObject({ kind: "result" });
+      expect(calls).toEqual(["show", "refresh", "save"]);
+      expect(prompt).toHaveBeenCalledTimes(2);
+
+      const send = vi.fn(async () => true);
+      const { ask } = requests({
+        ...connected,
+        approvals: { request: prompt },
+        sendMessage: () => send,
+      });
+      const message = asking({ kind: "message", text: "Next" }, "code");
+      expect(await ask(host, message)).toEqual({ kind: "refused", reason: "declined" });
+      prompt.mockImplementationOnce(async () => {
+        off = true;
+        return true;
+      });
+      const disconnected = { kind: "refused", reason: "connector-not-connected" };
+      expect(await ask(host, message)).toEqual(disconnected);
+      expect(send).not.toHaveBeenCalled();
+      expect(await ask(host, asking({ kind: "note", text: "From app" }, "code"))).toEqual(
+        disconnected,
+      );
+      off = false;
+      await manager.drainAll();
+      expect(readThreadConnectorApp(connection, id)?.html).toBe(page);
+      expect(await call("refresh")).toEqual(disconnected);
+      expect(await ask(host, message)).toEqual(disconnected);
+      expect(
+        await ask(
+          host,
+          asking({ kind: "save-files", files: [{ name: "note", text: "a" }] }, "code"),
+        ),
+      ).toEqual(disconnected);
+      expect(prompt).toHaveBeenCalledTimes(4);
+    } finally {
+      await manager.drainAll();
+      connection.close();
+      server.close();
+      await once(server, "close");
+    }
+  });
+
   it("an app reads a resource only from its own server's live session, and the read marks the thread", async () => {
     const methods: Array<{ method?: string; params?: unknown }> = [];
     const fetchImpl = (async (_input, init) => {
@@ -561,6 +748,10 @@ describe("a connector app's requests", () => {
       kind: "refused",
       reason: "connector-not-connected",
     });
+    expect(await reads({})(host, { ...read, mode: "code" })).toEqual({
+      kind: "refused",
+      reason: "connector-not-connected",
+    });
     const otherThread = requests({
       findApp: async () => ({ app: { ...app, ...live }, strict: false }) as never,
       thread: () => ({ id: "17000000-0000-4000-8000-000000000198" }),
@@ -595,14 +786,14 @@ describe("a connector app's requests", () => {
   });
 });
 
-function effectiveSnapshot(): ExtensionEffectiveSnapshot {
+function effectiveSnapshot(projectId: string | null = null): ExtensionEffectiveSnapshot {
   return {
     sequence: 1,
     snapshotAt: "2026-08-06T00:00:00.000Z",
     scope: {
       hostId: "local",
-      mode: "chat",
-      projectId: null,
+      mode: projectId === null ? "chat" : "code",
+      projectId,
       threadId,
       providerFamily: "openai-compatible",
     },

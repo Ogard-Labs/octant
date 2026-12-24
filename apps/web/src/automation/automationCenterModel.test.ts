@@ -1,3 +1,4 @@
+import { decodeAutomationThreadFinishedTrigger } from "@octant/contracts/automation";
 import { describe, expect, it } from "vitest";
 import {
   automationAuthoritySummary,
@@ -38,8 +39,7 @@ function validFormInput(): AutomationDraftFormInput {
     authorityProfile: definition.authorityProfile,
     trigger: { kind: "once", scheduledAt: AUTOMATION_UI_TEST_DUE },
     missedRunPolicy: "skip",
-    deliveryTargetSummary: "A confirmed weekly summary document exists in the Project.",
-    deliveryTargetConfirmed: true,
+    runConfirmed: true,
     actorId: AUTOMATION_UI_TEST_IDS.actor,
     now: AUTOMATION_UI_TEST_NOW,
     generateId: () => AUTOMATION_UI_TEST_IDS.deliveryTargetRevision,
@@ -71,6 +71,31 @@ describe("automationCenterModel labels", () => {
     expect(automationNextRunLabel(null)).toBe("Not scheduled");
     expect(automationNextRunLabel(AUTOMATION_UI_TEST_DUE, { timeZone: "UTC" })).toBe(
       "Sep 1, 2026, 09:00",
+    );
+  });
+
+  it("distinguishes a thread settling from a single turn finishing", () => {
+    const trigger = decodeAutomationThreadFinishedTrigger({
+      kind: "thread-finished",
+      condition: "done",
+      targetThreadId: AUTOMATION_UI_TEST_IDS.thread,
+      targetProjectId: AUTOMATION_UI_TEST_IDS.project,
+      targetMode: "work",
+      armedAt: AUTOMATION_UI_TEST_NOW,
+      expiresAt: AUTOMATION_UI_TEST_DUE,
+    });
+    expect(automationTriggerSummary(trigger)).toBe("When the thread is settled");
+    expect(
+      automationTriggerSummary(
+        decodeAutomationThreadFinishedTrigger({
+          ...trigger,
+          targetMemberId: "studio",
+          targetMemberName: "Studio",
+        }),
+      ),
+    ).toBe("When the thread on Studio is settled");
+    expect(automationTriggerSummary({ ...trigger, condition: "turn-finished" })).toBe(
+      "When the thread finishes its turn",
     );
   });
 
@@ -211,12 +236,13 @@ describe("buildAutomationDraft", () => {
     ).toBe("invalid");
   });
 
-  it("builds a strict contract-valid draft with a freshly confirmed delivery target", () => {
+  it("builds a strict contract-valid draft with a fresh confirmation of the run settings", () => {
     const result = buildAutomationDraft(validFormInput());
     expect(result.kind).toBe("valid");
     if (result.kind !== "valid") return;
     expect(result.draft.displayName).toBe("Weekly summary");
     expect(result.draft.deliveryTarget.confirmed).toBe(true);
+    expect(result.draft.deliveryTarget.summary).toBe("Each run starts a new Work thread.");
     expect(result.draft.deliveryTarget.confirmedBy).toBe(AUTOMATION_UI_TEST_IDS.actor);
     expect(result.draft.deliveryTarget.confirmedAt).toBe(AUTOMATION_UI_TEST_NOW);
     expect(result.draft.deliveryTarget.revision).toBe(1);
@@ -224,14 +250,18 @@ describe("buildAutomationDraft", () => {
     expect(result.draft.targetPolicy).toBe("new-thread");
   });
 
-  it("increments the delivery-target revision when editing", () => {
+  it("increments the run confirmation revision when editing", () => {
     const result = buildAutomationDraft({
       ...validFormInput(),
-      previousDeliveryTargetRevision: 3,
+      previousConfirmationRevision: 3,
+      targetPolicy: "same-thread",
     });
     expect(result.kind).toBe("valid");
     if (result.kind !== "valid") return;
     expect(result.draft.deliveryTarget.revision).toBe(4);
+    expect(result.draft.deliveryTarget.summary).toBe(
+      "Each run continues in the selected Work thread.",
+    );
   });
 
   it("refuses a Work routine under a profile without the shell and Git every Work turn holds", () => {
@@ -249,11 +279,11 @@ describe("buildAutomationDraft", () => {
     expect(result.kind).toBe("invalid");
   });
 
-  it("refuses to build without an explicit delivery-target confirmation", () => {
-    const result = buildAutomationDraft({ ...validFormInput(), deliveryTargetConfirmed: false });
+  it("refuses to build without an explicit run confirmation", () => {
+    const result = buildAutomationDraft({ ...validFormInput(), runConfirmed: false });
     expect(result.kind).toBe("invalid");
     if (result.kind !== "invalid") return;
-    expect(result.issues).toContain("Confirm the delivery before saving.");
+    expect(result.issues).toContain("Confirm the run settings before saving.");
   });
 
   it("requires name, prompt, Project, and both profiles", () => {

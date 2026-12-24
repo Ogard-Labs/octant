@@ -1225,8 +1225,7 @@ same way.
    checked there, and only then renamed to its release name. A build that
    fails any step is deleted, so nothing unverified is ever kept or found.
 
-A computer following Octant Nightly's preview ring asks nothing, because
-Nightly releases carry no headless build. When the ring cannot be reached,
+Nightly headless builds use the preview ring. When the ring cannot be reached,
 lists no build for the target, or refuses one, the sheet keeps the sentence
 it shows when no build is on this computer and says where to place a build
 by hand. A build that is unsigned, signed by a key not trusted for its ring,
@@ -2413,7 +2412,7 @@ checked again immediately before the provider turn starts. The delegating member
 is told the changes are on the thread's own branch on this computer; the
 thread's text stays here. Every active Code Project takes delegated Code work
 (maintainer decision, 2026-12-07). One its person marked as accepting it keeps
-the delivery target they confirmed (the remote, base branch and outcome); any
+the Git remote and base branch; any
 other delivers the delegated branch itself (`local-implementation`), made
 from the checkout's `origin` (else its only remote) and that remote's default
 branch as the clone recorded it, and is refused (`project-unavailable`) when
@@ -2809,7 +2808,7 @@ A peer without note support receives the usual conversation alone.
 Chat keeps its existing import.
 
 On confirmation, build the note locally at no model cost. Include the
-objective and available delivery target, up to 4,000 characters each of
+objective and available Git binding, up to 4,000 characters each of
 the latest instructions and answer, and the current plan. For Code include
 up to 200 distinct changed paths from the reviewed changes and commits
 and the last recorded test verdict. Count new files left behind, running
@@ -3703,7 +3702,7 @@ over instead**, the source offers a handover:
 
 1. **Freeze**, as for a move, journaled as `thread.handover-started@1`.
 2. **Write the note.** The host composes it from the journal: the thread's
-   title and objective or delivery target, the person's latest instructions,
+   title and objective or Git binding, the person's latest instructions,
    the agent's latest answer, the plan or task list, the files changed against
    the branch's base, the last recorded check or test result, the approvals and
    questions the freeze cancelled, and what stays behind (ignored files,

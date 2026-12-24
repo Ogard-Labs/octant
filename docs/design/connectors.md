@@ -442,26 +442,27 @@ with the call and draws it under the tool row
   initializes a session, so a server that offers its app only to such a
   client names it.
 - **Who sees it.** `POST /api/canvas/connector-app-run`
-  `{ mode, threadId, turnId, toolCallId, run, platform, scheme? }` answers a
+  `{ mode, threadId, turnId, toolCallId, run, platform, scheme?, pairedPage? }` answers a
   local window or a paired device that may read the thread, checked as the
   thread's transcript read is, and only where the call's step carries the
   stored page's digest. It answers the row's facts (server, address, size,
   left-out parts, Strict, permissions, declared hosts) and, with `run`, a
   single-use ticket for the page on the `design-page` path the gateway already
   forwards. The request names a step; it never carries a page. Only a remote
-  device's session may ask with `platform: "mobile"`, the one ticket whose
-  page loads as a top-level document; a local window or an agent grant asking
-  that way is answered unavailable. Outside Strict, an app whose connect,
+  device's session may ask with `platform: "mobile"`. A local window or an
+  agent grant asking that way is answered unavailable. Only a paired phone
+  can request `pairedPage: true`. Outside Strict, an app whose connect,
   resource and frame domains name more than 32 distinct hosts is answered
   unavailable on every platform, since the desktop routes at most 32 and a
   policy that named more would run the page everywhere but there.
 - **Drawing.** The page is served as stored with the bridge, a host-written
   adapter that answers `ui/initialize` with the theme, the inline and
-  full-screen display modes, the frame's width, the platform and the locale,
-  delivers the call's input and result (none for a part left out), passes
-  the app's `tools/call` to the host (below), and answers every other request
-  "not supported"; and an inert
-  island holding the input and result. The sandbox is
+  full-screen display modes, the frame's width, the platform and the locale.
+  The adapter reports each change of display mode through
+  `ui/notifications/host-context-changed`, including when a pending request
+  returns the app inline. An inert data island holds the call's input and result.
+  The adapter delivers them once, omitting any part left out, passes
+  `tools/call` to the host and rejects unsupported requests. The sandbox is
   `allow-scripts allow-forms`; the policy adds the declared domains and
   nothing else, and in Strict no network
   ([Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md#frame-tiers)).
@@ -486,23 +487,26 @@ with the call and draws it under the tool row
   nothing else, and its proxy is direct for them alone. The host grants only
   the declared permissions
   ([Canvas: design block](canvas.md#design-block)).
-- **Phone.** The phone draws a Work or Code call's app under the turn's calls
-  in a `react-native-webview` WebView, asked for through the gateway with
-  `platform: "mobile"`, under the same policy and gate, once the turn's run
-  of calls is open, so a settled turn's folded calls start no WebView. The
-  page is the WebView's own document (the adapter makes it its own parent).
-  The phone reads only an `app-call` message from the ticketed page's own
-  address, and answers it by dispatching the `app-result` into the page as a
-  JSON literal; it injects nothing else. The page route admits a document load
-  only for a ticket asked for by the phone. The WebView's own frame loads only
-  the one ticketed page and `about:blank`, and the app stops when it tries to
-  leave; a subframe (iOS asks for each) may also load `blob:`, `about:srcdoc`
-  and the declared frame origins the host names with the app (`frameOrigins`),
-  which its policy already admits. It shares no cookies, keeps a private store, has no file
-  access and opens no windows. It asks for the camera or microphone only when
-  the app declared one and enables location only when declared (the app holds
-  no location permission, so location stays unavailable). The page is 360pt
-  tall and scrolls inside. **Stop** is a native control outside the WebView.
+- **Phone.** Opening a Chat, Work or Code call starts its app in a private
+  WebView under the same gate. Folded calls start no WebView. With
+  `pairedPage: true` the phone redeems a single-use ticket through
+  `GET /api/canvas/design-page-document` on the authenticated device
+  connection, including a pinned connection or relay. Only the device that
+  requested it can fetch the page. A browser navigation, the public page
+  route and a second fetch all fail. A paired ticket never falls back to an
+  unauthenticated load. An older host can still serve its original ticket
+  directly when reachable and trusted by the WebView.
+  The local shell loads at `about:blank`, without an address or ticket. It
+  embeds the app as an opaque `srcdoc` frame with scripts and forms. The
+  host puts the same content policy before any app markup. The iframe
+  enforces the sandbox and delegates only declared features. The shell
+  relays calls from that frame with a per-mount identifier kept outside the
+  app. This distinguishes shell messages when Android reports the same
+  address for child frames. The shell returns answers and display changes. On a second load it removes the frame and the phone stops the app.
+  The WebView shares no cookies, has no file access and opens no windows.
+  Native camera and microphone prompts and location remain subject to
+  platform permissions. Inline, the page scrolls within 360 points. Full
+  screen keeps the same WebView alive. **Stop** stays outside that view.
 
 - **An app's tool calls.** The adapter turns the app's `tools/call` into an
   `app-call` message `{ id, payload }` (payload at most 512 KiB) and the
@@ -525,15 +529,11 @@ with the call and draws it under the tool row
   `input-invalid` (the tool's input schema), `declined`, `timed-out`,
   `failed`, and `result-too-large` (a result over 2 MiB less room for its
   wrapping).
-- **Approval.** A tool that marks itself read-only runs. Otherwise the call
-  asks in a Plan turn, when the connector's access is Ask, in Strict, and
-  below Full access; in Full access it runs. An app's call never inherits a
-  thread or connector "always allow": the page's script can click for itself,
-  and the host cannot tell a person's click from the page's, so it asks per
-  call under the hard line "Authority is checked on the host before any side
-  effect", and asks in Plan under "Plan mode is read-only". The card, in a
-  window and on the phone, says the app asked, not the model, and offers only
-  **Allow once** and **Decline**.
+- **Approval.** A tool that declares itself read-only runs without a prompt.
+  Every other app call needs **Allow once** or **Decline**, including at Full
+  access. A script can initiate a call without a person's gesture. To check
+  authority on the host before any side effect, no thread or connector grant
+  substitutes for the person's decision on this call.
 - **Stopping.** When the app's caller stops waiting (Stop, the view closing,
   the request withdrawn), the host sends the server MCP
   `notifications/cancelled` for that request id alone and keeps the thread's
@@ -558,8 +558,11 @@ with the call and draws it under the tool row
   forwards as it forwards an app's tool call and which, like it, carries no
   catalogued remote action, so only a device paired at Full reaches it. The
   host first checks the caller and the kept app as it does for a tool call
-  (`not-allowed`, `app-unavailable`). No answer is ever remembered, and no request connects,
-  signs in, or reaches another server.
+  (`not-allowed`, `app-unavailable`). Every host request, even after a turn
+  finishes, requires a live authorized connector session for this thread,
+  mode, Project, scope and package version and digest. The stored result
+  stays viewable after disconnection. An app cannot connect, sign in or
+  reach another server. Navigating away from its page stops the app.
   - **Read a resource.** Any address on the app's own server, through a live
     session of the same package version and digest
     (`connector-not-connected` otherwise), inside the tool call timeout, at
@@ -582,7 +585,7 @@ with the call and draws it under the tool row
     only (structured content is kept as its JSON text), at most 16 KiB
     (`too-large`). Each call keeps one note: the next replaces it and an empty
     one removes it. As for a message or a save, a note from an app whose
-    package is no longer enabled for the thread is refused
+    connector session is no longer active for the thread is refused
     (`connector-not-connected`), under "Authority is checked on the host
     before any side effect": a connector the person disabled or removed
     writes nothing into the thread. The note is kept in the host's store
@@ -636,16 +639,19 @@ with the call and draws it under the tool row
     system takes over before the view sees the finger move still counts as
     one touch.
     The desktop opens it in the default browser, the browser in a new tab with
-    `noopener,noreferrer`, the phone with the system's link handling. It never
-    asks.
-  - **Full screen.** Granted only right after a click, while no approval card
-    waits and no other app is full screen; otherwise the app stays inline.
+    `noopener,noreferrer`, the phone with the system's link handling. The phone shows the address and asks
+    **Cancel** or **Open link** before leaving the app.
+  - **Full screen.** On desktop, web and phone the person can expand a running app
+    from its own toolbar and return to the same page without reloading.
+    A request from the app itself requires a recent click inside the frame.
+    Both paths leave the app inline while an approval waits or another app
+    fills the screen.
     Any card that appears, **Escape** (in a browser the app's page holds the
     keyboard, so the host's adapter in the page asks to return inline), focus
     leaving the app, **Stop** or the **Exit full screen** control returns it
     inline, so an app can never cover
     a card that asks, under "Authority is checked on the host before any side
-    effect". The phone shows apps inline only and offers no full screen.
+    effect". Android Back also returns the same app inline.
     Picture-in-picture is answered inline. The page is not told when it
     returns inline.
 
@@ -961,9 +967,9 @@ header, or nothing. The `connector-catalog` job in
 `bun run connectors:probe` weekly and on demand to check every address and
 setup page. The probe stays out of pull-request checks and the app. Fix or
 remove a failing entry in the catalog.
-Google's preview servers answer `initialize` without a credential and ask at
-the tool call, so the probe accepts that for a sign-in entry whose well-known
-resource metadata holds up, and says so. Nothing is fetched
+For the six Google Workspace services, the probe checks public
+`server/discover` and `tools/list` responses without a credential.
+Discovery never grants permission to call a tool. Nothing is fetched
 to show the list, so it adds no request and no marketplace disclosure; the
 catalog relates to the plugin marketplace only in that both end in an
 installed package under the one activation ladder. A remote browser's disabled
@@ -1760,12 +1766,13 @@ never leave the host's credential broker either way.
   verification step, so the device always shows the issuer's host name beside
   the user code.
 
-**Google Workspace connectors.** Gmail, Drive and Calendar are separate
+**Google Workspace connectors.** Gmail, Drive, Calendar, Docs, Sheets and Slides are separate
 connections at Google's documented `/mcp/v1` endpoints. Each service has its
 own account consent and offers read-only or read and write permissions. Gmail
 adds drafts and sending through `gmail.compose`. Drive adds changes to files
 authorized for the app through `drive.file`. Calendar adds event changes
-through `calendar.events`. The host requests and checks the exact selected
+through `calendar.events`. Docs, Sheets and Slides offer separate read or edit
+access for each service across the account. The host requests and checks the exact selected
 scope set whether Google advertises fewer, the same or more scopes. Earlier
 read-only grants retain their scope and adding write scope requires fresh
 consent. Plan requires a read-only Google grant.
@@ -1809,14 +1816,15 @@ OAuth exchange. See the [Workspace setup guide](https://developers.google.com/wo
 and the
 [user setup and workflow guide](https://github.com/Ogard-Labs/octant-site/blob/main/docs/integrations/google-workspace.md).
 
-## Cloud document access proposal
+## Cloud document access
 
-This design is for review. It enables no connector, permission, request or
-tool. Changes to traffic, credential handling, scopes, confinement or cost
-require explicit maintainer approval before implementation. Review any new
-[public plugin capability](plugin-boundaries.md#plugin-boundaries-and-remaining-extraction)
-separately. Keep a route unavailable where the service terms, identity or
-operation guarantees cannot be established.
+Choose **Settings → Skills & Extensions → Connectors → Cloud documents**
+in an active local Work or Code thread. Choose the account in **Document**
+to browse, search or open an item. The host checks the active thread and
+the physical Project or checkout binding for each request. Keep a route
+unavailable when service terms, identity or operation guarantees cannot
+be established. This protects account isolation and prevents unintended
+external changes even with Strict off.
 
 In Work and Code the person chooses an account and an existing item. The
 provider owns the document and its history. Opening, previewing, editing,
@@ -1826,23 +1834,17 @@ operations out of Chat and leave Bots off.
 
 ### Google transport and tool references
 
-Today [the HTTP client](../../apps/server/src/extensions/agentPluginMcpClient.ts)
-recognizes exact [catalog resources](../../packages/domain/src/googleWorkspaceConnectors.ts)
-for Gmail, Drive and Calendar. It sets `Mcp-Protocol-Version` to
-`2026-07-28`, sends `server/discover` with empty parameters and ignores
-the result. It includes [request metadata](../../apps/server/src/extensions/googleMcpForm.ts)
-on listing and calls, including continuations, but derives neither
-`Mcp-Method` nor `Mcp-Name`. The [catalog probe](../../scripts/check-connector-catalog.ts)
-checks `initialize` and metadata. It cannot establish that discovery,
-listing or an edit works.
-
-For the proposed Google profile, derive reserved headers from the actual
-JSON-RPC message. Reject conflicting configured headers case-insensitively.
-Use the supported version in both the discovery header and `params._meta`
-with client info and form capability. Validate the discovery result and
-require an agreed supported version before listing. Carry that version in
-both places throughout the session. Never downgrade or switch endpoints on
-failure.
+[The HTTP client](../../apps/server/src/extensions/agentPluginMcpClient.ts)
+uses the [Google profile](../../apps/server/src/extensions/googleMcpProtocol.ts)
+only at the exact [catalog resources](../../packages/domain/src/googleWorkspaceConnectors.ts)
+for Gmail, Drive, Calendar, Docs, Sheets and Slides. It refuses altered
+addresses at those hosts and configured overrides of reserved MCP headers,
+regardless of case. Each POST carries the client identity, form capability
+and protocol version `2026-07-28` in `params._meta`. The client derives
+`Mcp-Protocol-Version`, `Mcp-Method` and any `Mcp-Name` from that message.
+Discovery must advertise this version and tool support before listing.
+The client checks each JSON-RPC reply against its request ID and refuses
+redirects, downgrade and endpoint changes.
 
 | POST             | `Mcp-Method`              | Additional checks                                                                            |
 | ---------------- | ------------------------- | -------------------------------------------------------------------------------------------- |
@@ -1851,10 +1853,18 @@ failure.
 | Call or continue | `tools/call`              | `Mcp-Name` equals the listed wire name in `params.name`, never the model's alias             |
 | Cancel           | `notifications/cancelled` | Identify only the outstanding request by `requestId`, omit the notification ID and tool name |
 
-Keep redirects refused and session cleanup bounded. Leave other servers'
-`initialize`, negotiated version and `notifications/initialized` path intact.
-An approved credential-free probe would stop after discovery and listing.
-It must never call a tool.
+Google's [stateless protocol](https://developers.google.com/workspace/guides/mcp-elicitation)
+does not use a session header. Aborting the request closes its
+[HTTP response stream](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http#cancellation).
+The additional cancellation notification is bounded and best effort.
+Neither proves a write was stopped. Other servers retain the existing
+`initialize`, negotiated version and `notifications/initialized` exchange.
+
+Run `bun run connectors:probe --google-discovery` for credential-free public
+discovery and listing only. The [catalog probe](../../scripts/check-connector-catalog.ts)
+uses the same client, blocks other methods and requires a nonempty listing.
+The full probe also checks setup metadata and documentation. Neither probe
+calls a tool or proves that an account can open or edit a file.
 
 Keep the [session manager's](../../apps/server/src/extensions/agentPluginMcpSessionManager.ts)
 2,048-character model description ceiling. Compute the existing per-tool
@@ -1870,7 +1880,7 @@ on demand and check the [prompt budget](agent-tools.md#how-tools-reach-a-model).
 
 ### Choosing Google access
 
-Show the active account, route and [access](credentials.md#cloud-document-grants-proposal)
+Show the active account, route and [access](credentials.md#cloud-document-grants)
 for each connected service. Distinguish provider reach from Octant's allowed
 items. Offer selected files first. Even if the app can reach previously
 authorized files, use only the current selection. Choosing an item never
@@ -1882,7 +1892,9 @@ for any supported folder or drive access.
   grant. Resolve the actual vendor account, connected app, available tools,
   item limits and supported operations through that route. Do not assume
   access to a direct Google or Graph grant. Offer Microsoft services through
-  Composio only where the same checks are possible.
+  Composio only where the same checks are possible. The current gateway
+  cannot prove vendor identity and selection for a document operation.
+  Its ordinary agent connection remains separate.
 - **Personal or existing client.** Guide a single user through a creator-only
   Personal setup or reuse a compatible Internal or External registration,
   respecting organization policy. Require an agentic Desktop client for MCP.
@@ -1892,7 +1904,7 @@ for any supported folder or drive access.
   possible warnings and user caps for unapproved sensitive or restricted
   scopes. Denying or disabling the experiment leaves user-owned grants alone.
 
-**Choose files** would use the system-browser desktop Picker with
+**Choose files** uses the system-browser desktop Picker with
 `drive.file` alone, `prompt=consent`, `trigger_onepick=true` and the broker
 callback. Treat returned IDs as candidates. Verify account, scope, metadata,
 service eligibility and effective file permissions before opening. Selection
@@ -1912,10 +1924,16 @@ profile includes broad read access and cannot implement **Choose files**.
 | Slides  | `slidesmcp.googleapis.com` | `presentations.readonly` | `presentations`                    |
 
 Use only the exact HTTPS `/mcp/v1` resource and the scope prefix
-`https://www.googleapis.com/auth/`. Docs, Sheets and Slides are candidates.
+`https://www.googleapis.com/auth/` for these agent connections.
 Verify each resource, scope and tool independently before offering it. Keep
 the [contract resource list](../../packages/contracts/src/hostOAuth.ts),
 catalog, sign-in discovery and broker validation in agreement.
+
+For direct personal access use a separate ordinary Desktop registration
+and the Drive REST grant. Check the Drive account permission ID, then
+reopen the selected file by ID. Use the native Docs, Sheets or Slides
+API only within that grant. A standalone editor scope cannot verify the
+Drive account. Never add identity or Drive permissions to fill that gap.
 
 ### OneDrive and Outlook
 
@@ -1923,10 +1941,13 @@ Offer **Files** and **Mail** independently with their own connect, switch,
 reconnect and disconnect controls. Resolve each direct operation against
 `https://graph.microsoft.com/v1.0` using its own delegated grant. Denial by
 a tenant, unsupported mailbox or cancelled consent affects only that choice.
+Use separate application IDs for Files and Mail to keep their delegated
+consent and refresh authority independent.
 
 - **Files.** Request `Files.Read` for browse, search, metadata and content.
-  Request `Files.ReadWrite` only for create, conditional replacement or
-  **Save a copy**. Explain that the provider permission can cover the user's
+  Request `Files.ReadWrite` only for an explicit write connection. Offer
+  **Save a copy** with exclusive creation. The current upload path cannot
+  enforce a final version condition, so never replace the original. Explain that the provider permission can cover the user's
   files beyond the chosen item. Resolve the account's drive through
   `/me/drive`, then address items by drive and item ID. Limit use to the
   selected personal or work/school drive and explicitly authorized libraries.
@@ -1957,12 +1978,14 @@ URLs in host memory only. An unrecognized destination fails closed.
 The host resolves each operation (browse, read, edit, create or copy) to a
 fixed service action and bounded inputs. Neither a plugin nor an agent can
 supply an arbitrary request, endpoint or credential. Keep vendor payloads at
-the adapter. A proposed `octant_document` tool would use a capability-scoped
-[platform tool port](../../packages/plugin-api/src/platformTools.ts) shared
-with first-party tools. Keep unsupported operations absent until a reviewed
-port can express them. Map each allowed tool and its validated arguments to
-one operation on the resolved item. Do not expose unrestricted MCP calls
-under a document grant.
+the adapter. The optional `octant_document` tool uses the selected-document
+[platform tool port](../../packages/plugin-api/src/platformTools.ts).
+It can read the selected native region or propose an edit against its
+observed revision. Require a separate, verified agent grant for that
+account, file and operation. An open pane or MCP connection alone cannot
+supply this proof. The current Workspace tool listings lack a stable
+account binding for the selection, so keep the tool absent on that route.
+Do not expose unrestricted MCP calls under a document grant.
 
 - [Document](workspace.md#panes-and-content-navigation) owns panes and
   selection. Exchange a host-issued `opaqueRef`, opaque `revision`, bounded
@@ -1992,14 +2015,14 @@ under a document grant.
 
 1. Bind the proposed change to the observed revision and target. Use native
    operations for a Doc paragraph, Sheet formula or range, or Slide shape.
-   Never drive an editor DOM or convert through Office. For OneDrive, pass
-   bounded working bytes to the preserving Office editor. It validates the
-   package and returns staged bytes. The connector alone owns remote commit.
+   Never drive an editor DOM or convert through Office. OneDrive and mail
+   supply bounded working bytes. Editing Office packages belongs to the
+   preserving Office editor. The connector alone owns remote commit.
 2. Establish **before editing** whether this route and item support a
    provider-enforced condition at the final commit. Test each service,
-   account class and upload method separately. Candidates include a required
-   revision ID for Docs or Slides and a final `If-Match` on the OneDrive item
-   ETag. A condition only at upload-session creation, a fresh read or a
+   account class and upload method separately. Send `requiredRevisionId`
+   for supported Docs paragraphs and Slides shapes. OneDrive replacement
+   would require a final `If-Match` on the item ETag. A condition only at upload-session creation, a fresh read or a
    successful read-back cannot prevent overwriting a collaborator. Default
    Sheets and any other unproven route to comparison and explicit copy only.
 3. One **Save** authorizes one supported change to that item at that revision,
@@ -2016,6 +2039,9 @@ under a document grant.
    rebase. Native creation and **Save a copy** require an explicit request,
    destination, account, format and name. Check source access for a copy and
    require independent destination authority and exclusive creation for both.
+   When the copied Docs paragraph or Slides shape already has the requested
+   text, preserve its formatting by skipping the text update. Recheck the
+   source and verify the copy at its observed revision, even for empty text.
 5. Refusal or cancellation before dispatch sends no mutation. After possible
    dispatch, interruption, disconnect, an ambiguous response or failed
    read-back means **Unconfirmed**. Keep unsaved edits in a bounded host
@@ -2023,6 +2049,15 @@ under a document grant.
    until that same source is authorized again. Reconcile with an authorized
    read and provider evidence before any new attempt. If the
    outcome cannot be established, keep it unresolved. Never replay a write.
+   After **Back**, reopening **New document** at the same authorized
+   destination restores **Check result**. Return only a pending creation ID
+   for that grant and thread. Keep unsent form text separate by destination
+   and discard it when the form closes or that grant retires.
+   For a copy, require both the original and the destination. After reconnect,
+   use only uniquely matching, independently authorized selections in this
+   window under the same accounts, app registrations and permissions. Bind
+   the verified receipt to the current selections so either side can recover
+   a lost confirmation.
 
 Journal the actor, operation ID, opaque source binding, expected revision
 reference and decision before dispatch, then the outcome and verified version
@@ -2041,23 +2076,19 @@ the repository root.
 bun run --cwd apps/server test -- src/extensions/agentPluginMcpClient.test.ts src/extensions/googleDriveDiscovery.test.ts src/extensions/oneDriveSave.test.ts src/extensions/outlookMail.test.ts
 ```
 
-The [client test](../../apps/server/src/extensions/agentPluginMcpClient.test.ts)
-uses an in-memory HTTP response to exercise today's Drive path. The
-[proposed exchange](../../apps/server/src/extensions/googleDriveDiscovery.test.ts)
-shares the client's catalogue paging code and checks the additional discovery
-metadata, reserved headers, reply IDs, supported version and tool capability.
-It stops after listing. Neither test contacts Google.
+The [Drive discovery tests](../../apps/server/src/extensions/googleDriveDiscovery.test.ts)
+exercise the HTTP client against synthetic responses. They check reserved
+headers, compatible versions and capabilities, reply IDs, invalid pages and
+paging limits. The [client test](../../apps/server/src/extensions/agentPluginMcpClient.test.ts)
+compares the entire exchange with the fixture, including the tool call,
+confirmation and cancellation. Neither test contacts Google.
 
-For the Google example, build each JSON-RPC 2.0 message from
-`method`, optional `id` and `params`, adding the shared `metadata` as
-`params._meta` and its version as `Mcp-Protocol-Version` alongside the listed
-headers. Feed each supplied `result` back under the corresponding request ID.
-The second list page supplies the tool. The remaining steps illustrate
-confirmation and cancellation. The first call requests input. Cancelling
-the pending continuation leaves the edit unconfirmed. Dropping discovery
-metadata, swapping a method or changing
-the wire name should fail the exchange. Revoking before the answer must
-prevent the continuation entirely.
+Each JSON-RPC 2.0 message uses the fixture's `method`, optional `id` and
+`params`, with the shared `metadata` in `params._meta` and its version in
+`Mcp-Protocol-Version`. The second page supplies the tool. The first call
+requests input. Cancelling the pending continuation leaves the edit
+unconfirmed. Revoking access before the answer prevents the continuation
+entirely, as covered by the [broker tests](../../apps/server/src/extensions/mcpServerSignIn.google.test.ts).
 
 The [OneDrive tests](../../apps/server/src/extensions/oneDriveSave.test.ts)
 use a local Graph model. The same item ID in two drives exercises identity

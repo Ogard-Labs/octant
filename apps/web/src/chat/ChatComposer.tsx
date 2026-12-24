@@ -23,7 +23,6 @@ import {
 } from "react";
 import { Globe, Slash, SlidersHorizontal, X } from "../ui/icons";
 import type { ChatAttachmentId } from "@octant/contracts/chat";
-import type { ProjectId } from "@octant/contracts";
 import { clipboardHasImage, collectPastedImages } from "./composerImagePaste";
 import {
   ThreadMentionTypeahead,
@@ -139,7 +138,6 @@ export interface ChatComposerProps {
   readonly readOnly?: boolean;
   /** A side conversation has no agent tools. */
   readonly agentThreadId?: string | null;
-  readonly benchmarkProjectId?: ProjectId | undefined;
   /** Caller-owned pending text. The component never persists or clears this value itself. */
   readonly draft: string;
   /** Restored caret for this thread. Applied when `caretRestoreKey` changes. */
@@ -908,11 +906,6 @@ export function ChatComposer(props: ChatComposerProps) {
         {props.providerGroups !== undefined && props.onSelectModel !== undefined ? (
           <ComposerModelPicker
             ariaLabel="Provider and model"
-            benchmarkScope={
-              props.benchmarkProjectId === undefined
-                ? undefined
-                : { kind: "chat", projectId: props.benchmarkProjectId }
-            }
             disabled={settingsLocked}
             groups={props.providerGroups}
             onSelect={props.onSelectModel}

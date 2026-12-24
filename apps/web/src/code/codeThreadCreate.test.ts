@@ -436,7 +436,7 @@ describe("planCodeThreadCreate", () => {
     });
   });
 
-  it("carries the user-confirmed delivery outcome and access policy unchanged", () => {
+  it("carries the access policy and fixed wire outcome unchanged", () => {
     const result = planCodeThreadCreate({
       composer: composer("current-checkout", {
         executionPolicy: "full-access",
@@ -446,7 +446,7 @@ describe("planCodeThreadCreate", () => {
           remoteName: "origin",
           proposedBaseRepository: "octocat/octant",
           proposedBaseBranch: "development",
-          outcomeKind: "merged-pr",
+          outcomeKind: "local-implementation",
         },
       }),
       modelId: "qwen-3.6" as never,
@@ -464,7 +464,7 @@ describe("planCodeThreadCreate", () => {
         thread: {
           executionPolicy: "full-access",
           permissionPersistence: "project-default",
-          deliveryTarget: { outcomeKind: "merged-pr" },
+          deliveryTarget: { outcomeKind: "local-implementation" },
         },
       },
     });

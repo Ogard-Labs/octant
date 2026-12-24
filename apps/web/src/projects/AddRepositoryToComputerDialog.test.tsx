@@ -90,7 +90,7 @@ function makeSourceClient(
 
 function makeDestination(
   overrides: Partial<BootstrapDestinationTarget> = {},
-): BootstrapDestinationTarget & { readonly bootstrapClient: RepositoryBootstrapClient } {
+): BootstrapDestinationTarget {
   const bootstrapClient: RepositoryBootstrapClient = overrides.bootstrapClient ?? {
     inspect: vi.fn(),
     readIgnoredFile: vi.fn(),
@@ -129,6 +129,7 @@ function makeDestination(
     displayName: "Linux Devbox",
     connected: true,
     actsAsHostPerson: true,
+    sessionCurrent: () => true,
     projectClient,
     boundRepositoryKeys: new Set(),
     ...overrides,
@@ -324,6 +325,80 @@ describe("AddRepositoryToComputerDialog", () => {
     expect(screen.getByRole("button", { name: "Open on Linux Devbox" })).toBeTruthy();
   });
 
+  it.each(["clone", "binding", "local read"])(
+    "stops the transfer when the reviewed session changes during %s",
+    async (step) => {
+      const source = makeSourceClient();
+      const target = makeDestination();
+      let current = true;
+      const destination = makeDestination({
+        sessionCurrent: () => current,
+        bootstrapClient: {
+          ...target.bootstrapClient,
+          async startClone(...args) {
+            const result = await target.bootstrapClient.startClone(...args);
+            if (step === "clone") current = false;
+            return result;
+          },
+        },
+        projectClient: {
+          ...target.projectClient,
+          async executeProject(command) {
+            const result = await target.projectClient.executeProject(command);
+            if (step === "binding") current = false;
+            return result;
+          },
+        },
+      });
+      const sourceClient: RepositoryBootstrapClient = {
+        ...source,
+        async readIgnoredFile(...args) {
+          const result = await source.readIgnoredFile(...args);
+          if (step === "local read") current = false;
+          return result;
+        },
+      };
+      const onCompleted = vi.fn();
+      render(
+        <AddRepositoryToComputerDialog
+          destinations={[destination]}
+          onClose={vi.fn()}
+          onCompleted={onCompleted}
+          open
+          project={localCodeProject()}
+          sourceBootstrapClient={sourceClient}
+          sourceHostName="Laptop"
+        />,
+      );
+      fireEvent.click(await screen.findByRole("checkbox", { name: ".env" }));
+      fireEvent.click(screen.getByRole("button", { name: "Clone to Linux Devbox" }));
+      await screen.findByText(/The paired session changed/);
+      expect(target.projectClient.executeProject).toHaveBeenCalledTimes(step === "clone" ? 0 : 1);
+      expect(source.readIgnoredFile).toHaveBeenCalledTimes(step === "local read" ? 1 : 0);
+      expect(target.bootstrapClient.landFiles).not.toHaveBeenCalled();
+      expect(onCompleted).not.toHaveBeenCalled();
+    },
+  );
+
+  it("waits for destination access before inspecting the local repository", async () => {
+    const sourceClient = makeSourceClient();
+    const props = {
+      open: true,
+      onClose: vi.fn(),
+      sourceBootstrapClient: sourceClient,
+      project: localCodeProject(),
+      sourceHostName: "Laptop",
+    };
+    const { rerender } = render(
+      <AddRepositoryToComputerDialog {...props} destinations={[]} loadingDestinations />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Checking paired computers");
+    expect(sourceClient.inspect).not.toHaveBeenCalled();
+    rerender(<AddRepositoryToComputerDialog {...props} destinations={[makeDestination()]} />);
+    await screen.findByTestId("repo-bootstrap-remote-preview");
+    expect(sourceClient.inspect).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses destinations where the window does not act as the computer's person", async () => {
     const sourceClient = makeSourceClient();
     const hubIntroducedOnly = makeDestination({ actsAsHostPerson: false });
@@ -340,6 +415,7 @@ describe("AddRepositoryToComputerDialog", () => {
     );
 
     expect(screen.getByText(/No eligible paired computer is connected/)).toBeTruthy();
+    expect(sourceClient.inspect).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: /Clone to/ })).toBeNull();
   });
 });

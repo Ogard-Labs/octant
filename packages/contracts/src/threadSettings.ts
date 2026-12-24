@@ -15,7 +15,7 @@ export const DEFAULT_COMPLETED_THREAD_ARCHIVE_AFTER_DAYS: CompletedThreadArchive
  * Which events settle a thread on their own, under the master switch
  * `putAwayThreadsWhenDone`. Every field is optional: a store saved before the
  * rules existed has none, and an absent rule takes the default in
- * `effectiveThreadSettleRules`, so such a store settles exactly as it did.
+ * `effectiveThreadSettleRules`, except that historical report preferences are inert.
  */
 export const ThreadSettleRules = Schema.Struct({
   whenMarkedDone: Schema.optional(Schema.Boolean),

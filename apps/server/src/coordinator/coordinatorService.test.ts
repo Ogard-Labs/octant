@@ -900,6 +900,37 @@ describe("coordinator host-checked done-when conditions", () => {
     expect(h.hostTurns).toHaveLength(3);
   });
 
+  it("reports a worker settling once and stops checking its condition", async () => {
+    const h = harness();
+    h.threads.set(
+      COORDINATOR,
+      codeThread(COORDINATOR, {
+        coordinator: true,
+        messageWake: true,
+        coordinatorDoneWhen: { items: [{ kind: "thread-done", threadId: WORKER }] },
+      }),
+    );
+    h.threads.set(WORKER, codeThread(WORKER, { coordinatorThreadId: COORDINATOR }));
+    await h.service.sweep();
+    expect(h.hostTurns[0]?.prompt).toContain(`thread ${WORKER} is not settled`);
+
+    h.threads.set(
+      WORKER,
+      codeThread(WORKER, { coordinatorThreadId: COORDINATOR, completedAt: now }),
+    );
+    h.clock += COORDINATOR_DONE_WHEN_INITIAL_DELAY_MS;
+    await h.service.sweep();
+    // The roster change wakes the coordinator independently of condition checks.
+    expect(h.hostTurns[1]?.prompt).toContain("one of your workers changed state");
+    const roster = h.service.contextFor(COORDINATOR);
+    expect(roster).toContain(`${WORKER}@${PROJECT} became settled`);
+    expect(roster).not.toContain("Done-when items still unmet");
+    h.clock += 60 * 60_000;
+    await h.service.sweep();
+    expect(h.hostTurns).toHaveLength(2);
+    expect(h.prChecks).toHaveLength(0);
+  });
+
   it("stops checking once the condition holds", async () => {
     const h = harness();
     h.threads.set(
@@ -1147,7 +1178,7 @@ describe("coordinator host-checked done-when conditions", () => {
 
     await h.service.sweep();
     expect(h.hostTurns).toHaveLength(1);
-    expect(h.hostTurns[0]?.prompt).toContain(`thread ${OTHER} is not Done`);
+    expect(h.hostTurns[0]?.prompt).toContain(`thread ${OTHER} is not settled`);
   });
 
   it("skips dispatching a recovered done-when wake if waking is turned off during live evaluation", async () => {

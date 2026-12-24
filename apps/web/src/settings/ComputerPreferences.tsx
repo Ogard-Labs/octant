@@ -297,25 +297,11 @@ export function ProviderRuntimeSettings(props: ComputerPreferencesProps) {
 /** One switch for each rule that settles a thread on its own. */
 const SETTLE_RULE_ROWS = [
   {
-    settingId: "put-away-on-done",
-    key: "whenMarkedDone",
-    field: "markedDone",
-    label: "When you mark it Done",
-    description: "Marking a thread Done also settles it.",
-  },
-  {
-    settingId: "put-away-on-report",
-    key: "whenFinishedReport",
-    field: "finishedReport",
-    label: "When its agent reports it finished",
-    description: "Settles a thread when its agent files a finished report and that turn completes.",
-  },
-  {
     settingId: "put-away-on-merge",
     key: "whenPullRequestMerges",
     field: "merge",
     label: "When its pull request merges",
-    description: "Settles a thread once a pull request it delivers merges.",
+    description: "Settles a thread when a linked pull request merges.",
   },
   {
     settingId: "put-away-on-pr-closed",
@@ -330,8 +316,8 @@ const SETTLE_RULE_ROWS = [
     key: "keepWithOpenPullRequest",
     field: "keepOpen",
     label: "Keep threads that have an open pull request",
-    description: "Holds a finished report's settle while its pull request is open.",
-    more: "Marking the thread Done or settling it yourself still works.",
+    description: "Keeps a quiet thread from settling while its pull request is open.",
+    more: "You can still settle the thread yourself.",
   },
 ] as const;
 

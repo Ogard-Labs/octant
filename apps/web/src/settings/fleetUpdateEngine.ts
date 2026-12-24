@@ -1174,7 +1174,7 @@ async function runHostControlUpdateStep(input: {
       message: current.reason ?? "Check this computer’s connection and access before updating.",
     };
   }
-  const ring =
+  const reviewedRing =
     original?.kind === "standalone-headless" || original?.kind === "remote-desktop"
       ? original.ring
       : undefined;
@@ -1224,6 +1224,9 @@ async function runHostControlUpdateStep(input: {
     }
   }
   const requestId = (input.reprepareFirst ? newRequestId() : step.requestId) as AggregateId;
+  // A paired host must apply its current channel and pin on retry. Sending
+  // the reviewed ring would turn that check into an explicit channel choice.
+  const selector = servingHost && reviewedRing !== undefined ? { ring: reviewedRing } : {};
   if (input.reprepareFirst || servingHost || paired !== undefined) {
     // The serving process may have restarted since review. A start with an
     // unknown request could otherwise select a different cached build.
@@ -1234,7 +1237,7 @@ async function runHostControlUpdateStep(input: {
             action: "prepare",
             requestId,
             expectedCurrentVersion: step.fromVersion,
-            ...(ring === undefined ? {} : { ring }),
+            ...selector,
           })
         : await client.update({ action: "status", requestId });
       for (
@@ -1281,7 +1284,7 @@ async function runHostControlUpdateStep(input: {
         (prepared.toVersion !== step.toVersion ||
           prepared.fromVersion !== step.fromVersion ||
           (prepared.requestId !== undefined && String(prepared.requestId) !== String(requestId)) ||
-          (ring !== undefined && prepared.ring !== ring)))
+          (reviewedRing !== undefined && prepared.ring !== reviewedRing)))
     ) {
       return {
         status: "failed",
@@ -1306,7 +1309,7 @@ async function runHostControlUpdateStep(input: {
       action: "start",
       requestId,
       expectedCurrentVersion: step.fromVersion,
-      ...(servingHost && ring !== undefined ? { ring } : {}),
+      ...selector,
       drain,
     });
   } catch (error) {

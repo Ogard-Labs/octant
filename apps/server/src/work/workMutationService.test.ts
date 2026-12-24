@@ -37,6 +37,7 @@ import { getWorkFormatAdapter } from "./workFormatAdapter";
 import {
   type OfficeFormat,
   wordParts,
+  nestedWordParts,
   workbookParts,
   sharedWorkbookParts,
   tableParts,
@@ -944,6 +945,147 @@ describe("WorkMutationService", () => {
       expect(await file.revise("Annual Report\nDraft\nReview")).toBe("revised");
     });
 
+    it("revises only the selected copy of a split word in a nested table and preserves every other part", async () => {
+      const parts = nestedWordParts();
+      const file = await open("docx", parts);
+      const adapter = getWorkFormatAdapter("docx");
+      expect(adapter?.decode(file.original)).toBe("Annual Draft\nDraft\nDraft\n\nDraft\n\nReview");
+      const text = "Annual Draft\nDraft\nDraft\n\n Plan & <cost> \n\nReview";
+      expect(await file.revise(text)).toBe("revised");
+      const saved = await file.bytes();
+      expect(adapter?.decode(saved)).toBe(text);
+      substitute(
+        parts,
+        "word/document.xml",
+        "<w:t>Dr<",
+        '<w:t xml:space="preserve"> Plan &amp; &lt;cost&gt; <',
+      );
+      substitute(parts, "word/document.xml", ">aft<", "><");
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+      expect(file.sequence()).toBe(2);
+    });
+
+    const trackedChange = 'w:id="6" w:author="Sam"';
+    function alternateProperties(properties: string) {
+      return (
+        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="w">' +
+        properties +
+        "</mc:Choice><mc:Fallback>" +
+        properties +
+        "</mc:Fallback></mc:AlternateContent>"
+      );
+    }
+    function compatibilityBox(value: string) {
+      return (
+        '<x:box xmlns:x="urn:example" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="x" mc:ProcessContent="x:box">' +
+        value +
+        "</x:box>"
+      );
+    }
+
+    it("preserves an unrelated alternate paragraph while editing an ordinary table cell", async () => {
+      const parts = wordParts();
+      const sibling = alternateProperties("<w:p/>");
+      substitute(parts, "word/document.xml", "</w:tc>", sibling + "</w:tc>");
+      const file = await open("docx", parts);
+      const original = getWorkFormatAdapter("docx")?.decode(file.original);
+      expect(original).toContain("Annual Draft\nDraft");
+      expect(
+        await file.revise((original ?? "").replace("Annual Draft\nDraft", "Annual Draft\nReport")),
+      ).toBe("revised");
+      expect(
+        new TextDecoder().decode(readWorkZip(await file.bytes()).get("word/document.xml")),
+      ).toContain(sibling);
+    });
+
+    it.each([
+      [
+        "an extension-wrapped span",
+        '<w:shd w:val="clear" w:fill="EEEEEE"/>',
+        compatibilityBox('<w:gridSpan w:val="2"/>'),
+      ],
+      [
+        "an extension-wrapped tracked row",
+        "<w:tr>",
+        "<w:tr>" + compatibilityBox('<w:trPr><w:ins w:id="6" w:author="Sam"/></w:trPr>'),
+      ],
+      [
+        "a tracked row in alternate content",
+        "<w:tr>",
+        "<w:tr>" + alternateProperties('<w:trPr><w:ins w:id="6" w:author="Sam"/></w:trPr>'),
+      ],
+      [
+        "an alternate column span",
+        '<w:shd w:val="clear" w:fill="EEEEEE"/>',
+        alternateProperties('<w:gridSpan w:val="2"/>'),
+      ],
+      [
+        "an alternate set of outer cell properties",
+        "<w:tc>",
+        "<w:tc>" + alternateProperties('<w:tcPr><w:vMerge w:val="restart"/></w:tcPr>'),
+      ],
+      ["a tracked outer row", "<w:tr>", `<w:tr><w:trPr><w:ins ${trackedChange}/></w:trPr>`],
+      ["a tracked outer cell", "<w:tc>", `<w:tc><w:tcPr><w:cellDel ${trackedChange}/></w:tcPr>`],
+      [
+        "a tracked change to the outer grid",
+        "</w:tblGrid>",
+        '<w:tblGridChange w:id="6"><w:tblGrid><w:gridCol w:w="900"/></w:tblGrid></w:tblGridChange></w:tblGrid>',
+      ],
+      [
+        "a tracked change to the inner table properties",
+        "</w:tblPr>",
+        `<w:tblPrChange ${trackedChange}><w:tblPr/></w:tblPrChange></w:tblPr>`,
+      ],
+      [
+        "a tracked change to row-specific table properties",
+        "<w:tr>",
+        `<w:tr><w:tblPrEx><w:tblPrExChange ${trackedChange}><w:tblPrEx/></w:tblPrExChange></w:tblPrEx>`,
+      ],
+      [
+        "a tracked inner row",
+        '<w:tr w:rsidR="00000001">',
+        `<w:tr><w:trPr><w:del ${trackedChange}/></w:trPr>`,
+      ],
+      [
+        "a tracked inner cell",
+        '<w:shd w:val="clear" w:fill="EEEEEE"/>',
+        `<w:cellMerge ${trackedChange} w:vMerge="rest"/>`,
+      ],
+      ["a merged outer cell", "<w:tc>", '<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>'],
+      ["a merged inner cell", '<w:shd w:val="clear" w:fill="EEEEEE"/>', "<w:hMerge/>"],
+      [
+        "an inner cell spanning columns",
+        '<w:shd w:val="clear" w:fill="EEEEEE"/>',
+        '<w:gridSpan w:val="2"/>',
+      ],
+      ["an ambiguous insertion between styles", "<w:b/></w:rPr><w:t>aft", "<w:i/></w:rPr><w:t>aft"],
+    ])("refuses the entire nested table revision with %s", async (_label, before, after) => {
+      const parts = nestedWordParts();
+      substitute(parts, "word/document.xml", before, after);
+      const file = await open("docx", parts);
+      expect(await file.revise("Annual Report\nDraft\nDraft\n\nDr-aft\n\nReview")).toBe(
+        "unsupported",
+      );
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(file.sequence()).toBe(1);
+    });
+
+    it("counts paragraphs in a wrapped nested table but keeps them read-only", async () => {
+      const parts = nestedWordParts();
+      const path = "word/document.xml";
+      substitute(parts, path, "<w:tbl><w:tblPr>", "<w:sdt><w:sdtContent><w:tbl><w:tblPr>");
+      substitute(parts, path, "</w:tbl>", "</w:tbl></w:sdtContent></w:sdt>");
+      const file = await open("docx", parts);
+      expect(await file.revise("Annual Draft\nDraft\nDraft\n\nPlan\n\nReview")).toBe("unsupported");
+      expect(await file.revise("Annual Report\nDraft\nDraft\n\nDraft\nReview")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(await file.revise("Annual Report\nDraft\nDraft\n\nDraft\n\nReview")).toBe("revised");
+      substitute(parts, path, ">Draft<", ">Report<");
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
     it("keeps the value types, styles and formulas, drops cached results on every sheet and requests recalculation", async () => {
       const parts = workbookParts();
       const file = await open("xlsx", parts);
@@ -959,6 +1101,77 @@ describe("WorkMutationService", () => {
       substitute(parts, "xl/workbook.xml", 'fullCalcOnLoad="0"', 'fullCalcOnLoad="1"');
       expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
       expect(await file.revise('"Q1, sales",22,FALSE,45000,', 2)).toBe("revised");
+    });
+
+    const readFirstSheet = (bytes: Uint8Array) =>
+      parseWorkbook(bytes, { maxRows: 10, maxColumns: 10, maxWorksheets: 2 }, "document")
+        ?.worksheets[0];
+
+    it.each([
+      ["FALSE", false, "0"],
+      ["TRUE", true, "true"],
+    ] as const)(
+      "saves a label edit with the requested Excel boolean %s and preserves unchanged markup",
+      async (csv, value, stored) => {
+        const parts = workbookParts();
+        const path = "xl/worksheets/sheet1.xml";
+        substitute(parts, path, "<v>1</v>", "<v>true</v>");
+        const file = await open("xlsx", parts);
+        expect(readFirstSheet(file.original)?.rows[0]?.[2]).toBe(true);
+        expect(await file.revise(`Changed,19,${csv},45000,38`)).toBe("revised");
+        const saved = await file.bytes();
+        expect(readFirstSheet(saved)?.rows[0]?.[2]).toBe(value);
+        expect(new TextDecoder().decode(readWorkZip(saved).get(path))).toContain(
+          `<c r="C1" t="b"><v>${stored}</v></c>`,
+        );
+        expect(file.sequence()).toBe(2);
+      },
+    );
+
+    it.each([
+      ["", ""],
+      ["<v/>", ""],
+      ["<v> </v>", ""],
+      ["<v>0</v>", "FALSE"],
+      ["<v>false</v>", "FALSE"],
+      ["<v>true</v>", "TRUE"],
+    ])(
+      "distinguishes a missing Excel boolean formula result from a cached value (%s)",
+      async (stored, csv) => {
+        const parts = workbookParts();
+        const path = "xl/worksheets/sheet1.xml";
+        substitute(
+          parts,
+          path,
+          '<c r="E1"><f>B1*2</f><v>38</v></c>',
+          `<c r="E1" t="b"><f>B1=19</f>${stored}</c>`,
+        );
+        const file = await open("xlsx", parts);
+        expect(readFirstSheet(file.original)?.details.get(1)?.[0]?.result).toBe(
+          csv ? "cached" : "missing",
+        );
+        expect(getWorkFormatAdapter("xlsx")?.decode(file.original)).toBe(
+          `Label,19,TRUE,45000,${csv}`,
+        );
+        expect(await file.revise(`Changed,19,TRUE,45000,${csv}`)).toBe("revised");
+        const saved = await file.bytes();
+        expect(readFirstSheet(saved)?.details.get(1)).toEqual([
+          { row: 1, column: 5, formula: "B1=19", result: "missing" },
+        ]);
+        expect(getWorkFormatAdapter("xlsx")?.decode(saved)).toBe("Changed,19,TRUE,45000,");
+      },
+    );
+
+    it("refuses an invalid stored Excel boolean without writing a revision", async () => {
+      const parts = workbookParts();
+      substitute(parts, "xl/worksheets/sheet1.xml", "<v>1</v>", "<v>2</v>");
+      const file = await open("xlsx", parts);
+      expect(readFirstSheet(file.original)).toBeUndefined();
+      expect(getWorkFormatAdapter("xlsx")?.decode(file.original)).toBeUndefined();
+      expect(await file.revise("Changed,19,FALSE,45000,38")).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(file.sequence()).toBe(1);
     });
 
     it("invalidates typed cross-sheet formula caches without erasing stored errors or styles", async () => {
@@ -1431,6 +1644,160 @@ describe("WorkMutationService", () => {
     const defaultStyle = '<a:rPr lang="en-US" dirty="0"/>';
     const originalTitle = slideRun("First", defaultStyle);
     const originalBody = slideRun("Rev", defaultStyle) + slideRun("enue", '<a:rPr b="1"/>');
+
+    function presentationWithSubtitle(runs?: string) {
+      const parts = presentationParts();
+      substitute(parts, slidePath, 'type="title"', 'type="ctrTitle"');
+      const body =
+        runs === undefined
+          ? ""
+          : '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="ctr"/>' +
+            runs +
+            '<a:endParaRPr lang="en-US"/></a:p></p:txBody>';
+      substitute(
+        parts,
+        slidePath,
+        "</p:sp>",
+        '</p:sp><p:sp><p:nvSpPr><p:cNvPr id="7" name="Subtitle"/>' +
+          '<p:cNvSpPr><a:spLocks noTextEdit="0"/></p:cNvSpPr>' +
+          '<p:nvPr><p:ph type="subTitle" idx="2"/></p:nvPr></p:nvSpPr><p:spPr/>' +
+          body +
+          "</p:sp>",
+      );
+      return parts;
+    }
+
+    it("revises a styled subtitle and reopens it without changing adjacent text or other parts", async () => {
+      const style = '<a:rPr i="1" sz="2400"><a:latin typeface="Georgia"/></a:rPr>';
+      const parts = presentationWithSubtitle(
+        slideRun("FY&#50;6 ", defaultStyle) +
+          splitBody(style) +
+          "</a:p><a:p/><a:p>" +
+          slideRun("Internal"),
+      );
+      const file = await open("pptx", parts);
+      const adapter = getWorkFormatAdapter("pptx");
+      const original = "# First\n- FY26 Revenue\n- Internal\n- Revenue\n---\n# Last\n- Fixed";
+      expect(adapter?.decode(file.original)).toBe(original);
+      const text = original.replace("FY26 Revenue", "FY26 Sales & <costs>");
+      expect(await file.revise(text)).toBe("revised");
+      const saved = await file.bytes();
+      expect(adapter?.decode(saved)).toBe(text);
+      substitute(parts, slidePath, ">Rev<", ">Sales &amp; &lt;costs&gt;<");
+      substitute(parts, slidePath, ">enue<", "><");
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+
+      const second = text.replace("Internal", "Public").replace("Revenue", "Review");
+      expect(await file.revise(second, 2)).toBe("revised");
+      const reopened = await file.bytes();
+      expect(adapter?.decode(reopened)).toBe(second);
+      substitute(parts, slidePath, ">Internal<", ">Public<");
+      substitute(parts, slidePath, ">enue<", ">iew<");
+      expect(readWorkZip(reopened)).toEqual(readWorkZip(packageBytes(parts)));
+      expect(file.sequence()).toBe(3);
+    });
+
+    it("protects locked subtitles while allowing an adjacent body edit", async () => {
+      const parts = presentationWithSubtitle(splitBody());
+      substitute(parts, slidePath, 'noTextEdit="0"', 'noTextEdit="true"');
+      const file = await open("pptx", parts);
+      expect(await file.revise("# First\n- Sales\n- Review\n---\n# Last\n- Fixed")).toBe(
+        "unsupported",
+      );
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(await file.revise("# First\n- Revenue\n- Review\n---\n# Last\n- Fixed")).toBe(
+        "revised",
+      );
+      substitute(parts, slidePath, originalBody, originalBody.replace("enue", "iew"));
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it.each(["Sales ", " Sales", "   "])(
+      "keeps a locked subtitle's spaces when editing the title (%j)",
+      async (text) => {
+        const parts = presentationWithSubtitle(slideRun(text));
+        substitute(parts, slidePath, 'noTextEdit="0"', 'noTextEdit="true"');
+        const file = await open("pptx", parts);
+        const adapter = getWorkFormatAdapter("pptx");
+        const edited = `# Edited\n- ${text}\n- Revenue\n---\n# Last\n- Fixed`;
+        expect(await file.revise(edited)).toBe("revised");
+        const bytes = await file.bytes();
+        expect(adapter?.decode(bytes)).toBe(edited);
+        substitute(parts, slidePath, ">First<", ">Edited<");
+        expect(readWorkZip(bytes)).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
+    it("preserves grouped subtitle lines but does not edit inside the group", async () => {
+      const parts = presentationParts();
+      substitute(
+        parts,
+        slidePath,
+        'name="Logo"/><p:cNvSpPr/><p:nvPr/>',
+        'name="Logo"/><p:cNvSpPr/><p:nvPr><p:ph type="subTitle" idx="2"/></p:nvPr>',
+      );
+      const file = await open("pptx", parts);
+      const edited = "# Edited\n- Revenue\n- Revenue\n---\n# Last\n- Fixed";
+      expect(await file.revise(edited.replace("Revenue\n---", "New\n---"))).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(await file.revise(edited)).toBe("revised");
+      substitute(parts, slidePath, ">First<", ">Edited<");
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it.each(["body", "title"])(
+      "skips a grouped %s placeholder without a text body",
+      async (type) => {
+        const parts = presentationParts();
+        substitute(
+          parts,
+          slidePath,
+          'name="Logo"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>Revenue</a:t></a:r></a:p></p:txBody>',
+          `name="Logo"/><p:cNvSpPr/><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr><p:spPr/>`,
+        );
+        const file = await open("pptx", parts);
+        expect(await file.revise("# Edited\n- Revenue\n---\n# Last\n- Fixed")).toBe("revised");
+        substitute(parts, slidePath, ">First<", ">Edited<");
+        expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
+    it.each(["&#xA;", "&#13;"])(
+      "preserves a subtitle containing a line break (%s)",
+      async (breakText) => {
+        const parts = presentationWithSubtitle(slideRun("Sales" + breakText + "Plan"));
+        const file = await open("pptx", parts);
+        const edited = "# Edited\n- Sales Plan\n- Revenue\n---\n# Last\n- Fixed";
+        expect(await file.revise(edited.replace("Sales Plan", "Updated"))).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(await file.revise(edited)).toBe("revised");
+        substitute(parts, slidePath, ">First<", ">Edited<");
+        expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
+    it("keeps an empty subtitle shape without a text body when editing the title", async () => {
+      const parts = presentationWithSubtitle();
+      const file = await open("pptx", parts);
+      expect(await file.revise("# Edited\n- Revenue\n---\n# Last\n- Fixed")).toBe("revised");
+      substitute(parts, slidePath, ">First<", ">Edited<");
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it.each([
+      ["omitting a subtitle", originalBody, ""],
+      ["inserting between subtitle styles", originalBody, "- Rev-enue\n"],
+      ["crossing a subtitle break", splitBody("", "<a:br/>"), "- Sales\n"],
+    ])("leaves the file and journal unchanged when %s", async (_label, runs, line) => {
+      const file = await open("pptx", presentationWithSubtitle(runs));
+      expect(await file.revise(`# Edited\n${line}- Review\n---\n# Last\n- Fixed`)).toBe(
+        "unsupported",
+      );
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(file.sequence()).toBe(1);
+    });
 
     it("revises split text in a centered title and body while preserving the rest of the deck", async () => {
       const parts = presentationParts();
