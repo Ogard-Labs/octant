@@ -994,7 +994,7 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
     renderPanel({ routing: async () => saved, updateRouting, fixtures: [local, router] });
 
     await user.click(await screen.findByRole("combobox", { name }));
-    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([
       "Use the thread's model",
       "Use model roles",
     ]);
