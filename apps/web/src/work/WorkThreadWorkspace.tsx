@@ -1146,29 +1146,36 @@ async function consumeWorkTurnStream(input: {
       text: delta.text,
     });
   };
+  const recover = async () => {
+    const snapshot = await readNewestWorkTurns(input.client, input.threadId, input.signal);
+    if (!input.active() || input.signal.aborted) return false;
+    // The replaced snapshot is the authority. Pending deltas belong to the
+    // stream it replaces.
+    pending = undefined;
+    clearBeat();
+    input.replace(snapshot);
+    cursor = snapshot.liveCursor;
+    input.recovering(false);
+    return true;
+  };
+  let interrupted = false;
   try {
     while (input.active() && !input.signal.aborted) {
       let replaced = false;
       try {
+        // Resuming at the current cursor on an idle thread yields no frame.
+        // Confirm recovery once after a dropped stream, using the same backoff.
+        if (interrupted && !(await recover())) return;
         let received = false;
         for await (const frame of input.client.subscribe(input.threadId, cursor, input.signal)) {
           if (!input.active() || input.signal.aborted) return;
           if (frame.kind === "snapshot-required") {
             input.recovering(true);
-            const snapshot = await readNewestWorkTurns(input.client, input.threadId, input.signal);
-            if (!input.active() || input.signal.aborted) return;
-            // The replaced snapshot is the authority; pending deltas belong
-            // to the stream it replaces.
-            pending = undefined;
-            clearBeat();
-            input.replace(snapshot);
+            if (!(await recover())) return;
             replaced = true;
             received = true;
-            input.recovering(false);
-            cursor = snapshot.liveCursor;
             break;
           }
-          if (!received) input.recovering(false);
           received = true;
           cursor = frame.sequence;
           if (frame.kind === "response-delta") {
@@ -1219,7 +1226,8 @@ async function consumeWorkTurnStream(input: {
         if (!input.active() || input.signal.aborted) return;
         retryMs = Math.min(retryMs * 2, 2_000);
       }
-      if (!replaced && input.active() && !input.signal.aborted) input.recovering(true);
+      interrupted = !replaced;
+      if (interrupted && input.active() && !input.signal.aborted) input.recovering(true);
       await waitForWorkStreamReconnect(input.signal, retryMs);
     }
   } finally {
@@ -3679,6 +3687,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     projectId: thread?.projectId,
     checkoutId: undefined,
     reconnecting: recoveringTranscript === props.threadId,
+    canEditOffice: thread?.access !== "plan",
     enabled:
       !readOnly &&
       !completionLocked &&

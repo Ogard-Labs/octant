@@ -77,10 +77,11 @@ function fixture(
     reconnecting = false,
     scope = "primary",
     cloudDocuments?: CloudDocuments,
+    pane = workspace,
   ) => (
     <DocumentComposerProvider scope={scope}>
       <DocumentPaneActive value={active}>
-        {workspace ?? <Composer reconnecting={reconnecting} />}
+        {pane ?? <Composer reconnecting={reconnecting} />}
       </DocumentPaneActive>
       <DocumentModule
         subject={subject}
@@ -98,6 +99,8 @@ function fixture(
     user: userEvent.setup(),
     reconnect: (lost: boolean) => rerender(view(true, lost)),
     grants: (documents?: CloudDocuments) => rerender(view(true, false, "primary", documents)),
+    replacePane: (pane: ReactNode, documents?: CloudDocuments) =>
+      rerender(view(true, false, "primary", documents, pane)),
     rebind: () => rerender(view(true, true, "other")),
     deactivate: () => rerender(view(false)),
   };
@@ -403,11 +406,8 @@ it("distinguishes a slide with only graphic text from a real Untitled title", as
   expect(await edit()).toHaveValue("Untitled");
 });
 
-it("keeps local proposals when refreshed account choices remount the viewer", async () => {
-  const { user, text, grants, client } = fixture();
-  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
-  await user.type(await edit(), " pending");
-  const documents: CloudDocuments = {
+function availableDocuments(): CloudDocuments {
+  return {
     scopeKey: "available",
     client: {
       roots: vi.fn(),
@@ -431,6 +431,13 @@ it("keeps local proposals when refreshed account choices remount the viewer", as
     ],
     destinations: [],
   };
+}
+
+it("keeps local proposals when refreshed account choices remount the viewer and permits retry", async () => {
+  const { user, text, grants, client } = fixture();
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " pending");
+  const documents = availableDocuments();
   const opening = Promise.withResolvers<{ kind: "limited-fidelity"; manifest: PreviewManifest }>();
   client.open.mockReturnValueOnce(opening.promise);
   grants(documents);
@@ -438,7 +445,12 @@ it("keeps local proposals when refreshed account choices remount the viewer", as
   expect(button("Save")).toBeDisabled();
   await act(async () => opening.resolve({ kind: "limited-fidelity", manifest: word }));
   await waitFor(() => expect(button("Save")).toBeEnabled());
+  client.open.mockRejectedValueOnce(new Error("Offline"));
   grants({ ...documents, scopeKey: "refreshed" });
+  const retry = await screen.findByRole("button", { name: "Retry preview" });
+  expect(button("Save")).toBeDisabled();
+  expect(await edit()).toHaveValue("Draft pending");
+  await user.click(retry);
   await waitFor(() => expect(button("Save")).toBeEnabled());
   grants();
   await waitFor(() => expect(button("Save")).toBeEnabled());
@@ -447,8 +459,8 @@ it("keeps local proposals when refreshed account choices remount the viewer", as
   expect(documents.client.open).not.toHaveBeenCalled();
 });
 
-it("blocks saving through real Work snapshot and stream recovery independently of request errors", async () => {
-  const thread = decodeWorkThread({
+function reportThread(access: "plan" | "ask-first") {
+  return decodeWorkThread({
     id: "10000000-0000-4000-8000-000000000001",
     projectId: word.target.projectId,
     title: "Report",
@@ -456,11 +468,36 @@ it("blocks saving through real Work snapshot and stream recovery independently o
     providerInstanceId: "80000000-0000-4000-8000-0000000000b1",
     modelId: "model-one",
     bindingRevisionId: "30000000-0000-4000-8000-000000000101",
-    access: "ask-first",
-    version: 1,
+    access,
+    version: access === "plan" ? 2 : 1,
     createdAt: "2026-08-01T20:00:00.000Z",
     updatedAt: "2026-08-01T20:00:00.000Z",
   });
+}
+
+it("withdraws editing when the active Work thread enters Plan but keeps quoting available", async () => {
+  const threadClient = { execute: vi.fn() } as never;
+  const pane = (thread: ReturnType<typeof reportThread>) => (
+    <WorkThreadWorkspace
+      initialThread={thread}
+      threadClient={threadClient}
+      threadId={thread.id}
+      title="Report"
+    />
+  );
+  const { user, text, replacePane } = fixture(word, paragraphs, pane(reportThread("ask-first")));
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " pending");
+  expect(button("Save")).toBeEnabled();
+  replacePane(pane(reportThread("plan")), availableDocuments());
+  expect(await screen.findByRole("button", { name: "Quote paragraph 1" })).toBeEnabled();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Edit paragraph/ })).toBeNull();
+  expect(text).toHaveBeenCalledTimes(1);
+});
+
+it("resumes saving after snapshot recovery even when the reconnected stream stays idle", async () => {
+  const thread = reportThread("ask-first");
   const initial = Promise.withResolvers<never>();
   const requests = Promise.withResolvers<never>();
   const snapshot = Promise.withResolvers<{
@@ -469,8 +506,12 @@ it("blocks saving through real Work snapshot and stream recovery independently o
     liveCursor: number;
   }>();
   const drop = Promise.withResolvers<void>();
-  const recovered = Promise.withResolvers<void>();
-  const transcript = vi.fn().mockReturnValueOnce(initial.promise).mockReturnValue(snapshot.promise);
+  const recovered = Promise.withResolvers<Awaited<typeof snapshot.promise>>();
+  const transcript = vi
+    .fn()
+    .mockReturnValueOnce(initial.promise)
+    .mockReturnValueOnce(snapshot.promise)
+    .mockReturnValue(recovered.promise);
   let attempts = 0;
   const subscribe = vi.fn(async function* (
     _threadId: string,
@@ -482,11 +523,8 @@ it("blocks saving through real Work snapshot and stream recovery independently o
       await drop.promise;
       return;
     }
-    if (attempt === 2) {
-      await recovered.promise;
-      yield { kind: "snapshot-required" };
-      return;
-    }
+    // A current cursor receives no frames until the thread changes.
+    yield* [];
     await new Promise<void>((resolve) =>
       signal.addEventListener("abort", () => resolve(), { once: true }),
     );
@@ -516,7 +554,10 @@ it("blocks saving through real Work snapshot and stream recovery independently o
   await waitFor(() => expect(button("Save")).toBeDisabled());
   await user.keyboard("{Control>}{Enter}{/Control}");
   expect(text).toHaveBeenCalledTimes(1);
-  await act(async () => recovered.resolve());
+  await waitFor(() => expect(transcript).toHaveBeenCalledTimes(3), { timeout: 2000 });
+  expect(button("Save")).toBeDisabled();
+  await act(async () => recovered.resolve({ threadId: thread.id, turns: [], liveCursor: 0 }));
   await waitFor(() => expect(button("Save")).toBeEnabled(), { timeout: 2000 });
+  expect(subscribe).toHaveBeenCalledTimes(2);
   expect(await edit()).toHaveValue("Draft pending");
 });

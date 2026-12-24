@@ -48,6 +48,7 @@ export function OfficeEditorScope(props: {
   readonly scope: string | undefined;
   readonly reconnecting: boolean;
   readonly manifest: PreviewManifest | undefined;
+  readonly canRetry: boolean;
   readonly refresh: (() => void) | undefined;
   readonly children: ReactNode;
 }) {
@@ -116,6 +117,7 @@ export function OfficeEditorScope(props: {
             reconnecting={reconnecting}
             changed={manifest?.sourceVersion.contentSha256 !== source.fileKey}
             waiting={!manifest}
+            retry={props.canRetry && !reconnecting ? refresh : undefined}
             saved={() => {
               close();
               activeRefresh.current?.();
@@ -142,6 +144,7 @@ function ReviewOfficeEdit({
   text,
   changed,
   waiting,
+  retry,
   reconnecting,
   close,
   saved,
@@ -150,6 +153,7 @@ function ReviewOfficeEdit({
   readonly text: Read;
   readonly changed: boolean;
   readonly waiting: boolean;
+  readonly retry: (() => void) | undefined;
   readonly reconnecting: boolean;
   readonly close: () => void;
   readonly saved: () => void;
@@ -300,7 +304,9 @@ function ReviewOfficeEdit({
                   (reconnecting
                     ? "Reconnecting to the thread. Save is unavailable."
                     : waiting && !conflict
-                      ? "Save is unavailable until the preview is ready."
+                      ? retry
+                        ? "The preview couldn’t load. Retry to check the file before saving."
+                        : "Save is unavailable until the preview is ready."
                       : changed || conflict
                         ? "The file changed. Copy your proposal, then cancel and refresh the preview."
                         : "Keep the text on one line.")}
@@ -310,6 +316,11 @@ function ReviewOfficeEdit({
         )}
       </div>
       <OctantDialogFooter>
+        {waiting && retry && !conflict && (
+          <OctantButton type="button" variant="secondary" disabled={saving} onClick={retry}>
+            Retry preview
+          </OctantButton>
+        )}
         <OctantButton type="button" variant="secondary" disabled={saving} onClick={close}>
           Cancel
         </OctantButton>

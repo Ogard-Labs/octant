@@ -2373,10 +2373,11 @@ the change. **Cancel** discards it. Escape keeps a changed proposal open.
 The proposal lives only in that dialog. A preview refresh keeps it and
 disables saving against changed content. A reconnect keeps the proposal
 for the same file, thread and binding, with Save disabled until a fresh
-transcript snapshot or live update confirms recovery. Refreshing available
-accounts also keeps the proposal. Wait for the same authorized local preview
-before enabling Save again.
-Leaving the file or thread clears it.
+transcript snapshot confirms recovery, including on an idle thread. Refreshing
+available accounts also keeps the proposal. Wait for the same authorized
+local preview before enabling Save again. Offer **Retry preview** in the
+dialog after a retryable failure. Leaving the file or thread or losing edit
+access clears the proposal. Switching to Plan still allows quoting.
 On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.
 

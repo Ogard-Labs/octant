@@ -33,6 +33,7 @@ type Props = Pick<
 type OfficePreview = {
   readonly manifest: PreviewManifest | undefined;
   readonly denied: boolean;
+  readonly canRetry: boolean;
   readonly refresh: () => void;
 };
 type ViewProps = Props & {
@@ -50,6 +51,7 @@ export default function DocumentModule(props: Props) {
     !display.enabled &&
     props.subject.mode === "work" &&
     composer?.mode === "work" &&
+    composer.canEditOffice !== false &&
     target?.kind === "file" &&
     target.boundCodeThreadId === undefined &&
     target.projectId === props.subject.projectId &&
@@ -72,6 +74,7 @@ export default function DocumentModule(props: Props) {
       ])}
       reconnecting={composer?.reconnecting === true}
       manifest={preview?.manifest}
+      canRetry={preview?.canRetry === true}
       refresh={preview?.refresh}
     >
       <DocumentViews {...props} publishOfficePreview={editor ? publish : undefined} />
@@ -192,11 +195,12 @@ function LocalFileDocument(props: ViewProps & { readonly selected: LocalDocument
   const publish = props.publishOfficePreview;
   const manifest = ready ? preview.model.manifest : undefined;
   const denied = preview.model.status === "unauthorized";
+  const canRetry = preview.model.canRetry;
   useLayoutEffect(() => {
     if (!publish) return;
-    publish({ manifest, denied, refresh: preview.retry });
+    publish({ manifest, denied, canRetry, refresh: preview.retry });
     return () => publish(undefined);
-  }, [publish, manifest, denied, preview.retry]);
+  }, [publish, manifest, denied, canRetry, preview.retry]);
   const choices = props.localDocuments ?? [];
   const heading = (
     <div className="preview-shell__document">
