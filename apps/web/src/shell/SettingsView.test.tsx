@@ -2222,7 +2222,7 @@ describe("SettingsView", () => {
 
     const openBrowserExternal = vi.fn();
     renderSettings({ ...props, hostBridge: { openBrowserExternal } as never });
-    expect(await screen.findByRole("button", { name: "Choose files" })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Choose files" })).toHaveFocus());
     expect(list).toHaveBeenCalledTimes(1);
     expect(start).not.toHaveBeenCalled();
     expect(openBrowserExternal).not.toHaveBeenCalled();
