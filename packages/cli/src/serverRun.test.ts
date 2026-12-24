@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { isAbsolute } from "node:path";
 import {
   CONFIGURATION_FAILURE_EXIT_CODE,
@@ -92,12 +92,16 @@ describe("runServerRunCommand", () => {
     expect(resolveServerRunOptions({}, ["run", "extra"])).toBeUndefined();
   });
 
-  it("forwards termination to the foreground child and preserves its exit code", async () => {
+  it.each([
+    ["foreground", 7],
+    ["service", 143],
+    ["service", 11],
+  ] as const)("forwards SIGTERM and preserves %s child exit %i", async (mode, code) => {
     let terminate: (() => void) | undefined;
     const kill = vi.fn();
     const result = await runServerRunCommand({
-      env: {},
-      spawn: () => ({ exited: Promise.resolve(7), kill }),
+      env: { OCTANT_HOST_SERVICE_MODE: mode },
+      spawn: () => ({ exited: Promise.resolve(code), kill }),
       serverStartCommand: () => ({ command: "server-bin", args: [] }),
       instanceId: () => "11111111-1111-4111-8111-111111111111",
       credentialBrokerFactory: async () => undefined,
@@ -109,7 +113,32 @@ describe("runServerRunCommand", () => {
     });
 
     expect(kill).toHaveBeenCalledWith("SIGTERM");
-    expect(result).toBe(7);
+    expect(result).toBe(code);
+  });
+
+  it("handles a service stop during broker cleanup after the owner has exited", async () => {
+    const signals = new EventEmitter();
+    const kill = vi.fn();
+    const result = await runServerRunCommand({
+      env: { OCTANT_HOST_SERVICE_MODE: "service" },
+      spawn: () => ({ exited: Promise.resolve(0), kill }),
+      installSignalHandler: (handler) => {
+        signals.on("SIGTERM", handler);
+        return () => signals.off("SIGTERM", handler);
+      },
+      credentialBrokerFactory: async () => ({
+        url: "http://127.0.0.1:41234/",
+        token: "broker-token",
+        fetchForTest: async () => new Response(),
+        close: async () => {
+          expect(signals.emit("SIGTERM")).toBe(true);
+        },
+      }),
+    });
+
+    expect(result).toBe(0);
+    expect(kill).not.toHaveBeenCalled();
+    expect(signals.listenerCount("SIGTERM")).toBe(0);
   });
 
   it("restarts a crashed foreground server after the calculated backoff", async () => {
@@ -303,11 +332,14 @@ describe("runServerRunCommand", () => {
     expect(spawn).toHaveBeenCalledOnce();
   });
 
-  it("returns the last exit code when repeated foreground crashes reach the cap", async () => {
-    const spawn = vi.fn(() => ({ exited: Promise.resolve(11), kill: vi.fn() }));
+  it.each([
+    ["foreground", 11],
+    ["service", 143],
+  ] as const)("returns %s exit %i after repeated crashes reach the cap", async (mode, code) => {
+    const spawn = vi.fn(() => ({ exited: Promise.resolve(code), kill: vi.fn() }));
     const sleep = vi.fn(async () => undefined);
     const result = await runServerRunCommand({
-      env: {},
+      env: { OCTANT_HOST_SERVICE_MODE: mode },
       spawn,
       sleep,
       writeNotice: vi.fn(),
@@ -315,7 +347,7 @@ describe("runServerRunCommand", () => {
       installSignalHandler: () => () => undefined,
     });
 
-    expect(result).toBe(11);
+    expect(result).toBe(code);
     expect(spawn).toHaveBeenCalledTimes(6);
   });
 

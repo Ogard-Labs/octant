@@ -144,8 +144,12 @@ export async function runServerRunCommand(options: ServerRunOptions = {}): Promi
       if (shutdownRequested) return lastExitCode;
     }
   } finally {
-    removeSignalHandler();
-    await credentialBroker?.close();
+    // The upgrade runner can still stop the supervisor after the owner exits.
+    try {
+      await credentialBroker?.close();
+    } finally {
+      removeSignalHandler();
+    }
   }
 }
 

@@ -97,7 +97,7 @@ const stopWatchingDesktopParent = watchDesktopParent({
   input: process.stdin,
   onDisconnect: stop,
 });
-const removeStopSignals = installHostStopSignals(process, launchConfig.hostServiceMode, stop);
+const finishStopSignals = installHostStopSignals(process, launchConfig.hostServiceMode, stop);
 let owner: HostRuntimeOwner | undefined;
 let diagnostics: (() => HostRuntimeDiagnostics) | undefined;
 let ownerBackup: ((label?: string) => Promise<HostRuntimeBackupOutcome>) | undefined;
@@ -347,7 +347,7 @@ try {
       await owner.release();
     }
   } finally {
-    removeStopSignals();
+    finishStopSignals(abortController.signal.aborted);
     processErrorNet.uninstall();
   }
 }
