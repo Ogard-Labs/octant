@@ -10,6 +10,14 @@ describe("rendered checks", () => {
     }
     for (const path of [
       "apps/web/src/canvas/pairedCanvas.chromium.test.ts",
+      "apps/server/src/canvas/htmlVisualBrowser.smoke.ts",
+      "apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts",
+      "apps/server/src/canvas/canvasDesignPage.ts",
+      "apps/server/src/browser/hostChromium.ts",
+      "packages/client-runtime/src/connectorAppCalls.ts",
+      "packages/contracts/src/connectorApps.ts",
+      "packages/domain/src/canvasHtmlImport.ts",
+      "packages/domain/src/canvasNetworkPolicy.ts",
       "packages/client-runtime/src/canvasClient.ts",
     ]) {
       expect(selectVisualScope([path])).toMatchObject({ paired: true, draw: false });

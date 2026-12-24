@@ -161,6 +161,14 @@ jobs:
           OCTANT_BROWSER_EXECUTABLE: /usr/bin/google-chrome
           OCTANT_QA_ARTIFACTS: ${{ runner.temp }}/paired-canvas
         run: bun run --cwd apps/web test -- src/canvas/pairedCanvas.chromium.test.ts
+      - name: Check inline visual replies in Chromium
+        env:
+          OCTANT_BROWSER_EXECUTABLE: /usr/bin/google-chrome
+        run: bun apps/server/src/canvas/htmlVisualBrowser.smoke.ts
+      - name: Check connector apps in browser, phone and desktop frames
+        env:
+          OCTANT_BROWSER_EXECUTABLE: /usr/bin/google-chrome
+        run: bun apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts
       - uses: actions/upload-artifact@v4
         if: always()
         with:
