@@ -168,11 +168,9 @@ jobs:
         env:
           OCTANT_BROWSER_EXECUTABLE: /usr/bin/google-chrome
         run: bun apps/server/src/canvas/htmlVisualBrowser.smoke.ts
+      - name: Install the Chromium headless shell pinned by Playwright
+        run: node node_modules/playwright-core/cli.js install chromium --only-shell
       - name: Check connector apps in browser, phone and desktop frames
-        env:
-          OCTANT_BROWSER_EXECUTABLE: /usr/bin/google-chrome
-        # Run Playwright in Node. Under Bun the browser connection closed
-        # while setContent loaded the phone's local WebView document.
         run: |
           bun build apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts \
             --target=node --format=esm --external=playwright-core \

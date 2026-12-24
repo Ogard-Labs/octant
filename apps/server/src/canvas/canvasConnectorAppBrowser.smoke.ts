@@ -1,4 +1,5 @@
 // Run with bun apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts.
+// Uses Playwright's Chromium headless shell or OCTANT_BROWSER_EXECUTABLE.
 // Exercise the connector page and client-side call handling in Chromium.
 // The web frame, local paired WebView shell and top-level desktop page each
 // have their own transport. The native boundary and connector are fixtures.
@@ -11,7 +12,6 @@ import {
   readConnectorAppCall,
 } from "@octant/client-runtime/connector-app-calls";
 import { chromium, type Frame } from "playwright-core";
-import { chromiumFor, DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/hostChromium";
 import {
   canvasDesignPageHeaders,
   connectorAppPagePolicy,
@@ -201,10 +201,6 @@ const expected = [
 ];
 
 async function main(): Promise<void> {
-  const executablePath = await chromiumFor({
-    executableCandidates: DEFAULT_BROWSER_EXECUTABLE_CANDIDATES,
-  }).resolve();
-  assert.ok(executablePath, "Set OCTANT_BROWSER_EXECUTABLE to a Chromium executable.");
   // Intercept all requests so Chromium enforces the actual HTTPS policy
   // without a network connection or local test certificates.
   const origin = "https://connector.example.test";
@@ -239,7 +235,11 @@ window.addEventListener("message", async function (event) {
 });
 </script>`;
   const host = fixtureHost();
-  const browser = await chromium.launch({ executablePath, headless: true });
+  const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE;
+  const browser = await chromium.launch({
+    headless: true,
+    ...(executablePath === undefined ? {} : { executablePath }),
+  });
   try {
     const context = await browser.newContext();
     await context.route("**/*", async (route) => {
@@ -279,11 +279,14 @@ window.addEventListener("message", async function (event) {
     await child.press("#city", "Escape");
     await framed.waitForFunction(() => (window as { escapeReceived?: boolean }).escapeReceived);
     assert.deepEqual(host.calls.splice(0), [...expected, "inline"]);
+    await framed.close();
     // A phone fetches through the paired transport. Run its real local shell
     // with a stand-in for the native postMessage and injectJavaScript boundary.
     const mobile = await context.newPage();
     await mobile.setViewportSize({ width: 390, height: 844 });
-    await mobile.evaluate(() => {
+    await mobile.addInitScript(() => {
+      // Only the shell talks to the native bridge. The app must relay through it.
+      if (window !== window.top) return;
       Object.assign(window, {
         ReactNativeWebView: {
           async postMessage(raw: string) {
@@ -301,9 +304,16 @@ window.addEventListener("message", async function (event) {
         },
       });
     });
-    await mobile.setContent(connectorAppPairedShell(page("mobile"), [], "test-mount"));
+    // Navigate to a self-contained document with an opaque origin. Rewriting
+    // the initial blank document with setContent lost the target in Chrome.
+    const shell = connectorAppPairedShell(page("mobile"), [], "test-mount");
+    await mobile.goto(
+      `data:text/html;charset=utf-8;base64,${Buffer.from(shell).toString("base64")}`,
+    );
+    assert.equal(await mobile.evaluate(() => window.origin), "null");
     const embedded = mobile.frames().find((frame) => frame !== mobile.mainFrame());
     if (!embedded) throw new Error("The paired app did not load.");
+    assert.equal(await embedded.evaluate(() => "ReactNativeWebView" in window), false);
     await checkApp(embedded, "mobile", () =>
       mobile.evaluate((messages) => {
         for (const data of messages) window.dispatchEvent(new MessageEvent("message", { data }));
@@ -319,6 +329,7 @@ window.addEventListener("message", async function (event) {
       undefined,
       { timeout: 5000 },
     );
+    await mobile.close();
     const top = await context.newPage();
     // Stand in for the desktop preload. Its answer comes from the page itself.
     await top.addInitScript(() => {
