@@ -26,7 +26,6 @@ import { useChatController, type ChatReadCursorStore } from "../chat/useChatCont
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { BotSparkle, Settings, Volume2, X } from "../ui/icons";
 import { useReadAloud } from "../voice/useReadAloud";
 import type {
@@ -349,45 +348,36 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       ) : null}
 
       {state.kind === "unconfigured" ? (
+        // One line in the conversation's own column, under whatever is waiting.
         <div className="navigator-panel__setup">
-          {/* The pane's one empty state, as every tool draws it: a neutral
-              mark, one line, one muted line and the one action. It was a
-              grey block with an accent tile no other state had. */}
-          <OctantEmpty
-            action={
-              canChooseHere ? (
-                <ComposerModelPicker
-                  ariaLabel="Navigator default model"
-                  groups={conversation.modelGroups}
-                  menuSide="bottom"
-                  onSelect={(selection) =>
-                    chooseModel({
-                      providerInstanceId: selection.providerInstanceId,
-                      modelId: selection.modelId,
-                    })
-                  }
-                  rememberChoice={false}
-                  unselectedLabel="Choose model"
-                />
-              ) : (
-                <OctantButton
-                  className="text-xs"
-                  onClick={() =>
-                    props.onOpenSettings(navigatorSettingsTarget(state.settingsTarget))
-                  }
-                  type="button"
-                  variant="outline"
-                >
-                  Open Navigator settings
-                </OctantButton>
-              )
-            }
-            className="shell-state outline-0"
-            icon={<BotSparkle aria-hidden="true" size={16} />}
-            message="It follows your threads and tells you what is running, waiting or stuck."
-            role="status"
-            title="Choose a model for Navigator"
-          />
+          <p role="status">
+            <strong>Choose a model for Navigator</strong>
+            <span>It follows your threads and tells you what is running, waiting or stuck.</span>
+          </p>
+          {canChooseHere ? (
+            <ComposerModelPicker
+              ariaLabel="Navigator default model"
+              groups={conversation.modelGroups}
+              menuSide="bottom"
+              onSelect={(selection) =>
+                chooseModel({
+                  providerInstanceId: selection.providerInstanceId,
+                  modelId: selection.modelId,
+                })
+              }
+              rememberChoice={false}
+              unselectedLabel="Choose model"
+            />
+          ) : (
+            <OctantButton
+              onClick={() => props.onOpenSettings(navigatorSettingsTarget(state.settingsTarget))}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              Open Navigator settings
+            </OctantButton>
+          )}
         </div>
       ) : null}
 

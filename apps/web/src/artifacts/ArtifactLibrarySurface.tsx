@@ -1,5 +1,6 @@
-import type { CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
+import type { CanvasStart } from "@octant/domain/canvas-quick-starts";
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
+import type { ArtifactMirrorSettings as MirrorSettings } from "@octant/contracts/artifact-mirror";
 import type { CanvasExportOfferList } from "@octant/contracts/canvas-export";
 import type {
   CanvasTagCommand,
@@ -22,7 +23,9 @@ import {
   writeArtifactLibraryView,
   type ArtifactLibraryView as LibraryViewMode,
 } from "./artifactLibraryViewPreference";
-import { ArtifactLibraryHeader, ArtifactLibraryView } from "./ArtifactLibraryView";
+import { ArtifactLibraryHeader, ArtifactLibraryView, isLibraryEmpty } from "./ArtifactLibraryView";
+import { ArtifactTemplateDialog } from "./ArtifactTemplateDialog";
+import type { ArtifactStartHandlers } from "./artifactStarts";
 import { ArtifactMirrorSettings } from "./ArtifactMirrorSettings";
 import { useArtifactLibrary } from "./useArtifactLibrary";
 import { useArtifactTags } from "./useArtifactTags";
@@ -41,14 +44,12 @@ export interface ArtifactLibrarySurfaceProps {
   /** Transport fetch; defaults to `globalThis.fetch` for a local window. */
   readonly fetch?: typeof globalThis.fetch;
   readonly onOpen: (entry: ArtifactLibraryEntry) => void;
-  /** Absent on a host that cannot start one, which hides the create action. */
+  /** Starts a thread, for a synced artifact that no thread here can open. */
   readonly onCreate?: () => void;
   /** Opens the host-wide image generation studio directly from Artifacts. */
   readonly onOpenImageStudio?: () => void;
-  /** Opens a blank Design Studio artboard beside a new thread. */
-  readonly onNewDesign?: () => void;
-  /** Opens a blank document, sheet, or presentation beside a new thread. */
-  readonly onQuickStart?: (start: CanvasQuickStart) => void;
+  /** Opens a blank or templated artifact beside a new thread. */
+  readonly onStart?: (start: CanvasStart) => void;
   /** Injected in tests; the host's synced-artifact commands otherwise. */
   readonly execute?: typeof executeSyncedArtifactCommand;
   /** Injected in tests; the host's Claude page snapshot read otherwise. */
@@ -101,6 +102,18 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
     [props.fetch, props.serverUrl, props.windowCapability],
   );
   const prepareExport = exportClient?.prepareExport;
+  const [choosingTemplate, setChoosingTemplate] = useState(false);
+  const onStart = props.onStart;
+  const starts: ArtifactStartHandlers = {
+    ...(onStart === undefined ? {} : { onStart }),
+    ...(props.onOpenImageStudio === undefined
+      ? {}
+      : { onOpenImageStudio: props.onOpenImageStudio }),
+    ...(onStart === undefined || exportClient === undefined
+      ? {}
+      : { onFromTemplate: () => setChoosingTemplate(true) }),
+    ...(generator === undefined ? {} : { onNewLook: () => generator.open("look") }),
+  };
   const [exportOffers, setExportOffers] = useState<CanvasExportOfferList | undefined>(undefined);
   const [exportMessage, setExportMessage] = useState<string | undefined>(undefined);
   const [exportEntry, setExportEntry] = useState<ArtifactLibraryEntry | undefined>(undefined);
@@ -170,25 +183,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
     });
 
   return (
-    <Surface
-      ariaLabel="Artifact library"
-      header={
-        <ArtifactLibraryHeader
-          {...(props.onCreate === undefined ? {} : { onCreate: props.onCreate })}
-          {...(props.onOpenImageStudio === undefined
-            ? {}
-            : { onOpenImageStudio: props.onOpenImageStudio })}
-          {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
-          {...(props.onQuickStart === undefined ? {} : { onQuickStart: props.onQuickStart })}
-          {...(generator === undefined
-            ? {}
-            : {
-                onNewLook: () => generator.open("look"),
-                onNewTemplate: () => generator.open("deck"),
-              })}
-        />
-      }
-    >
+    <Surface ariaLabel="Artifact library" header={<ArtifactLibraryHeader {...starts} />}>
       <ArtifactLibraryView
         pageHeader="shell"
         busy={library.busy}
@@ -209,12 +204,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
         }}
         onFiltersChange={library.setFilters}
         onOpen={props.onOpen}
-        {...(props.onCreate === undefined ? {} : { onCreate: props.onCreate })}
-        {...(props.onOpenImageStudio === undefined
-          ? {}
-          : { onOpenImageStudio: props.onOpenImageStudio })}
-        {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
-        {...(props.onQuickStart === undefined ? {} : { onQuickStart: props.onQuickStart })}
+        {...starts}
         {...(exportClient?.exportOffers === undefined
           ? {}
           : { onExport: (entry) => void openExport(entry) })}
@@ -260,15 +250,33 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
               },
             })}
       />
-      <ArtifactMirrorSettings
-        busy={mirror.busy}
-        {...(mirror.message === undefined ? {} : { message: mirror.message })}
-        onChangeAutoCommit={(autoCommit) => void mirror.changeAutoCommit(autoCommit)}
-        onChangeDestination={(destination) => void mirror.changeDestination(destination)}
-        onChooseFolderAgain={(status, folder) => void mirror.chooseFolderAgain(status, folder)}
-        projects={mirror.projects}
-        settings={mirror.settings}
-      />
+      {/* Files are copies of artifacts, so with none made there is nothing to
+          set up. A mirror already chosen stays in reach. */}
+      {(library.listing === undefined || isLibraryEmpty(library.listing, library.filters)) &&
+      !isMirrorChosen(mirror.settings) ? null : (
+        <ArtifactMirrorSettings
+          busy={mirror.busy}
+          {...(mirror.message === undefined ? {} : { message: mirror.message })}
+          onChangeAutoCommit={(autoCommit) => void mirror.changeAutoCommit(autoCommit)}
+          onChangeDestination={(destination) => void mirror.changeDestination(destination)}
+          onChooseFolderAgain={(status, folder) => void mirror.chooseFolderAgain(status, folder)}
+          projects={mirror.projects}
+          settings={mirror.settings}
+        />
+      )}
+      <OctantDialogPresence>
+        {!choosingTemplate || onStart === undefined || exportClient === undefined ? null : (
+          <ArtifactTemplateDialog
+            client={exportClient}
+            onClose={() => setChoosingTemplate(false)}
+            {...(generator === undefined ? {} : { onNewTemplate: () => generator.open("deck") })}
+            onStart={(start) => {
+              setChoosingTemplate(false);
+              onStart(start);
+            }}
+          />
+        )}
+      </OctantDialogPresence>
       <OctantDialogPresence>
         {synced.selected !== undefined ? (
           <SyncedArtifactDialog
@@ -358,6 +366,18 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
         ) : null}
       </OctantDialogPresence>
     </Surface>
+  );
+}
+
+/**
+ * Whether anybody chose where files go. Until then a host answers with its own
+ * default folder at version 0, which writes nothing while no artifact exists.
+ */
+function isMirrorChosen(settings: MirrorSettings | undefined): boolean {
+  return (
+    settings !== undefined &&
+    Number(settings.version) > 0 &&
+    (settings.fallback.kind !== "internal-only" || settings.overrides.length > 0)
   );
 }
 

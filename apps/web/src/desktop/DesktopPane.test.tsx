@@ -207,6 +207,20 @@ describe("Desktop pane", () => {
     expect(kinds(requests)).toEqual([]);
   });
 
+  it("shows a refused window the reason alone, with no toolbar over it", async () => {
+    const { client } = fakeClient({ overview: overviewOf([]) });
+    const refused: DesktopPaneClient = {
+      ...client,
+      request: async () => ({ status: "refused", reason: "not-permitted" }),
+    };
+    render(<DesktopPane client={refused} threadId={threadId} />);
+    expect(await screen.findByRole("heading", { name: "Desktop can't open here" })).toBeVisible();
+    expect(screen.getByText("This window can't open this thread's desktops.")).toBeVisible();
+    expect(screen.queryByRole("toolbar")).toBeNull();
+    expect(screen.queryByText("Unavailable")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("opens the Project's settings from a refusal those settings resolve, and nowhere else", async () => {
     const onOpenProjectSettings = vi.fn();
     const { client } = fakeClient({

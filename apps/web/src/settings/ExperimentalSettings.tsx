@@ -115,7 +115,7 @@ export function ExperimentalSettings(props: {
             description="Create computers in your own cloud account, where charges may apply."
             focused={focusedSetting === settingId("cloud-machine-provisioning")}
             label="Cloud machine provisioning"
-            more="Manage them in Permissions under Your servers. Turning this off still lets you use and remove existing machines."
+            more="Manage them in Computers & devices under Your servers. Turning this off still lets you use and remove existing machines."
             scope="host"
             settingId="cloud-machine-provisioning"
           >

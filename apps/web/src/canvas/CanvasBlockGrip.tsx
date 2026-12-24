@@ -23,6 +23,8 @@ export function CanvasBlockGrip(props: {
   readonly onMoveUp?: (() => void) | undefined;
   /** Absent for the last block. */
   readonly onMoveDown?: (() => void) | undefined;
+  /** The way to the block's own tools, which are not drawn while it only reads. */
+  readonly tools?: { readonly label: string; readonly onOpen: () => void };
   readonly onDragStart: (event: DragEvent<HTMLElement>) => void;
   readonly onDragEnd: () => void;
 }) {
@@ -58,6 +60,9 @@ export function CanvasBlockGrip(props: {
             >
               Move down
             </OctantMenuItem>
+            {props.tools === undefined ? null : (
+              <OctantMenuItem onClick={props.tools.onOpen}>{props.tools.label}</OctantMenuItem>
+            )}
           </OctantMenuPopup>
         </OctantMenuPositioner>
       </OctantMenuPortal>

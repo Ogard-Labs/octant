@@ -407,7 +407,7 @@ describe("CommandPalette", () => {
         ...hostCommands(),
         front("pin", "Pin"),
         front("snooze:tomorrow", "Snooze · Tomorrow"),
-        front("archive", "Archive"),
+        front("archive", "Archive this thread"),
       ],
       {
         requests: [codeApproval()],
@@ -456,7 +456,7 @@ describe("CommandPalette", () => {
       "Tidy the build",
       "Notes",
     ]);
-    expect(rows("This thread")).toEqual(["Pin", "Archive"]);
+    expect(rows("This thread")).toEqual(["Pin", "Archive this thread"]);
     expect(rows("Go to")).toEqual(["Home", "Inbox"]);
 
     const running = screen.getByRole("option", { name: /Round prices/ });

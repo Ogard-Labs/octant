@@ -1460,7 +1460,7 @@ describe("RemoteShellView", () => {
     await user.click(list.getByRole("combobox", { name: "Project for the new thread" }));
     expect(await screen.findByRole("option", { name: "Octant" })).toBeVisible();
     expect(screen.queryByRole("option", { name: "Reports" })).toBeNull();
-    expect(screen.queryByRole("option", { name: "No project" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "No Project" })).toBeNull();
   });
 
   it("opens the host's Extensions and Providers settings for a browser the host's own person paired", async () => {

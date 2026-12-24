@@ -24,7 +24,6 @@ import {
   TILED_DOCK_MIN_WIDTH,
   type RightUtilityDockResolution,
   type RightUtilityDockSurfaceDescriptor,
-  type RightUtilityDockSurfaceId,
   type RightUtilityDockTabDescriptor,
 } from "./rightUtilityDockModel";
 
@@ -59,7 +58,6 @@ export interface RightUtilityDockProps {
   readonly onPreviewWidth: (width: number) => void;
   readonly onSelectSurface: (tabId: string) => void;
   readonly open: boolean;
-  readonly overview?: ReactNode;
   readonly plan?: ReactNode;
   readonly resolution: RightUtilityDockResolution;
   readonly renderTab?: (tab: RightUtilityDockTabDescriptor) => ReactNode;
@@ -262,7 +260,6 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
       {...(props.pageIcon === undefined ? {} : { pageIcon: props.pageIcon })}
       {...(props.pageTitle === undefined ? {} : { pageTitle: props.pageTitle })}
       onSelectSurface={props.onSelectSurface}
-      {...(props.overview === undefined ? {} : { overview: props.overview })}
       {...(props.plan === undefined ? {} : { plan: props.plan })}
       resolution={props.resolution}
       {...(props.renderTab === undefined ? {} : { renderTab: props.renderTab })}

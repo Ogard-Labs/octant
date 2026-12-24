@@ -1032,6 +1032,23 @@ describe("CodeThreadWorkspace", () => {
     expect(sendFollowUp).toHaveBeenCalledWith("check tests too", [], [], [], "approval-gated");
   });
 
+  it("offers Set up a provider where no provider can run, as Chat and Work do", async () => {
+    const user = userEvent.setup();
+    const onOpenSettings = vi.fn();
+    render(
+      <CodeThreadWorkspace
+        controller={controller()}
+        onOpenSettings={onOpenSettings}
+        providerGroups={[]}
+        serverUrl="http://127.0.0.1:4000"
+        threadId={threadId}
+        windowCapability="capability"
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Set up a provider" }));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
+  });
+
   it("keeps Thread actions in the pane header's place, or in a row of its own where none is drawn", async () => {
     const user = userEvent.setup();
     const props = {
@@ -3865,7 +3882,7 @@ describe("CodeThreadWorkspace", () => {
     const auto = await screen.findByRole("menuitemradio", { name: "Auto" });
     expect(auto).toHaveAttribute("aria-disabled", "true");
     expect(auto).toHaveAccessibleDescription(
-      "This provider has no reviewer of its own, so this thread asks first.",
+      "Auto needs a reviewer, and this provider has none. You are asked instead.",
     );
   });
 
@@ -3882,7 +3899,7 @@ describe("CodeThreadWorkspace", () => {
     );
     const mode = screen.getByRole("button", { name: /^Access:/ });
     expect(mode).toHaveAccessibleName("Access: Full access");
-    expect(mode).toHaveAccessibleDescription("No sandbox or prompts, still recorded");
+    expect(mode).toHaveAccessibleDescription("Nothing is asked. No sandbox, still recorded");
   });
 
   it("keeps sent messages free of access captions", () => {
@@ -5736,6 +5753,70 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.queryByText("Active")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Mark for follow-up" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Complete follow-up" })).not.toBeInTheDocument();
+  });
+
+  it("ends the last reply with what a pull request came to, in the changed files' frame", () => {
+    const base = controller({
+      conversation: [
+        { id: "turn:user", role: "user", text: "Open the pull request." },
+        {
+          id: "turn:assistant",
+          role: "assistant",
+          text: "It is open.",
+          providerInstanceId: providerId,
+          modelId,
+          status: "completed",
+        },
+      ],
+      followUps: new Map([
+        [
+          String(threadId),
+          {
+            threadId,
+            followUpVersion: 3,
+            followUp: {
+              threadId,
+              state: "open",
+              origin: "automatic",
+              reason: "Pull request updates\nacme/store #42 merged.",
+              triggerSequence: 6,
+              acknowledgedThroughSequence: 0,
+              createdAt: "2026-07-27T09:00:00.000Z",
+            },
+          },
+        ],
+      ]) as never,
+    });
+    render(
+      <CodeThreadWorkspace
+        controller={
+          {
+            ...base,
+            client: {
+              ...base.client,
+              queryProjectPullRequestSwitches: vi.fn(async () => ({ switches: [] })),
+              setProjectPullRequestAutoFix: vi.fn(),
+            },
+          } as never
+        }
+        providerGroups={[providerGroup()]}
+        threadId={threadId}
+      />,
+    );
+
+    // Inside the transcript and after the reply it follows, never a loose
+    // block between the conversation and the cards that ask.
+    const offers = screen.getByRole("region", { name: "Pull request updates" });
+    expect(offers).toHaveTextContent("acme/store #42 merged.");
+    expect(offers.closest(".transcript-scroll")).not.toBeNull();
+    expect(
+      screen.getByText("It is open.").compareDocumentPosition(offers) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/code-thread.css"), "utf8");
+    expect(styles).toMatch(
+      /\.code-turn-files,\s*\.pull-request-offers \{[^}]*border: 1px solid var\(--octant-border\);/,
+    );
   });
 
   it("shows the host's observed changed-file evidence on the thread plan", async () => {

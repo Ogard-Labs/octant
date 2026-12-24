@@ -322,7 +322,7 @@ export const CANVAS_DECK_RENDERERS = [
       </div>
     ),
     settled: async () => {
-      await drawn(".canvas-deck__copy button")();
+      await drawn(".canvas-deck__tools button")();
       await drawn('.canvas-deck__thumb [data-layout="split"] table')();
       await drawn('.canvas-deck__thumb [data-layout="headline"] svg')();
     },

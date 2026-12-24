@@ -167,8 +167,13 @@ darker sidebar, with crisp dark ink.
 host's own green, purple, red, grey and blue, a dark and a light value each, so
 a state reads as it does on the host; the theme's success and danger inks are
 tuned to sit quietly in a sentence and read weak as a state. A state has no
-fill: at the head of a request it is the state's glyph and word in its ink, never
-a filled pill. Mono keeps links neutral and retains state colours. A reference's
+fill, with one exception: at the head of a request or an issue, on its page and on
+its preview card, it is a 24px pill, the state's
+glyph and word in its ink on 14% of that ink (`.pr-state-pill`), because there
+it is the first fact of a page and not one of many in a row. It is never a solid
+badge. On a pull request's page and in its Review pane every mark takes these
+inks, the checks, the reviews and the line counts too: a second green beside the
+first read as a second meaning. Mono keeps links neutral and retains state colours. A reference's
 glyph, number and state word share the same role in prose, tables, lists, menus,
 previews and details. Open is green, merged or explicitly completed purple,
 closed red, and draft, duplicate, not planned or unreported neutral grey.
@@ -319,12 +324,17 @@ worker, a workflow run and an automation run (maintainer decision, 2026-12-23):
 | Input      | It asked a question, or to decide how to go on                            | question mark | Held        |
 | Permission | It asks to be allowed something                                           | shield        | Held        |
 | Working    | A turn or run is under way, never Running or In progress                  | spinner       | In progress |
-| Finished   | It came to an end. Of a thread: the person has not marked it done         | check circle  | Positive    |
+| Finished   | It came to an end. For a list of threads, see below the table             | check circle  | Positive    |
 | Waiting    | On something that is not the person: a watch, a restart, another thread   | fading clock  | Neutral     |
 | Paused     | Stopped before it was finished, with nothing under way                    | pause         | Neutral     |
 | Done       | The person said so. Only a thread is ever Done, and only a person says it | check circle  | Positive    |
 | Failed     | It stopped on an error                                                    | cross circle  | Negative    |
 | Limited    | A provider's usage limit holds it                                         | alert         | Held        |
+
+Of a thread, **Finished** is what is new to the person in the sidebar, on Home
+and in the menu bar (it ended and they have not opened it since) and what is not
+marked done yet on the Board and in the Inbox, whose heading says so
+([what Finished means](docs/design/workspace.md#what-finished-means)).
 
 A run adds words a thread has no use for: Queued, Starting, Interrupted,
 Cancelled, Stopped and Skipped, and a worker adds Idle, In review and Settled.
@@ -543,7 +553,6 @@ transparent desktop window can skip that blur.
 | The stage: panes, tiles, bottom panel                                       | the page's colour; pane line ink 9% (dark), 14% (light)                                                                                              | clear on the page's see-through ground; pane line ink 12%                                                     | the page's colour, opaque (strong pane line under increased contrast) |
 | In-page card (`octant-card`: `OctantCard`, callout, pull-request page card) | opaque card surface, inset hairline, the depth the person chose, no blur                                                                             | the same                                                                                                      | the float, opaque (strong outline under increased contrast)           |
 | Settings group                                                              | ink 2% + hairline                                                                                                                                    | ink 2% + hairline                                                                                             | ink 2% + hairline                                                     |
-| Dock card                                                                   | ink 4% (oklab)                                                                                                                                       | ink 4% (oklab)                                                                                                | same                                                                  |
 | Grouped Board lane (status lanes rest on the page)                          | ink 3% mixed into the page colour                                                                                                                    | ink 3%                                                                                                        | ink 3% mixed into the page colour                                     |
 | Control fill, chip, segmented track                                         | control roles                                                                                                                                        | ink 7%, 11% hover, 15% pressed; chosen ink 12%                                                                | control roles                                                         |
 | Outline button                                                              | no fill, its hairline alone                                                                                                                          | ink 4%, the card step                                                                                         | no fill (strong border under increased contrast)                      |
@@ -982,10 +991,10 @@ token.
 | 24     | button `sm`, `icon-sm`; `--oct-tray-segment-h`; `--oct-toast-control-h`                              | A chip, a tab, a tray segment, a toast's dismiss, a notice's action, a control inside a field                                                                                                                                            |
 | 28     | button `default`, `icon`; `--oct-rail-button-h`; `--oct-menu-row-h`; `--oct-settings-control-height` | A button, field, select, combobox, tray, menu row, Settings control; every control in a header on the stage (a window control, a pane's or a tile bar's actions, a tool's own row) and a row action, each a ghost face with a 16px glyph |
 | 32     | button `lg`, `--oct-nav-row-h`                                                                       | A large button or a navigation row                                                                                                                                                                                                       |
-| 42     | `--oct-pane-header-h`                                                                                | Every header on the stage: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar                                                                                                                           |
+| 42     | `--oct-pane-header-h`                                                                                | Every header on the stage: a pane's title row, a tile bar, a tool's own second row, the bottom panel's toolbar; the bar of a Canvas and of the Design Studio                                                                             |
 | 44     | `--oct-window-row-h`                                                                                 | The window row: the 2px above the headers and one header, where the rail, the list and every pane body start                                                                                                                             |
 | 36     | `--oct-rail-face-h`                                                                                  | Rail button with a 24px drawing and the mode row beside it                                                                                                                                                                               |
-| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the stage: Settings, the design studio, the one row of a window 680px wide or narrower                                                                                                                           |
+| 44     | `--oct-toolbar-h`                                                                                    | A header that is not on the stage: Settings, the one row of a window 680px wide or narrower                                                                                                                                              |
 | 44     | `--oct-nav-head-h`, `--oct-menu-row-two-h`                                                           | The account row, a two-line row, a touch target, the one-row composer                                                                                                                                                                    |
 
 Recipe heights are rem rounded to a whole 2px (`h-[round(2rem,2px)]` is 28
@@ -1358,7 +1367,6 @@ keeps the last valid palette and shows the failing pair in Settings.
 | ------------------------------- | ----------- | ------- | -------- |
 | `--oct-nav-row-h`               | 32px        | 28px    | 36px     |
 | Settings row minimum            | 52px        | 44px    | 60px     |
-| Dock card row                   | 44px        | 32px    | 44px     |
 | Environment row                 | 32px        | 32px    | 32px     |
 | `--oct-thread-gutter`           | 40px        | 32px    | 48px     |
 | Composer prompt padding (block) | 12px        | 8px     | 16px     |
@@ -1379,13 +1387,13 @@ Geometry lives in `shell.css` and
 the tokens in `octant.css`; what each region holds is in
 [Workspace: Presentation](docs/design/workspace-presentation.md).
 
-| Token                 | Value                  | What it measures                                                                                                    |
-| --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `--oct-sheet-top`     | 2px                    | What stands above the stage's headers, in the page's own colour, so they share a line with the window's controls    |
-| `--oct-pane-header-h` | 42px                   | Every header on the stage                                                                                           |
-| `--oct-window-row-h`  | 44px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                   |
-| `--oct-toolbar-h`     | 44px                   | A header that is not on the stage (Settings, the design studio), and the one row of a window 680px wide or narrower |
-| `--oct-rail-w`        | 46px                   | The icon rail                                                                                                       |
+| Token                 | Value                  | What it measures                                                                                                 |
+| --------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `--oct-sheet-top`     | 2px                    | What stands above the stage's headers, in the page's own colour, so they share a line with the window's controls |
+| `--oct-pane-header-h` | 42px                   | Every header on the stage                                                                                        |
+| `--oct-window-row-h`  | 44px, the two together | Where the rail, the list and every pane body start; the height of the layer that drags the window                |
+| `--oct-toolbar-h`     | 44px                   | A header that is not on the stage (Settings), and the one row of a window 680px wide or narrower                 |
+| `--oct-rail-w`        | 46px                   | The icon rail                                                                                                    |
 
 _Why three numbers at the top._ One 44px token used to mean a header's height,
 where a pane starts and how far the window drags. With the headers starting 2px
@@ -1437,9 +1445,10 @@ line had to tell the two apart alone.
 
 **Headers on the stage.** Thread, inspector and tool headers are 42px high.
 A 32px tab sits 5px from either edge. Window controls keep their native position.
-A split begins below the tool strip. Each side names its content and the
-focused side has a short rule and stronger type. Browser keeps a separate
-44px navigation row and a 36px page strip with 28px targets.
+A split begins below the tool strip, whose tabs name both sides: the side that
+takes commands has the open tab's fill, the other a quieter one, and neither half
+repeats its name. The Browser's address row is 42px like every tool's own, over a
+36px page strip with 28px targets.
 
 A title (the Project mark and name, the thread title, the device chip) is
 left-aligned and vertically centred, starting 20px after the stage's left edge,
@@ -1553,7 +1562,10 @@ apart, ending 8px before the bar's end, and they keep their width while the
 title gives way (see [Workspace: Tool lifecycles](docs/design/workspace-tool-lifecycles.md)).
 A panel toggle draws one glyph whether its panel is shown or hidden (the bottom-panel
 outline for the bottom panel, the right panel for the side one); its pressed face and
-its name say which (maintainer decision, 2026-12-09). Until 2026-12-05 a
+its name say which (maintainer decision, 2026-12-09). Pressed, a toggle and Environment
+take the wash of everything selected (`--oct-wash-selected`) with the strong ink: the
+control fill they had is the stage's own colour in a light window, so on and off looked
+the same. Until 2026-12-05 a
 tray of tool buttons stood at the corner, with More window actions beside it in a
 narrow window, and every header on the top row ended before its measured width;
 the tools now open from the side panel's + (and from the empty side panel's own
@@ -1785,8 +1797,12 @@ the thread's minimum leaves for a split); the handle stands only on a
 flexible tool's edge. A flexible tool beside a fixed one gives the column the
 flexible rules. Environment belongs to the focused pane. It reuses an
 empty tool column first, otherwise reserving room beside the thread where
-it fits. A temporary view offers Back and leaves decisions, drafts and
-running tools intact. See the [placement rules](docs/design/workspace-presentation.md#right-dock-and-bottom-panel).
+it fits. In a tool column it stands under the panel's own bar, whose tabs, **+**
+and toggles stay, square and with no outline of its own: a rounded outline is for
+what floats over something else, and one plain line divides what stands side by
+side. Its rows keep about 360px in whatever column it stands, since a value half a
+screen from its label is hard to read across. Decisions, drafts and running tools
+stay intact. See the [placement rules](docs/design/workspace-presentation.md#right-dock-and-bottom-panel).
 
 The Environment header keeps Pin and Close in view above the scrolling
 groups. Beside a thread, unpinned it is a card clear of the pane's edges and
@@ -2166,7 +2182,9 @@ is costly to render mounts only while open.
   badge of the command palette and the New thread Project list, whose rows and
   footer then draw one chord one way. **bare** is the quiet chord at the end of a row (a
   sidebar row, the model picker), where a box on every row would read as a
-  column of buttons. `decorative` hides it from a screen reader where the
+  column of buttons. `tone="strong"` draws a cap in full ink where the chord is
+  what the page is read for (Settings › Keybindings); everywhere else it is a hint
+  and keeps the meta ink. `decorative` hides it from a screen reader where the
   control's own name or description already says the chord.
 - **Tokens.** 12px in the meta ink, regular weight, in the face of the text it
   stands in, as a native menu sets its shortcuts. The cap adds 0 by 4px
@@ -2776,22 +2794,19 @@ cut (maintainer request, 2026-11-16).
 Each stage header is 42px tall, starting 2px below the top of the window
 ([Window frame](#window-frame)). The active thread's header ends with the Project's
 actions, 28px ghost buttons with the Play glyph and a More menu. When the header
-runs short the free run gives way first, then the Project's actions fold into their
-More menu one at a time from the last; only when no action is inline does the
-Project name drop to its mark (the mark stays whole, and the slash after the name
-goes with it), and only then does the title truncate, down to a floor of about ten
-characters and its ellipsis (less only where the handle itself is narrower). If the
-header's controls would still cross the pane's edge, or the title would be cut
-under those ten characters, the More menu drops its word
+runs short the free run gives way first, then the More menu drops its word
 and chevron and stays, a 28px ghost icon button with the More glyph and a tooltip,
-so the thread's own controls at its end are never clipped and the menu's actions,
-"Run in" and "Worktrees…" stay in reach. A mark or chip the handle would cut (the
+then the Project's actions fold into it one at a time from the last; only when no
+action is inline does the
+Project name drop to its mark (the mark stays whole, and the slash after the name
+goes with it) and the state chip's word to its glyph, and only then does the title
+truncate, down to a floor of about 24
+characters and its ellipsis (less only where the handle itself is narrower). A mark or chip the handle would cut (the
 Project's mark, or after the title the environment mark, the pull request chip and
 the status chip) is not drawn, and keeps its room. In a split's pane too narrow for its end controls, the
 panel toggles and then Environment and the Project actions are not drawn at all
-([Workspace](docs/design/workspace.md)), so no control is ever clipped. Coming back is the reverse: the menu's word
-returns first, once the header has room for the difference it makes, then the name,
-and an action returns only while the name is shown. A Project with no actions folds
+([Workspace](docs/design/workspace.md)), so no control is ever clipped. Coming back is the reverse: the name
+and the chip's word, then the actions, then the menu's word. A Project with no actions folds
 its name the same way. Pane headers read
 `--oct-pane-header-h`, the area below the window controls starts at
 `--oct-window-row-h`, and headers off the stage use `--oct-toolbar-h`.
@@ -2804,31 +2819,40 @@ in [Workspace: Shell grid and thread header](docs/design/workspace-presentation.
 
 ### One pane bar
 
-The side panel has a 42px tool strip and an **Add tool** control. Its menu
-opens rightward from **+** and shifts to stay inside the window.
-Each tool's own controls follow in a 42px row when needed, with the Browser
-navigation row described [separately](docs/design/workspace-presentation.md#browser-toolbar).
-The bar
-has insets of 12px leading and 8px trailing, 4px between controls, on the bar
-surface (the pane's own colour) with its hairline drawn inside it.
-Controls are 28px with 16px glyphs, as the [height table](#heights) gives a
-pane's actions; a view choice is a 28px word tray of 24px
-segments; an action everyone knows is an icon button with a tooltip. The bar
+| Row                                                               | Height | When                                                               |
+| ----------------------------------------------------------------- | ------ | ------------------------------------------------------------------ |
+| The strip: tool tabs, **Add tool** and the panel's controls       | 42px   | Always                                                             |
+| The tool's own row: its controls, the Browser's address, a filter | 42px   | Only when the tool has something to put there                      |
+| Find, under the Browser's address                                 | 42px   | Only while it is open                                              |
+| The Browser's pages                                               | 36px   | Only with two or more pages open                                   |
+| What moved out of a full bar                                      | 32px   | Only while the bar cannot hold it; it wraps to as many as it takes |
+
+There are two tabs: the **tool tab** (32px) in the strip, and the **content tab**
+(28px, `.content-tab`) for what a tool holds (files, pages, the sections of a pull
+request). A switch between views of one thing is not a tab; it is the 28px tray of
+24px segments.
+
+**Add tool**'s menu opens rightward from **+** and shifts to stay inside the window.
+Every row but the pages' has insets of 12px leading and 8px trailing, 4px between
+controls, on the bar surface (the pane's own colour) with its hairline drawn inside
+it. Controls are 28px with 16px glyphs, as the [height table](#heights) gives a
+pane's actions; an action everyone knows is an icon button with a tooltip. The bar
 carries no Arrange, Minimise or Close: a tool is moved and closed from its tab
-(its context menu, or dragging it along the tab bar). At most one 32px secondary row
-holds content (a filter, a status line) on the bar's insets, and a pane's
-content starts on the same 12px. When the controls do not fit, word switches
+(its context menu, or dragging it along the tab bar). A pane's content starts on the
+same 12px. When the controls do not fit, word switches
 fold to a named control, then every named control — word buttons, view
 switches, icon actions and menu buttons — folds into the one More menu before
 any state the tool reports about itself does. Status text and must-read cues
 fold last, into that menu's first rows and whole, and the More button then
 carries a badge in the worst tone any folded state reports; only then may a
-control the tool draws itself take the one secondary row under the bar, which
-nothing else may share. A tool alone used to have a 36px tab row inset 8px,
-a 32px control row or no bar, and a tiled one a 32px bar inset 12px, so a
-second tool moved every tab and control of the first (measured 2026-11-15);
-tiles then gave every pane a bar that named its tool beside the tool's own
-tabs, which the side panel's one tab bar replaced (2026-12-05).
+control the tool draws itself take the 32px row under the bar, which
+nothing else may share. Why one height: the strip, the tool's row, the Browser's
+address and a pull request's head stood at 42, 32, 44 and 52px, so opening a second
+tool moved every control of the first.
+A Canvas wears the same bar in a tab, in the dock and in the expanded Studio:
+its name and version, then its history and zoom, then Comments and Share as
+words and one More menu, on the page's own ground
+([Canvas](docs/design/canvas.md#preview-and-placement-in-the-thread)).
 The bottom panel's toolbar is the same bar: the same height, its tabs 28px and
 every control the 28px header face with its 16px glyph (Add tool and Hide
 included), centred on the row.
@@ -2861,9 +2885,7 @@ from the same token (colours chosen in Settings › Text still win), and the
 Browser's start page has no tile of its own; a canvas or a web page shown in a
 tool keeps its own document ground. A tool's empty-state actions (Check again,
 Run, New design and the like) are outline buttons, 32px tall with the
-sentence's 13px label, whichever layout of the empty state holds them (a
-small button drew Pull requests' Check again 24px tall beside Run and debug's
-32px). Why: Tests, Agents and the
+sentence's 13px label, whichever layout of the empty state holds them. Why: Tests, Agents and the
 Terminal stood on white, Browser on 247 and the device tools on 242 side by
 side in one strip, and in dark a grey action's fill matched the panel, so it
 read as bare text. Within the tools: the Terminal's folder line is a foot row
@@ -2987,9 +3009,13 @@ narrowest pane's width.
     in Settings offers the same words as a `secondary` button at the row's end
     (`setupVariant`), since one page can hold several. Wrap controls when their
     targets no longer fit.
-  - On a **start screen**, attach and where the thread runs lead the left side
+  - Attach opens one menu under quiet captions: **Add to message**, **Thread**
+    and **Draft**. The `/` list is grouped the same way in every composer
+    ([thread view](docs/design/thread-view.md#composer-behavior)).
+  - On a **start screen**, where the thread runs stands in the top context row
     (the Project chooser with a soft resting fill, branch/Where, Environment
-    when selectable, and "Create from…"). The model, access, voice,
+    when selectable, and "Create from…"). Under the prompt attach, the model
+    and access lead the left side, as under a thread; voice,
     draft actions and Send anchor the right side. **Saved drafts** opens the picker.
     Once there is content it becomes an icon beside **Save draft**. When
     the controls share a narrow row, both actions use icons with accessible
@@ -3004,7 +3030,8 @@ narrowest pane's width.
     meta ink, no border and no warning ink; elsewhere it is the 20px status
     chip, but in the composer row it wears the model pill's face: the cell
     height, the soft resting fill and the regular weight; only while the thread
-    holds outside content below Full access), the compact context ring (its
+    holds outside content below Full access), the compact context ring once it
+    holds a value (its
     rounded percentage in its tooltip and name, not beside it), voice, Stop,
     and Send anchor the right side. Checkout
     context (server threads) and `ThreadInfo` remain in `.composer-under` only
@@ -3087,11 +3114,14 @@ Surface (measure 1080px, or wide)
 - **Refresh** is one icon button in the header, named by the page ("Refresh
   board"), with "Updated 3m ago" before it. The age counts from the last
   answer, the page's own reads included, and says "Checking…" before a first
-  answer and "Last refresh failed" in place of an age that no longer holds.
-  While it reads, the glyph is the spinner and another press does nothing, so
-  the button keeps its focus. A header under 592px keeps the button and drops
-  the words. Home, Inbox, Board, Issues, Linear and Pull requests have it; a
-  page that is always current has none.
+  answer. A read that fails after one that answered leaves the rows where they
+  are, and the header says so once: "Couldn't refresh · Updated 12m ago", the
+  age of what the page still shows, or "Couldn't refresh" alone where nothing
+  was kept. While it reads, the glyph is the spinner and another press does
+  nothing, so the button keeps its focus. A header under 592px keeps the button
+  and drops the words, unless the refresh failed. Home, Inbox, Board,
+  Issues, Linear and Pull requests have it; a page that is always current has
+  none.
 - **Back belongs to a page opened from another page** (To review, Usage, the
   Image generator, an issue read in a narrow window): a 28px ghost icon button
   before the title, its glyph on the content's left edge, named by where it
@@ -3122,7 +3152,8 @@ Surface (measure 1080px, or wide)
   rows read as two kinds of heading for one thing.
 - A destination's cards are the card fill with no hairline, in two columns
   where the pane allows;
-  Settings groups keep their hairline because their rows have dividers. A card
+  a Settings section is not a box: its rows stand on the page between hairlines.
+  A card
   that is itself the button (a prompt suggestion, a creation path) is the
   suggestion card and keeps one hairline: the card fill is one quiet step off the
   page, and without the line the control read as loose text.
@@ -3181,42 +3212,56 @@ The kit is `settings/primitives.tsx`; contents are in
   own. Content that loads reserves its space (`SettingsSkeletonRows`, rows at a
   Settings row's height); a command's raw output is a `SettingsOutputWell`,
   collapsed, 160px tall and scrollable.
-- **On this page**: one rule. Every page of four sections or more (General,
-  Notifications, Appearance, Keybindings, Providers & Models, Model jobs, Voice,
-  images & video, Threads, Agents & coordinators, Compaction, Worktrees, Editor
-  & terminal, Integrations, Browser, Computer use, Permissions, Limits, Secret
-  stores, Memory, Computers & devices, This computer, Data &
-  storage, Diagnostics and Experimental; the list is `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carries
+- **On this page**: one rule. A page of four sections or more that is taller
+  than its window (the pages that can be are `SETTINGS_OUTLINE_PAGES`;
+  Keybindings links each shortcut area) carries
   a row of quiet chips: 24px, 12px text, the shared chip's 8px sides,
   `--oct-fill-4`, a hover wash, the section in view marked as the page
-  scrolls. Every link shows,
+  scrolls. A page whose sections are all in view has no row, since its links
+  led to what the person already saw. Every link shows,
   and the row wraps onto a second line where the rows' controls end; it never
   scrolls sideways (a **More** menu hid links whose chips still ran past the
   column). The lines are balanced (`text-wrap: balance`), so no chip sits
   alone under a full line: eight chips read four and four, not seven and
-  one. Its slot keeps at least 28px on those pages, so chips arriving as
-  sections mount do not push the page down. Other
+  one. Its slot keeps at least 28px on those pages whether or not the row shows,
+  so neither chips arriving as sections mount nor a window made taller moves the
+  page. Other
   pages, and any page whose sections change with a sub-tab, have no row; Skills &
   Extensions' view chips stand in the same slot, so its row starts on the
   same line.
 - **Section**: a heading (15/600 primary, so it never reads as the 13px
-  secondary description under it), an optional one-line note, then one
-  group: `--oct-radius-md`, `--oct-settings-card-fill` (ink 2%), one hairline
-  outline inside the box, `overflow: visible` (the first and last rows round
-  themselves). Rows are divided by a hairline inset 16px. What a section says
-  about itself (an empty list, a load, the answer to an action, a line of
-  reference) and a fold between two row lists are cards of the same kind,
-  padded 12 by 16px, never loose text on the page ground; a section's
-  description and a row's sentence run the card's full width. A row offers
-  **More** only where it has more to say than its sentence. An empty list or
-  state is one grey line (`SettingsEmptyRow`) as the group's first row, at the
-  row's inset in the row label's size, never a grey box under the section's
-  note; in a fold that holds no rows it stands on the fold's content edge
-  under the fold's sentence (with its own inset added it stood 16px right of
-  that sentence). A notice about the section is `OctantAlert` at the group's width. A
+  secondary description under it), an optional one-line note, one hairline, then
+  rows on the page's own ground with their text on the heading's left edge and a
+  hairline between them. No fill, no outline and no inset: a grey box round every
+  group gave none of them meaning
+  ([Settings](docs/design/settings.md#settings-page-layout)). `boxed`
+  (`--oct-radius-md`, `--oct-settings-card-fill`, one hairline, everything 16px
+  in) is for what is not a list of plain rows: a live preview, the Thread rows
+  editor, a setup card, a destructive group, and the one composed group of a page
+  with nothing on it. What a section says
+  about itself (a load, the answer to an action, a line of
+  reference) and a fold between two row lists take the rows' edges too, never
+  an indent of their own; a section's
+  description and a row's sentence run the column's full width. A notice about
+  the section is `OctantAlert` at the group's width. A
   section's badge ("Experimental") follows its title, as a row's badge
   follows the row's label.
-- **Row**: at least 52px, 12 by 16px inset, label 14px, detail 13px, control at
+- **Empty and held back**: an empty list or
+  state is one line (`SettingsEmptyRow`) as the first row of its own section, in
+  the secondary ink at the row label's size, with the action that changes it at
+  the row's end. It is never a sentence floating under the section's note, a
+  title over a hint or a box; in a fold that holds no rows it stands on the
+  fold's content edge. A whole page with nothing on it is one boxed group
+  (`SettingsEmptyPage`): a mark (or the marks of the services it can hold), a
+  title, one sentence and one button, since sections that each say "nothing yet" say one thing four times.
+- **State words** (`SettingsStateWord`): plain words at the row's end or under
+  its label, never a chip beside a button, which read as a second button.
+  The positive ink for what works, the held ink for what needs the person, the
+  danger ink for what failed, and the secondary ink for what is off, not
+  installed or not looked for. A state that is what the person expects
+  (Installed, beside a list of installed things) is left out.
+- **Row**: at least 52px, 12px above and under (16px at the sides in a box),
+  label 14px, detail 13px, control at
   the trailing edge at 28px (`--oct-settings-control-height`), its text 13px
   (`--oct-text-detail`) on every page, a field, a select and a button alike. A
   select is bordered and 180px wide (`--oct-settings-control`), so a group's
@@ -3239,10 +3284,13 @@ The kit is `settings/primitives.tsx`; contents are in
   section's title reads at the row label's size and regular weight, as every
   other fold's does, and its head takes the row hover wash over its whole
   rail, as a row a person presses does. A compact row is
-  36px, one line. The detail is one sentence, wrapped so no word stands alone
+  36px, one line, and a name that opens its detail reads as the name, with no
+  fill until the pointer is on it. The detail is one sentence, and only where the label and the
+  control do not already say it, wrapped so no word stands alone
   on its last line (with More beside it the sentence is inline and the page's
   paragraph rule did not reach it); what the row has to say beyond it
-  (the mechanism, an exception, the rest of a safety condition) waits behind
+  (a further fact with a consequence for the person: an exception, the rest of a
+  safety condition, never the mechanism) waits behind
   **More**, a quiet disclosure at the end of the sentence's last line (it
   takes a line of its own only when the sentence fills the line), which opens
   below it and moves nothing beside it. An action with its sentence, such as
@@ -3276,8 +3324,15 @@ The kit is `settings/primitives.tsx`; contents are in
   from the top as from the right edge, on the line of the rail's title.
 - **Rhythm**: a 32px gutter, 24px between sections, 48px under the last, 12px
   under a label and under a note.
-- **Actions**: the secondary button; one main action may be primary; extras
-  ghost; destructive rows last, in their own group. No outline buttons.
+- **Actions**: the secondary button; a page's one main action may be primary (a
+  setup card's, never an Add in a list); extras ghost; destructive rows last, in their own group. No outline buttons. What
+  adds to a list is secondary and the list's last row (`SettingsAddRow`, or
+  `SettingsAddField` with its field), and the empty row's own action while the
+  list is empty: at a section's head it stood away from what it changes and,
+  solid, it was the loudest thing on a page already set up. What is on or off is
+  a switch, except where on is a review the person goes through first (enabling a
+  Browser extension in a profile). A form's **Save** is off until something in it
+  has changed, so a Save that can be pressed always has something to save.
 - **Rail**: 16px icons; the open page takes `--oct-wash-selected`, never the
   theme's selection hue.
 - **Buttons**: an action with words is a button with a fill at rest
@@ -3287,8 +3342,8 @@ The kit is `settings/primitives.tsx`; contents are in
   hyperlink in reading text is not a button; see
   [Transcript rows](#transcript-rows).
 - **Grounds**: the navigation stands on the sidebar's ground and the page on the
-  page's, with one pane line between them, both opaque under Glass too; the groups are
-  ink 2%.
+  page's, with one pane line between them, both opaque under Glass too; a boxed
+  group is ink 2%.
 
 ### Dialogs and sheets
 
@@ -3428,14 +3483,22 @@ it, a search field leads, a picture fills it):
   so moving between tools never moves the line. Why: centred in what each
   header left, the titles stood at a different height in every tool. Side
   Chat's first state, drawn by the chat transcript, takes the same line
-  (`dockModules/side-chat-dock.css`). A loading
+  (`dockModules/side-chat-dock.css`).
+  A tool that cannot show anything for this thread or in this window is one
+  state in every tool, drawn by `shell/ToolUnavailable.tsx`: the tool's own
+  mark, **<Tool> can't open here** (or what is missing, where that says more), one
+  plain reason, and at most one action that helps. It is all the pane shows. No
+  bar, field or status dot that cannot work stands over it, and a host's own
+  sentence about authority is translated, never shown. Decisions with nothing
+  to decide is not such a state; it is an empty list and says so. A loading
   line stays at the top inset, where the content it stands in for begins.
   Every tool that reads the thread's checkout (Files, Terminal, Review, Tests,
   Run and debug) draws one state when it cannot: **This checkout can't be
   read**, the reason in one sentence, and one action, **Try again** where
   reading again can help (Files, Review, Run and debug) and **Use the
   Project's checkout** where the checkout is out of reach and only moving the
-  thread helps (Terminal, Tests). `code/CheckoutUnreadable.tsx` draws it. Why:
+  thread helps (Terminal, Tests). `code/CheckoutUnreadable.tsx` draws it with
+  the same shared state. Why:
   four titles and three kinds of action said one fact four ways.
   `styles/panels.css` and `styles/dock.css` hold these rules and a contract
   test pins them.
@@ -3622,8 +3685,11 @@ pass or redesign leaves these rules intact. If the lock in
 | A list, column or section in a page with other content | `layout="line"`, `tone="lane"` if beside full ones | Where the rows would be, not centred in the page: the same parts, no mark beside full columns                                                                    |
 | A state inside a pane or panel                         | card (the default), or a `state`                   | The card, or in a dock tool the one line at the inset (see Toasts and notices, Panel layout)                                                                     |
 | The whole window                                       | `layout="page"` with a `state`                     | The dotted mark, the title, one line, the way back as a link                                                                                                     |
+| A page for making things, with nothing made            | Start tiles (`.picture-tile`)                      | The title and one sentence at the page's top edge, then a tile for each thing that can be made: its drawing, its name, one line. Only Artifacts                  |
 
 Every layout says one thing: a short title, one sentence, at most one action.
+Start tiles are the exception (maintainer decision, 2026-12-23): there the
+things to make are the page, and one button beside a blank page hid them.
 A bare "No …" is not enough: the title says what is missing, and a sentence says
 what will show there or an action starts the first one. The exceptions are a lane
 beside full ones, a filter that matched nothing, which offers its way back, and a

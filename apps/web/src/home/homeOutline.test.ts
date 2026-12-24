@@ -26,7 +26,7 @@ function outline(
   overrides: Partial<Parameters<typeof homeOutline>[0]> = {},
 ): ReturnType<typeof homeOutline> {
   return homeOutline({
-    counts: { needYou: 0, working: 0 },
+    counts: { needYou: 0, working: 0, finished: 0 },
     otherComputerAsks: [],
     pendingRequestRead: answered(),
     settings: undefined,
@@ -35,13 +35,15 @@ function outline(
 }
 
 describe("what Home's outline promises", () => {
-  it("holds a place only for what waits and what works, at as many rows as there are", () => {
-    expect(outline({ counts: { needYou: 1, working: 9 }, pendingRequestRead: UNREAD })).toEqual({
-      counts: { needYou: 1, working: 9 },
+  it("holds a place only for what waits, works and finished, at as many rows as there are", () => {
+    const counts = { needYou: 1, working: 9, finished: 2 };
+    expect(outline({ counts, pendingRequestRead: UNREAD })).toEqual({
+      counts,
       requests: undefined,
       sections: [
         { id: "needs-you", rows: 1 },
         { id: "working-now", rows: PROMISED_ROWS },
+        { id: "finished", rows: 2 },
       ],
     });
     expect(outline().sections).toEqual([]);
@@ -56,7 +58,7 @@ describe("what Home's outline promises", () => {
   });
 
   it("follows the person's order and leaves out a section they hid or put beside the work", () => {
-    const counts = { needYou: 1, working: 1 };
+    const counts = { needYou: 1, working: 1, finished: 0 };
     const homeCards = {
       order: [],
       visibility: [],

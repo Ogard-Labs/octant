@@ -3,10 +3,14 @@ import {
   decodeSandboxRestrictionsSnapshot,
   type SandboxRestrictionsScope,
 } from "@octant/contracts/sandbox-policy";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { SandboxRestrictionsSettings, sandboxScopeLabel } from "./SandboxRestrictionsSettings";
+import {
+  SandboxRestrictionsSettings,
+  sandboxScopeLabel,
+  strictForNewThreads,
+} from "./SandboxRestrictionsSettings";
 const threadId = "74000000-0000-4000-8000-000000000001";
 const projectId = "74000000-0000-4000-8000-000000000002";
 const policy = decodeSandboxPolicy({
@@ -68,6 +72,107 @@ describe("sandbox restrictions settings", () => {
     const rows = screen.getAllByTestId("setting-row");
     expect(rows.length).toBeGreaterThan(2);
     for (const row of rows) expect(row.parentElement).toHaveClass("setgroup");
+  });
+
+  it("says what Strict is for new threads and leads to where it is chosen", async () => {
+    const user = userEvent.setup();
+    const onOpenStrict = vi.fn();
+    const client = fixture();
+    client.settings.mockImplementation(async (scope) => ({
+      ...snapshot(scope),
+      strict: scope.kind === "settings" && scope.mode === "code",
+    }));
+    render(<SandboxRestrictionsSettings client={client} onOpenStrict={onOpenStrict} />);
+    const strict = await screen.findByRole("group", { name: "Strict setting" });
+    expect(
+      await within(strict).findByText(
+        "On for new general threads and off for new folder threads, unless a Project or a thread says otherwise.",
+      ),
+    ).toBeVisible();
+    await user.click(within(strict).getByRole("button", { name: "Open Threads to choose Strict" }));
+    expect(onOpenStrict).toHaveBeenCalledOnce();
+  });
+
+  it("words Strict for new threads without vouching for what it has not read", () => {
+    const on = { strict: true };
+    const off = { strict: false };
+    expect(strictForNewThreads(undefined, off)).toBe("Reading whether Strict is on…");
+    expect(strictForNewThreads(on, on)).toMatch(/^On for new threads, unless/);
+    expect(strictForNewThreads(off, {})).toMatch(/^Off for new threads, unless/);
+    expect(strictForNewThreads(off, on)).toMatch(
+      /^On for new folder threads and off for new general threads/,
+    );
+    // The earlier choice protects Full access alone, so it is not called on.
+    const earlier = { strict: true, legacyStrict: true };
+    expect(strictForNewThreads(earlier, earlier)).toMatch(
+      /^An earlier choice still protects new threads at Full access only/,
+    );
+    expect(strictForNewThreads(earlier, on)).toMatch(
+      /^An earlier choice still protects new general threads at Full access only/,
+    );
+    expect(strictForNewThreads(off, earlier)).toMatch(
+      /^An earlier choice still protects new folder threads at Full access only/,
+    );
+  });
+
+  it("keeps the protections folded while none is saved, and opens them once one is in use", async () => {
+    const quiet = (scope: SandboxRestrictionsScope) => ({
+      ...snapshot(scope),
+      source: "legacy" as const,
+      denials: [],
+    });
+    const client = fixture();
+    client.settings.mockImplementation(async (scope) => quiet(scope));
+    const { unmount } = render(<SandboxRestrictionsSettings client={client} />);
+    expect(await screen.findByText("Standard")).toBeVisible();
+    expect(screen.getByText("Configure protections").closest("details")).not.toHaveAttribute(
+      "open",
+    );
+    unmount();
+
+    const used = fixture();
+    const saved = (strict: boolean) => async (scope: SandboxRestrictionsScope) => ({
+      ...quiet(scope),
+      source:
+        scope.kind === "settings" && scope.mode === "work"
+          ? ("settings" as const)
+          : ("legacy" as const),
+      strict,
+    });
+    used.settings.mockImplementation(saved(true));
+    const { unmount: unmountUsed } = render(<SandboxRestrictionsSettings client={used} />);
+    expect(await screen.findByText("In use")).toBeVisible();
+    expect(screen.getByText("Configure protections").closest("details")).toHaveAttribute("open");
+    unmountUsed();
+
+    // The host applies a saved policy only while Strict is on.
+    const idle = fixture();
+    idle.settings.mockImplementation(saved(false));
+    render(<SandboxRestrictionsSettings client={idle} />);
+    expect(await screen.findByText("Saved, but not used while Strict is off")).toBeVisible();
+    expect(screen.queryByText("In use")).toBeNull();
+    expect(screen.getByText("Configure protections").closest("details")).toHaveAttribute("open");
+    expect(screen.getByText(/Strict is off here, by default\./)).toBeVisible();
+  });
+
+  it("holds Remove back with the other fields while the computer cannot save a policy", async () => {
+    const client = fixture();
+    client.settings.mockImplementation(async (scope) => ({
+      ...snapshot(scope),
+      enrollmentEnabled: false,
+      policy: {
+        ...policy,
+        filesystem: { ...policy.filesystem, readOnlyRoots: ["/shared/library"] },
+        localServices: [{ host: "127.0.0.1" as const, port: 5173 }],
+      },
+    }));
+    render(<SandboxRestrictionsSettings client={client} />);
+    expect(
+      await screen.findByRole("button", { name: "Remove read only folder /shared/library" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Remove local service 127.0.0.1:5173" }),
+    ).toBeDisabled();
   });
 
   it("shows mixed active protection separately from the saved default", async () => {

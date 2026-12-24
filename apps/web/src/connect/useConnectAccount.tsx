@@ -30,6 +30,7 @@ import {
   SettingsEmptyRow,
   SettingsSkeletonRows,
   SettingsState,
+  SettingsStateWord,
 } from "../settings/primitives";
 import type { HubAdministrationBridge, OctantHostBridge } from "../shell/hostBridge";
 import type { ExternalUrlHost } from "../shell/openExternalUrl";
@@ -64,8 +65,6 @@ export interface ConnectAccountParts {
   readonly rows: (paired: ReadonlySet<string>) => ReactNode;
   /** Said under the list. */
   readonly problem: ReactNode;
-  /** Signs every one of them out; in the list's heading. */
-  readonly signOutEverywhere: ReactNode;
   /** The rows of the account itself. */
   readonly account: ReactNode;
   /** The question an action asks first. */
@@ -137,7 +136,6 @@ export function useConnectAccount(props: {
       onConnect: () => undefined,
       rows: () => null,
       problem: null,
-      signOutEverywhere: null,
       account: (
         <div className="setgroup">
           <SettingsEmptyRow>
@@ -254,7 +252,12 @@ export function useConnectAccount(props: {
                 scope="host"
                 settingId={`connect-entry-${entry.entryId}`}
               >
-                <div className="host-settings__controls">{controls(row)}</div>
+                <div className="host-settings__controls">
+                  {entry.current || entry.computer?.online !== true ? null : (
+                    <SettingsStateWord tone="ok">Online</SettingsStateWord>
+                  )}
+                  {controls(row)}
+                </div>
               </SettingRow>
             );
           })}
@@ -290,23 +293,6 @@ export function useConnectAccount(props: {
       </>
     ),
     problem: problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>,
-    signOutEverywhere: (
-      <OctantButton
-        aria-haspopup="dialog"
-        disabled={connect.busy || account === undefined}
-        onClick={ask({
-          title: "Sign everything out?",
-          body: "Every computer and device, this one included, is signed out and must be accepted again. What you only paired with a code stays paired.",
-          confirm: "Sign out everywhere",
-          command: { kind: "sign-out-everywhere" },
-        })}
-        size="sm"
-        type="button"
-        variant="destructive"
-      >
-        Sign out everywhere…
-      </OctantButton>
-    ),
     account: (
       <SettingGroup label="Account">
         {linking !== undefined ? (
@@ -339,7 +325,7 @@ export function useConnectAccount(props: {
               })}
               size="sm"
               type="button"
-              variant="secondary"
+              variant="destructive"
             >
               Unlink…
             </OctantButton>
@@ -385,9 +371,32 @@ export function useConnectAccount(props: {
             })}
             size="sm"
             type="button"
-            variant="secondary"
+            variant="destructive"
           >
             Delete copy…
+          </OctantButton>
+        </SettingRow>
+        <SettingRow
+          description="Every computer and device leaves Octant Connect, this one included."
+          focused={props.focusedSetting === "connect-sign-out-everywhere"}
+          label="Lost a computer or a phone?"
+          scope="host"
+          settingId="connect-sign-out-everywhere"
+        >
+          <OctantButton
+            aria-haspopup="dialog"
+            disabled={connect.busy || account === undefined}
+            onClick={ask({
+              title: "Sign everything out?",
+              body: "Every computer and device, this one included, is signed out and must be accepted again. What you only paired with a code stays paired.",
+              confirm: "Sign out everywhere",
+              command: { kind: "sign-out-everywhere" },
+            })}
+            size="sm"
+            type="button"
+            variant="destructive"
+          >
+            Sign out everywhere…
           </OctantButton>
         </SettingRow>
         {linking !== undefined || linkProblem === undefined ? null : (
@@ -450,15 +459,10 @@ function entryState(input: EntrySeen, row: "listed" | "paired"): string {
     ...(row === "listed" && here?.here === "on" ? ["Paired"] : []),
     ...(row === "listed" && here?.here === "on" ? [] : [LISTED]),
     PLATFORM_NAMES[entry.platform],
-    ...(entry.current || row === "paired"
+    // One that is there now says so in its state word.
+    ...(entry.current || row === "paired" || computer?.online === true
       ? []
-      : [
-          computer === undefined
-            ? `Last used ${lastUsed}`
-            : computer.online
-              ? "Online"
-              : `Last seen ${lastUsed}`,
-        ]),
+      : [`Last ${computer === undefined ? "used" : "seen"} ${lastUsed}`]),
     ...(accepted ? [] : ["Not accepted yet"]),
     ...(removedHere ? ["Removed on this computer"] : []),
     ...(here === undefined || row === "paired" ? [] : [HERE[here.here]]),

@@ -9,6 +9,7 @@ import {
 import { CheckoutUnreadable } from "./CheckoutUnreadable";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import { useEffect } from "react";
+import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
 import { FolderTree } from "../ui/icons";
 import {
   CodeFileExplorer,
@@ -81,10 +82,11 @@ export function CodeFileExplorerPanel(props: CodeFileExplorerPanelProps) {
 
   if (!bound) {
     return (
-      <p className="code-file-explorer__status" role="status">
-        <FolderTree aria-hidden="true" size={16} />
-        This Code thread is not bound to a checkout, so there are no repository files to list.
-      </p>
+      <ToolUnavailable
+        reason="This thread has no checkout, so there are no repository files to list."
+        title={toolCannotOpen("files")}
+        tool="files"
+      />
     );
   }
 
@@ -99,6 +101,7 @@ export function CodeFileExplorerPanel(props: CodeFileExplorerPanelProps) {
       <CheckoutUnreadable
         onRetry={() => void controller.refresh()}
         reason={controller.errorMessage ?? "Repository files are unavailable."}
+        tool="files"
       />
     );
   }

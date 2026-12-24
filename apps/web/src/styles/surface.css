@@ -388,9 +388,10 @@
   white-space: nowrap;
 }
 
-/* A header too narrow for one row keeps the button and drops the words. */
+/* A header too narrow for one row keeps the button and drops the words, but
+   not that the last read failed: nothing else on the page says it. */
 @container surface-head (width < 592px) {
-  .surface-header__freshness {
+  .surface-header__freshness:not([data-failed]) {
     display: none;
   }
 }
@@ -764,6 +765,17 @@
   font: inherit;
 }
 
+/* The one part that is as long as a person made it, so it gives way first. */
+.new-thread-foot__finished {
+  min-width: 0;
+  flex: 0 1 auto;
+}
+
+.new-thread-foot__finished > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* While the composer loads, New thread is drawn in its own outline: a bar for
    the question at its line's height, the box at its size (the composer's own
    start-up classes), the scope row's two ends in the row's own parts and the
@@ -1098,6 +1110,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    cent of a bright cell is still a pattern behind 12px text. The variables
    are set on the pane itself because the shell resolves its own pane fill
    where it is declared. */
+.shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
+  :is(.right-utility-dock, .bottom-utility-panel),
 .shell--app-backdrop.shell-frame :is(.right-utility-dock, .bottom-utility-panel),
 .shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
   :is(.right-utility-dock, .bottom-utility-panel) {
@@ -1108,6 +1122,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* A lone tool beside a start screen has no pane under it (the stage's fill is
    cleared above), so the dock lays the same solid fill under its tiles. */
 @media (min-width: 681px) {
+  .shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
+    .right-utility-dock::before,
   .shell-frame:has(main.workspace[data-octant-start-only]:not([hidden]), .home-columns[data-quiet])
     .right-utility-dock::before {
     position: absolute;
@@ -1241,6 +1257,38 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
           var(--octant-stage-left),
         currentColor calc(var(--octant-stage-left) + var(--oct-space-6))
       );
+  }
+}
+
+/* A thread shorter than its pane keeps the start screen's ground in the empty
+   room under its text (shortThread.ts marks the stage and says where the text
+   ends). The picture comes in below the last line and is gone again above the
+   composer, so no word stands on it, and the room closes as the thread grows.
+   It keeps to the stage: a whisper under the sidebar that came and went with
+   a reply would move under the names. */
+@media (min-width: 681px) {
+  .shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
+    > .app-backdrop[data-placement="welcome"] {
+    --oct-ground-under: 0px;
+    --oct-ground-head: linear-gradient(
+      to bottom,
+      transparent calc(var(--oct-thread-end, 100%) + var(--oct-space-6)),
+      currentColor calc(var(--oct-thread-end, 100%) + 240px)
+    );
+    display: block;
+    inset: 0 var(--octant-stage-right) 0 var(--octant-stage-left);
+  }
+
+  .shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))
+    > .app-backdrop[data-placement="welcome"]::after {
+    content: none;
+  }
+
+  .shell-frame:not(.shell--material-translucent):has(
+      main.workspace[data-octant-short-thread]:not([hidden])
+    )
+    > .workspace-layer::before {
+    background: transparent;
   }
 }
 

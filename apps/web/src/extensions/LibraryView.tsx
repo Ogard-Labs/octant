@@ -473,14 +473,12 @@ export function LibraryView(props: LibraryViewProps) {
               <section aria-label={FEATURED} className="library__group library__group--lead">
                 <SettingsFold
                   onOpenChange={(nextOpen) => setGroupOpen("featured", nextOpen)}
-                  open={groupOpenOverrides["featured"] ?? filtering}
+                  open={groupOpenOverrides["featured"] ?? true}
                   state={lead.length}
                   title={FEATURED}
                   titleAs="h3"
                 >
-                  <p className="library__note">
-                    Picked for everyday agent work; the list ships with Octant.
-                  </p>
+                  <p className="library__note">Picked for everyday agent work.</p>
                   {renderList("featured", lead, FEATURED)}
                 </SettingsFold>
               </section>

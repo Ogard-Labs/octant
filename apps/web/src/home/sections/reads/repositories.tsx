@@ -43,9 +43,6 @@ export function useYourRepositoriesReading(
     if (result.status === "unavailable") {
       return { status: "unavailable", sentence: result.sentence };
     }
-    if (result.status === "failed") {
-      return { status: "failed", sentence: "Octant could not load your repositories." };
-    }
     const remaining = filterRepositoriesNotOnComputer(
       result.rows,
       localRepositoryKeys,

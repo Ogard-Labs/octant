@@ -222,7 +222,7 @@ stay read-only.
 
 On desktop, open **Environment → Thread folders and repositories** in an
 active Code thread with an available plain-folder checkout, including one
-started with **No project**. The control requires the desktop folder picker
+started with **No Project**. The control requires the desktop folder picker
 and disappears once the thread is settled or marked Done. The owner chooses
 **Attach folder** for one real directory outside Git or **Attach repository**
 for one local Git root. Repeat for another selection. Cancelling the picker

@@ -607,7 +607,7 @@ on, one that turned them off stays off, and one that never touched the
 switch has open network from its next runtime launch. With limits on, the
 risk is a workflow that reaches a host nobody approved (a private registry,
 an internal API); the proxy's refusal names the host and says to trust it
-under Recently refused in Settings › Permissions › Safe networks, and turning
+under Recently refused in Settings › Permissions › Network limits, and turning
 the switch off restores open network. The switch also governs what Octant
 Harness commands may add to their own rules, which they follow either way:
 with it on, a command on an untainted thread also reaches the person's safe
@@ -642,7 +642,7 @@ the runtimes that cannot keep the sandbox refuse such a thread). A refused reque
 first body line stays the machine-readable `octant-egress-refused: <reason>
 <host>:<port>`; for a refusal a person can lift (`no-rule`, `expired`,
 `ip-literal`, `private-destination`) a second line says to choose Trust
-beside it under Recently refused in Settings › Permissions › Safe networks. No
+beside it under Recently refused in Settings › Permissions › Network limits. No
 host is allowed by default beyond the provider's own endpoints: a package
 registry or the Project's Git remote over HTTPS needs a Project egress rule
 or a safe network. Which hosts an ordinary Code turn reaches has not been
@@ -729,7 +729,7 @@ transcript. An `allow` is journaled first (`runtime-network.reviewer-allowed@1`)
 and holds for that launch alone; it is never a place or a rule. Every other
 answer, a launch whose thread no running turn holds (a probe, a child run),
 and Ask first leave the refusal standing for the person: the host appears
-under Recently refused in Settings › Permissions › Safe networks, where one click
+under Recently refused in Settings › Permissions › Network limits, where one click
 trusts it for the Project or every Project, and the runtime's next attempt
 passes. The connection is refused at once rather than held. _Rationale:_ the
 person chose who reviews at Auto; where they kept the provider's own

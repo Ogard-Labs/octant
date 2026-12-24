@@ -84,7 +84,14 @@ export function HomePage(props: HomePageProps) {
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<number | undefined>(undefined);
+  // What the page still shows after a refresh that failed is from before it,
+  // whatever else that refresh did bring in.
+  const [updatedBefore, setUpdatedBefore] = useState<number | undefined>(undefined);
+  const [refreshing, setRefreshing] = useState(false);
+  const [stale, setStale] = useState(false);
   const refresh = () => {
+    setRefreshing(true);
+    if (!stale) setUpdatedBefore(updatedAt);
     setGeneration((count) => count + 1);
     props.sources.board.reread();
   };
@@ -211,7 +218,13 @@ export function HomePage(props: HomePageProps) {
               </OctantIconButton>
             }
             detail={homeDetail(Date.now(), props.counts, requests)}
-            refresh={{ label: "Refresh Home", updatedAt, onRefresh: refresh }}
+            refresh={{
+              label: "Refresh Home",
+              updatedAt: stale ? updatedBefore : updatedAt,
+              busy: refreshing,
+              failed: stale,
+              onRefresh: refresh,
+            }}
             title={WELCOME_QUESTION}
             titleRef={titleRef}
           />
@@ -225,7 +238,11 @@ export function HomePage(props: HomePageProps) {
         counts={props.counts}
         {...(choices.customWidgets === undefined ? {} : { customWidgets: choices.customWidgets })}
         generation={generation}
-        onAnswered={setUpdatedAt}
+        onAnswered={(at) => {
+          setRefreshing(false);
+          if (at !== undefined) setUpdatedAt(at);
+        }}
+        onStale={setStale}
         onRefresh={refresh}
         sections={sections}
         sources={props.sources}

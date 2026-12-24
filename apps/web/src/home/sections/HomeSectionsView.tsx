@@ -59,8 +59,13 @@ export interface HomeSectionsProps {
   readonly generation: number;
   /** Makes every read look again: what Try again does. */
   readonly onRefresh: () => void;
-  /** Told the time whenever Home's fetches have all answered, on opening and after a Refresh. */
-  readonly onAnswered?: (at: number) => void;
+  /**
+   * Told whenever Home's fetches have all come back, on opening and after a
+   * Refresh: the time, or nothing when a list still shows an answer from before.
+   */
+  readonly onAnswered?: (at: number | undefined) => void;
+  /** Told whether Home shows anything a later read could not bring up to date. */
+  readonly onStale?: (stale: boolean) => void;
   /** The activity counts' timeframe, at their section's heading. */
   readonly timeframe?: ReactNode;
   /** Present while the person arranges Home. */
@@ -91,6 +96,9 @@ const SECTION_STATES: { readonly [Read in HomeWidgetRead]?: StatusPresentation }
 /** The reads that say whether anything waits, runs or has finished. */
 const WORK_READS = ["waiting-requests", "working-threads", "finished-threads"] as const;
 
+/** The reads whose rows say something the host's board answered. */
+const BOARD_READS = ["finished-threads", "recent-threads", "pinned-threads"] as const;
+
 /** What a stored section turned out to be in this window. */
 type PlacedSection =
   | { readonly kind: "widget"; readonly widget: HomeWidget }
@@ -98,7 +106,11 @@ type PlacedSection =
   | { readonly kind: "canvas-block"; readonly widget: HomeCustomCanvasBlockWidget }
   /** A plugin's widget while the host has not said which plugins are on. */
   | { readonly kind: "waiting" }
+  | { readonly kind: "off"; readonly widget: HomeWidget }
   | { readonly kind: "gone"; readonly sentence: string };
+
+/** What stands for the name of a widget nothing on this host can name. */
+const GONE_NAME = "A widget that is no longer installed";
 
 const PLUGIN_PREFIX = "plugin:";
 
@@ -124,10 +136,13 @@ function placedSection(
       : { kind: "widget", widget };
   }
   if (plugins.status === "unread") return { kind: "waiting" };
-  const widget = plugins.widgets.find((candidate) => candidate.id === id);
-  return widget === undefined
-    ? { kind: "gone", sentence: "Its plugin is off or no longer installed." }
-    : { kind: "widget", widget };
+  const named = (candidate: HomeWidget) => candidate.id === id;
+  const widget = plugins.widgets.find(named);
+  if (widget !== undefined) return { kind: "widget", widget };
+  const off = plugins.off?.find(named);
+  return off === undefined
+    ? { kind: "gone", sentence: "Install its plugin again to bring it back." }
+    : { kind: "off", widget: off };
 }
 
 function ReadingChain(props: {
@@ -259,7 +274,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
     return [...named];
   }, [placed]);
   const shared = useHomeSharedReads(props.sources, props.generation);
-  useAnswered(shared, reads, props.onAnswered);
+  const staleFetch = useAnswered(shared, reads, props.onAnswered);
   const arrangeOf = useSectionArrange(props.sections, props.arranging);
   // The read whose whole list is open over Home, for a list with no page.
   const [wholeList, setWholeList] = useState<
@@ -282,8 +297,7 @@ export function HomeSectionsView(props: HomeSectionsProps) {
         );
         const readingOf = (read: HomeWidgetRead): HomeWidgetReading => {
           const reading = readings.get(read) ?? LOADING;
-          return (read === "recent-threads" || read === "finished-threads") &&
-            reading.status === "ready"
+          return read === "recent-threads" && reading.status === "ready"
             ? { ...reading, rows: reading.rows.filter((row) => !waitingIds.has(row.id)) }
             : reading;
         };
@@ -311,9 +325,6 @@ export function HomeSectionsView(props: HomeSectionsProps) {
           said.add(sentence);
           return <HomeNote action={action} key={id} sentence={sentence} />;
         };
-        // The host's board answers after the page is up, and Finished stands
-        // over what follows it: those wait for it rather than be pushed down.
-        let held = false;
         const drawRead = (input: {
           readonly id: string;
           readonly read: HomeWidgetRead;
@@ -347,8 +358,6 @@ export function HomeSectionsView(props: HomeSectionsProps) {
           const promised =
             read === "waiting-requests" ? Math.min(props.counts.needYou, PROMISED_ROWS) : 0;
           if (arrange === undefined) {
-            if (held) return null;
-            if (read === "finished-threads" && state === "loading") held = true;
             if (state === "loading" && promised === 0) return null;
             if (recentStandsAside) return null;
             if (state !== "ready" && state !== "loading") {
@@ -434,28 +443,36 @@ export function HomeSectionsView(props: HomeSectionsProps) {
               });
             }
             case "waiting":
+            case "off":
             case "gone": {
               const arrange = arrangeOf(index);
               if (arrange === undefined) return null;
+              const stands = { arrange, emptySentence: "", id };
+              if (found.kind === "waiting") {
+                return <HomeSection {...stands} key={id} reading={LOADING} />;
+              }
+              const off = found.kind === "off" ? found.widget : undefined;
               return (
                 <HomeSection
-                  arrange={arrange}
-                  emptySentence=""
-                  id={id}
+                  {...stands}
+                  {...(off?.section === "plugins" ? { pluginName: off.pluginName } : {})}
+                  gone={off === undefined}
                   key={id}
-                  reading={
-                    found.kind === "waiting"
-                      ? LOADING
-                      : { status: "unavailable", sentence: found.sentence }
-                  }
-                  {...(found.kind === "waiting" ? {} : { name: id, view: { piece: "list" } })}
+                  name={off?.displayName ?? GONE_NAME}
+                  reading={{
+                    status: "unavailable",
+                    sentence:
+                      found.kind === "gone"
+                        ? found.sentence
+                        : "This widget is off. Settings → Plugins says why.",
+                  }}
+                  view={{ piece: "list" }}
                 />
               );
             }
           }
         };
         const columnOf = (column: HomeSectionColumn): ReadonlyArray<ReactNode> => {
-          held = false;
           const drawn = props.sections.flatMap((section, index) => {
             if (section.column !== column) return [];
             const node = draw(index);
@@ -473,8 +490,17 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                 />,
               ];
         };
+        const stale =
+          staleFetch ||
+          [...readings.values()].some((reading) => reading.status === "ready" && reading.stale) ||
+          (props.sources.board.status === "failed" &&
+            BOARD_READS.some((read) => {
+              const reading = readings.get(read);
+              return reading?.status === "ready" && reading.rows.length > 0;
+            }));
         return (
           <>
+            <StaleReport onStale={props.onStale} stale={stale} />
             <HomeColumns main={columnOf("main")} quiet={quiet} side={columnOf("side")} />
             <OctantDialogPresence>
               {wholeList === undefined ? null : (
@@ -629,36 +655,65 @@ function useSectionArrange(
 /**
  * Says when Home's fetches have all answered, so the page can say when it was
  * last brought up to date. Reads that live in the window's memory (what waits,
- * what works) are current already.
+ * what works) are current already. A fetch that fails after it once answered
+ * leaves its old rows drawn: then the page is no newer than it was, and this
+ * returns true. One that fails the first time says so where its section stands.
  */
 function useAnswered(
   shared: HomeSharedReads,
   reads: ReadonlyArray<HomeWidgetRead>,
-  onAnswered: ((at: number) => void) | undefined,
-) {
+  onAnswered: HomeSectionsProps["onAnswered"],
+): boolean {
   const told = useRef(onAnswered);
   told.current = onAnswered;
+  const answered = useRef(new Set<string>());
+  const [stale, setStale] = useState(false);
   const shown = new Set(reads);
-  const fetches = [
-    shown.has("pull-requests") || shown.has("failing-checks") ? shared.pullRequests : undefined,
-    shown.has("automations") || shown.has("routines-due-today") || shown.has("failing-checks")
-      ? shared.automations
-      : undefined,
-    shown.has("open-issues") || shown.has("new-issues") ? shared.issues : undefined,
-    shown.has("turns-by-hour") ? shared.turns : undefined,
-    shown.has("your-repositories") ? shared.repositories : undefined,
-    shown.has("branches-to-push") ? shared.branchesToPush : undefined,
-  ].filter((fetch) => fetch !== undefined);
+  const fetches = Object.entries({
+    pullRequests:
+      shown.has("pull-requests") || shown.has("failing-checks") ? shared.pullRequests : undefined,
+    automations:
+      shown.has("automations") || shown.has("routines-due-today") || shown.has("failing-checks")
+        ? shared.automations
+        : undefined,
+    issues: shown.has("open-issues") || shown.has("new-issues") ? shared.issues : undefined,
+    turns: shown.has("turns-by-hour") ? shared.turns : undefined,
+    repositories: shown.has("your-repositories") ? shared.repositories : undefined,
+    branchesToPush: shown.has("branches-to-push") ? shared.branchesToPush : undefined,
+  }).filter(([, fetch]) => fetch !== undefined);
   const key = fetches.length;
   const latest = useRef(fetches);
   latest.current = fetches;
   useEffect(() => {
     let active = true;
-    void Promise.allSettled(latest.current.map((fetch) => fetch())).then(() => {
-      if (active) told.current?.(Date.now());
+    const keepsOld = async ([name, fetch]: (typeof fetches)[number]) => {
+      try {
+        await fetch?.();
+        answered.current.add(name);
+        return false;
+      } catch {
+        return answered.current.has(name);
+      }
+    };
+    void Promise.all(latest.current.map(keepsOld)).then((kept) => {
+      if (!active) return;
+      const old = kept.includes(true);
+      setStale(old);
+      told.current?.(old ? undefined : Date.now());
     });
     return () => {
       active = false;
     };
   }, [shared, key]);
+  return stale;
+}
+
+/** Tells the page's head, which stands above the reads, what they found. */
+function StaleReport(props: {
+  readonly stale: boolean;
+  readonly onStale: HomeSectionsProps["onStale"];
+}) {
+  const { onStale, stale } = props;
+  useEffect(() => onStale?.(stale), [onStale, stale]);
+  return null;
 }

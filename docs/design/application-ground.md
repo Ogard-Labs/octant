@@ -136,7 +136,7 @@ theme's primary ink, at most 15% opaque, that shows only inside slowly drifting
 patches and leaves the rest empty. Three patterns (round blotches, long
 horizontal currents, rings) take turns every twenty seconds and cross-fade over
 the last four. A person can set what the field draws (Settings › Appearance ›
-Customize, shown while the ASCII field is the ground): its pattern (all in turn, as before, or blotches, currents or rings held alone, with no cross-fade; saved on pick), its characters (one to 64, one
+**Adjust**, under the tiles while **ASCII** is the ground): its pattern (all in turn, as before, or blotches, currents or rings held alone, with no cross-fade; saved on pick), its characters (one to 64, one
 code point per cell; whitespace and repeats are dropped, and controls, bidi and
 format characters, combining marks and emoji are refused, so a refused text keeps the last good set),
 its density (it moves both patch edges by 0.004 per point from the default 50: 100 shows more,
@@ -150,11 +150,11 @@ just as it does on the page.
 Installed, trusted and enabled plugins can offer character grounds as data (a set and optionally density, speed and pattern; never colours, images or code). They appear in the starter menu under "From plugins" with the plugin's name; picking one copies its values into the person's ground and saves once, replacing the density, speed and pattern with the plugin's (or the defaults it omits). The copy belongs to the person: Reset still returns to the defaults, and switching the plugin off removes its grounds from the menu but leaves the copy.
 A photo ground comes from the host's background image library (at most 8 MiB and 4096 × 4096, PNG, JPEG or WebP). The host refuses to delete a photo while it is showing, and the ground's settings are kept when the person switches between kinds. The plain
 page also keeps which ground it replaced (its kind, and the picture or photo it
-named), saved with the theme so it holds across a restart. Picking a **Source** on
+named), saved with the theme so it holds across a restart. Picking its tile on
 Settings › Appearance again brings that ground back as it was: the same picture, its
 dials and where it shows. A remembered photo is not showing, so it can be removed;
-picking a source then shows that source's default, as it does for a plain page that
-replaced nothing. The switch to a plain page is the Source select's **None** and has
+picking a tile then shows that kind's default, as it does for a plain page that
+replaced nothing. The switch to a plain page is the first tile, **None**, and has
 no row of its own: a second switch for one choice let a person lose their picture
 to a click meant for the look (maintainer decision, 2026-12-23). Settings › Appearance shows the library as one row of thumbnails that holds its height from the first paint: the photo in use wears a ring and has no Remove, a hovered tile offers Remove, confirmed over the same tile, and adding says "Photo added.". While a ground shown everywhere covers the sidebar, the sidebar's own background is not drawn and its controls are disabled with a note; the saved sidebar values are kept.
 A theme file carries the whole ground, and a plain page as a plain page: what it
@@ -230,6 +230,17 @@ over the panes clears their veil so the two never stack. Increased contrast turn
 shows an animated picture's still frame. It is chosen in Settings ›
 Appearance. The phone shares the same pictures and print effect under
 Appearance › Background.
+**A short thread.** Sending the first message does not take the ground away. While
+a thread is shorter than its pane and at least 160px is empty under its last line,
+a ground shown behind start screens keeps that empty room. It comes in 24px under the text, reaches its strength over the next
+216px and has faded out again above the composer, so no word stands on it. The room
+closes as the thread grows, and once the text fills the pane there is no ground
+behind it; a thread longer than its pane never has one. It keeps to the stage, never
+under the sidebar, and only a thread alone in the stage has it: in a split the ground
+would lie behind both panes. A window 680px wide or narrower has no room for it. **None**
+turns it off with the rest, and a ground behind everything keeps its veil behind every
+thread, short or long.
+
 When the ground runs behind everything, a start screen's reading column
 carries a soft wash of the page's colour that fades out before the edges (under
 Glass the wash is the colour the page is tinted with; until v7 the ground stepped down to

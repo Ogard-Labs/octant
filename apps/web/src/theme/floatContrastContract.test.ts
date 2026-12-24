@@ -265,7 +265,6 @@ const fieldPaint = read("ui/shadcn/field-paint.ts");
 const button = read("ui/shadcn/button.tsx");
 const workList = read("styles/work-list.css");
 const pullRequests = read("code/pull-request-page.css");
-const dock = read("styles/dock.css");
 const environment = read("styles/environment.css");
 const bootstrap = read("styles/repository-bootstrap-dialog.css");
 const chat = read("styles/chat.css");
@@ -711,7 +710,6 @@ describe.each(["dark", "light"] as const)("meta on a lit row on the page in %s",
   it("keeps the meta on a pointed-at list row readable", () => {
     for (const [css, lit, metaCss, meta] of [
       [workList, ".work-list__row:hover", workList, ".work-list__meta"],
-      [dock, ".dock-card__action:hover", dock, ".dock-card__meta"],
       [
         environment,
         "button.environment-group__header:hover",

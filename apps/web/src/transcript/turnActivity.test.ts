@@ -5,7 +5,6 @@ import {
   groupActivityRows,
   runningStepTitle,
   settledTurnActivitySummary,
-  settledTurnFoldsActivity,
   toolStepsActivity,
   type TurnActivity,
 } from "./turnActivity";
@@ -225,11 +224,7 @@ describe("the live step and the settled summary", () => {
         { kind: "tool", id: "2", toolName: "Edit", state: "completed" },
       ],
     };
-    expect(settledTurnActivitySummary(activity, "Worked for 1m 5s")).toBe(
-      "Worked for 1m 5s · 2 tool calls · 1 file edited",
-    );
-    expect(settledTurnActivitySummary({ reasoning: "", rows: [] }, "Worked for 5s")).toBe("");
-    expect(settledTurnFoldsActivity(activity)).toBe(true);
-    expect(settledTurnFoldsActivity({ reasoning: "", rows: [] })).toBe(false);
+    expect(settledTurnActivitySummary(activity)).toBe("2 tool calls · 1 file edited");
+    expect(settledTurnActivitySummary({ reasoning: "", rows: [] })).toBe("");
   });
 });

@@ -1,4 +1,5 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { ToolUnavailable } from "./ToolUnavailable";
 import {
   CodeLocalReview,
   ReviewStatusChips,
@@ -168,14 +169,14 @@ function CheckoutReview(
     !isReachable(props.requestedCodeReviewFile.checkoutId)
   )
     return (
-      <OctantEmpty
-        state="warning"
+      <ToolUnavailable
+        reason="Open that checkout to review it. Its files cannot be moved here."
         title={
           props.requestedCodeReviewFile.receiptOperationId === undefined
-            ? "Checkout unavailable"
-            : "Receipt checkout unavailable"
+            ? "This belongs to an earlier checkout"
+            : "This receipt belongs to an earlier checkout"
         }
-        message="This belongs to an earlier checkout. Open that checkout to review it. Its files cannot be moved here."
+        tool="review"
       />
     );
   if (props.requestedCodeReviewFile?.turnCapture !== undefined)

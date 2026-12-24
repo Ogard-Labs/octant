@@ -1,3 +1,13 @@
+/* One green and one red on these pages. The shared pieces they hold, the state
+   chip and the diff's own counts, name the theme's success and danger inks, so
+   beside a check in the request colours they read as a second pair. */
+.pr-page,
+.pr-detail,
+.code-pr-review {
+  --oct-success-fg: var(--oct-pr-open);
+  --oct-danger-fg: var(--oct-pr-closed);
+}
+
 /* The project reader can open without a Code thread. It owns its scroll and
    header instead of borrowing the fixed-height Delivery toolbar. */
 .code-pr-review {
@@ -134,8 +144,10 @@
 
 .code-pr-review__merge-actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  justify-content: flex-end;
+  gap: var(--oct-space-1);
 }
 
 .code-pr-review__merge-method {
@@ -168,12 +180,12 @@
 }
 
 .code-pr-review__merge-result--merged {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }
 
 .code-pr-review__merge-result--refused,
 .code-pr-review__merge-result--unavailable {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .code-pr-review__meta,

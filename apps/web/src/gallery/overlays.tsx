@@ -42,6 +42,8 @@ import {
   OctantMenuSwitchItem,
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
+import { OctantInput } from "../ui/base/OctantInput";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantMenuIconSlot } from "../ui/base/OctantMenuIconSlot";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -245,12 +247,17 @@ function OpenCombobox() {
 
 function LiveDialogs() {
   const [dialog, setDialog] = useState(false);
+  const [form, setForm] = useState(false);
   const [sheet, setSheet] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
+  const formOpener = useRef<HTMLButtonElement>(null);
   return (
     <div className="gallery-row">
       <OctantButton onClick={() => setDialog(true)} ref={opener} type="button" variant="outline">
         Open the confirm dialog
+      </OctantButton>
+      <OctantButton onClick={() => setForm(true)} ref={formOpener} type="button" variant="outline">
+        Open the form dialog
       </OctantButton>
       <OctantButton onClick={() => setSheet(true)} type="button" variant="outline">
         Open the sheet
@@ -266,6 +273,18 @@ function LiveDialogs() {
         >
           Its threads stay in the archive.
         </OctantConfirmDialog>
+      ) : null}
+      {form ? (
+        <OctantFormDialog
+          confirmLabel="Save"
+          details={<OctantInput aria-label="Name" defaultValue="Release notes" />}
+          onCancel={() => setForm(false)}
+          onConfirm={() => setForm(false)}
+          restoreFocus={formOpener}
+          title="Rename this Project"
+        >
+          The name shows in the sidebar and in search.
+        </OctantFormDialog>
       ) : null}
       <OctantSheet label="Sheet specimen" onClose={() => setSheet(false)} open={sheet}>
         <div className="gallery-sheet">

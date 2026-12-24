@@ -33,7 +33,13 @@ import type {
   ExtensionPublisherKeyFingerprint,
 } from "@octant/contracts/extensions";
 import { CONNECTOR_PACKAGE_PREFIX } from "@octant/domain";
-import { SettingsDisclosure, SettingsSection } from "../settings/primitives";
+import {
+  SettingsDisclosure,
+  SettingsEmptyRow,
+  SettingsSection,
+  SettingsState,
+  useRevealedFocus,
+} from "../settings/primitives";
 import { AddMcpServerDialog } from "./AddMcpServerDialog";
 import { DiscoveredToolingSection } from "./DiscoveredToolingSection";
 import { McpServerSignInControl } from "./McpServerSignInControl";
@@ -438,6 +444,13 @@ export interface ExtensionsSettingsViewProps {
    * it appears as the "Claude and Codex" view beside the others.
    */
   readonly accountTools?: ReactNode;
+  /**
+   * Where skills and extensions come from (skill folders, Marketplace fetches),
+   * drawn last on Installed and nowhere else.
+   */
+  readonly sources?: ReactNode;
+  /** True while a link into Settings asks for a row inside `sources`. */
+  readonly sourcesLinked?: boolean;
   /** Changes when the skill folders in Settings change, so discovery runs again. */
   readonly skillFoldersKey?: string;
   readonly onSkillRootsChanged?: (statuses: ReadonlyArray<SkillRootStatus>) => void;
@@ -482,7 +495,34 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   const scope = props.scope ?? DEFAULT_EXTENSION_SETTINGS_SCOPE;
   const marketplaceFetchesEnabled = props.marketplaceFetchesEnabled ?? true;
   type ExtensionsView = "library" | "installed" | "marketplace" | "connectors" | "account-tools";
-  const [view, setView] = useState<ExtensionsView>(props.initialView ?? "library");
+  const sourcesLinked = props.sourcesLinked === true;
+  const [view, setView] = useState<ExtensionsView>(
+    sourcesLinked ? "installed" : (props.initialView ?? "library"),
+  );
+  // A link that arrives while the page is open turns it to the view that draws
+  // the linked row, once: the person can still leave that view.
+  const [linkSeen, setLinkSeen] = useState(sourcesLinked);
+  if (linkSeen !== sourcesLinked) {
+    setLinkSeen(sourcesLinked);
+    if (sourcesLinked) setView("installed");
+  }
+  // Marketplace names what holds it back, and its button opens the switch that
+  // does: on Installed, in Sources.
+  const [fetchesAsked, setFetchesAsked] = useState(false);
+  const fetchesRow = useRef<HTMLElement | null>(null);
+  useRevealedFocus(fetchesRow, fetchesAsked && view === "installed");
+  const sources =
+    props.sources === undefined ? null : (
+      <div
+        className="settings-section-stack"
+        ref={(node) => {
+          fetchesRow.current =
+            node?.querySelector<HTMLElement>('[data-setting-id="marketplace-fetches"]') ?? node;
+        }}
+      >
+        {props.sources}
+      </div>
+    );
   const [connectorDetail, setConnectorDetail] = useState<{
     readonly itemId: string;
     readonly returnTo: "connectors" | "installed";
@@ -501,6 +541,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
         const selected = value[0];
         if (selected !== undefined) {
           setConnectorDetail(undefined);
+          setFetchesAsked(false);
           setView(selected);
         }
       }}
@@ -1107,9 +1148,16 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           <h2 id="extensions-settings-heading">Skills &amp; Extensions</h2>
         )}
         {switchBar}
-        <p className="extensions-settings__state" role="status" aria-label="Extensions unavailable">
-          Extensions are unavailable.
-        </p>
+        <SettingsEmptyRow
+          action={
+            <OctantButton onClick={() => void reload()} size="sm" type="button" variant="secondary">
+              Try again
+            </OctantButton>
+          }
+        >
+          Extensions could not be read.
+        </SettingsEmptyRow>
+        {view === "installed" ? sources : null}
       </section>
     );
   }
@@ -1126,9 +1174,8 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           <h2 id="extensions-settings-heading">Skills &amp; Extensions</h2>
         )}
         {switchBar}
-        <p className="extensions-settings__state" role="status">
-          Loading extensions…
-        </p>
+        <SettingsState kind="loading">Loading extensions…</SettingsState>
+        {view === "installed" ? sources : null}
       </section>
     );
   }
@@ -1348,16 +1395,40 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
               );
               return item === undefined ? undefined : () => openConnector(item.id, "installed");
             }}
+            addServer={
+              <OctantButton
+                disabled={installing}
+                onClick={() => setAddingServer(true)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Add MCP server…
+              </OctantButton>
+            }
             onChanged={() => void loadConnections()}
             loading={!connectionsRead}
             servers={connections}
           />
+          <OctantDialogPresence>
+            {addingServer ? (
+              <AddMcpServerDialog
+                client={props.client}
+                onAdded={() => {
+                  setAddingServer(false);
+                  setDiscoveredRevision((revision) => revision + 1);
+                  void reload();
+                }}
+                onClose={() => setAddingServer(false)}
+                open
+                secretsAvailable={props.client.toolGrantsAvailable}
+              />
+            ) : null}
+          </OctantDialogPresence>
           <SettingsSection className="extensions-settings__section" title="Extension packages">
             <div className="extensions-settings__body">
               {installedPackages.length === 0 ? (
-                <p className="extensions-settings__state" role="status">
-                  No extension packages are installed.
-                </p>
+                <SettingsEmptyRow>No extension packages are installed.</SettingsEmptyRow>
               ) : (
                 <ul className="extensions-settings__cards">
                   {installedPackages.map((pkg) =>
@@ -1590,31 +1661,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                   </OctantConfirmDialog>
                 ) : null}
               </OctantDialogPresence>
-              <div className="extensions-settings__local-import">
-                <OctantButton
-                  disabled={installing}
-                  onClick={() => setAddingServer(true)}
-                  type="button"
-                  variant="secondary"
-                >
-                  Add MCP server…
-                </OctantButton>
-              </div>
-              <OctantDialogPresence>
-                {addingServer ? (
-                  <AddMcpServerDialog
-                    client={props.client}
-                    onAdded={() => {
-                      setAddingServer(false);
-                      setDiscoveredRevision((revision) => revision + 1);
-                      void reload();
-                    }}
-                    onClose={() => setAddingServer(false)}
-                    open
-                    secretsAvailable={props.client.toolGrantsAvailable}
-                  />
-                ) : null}
-              </OctantDialogPresence>
             </div>
           </SettingsSection>
 
@@ -1638,9 +1684,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           <SettingsSection className="extensions-settings__section" title="Standalone skills">
             <div className="extensions-settings__body">
               {standaloneSkills.length === 0 ? (
-                <p className="extensions-settings__state" role="status">
-                  No standalone skills were discovered.
-                </p>
+                <SettingsEmptyRow>No standalone skills were discovered.</SettingsEmptyRow>
               ) : (
                 <>
                   <div className="extensions-settings__installed-filter">
@@ -1686,9 +1730,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                     </span>
                   </div>
                   {visibleStandaloneSkills.length === 0 ? (
-                    <p className="extensions-settings__state" role="status">
-                      No installed skills match this filter.
-                    </p>
+                    <SettingsEmptyRow>No installed skills match this filter.</SettingsEmptyRow>
                   ) : (
                     <ul aria-label="Standalone skills" className="extensions-settings__cards">
                       {visibleStandaloneSkills.map((skill) => (
@@ -1817,6 +1859,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
               </div>
             </SettingsDisclosure>
           ) : null}
+          {sources}
         </>
       ) : view === "connectors" ? (
         <ConnectorsView
@@ -1828,11 +1871,28 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
         <>
           <SettingsSection className="extensions-settings__section" title="Extension catalog">
             {!marketplaceFetchesEnabled ? (
-              <p className="extensions-settings__state" role="status">
-                Marketplace fetches are off in Settings → Skills &amp; Extensions → Marketplace.
-                Catalog search, Inspect, Search skills, preview, and install will not contact
-                registries.
-              </p>
+              <SettingsEmptyRow
+                {...(sources === null
+                  ? {}
+                  : {
+                      action: (
+                        <OctantButton
+                          onClick={() => {
+                            setFetchesAsked(true);
+                            setView("installed");
+                          }}
+                          size="sm"
+                          type="button"
+                          variant="secondary"
+                        >
+                          Open Sources
+                        </OctantButton>
+                      ),
+                    })}
+              >
+                Marketplace fetches are off, so nothing here can search, read or install from a
+                registry.
+              </SettingsEmptyRow>
             ) : null}
             <div className="extensions-settings__body">
               <div className="extensions-settings__search">
@@ -1948,15 +2008,15 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                 </p>
               ) : null}
               {marketplaceStatus === "empty" ? (
-                <p className="extensions-settings__state" role="status">
+                <SettingsEmptyRow>
                   No catalog entries matched the search. Search covers the curated catalog and npm
                   packages published with the agent-plugin keywords.
-                </p>
+                </SettingsEmptyRow>
               ) : null}
               {marketplaceStatus === "failed" ? (
-                <p className="extensions-settings__state" role="status">
+                <SettingsEmptyRow>
                   The catalog search failed. Retry or inspect the source directly.
-                </p>
+                </SettingsEmptyRow>
               ) : null}
               {marketplaceEntries.length > 0 ? (
                 <ul className="extensions-settings__cards">
@@ -2323,14 +2383,14 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                 </OctantButton>
               </div>
               {skillStatus === "empty" ? (
-                <p className="extensions-settings__state" role="status">
+                <SettingsEmptyRow>
                   No skills matched the search on skills.sh or npm.
-                </p>
+                </SettingsEmptyRow>
               ) : null}
               {skillStatus === "failed" ? (
-                <p className="extensions-settings__state" role="status">
+                <SettingsEmptyRow>
                   Skill search failed. Retry when the registry is available.
-                </p>
+                </SettingsEmptyRow>
               ) : null}
               {skillEntries.length > 0 ? (
                 <ul className="extensions-settings__cards">

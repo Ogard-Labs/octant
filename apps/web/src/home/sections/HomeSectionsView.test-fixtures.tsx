@@ -137,8 +137,7 @@ export function homeSources(overrides: Partial<HomeReadSources> = {}): HomeReadS
     finished: {
       threads: [],
       projectNames: new Map(),
-      work: true,
-      coordinators: undefined,
+      onOpenThread: vi.fn(),
       onReview: vi.fn(),
       onMarkDone: vi.fn(async () => true),
       onOpenAll: vi.fn(),
@@ -345,7 +344,7 @@ export function renderSection(
   const page = (next: HomeReadSources, generation: number) => (
     <HomeSectionsView
       arranging={options.arranged === true ? arranging() : undefined}
-      counts={options.counts ?? { needYou: 0, working: 0 }}
+      counts={options.counts ?? { needYou: 0, working: 0, finished: 0 }}
       generation={generation}
       onRefresh={vi.fn()}
       sections={[{ id, column: "main" }]}

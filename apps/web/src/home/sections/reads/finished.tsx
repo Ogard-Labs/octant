@@ -3,13 +3,15 @@ import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { useMemo } from "react";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { threadRowShortAge } from "../../../projects/threadRowShortAge";
-import { boardListsEntry, type BoardEntry } from "../../../threadBoard/readThreadBoard";
+import { SCRATCH_PROJECT_GROUP_LABEL } from "../../../projects/scratchProject";
+import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
 import { threadBoardCardGroup } from "../../../threadBoard/threadBoardGrouping";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { homeRowProject, type HomeListFact } from "../../homeListModel";
-import { LOADING, type HomeRow, type HomeWidgetReading } from "../reading";
+import { threadListId } from "../../homeListRows";
+import type { HomeRow, HomeWidgetReading } from "../reading";
 import type { HomeReadSources } from "./sources";
-import { boardEntryRowId, busyThreadIds, listedThreadTimes } from "./threads";
+import { boardEntryRowId } from "./threads";
 
 const numbers = new Intl.NumberFormat();
 
@@ -64,82 +66,83 @@ function changedFileCount(card: BoardEntry["card"]): number {
 }
 
 /**
- * The threads whose turn ended and which nobody has marked Done, latest first,
- * as the Board and the Inbox list them. One that runs again, or asks for
- * something, is on Home above this list already.
+ * The threads the sidebar counts as Finished: a turn that ended and that the
+ * person has not opened since, latest first, of every kind. The window knows
+ * them without asking, so the list is full on Home's first frame; the host's
+ * board adds what came out of a Work or Code thread once it has answered.
  */
 export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetReading {
   const { board, finished: source } = sources;
   const now = useMinuteNow(sources.now);
   return useMemo((): HomeWidgetReading => {
-    if (board.status === "loading") return LOADING;
-    const busy = busyThreadIds(source.threads);
-    const listedAt = listedThreadTimes(source.threads);
+    const entries = new Map(board.entries.map((entry) => [boardEntryRowId(entry), entry]));
     const { onMarkDone } = source;
     const { label, tone } = WORK_GROUP_PRESENTATION.finished;
-    const rows = board.entries
-      .filter(
-        (entry) =>
-          !entry.executing &&
-          threadBoardCardGroup(entry) === "finished" &&
-          boardListsEntry(entry, { work: source.work, coordinators: source.coordinators }) &&
-          !busy.has(boardEntryRowId(entry)),
-      )
-      .map((entry): HomeRow => {
-        const { card } = entry;
-        const id = boardEntryRowId(entry);
-        const project = homeRowProject(String(card.projectId), source.projectNames);
-        const at = listedAt.get(id) ?? entry.lastMeaningfulActivityAt ?? undefined;
-        const open = () => board.onOpenEntry(entry);
-        const reviews = changedFileCount(card) > 0;
-        const target = {
-          mode: "binding" in card ? ("work" as const) : ("code" as const),
-          threadId: String(card.threadId),
-        };
-        return {
-          id,
-          glyph: "thread",
-          tone,
-          label,
-          title: card.title,
-          project,
-          meta: [project?.name ?? "", ...finishedOutcome(card), threadRowShortAge(at, now) ?? ""],
-          ...(at === undefined ? {} : { at }),
-          wholeAge: true,
-          onOpen: open,
-          controls: (
-            <OctantButton
-              aria-label={`${reviews ? "Review" : "Open"} ${card.title}`}
-              className="home-section__answer window-no-drag"
-              onClick={reviews ? () => source.onReview(entry) : open}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {reviews ? "Review" : "Open"}
-            </OctantButton>
-          ),
-          menu: [
-            { label: "Open thread", onSelect: open },
-            ...(onMarkDone === undefined
-              ? []
-              : [
-                  {
-                    label: "Mark done",
-                    onSelect: () => {
-                      void onMarkDone(target, board.reread).then((taken) => {
-                        if (taken) board.reread();
-                      });
-                    },
+    const rows = source.threads.map((listed): HomeRow => {
+      const { mode, thread } = listed;
+      const { threadId, title, updatedAt } = thread;
+      const id = threadListId(threadId, mode);
+      const entry = entries.get(id);
+      const project = homeRowProject(thread.projectId, source.projectNames);
+      const place =
+        project?.name ?? (thread.projectId === undefined ? SCRATCH_PROJECT_GROUP_LABEL : "");
+      const open = () => source.onOpenThread(listed);
+      const review =
+        entry !== undefined && changedFileCount(entry.card) > 0
+          ? () => source.onReview(entry)
+          : undefined;
+      const marksDone =
+        onMarkDone !== undefined &&
+        mode !== "chat" &&
+        entry !== undefined &&
+        threadBoardCardGroup(entry) === "finished";
+      return {
+        id,
+        glyph: "thread",
+        tone,
+        label,
+        title,
+        project,
+        meta: [
+          place,
+          ...(entry === undefined ? [] : finishedOutcome(entry.card)),
+          threadRowShortAge(updatedAt, now) ?? "",
+        ],
+        ...(updatedAt === undefined ? {} : { at: updatedAt }),
+        wholeAge: true,
+        onOpen: open,
+        controls: (
+          <OctantButton
+            aria-label={`${review === undefined ? "Open" : "Review"} ${title}`}
+            className="home-section__answer window-no-drag"
+            onClick={review ?? open}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            {review === undefined ? "Open" : "Review"}
+          </OctantButton>
+        ),
+        menu: [
+          { label: "Open thread", onSelect: open },
+          ...(marksDone
+            ? [
+                {
+                  label: "Mark done",
+                  onSelect: () => {
+                    void onMarkDone({ mode, threadId }, board.reread).then((taken) => {
+                      if (taken) board.reread();
+                    });
                   },
-                ]),
-          ],
-        };
-      })
-      .toSorted((left, right) => (right.at ?? "").localeCompare(left.at ?? ""));
-    if (rows.length === 0 && board.status === "failed") {
-      return { status: "failed", sentence: "Octant could not read your finished threads." };
-    }
-    return { status: "ready", rows };
+                },
+              ]
+            : []),
+        ],
+      };
+    });
+    return {
+      status: "ready",
+      rows: rows.toSorted((left, right) => (right.at ?? "").localeCompare(left.at ?? "")),
+    };
   }, [board, now, source]);
 }

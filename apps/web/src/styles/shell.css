@@ -752,27 +752,24 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   background: var(--oct-fg-soft);
 }
 
-/* "On" (a panel is open, a menu is open, a tool is on screen, the dock's
-   toggle is on) is one look: a control pressed into the stage, a filled tile
-   with the sunk shadow. It was the pointed-at wash, so a toggle that was on
-   looked like one being hovered; and a tool button had a second, flat look of
-   its own. Pressing sinks it further. The dot under a tool marks one that is
-   open in the dock but not on screen. */
+/* "On" (a panel is open, a menu is open, a tool is on screen) is one look:
+   the wash every other selected thing wears. The control fill it had before is
+   the stage's own colour in a light window, so a toggle that was on could not
+   be told from one that was off. A pointer over it changes nothing: it is
+   already the stronger wash. The dot under a tool marks one that is open in
+   the dock but not on screen. */
 .window-chrome__button[aria-expanded="true"],
-.window-chrome__button[aria-pressed="true"] {
-  color: var(--oct-fg);
-  background: var(--octant-control);
-}
-
+.window-chrome__button[aria-pressed="true"],
 .window-chrome__button[aria-expanded="true"]:hover,
 .window-chrome__button[aria-pressed="true"]:hover {
-  background: var(--octant-control-hover);
+  color: var(--oct-fg);
+  background: var(--oct-wash-selected);
 }
 
 .window-chrome__button:active,
 .window-chrome__button[aria-expanded="true"]:active,
 .window-chrome__button[aria-pressed="true"]:active {
-  background: var(--octant-control-pressed);
+  background: var(--oct-wash-pressed);
 }
 
 .window-chrome__button[aria-disabled="true"] {
@@ -1391,16 +1388,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
    the age or state ends the title line, the provider mark ends the quiet line,
    and the actions fade in over both. Measured before, the age ended 28px short of the
    edge every other row's trailing mark ends on, and the mark stood 58px short
-   of it under the age. A forked row keeps its older room for the fork mark. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage)
-  .sidebar-navigation__thread-context {
-  --thread-action-room: 28px;
-  padding-inline-end: 28px;
-}
-
+   of it under the age. */
 @media not ((pointer: coarse) or (max-width: 560px)) {
   /* When both facts move below, keep the title clear of the two hover
-     buttons. The fork mark has its own trailing space outside this slot. */
+     buttons. */
   .sidebar-navigation__thread-row[data-has-actions="true"]
     .sidebar-navigation__thread-copy[data-status-below]
     > .sidebar-navigation__thread-main:only-child::after {
@@ -1410,19 +1401,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     content: "";
   }
 
-  .sidebar-navigation__thread-row[data-has-actions="true"][data-has-lineage="true"]:has(
-    .sidebar-navigation__thread-main:only-child > [data-wake]
-  ) {
-    > .sidebar-navigation__thread {
-      padding-inline-end: 40px;
-    }
-
-    .sidebar-navigation__thread-main {
-      padding-inline-end: 0;
-    }
-  }
-
-  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
+  .sidebar-navigation__thread-row[data-has-actions="true"]
     .sidebar-navigation__thread-context
     > .sidebar-navigation__thread-provider:last-child {
     inline-size: 50px;
@@ -1430,12 +1409,12 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     margin-inline-start: 0;
   }
 
-  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"])
+  .sidebar-navigation__thread-row[data-has-actions="true"]
     .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-provider:last-child) {
     --thread-provider-slot: 50px;
   }
 
-  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"]):is(
+  .sidebar-navigation__thread-row[data-has-actions="true"]:is(
       :has(.sidebar-navigation__thread-context),
       :has(.sidebar-navigation__thread-copy[data-custom-layout="true"])
     )
@@ -1443,7 +1422,7 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
     right: var(--oct-nav-inset);
   }
 
-  .sidebar-navigation__thread-row[data-has-actions="true"]:not([data-has-lineage="true"]):is(
+  .sidebar-navigation__thread-row[data-has-actions="true"]:is(
       :hover,
       :focus-within,
       :has([aria-expanded="true"]),
@@ -1572,10 +1551,9 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
    room (the mark's slot and the gap before it), so the chips before it are the
    ones that leave. Last in the run, it left first: the fullest row read
    "PLATFORM-… · +1 · #1205 · +2 · 3" and no provider. The slot is the mark's
-   width, or the trailing column it ends (below); a row whose action keeps room
-   at the line's end keeps the mark before that room. Out of the run the mark
-   no longer gives the line its height, so a line with nothing else on it
-   keeps the mark's. */
+   width, or the trailing column it ends (below). Out of the run the mark no
+   longer gives the line its height, so a line with nothing else on it keeps
+   the mark's. */
 :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
   :has(.sidebar-navigation__thread-title)
 ):has(> .sidebar-navigation__thread-provider:last-child) {
@@ -1583,8 +1561,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   position: relative;
   min-block-size: var(--thread-provider-mark);
   padding-inline-end: calc(
-    var(--thread-action-room, 0px) + var(--thread-provider-slot, var(--thread-provider-mark)) +
-      var(--oct-space-2)
+    var(--thread-provider-slot, var(--thread-provider-mark)) + var(--oct-space-2)
   );
 }
 
@@ -1600,7 +1577,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
   > .sidebar-navigation__thread-provider:last-child {
   position: absolute;
   inset-block: 0;
-  inset-inline-end: var(--thread-action-room, 0px);
+  inset-inline-end: 0;
 }
 
 /* With provider marks off in Settings the mark is not drawn, and its room is
@@ -1610,7 +1587,7 @@ html[data-octant-density="compact"] .sidebar-navigation__thread {
     :has(.sidebar-navigation__thread-title)
   ):has(> .sidebar-navigation__thread-provider:last-child) {
   min-block-size: 0;
-  padding-inline-end: var(--thread-action-room, 0px);
+  padding-inline-end: 0;
 }
 
 /* A quiet line never shrinks a name to nothing. The counted marks and the
@@ -2271,51 +2248,6 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
   min-width: 0;
 }
 
-/* Fork mark sits at the row's end as its own control. It is a sibling of
-   the row's button, because a button cannot hold another, and as a flex item
-   in front of that button it pushed the button in: a forked thread's fill
-   began 28px from the sidebar's edge while every other row's began 8px from
-   it. It now floats over the row's end, in room the row keeps for it.
-   Sizing only otherwise: colour, focus, and hover stay on the ghost-icon
-   recipe. */
-.sidebar-navigation__thread-lineage {
-  position: absolute;
-  top: 50%;
-  right: var(--oct-nav-inset);
-  z-index: 1;
-  width: 18px;
-  height: 18px;
-  min-height: 18px;
-  padding: 0;
-  transform: translateY(-50%);
-}
-
-/* The 18px mark keeps its size; its press target reaches the 24px minimum. */
-.sidebar-navigation__thread-lineage::after {
-  position: absolute;
-  inset: -3px;
-  content: "";
-}
-
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage)
-  .sidebar-navigation__thread-main {
-  padding-inline-end: var(--oct-space-5);
-}
-
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-lineage)
-  > .sidebar-navigation__thread {
-  padding-inline-end: calc(var(--oct-nav-inset) + var(--oct-space-6));
-}
-
-/* The row's actions stand left of the mark, and the row makes that much more
-   room. */
-.sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-    .sidebar-navigation__thread-lineage
-  )
-  > .sidebar-navigation__thread {
-  padding-inline-end: 80px;
-}
-
 .thread-lineage {
   display: flex;
   flex-direction: column;
@@ -2373,6 +2305,26 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
 .sidebar-navigation__thread-actions:has([data-popup-open]) {
   opacity: 1;
   pointer-events: auto;
+}
+
+/* A forked row lies as every other row does, and its fork mark leads its
+   actions: one 24px button more than the slot the row keeps for them. What
+   that button stands over fades while the actions show, so nothing moves and
+   nothing is drawn through. */
+@media (pointer: fine) and (width > 560px) {
+  .sidebar-navigation__thread-row[data-has-lineage="true"] .sidebar-navigation__thread-actions {
+    right: var(--oct-nav-inset);
+  }
+
+  .sidebar-navigation__thread-row[data-has-lineage="true"]:is(
+      :hover,
+      :focus-within,
+      :has([aria-expanded="true"]),
+      :has([data-popup-open])
+    )
+    .sidebar-navigation__thread-copy {
+    mask-image: linear-gradient(to left, transparent 80px, black 96px);
+  }
 }
 
 /* The age and the status give their place to the actions, so neither is ever
@@ -2465,15 +2417,8 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     padding-inline-end: 32px;
   }
 
-  /* The fork mark stands beside the action. */
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions)
-    .sidebar-navigation__thread-lineage {
-    right: 32px;
-  }
-
-  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):has(
-      .sidebar-navigation__thread-lineage
-    )
+  /* The fork mark stands before the overflow target, and shows as it does. */
+  .sidebar-navigation__thread-row[data-has-lineage="true"]:has(.sidebar-navigation__thread-actions)
     > .sidebar-navigation__thread {
     padding-inline-end: 56px;
   }

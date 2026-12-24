@@ -754,7 +754,9 @@ each step's helper through `octant_agents` and drives the run with
   the person, not a host ask, so it is not on the
   [Full access rule's](approvals.md#guardrail-levels-and-strict) list. The
   question lives in the run's journal, not in a turn, so it survives a restart
-  with its deadline. The person answers or withdraws it. An agent may too, only
+  with its deadline. The person answers or withdraws it: the choices stand
+  together as one group, and **Withdraw**, which ends the question without an
+  answer, stands apart from them at the row's far end. An agent may too, only
   at Full access and only on a step whose author allowed agents; Octant Shield
   and a provider's reviewer never answer one. A withdrawn question, or one past
   its author's timeout, is recorded unanswered, and the coordinator decides what

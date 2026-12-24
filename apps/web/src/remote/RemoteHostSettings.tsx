@@ -23,6 +23,7 @@ import type {
   ProviderOAuthCommandResult,
 } from "../providers/ProviderOAuthSignIn";
 import type { ProviderKeyHost } from "../providers/providerKeyHost";
+import { ProviderAdvancedSettings } from "../providers/ProviderAdvancedSettings";
 import { ProviderSettingsView } from "../providers/ProviderSettingsView";
 import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
 import { useDiscoveryController } from "../providers/useDiscoveryController";
@@ -425,31 +426,44 @@ function RemoteProviderSettings(props: {
     ...(props.discoveryClient === undefined ? {} : { client: props.discoveryClient }),
     afterScan,
   });
+  const viewProps = providerSettingsViewProps(controller, keyHost);
   return (
-    <ProviderSettingsView
-      {...providerSettingsViewProps(controller, keyHost)}
-      discovery={
-        props.discoveryClient === undefined ? null : (
-          <ProviderDiscoverySection
-            connectingPaths={discovery.connectingPaths}
-            instances={controller.instances}
-            {...(discovery.message === undefined ? {} : { message: discovery.message })}
-            onConnect={discovery.connect}
-            onScan={async () => {
-              await discovery.scan();
-            }}
-            scanning={discovery.scanning || controller.probingIds.size > 0}
-            snapshot={discovery.snapshot}
-          />
-        )
-      }
-      {...(discovery.snapshot === undefined ? {} : { discoverySnapshot: discovery.snapshot })}
-      onProviderOAuth={props.providerOAuth}
-      showManagedOpenCodeUpdate={false}
-      {...(props.providerCloudSessionClient === undefined
-        ? {}
-        : { providerCloudSessionClient: props.providerCloudSessionClient })}
-    />
+    <div className="settings-section-stack">
+      <ProviderSettingsView
+        {...viewProps}
+        discovery={
+          props.discoveryClient === undefined ? null : (
+            <ProviderDiscoverySection
+              connectingPaths={discovery.connectingPaths}
+              instances={controller.instances}
+              {...(discovery.message === undefined ? {} : { message: discovery.message })}
+              onConnect={discovery.connect}
+              onScan={async () => {
+                await discovery.scan();
+              }}
+              scanning={discovery.scanning || controller.probingIds.size > 0}
+              snapshot={discovery.snapshot}
+            />
+          )
+        }
+        {...(discovery.snapshot === undefined ? {} : { discoverySnapshot: discovery.snapshot })}
+        {...(props.discoveryClient === undefined
+          ? {}
+          : {
+              scan: {
+                scanning: discovery.scanning || controller.probingIds.size > 0,
+                onScan: async () => {
+                  await discovery.scan();
+                },
+              },
+            })}
+        onProviderOAuth={props.providerOAuth}
+        {...(props.providerCloudSessionClient === undefined
+          ? {}
+          : { providerCloudSessionClient: props.providerCloudSessionClient })}
+      />
+      <ProviderAdvancedSettings {...viewProps} showManagedOpenCodeUpdate={false} />
+    </div>
   );
 }
 

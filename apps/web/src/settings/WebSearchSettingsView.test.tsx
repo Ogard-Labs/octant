@@ -71,9 +71,7 @@ describe("Web search on Settings › Integrations", () => {
     const searx = screen.getByRole("group", { name: "1. SearXNG setting" });
     expect(searx).toHaveTextContent("Ready");
     const brave = screen.getByRole("group", { name: "2. Brave Search setting" });
-    expect(brave).toHaveTextContent(
-      "Not eligible under this policy: you have not stated it processes in the EU or UK",
-    );
+    expect(brave).toHaveTextContent("Held back until you state it processes in the EU or UK");
     // EU only covers these backends alone; a provider's own search is not withheld.
     expect(screen.getByText(/The policy covers only the backends below/)).toBeVisible();
     expect(screen.queryByText(/No provider's own search runs/)).not.toBeInTheDocument();
@@ -88,7 +86,7 @@ describe("Web search on Settings › Integrations", () => {
     // statement is not offered are read with the checkbox.
     expect(
       within(brave).getByRole("checkbox", {
-        name: "This vendor processes my queries only in the EU or UK — not offered: Not offered",
+        name: "This vendor processes my queries only in the EU or UK (Not offered)",
       }),
     ).toBeDisabled();
     expect(
@@ -317,8 +315,6 @@ describe("Web search on Settings › Integrations", () => {
 
   it("says where web search is set when this window has no host to ask", () => {
     render(<WebSearchSettingsView />);
-    expect(
-      screen.getByText("Web search is set on the computer this window runs on."),
-    ).toBeVisible();
+    expect(screen.getByText("Web search is set on the computer Octant runs on.")).toBeVisible();
   });
 });

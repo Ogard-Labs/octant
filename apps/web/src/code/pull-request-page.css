@@ -363,9 +363,9 @@
 
 .pr-detail__bar {
   flex: 0 0 auto;
-  min-height: var(--oct-toolbar-h);
+  min-height: var(--oct-pane-header-h);
   align-items: center;
-  padding-block: var(--oct-space-2);
+  padding-block: var(--oct-space-1);
   border-bottom: 1px solid var(--oct-hairline);
 }
 
@@ -373,7 +373,6 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-start;
-  min-height: 52px;
   gap: var(--oct-space-1) var(--oct-space-4);
 }
 
@@ -472,19 +471,22 @@
   gap: var(--oct-space-1);
 }
 
+/* The pull request's sections are content inside a tool, so they are the inner
+   tab every panel draws (`.content-tab`): 28px, the detail size, a quiet shape
+   at rest and one clear fill when open. */
 .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"] {
-  height: auto;
-  min-height: max(32px, round(1.714rem, 2px));
-  padding: 0 var(--oct-space-3);
+  height: 28px;
+  min-height: 28px;
+  padding: 0 calc(var(--oct-space-1) * 2.5);
   border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  background: var(--oct-fill-4);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
 }
 
 .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"]:hover {
-  background: var(--oct-wash-hover);
+  background: var(--oct-fill-2);
   color: var(--oct-fg);
 }
 
@@ -493,23 +495,24 @@
 }
 
 .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"][data-active] {
-  background: var(--oct-wash-selected);
-  color: var(--oct-fg);
+  background: var(--oct-fill-1);
+  color: var(--oct-fg-strong);
 }
 
 .pr-detail__delta {
   display: inline-flex;
   gap: var(--oct-space-1);
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
 .pr-detail__delta [data-tone="added"] {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }
 
 .pr-detail__delta [data-tone="removed"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .pr-detail__tools {
@@ -612,6 +615,10 @@
   background: color-mix(in oklch, var(--background) 28%, var(--oct-fg-strong));
   content: "";
   pointer-events: none;
+}
+
+.pr-detail__split[data-variant="secondary"] > button:last-of-type::before {
+  background: var(--oct-border);
 }
 
 .pr-detail__method-menu {
@@ -1024,8 +1031,8 @@
 }
 
 .pr-detail__prose li input:checked {
-  background: var(--oct-success-fg);
-  border-color: var(--oct-success-fg);
+  background: var(--oct-pr-open);
+  border-color: var(--oct-pr-open);
 }
 
 .pr-detail__prose li input:checked::after {
@@ -1126,12 +1133,6 @@
   line-height: var(--oct-line-chrome-sm);
 }
 
-/* The GitLab read-only note stands above the Merge status card; the status
-   column sets no row gap, so without its own margin it touches the card. */
-.pr-detail__forge-note {
-  margin-bottom: var(--oct-space-3);
-}
-
 .pr-detail__readiness {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1186,7 +1187,7 @@
   color: var(--oct-muted);
 }
 
-/* Why merge is held back, under the button it holds. */
+/* What speaks against merging now, or why it is held back, under the button. */
 .pr-detail__merge-reason {
   margin: 0;
   color: var(--oct-meta);
@@ -1653,9 +1654,34 @@
   }
 }
 
-/* Under 480px the four tabs leave no room for the checks words: wrap the lead row. */
+/* Under 480px the four tabs leave no room for the checks words: wrap the lead
+   row. The menu stays at the end of the tabs' own row, so it gives up its rule
+   and the tabs a little of their padding; past that the tabs scroll. */
 @container pr-detail (max-width: 479px) {
+  .pr-detail__tabs .pr-detail__bar {
+    align-content: center;
+    align-items: flex-start;
+    column-gap: var(--oct-space-2);
+  }
+
+  .pr-detail .pr-detail__tablist [data-slot="tabs-trigger"] {
+    padding-inline: var(--oct-space-2);
+  }
+
+  .pr-detail__tabs .pr-detail__tools {
+    flex: none;
+  }
+
+  .pr-detail__tools > [aria-haspopup="menu"] {
+    margin-inline-start: 0;
+  }
+
+  .pr-detail__tools > [aria-haspopup="menu"]::before {
+    display: none;
+  }
+
   .pr-detail__bar-lead {
+    flex-basis: 0;
     gap: var(--oct-space-1);
   }
 
@@ -1756,11 +1782,11 @@
 }
 
 .pr-page__row-controls .pr-checks-trigger[data-tone="positive"] {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }
 
 .pr-page__row-controls .pr-checks-trigger[data-tone="negative"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .pr-page__row-controls .pr-checks-trigger[data-tone="progress"] {

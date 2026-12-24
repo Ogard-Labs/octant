@@ -15,7 +15,7 @@ function NewIssues(props: {
   const issues = useHomeIssues(props.rows, props.onStartThread);
   return (
     <HomeSectionsView
-      counts={{ needYou: 0, working: 0 }}
+      counts={{ needYou: 0, working: 0, finished: 0 }}
       generation={0}
       onRefresh={vi.fn()}
       sections={[{ id: "new-issues", column: "main" }]}

@@ -72,9 +72,8 @@ describe("the dock's Terminal in a Work window", () => {
       />,
     );
 
-    expect(
-      screen.getByText("The Terminal opens for a Work Project on this computer."),
-    ).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Terminal can't open here" })).toBeVisible();
+    expect(screen.getByText("It opens for a Work Project on this computer.")).toBeVisible();
     expect(execute).not.toHaveBeenCalled();
   });
 

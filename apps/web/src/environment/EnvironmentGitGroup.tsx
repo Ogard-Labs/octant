@@ -135,6 +135,9 @@ function ChangeCount(props: {
   // The label beside the count already says clean or uncommitted.
   if (props.observation.changes === "clean") return null;
   if (insertions === undefined || deletions === undefined) return null;
+  // New files and binaries have no counted lines: "+0 −0" beside "3 files" read
+  // as nothing changed.
+  if (insertions === 0 && deletions === 0) return null;
   // A side with nothing on it keeps the row's muted ink: a red "−0" read as
   // lines removed.
   return (

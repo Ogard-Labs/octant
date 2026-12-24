@@ -152,7 +152,7 @@ describe("ThreadUsagePanel", () => {
     );
     await waitFor(() => expect(partial).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText(/Loading thread usage/)).toBeNull());
-    expect(document.querySelector(".environment-group__summary")).toBeNull();
+    expect(screen.getByRole("button", { name: "Used by this thread Not reported" })).toBeVisible();
   });
 
   it("does not present a capped ledger scan as the thread total", async () => {

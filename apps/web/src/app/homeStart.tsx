@@ -23,7 +23,6 @@ import type { PaneId } from "@octant/contracts/shell";
 import { localHostDisplayName, type createLocalServerClient } from "@octant/client-runtime";
 import { useMemo } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
-import type { CodeBoardCoordinators } from "../code/codeBoardCoordinators";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { BoardEntry } from "../threadBoard/readThreadBoard";
 import type { CodeThreadNavigationItem } from "../code/useCodeController";
@@ -197,12 +196,13 @@ export interface HomeStartInput {
   readonly workingNowProjectNames: ReadonlyMap<string, string>;
   readonly workingNowProviders: ReadonlyMap<string, ThreadProviderIdentity>;
   readonly workingNowThreads: ReadonlyArray<WorkingNowThread>;
+  /** The threads the sidebar counts as Finished, of every kind. */
+  readonly finishedThreads: ReadonlyArray<WorkingNowThread>;
   readonly workRequestClient: LaunchedShellClients["workRequestClient"];
   readonly workTurnClient: WorkTurnClient;
   readonly workspace: ShellController["workspace"];
   /** The host's board of Code and Work threads, read while Home is open. */
   readonly board: HomeBoard;
-  readonly boardCoordinators: CodeBoardCoordinators | undefined;
   readonly onOpenBoardEntry: (entry: BoardEntry) => void;
   /** Whether the sidebar is on screen and lists threads. */
   readonly sidebarListsThreads: boolean;
@@ -218,7 +218,6 @@ export interface HomeStartInput {
 export type HomeSources = Omit<
   HomeStartInput,
   | "board"
-  | "boardCoordinators"
   | "issues"
   | "onOpenBoardEntry"
   | "loadHomePullRequests"
@@ -232,13 +231,11 @@ export type HomeSources = Omit<
   readonly codeNavigationRevision: number;
   /** Work's, for the same read. */
   readonly workNavigationRevision: number;
-  /** The counts New thread's foot line shows, for Home's own line of them. */
+  /** What the window's thread lists count, for Home's own line of them. */
   readonly counts: HomeThreadCounts;
   readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   /** Absent while Work threads are off. */
   readonly loadWorkBoard: WorkThreadClient["queryBoard"] | undefined;
-  /** Whether a Project's workers are listed on the Board, by the person's Show workers setting. */
-  readonly workersOnBoard?: ((projectId: string) => boolean) | undefined;
 };
 
 /**
@@ -442,6 +439,7 @@ function buildHomeReadSources(
     else if (mode === "work") actions.selectWorkThread(threadId);
     else actions.selectCodeThread(threadId);
   };
+  const openListed = ({ mode, thread }: WorkingNowThread) => openThread(mode, thread.threadId);
   // The Board is one destination regardless of the underlying workspace.
   const openRunning = () => {
     if (!threadBoardAvailable) {
@@ -637,10 +635,9 @@ function buildHomeReadSources(
     },
     board: { ...input.board, onOpenEntry: input.onOpenBoardEntry },
     finished: {
-      threads: workingNowThreads,
+      threads: input.finishedThreads,
       projectNames: workingNowProjectNames,
-      work: settings.workEnabled === true,
-      coordinators: input.boardCoordinators,
+      onOpenThread: openListed,
       onReview: (entry) => {
         input.onOpenBoardEntry(entry);
         actions.openReviewForThread(String(entry.card.threadId));
@@ -651,7 +648,7 @@ function buildHomeReadSources(
     recentWork: {
       threads: workingNowThreads,
       projectNames: workingNowProjectNames,
-      onOpenThread: ({ mode, thread }) => openThread(mode, thread.threadId),
+      onOpenThread: openListed,
       listedInSidebar: input.sidebarListsThreads,
     },
     issues: input.issues,

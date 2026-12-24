@@ -637,16 +637,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
     selectedKeys === undefined
       ? options.length
       : options.filter((row) => !selectedKeys.has(repoSelectionKey(row))).length;
-  const retry = (
-    <OctantButton
-      onClick={() => void loadPage(trimmedQuery)}
-      size="sm"
-      type="button"
-      variant="outline"
-    >
-      Retry
-    </OctantButton>
-  );
+  const retry = () => void loadPage(trimmedQuery);
 
   return (
     <div className="github-picker">
@@ -767,11 +758,9 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
         {catalogue.kind === "loading" ? <PopupSkeletonRows label="Loading repositories…" /> : null}
 
         {catalogue.kind === "error" ? (
-          <>
-            <OctantAlert action={retry} tone="warning">
-              {catalogue.message}
-            </OctantAlert>
-          </>
+          <OctantAlert onRetry={retry} tone="warning">
+            {catalogue.message}
+          </OctantAlert>
         ) : null}
 
         {catalogue.kind === "unavailable" ? (
@@ -779,21 +768,17 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
             <OctantAlert
               action={
                 catalogue.reason === "unauthorized" && props.onOpenSettings !== undefined ? (
-                  <>
-                    {retry}
-                    <OctantButton
-                      onClick={props.onOpenSettings}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      Open GitHub settings
-                    </OctantButton>
-                  </>
-                ) : (
-                  retry
-                )
+                  <OctantButton
+                    onClick={props.onOpenSettings}
+                    size="sm"
+                    type="button"
+                    variant="secondary"
+                  >
+                    Open GitHub settings
+                  </OctantButton>
+                ) : undefined
               }
+              onRetry={retry}
               tone="warning"
             >
               {describeUnavailable(catalogue)}

@@ -91,6 +91,7 @@ import { ThreadRestMenuContext } from "../shell/draftHeaderTools";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
 import { threadRestRowActions, type ThreadRestShellActions } from "./threadRestRowActions";
 import { projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
+import type { WorkingNowThread } from "../home/workingNow";
 import type { ShellNavigationModel } from "./shellNavigationModel";
 
 type ShellController = ReturnType<typeof useShellController>;
@@ -101,6 +102,9 @@ export interface ThreadPaneContainerProps {
     Pick<
       ShellActions,
       | "restoreArchivedThread"
+      | "selectChatThread"
+      | "selectWorkThread"
+      | "selectCodeThread"
       | "pinCodeThread"
       | "setCodeThreadCoordinator"
       | "editCodeThreadCoordinatorBounds"
@@ -271,6 +275,8 @@ export interface ThreadPaneContainerProps {
   readonly threadsNeedingYou: number;
   /** How many threads are working, for New thread's foot line. */
   readonly threadsWorking: number;
+  /** What the sidebar lists as Finished; New thread's foot line offers the newest. */
+  readonly finishedThreads: ReadonlyArray<WorkingNowThread>;
   readonly hostBridge?: OctantHostBridge;
   /** Opens worktree setup for one Code thread's checkout. */
   readonly onOpenWorktrees?: (target: PreparationTarget) => void;
@@ -395,6 +401,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     memoryRevision,
     threadsNeedingYou,
     threadsWorking,
+    finishedThreads,
     navigation,
     pendingDraftBranch,
     pendingDraftCoordinator,
@@ -527,10 +534,29 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   } = actions;
   // One object while the counts hold, so a quiet parent render leaves the
   // pane's inputs as they were.
-  const newThreadFoot = useMemo(
-    () => ({ needYou: threadsNeedingYou, working: threadsWorking, onOpenHome: openHome }),
-    [threadsNeedingYou, threadsWorking, openHome],
-  );
+  const newThreadFoot = useMemo(() => {
+    const [newest] = finishedThreads.toSorted((left, right) =>
+      (right.thread.updatedAt ?? "").localeCompare(left.thread.updatedAt ?? ""),
+    );
+    return {
+      needYou: threadsNeedingYou,
+      working: threadsWorking,
+      onOpenHome: openHome,
+      ...(newest === undefined
+        ? {}
+        : {
+            finished: {
+              title: newest.thread.title,
+              onOpen: () => {
+                const { threadId } = newest.thread;
+                if (newest.mode === "chat") actions.selectChatThread(threadId);
+                else if (newest.mode === "work") actions.selectWorkThread(threadId);
+                else actions.selectCodeThread(threadId);
+              },
+            },
+          }),
+    };
+  }, [actions, finishedThreads, threadsNeedingYou, threadsWorking, openHome]);
   // A Code thread pane's header menu carries the thread's coordinator items,
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
@@ -901,7 +927,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         void binding.catch(() => undefined);
                       }}
                       onDraftSelectUnfiled={(mode) => {
-                        // No project from the question works in every mode that
+                        // No Project from the question works in every mode that
                         // offers it, as it does in New thread's own list: the
                         // draft keeps its words and names no Project. Only a
                         // Chat draft leaves the window's Project as well.

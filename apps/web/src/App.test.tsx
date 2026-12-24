@@ -2041,7 +2041,7 @@ describe("App", () => {
     await waitFor(() => expect(search).toHaveFocus());
     await user.keyboard("New coordinator{Enter}");
     const picker = await screen.findByRole("dialog", { name: "Start a coordinator in" });
-    expect(within(picker).queryByRole("option", { name: /No project/ })).toBeNull();
+    expect(within(picker).queryByRole("option", { name: /No Project/ })).toBeNull();
     expect(within(picker).queryByRole("option", { name: /Strategy Docs|Planning/ })).toBeNull();
     await user.click(within(picker).getByText("Octant"));
     expect(await screen.findByRole("heading", { name: "New coordinator" })).toBeVisible();
@@ -3162,6 +3162,37 @@ describe("App", () => {
     expect(screen.queryByRole("heading", { level: 1, name: "To review" })).toBeNull();
     expect(await screen.findByRole("region", { name: "Thread welcome" })).toBeVisible();
   });
+
+  it.each(["Archive", "Automations"])(
+    "finds %s in the command palette beside a Chat thread, by the name it has elsewhere",
+    async (place) => {
+      const user = userEvent.setup();
+      render(
+        <App
+          chatClient={chats()}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(chatShellBootstrap())}
+        />,
+      );
+      await backFromLaunchHome(user);
+      await screen.findByRole("region", { name: "Thread welcome" });
+
+      await user.keyboard("{Control>}k{/Control}");
+      const search = await screen.findByRole("combobox", {
+        name: "Search threads, Projects and commands",
+      });
+      await waitFor(() => expect(search).toHaveFocus());
+      await user.keyboard(place);
+      const row = await screen.findByRole("option", { name: new RegExp(`^${place}`) });
+      expect(row.querySelector("svg")).not.toBeNull();
+      await user.click(row);
+
+      expect(await screen.findByRole("heading", { level: 1, name: place })).toBeVisible();
+    },
+  );
 
   it("keeps a fresh wide workspace focused until a utility is chosen", async () => {
     render(
@@ -6713,7 +6744,7 @@ describe("App", () => {
     expect(within(lead).queryByText(/Allow read_file from/)).toBeNull();
   });
 
-  it("puts the current folder before No project and the other enabled folders", async () => {
+  it("puts the current folder before No Project and the other enabled folders", async () => {
     const user = userEvent.setup();
     render(
       <App
@@ -6738,7 +6769,7 @@ describe("App", () => {
       "option",
     );
     expect(rows.map((row) => row.querySelector(".new-thread-projects__name")?.textContent)).toEqual(
-      ["Octant", "No project", "Strategy Docs", "Add Project…"],
+      ["Octant", "No Project", "Strategy Docs", "Add Project…"],
     );
     // The folder by its last name; the row's tooltip holds the whole path.
     expect(rows[0]).toHaveTextContent("Local · octant");
@@ -6760,7 +6791,7 @@ describe("App", () => {
     expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
   });
 
-  it("opens No project directly from Chat when no enabled Project has a folder", async () => {
+  it("opens No Project directly from Chat when no enabled Project has a folder", async () => {
     chooseProjectTree();
     const user = userEvent.setup();
     const catalog = await mixedProjects();
@@ -6791,12 +6822,12 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "New thread in Strategy Docs" })).toBeNull();
     await user.keyboard("{Control>}n{/Control}");
     await screen.findByRole("region", { name: "New thread" });
-    expect(screen.getByRole("button", { name: "Project: No project" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Project: No Project" })).toBeVisible();
     expect(screen.queryByRole("dialog", { name: "Start a thread in" })).toBeNull();
     expect(createScratchProject).not.toHaveBeenCalled();
   });
 
-  it("omits No project when Git is required", async () => {
+  it("omits No Project when Git is required", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
     const initial = await codeApi.bootstrap();
@@ -6817,10 +6848,10 @@ describe("App", () => {
     await user.click(composeButton("New thread"));
     const picker = await screen.findByRole("dialog", { name: "Start a thread in" });
     expect(within(picker).getByRole("option", { name: /Octant/ })).toBeVisible();
-    expect(within(picker).queryByRole("option", { name: /No project/ })).toBeNull();
+    expect(within(picker).queryByRole("option", { name: /No Project/ })).toBeNull();
   });
 
-  it("binds a private Code folder on first send from No project before preparing its checkout", async () => {
+  it("binds a private Code folder on first send from No Project before preparing its checkout", async () => {
     const user = userEvent.setup();
     const prompt = "Sketch a prototype";
     const shell = client(codeDraftShellBootstrap(projectId));
@@ -6934,8 +6965,8 @@ describe("App", () => {
     await backFromLaunchHome(user);
     await screen.findByRole("button", { name: "Project: Octant" });
     await user.click(composeButton("New thread"));
-    await pickNewThreadProject(user, /No project/);
-    await screen.findByRole("button", { name: "Project: No project" });
+    await pickNewThreadProject(user, /No Project/);
+    await screen.findByRole("button", { name: "Project: No Project" });
     await user.type(screen.getByRole("textbox", { name: "First message" }), prompt);
     expect(createScratchProject).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Create thread" }));
@@ -7348,9 +7379,51 @@ describe("App", () => {
     );
   }, 15_000);
 
+  it("counts the open thread's question while a page covers the thread", async () => {
+    const user = userEvent.setup();
+    const codeApi = codes();
+    const listed = await codeApi.navigation();
+    vi.mocked(codeApi.navigation).mockResolvedValue({
+      ...listed,
+      runtime: [
+        {
+          threadId: codeThreadId,
+          executing: false,
+          awaitingInput: true,
+          awaitingKind: "user-input",
+        },
+      ],
+    } as never);
+    render(
+      <App
+        codeClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    // On screen the thread asks for itself.
+    expect(await screen.findByRole("button", { name: "Inbox" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "To-dos" }));
+
+    expect(await screen.findByRole("button", { name: "Inbox, 1 waiting" })).toBeVisible();
+  });
+
   it("leaves Home for the thread a Finished row opens", async () => {
     const user = userEvent.setup();
     const codeApi = codes();
+    // Its turn ended after this window last read the host, so the sidebar and
+    // Home both say Finished.
+    createCodeReadCursorStore().seedBaseline(0);
+    const activity = [{ threadId: codeThreadId, lastSequence: 40 }];
+    const codeBootstrap = await codeApi.bootstrap();
+    vi.mocked(codeApi.bootstrap).mockResolvedValue({ ...codeBootstrap, activity } as never);
+    const listed = await codeApi.navigation();
+    vi.mocked(codeApi.navigation).mockResolvedValue({ ...listed, activity } as never);
     vi.mocked(codeApi.queryBoard).mockImplementation(
       async () =>
         ({
@@ -7394,7 +7467,11 @@ describe("App", () => {
     await act(async () => {});
     expect(codeApi.queryBoard).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Home" }));
-    const finished = await screen.findByRole("region", { name: "Finished" }, { timeout: 4000 });
+    const finished = await screen.findByRole(
+      "region",
+      { name: "Finished since you looked" },
+      { timeout: 4000 },
+    );
     expect(codeApi.queryBoard).toHaveBeenCalled();
     await user.click(within(finished).getByRole("button", { name: "Open Controller foundation" }));
 
@@ -8090,7 +8167,7 @@ describe("App", () => {
     expect(environmentButton()).toHaveAttribute("aria-pressed", "true");
     const card = await within(dock).findByRole("region", { name: "Environment" });
     expect(await within(card).findByRole("region", { name: "Environment details" })).toBeVisible();
-    await user.click(within(card).getByRole("button", { name: "Back to tools" }));
+    await user.click(within(card).getByRole("button", { name: "Close Environment" }));
     expect(await screen.findByRole("button", { name: "Add tool" })).toBeVisible();
     expect(environmentButton()).toHaveFocus();
     expect(shellApi.execute.mock.calls.map(([command]) => command.kind)).not.toContain(
@@ -9894,7 +9971,8 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     expect(screen.queryByRole("menuitem", { name: "Image generator" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
-    await user.click(await screen.findByRole("button", { name: "Image generator" }));
+    await user.click(await screen.findByRole("button", { name: "New" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Image" }));
     expect(await screen.findByRole("region", { name: "Image generator" })).toBeVisible();
     // The generator is no place of its own; More, which holds Artifacts,
     // keeps the mark while it shows.
@@ -9943,14 +10021,15 @@ describe("App", () => {
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     expect(screen.queryByRole("menuitem", { name: "Image generator" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
-    await user.click(await screen.findByRole("button", { name: "Image generator" }));
+    await user.click(await screen.findByRole("button", { name: "New" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Image" }));
 
     const generator = await screen.findByRole("region", { name: "Image generator" });
     expect(await within(generator).findByRole("button", { name: "Create image" })).toBeEnabled();
     expect(within(generator).queryByText(/No image profile yet/)).not.toBeInTheDocument();
   });
 
-  it("starts a thread from Quick start and asks the host for the blank document beside it", async () => {
+  it("starts a thread from New and asks the host for the blank document beside it", async () => {
     const user = userEvent.setup();
     const chatApi = chats();
     const create = vi.fn(
@@ -9985,8 +10064,8 @@ describe("App", () => {
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
-    await user.click(await screen.findByRole("button", { name: "Quick start" }));
-    await user.click(await screen.findByRole("menuitem", { name: "New document" }));
+    await user.click(await screen.findByRole("button", { name: "New" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Document" }));
 
     // The thread comes first, so the blank document carries the thread it
     // was made in; the thread is named for what it starts.
@@ -12568,7 +12647,7 @@ describe("prompt links", () => {
     expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
     await user.click(await screen.findByRole("button", { name: /Switch Project/ }));
     const list = await screen.findByRole("dialog", { name: "Start a thread in" });
-    expect(within(list).queryByRole("option", { name: /No project/ })).toBeNull();
+    expect(within(list).queryByRole("option", { name: /No Project/ })).toBeNull();
     await user.click(within(list).getByRole("option", { name: /Octant fork/ }));
 
     await waitFor(() =>

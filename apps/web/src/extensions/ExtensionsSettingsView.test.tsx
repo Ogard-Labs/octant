@@ -1662,10 +1662,12 @@ describe("ExtensionsSettingsView", () => {
       })();
     }) as never;
     render(<ExtensionsSettingsView initialView="installed" client={c} scope={scope} />);
-    await waitFor(() =>
-      expect(screen.getByRole("status", { name: /extensions unavailable/i })).toBeInTheDocument(),
-    );
+    const line = await screen.findByText("Extensions could not be read.");
+    expect(line).toHaveAttribute("role", "status");
     expect(screen.queryByText(/private transport detail/i)).toBeNull();
+    // The line carries the way back: the same read, once more.
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(c.snapshot).toHaveBeenCalledTimes(2));
   });
 
   it("clears the preview and blocks stale confirm when a new search returns a different version/digest for the same extension/package IDs", async () => {
@@ -2246,18 +2248,28 @@ describe("ExtensionsSettingsView", () => {
         client={c}
         marketplaceFetchesEnabled={false}
         scope={scope}
+        sources={
+          <div data-setting-id="marketplace-fetches">
+            <button type="button">Marketplace fetches</button>
+          </div>
+        }
       />,
     );
     fireEvent.click(await findViewButton(/marketplace/i));
     expect(
-      screen.getByText(
-        /Marketplace fetches are off in Settings → Skills & Extensions → Marketplace/i,
-      ),
+      screen.getByText(/Marketplace fetches are off, so nothing here can/),
     ).toBeInTheDocument();
+    // Sources stand on Installed alone.
+    expect(screen.queryByRole("button", { name: "Marketplace fetches" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /search skills/i })).toBeDisabled();
     expect(c.calls.map((command) => command.kind)).not.toContain("search-skills");
     expect(c.calls.map((command) => command.kind)).not.toContain("inspect-package");
     expect(c.calls.map((command) => command.kind)).not.toContain("preview-skill");
+    // The line's button lands on the switch that holds the Marketplace back.
+    fireEvent.click(screen.getByRole("button", { name: "Open Sources" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Marketplace fetches" })).toHaveFocus(),
+    );
   });
 });
 

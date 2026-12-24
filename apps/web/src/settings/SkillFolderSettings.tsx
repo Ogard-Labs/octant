@@ -128,7 +128,7 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
       <div className="setgroup skill-folder-settings" aria-busy={busy}>
         {PROVIDER_FOLDERS.map((provider) => (
           <SettingRow
-            description={`Index the skills in ${provider.path}; each stays off until you trust and enable it.`}
+            description={`Lists the skills in ${provider.path}, each off until you trust it and turn it on.`}
             key={provider.id}
             label={provider.label}
             scope="host"
@@ -181,7 +181,7 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
           </SettingsCompactRow>
         ))}
         <SettingRow
-          description="Any folder of skill folders; links are ignored."
+          description="A folder that holds skill folders, where links are ignored."
           htmlFor={inputId}
           label="Added skill folders"
           scope="host"
@@ -256,11 +256,6 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
                 </li>
               ))}
             </ul>
-          )}
-          {(props.statuses?.length ?? 0) === 0 ? null : (
-            <p className="oct-row-detail">
-              Use Refresh to read the current catalog and folder status.
-            </p>
           )}
           {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
           {busy ? (

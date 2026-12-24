@@ -12,17 +12,18 @@ const OptionalQuestion = lazy(() => import("./OptionalQuestion"));
 
 const holdMessage: Readonly<Record<ThreadMessageQueueHoldReason, string>> = {
   paused: "The queue is paused.",
-  "host-restart": "Octant restarted. The queue continues when it safely can, or resume it now.",
+  "host-restart":
+    "Octant restarted. The queue continues when it safely can, or choose Resume queue.",
   "delivery-unknown": "Octant is checking whether the message started. It will not be sent twice.",
   "binding-changed":
-    "Thread settings changed. Restore them or requeue the messages before sending.",
+    "Settings changed since these were written. Change them back and choose Resume queue, or remove the messages and send them again.",
   "authority-revoked": "This window no longer has permission to continue the queue.",
   cancelled: "Nothing is sent until you resume.",
-  failed: "The last turn failed. Review the queue before resuming.",
+  failed: "The last turn failed. Check the messages, then choose Resume queue.",
   "thread-unavailable": "This thread is unavailable.",
   "content-unavailable": "A queued message cannot be read. Remove it and write it again.",
   "admission-refused":
-    "This computer refused to start the message. Check the thread before resuming.",
+    "This computer refused to start the message. Check the thread, then choose Resume queue.",
 };
 
 const QUEUE_UNAVAILABLE = "The message queue is unavailable. Your draft stays here.";
@@ -166,7 +167,7 @@ export function ThreadMessageQueue({
   const folded = foldable && !unfolded;
   const reason =
     holdReason === "content-unavailable" && !missingContent
-      ? "A message was unreadable. Review the queue before resuming."
+      ? "A message was unreadable. Check the others, then choose Resume queue."
       : holdReason === undefined
         ? undefined
         : stoppedHold

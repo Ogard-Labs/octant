@@ -9,6 +9,21 @@ export function turnDurationLabel(seconds: number): string {
 }
 
 /**
+ * A finished stretch as a person says it: a unit that is zero is left out, and
+ * the seconds go once they no longer matter ("37s", "1m 5s", "2m", "12m",
+ * "1h 5m"). The running clock keeps every place, so its digits do not jump.
+ */
+function finishedDurationLabel(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  if (minutes >= 60) {
+    const hours = `${Math.floor(minutes / 60)}h`;
+    return minutes % 60 === 0 ? hours : `${hours} ${minutes % 60}m`;
+  }
+  if (minutes >= 10 || (minutes > 0 && seconds % 60 === 0)) return `${minutes}m`;
+  return turnDurationLabel(seconds);
+}
+
+/**
  * How long a finished turn took, from when it was created to its last change.
  * Only a completed turn reports it: for any other outcome the last change is
  * whatever ended it, which is not the same as time spent working.
@@ -24,7 +39,7 @@ export function turnWorkedFor(
   if (Number.isNaN(started) || Number.isNaN(ended)) return undefined;
   const seconds = Math.floor((ended - started) / 1000);
   if (seconds < 1) return undefined;
-  return `Worked for ${turnDurationLabel(seconds)}`;
+  return `Worked for ${finishedDurationLabel(seconds)}`;
 }
 
 /**

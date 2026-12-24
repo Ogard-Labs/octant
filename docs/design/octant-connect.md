@@ -479,8 +479,10 @@ computers the person does not have, and that none of their own ever asked.
   open, and adds the person's computers to its list by itself.
 - **Settings › Computers & devices** holds the same question and choices, the computers
   and devices, linking a provider, the profile copy, a guide to setting a service
-  up and Sign out ([Settings](settings.md#octant-connect)). A paired browser says
-  that a computer is signed in on that computer.
+  up, Sign out, and signing everything out, last under Account
+  ([Settings](settings.md#octant-connect)). A paired browser says
+  that each computer signs itself in, in its own Octant app or with
+  `octant connect`.
 - **The phone** offers it on its first screen beside pairing with a code, first
   under Add computer, and in Settings. It asks one thing on each page, shows the
   code it is accepted by, and ends on the person's computers and an offer to turn

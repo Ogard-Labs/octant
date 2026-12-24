@@ -282,7 +282,7 @@ export interface DraftThreadWorkspaceProps {
    */
   readonly defaultFolder?: string;
   /**
-   * Whether Work starts a No project thread in its own scratch folder on send
+   * Whether Work starts a No Project thread in its own scratch folder on send
    * rather than provisioning the shared default Work Project up front.
    */
   readonly workScratchFolders?: boolean;

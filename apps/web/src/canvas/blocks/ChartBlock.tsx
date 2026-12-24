@@ -1606,7 +1606,10 @@ function ChartData({
   );
   if (still) return <div className="sr-only">{tables}</div>;
   return (
-    <OctantCollapsible className="canvas-block__chart-data" summary="View chart data">
+    <OctantCollapsible
+      className="canvas-block__chart-data canvas-block__tools"
+      summary="View chart data"
+    >
       <div className="canvas-block__chart-copy">
         <CopyDataButton source={() => readings.current} />
         {canvasChartDrawsSmallMultiples(block) ? null : <CopyPictureButton picture={picture} />}

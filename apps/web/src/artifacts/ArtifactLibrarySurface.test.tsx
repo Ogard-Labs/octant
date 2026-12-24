@@ -1,9 +1,10 @@
 import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library";
+import type { ArtifactMirrorSettings } from "@octant/contracts/artifact-mirror";
 import type { CanvasTagCommandResult } from "@octant/contracts/canvas-tags";
 import type { CanvasExportOfferList } from "@octant/contracts/canvas-export";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INITIAL_ARTIFACT_FILTERS } from "./useArtifactLibrary";
 
 const exportOffers = vi.fn<(canvasId: string) => Promise<CanvasExportOfferList>>();
@@ -14,6 +15,9 @@ const exportHistory = vi.fn();
 const changeTag = vi.fn<(command: unknown) => Promise<CanvasTagCommandResult>>();
 
 const refreshLibrary = vi.fn();
+
+/** What the host answers in place of the filled listing and the mirror it never sent. */
+const shown = vi.hoisted((): { listing?: unknown; mirror?: unknown } => ({}));
 
 vi.mock("@octant/client-runtime/canvas-client", () => ({
   createCanvasClient: () => ({
@@ -33,7 +37,7 @@ vi.mock("@octant/client-runtime/artifact-library-client", async (importOriginal)
 vi.mock("./useArtifactLibrary", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./useArtifactLibrary")>()),
   useArtifactLibrary: () => ({
-    listing,
+    listing: shown.listing ?? listing,
     filters: INITIAL_ARTIFACT_FILTERS,
     setFilters: vi.fn(),
     busy: false,
@@ -44,7 +48,7 @@ vi.mock("./useArtifactLibrary", async (importOriginal) => ({
 
 vi.mock("./useArtifactMirror", () => ({
   useArtifactMirror: () => ({
-    settings: undefined,
+    settings: shown.mirror,
     projects: [],
     busy: false,
     message: undefined,
@@ -196,13 +200,13 @@ describe("ArtifactLibrarySurface export", () => {
     await act(async () => {
       resolvers.get(secondCanvasId)?.(offersFor(secondCanvasId, "Second copy"));
     });
-    await screen.findAllByText("Second copy");
+    await screen.findAllByText(/^Second copy/);
     await act(async () => {
       resolvers.get(firstCanvasId)?.(offersFor(firstCanvasId, "First copy"));
     });
 
-    expect(screen.queryByText("First copy")).toBeNull();
-    expect(screen.getAllByText("Second copy").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^First copy/)).toBeNull();
+    expect(screen.getAllByText(/^Second copy/).length).toBeGreaterThan(0);
   });
 });
 
@@ -373,5 +377,68 @@ describe("ArtifactLibrarySurface synced artifacts", () => {
       threadId: "40000000-0000-4000-8000-000000000001",
     });
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith(opened));
+  });
+});
+
+describe("ArtifactLibrarySurface file mirroring", () => {
+  const nothingMade = {
+    ...listing,
+    entries: [],
+    synced: [],
+    matchCount: 0,
+  } satisfies ArtifactLibraryListing;
+
+  function mirror(overrides: Partial<Record<keyof ArtifactMirrorSettings, unknown>>) {
+    return {
+      kind: "artifact-mirror-settings",
+      fallback: { kind: "global-folder", canonicalRoot: "/Users/person/Octant/Artifacts" },
+      overrides: [],
+      autoCommit: false,
+      version: 0,
+      updatedAt: "2026-08-18T10:00:00.000Z",
+      ...overrides,
+    };
+  }
+
+  function configure() {
+    render(<ArtifactLibrarySurface onOpen={vi.fn()} serverUrl="http://127.0.0.1:1" />);
+    return screen.queryByRole("button", { name: "Configure file mirroring" });
+  }
+
+  afterEach(() => {
+    delete shown.listing;
+    delete shown.mirror;
+  });
+
+  it("leaves mirroring out of an empty library while the host stands on its own default folder", () => {
+    shown.listing = nothingMade;
+    shown.mirror = mirror({});
+    expect(configure()).toBeNull();
+  });
+
+  it("offers mirroring once something is made, whoever chose the folder", () => {
+    shown.mirror = mirror({});
+    expect(configure()).not.toBeNull();
+  });
+
+  it("keeps a folder somebody chose in reach of an empty library", () => {
+    shown.listing = nothingMade;
+    shown.mirror = mirror({ version: 1 });
+    expect(configure()).not.toBeNull();
+  });
+
+  it("keeps a mirror chosen for one Project in reach of an empty library", () => {
+    shown.listing = nothingMade;
+    shown.mirror = mirror({
+      fallback: { kind: "internal-only" },
+      overrides: [
+        {
+          projectId: "20000000-0000-4000-8000-000000000001",
+          destination: { kind: "project-repository", relativeDirectory: "docs/artifacts" },
+        },
+      ],
+      version: 2,
+    });
+    expect(configure()).not.toBeNull();
   });
 });

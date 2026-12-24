@@ -107,8 +107,7 @@ export interface ReaderPagesContainerProps {
     | "openCanvas"
     | "openChatThread"
     | "openCodeThread"
-    | "openDesignStudio"
-    | "openQuickStart"
+    | "startArtifact"
     | "openDraftInActiveProject"
     | "openDraftThread"
     | "openInbox"
@@ -116,6 +115,7 @@ export interface ReaderPagesContainerProps {
     | "openProjectPullRequestChat"
     | "openProject"
     | "openProjectCreate"
+    | "openProjects"
     | "openSelectedProject"
     | "openSettings"
     | "openSubagentRequest"
@@ -1031,6 +1031,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           : {})}
         boardProjects={boardProjects}
         onSelectProjectPullRequest={actions.selectProjectPullRequest}
+        onOpenProjects={actions.openProjects}
         onStartPullRequestThread={(row) =>
           startDraftFromPage(actions, {
             kind: "prompt",
@@ -1199,11 +1200,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           actions.setArtifactLibraryOpen(false);
           actions.createChat();
         }}
-        onNewDesign={() => {
-          void actions.openDesignStudio();
-        }}
-        onQuickStart={(start) => {
-          void actions.openQuickStart(start);
+        onStartArtifact={(start) => {
+          void actions.startArtifact(start);
         }}
         onOpenArtifact={(entry) => {
           actions.setArtifactLibraryOpen(false);

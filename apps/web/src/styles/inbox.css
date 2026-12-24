@@ -95,8 +95,7 @@
   font-size: var(--oct-text-xs);
 }
 
-.inbox-card__note,
-.inbox-card__empty {
+.inbox-card__note {
   margin: 0;
   padding: var(--oct-space-1) var(--oct-space-2);
 }
@@ -115,18 +114,6 @@
   display: block;
   height: 12px;
   border-radius: var(--oct-radius-sm);
-}
-
-.inbox-card__empty {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-}
-
-.inbox-card__empty > p {
-  margin: 0;
 }
 
 /* Rows are divided by a hairline as wide as their words, and the row under the

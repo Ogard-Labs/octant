@@ -1003,7 +1003,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
     );
     await user.click(screen.getByRole("combobox", { name: "Project for the new thread" }));
     expect(screen.queryByRole("option", { name: "Private notes" })).toBeNull();
-    await user.click(await screen.findByRole("option", { name: "No project" }));
+    await user.click(await screen.findByRole("option", { name: "No Project" }));
     await user.click(opener);
     expect(createScratchProject).not.toHaveBeenCalled();
     await user.click(opener);

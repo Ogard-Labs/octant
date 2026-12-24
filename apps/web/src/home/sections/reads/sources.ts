@@ -31,7 +31,6 @@ import type {
 } from "@octant/contracts/thread-move-requests";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CodeBoardCoordinators } from "../../../code/codeBoardCoordinators";
 import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
 import type { PendingRequestRowsSource } from "../../../pendingRequests/usePendingRequestRows";
 import type { ThreadProviderIdentity } from "../../../shell/navigationModel";
@@ -100,19 +99,16 @@ export interface RecentWorkReadSource {
   readonly listedInSidebar: boolean;
 }
 
-/** Threads whose turn ended and which nobody has marked Done. */
+/** The threads the sidebar counts as Finished. */
 export interface FinishedThreadsReadSource {
-  /** Every thread the window lists, so one that asks or runs again is not also here. */
   readonly threads: ReadonlyArray<WorkingNowThread>;
   readonly projectNames: ReadonlyMap<string, string>;
-  /** Whether the window's Work threads are on. */
-  readonly work: boolean;
-  readonly coordinators: CodeBoardCoordinators | undefined;
+  readonly onOpenThread: (thread: WorkingNowThread) => void;
   /** Opens a Code thread on its changes. */
   readonly onReview: (entry: BoardEntry) => void;
   /** Absent where the window cannot send it. */
   readonly onMarkDone?: MarkThreadDone | undefined;
-  /** The Inbox, which lists every finished thread. */
+  /** The Inbox, which lists every finished thread nobody has marked done. */
   readonly onOpenAll: () => void;
 }
 
@@ -158,8 +154,9 @@ export interface RepositoriesReadSource {
 
 export type BranchesToPushReadResult =
   | { readonly status: "ready"; readonly view: CodeBranchesToPushView }
-  | { readonly status: "unavailable"; readonly sentence: string }
-  | { readonly status: "failed" };
+  | { readonly status: "unavailable"; readonly sentence: string };
+
+type RepositoriesReadResult = Exclude<YourRepositoriesReadResult, { readonly status: "failed" }>;
 
 export interface BranchesToPushReadSource {
   readonly availability: HomeReadAvailability;
@@ -434,16 +431,17 @@ export interface TodayTurns {
  * The fetches Home makes at most once per Refresh: the pull-request snapshot
  * (Pull requests and Failing checks), the automations list (Automations and
  * Failing checks), the open issues (Open issues and New issues) and today's
- * turns. A fetch no shown read needs is never called.
+ * turns. A fetch no shown read needs is never called, and one that could not
+ * read rejects, so every list keeps its last answer by the same rule.
  */
 export interface HomeSharedReads {
   /** Counts Refreshes: each one makes every read look again. */
   readonly generation: number;
   readonly pullRequests: (() => Promise<CodeProjectPullRequestView>) | undefined;
   readonly automations: (() => Promise<ReadonlyArray<AutomationSummary>>) | undefined;
-  readonly issues: (() => Promise<OpenIssues | undefined>) | undefined;
+  readonly issues: (() => Promise<OpenIssues>) | undefined;
   readonly turns: (() => Promise<TodayTurns>) | undefined;
-  readonly repositories: (() => Promise<YourRepositoriesReadResult>) | undefined;
+  readonly repositories: (() => Promise<RepositoriesReadResult>) | undefined;
   readonly branchesToPush: (() => Promise<BranchesToPushReadResult>) | undefined;
   /** Deduplicated per-Canvas read for pinned Canvas blocks, refreshed per generation. */
   readonly canvasDocument?: ((canvasId: CanvasId) => Promise<CanvasGetOutcome>) | undefined;
@@ -474,7 +472,7 @@ async function readBranchesToPushResult(
         return { status: "unavailable", sentence: "This computer cannot check local branches." };
       }
     }
-    return { status: "failed" };
+    throw error;
   }
 }
 
@@ -520,7 +518,7 @@ export function useHomeSharedReads(sources: HomeReadSources, generation: number)
               !linear?.length &&
               (github === undefined || linear === undefined)
             ) {
-              return undefined;
+              throw new Error("Neither GitHub's nor Linear's issues could be read.");
             }
             return { github: github ?? [], linear: linear ?? [] };
           })
@@ -540,14 +538,17 @@ export function useHomeSharedReads(sources: HomeReadSources, generation: number)
             }),
       repositories:
         repositoriesReadable && repositoriesClient !== undefined
-          ? once(() =>
-              readYourRepositories({
+          ? once(async () => {
+              const result = await readYourRepositories({
                 client: repositoriesClient,
                 cloneClient: repositoriesCloneClient,
                 localRepositoryKeys: localRepositoryKeysRef.current,
                 refresh: generation > 0,
-              }),
-            )
+              });
+              if (result.status === "failed")
+                throw new Error("Your repositories could not be read.");
+              return result;
+            })
           : undefined,
       branchesToPush:
         branchesReadable && readBranchesToPush !== undefined
@@ -591,7 +592,9 @@ export type Loaded<T> =
 
 /**
  * One shared fetch's answer. A Refresh hands a new fetch; until it answers the
- * last answer stays drawn, so a Refresh never brings a placeholder back.
+ * last answer stays drawn, so a Refresh never brings a placeholder back. It
+ * stays when the new fetch fails too: the page's head says it could not
+ * refresh, and how old what it shows is.
  */
 export function useLoaded<T>(load: (() => Promise<T>) | undefined): Loaded<T> {
   const [loaded, setLoaded] = useState<Loaded<T>>({ status: "loading" });
@@ -603,7 +606,9 @@ export function useLoaded<T>(load: (() => Promise<T>) | undefined): Loaded<T> {
         if (active) setLoaded({ status: "ready", value });
       },
       () => {
-        if (active) setLoaded({ status: "failed" });
+        if (active) {
+          setLoaded((shown) => (shown.status === "ready" ? shown : { status: "failed" }));
+        }
       },
     );
     return () => {

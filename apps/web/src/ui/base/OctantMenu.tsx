@@ -179,6 +179,8 @@ export interface OctantMenuItem {
 }
 
 export interface OctantMenuAction {
+  /** The quiet heading this action stands under, said once over the actions that share it. */
+  readonly caption?: string;
   /** The danger ink, as on an item. */
   readonly destructive?: boolean;
   readonly disabled?: boolean;
@@ -202,6 +204,8 @@ export interface OctantMenuProps {
   readonly side?: "bottom" | "left";
   readonly actions?: ReadonlyArray<OctantMenuAction>;
   readonly items: ReadonlyArray<OctantMenuItem>;
+  /** The quiet heading over an action menu's items, where its actions stand under their own. */
+  readonly itemsCaption?: string | undefined;
   readonly onValueChange: (value: string) => void;
   readonly trigger: ReactNode;
   /**
@@ -220,6 +224,32 @@ export interface OctantMenuProps {
   readonly value: string;
   /** Action menus invoke every enabled item, including the current value. */
   readonly selectionMode?: "radio" | "action";
+}
+
+/** The actions under each caption, in the order the captions first appear. */
+function actionGroups(actions: ReadonlyArray<OctantMenuAction>) {
+  const groups = new Map<string | undefined, Array<OctantMenuAction>>();
+  for (const action of actions) {
+    const group = groups.get(action.caption);
+    if (group === undefined) groups.set(action.caption, [action]);
+    else group.push(action);
+  }
+  return [...groups];
+}
+
+/** Rows under a quiet heading that also names their group; without one, the rows alone. */
+function CaptionedGroup(props: {
+  readonly caption: string | undefined;
+  readonly children: ReactNode;
+}) {
+  return props.caption === undefined ? (
+    props.children
+  ) : (
+    <OctantMenuGroup>
+      <OctantMenuGroupLabel>{props.caption}</OctantMenuGroupLabel>
+      {props.children}
+    </OctantMenuGroup>
+  );
 }
 
 /** Octant menu adapter over the owned shadcn/Base UI DropdownMenu recipe. */
@@ -282,22 +312,24 @@ export function OctantMenu(props: OctantMenuProps) {
         >
           <DropdownMenuPopup className="window-no-drag">
             {props.selectionMode === "action" ? (
-              props.items.map((item, index) => (
-                <Fragment key={item.value}>
-                  {item.startsGroup === true ? <DropdownMenuSeparator /> : null}
-                  <DropdownMenuItem
-                    aria-labelledby={labelId(index)}
-                    {...(item.description === undefined
-                      ? {}
-                      : { "aria-describedby": descriptionId(index) })}
-                    {...(item.destructive === true ? { destructive: true } : {})}
-                    {...(item.disabled === true ? { disabled: true } : {})}
-                    onClick={() => props.onValueChange(item.value)}
-                  >
-                    {itemBody(item, index)}
-                  </DropdownMenuItem>
-                </Fragment>
-              ))
+              <CaptionedGroup caption={props.itemsCaption}>
+                {props.items.map((item, index) => (
+                  <Fragment key={item.value}>
+                    {item.startsGroup === true ? <DropdownMenuSeparator /> : null}
+                    <DropdownMenuItem
+                      aria-labelledby={labelId(index)}
+                      {...(item.description === undefined
+                        ? {}
+                        : { "aria-describedby": descriptionId(index) })}
+                      {...(item.destructive === true ? { destructive: true } : {})}
+                      {...(item.disabled === true ? { disabled: true } : {})}
+                      onClick={() => props.onValueChange(item.value)}
+                    >
+                      {itemBody(item, index)}
+                    </DropdownMenuItem>
+                  </Fragment>
+                ))}
+              </CaptionedGroup>
             ) : (
               <DropdownMenuRadioGroup
                 onValueChange={(value) => {
@@ -330,26 +362,30 @@ export function OctantMenu(props: OctantMenuProps) {
                 ))}
               </DropdownMenuRadioGroup>
             )}
-            {props.actions === undefined || props.actions.length === 0 ? null : (
-              <>
-                {props.items.length > 0 ? <DropdownMenuSeparator /> : null}
-                {props.actions.map((action) => (
-                  <DropdownMenuItem
-                    key={action.label}
-                    {...(action.destructive === true ? { destructive: true } : {})}
-                    {...(action.disabled === true ? { disabled: true } : {})}
-                    onClick={action.onSelect}
-                  >
-                    {hasIcons ? (
-                      <span aria-hidden="true" className={menuIconColumn}>
-                        {action.icon}
-                      </span>
-                    ) : null}
-                    <span className="truncate">{action.label}</span>
-                  </DropdownMenuItem>
-                ))}
-              </>
-            )}
+            {actionGroups(props.actions ?? []).map(([caption, actions], index) => (
+              <Fragment key={caption ?? ""}>
+                {caption === undefined && (index > 0 || props.items.length > 0) ? (
+                  <DropdownMenuSeparator />
+                ) : null}
+                <CaptionedGroup caption={caption}>
+                  {actions.map((action) => (
+                    <DropdownMenuItem
+                      key={action.label}
+                      {...(action.destructive === true ? { destructive: true } : {})}
+                      {...(action.disabled === true ? { disabled: true } : {})}
+                      onClick={action.onSelect}
+                    >
+                      {hasIcons ? (
+                        <span aria-hidden="true" className={menuIconColumn}>
+                          {action.icon}
+                        </span>
+                      ) : null}
+                      <span className="truncate">{action.label}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </CaptionedGroup>
+              </Fragment>
+            ))}
           </DropdownMenuPopup>
         </DropdownMenuPositioner>
       </DropdownMenuPortal>

@@ -12,6 +12,7 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import {
+  SettingAnchor,
   SettingRow,
   SettingsAddField,
   SettingsCompactRow,
@@ -150,9 +151,14 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
       <>
         <div className="setgroup">
           {settings.tools.length === 0 ? (
-            <SettingsState kind="empty">
-              No tool is blocked. Each provider runs its own.
-            </SettingsState>
+            <SettingAnchor
+              focused={props.focusedSetting === "blocked-tools"}
+              settingId="blocked-tools"
+            >
+              <SettingsState kind="empty">
+                No tool is blocked. Each provider runs its own.
+              </SettingsState>
+            </SettingAnchor>
           ) : (
             settings.tools.map((entry, index) => (
               <SettingsCompactRow
@@ -187,6 +193,9 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
             {/* The tool's name, its provider and Block are one line at the
                 row's end, so the title keeps its sentence beside them. */}
             <SettingsAddField
+              addDisabled={busy || draft.trim() === ""}
+              addLabel="Block"
+              onAdd={block}
               error={
                 problem?.field === true ? (
                   <OctantFieldError id={`${ids}-error`}>{problem.text}</OctantFieldError>
@@ -224,9 +233,6 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
                 options={PROVIDERS.map((id) => ({ id, label: PRODUCT[id] }))}
                 value={provider}
               />
-              <OctantButton disabled={busy || draft.trim() === ""} onClick={block} type="button">
-                Block
-              </OctantButton>
             </SettingsAddField>
           </SettingRow>
         </div>

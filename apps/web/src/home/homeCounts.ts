@@ -6,7 +6,11 @@ export interface HomeThreadCounts {
   readonly needYou: number;
   /** Every working thread that is not snoozed or settled, wherever the sidebar lists it. */
   readonly working: number;
+  /** The threads the sidebar counts as Finished. */
+  readonly finished: number;
 }
+
+const FINISHED_SINCE = "finished since you looked";
 
 const WORDS = [
   "No",
@@ -22,15 +26,10 @@ const WORDS = [
   "Ten",
 ] as const;
 
-/** A count as a sentence starts with it: in words to ten, then in digits. */
-function counted(count: number): string {
-  return WORDS[count] ?? String(count);
-}
-
 /**
- * The one sentence under Home's title: "Two threads need you and one is
- * working." It says only what the window counts, and a count of none is left
- * out.
+ * The one sentence under Home's title: "Two threads need you, one is working
+ * and three finished since you looked." It says only what the window counts,
+ * and a count of none is left out.
  *
  * `requests` is how many requests the window's own list holds, undefined
  * until that list has answered. The count of threads leaves out what no
@@ -42,26 +41,25 @@ function countsSentence(
   counts: HomeThreadCounts,
   requests: number | undefined,
 ): string | undefined {
-  const { needYou, working } = counts;
-  const works = (rest: string) =>
-    `${counted(working)} ${working === 1 ? "thread is" : "threads are"} ${rest}`;
-  const asks =
-    needYou > 0
-      ? `${counted(needYou)} ${needYou === 1 ? "thread needs" : "threads need"} you`
-      : requests !== undefined && requests > 0
-        ? `${counted(requests)} ${requests === 1 ? "request needs" : "requests need"} you`
-        : undefined;
-  if (asks === undefined) {
-    if (working > 0) return works("working.");
+  const clauses: string[] = [];
+  // What was counted is named once: "Two threads need you, one is working".
+  let named: string | undefined;
+  const say = (count: number, noun: string, one: string, many: string) => {
+    if (count === 0) return;
+    const what = named === noun ? "" : ` ${noun}${count === 1 ? "" : "s"}`;
+    named = noun;
+    const number = WORDS[count] ?? String(count);
+    const word = clauses.length === 0 ? number : number.toLowerCase();
+    clauses.push(`${word}${what} ${count === 1 ? one : many}`);
+  };
+  if (counts.needYou > 0) say(counts.needYou, "thread", "needs you", "need you");
+  else say(requests ?? 0, "request", "needs you", "need you");
+  say(counts.working, "thread", "is working", "are working");
+  say(counts.finished, "thread", FINISHED_SINCE, FINISHED_SINCE);
+  const last = clauses.pop();
+  if (last === undefined)
     return requests === undefined ? undefined : "Nothing needs you right now.";
-  }
-  if (working === 0) return `${asks}.`;
-  if (needYou === 0) return `${asks} and ${lowerFirst(works("working."))}`;
-  return `${asks} and ${lowerFirst(counted(working))} ${working === 1 ? "is" : "are"} working.`;
-}
-
-function lowerFirst(text: string): string {
-  return text.charAt(0).toLowerCase() + text.slice(1);
+  return `${clauses.length === 0 ? "" : `${clauses.join(", ")} and `}${last}.`;
 }
 
 /** The line under Home's title: the day, then the sentence of counts once there is one to say. */

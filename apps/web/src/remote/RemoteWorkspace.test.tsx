@@ -1923,8 +1923,11 @@ describe("RemoteWorkspace", () => {
       />,
     );
     expect(
-      (await screen.findAllByText("Boat Box is suspended. Resume it in Settings › Permissions."))
-        .length,
+      (
+        await screen.findAllByText(
+          "Boat Box is suspended. Resume it in Settings › Computers & devices.",
+        )
+      ).length,
     ).toBeGreaterThan(0);
     expect(cloudMachinesCommand).not.toHaveBeenCalled();
     readOnlyView.unmount();

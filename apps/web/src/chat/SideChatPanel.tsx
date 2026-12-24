@@ -5,11 +5,11 @@ import type {
   SideChatSidecar,
   ThreadMentionRequestId,
 } from "@octant/contracts";
-import { MessagesSquare } from "../ui/icons";
+import { MessagesSquare, RefreshCw } from "../ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useDockBarPlacement } from "../shell/dockBarControls";
-import { OctantButton } from "../ui/base/OctantButton";
-import { OctantAlert } from "../ui/base/OctantAlert";
+import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 
 export interface SideChatPanelProps {
   /** The workspace thread this Side Chat asks about, if one is open. */
@@ -40,7 +40,7 @@ type SideChatState =
   | { readonly kind: "idle" }
   | { readonly kind: "opening" }
   | { readonly kind: "open"; readonly sidecar: SideChatSidecar }
-  | { readonly kind: "unavailable"; readonly reason: string };
+  | { readonly kind: "unavailable" };
 
 /**
  * Side Chat tab surface.
@@ -79,10 +79,7 @@ export function SideChatPanel(props: SideChatPanelProps) {
         onSidecarOpenedRef.current?.(opened.sidecar);
       } catch {
         if (!cancelled) {
-          setState({
-            kind: "unavailable",
-            reason: "Side Chat is unavailable for this thread.",
-          });
+          setState({ kind: "unavailable" });
         }
       }
     })();
@@ -101,20 +98,23 @@ export function SideChatPanel(props: SideChatPanelProps) {
       className="side-chat"
       data-bar-hosted={hosted ? "true" : undefined}
     >
-      <header className="side-chat__header">
-        <p className="side-chat__title">
-          {hosted ? null : <MessagesSquare aria-hidden="true" size={16} />}
-          <span>
-            {hosted
-              ? props.sourceTitle === undefined
-                ? "About this thread"
-                : `About ${props.sourceTitle}`
-              : props.sourceTitle === undefined
-                ? "Side Chat"
-                : `Side Chat about ${props.sourceTitle}`}
-          </span>
-        </p>
-      </header>
+      {/* With no chat to be about anything, the pane is its state alone. */}
+      {client === undefined || state.kind === "idle" || state.kind === "unavailable" ? null : (
+        <header className="side-chat__header">
+          <p className="side-chat__title">
+            {hosted ? null : <MessagesSquare aria-hidden="true" size={16} />}
+            <span>
+              {hosted
+                ? props.sourceTitle === undefined
+                  ? "About this thread"
+                  : `About ${props.sourceTitle}`
+                : props.sourceTitle === undefined
+                  ? "Side Chat"
+                  : `Side Chat about ${props.sourceTitle}`}
+            </span>
+          </p>
+        </header>
+      )}
       {renderBody(state, props, () => setRetryToken((current) => current + 1))}
     </section>
   );
@@ -142,33 +142,34 @@ function sideChatNotice(sourceMode: SideChatSidecar["sourceMode"]): string {
 function renderBody(state: SideChatState, props: SideChatPanelProps, retry: () => void): ReactNode {
   if (props.client === undefined) {
     return (
-      <p className="side-chat__empty" role="status">
-        Side Chat is not available on this computer.
-      </p>
+      <ToolUnavailable
+        reason="Side Chat is not available on this computer."
+        title={toolCannotOpen("side-chat")}
+        tool="side-chat"
+      />
     );
   }
   if (state.kind === "idle") {
     return (
-      <p className="side-chat__empty" role="status">
-        Open a thread to ask about it here.
-      </p>
+      <ToolUnavailable
+        reason="Open a thread to ask about it here."
+        title="Side Chat needs a thread"
+        tool="side-chat"
+      />
     );
   }
   if (state.kind === "opening") {
-    return (
-      <p className="side-chat__empty" role="status">
-        Opening Side Chat…
-      </p>
-    );
+    return <OctantEmpty state="loading" title="Opening Side Chat" />;
   }
   if (state.kind === "unavailable") {
     return (
-      <div className="side-chat__empty">
-        <OctantAlert tone="warning">{state.reason}</OctantAlert>
-        <OctantButton onClick={retry} size="sm" type="button" variant="secondary">
-          Try again
-        </OctantButton>
-      </div>
+      <ToolUnavailable
+        action={{ label: "Try again", onClick: retry, glyph: RefreshCw }}
+        reason="This computer did not open a Side Chat for this thread."
+        failed
+        title={toolCannotOpen("side-chat")}
+        tool="side-chat"
+      />
     );
   }
   return props.renderSidecar(

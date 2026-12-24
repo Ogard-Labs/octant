@@ -32,9 +32,9 @@ export function waitingRequestCount(
 
 /**
  * Home's outline as its page will draw it, from what the window already
- * holds. Only what waits and what works is known before the page asks, so
- * only those have a place held, at as many rows as there are; a section the
- * window cannot promise is left out rather than drawn and taken away. What
+ * holds. What waits, what works and what finished is known before the page
+ * asks, so those have a place held, at as many rows as there are; a section
+ * the window cannot promise is left out rather than drawn and taken away. What
  * waits comes from the window's own list of requests once it has one: the
  * count of threads can say nobody needs an answer while a decision waits.
  */
@@ -49,7 +49,14 @@ export function homeOutline(
     counts,
     requests,
     sections: shown.flatMap(({ id }) => {
-      const rows = id === "needs-you" ? waiting : id === "working-now" ? counts.working : 0;
+      const rows =
+        id === "needs-you"
+          ? waiting
+          : id === "working-now"
+            ? counts.working
+            : id === "finished"
+              ? counts.finished
+              : 0;
       return rows === 0 ? [] : [{ id, rows: Math.min(rows, PROMISED_ROWS) }];
     }),
   };

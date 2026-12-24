@@ -246,7 +246,7 @@ a source folder path. The person reviews the destination Project, provider,
 model and access before confirmation. A changed binding or Project requires
 a new review before transfer.
 
-A **No project** thread can move to a new [scratch folder](workspace.md#scratch-folders).
+A **No Project** thread can move to a new [scratch folder](workspace.md#scratch-folders).
 The owner creates the destination folder from the move or shutdown review
 through a direct pairing, using the ordinary scratch command and a generic
 name. The source title stays private until confirmation. Creating the

@@ -68,7 +68,8 @@ Project, thread, and provider policy allow it. Any other state — `not-installe
 `host-prohibited`, `stale-catalog-epoch`, `broken`, `draining` — contributes no
 prompt, schema, tool, route, model, or capability.
 
-**Any ACP agent.** An agent a person adds from the public ACP registry or as
+**Any ACP agent.** In Settings › Providers & Models › Advanced › **ACP
+agents**, an agent a person adds from the public ACP registry or as
 their own local command takes the same three steps, with no one-step form:
 **Install**, **Trust** (which shows what trusting grants and whether the
 download was unverified) and **Turn on**, each its own journaled command that

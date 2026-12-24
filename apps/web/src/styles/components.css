@@ -1241,6 +1241,25 @@ html[data-octant-increased-contrast="true"] .folder-picker {
   pointer-events: none;
 }
 
+/* The corner is a header's, and a reply has one only while something is unusual
+   about its turn. Without it the first line of text runs into the corner, so
+   More stands in the space under the reply, or on the line that says it runs. */
+:where(
+    .turn-agent > .turn-action-menu:not(:has(> .turn-header:not(.turn-live-line))),
+    .turn-action-menu:has(> .turn-agent):not(
+      :has(> .turn-agent > .turn-header:not(.turn-live-line))
+    )
+  )
+  > .turn-action-menu__more {
+  top: auto;
+  bottom: calc(var(--oct-space-5) * -1);
+}
+
+:where(.turn-action-menu:has(> .turn-live-line, > .turn-agent > .turn-live-line))
+  > .turn-action-menu__more {
+  bottom: calc(var(--oct-space-1) * -1.5);
+}
+
 .turn-action-menu:hover .turn-action-menu__more,
 .turn-action-menu:focus-within .turn-action-menu__more,
 .turn-action-menu__more:has([aria-expanded="true"]),
@@ -1268,9 +1287,8 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 }
 
 /* ── Turn header ───────────────────────────────────────────────────────────
-   Active and exceptional outcomes stay above the reply; successful metadata
-   follows the reply without a redundant success announcement.
-   Provider/model provenance is available in the header's hover details.
+   Active and exceptional outcomes stand above the reply. A completed turn has
+   no header: who answered, when and for how long is the reply's foot line.
    Status colour is the only colour; the interface face, not the code face,
    because "Failed" is a sentence to the person, not an identifier. */
 .turn-header {
@@ -1336,19 +1354,6 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
 
 .turn-header__status[data-tone="held"] {
   color: var(--octant-warning-text);
-}
-
-.turn-agent:has(> .turn-header[data-outcome="completed"]),
-.turn-agent > .turn-action-menu:has(> .turn-header[data-outcome="completed"]) {
-  display: flex;
-  flex-direction: column;
-}
-
-/* An empty one (its details only in the tooltip) adds no space. */
-.turn-agent > .turn-header[data-outcome="completed"]:not(:empty),
-.turn-agent > .turn-action-menu > .turn-header[data-outcome="completed"]:not(:empty) {
-  order: 1;
-  margin: var(--oct-space-2) 0 0;
 }
 
 /* The reason is a sentence to read, in the primary ink a reply is read in:
@@ -2038,23 +2043,21 @@ html[data-octant-window-inactive="true"] .octant-slider::-webkit-slider-thumb {
 }
 
 /* A row that shows only on hover stands in the space between two rows, not on
-   top of it. Added to the transcript's 20px, the two reserved rows put 56px
-   between a message and its reply and 68px between turns, and a short thread
-   read as scattered lines. Only a row that ends its turn gives the space up, so
-   nothing that follows it is ever covered. An older reply's row gives up 20 of
-   its 28px, as a message's row does, in every mode: given up whole, the row it
-   shows on hover ended 8px inside the next message's box. Where the row stands
-   in a turn's menu, the menu gives the space up, so More, at the menu's foot,
-   stays on the row's line in every turn kind: given up by the row, it passed
-   through a stopped turn's menu and left More 20px under the row. */
+   top of it. Added to the transcript's 20px, the reserved row put 56px between
+   a message and its reply, and a short thread read as scattered lines. Only a
+   row that ends its turn gives the space up, so nothing that follows it is
+   ever covered. */
 .turn-user > .turn-message-meta:last-child,
-.turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,
-.turn-agent > .turn-actions:last-child:not([data-latest="true"]),
-.turn-agent
-  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty))):has(
-    > .turn-actions:not([data-latest="true"])
-  ) {
+.turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child {
   margin-bottom: calc(var(--oct-space-5) * -1);
+}
+
+/* An older reply's foot line is always read, so it gives up only what its 28px
+   row holds over its words. Where the line stands in a turn's menu the menu
+   gives it up, so More, at the menu's foot, stays on the line. */
+.turn-agent > .turn-actions:last-child:not([data-latest="true"]),
+.turn-agent > .turn-action-menu:has(> .turn-actions:not([data-latest="true"])) {
+  margin-bottom: calc(var(--oct-space-2) * -1);
 }
 
 @media (hover: none) {
@@ -2069,48 +2072,110 @@ html[data-octant-increased-contrast="true"] .turn-message-meta {
   pointer-events: auto;
 }
 
-/* The action row that ends a finished agent reply. It always holds its 28px so
-   showing it moves nothing: the thread's last reply keeps it visible, older
-   replies fade up gently on hover or focus, and touch and increased contrast
-   always show it. */
+/* The foot line that ends a finished agent reply: who answered, when and how
+   long, then the reply's actions at its end. The words always show. The buttons
+   keep their 28px whether they show or not, so showing them moves nothing: the
+   thread's last reply keeps them visible, older replies fade them up on hover
+   or focus, and touch and increased contrast always show them. */
 .turn-actions {
   display: flex;
+  min-width: 0;
   min-height: 28px;
   align-items: center;
+  gap: var(--oct-space-3);
+  margin-block-start: var(--oct-space-1);
+  container: turn-foot / inline-size;
+}
+
+/* More actions stands on this line, at its end. */
+.turn-action-menu .turn-actions {
+  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-1));
+}
+
+.turn-actions__facts {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.turn-actions__facts > * {
+  flex: none;
+}
+
+.turn-actions__facts > * + *::before {
+  content: "·";
+  margin-inline: var(--oct-space-2);
+}
+
+/* The model's name is the one part that may shorten. */
+.turn-actions__facts > .turn-actions__model {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
   gap: var(--oct-space-1);
+}
+
+.turn-actions__model > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.turn-actions__worked-for {
+  font-variant-numeric: tabular-nums;
+}
+
+/* On a phone's width the time and the duration would squeeze the name to a
+   letter; the duration is the part a finished turn can do without. */
+@container turn-foot (width < 380px) {
+  .turn-actions__model ~ .turn-actions__worked-for {
+    display: none;
+  }
+}
+
+.turn-actions__buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+  margin-inline-start: auto;
   color: var(--oct-meta);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
-.turn-actions[data-latest="true"],
-.turn-agent:hover .turn-actions,
-.turn-agent:focus-within .turn-actions,
-.turn-actions:focus-within {
+.turn-actions[data-latest="true"] .turn-actions__buttons,
+.turn-agent:hover .turn-actions__buttons,
+.turn-agent:focus-within .turn-actions__buttons,
+.turn-actions__buttons:focus-within,
+.turn-action-menu:has(.turn-actions[data-latest="true"]) > .turn-action-menu__more {
   opacity: 1;
   pointer-events: auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .turn-message-meta,
-  .turn-actions {
+  .turn-actions__buttons {
     transition: none;
   }
 }
 
-html[data-octant-reduced-motion="true"] :is(.turn-message-meta, .turn-actions) {
+html[data-octant-reduced-motion="true"] :is(.turn-message-meta, .turn-actions__buttons) {
   transition: none;
 }
 
 @media (hover: none) {
-  .turn-actions {
+  .turn-actions__buttons {
     opacity: 1;
     pointer-events: auto;
   }
 }
 
-html[data-octant-increased-contrast="true"] .turn-actions {
+html[data-octant-increased-contrast="true"] .turn-actions__buttons {
   opacity: 1;
   pointer-events: auto;
 }

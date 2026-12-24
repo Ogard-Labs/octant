@@ -35,10 +35,9 @@ export function EnvironmentContextSection(props: {
     fallback: scope.fallback,
   });
   if (reading.kind === "none") {
+    const none = noReading(scope.status, scope.usageReporting);
     return (
-      <p className="environment-context__none">
-        {noReadingLine(scope.status, scope.usageReporting)}
-      </p>
+      <EnvironmentRow detail={none.value} icon={Gauge} label="Current context" title={none.why} />
     );
   }
   const compaction = scope.compaction;
@@ -161,14 +160,21 @@ function formatShare(percent: number): string {
   return `${percent.toFixed(percent < 1 && percent > 0 ? 1 : 0)}%`;
 }
 
-function noReadingLine(status: string, usageReporting: string | undefined): string {
+/** What stands in for the reading, and the whole sentence behind it. */
+function noReading(
+  status: string,
+  usageReporting: string | undefined,
+): { readonly value: string; readonly why: string } {
   // Words that claim a provider never reports must not appear while a read is
   // still out, or for a provider that does report once it has something to say.
-  if (status === "loading" || status === "updating") return "Reading context use.";
-  if (usageReporting === "reported") return "No context use reported yet.";
+  if (status === "loading" || status === "updating")
+    return { value: "Reading", why: "Reading context use." };
+  if (usageReporting === "reported")
+    return { value: "None yet", why: "No context use reported yet." };
   // Only a provider the host has confirmed as not reporting is said not to.
   // A provider not yet observed, or one whose reporting is unconfirmed, got
   // the same permanent claim, which was false for it.
-  if (usageReporting === "not-reported") return "This provider does not report context use.";
-  return "No context use reported.";
+  if (usageReporting === "not-reported")
+    return { value: "Not reported", why: "This provider does not report context use." };
+  return { value: "Not reported", why: "No context use reported." };
 }

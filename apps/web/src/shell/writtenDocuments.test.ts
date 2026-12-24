@@ -82,7 +82,6 @@ describe("documents an agent turn writes", () => {
       ...choices.slice(0, 4),
       ...choices.slice(5, 8),
     ]);
-    expect(NO_WRITTEN_DOCUMENTS.documents).toEqual([]);
   });
 
   it("routes explicit local document choices without treating watch paths as written offers", () => {
@@ -141,34 +140,24 @@ describe("documents an agent turn writes", () => {
     expect(stillWritten).toBe(written);
   });
 
-  it("keeps every document the thread has as its outputs, once each, and forgets a deleted file", () => {
+  it("keeps showing a Canvas when a file the turn wrote is deleted", () => {
     const seen = noteExistingDocuments(NO_WRITTEN_DOCUMENTS, [
       { kind: "canvas", canvasId: "c-1", title: "Plan" },
     ]);
     const handoff = { kind: "file" as const, path: "docs/handoff.md" };
     const written = noteWrittenDocument(seen, handoff).offers;
-    const rewritten = noteWrittenDocument(written, handoff).offers;
-    expect(rewritten.documents).toEqual([
-      { kind: "canvas", canvasId: "c-1", title: "Plan" },
-      handoff,
-    ]);
-
-    const reopened = showWrittenDocument(rewritten, { kind: "canvas", canvasId: "c-1" });
-    expect(reopened.documents).toHaveLength(2);
-
+    const reopened = showWrittenDocument(written, { kind: "canvas", canvasId: "c-1" });
     const deleted = forgetDeletedWrittenDocument(reopened, new Set(["docs/handoff.md"]), new Set());
-    expect(deleted.documents).toEqual([{ kind: "canvas", canvasId: "c-1", title: "Plan" }]);
+    expect(deleted).toBe(reopened);
     expect(deleted.current).toEqual({ kind: "canvas", canvasId: "c-1" });
   });
 
-  it("lists a deleted document again when a later turn recreates it, without reopening the tab", () => {
+  it("does not reopen the tab when a later turn recreates a deleted document", () => {
     const handoff = { kind: "file" as const, path: "docs/handoff.md" };
     const written = noteWrittenDocument(NO_WRITTEN_DOCUMENTS, handoff).offers;
     const deleted = forgetDeletedWrittenDocument(written, new Set([handoff.path]), new Set());
-    expect(deleted.documents).toEqual([]);
-
     const recreated = noteWrittenDocument(deleted, handoff);
     expect(recreated.open).toBe(false);
-    expect(recreated.offers.documents).toEqual([handoff]);
+    expect(recreated.offers).toBe(deleted);
   });
 });

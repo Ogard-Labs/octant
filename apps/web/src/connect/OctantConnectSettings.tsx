@@ -64,7 +64,8 @@ export function OctantConnectElsewhere() {
     <SettingAnchor settingId="connect-address">
       <SettingsSection description={INTRO} title="Octant Connect">
         <SettingsEmptyRow>
-          Sign a computer in on that computer, in the Octant app or with octant connect.
+          Each computer signs itself in, in its own Octant app or with the{" "}
+          <code>octant connect</code> command.
         </SettingsEmptyRow>
       </SettingsSection>
     </SettingAnchor>
@@ -231,7 +232,7 @@ function SignedIn(
             }}
             size="sm"
             type="button"
-            variant="secondary"
+            variant="destructive"
           >
             Sign out…
           </OctantButton>

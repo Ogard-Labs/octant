@@ -1786,8 +1786,52 @@ describe("CodeProjectPullRequests", () => {
         }),
       });
 
-      await screen.findByText("None of your Code Projects is on GitHub");
+      await screen.findByText("Local notes has no GitHub remote");
       expect(refresh).not.toHaveBeenCalled();
+    });
+
+    it("names the Projects without a remote and leads to them", async () => {
+      const onOpenProjects = vi.fn();
+      const names = ["Storefront", "Local notes", "Atlas", "Ledger", "Kiosk", "Field guide"];
+      const unconnected = (count: number) =>
+        view({
+          projects: names.slice(0, count).map((projectName, index) => ({
+            kind: "unconnected" as const,
+            projectId: `40000000-0000-4000-8000-00000000000${String(index)}`,
+            projectName,
+          })),
+          rows: [],
+          freshness: { status: "empty" },
+        });
+      const load = vi.fn(async () => unconnected(2));
+      const refresh = vi.fn(async () => unconnected(2));
+      const { unmount } = render(
+        <CodeProjectPullRequests load={load} onOpenProjects={onOpenProjects} refresh={refresh} />,
+      );
+      expect(
+        await screen.findByText("Storefront and Local notes have no GitHub remote"),
+      ).toBeVisible();
+      // One action, and it leads to them; the page's head keeps the check.
+      expect(screen.queryByRole("button", { name: "Check again" })).toBeNull();
+      await userEvent.click(screen.getByRole("button", { name: "Open Projects" }));
+      expect(onOpenProjects).toHaveBeenCalledOnce();
+      expect(refresh).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole("button", { name: "Refresh pull requests" }));
+      expect(refresh).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("searchbox", { name: "Search pull requests" })).toBeNull();
+      unmount();
+
+      render(
+        <CodeProjectPullRequests
+          load={async () => unconnected(6)}
+          onOpenProjects={onOpenProjects}
+          refresh={refresh}
+        />,
+      );
+      expect(await screen.findByText("None of your 6 Projects has a GitHub remote")).toBeVisible();
+      expect(
+        screen.getByText(/^Storefront, Local notes, Atlas, Ledger and 2 more\./),
+      ).toBeVisible();
     });
 
     it("shows a refused first fetch as a refused Refresh is shown", async () => {
@@ -2185,10 +2229,8 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
 
-    expect(await screen.findByText("No pull-request source for this Project")).toBeVisible();
-    expect(
-      screen.getByText("Only a Code Project with a GitHub origin lists pull requests."),
-    ).toBeVisible();
+    expect(await screen.findByText("Pull requests can't open here")).toBeVisible();
+    expect(screen.getByText("Only a Code Project on GitHub lists pull requests.")).toBeVisible();
     expect(screen.queryByText("No Code Projects yet")).toBeNull();
   });
 
@@ -2202,7 +2244,7 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
 
-    expect(await screen.findByText("This Project isn't on GitHub")).toBeVisible();
+    expect(await screen.findByText(/ has no GitHub remote$/)).toBeVisible();
     // A remote added since the last look is found by checking again.
     expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
     expect(screen.queryByText(/not been checked yet|No GitHub snapshot/)).toBeNull();
@@ -3042,9 +3084,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
         freshness: { status: "empty" },
       }),
     });
-    expect(
-      await screen.findByText("None of your Code Projects is on GitHub or GitLab"),
-    ).toBeVisible();
+    expect(await screen.findByText("Local notes has no GitHub or GitLab remote")).toBeVisible();
   });
 
   it("keeps the GitHub-only empty state when the host did not include GitLab", async () => {
@@ -3055,7 +3095,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
         freshness: { status: "empty" },
       }),
     });
-    expect(await screen.findByText("None of your Code Projects is on GitHub")).toBeVisible();
+    expect(await screen.findByText("Local notes has no GitHub remote")).toBeVisible();
   });
 
   it("asks for a GitLab sign-in on an address that holds none, with Settings' line, read once", async () => {

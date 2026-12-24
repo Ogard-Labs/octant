@@ -368,6 +368,7 @@ const PAGES_BEFORE_THE_SEVEN_GROUPS = {
 const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
   "appearance.fonts": "appearance.typography.ui.family",
   "appearance.scheme.backdrop": "app-background",
+  "computer-use-permission-actions": "computer-use-setup",
   "thread-provider-icons": "sidebar-activity-rows",
 };
 

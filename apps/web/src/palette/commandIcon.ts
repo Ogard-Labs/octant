@@ -37,6 +37,7 @@ function destinationIcon(id: string): IconComponent | undefined {
   // Design Studio is not on the rail; it takes the palette that names design
   // elsewhere, so no row in Go to stands without a glyph.
   if (id === "design-studio") return Palette;
+  if (id === "archive") return Archive;
   if (id === "decisions") return dockIcon(id);
   // The other destinations use the rail's own ids.
   return navigationIcon(id as SidebarNavigationDescriptorId);

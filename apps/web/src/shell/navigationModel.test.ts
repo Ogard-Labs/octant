@@ -174,14 +174,38 @@ describe("layoutSidebarDestinations", () => {
     expect(layout.menu.map((descriptor) => descriptor.id)).not.toContain("plugins");
   });
 
-  it("never promotes Automations into Chat, where the center has no authority", () => {
-    const layout = layoutSidebarDestinations({
-      activeMode: "chat",
-      input: { ...codeCapabilities, activeMode: "chat", threadBoard: "unavailable" },
-      moreEnabled: false,
-      customization: { order: [], visibility: [{ id: "automations", visibility: "shown" }] },
-    });
-    expect(layout.rows).not.toContain("automations");
+  it("keeps every place, a promoted one among them, whichever kind of thread is in front", () => {
+    for (const moreEnabled of [false, true]) {
+      const layoutIn = (activeMode: "chat" | "work" | "code") =>
+        layoutSidebarDestinations({
+          activeMode,
+          input: { ...codeCapabilities, activeMode },
+          moreEnabled,
+          customization: {
+            order: [],
+            visibility: [
+              { id: "automations", visibility: "shown" },
+              { id: "agents", visibility: "shown" },
+              { id: "artifact-library", visibility: "shown" },
+            ],
+          },
+        });
+      const places = (activeMode: "chat" | "work" | "code") => {
+        const layout = layoutIn(activeMode);
+        return {
+          // New thread names the kind of thread it starts; it is no place.
+          rows: layout.rows.slice(1),
+          more: layout.more.map(({ id }) => id),
+          menu: layout.menu.map(({ id }) => id),
+        };
+      };
+      const onCode = places("code");
+      expect(onCode.rows).toEqual(
+        expect.arrayContaining(["agents", "automations", "artifact-library"]),
+      );
+      expect(places("chat")).toEqual(onCode);
+      expect(places("work")).toEqual(onCode);
+    }
   });
 
   it("resolves the mode's thread creator so one destination names every mode's row", () => {
@@ -240,14 +264,14 @@ describe("layoutSidebarDestinations", () => {
     expect(layout.more.map((descriptor) => descriptor.id)).not.toContain("plugins");
   });
 
-  it("never offers Automations under More in Chat, where the center has no authority", () => {
+  it("offers Automations under More in Chat as in Work and Code", () => {
     const layout = layoutSidebarDestinations({
       activeMode: "chat",
-      input: { ...codeCapabilities, activeMode: "chat", threadBoard: "unavailable" },
+      input: { ...codeCapabilities, activeMode: "chat" },
       moreEnabled: true,
       customization: untouched,
     });
-    expect(layout.more.map((descriptor) => descriptor.id)).not.toContain("automations");
+    expect(layout.more.map((descriptor) => descriptor.id)).toContain("automations");
   });
 });
 

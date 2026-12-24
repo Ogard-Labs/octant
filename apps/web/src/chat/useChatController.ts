@@ -1895,7 +1895,7 @@ export function useChatController(options: ChatControllerOptions) {
       if (after === undefined || !mounted.current || after.thread.version !== version) return;
       readThroughCommand.current.set(String(threadId), after.lastSequence);
       recordSequence(threadId, after.lastSequence);
-      readCursorStore.markDeferred(threadId, after.lastSequence);
+      readCursorStore.mark(threadId, after.lastSequence);
     },
     [client, readCursorStore, recordSequence],
   );

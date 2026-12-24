@@ -99,7 +99,6 @@ export function WorkSettingsView(props: {
     <SettingGroup label="Folder threads">
       {props.leading}
       <SettingRow
-        description="The provider and model for new threads in these Projects."
         focused={props.focusedSetting === "work-default-model"}
         label="Default model"
         scope="host"
@@ -157,8 +156,7 @@ export function WorkSettingsView(props: {
         {warning.dialog}
       </SettingRow>
       <SettingRow
-        description="Who approves at Auto."
-        more="Provider's own uses the provider's reviewer, or Octant Shield if it has none. Projects can choose their own."
+        description="Provider's own uses Octant Shield when it has none, and a Project can choose another."
         focused={props.focusedSetting === "work-auto-reviewer"}
         label="Auto reviewer"
         scope="mode"
@@ -203,8 +201,7 @@ export function WorkSettingsView(props: {
         />
       </SettingRow>
       <SettingRow
-        description="Resumes an interrupted turn when Octant opens again."
-        more="This applies to all folder threads after a crash, quit or restart. You can turn it off in a thread’s menu."
+        description="After a crash, quit or restart, unless the thread’s own menu turns it off."
         focused={props.focusedSetting === "work-restart-continuation"}
         label="Continue folder threads after restart"
         scope="mode"

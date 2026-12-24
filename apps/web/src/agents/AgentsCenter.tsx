@@ -34,6 +34,8 @@ import {
   OctantMenuRoot,
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
@@ -265,8 +267,8 @@ export function AgentsCenter(props: AgentsCenterProps) {
             <div className="agents-center__detail-pane">
               <AgentsCenterDetail
                 // A different run is a different pane: without the key, a Stop
-                // confirmation raised for one run carried over to the next and
-                // its handler cancelled the newly selected run.
+                // question asked of one run carried over to the next and its
+                // answer cancelled the newly selected run.
                 key={String(selected.runId)}
                 controls={controls}
                 controller={controller}
@@ -713,7 +715,7 @@ function AgentsCenterDetail(props: {
         )}
         {stoppable ? (
           <OctantButton onClick={() => setConfirmingStop(true)} type="button" variant="secondary">
-            Stop agents
+            Stop run
           </OctantButton>
         ) : null}
         {canRetry ? (
@@ -778,36 +780,25 @@ function AgentsCenterDetail(props: {
         ) : null}
       </div>
 
-      {confirmingStop && stoppable ? (
-        <div
-          aria-label="Confirm stopping this run"
-          className="agents-center-detail__confirm"
-          role="group"
-        >
-          <p>
-            Stop this run and any agents it started? Their work is cancelled and cannot be resumed.
-          </p>
-          <div>
-            <OctantButton
-              onClick={() => {
-                setConfirmingStop(false);
-                void props.controls
-                  .cancel({ runId: String(props.summary.runId) })
-                  .then((message) => {
-                    if (message !== undefined) props.controller.setNotice(message);
-                  });
-              }}
-              type="button"
-              variant="destructive"
-            >
-              Stop this run
-            </OctantButton>
-            <OctantButton onClick={() => setConfirmingStop(false)} type="button" variant="ghost">
-              Keep running
-            </OctantButton>
-          </div>
-        </div>
-      ) : null}
+      <OctantDialogPresence>
+        {confirmingStop && stoppable ? (
+          <OctantConfirmDialog
+            confirmLabel="Stop run"
+            destructive
+            onCancel={() => setConfirmingStop(false)}
+            onConfirm={() => {
+              setConfirmingStop(false);
+              void props.controls.cancel({ runId: String(props.summary.runId) }).then((message) => {
+                if (message !== undefined) props.controller.setNotice(message);
+              });
+            }}
+            title={`Stop “${props.summary.task}”?`}
+          >
+            This run and any agents it started stop where they are. Work they have not reported yet
+            is lost, and a stopped run cannot be resumed.
+          </OctantConfirmDialog>
+        ) : null}
+      </OctantDialogPresence>
 
       {lifecycleStatus === "running" || lifecycleStatus === "waiting" ? (
         <form

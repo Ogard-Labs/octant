@@ -553,7 +553,19 @@ describe("the public-block visual language", () => {
       );
     }
     expect(rule(dock, ".side-panel-bar")).toContain("height: var(--oct-pane-header-h);");
-    expect(rule(browser, ".browser-workspace__chrome")).toContain("44px");
+    // A tool's own row is the strip's height in every tool: the Browser's address
+    // and find rows, a pull request's tabs, Run and debug.
+    for (const [source, selector] of [
+      [browser, ".browser-workspace__chrome"],
+      [browser, ".browser-find"],
+      [read("styles/debug.css"), ".run-debug__toolbar"],
+      [read("styles/code.css"), ".code-delivery-pane__toolbar"],
+      [read("code/pull-request-page.css"), ".pr-detail__bar"],
+    ] as const) {
+      expect(rule(source, selector), selector).toMatch(
+        /[^-](?:min-)?height:\s*var\(--oct-pane-header-h\);/,
+      );
+    }
     const barRule = rule(
       dock,
       ".side-panel-bar:has(+ .right-utility-dock__content > .dock-tiles)::after",
@@ -603,12 +615,20 @@ describe("the public-block visual language", () => {
     expect(rule(navigator, ".navigator-side-panel .navigator-panel__detail")).toContain(
       "text-overflow: ellipsis;",
     );
-    // Headers that are not on the stage keep the toolbar's 44px, and no
+    // A Canvas and the Design Studio wear one bar at that height, wherever they
+    // are open, and the studio's panel tabs stand on that row too.
+    expect(rule(read("styles/canvas-bar.css"), ".canvas-bar")).toContain(
+      "min-height: var(--oct-pane-header-h);",
+    );
+    const studio = read("styles/canvas-design-studio.css");
+    expect(rule(studio, ".design-studio__side-tabs")).toContain(
+      "height: var(--oct-pane-header-h);",
+    );
+    expect(studio).not.toContain("--oct-toolbar-h");
+    // A header that is not on the stage keeps the toolbar's 44px, and no
     // stylesheet reads the one height that once meant all of these.
-    for (const file of ["styles/settings.css", "styles/canvas-design-studio.css"]) {
-      expect(read(file), file).toContain("height: var(--oct-toolbar-h);");
-      expect(read(file), file).not.toContain("--oct-pane-header-h");
-    }
+    expect(read("styles/settings.css")).toContain("height: var(--oct-toolbar-h);");
+    expect(read("styles/settings.css")).not.toContain("--oct-pane-header-h");
     for (const path of cssFiles(webRoot)) {
       expect(readFileSync(path, "utf8"), relative(webRoot, path)).not.toContain("title-rail-h");
     }
@@ -1369,15 +1389,30 @@ describe("the public-block visual language", () => {
     }
   });
 
-  it("lets everything in a reply, prose included, reach the reading width the person chose", () => {
+  it("keeps running text at a measure that follows the width the person chose, and nothing else", () => {
     const chat = readFileSync(join(webRoot, "styles/chat.css"), "utf8");
-    // The column is the measure. A cap on the wrapper kept tables narrow, and
-    // a 72ch cap on prose stopped paragraphs short of the divider, the bubble
-    // and the composer at every width past Narrow.
+    const octant = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
+    // A cap on the wrapper kept tables narrow, so only running text carries
+    // one; tables, code and receipts take the whole column.
     const parts = chat.match(/\.chat-transcript__parts\s*\{[^}]+\}/)?.[0] ?? "";
     expect(parts).not.toContain("max-width");
-    expect(chat).not.toMatch(/\.chat-rich-text > :is\([^)]*\)\s*\{\s*max-width/);
-    expect(chat).not.toMatch(/\.chat-transcript__parts > \.thinking\s*\{\s*max-width/);
+    expect(chat).toMatch(
+      /\.chat-rich-text > :is\(p, ul, ol, blockquote, h1, h2, h3, h4\) \{\s*max-width: var\(--oct-thread-prose\);\s*\}/,
+    );
+    // Every Transcript width moves the prose as well as the column. A fixed cap
+    // stopped each paragraph at one width whatever the person chose.
+    const measures = (["narrow", "medium", "wide"] as const).map((width) => {
+      const rule =
+        octant.match(
+          new RegExp(`\\.shell\\[data-transcript-width="${width}"\\] \\{[^}]+\\}`),
+        )?.[0] ?? "";
+      const px = (name: string) => Number(rule.match(new RegExp(`${name}: (\\d+)px`))?.[1]);
+      return { column: px("--oct-thread-measure"), prose: px("--oct-thread-prose") };
+    });
+    for (const { column, prose } of measures) expect(prose).toBeLessThanOrEqual(column);
+    const proses = measures.map(({ prose }) => prose);
+    expect(proses).toEqual([...new Set(proses)].toSorted((a, b) => a - b));
+    expect(proses).toHaveLength(3);
   });
 
   it("draws a solid thumb on the off track without a second outline, including on glass", () => {

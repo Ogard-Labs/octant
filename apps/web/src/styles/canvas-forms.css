@@ -66,20 +66,18 @@
   gap: var(--oct-space-2);
 }
 
-/* New Canvas holds the chooser above its fields; three lines of description
-   keep the dialog inside a 860px window with no scroll. The fields under
-   Title keep the room of the tallest set (Ask the agent, its label and its
-   field), so choosing a template never resizes the dialog. */
+/* New Canvas holds the chooser above its fields. The fields under Title keep
+   the room of the tallest set (Ask the agent and its field), so choosing a
+   template never resizes the dialog. */
 .chat-workspace__canvas-dialog .canvas-revise-form textarea {
   min-height: 56px;
 }
 
 .chat-workspace__canvas-dialog .canvas-create__details {
-  min-height: 121px;
+  min-height: 84px;
 }
 
-/* A set shorter than the tallest gives its spare room to its field: Blank's
-   Description stood 48px short of the footer, over empty ground. */
+/* A set shorter than the tallest gives its spare room to its field. */
 .chat-workspace__canvas-dialog .canvas-create__details textarea {
   flex: 1 0 auto;
 }
@@ -103,9 +101,7 @@
 }
 
 .chat-workspace__canvas-dialog
-  :is(.chat-workspace__canvas, .canvas-create-panel, .canvas-revise-form, .canvas-start-from):has(
-    .canvas-start-from
-  )
+  :is(.chat-workspace__canvas, .canvas-create-panel, .canvas-revise-form):has(.canvas-start-from)
   > * {
   flex: none;
 }
@@ -113,42 +109,52 @@
 .chat-workspace__canvas-dialog
   :is(.chat-workspace__canvas, .canvas-create-panel)
   > :has(.canvas-start-from),
-.chat-workspace__canvas-dialog .canvas-revise-form > .canvas-start-from,
-.chat-workspace__canvas-dialog .canvas-start-from > .canvas-start-from__panes {
+.chat-workspace__canvas-dialog .canvas-revise-form > .canvas-start-from {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+/* From a template, over the Artifacts page: the same chooser in a dialog of
+   its own. In a short window the tiles scroll and the footer stays. */
+.octant-dialog__popup.canvas-start-dialog {
+  --octant-dialog-width: var(--oct-dialog-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  overflow: hidden;
+  padding: var(--oct-space-4);
+}
+
+.canvas-start-dialog > * {
+  flex: none;
+}
+
+.canvas-start-dialog > .canvas-start-from {
   flex: 0 1 auto;
   min-height: 0;
 }
 
 /* Where a new Canvas starts: the groups as a short list on the left, the open
-   group's options as rows on the right, both inside one hairline frame. A row
-   is a check slot, the name and its summary in at most two lines. A row is as
-   tall as its text, with the same air above and under it: with two lines
-   always reserved, a one-line row stood in a hole and a two-line summary
-   touched the next name. Every group's panel stands in one grid cell, and
-   the frame is as tall as the shortest group's rows (New Canvas measures
-   them into --canvas-start-frame), so the dialog keeps its size as the group
-   changes and no group shows an empty band: sized to the tallest group, the
-   frame stood about 140px empty under Documents. Each pane scrolls on its own
-   and fades where its list is cut. */
+   group's starting points as tiles on the right, both inside one hairline
+   frame, with the chosen one's line under it. Every group's panel stands in
+   one grid cell and the frame keeps one height, two rows of tiles, so the
+   dialog keeps its size as the group changes. Each pane scrolls on its own and
+   fades where its list is cut. */
 
 .canvas-start-from {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
+  min-height: 0;
 }
 
-.canvas-start-from__label {
-  margin: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  color: var(--oct-fg);
-}
-
-.canvas-start-from__panes {
-  height: var(--canvas-start-frame, auto);
+.canvas-start-from__frame {
+  flex: 0 1 auto;
+  height: 21rem;
   display: grid;
   grid-template-columns: 152px minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
   overflow: hidden;
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
@@ -213,7 +219,7 @@
   grid-area: 1 / 1;
   min-width: 0;
   min-height: 0;
-  padding: var(--oct-space-1);
+  padding: var(--oct-space-3);
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-padding-block: var(--oct-space-6);
@@ -261,82 +267,9 @@
   visibility: hidden;
 }
 
-.canvas-start-from__options {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-}
-
-.canvas-start-from__option {
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: var(--oct-space-2);
-  min-width: 0;
-  height: auto;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-fg);
-  text-align: left;
-}
-
-.canvas-start-from__option:hover {
-  background: var(--oct-wash-hover);
-}
-.canvas-start-from__option:active {
-  background: var(--oct-wash-pressed);
-}
-
-.canvas-start-from__option[aria-checked="true"] {
-  background: var(--oct-wash-selected);
-  color: var(--oct-fg-strong);
-}
-
-/* The check sits on the name's line. */
-.canvas-start-from__check {
-  flex: none;
-  margin-block: 1px;
-  visibility: hidden;
-}
-
-.canvas-start-from__option[aria-checked="true"] .canvas-start-from__check {
-  visibility: visible;
-}
-
-.canvas-start-from__text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.canvas-start-from__title {
-  overflow: hidden;
-  font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-line-snug);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* At most two lines; one line takes one line's room. Pretty wrapping keeps a
-   word from standing alone on the second line ("it."). */
-.canvas-start-from__summary {
-  display: -webkit-box;
-  text-wrap: pretty;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-  font-weight: var(--oct-weight-regular);
-  line-height: var(--oct-line-snug);
-  white-space: normal;
-}
-
 @media (max-width: 640px) {
-  .canvas-start-from__panes {
+  .canvas-start-from__frame {
+    height: 24rem;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
   }
@@ -470,8 +403,37 @@
   padding-inline: 0;
 }
 
-/* The look and template generator's references: what the person chose, the
-   pictures they generated to choose from, and a Project picture's path. */
+/* The look and template generator: its fields scroll between the title and the
+   answers, so Start stays in view while the pictures and models are open. */
+.octant-dialog__popup.canvas-generator-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.canvas-generator-dialog > .canvas-revise-form {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* The 2px keep a focus ring at the edge from being cut by the scroll box. */
+.canvas-generator__fields {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  margin: 0 -2px;
+  padding: 0 2px 2px;
+  overflow-y: auto;
+}
+
+.canvas-generator__fields > * {
+  flex-shrink: 0;
+}
+
+/* The look and template generator's references: what the person chose, and a
+   Project picture's path. The pictures to choose from use the picker's grid. */
 
 .canvas-generator__references {
   display: grid;
@@ -479,18 +441,12 @@
   min-width: 0;
 }
 
-.canvas-generator__chosen,
-.canvas-generator__pictures {
+.canvas-generator__chosen {
   display: grid;
   gap: var(--oct-space-1);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.canvas-generator__pictures {
-  max-height: 12rem;
-  overflow-y: auto;
 }
 
 .canvas-generator__chosen-item,
@@ -524,12 +480,45 @@
   white-space: nowrap;
 }
 
+/* A generated picture to choose: the picture, then what it was asked for. */
 .canvas-generator__picture {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: flex-start;
   width: 100%;
   min-width: 0;
-  gap: var(--oct-space-2);
+  height: auto;
+  gap: 2px;
+  padding: var(--oct-space-1);
+  border-radius: var(--oct-radius-md);
   text-align: start;
+}
+
+.canvas-generator__picture:hover {
+  background: var(--oct-fill-4);
+}
+
+.canvas-generator__picture .canvas-image-picker__thumb {
+  margin-bottom: 2px;
+}
+
+.canvas-generator__picture[aria-pressed="true"] .canvas-image-picker__thumb {
+  outline: 2px solid var(--octant-accent);
+  outline-offset: 0;
+}
+
+.canvas-generator__picture-name,
+.canvas-generator__picture-project {
+  overflow: hidden;
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-generator__picture-project {
+  color: var(--oct-meta);
 }
 
 /* Page setup: each choice row sits at its own width under its label, so the
@@ -538,10 +527,13 @@
   align-self: flex-start;
 }
 
-/* The picture picker: the thread's pictures as square choices, four to a row
-   at the dialog's width, the chosen one ringed in the accent. */
+/* The picture pickers: the thread's pictures, and the generator's references,
+   as square choices, four to a row at the dialog's width, the chosen one
+   ringed in the accent. */
 .canvas-image-picker__grid {
   display: grid;
+  margin: 0;
+  list-style: none;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: var(--oct-space-2);
   max-height: 18rem;

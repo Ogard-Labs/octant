@@ -312,6 +312,50 @@ const GIT_STATUS = [
   { path: "package.json", index: "U", worktree: "U" },
 ];
 
+/** The lines behind the rows' counts; Git gives none for the untracked and the conflicted file. */
+const GIT_DIFF = `diff --git a/src/list/pageSize.ts b/src/list/pageSize.ts
+--- a/src/list/pageSize.ts
++++ b/src/list/pageSize.ts
+@@ -1,2 +1,5 @@
+ import { filterRows } from "./filter";
+-export const pageSize = 50;
++const DEFAULT_PAGE_SIZE = 50;
++export function pageSize(filtered: number): number {
++  return Math.min(DEFAULT_PAGE_SIZE, Math.max(1, filtered));
++}
+diff --git a/src/list/filter.ts b/src/list/filter.ts
+--- a/src/list/filter.ts
++++ b/src/list/filter.ts
+@@ -8,2 +8,3 @@
+ export function filterRows(rows: ReadonlyArray<Row>, term: string) {
++  if (term === "") return rows;
+   return rows.filter((row) => row.title.includes(term));
+diff --git a/src/settings/SettingsPage.tsx b/src/settings/SettingsPage.tsx
+--- a/src/settings/SettingsPage.tsx
++++ b/src/settings/SettingsPage.tsx
+@@ -21,2 +21,2 @@
+-      <PageSizeField value={pageSize} />
++      <PageSizeField value={pageSize(rows.length)} />
+     </SettingsSection>
+diff --git a/docs/list-notes.md b/docs/lists.md
+similarity index 90%
+rename from docs/list-notes.md
+rename to docs/lists.md
+--- a/docs/list-notes.md
++++ b/docs/lists.md
+@@ -1,2 +1,3 @@
+ # Lists
++A filtered list shows as many rows as it holds.
+ A list shows fifty rows at a time.
+diff --git a/src/list/legacyPaging.ts b/src/list/legacyPaging.ts
+deleted file mode 100644
+--- a/src/list/legacyPaging.ts
++++ /dev/null
+@@ -1,2 +0,0 @@
+-export const legacyPageSize = 25;
+-export const legacyPaging = true;
+`;
+
 function gitObservation() {
   const observed = decodeCodeOperationResult({
     kind: "git-observed",
@@ -342,7 +386,10 @@ function GitPaneScene() {
     <section aria-label="Git" className="visual-check__tool">
       <CodeGitPane
         // Nothing is pressed in the picture, so nothing is ever sent.
-        client={{ executeOperation: () => new Promise(noop) }}
+        client={{
+          executeOperation: () => new Promise(noop),
+          operationContent: async () => new TextEncoder().encode(GIT_DIFF),
+        }}
         createGitOperationId={() => observed.gitOperationId}
         createOperationId={() => observed.operationId}
         executionPolicy="approval-gated"

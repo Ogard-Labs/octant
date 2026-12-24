@@ -369,7 +369,7 @@
   min-height: 52px;
   align-items: center;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 .settings-view .integration-card__text {
@@ -680,13 +680,6 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-}
-
-/* Monthly cap: a short amount field with Set cap beside it. The field took the
-   control column's whole width and pushed Set cap under it. */
-.settings-view .setrow[data-setting-id="desktop-spend-cap"] .settings-view__actions {
-  flex-wrap: nowrap;
-  align-items: center;
 }
 
 /* A long form (an agent grant) scrolls inside the dialog; its answers stay at

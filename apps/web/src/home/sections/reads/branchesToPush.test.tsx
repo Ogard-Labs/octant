@@ -123,7 +123,7 @@ describe("Branches with work to push on Home", () => {
   });
 
   it("says in Customize whether it is loading, empty, unavailable or failed", async () => {
-    const { rerenderSection } = renderSection(
+    const { rerenderSection, unmount } = renderSection(
       "branches-to-push",
       withBranches({ read: () => new Promise(() => undefined) }),
       { arranged: true },
@@ -151,18 +151,20 @@ describe("Branches with work to push on Home", () => {
     ).toBeVisible();
     expect(section.dataset.state).toBe("unavailable");
 
-    rerenderSection(
+    unmount();
+    renderSection(
+      "branches-to-push",
       withBranches({
         read: async () => {
           throw new Error("git crashed");
         },
       }),
+      { arranged: true },
     );
-    expect(
-      await within(section).findByText("Octant could not check local branches."),
-    ).toBeVisible();
-    expect(section.dataset.state).toBe("failed");
-    expect(within(section).queryByText(/No local branches/)).toBeNull();
+    const failed = await findSection("Branches with work to push");
+    expect(await within(failed).findByText("Octant could not check local branches.")).toBeVisible();
+    expect(failed.dataset.state).toBe("failed");
+    expect(within(failed).queryByText(/No local branches/)).toBeNull();
   });
 
   it("hides See all and says why in Customize when unavailable on a remote window", async () => {

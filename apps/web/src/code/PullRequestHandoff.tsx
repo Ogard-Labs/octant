@@ -42,7 +42,7 @@ const OFFER_LINE = /^([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)#(\d+) /;
 
 const MERGE_METHODS = [
   { id: "squash", label: "Squash and merge" },
-  { id: "merge", label: "Create a merge commit" },
+  { id: "merge", label: "Create merge commit" },
   { id: "rebase", label: "Rebase and merge" },
 ] as const;
 
@@ -277,6 +277,11 @@ type HandoffClient = Pick<
   BabysitClient;
 
 type OfferActions = {
+  /**
+   * What each line came to, kept by the thread: the notice stands in a
+   * transcript row, which leaves the page when it scrolls far enough away.
+   */
+  readonly receipts?: Map<string, string> | undefined;
   readonly mayStartAutoFix: boolean;
   readonly onDismissLine: (line: string) => Promise<boolean>;
 };
@@ -289,6 +294,7 @@ function ThreadHandoffLine({
   match,
   projectId,
   threadId,
+  receipts,
   mayStartAutoFix,
   onDismissLine,
 }: OfferActions & {
@@ -299,7 +305,7 @@ function ThreadHandoffLine({
   readonly projectId: ProjectId;
 }) {
   // A successful merge removes the row from the open-PR list. The receipt belongs to the notice.
-  const [receipt, setReceipt] = useState<string>();
+  const [receipt, setReceipt] = useState(() => receipts?.get(line));
   if (receipt)
     return (
       <li>
@@ -349,17 +355,27 @@ function ThreadHandoffLine({
         row={row}
         headSha={sha}
         client={client}
-        onMerged={() => setReceipt(`Merged ${ref} from ${sha.slice(0, 12)}.`)}
+        onMerged={() => {
+          const merged = `Merged ${ref} from ${sha.slice(0, 12)}.`;
+          receipts?.set(line, merged);
+          setReceipt(merged);
+        }}
       />
     </li>
   );
 }
 
+/**
+ * What a watched pull request came to and what Octant offers next, in the
+ * hairline receipt frame at the end of the turn it belongs to. It asks nothing
+ * the thread waits on, so it is never a card above the composer.
+ */
 export function ThreadWatchHandoff({
   client,
   projectId,
   threadId,
   followUp,
+  receipts,
   mayStartAutoFix,
   onDismissLine,
 }: OfferActions & {
@@ -436,11 +452,8 @@ export function ThreadWatchHandoff({
       : "Merge request updates"
     : "Pull request updates";
   return (
-    <section
-      aria-label={heading}
-      className={reason.includes(AUTO_FIX_OFFER) ? "thread-column pull-request-offers" : undefined}
-    >
-      <strong>{heading}</strong>
+    <section aria-label={heading} className="pull-request-offers">
+      <p className="code-turn-files__title">{heading}</p>
       {loadMessage && <OctantAlert tone="warning">{loadMessage}</OctantAlert>}
       <ul>
         {reason
@@ -453,6 +466,7 @@ export function ThreadWatchHandoff({
               match={actions.get(line)}
               client={client}
               threadId={threadId}
+              receipts={receipts}
               mayStartAutoFix={mayStartAutoFix}
               onDismissLine={onDismissLine}
               projectId={projectId}

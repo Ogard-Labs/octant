@@ -83,7 +83,12 @@ export function DefaultFolderSettings(props: DefaultFolderSettingsProps) {
         spellCheck={false}
         value={draft}
       />
-      <OctantButton size="sm" type="submit">
+      <OctantButton
+        disabled={draft.trim() === (props.folder ?? "")}
+        size="sm"
+        type="submit"
+        variant="secondary"
+      >
         Save
       </OctantButton>
       <OctantButton

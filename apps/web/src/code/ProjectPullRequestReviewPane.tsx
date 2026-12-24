@@ -18,7 +18,7 @@ import {
 } from "@octant/contracts";
 import type { CodeGitDraftReview } from "@octant/contracts/code-operations";
 import { Activity, GitBranch, MessageSquare, RefreshCw } from "../ui/icons";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -34,10 +34,12 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import {
   CHECK_STATE_LABELS,
   CHECK_STATE_TONES,
+  MERGE_METHODS,
   PullRequestSwitches,
   StaleTag,
   freshnessCopy,
   isMergeMethod,
+  mergeCaution,
   mergeOutcomeCopy,
 } from "./ProjectPullRequestSupport";
 import { safeGithubUrl } from "./safeGithubUrl";
@@ -105,7 +107,7 @@ export interface ProjectPullRequestReviewPaneProps {
   readonly forge?: CodeProjectPullRequestForge;
   /**
    * Shown when the pull request is open inside a thread: its More actions
-   * menu then offers Unlink from this thread, which stops the thread listing
+   * menu then ends with Unlink from thread, which stops the thread listing
    * it until the thread touches it again.
    */
   readonly onUnlinkFromThread?: () => Promise<CodeThreadRestOutcome>;
@@ -147,15 +149,6 @@ const ALL_MERGE_METHODS: ReadonlyArray<CodeProjectPullRequestMergeMethod> = [
   "squash",
   "merge",
   "rebase",
-];
-
-const DOCK_MERGE_METHODS: ReadonlyArray<{
-  readonly id: CodeProjectPullRequestMergeMethod;
-  readonly label: string;
-}> = [
-  { id: "merge", label: "Merge commit" },
-  { id: "squash", label: "Squash and merge" },
-  { id: "rebase", label: "Rebase and merge" },
 ];
 
 export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPaneProps) {
@@ -223,6 +216,14 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           : detail.mergeability !== "mergeable"
             ? "This pull request has merge conflicts or is not mergeable yet."
             : "Merge is unavailable for this pull request.";
+  const mergeReasonId = useId();
+  const caution = mergeCaution({
+    detail,
+    freshness: props.freshness,
+    gitlab,
+    mergeInProgress: props.mergeInProgress,
+    switches: props.switches,
+  });
   const githubUrl = safeGithubUrl(detail.url);
   const additions = detail.files.reduce((sum, file) => sum + file.additions, 0);
   const deletions = detail.files.reduce((sum, file) => sum + file.deletions, 0);
@@ -399,10 +400,16 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
                     setMergeMethod(value);
                   }
                 }}
-                options={DOCK_MERGE_METHODS.filter((option) => mergeMethods.includes(option.id))}
+                options={mergeMethods.map((id) => ({ id, label: MERGE_METHODS[id] }))}
                 value={method}
               />
+              {caution === undefined ? null : (
+                <p className="pr-detail__merge-reason" id={mergeReasonId}>
+                  {caution}
+                </p>
+              )}
               <OctantButton
+                {...(caution === undefined ? {} : { "aria-describedby": mergeReasonId })}
                 disabled={!mergeAvailable || mergePending}
                 ref={mergeOpener}
                 onClick={() => {
@@ -416,7 +423,11 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
                     : mergeBlockedReason
                 }
                 type="button"
-                variant="default"
+                variant={
+                  caution === undefined && detail.mergeability === "mergeable"
+                    ? "default"
+                    : "secondary"
+                }
               >
                 {mergePending ? "Merging…" : "Merge"}
               </OctantButton>

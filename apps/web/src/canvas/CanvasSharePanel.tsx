@@ -341,7 +341,7 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
       <OctantDialogHeader title="Share" titleId="canvas-share-title" />
       <p className="canvas-share__description" id="canvas-share-description">
         A share is a read-only snapshot of this canvas version with credentials, file paths, and
-        live sources stripped out. It stays on {computer} — nothing is uploaded, and there is no
+        live sources stripped out. It stays on {computer}: nothing is uploaded, and there is no
         link. Only someone {computer} can sign in may open it, until it expires or you revoke it.
       </p>
       {props.overview.sharingEnabled ? (
@@ -577,7 +577,7 @@ export function SharedSnapshotView(props: {
         </OctantButton>
       </div>
       <p className="canvas-share__note">
-        This is the read-only snapshot the audience sees — not the live canvas.
+        This is the read-only snapshot the audience sees, not the live canvas.
       </p>
       <CanvasLookContext.Provider value={look}>
         <article

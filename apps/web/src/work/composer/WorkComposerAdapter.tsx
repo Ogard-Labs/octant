@@ -344,7 +344,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
       // thread to open an artifact from yet.
       const sent = artifactRequest(trimmed);
       // A Work thread belongs to a Project. Unless the host supports making a
-      // scratch folder for No project, refuse here with a visible reason so the
+      // scratch folder for No Project, refuse here with a visible reason so the
       // Project control reads as a requirement rather than a suggestion.
       if (!hasFolder && props.allowNoProject !== true) {
         setProjectRequired(true);

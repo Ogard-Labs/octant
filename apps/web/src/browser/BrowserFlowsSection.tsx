@@ -2,7 +2,13 @@ import { BrowserFlowRunDialog } from "./BrowserFlowRunDialog";
 import type { BrowserAutomationClient } from "@octant/client-runtime/browser-automation-client";
 import type { BrowserFlowSummary } from "@octant/contracts/browser-flows";
 import { useCallback, useEffect, useState } from "react";
-import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
+import {
+  SettingAnchor,
+  SettingRow,
+  SettingsEmptyRow,
+  SettingsSection,
+  SettingsState,
+} from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -78,18 +84,23 @@ export function BrowserFlowsSection(props: BrowserFlowsSectionProps) {
 
   return (
     <SettingsSection
-      description="Checks an agent recorded in a Project and can replay by name. A flow holds fixed steps, never a script, and no page text."
+      description="Checks an agent recorded in a Project and can replay by name. A flow holds fixed steps and no page text."
       title="Flows"
     >
       <div className="setgroup">
         {loaded.kind === "loading" ? <SettingsState kind="loading">Loading…</SettingsState> : null}
         {loaded.kind === "unavailable" ? (
-          <SettingsState kind="empty">{loaded.message}</SettingsState>
+          <SettingsEmptyRow>{loaded.message}</SettingsEmptyRow>
         ) : null}
         {loaded.kind === "ready" && loaded.flows.length === 0 ? (
-          <SettingsState kind="empty">
-            No saved flows. Ask an agent to save a Browser check as a flow.
-          </SettingsState>
+          <SettingAnchor
+            focused={props.focusedSetting === "browser-flows"}
+            settingId="browser-flows"
+          >
+            <SettingsEmptyRow>
+              None saved. Ask an agent to save a Browser check as a flow.
+            </SettingsEmptyRow>
+          </SettingAnchor>
         ) : null}
         {loaded.kind === "ready"
           ? loaded.flows.map((flow, index) => (

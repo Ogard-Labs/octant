@@ -45,6 +45,15 @@ export interface ImageGenerationSheetProps {
 
 const OPTION_DEFAULT = "(profile default)";
 
+/** A waiting picture's widest frame, in CSS pixels: one alone stays a thumbnail. */
+const FRAME_WIDTH = 180;
+
+/** `1536x1024` or `16:9` as a CSS aspect ratio; a square where the size is left to the profile. */
+function frameShape(choice: string | undefined): string {
+  const sides = /^(\d+)[x:](\d+)$/.exec(choice ?? "");
+  return sides === null ? "1 / 1" : `${sides[1] ?? "1"} / ${sides[2] ?? "1"}`;
+}
+
 export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
   const titleId = useId();
   const title = props.parentArtifactRef === undefined ? "Create image" : "Revise image";
@@ -64,6 +73,9 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
   const [size, setSize] = useState(OPTION_DEFAULT);
   const [aspectRatio, setAspectRatio] = useState(OPTION_DEFAULT);
   const [resolution, setResolution] = useState(OPTION_DEFAULT);
+  // What was last asked for, for the frames it is awaited in: the choices above
+  // stay open to change while it is made.
+  const [awaited, setAwaited] = useState({ count: 1, shape: frameShape(undefined) });
 
   const selectedProfileId = profile === undefined ? "" : String(profile.instanceId);
   const selectedModelId = useMemo(() => {
@@ -94,6 +106,16 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
 
   async function submit() {
     if (!canSubmit || profile === undefined) return;
+    setAwaited({
+      count: Number(variantCount),
+      shape: frameShape(
+        options?.kind === "openai-image-http"
+          ? size
+          : options?.kind === "gemini-native-image-http"
+            ? aspectRatio
+            : undefined,
+      ),
+    });
     const draft: ImageGenerationDraft = {
       profile,
       modelId: selectedModelId,
@@ -158,113 +180,129 @@ export function ImageGenerationSheet(props: ImageGenerationSheetProps) {
       ) : (
         <>
           <label>
-            <span>Image profile</span>
-            <OctantSelectField
-              aria-label="Image profile"
-              onValueChange={selectProfile}
-              options={profiles.map((candidate) => ({
-                id: String(candidate.instanceId),
-                label: candidate.displayName,
-              }))}
-              value={selectedProfileId}
-            />
-          </label>
-          <label>
-            <span>Model</span>
-            <OctantSelectField
-              aria-label="Image model"
-              onValueChange={setModelId}
-              options={models.map((id) => {
-                const sourceLabel = profile?.sourceLabels?.find(
-                  (source) => String(source.modelId) === String(id),
-                )?.label;
-                return {
-                  id: String(id),
-                  label: sourceLabel === undefined ? String(id) : `${sourceLabel} · ${String(id)}`,
-                };
-              })}
-              value={selectedModelId}
-            />
-          </label>
-          <label>
             <span>Prompt</span>
             <OctantTextarea
               aria-label="Image prompt"
               onChange={(event) => setPrompt(event.currentTarget.value)}
               placeholder="Describe the image…"
-              rows={4}
+              rows={5}
               value={prompt}
             />
           </label>
-          {options?.kind === "openai-image-http" ? (
-            <>
-              <label>
-                <span>Quality</span>
-                <OctantSelectField
-                  aria-label="Quality"
-                  onValueChange={setQuality}
-                  options={[
-                    { id: OPTION_DEFAULT, label: "Profile default" },
-                    ...options.qualities.map((value) => ({ id: value, label: value })),
-                  ]}
-                  value={quality}
-                />
-              </label>
-              <label>
-                <span>Size</span>
-                <OctantSelectField
-                  aria-label="Size"
-                  onValueChange={setSize}
-                  options={[
-                    { id: OPTION_DEFAULT, label: "Profile default" },
-                    ...options.sizes.map((value) => ({ id: value, label: value })),
-                  ]}
-                  value={size}
-                />
-              </label>
-            </>
-          ) : null}
-          {options?.kind === "gemini-native-image-http" ? (
-            <>
-              <label>
-                <span>Aspect ratio</span>
-                <OctantSelectField
-                  aria-label="Aspect ratio"
-                  onValueChange={setAspectRatio}
-                  options={[
-                    { id: OPTION_DEFAULT, label: "Profile default" },
-                    ...options.aspectRatios.map((value) => ({ id: value, label: value })),
-                  ]}
-                  value={aspectRatio}
-                />
-              </label>
-              <label>
-                <span>Resolution</span>
-                <OctantSelectField
-                  aria-label="Resolution"
-                  onValueChange={setResolution}
-                  options={[
-                    { id: OPTION_DEFAULT, label: "Profile default" },
-                    ...options.resolutions.map((value) => ({ id: value, label: value })),
-                  ]}
-                  value={resolution}
-                />
-              </label>
-            </>
-          ) : null}
-          <label>
-            <span>Variants</span>
-            <OctantSelectField
-              aria-label="Variant count"
-              onValueChange={setVariantCount}
-              options={Array.from({ length: options?.maxVariants ?? 4 }, (_, index) => {
-                const count = String(index + 1);
-                return { id: count, label: count };
-              })}
-              value={variantCount}
-            />
-          </label>
+          {/* What makes the picture, after what the picture is of: each choice at
+              its own width, in rows. */}
+          <div className="row row-wrap">
+            <label>
+              <span>Image profile</span>
+              <OctantSelectField
+                aria-label="Image profile"
+                onValueChange={selectProfile}
+                options={profiles.map((candidate) => ({
+                  id: String(candidate.instanceId),
+                  label: candidate.displayName,
+                }))}
+                value={selectedProfileId}
+              />
+            </label>
+            <label>
+              <span>Model</span>
+              <OctantSelectField
+                aria-label="Image model"
+                onValueChange={setModelId}
+                options={models.map((id) => {
+                  const sourceLabel = profile?.sourceLabels?.find(
+                    (source) => String(source.modelId) === String(id),
+                  )?.label;
+                  return {
+                    id: String(id),
+                    label:
+                      sourceLabel === undefined ? String(id) : `${sourceLabel} · ${String(id)}`,
+                  };
+                })}
+                value={selectedModelId}
+              />
+            </label>
+            {options?.kind === "openai-image-http" ? (
+              <>
+                <label>
+                  <span>Quality</span>
+                  <OctantSelectField
+                    aria-label="Quality"
+                    onValueChange={setQuality}
+                    options={[
+                      { id: OPTION_DEFAULT, label: "Profile default" },
+                      ...options.qualities.map((value) => ({ id: value, label: value })),
+                    ]}
+                    value={quality}
+                  />
+                </label>
+                <label>
+                  <span>Size</span>
+                  <OctantSelectField
+                    aria-label="Size"
+                    onValueChange={setSize}
+                    options={[
+                      { id: OPTION_DEFAULT, label: "Profile default" },
+                      ...options.sizes.map((value) => ({ id: value, label: value })),
+                    ]}
+                    value={size}
+                  />
+                </label>
+              </>
+            ) : null}
+            {options?.kind === "gemini-native-image-http" ? (
+              <>
+                <label>
+                  <span>Aspect ratio</span>
+                  <OctantSelectField
+                    aria-label="Aspect ratio"
+                    onValueChange={setAspectRatio}
+                    options={[
+                      { id: OPTION_DEFAULT, label: "Profile default" },
+                      ...options.aspectRatios.map((value) => ({ id: value, label: value })),
+                    ]}
+                    value={aspectRatio}
+                  />
+                </label>
+                <label>
+                  <span>Resolution</span>
+                  <OctantSelectField
+                    aria-label="Resolution"
+                    onValueChange={setResolution}
+                    options={[
+                      { id: OPTION_DEFAULT, label: "Profile default" },
+                      ...options.resolutions.map((value) => ({ id: value, label: value })),
+                    ]}
+                    value={resolution}
+                  />
+                </label>
+              </>
+            ) : null}
+            <label>
+              <span>Variants</span>
+              <OctantSelectField
+                aria-label="Variant count"
+                onValueChange={setVariantCount}
+                options={Array.from({ length: options?.maxVariants ?? 4 }, (_, index) => {
+                  const count = String(index + 1);
+                  return { id: count, label: count };
+                })}
+                value={variantCount}
+              />
+            </label>
+          </div>
           {threadAvailable ? null : <p role="status">Start a thread to create an image.</p>}
+          {inFlight ? (
+            <div aria-hidden="true" className="row" data-testid="image-generation-frames">
+              {Array.from({ length: awaited.count }, (_, index) => (
+                <span
+                  className="skeleton"
+                  key={index}
+                  style={{ aspectRatio: awaited.shape, flex: "1 1 0", maxWidth: FRAME_WIDTH }}
+                />
+              ))}
+            </div>
+          ) : null}
           {job === undefined ? null : (
             <p role="status">
               {job.status === "queued"

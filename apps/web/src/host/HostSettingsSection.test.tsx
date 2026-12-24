@@ -8,6 +8,7 @@ import type {
   HostLifecycleOutcome,
   HostRestoreOutcome,
 } from "@octant/contracts/host-control";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import type { PurgeThreadsOutcome } from "@octant/contracts/thread-retention";
 import { localHostDisplayName } from "@octant/client-runtime";
 import type { HostControlClient } from "@octant/client-runtime/host-control-client";
@@ -15,7 +16,9 @@ import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-su
 import {
   capabilityLabel,
   HostDataSettingsSection,
+  hostHealth,
   HostSettingsSection,
+  supportDetailsText,
 } from "./HostSettingsSection";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { CodeDebugWindowState, codeDebugThreadKey } from "../debug/codeDebugWindowState";
@@ -27,7 +30,7 @@ const serviceStatus: HostControlStatus = {
   versions: { server: "1.2.3", wire: "9" },
   policy: { kind: "known", enabled: true, updatedAt: "2026-08-11T12:00:00.000Z" },
   readiness: {
-    store: { state: "ready", integrity: "verified" },
+    store: { state: "current", integrity: "ok" },
     replay: { journalHead: 42, projections: 42 },
     clientsConnected: 2,
     uptimeSeconds: 3_723,
@@ -152,8 +155,14 @@ function makeClient(overrides: ClientOverrides = {}): HostControlClient {
   };
 }
 
+/** Purges what the page has chosen, through the question it asks first. */
+async function confirmPurge(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "Purge thread history" }));
+  await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Purge" }));
+}
+
 describe("HostSettingsSection", () => {
-  it("shows the memory level, the last relief, and an unexpected stop under Readiness", async () => {
+  it("shows the memory level, the last relief, and an unexpected stop among the readings for support", async () => {
     const withMemory: HostControlStatus = {
       ...serviceStatus,
       memory: {
@@ -212,7 +221,7 @@ describe("HostSettingsSection", () => {
     const user = userEvent.setup();
     render(<HostSettingsSection client={makeClient({ status, setMemoryLimits })} />);
     expect(
-      await screen.findByText(/Automatic\. On this Mac Octant treats 2 GB as low and 4 GB/),
+      await screen.findByText(/Automatic\. Low once Octant itself uses 2 GB, very low at 4 GB/),
     ).toBeVisible();
 
     await chooseSelectFieldOption(
@@ -235,14 +244,14 @@ describe("HostSettingsSection", () => {
     );
     expect(await screen.findByText("Memory limits saved.")).toBeVisible();
     expect(
-      await screen.findByText("Custom. Octant treats 3 GB as low and 6 GB as very low."),
+      await screen.findByText("Custom. Low once Octant itself uses 3 GB, very low at 6 GB."),
     ).toBeVisible();
     expect(status.mock.calls.length).toBeGreaterThan(1);
   });
 
   it("leaves the memory rows out when the host reports none", async () => {
     render(<HostSettingsSection client={makeClient()} view="diagnostics" />);
-    await screen.findByText("Readiness");
+    await screen.findByText("Readings");
     expect(screen.queryByText("Memory")).toBeNull();
   });
 
@@ -313,7 +322,7 @@ describe("HostSettingsSection", () => {
     expect(first()).toHaveTextContent("Pause new work");
     unreachable.unmount();
     render(<HostSettingsSection client={makeClient()} resources={resources} />);
-    expect(await screen.findByRole("heading", { name: "Service" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Background service" })).toBeVisible();
     expect(first()).toHaveTextContent("Pause new work");
   });
 
@@ -338,7 +347,9 @@ describe("HostSettingsSection", () => {
     render(<HostSettingsSection client={makeClient()} />);
 
     expect(await screen.findByText("Managed service")).toBeInTheDocument();
-    const startup = screen.getByText(/^On since /);
+    const startup = screen.getByText(
+      /^Starts Octant when you sign in to this computer\. On since /,
+    );
     expect(startup).toBeInTheDocument();
     // The host's ISO timestamp is said as the app's short date, not printed raw.
     expect(startup).not.toHaveTextContent("2026-08-11T12:00:00.000Z");
@@ -352,28 +363,107 @@ describe("HostSettingsSection", () => {
     expect(screen.queryByText("instance-1")).toBeNull();
     expect(screen.queryByText("Wire version")).toBeNull();
     expect(screen.queryByText("Local loopback")).toBeNull();
-    expect(screen.getByRole("region", { name: "Service" })).toHaveClass(
-      "settings-card-section--open",
+    // Starting by itself, what runs now and stopping it are one thing, in one group.
+    const service = screen.getByRole("region", { name: "Background service" });
+    expect(within(service).getByRole("switch", { name: "Automatic startup" })).toBeChecked();
+    expect(within(service).getByRole("button", { name: "Stop service" })).toBeVisible();
+  });
+
+  it("leads Diagnostics with one health line and folds the ids and readings away", async () => {
+    const user = userEvent.setup();
+    render(
+      <HostSettingsSection
+        client={makeClient()}
+        dataMap={<p>Where the files are</p>}
+        journalGrowth={<p>Journal growth</p>}
+        view="diagnostics"
+      />,
+    );
+
+    const health = await screen.findByRole("group", { name: "Octant on this computer setting" });
+    expect(health).toHaveTextContent("No problems found");
+    expect(health).toHaveTextContent("Its database opened without problems 1h 2m ago.");
+    // Two sessions connected, or events recorded, are no sign of health.
+    expect(health).not.toHaveTextContent(/42|2 connected/u);
+
+    const support = screen.getByRole("region", { name: "For support" });
+    const fold = within(support).getByText("Details for support").closest("details");
+    expect(fold).not.toHaveAttribute("open");
+    await user.click(within(support).getByText("Details for support"));
+    expect(fold).toHaveAttribute("open");
+    for (const said of ["host-1", "instance-1", "1.2.3", "9", "Up to date, integrity ok", "42"])
+      expect(within(support).getByText(said)).toBeInTheDocument();
+    // Read models beside events read as events not applied yet; only events are counted.
+    expect(within(support).queryByText(/applied/)).toBeNull();
+    expect(within(support).getByText("Local loopback")).toHaveAttribute("title", "local-loopback");
+    expect(within(support).getByText("Provider: Mistral Vibe")).toBeInTheDocument();
+    expect(within(support).getByText("Journal growth")).toBeInTheDocument();
+    expect(within(support).getByText("Where the files are")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop service" })).toBeNull();
+  });
+
+  it("copies the details for support once, without a path or a Project's name", async () => {
+    const user = userEvent.setup();
+    render(<HostSettingsSection client={makeClient()} view="diagnostics" />);
+    const copy = await screen.findByRole("button", { name: "Copy details for support" });
+    await user.click(copy);
+    expect(await screen.findByRole("button", { name: "Details copied" })).toBeVisible();
+    expect(await navigator.clipboard.readText()).toBe(supportDetailsText(serviceStatus));
+    expect(supportDetailsText(serviceStatus)).toBe(
+      [
+        "Octant version: 1.2.3",
+        "Wire version: 9",
+        "Computer ID: host-1",
+        "Instance: instance-1",
+        "Database: Up to date, integrity ok",
+        "Events recorded: 42",
+        "Windows in the last 24 hours: 2",
+        "Uptime: 1h 2m",
+        "Open provider sessions: 1",
+        "Capabilities: Local loopback, Provider: Mistral Vibe",
+      ].join("\n"),
     );
   });
 
-  it("puts the ids, wire version, readiness and capabilities on Diagnostics, in words", async () => {
-    render(<HostSettingsSection client={makeClient()} view="diagnostics" />);
-
-    expect(await screen.findByText("host-1")).toBeInTheDocument();
-    expect(screen.getByText("instance-1")).toBeInTheDocument();
-    expect(screen.getByText("1.2.3")).toBeInTheDocument();
-    expect(screen.getByText("9")).toBeInTheDocument();
-    expect(screen.getByText(/verified/)).toBeInTheDocument();
-    expect(screen.getByText("42 recorded, 42 applied")).toBeInTheDocument();
-    expect(screen.queryByText(/journal \/ projections/)).toBeNull();
-    expect(screen.getByText("Local loopback")).toBeInTheDocument();
-    expect(screen.getByText("Provider: Mistral Vibe")).toBeInTheDocument();
-    expect(screen.getByText("Local loopback")).toHaveAttribute("title", "local-loopback");
-    expect(screen.queryByRole("button", { name: "Stop service" })).toBeNull();
-    expect(screen.getByRole("region", { name: "Readiness" })).toHaveClass(
-      "settings-card-section--open",
+  it("calls the computer healthy only when its database is, and names what else is wrong", () => {
+    const memory = {
+      pressure: "normal" as const,
+      processMegabytes: 600,
+      limits: { kind: "automatic" as const },
+      effectiveLimits: { pressuredMegabytes: 2_048, criticalMegabytes: 4_096 },
+    };
+    const withStore = (store: HostControlStatus["readiness"]["store"]): HostControlStatus => ({
+      ...serviceStatus,
+      readiness: { ...serviceStatus.readiness, store },
+    });
+    expect(hostHealth(serviceStatus)).toMatchObject({ tone: "ok", word: "No problems found" });
+    expect(hostHealth({ ...serviceStatus, memory }).sentence).toBe(
+      "Its database opened without problems 1h 2m ago, and memory is normal.",
     );
+    expect(hostHealth(withStore({ state: "current", integrity: "failed" }))).toMatchObject({
+      tone: "failed",
+      word: "Needs repair",
+    });
+    expect(hostHealth(withStore({ state: "newer-schema", integrity: "ok" }))).toMatchObject({
+      tone: "failed",
+      word: "Needs repair",
+    });
+    expect(
+      hostHealth({ ...serviceStatus, memory: { ...memory, pressure: "critical" } }),
+    ).toMatchObject({ tone: "attention", word: "Memory very low" });
+    expect(
+      hostHealth({
+        ...serviceStatus,
+        memory: {
+          ...memory,
+          previousStop: {
+            lastSeenAt: "2026-10-31T09:00:00.000Z",
+            pressure: "normal",
+            processMegabytes: 900,
+          },
+        },
+      }),
+    ).toMatchObject({ tone: "attention", word: "Restarted" });
   });
 
   it("names platform capabilities in words, and an unknown one by words made from its id", () => {
@@ -390,20 +480,25 @@ describe("HostSettingsSection", () => {
     await screen.findByText("Managed service");
 
     const headings = screen.getAllByRole("heading").map((h) => h.textContent);
-    expect(headings).toEqual(expect.arrayContaining(["Service", "Service policy", "Lifecycle"]));
+    expect(headings).toEqual(["Background service"]);
     expect(headings).not.toContain("Backup");
     computer.unmount();
 
     render(<HostSettingsSection client={makeClient()} view="diagnostics" />);
     await screen.findByText("host-1");
-    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual(
-      expect.arrayContaining(["Versions and ids", "Readiness", "Capabilities"]),
-    );
+    expect(screen.getAllByRole("heading").map((h) => h.textContent)).toEqual([
+      "Health",
+      "For support",
+    ]);
 
     render(<HostDataSettingsSection client={makeClient()} />);
     await screen.findByText("Thread retention");
     const dataHeadings = screen.getAllByRole("heading").map((h) => h.textContent);
-    expect(dataHeadings).toEqual(expect.arrayContaining(["Your data", "Thread retention"]));
+    // Purging erases for good, so it is the page's last group.
+    expect(dataHeadings).toEqual(
+      expect.arrayContaining(["Your data", "Thread retention", "Purge thread history"]),
+    );
+    expect(dataHeadings.at(-1)).toBe("Purge thread history");
     // Backup, restore and the export are rows of Your data, not sections of one row each.
     expect(dataHeadings).not.toContain("Backup");
     expect(dataHeadings).not.toContain("Export my data");
@@ -437,7 +532,13 @@ describe("HostSettingsSection", () => {
         .getByText(/No service manager restarts this foreground run; stop it and start it again\./)
         .closest("#host-lifecycle-description"),
     ).not.toBeNull();
-    expect(screen.getByText(/The service policy could not be read/)).toBeInTheDocument();
+    expect(screen.getByText(/Whether it starts by itself could not be read\./)).toHaveTextContent(
+      "The service policy could not be read.",
+    );
+    expect(screen.getByRole("switch", { name: "Automatic startup" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("offers only the declared thread retention scopes and thread types", async () => {
@@ -619,7 +720,7 @@ describe("HostSettingsSection", () => {
     );
   });
 
-  it("disables automatic startup through the policy control and refreshes status", async () => {
+  it("turns automatic startup off with its switch and refreshes status", async () => {
     const lifecycle = vi.fn(
       async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
         kind: "accepted",
@@ -631,13 +732,13 @@ describe("HostSettingsSection", () => {
     render(<HostSettingsSection client={makeClient({ lifecycle, status })} />);
 
     await screen.findByText("Managed service");
-    fireEvent.click(screen.getByRole("button", { name: "Disable automatic startup" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Automatic startup" }));
 
-    await waitFor(() => expect(lifecycle).toHaveBeenCalledWith("disable"));
+    await waitFor(() => expect(lifecycle).toHaveBeenCalledExactlyOnceWith("disable"));
     await waitFor(() => expect(status.mock.calls.length).toBeGreaterThanOrEqual(2));
   });
 
-  it("creates a backup with the entered label and shows the path-free receipt", async () => {
+  it("creates a backup with the entered label and shows its size, and no path", async () => {
     const backup = vi.fn(
       async (label?: string): Promise<HostBackupOutcome> => ({
         kind: "created",
@@ -655,11 +756,37 @@ describe("HostSettingsSection", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Create backup" }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Backup pre-upgrade created/)).toBeInTheDocument();
-    });
-    expect(screen.getByText(/journal head 42/)).toBeInTheDocument();
+    expect(await screen.findByText("Backup pre-upgrade created, 2 KB.")).toBeInTheDocument();
     expect(backup).toHaveBeenCalledWith("pre-upgrade");
+  });
+
+  it("says when the last backup was made and how big it is, and reads it again after a new one", async () => {
+    let lastBackup: HostControlStatus["lastBackup"];
+    const client = makeClient({
+      status: async () => ({
+        ...serviceStatus,
+        ...(lastBackup === undefined ? {} : { lastBackup }),
+      }),
+      backup: async () => {
+        lastBackup = {
+          at: decodeUtcTimestamp("2026-12-20T09:30:00.000Z"),
+          byteLength: 2_048,
+        };
+        return {
+          kind: "created",
+          label: "manual",
+          migrationVersion: 4,
+          journalHead: 42,
+          byteLength: 2_048,
+        };
+      },
+    });
+    render(<HostDataSettingsSection client={client} />);
+    const backup = await screen.findByRole("group", { name: "Backup setting" });
+    expect(backup).toHaveTextContent("A copy of Octant's database, to go back to.");
+    expect(backup).not.toHaveTextContent(/Last one/);
+    fireEvent.click(within(backup).getByRole("button", { name: "Create backup" }));
+    await waitFor(() => expect(backup).toHaveTextContent(/Last one .*2026.*, 2 KB\./));
   });
 
   it("says under the label field why a label cannot be used, and drops it once it can", async () => {
@@ -672,12 +799,12 @@ describe("HostSettingsSection", () => {
     expect(label).toHaveAttribute("spellcheck", "false");
     fireEvent.change(label, { target: { value: "Before Upgrade" } });
     expect(label).toHaveAttribute("aria-invalid", "true");
-    expect(label).toHaveAccessibleDescription(/lowercase letters and digits/);
+    expect(label).toHaveAccessibleDescription(/Use lowercase letters, digits and dashes/);
     expect(screen.getByRole("button", { name: "Create backup" })).toBeDisabled();
 
     fireEvent.change(label, { target: { value: "before-upgrade" } });
     expect(label).not.toHaveAttribute("aria-invalid");
-    expect(screen.queryByText(/lowercase letters and digits/)).toBeNull();
+    expect(screen.queryByText(/Use lowercase letters, digits and dashes/)).toBeNull();
     expect(screen.getByRole("button", { name: "Create backup" })).toBeEnabled();
     expect(backup).not.toHaveBeenCalled();
   });
@@ -744,8 +871,9 @@ describe("HostSettingsSection", () => {
     refresh.focus();
     expect(refresh).toHaveFocus();
 
-    const expectedTabStops = ["Disable automatic startup", "Stop service", "Restart service"];
-    for (const name of expectedTabStops) {
+    await user.tab();
+    expect(screen.getByRole("switch", { name: "Automatic startup" })).toHaveFocus();
+    for (const name of ["Restart service", "Stop service"]) {
       await user.tab();
       expect(screen.getByRole("button", { name })).toHaveFocus();
     }
@@ -777,7 +905,6 @@ describe("HostSettingsSection", () => {
       "Refresh status",
       "Stop service",
       "Restart service",
-      "Disable automatic startup",
       "Create backup",
       "Restore from backup",
     ]) {
@@ -786,6 +913,55 @@ describe("HostSettingsSection", () => {
       expect(control).not.toHaveAttribute("tabindex", "-1");
     }
     expect(screen.getByLabelText("Backup label").tagName).toBe("INPUT");
+  });
+
+  it("asks before it purges, says what it erases, and erases nothing when I cancel", async () => {
+    const user = userEvent.setup();
+    const purgeThreads = vi.fn<HostControlClient["purgeThreads"]>(async () => ({
+      operation: "purge-threads",
+      scope: { kind: "thread", mode: "work", threadId: "thread-1" as never },
+      purged: [],
+      alreadyPurged: [],
+      retained: [],
+      delinked: [],
+      deleted: [],
+      occurredAt: "2026-08-19T12:00:00.000Z" as never,
+    }));
+    render(
+      <HostDataSettingsSection
+        client={{ ...makeClient(), purgeThreads }}
+        threads={[{ id: "thread-1", title: "Dive plan", mode: "work" }]}
+      />,
+    );
+    const purge = await screen.findByRole("button", { name: "Purge thread history" });
+    expect(purge).toHaveAttribute("data-variant", "destructive");
+    await user.click(purge);
+    const computer = screen.getByRole("dialog", {
+      name: "Purge expired threads on this computer?",
+    });
+    expect(computer).toHaveTextContent(
+      "Erases every thread that is past its retention window. Threads kept forever stay. This cannot be undone.",
+    );
+    await user.click(within(computer).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(purgeThreads).not.toHaveBeenCalled();
+
+    // A thread chosen above goes whatever its window is, and the question names it.
+    await chooseSelectFieldOption(user, screen.getByLabelText("Scope"), "One thread");
+    expect(purge).toBeDisabled();
+    await chooseSelectFieldOption(user, screen.getByLabelText("Thread type"), "Folder threads");
+    await user.click(screen.getByRole("button", { name: "Dive plan (Folder threads)" }));
+    await user.click(purge);
+    const thread = screen.getByRole("dialog", { name: "Purge Dive plan?" });
+    expect(thread).toHaveTextContent("whatever its retention window is");
+    await user.click(within(thread).getByRole("button", { name: "Purge" }));
+    await waitFor(() =>
+      expect(purgeThreads).toHaveBeenCalledExactlyOnceWith({
+        scope: { kind: "thread", mode: "work", threadId: "thread-1" },
+        confirm: true,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("shows the host's words when a purge stops, naming the file to repair", async () => {
@@ -802,8 +978,7 @@ describe("HostSettingsSection", () => {
       />,
     );
     await screen.findByText("Thread retention");
-    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
-    await user.click(screen.getByRole("button", { name: "Purge" }));
+    await confirmPurge(user);
     expect(await screen.findByText(said)).toBeVisible();
     expect(screen.queryByText(/Purged \d+ thread/)).toBeNull();
   });
@@ -852,8 +1027,7 @@ describe("HostSettingsSection", () => {
       />,
     );
     await screen.findByText("Thread retention");
-    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
-    await user.click(screen.getByRole("button", { name: "Purge" }));
+    await confirmPurge(user);
     expect(await screen.findByText("The purge stopped before it finished.")).toBeVisible();
     await waitFor(() => expect(composerThreadDrafts.read("chat", erased)).toBeUndefined());
     expect(composerThreadDrafts.read("chat", returned)).toBeDefined();
@@ -875,8 +1049,7 @@ describe("HostSettingsSection", () => {
       />,
     );
     await screen.findByText("Thread retention");
-    await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
-    await user.click(screen.getByRole("button", { name: "Purge" }));
+    await confirmPurge(user);
     expect(await screen.findByText(/Purged 0 threads/)).toBeVisible();
     await waitFor(() => expect(reads).toBe(2));
     expect(screen.queryByText("The host control service is unreachable.")).toBeNull();
@@ -942,11 +1115,10 @@ describe("HostSettingsSection", () => {
         </CodeDebugWindowStoreContext.Provider>,
       );
       await screen.findByText("Thread retention");
-      // What a purge removes is the group's fold under the sentence the tick box agrees to.
+      // What a purge removes is the group's fold, under the row that purges.
       await user.click(screen.getByText("What a purge removes"));
       expect(screen.getByText(/initialized submodule commits inside them/i)).toBeVisible();
-      await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
-      await user.click(screen.getByRole("button", { name: "Purge" }));
+      await confirmPurge(user);
       expect(await screen.findByText(/Purged 1 thread/)).toBeInTheDocument();
       expect(composerThreadDrafts.read(mode, threadId)).toBeUndefined();
       expect(new CodeDebugWindowState(scope).read(key).breakpoints.get(path)).toEqual(
@@ -1023,8 +1195,7 @@ describe("HostSettingsSection", () => {
         />,
       );
       await screen.findByText("Thread retention");
-      await user.click(screen.getByRole("checkbox", { name: /permanently erases/i }));
-      await user.click(screen.getByRole("button", { name: "Purge" }));
+      await confirmPurge(user);
       expect(await screen.findByText(/Purged 0 threads/)).toHaveTextContent(says);
     },
   );

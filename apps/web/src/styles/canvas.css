@@ -172,6 +172,23 @@
   overflow-wrap: anywhere;
 }
 
+/* Under a look the title leads the page: the ladder's display step where the
+   pane has room for it, one step down in the dock and on a phone. At the
+   section heading's size it read as the first of the sections. */
+.canvas-view[data-look] > .canvas-view__header h1 {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-2xl);
+  letter-spacing: var(--oct-tracking-tight);
+  line-height: var(--oct-leading-heading);
+  text-wrap: balance;
+}
+
+@container canvas-workspace-body (min-width: 640px) {
+  .canvas-view[data-look] > .canvas-view__header h1 {
+    font-size: var(--oct-text-3xl);
+  }
+}
+
 /* A finished document's header: the title, then a subtitle, then the byline
    and date on one line with a status badge at its end. */
 .canvas-view__header:has(> :is(.canvas-view__subtitle, .canvas-view__byline)) h1 {
@@ -719,7 +736,6 @@
   }
 }
 
-.canvas-block__chart-fallback,
 .canvas-block__diagram-fallback {
   margin: var(--oct-space-2) 0;
   font-size: var(--oct-text-xs);
@@ -2391,6 +2407,20 @@
   max-width: 100%;
 }
 
+/* What a table, a chart or a sheet offers for reading its data keeps its row
+   and shows while the block is pointed at, holds focus, or is filtered or
+   opened: at rest a document is its content alone, and nothing in it moves
+   when the tools come. Where nothing can hover they are always drawn. */
+@media (hover: hover) {
+  .canvas-block__tools {
+    transition: opacity var(--oct-motion-fast) ease;
+  }
+
+  .canvas-block:not(:hover, :focus-within) .canvas-block__tools:not([open], [data-in-use="true"]) {
+    opacity: 0;
+  }
+}
+
 /* Filter, grouping and Columns are one row of the shared field at one size:
    a plain "› Columns" link and a smaller select beside the filter read as
    three kinds of control. */
@@ -3122,12 +3152,6 @@
   gap: var(--oct-space-3);
 }
 
-.canvas-comments__title {
-  margin: 0;
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-}
-
 .canvas-comments__note {
   margin: 0;
   font-size: var(--oct-text-xs);
@@ -3278,6 +3302,8 @@
 
 .canvas-whiteboard {
   --canvas-whiteboard-tone: var(--oct-fg);
+  /* A row under the board wraps to the board's width; it never widens it. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .canvas-whiteboard__title {
@@ -3435,12 +3461,45 @@
   justify-content: flex-start;
 }
 
-/* A selected picture's name and its one action read as a pair. */
-.canvas-whiteboard__picture-panel {
+/* The picked item's name, and what can be done with it, in one row. The name
+   is cut before the buttons take a second row. */
+.canvas-whiteboard__picked {
   display: flex;
   flex-wrap: wrap;
+  min-height: 28px;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
+}
+
+.canvas-whiteboard__picked > .canvas-whiteboard__panel-label {
+  min-width: 0;
+  flex: 1 1 10ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The words are written where they are read: the note's own ground, size and
+   inset, with the picked edge around them. */
+.canvas-whiteboard__editor {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--oct-fg);
+  font-family: inherit;
+}
+
+.canvas-whiteboard__editor[data-item-type="note"] {
+  padding: 12px;
+}
+
+.canvas-whiteboard__editor[data-item-type="shape"] {
+  padding-block: 12px;
+  text-align: center;
 }
 
 .canvas-whiteboard__message {
@@ -3587,7 +3646,9 @@
   > .canvas-deck
   > .canvas-deck__header
   > .canvas-deck__title,
-.canvas-block[data-title-repeats="true"] .canvas-design__header .canvas-design__title {
+.canvas-block[data-title-repeats="true"] .canvas-design__header .canvas-design__title,
+.canvas-block[data-title-repeats="true"] > .canvas-dashboard > .canvas-dashboard__title,
+.canvas-block[data-title-repeats="true"] > .canvas-whiteboard > .canvas-whiteboard__title {
   display: none;
 }
 
@@ -3596,51 +3657,53 @@
   display: none;
 }
 
-/* A deck lists its slides as small pictures in order: each the slide drawn
-   as Present draws it, with its number and name beside it and the start of
-   its notes under the name. Two bare rows with the notes at the far edge
-   left the deck's 1000px rows empty in their middle. */
+/* A deck shows its slides as a grid of pictures in order: each the slide drawn
+   as Present draws it, large enough to judge its headings, with its number and
+   name under it and the start of its notes. */
 
 .canvas-deck__list {
-  list-style: none;
+  display: grid;
+  grid-auto-flow: row dense;
+  grid-template-columns: repeat(auto-fill, minmax(min(282px, 100%), 1fr));
+  gap: var(--oct-space-5) var(--oct-space-4);
   margin: 0;
   padding: 0;
-  display: grid;
-  gap: var(--oct-space-1);
+  list-style: none;
 }
 
 .canvas-deck__slide {
+  position: relative;
   display: flex;
-  gap: var(--oct-space-3);
-  align-items: center;
-  padding: var(--oct-space-2);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
+  width: 282px;
+  max-width: 100%;
+  flex-direction: column;
+  gap: var(--oct-space-2);
 }
 
-/* The slide is drawn 160 by 90; the picture's edge sits outside it. */
+/* The slide is drawn 280 by 157.5; the picture's edge sits outside it. */
 .canvas-deck__thumb {
-  flex: none;
   box-sizing: content-box;
-  width: 160px;
-  height: 90px;
+  width: 280px;
+  height: 157.5px;
   overflow: hidden;
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-inset);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
   background: var(--oct-surface);
   pointer-events: none;
 }
 
 .canvas-deck__text {
   display: grid;
-  gap: 2px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px var(--oct-space-2);
   min-width: 0;
 }
 
 .canvas-deck__index {
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
   color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .canvas-deck__label {
@@ -3653,17 +3716,40 @@
 
 .canvas-deck__notes {
   display: -webkit-box;
+  grid-column: 2;
   overflow: hidden;
-  font-size: var(--oct-text-xs);
   color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
-/* A slide's Copy as PNG sits at the row's far edge, where the host draws slides. */
-.canvas-deck__copy {
-  flex: none;
-  margin-inline-start: auto;
+/* What a slide can do for itself: copied as a picture, asked about. Under the
+   slide where nothing can hover; otherwise in the picture's corner while the
+   slide is pointed at or holds focus, so the grid stays pictures. */
+.canvas-deck__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+@media (hover: hover) {
+  .canvas-deck__tools {
+    position: absolute;
+    top: calc(159.5px - var(--oct-space-2));
+    right: var(--oct-space-2);
+    transform: translateY(-100%);
+    padding: 2px;
+    border: 1px solid var(--oct-border);
+    border-radius: var(--oct-radius-md);
+    background: var(--oct-surface);
+    transition: opacity var(--oct-motion-fast) ease;
+  }
+
+  .canvas-deck__slide:not(:hover, :focus-within)
+    > .canvas-deck__tools:not(:has([aria-expanded="true"])) {
+    opacity: 0;
+  }
 }
 
 /* One slide, drawn at 1920 by 1080 and scaled as one picture: the same
@@ -3976,6 +4062,7 @@
 
 .canvas-deck-player__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: 100%;
   background: var(--oct-surface);
@@ -3984,18 +4071,24 @@
 .canvas-deck-player__bar {
   grid-row: 1;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-1) var(--oct-space-3);
   padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-2) var(--oct-space-4);
   border-bottom: 1px solid var(--oct-border);
 }
 
 .canvas-deck-player__title {
+  min-width: 0;
+  overflow: hidden;
   font-weight: var(--oct-weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .canvas-deck-player__position,
 .canvas-deck-player__builds {
+  flex: none;
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
   color: var(--oct-meta);
@@ -4004,6 +4097,7 @@
 .canvas-deck-player__actions {
   margin-left: auto;
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--oct-space-1);
 }
@@ -4953,15 +5047,6 @@
   height: 100%;
 }
 
-.canvas-workspace-tab__toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-1) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
-}
-
 .canvas-workspace-tab__controls {
   display: flex;
   align-items: center;
@@ -5726,9 +5811,26 @@
   white-space: nowrap;
 }
 
+/* The answer given is the strong one of the pair: tinted in its own tone with
+   its word in ink, while the other steps back to a plain word. */
+.canvas-suggestion-review__change {
+  --canvas-suggestion-answer: var(--oct-success-fg);
+  --canvas-suggestion-answer-tint: var(--canvas-suggestion-added);
+}
+
+.canvas-suggestion-review__change[data-decision="rejected"] {
+  --canvas-suggestion-answer: var(--oct-danger-fg);
+  --canvas-suggestion-answer-tint: var(--canvas-suggestion-removed);
+}
+
 .canvas-suggestion-review__decision {
-  color: var(--oct-muted);
+  color: var(--canvas-suggestion-answer);
   font-size: var(--oct-text-xs);
+}
+
+/* The outline button's own rest fill, so the shared recipe keeps the paint. */
+.canvas-suggestion-review__chosen {
+  --octant-outline-rest: var(--canvas-suggestion-answer-tint);
 }
 
 .canvas-suggestion-review__actions {
@@ -7470,14 +7572,6 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   gap: var(--oct-space-1);
 }
 
-.canvas-map__zoom-readout {
-  min-width: 28px;
-  text-align: center;
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
-}
-
 .canvas-map__stage {
   position: relative;
   width: 100%;
@@ -8154,11 +8248,49 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   white-space: nowrap;
 }
 
-/* Each look on a row, with a swatch of its own colours in each scheme. The
-   swatch shows the look, not the app, so it keeps the look's colours whatever
-   theme the app is in. */
+/* Octant's looks: each drawn in itself, light beside dark, with its name and
+   its character under the pair. */
 
 .canvas-look-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: var(--oct-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-look-list__item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.canvas-look-list__schemes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--oct-space-2);
+  margin-bottom: var(--oct-space-2);
+}
+
+.canvas-look-list__name {
+  overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-look-list__character {
+  color: var(--oct-muted);
+  font-size: var(--oct-type-meta);
+  line-height: 1.4;
+}
+
+/* A look the person keeps or a skill offers has one scheme and things to do
+   with it, so it is a row: its picture, its words, and its actions. */
+.canvas-look-rows {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-3);
@@ -8167,45 +8299,29 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   list-style: none;
 }
 
-.canvas-look-list__item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--oct-space-3);
-}
-
-.canvas-look-list__name {
-  font-size: var(--oct-text-sm);
-  font-weight: var(--oct-weight-medium);
-  color: var(--oct-fg);
-}
-
-.canvas-look-list__character {
-  grid-column: 1;
-  font-size: var(--oct-text-xs);
-  line-height: 1.4;
-  color: var(--oct-muted);
-}
-
-.canvas-look-list__schemes {
+.canvas-look-rows__row {
   display: flex;
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  gap: var(--oct-space-1);
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-3);
 }
 
-.canvas-look-swatch {
-  display: inline-flex;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-1);
-  border-radius: var(--oct-radius-sm);
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+.canvas-look-rows__row > .look-tile {
+  width: 8.5rem;
+  flex: none;
 }
 
-.canvas-look-swatch__chip {
-  width: var(--oct-space-2);
-  height: var(--oct-space-2);
-  border-radius: var(--oct-radius-pill);
+.canvas-look-rows__words {
+  display: flex;
+  min-width: 6rem;
+  flex: 1 1 6rem;
+  flex-direction: column;
+}
+
+.canvas-look-rows__actions {
+  display: flex;
+  gap: var(--oct-space-1);
 }
 
 /* Keeping a look in the person's library, or passing it on as a file. */
@@ -8771,9 +8887,11 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   font: inherit;
 }
 
+/* The open sheet is washed, as a chosen tab is everywhere: a line under it
+   curved up its rounded corners and read as a tab cut off at the bottom. */
 .canvas-spreadsheet__tab--active {
+  background: var(--oct-wash-selected);
   font-weight: var(--oct-weight-medium);
-  box-shadow: inset 0 -2px 0 var(--oct-accent);
 }
 
 @media (forced-colors: active) {

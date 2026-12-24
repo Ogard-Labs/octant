@@ -10,7 +10,14 @@ import type {
 import { browserProfileKey, describeExtensionAccess } from "@octant/domain";
 import { useCallback, useEffect, useState } from "react";
 import { BrowserExtensionImportDialog } from "./BrowserExtensionImportDialog";
-import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
+import {
+  SettingAnchor,
+  SettingRow,
+  SettingsAddRow,
+  SettingsEmptyRow,
+  SettingsSection,
+  SettingsState,
+} from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -116,48 +123,50 @@ export function BrowserExtensionsSection(props: BrowserExtensionsSectionProps) {
     profiles.find((entry) => browserProfileKey(entry.profile) === browserProfileKey(profile))
       ?.label ?? "A Project profile";
 
-  // One group: the row that adds an extension, then one row per extension or
-  // one line saying there is none, so the buttons sit inside the card.
-  return (
-    <SettingsSection title="Extensions">
-      <div className="setgroup">
-        <SettingRow
-          description="Each one stays off until you turn it on in a profile."
-          focused={props.focusedSetting === "browser-extensions"}
-          label="Add an extension"
-          more="An extension adds features to pages in a Project or Personal profile. Once on, it can read and change the sites it asks for, including what the agent reads there. It never runs in a Private page."
-          scope="host"
-          settingId="browser-extensions"
+  const add =
+    props.pickExtensionFolder === undefined ? undefined : (
+      <div className="host-settings__controls">
+        <OctantButton
+          disabled={busy}
+          onClick={() => void install()}
+          size="sm"
+          type="button"
+          variant="secondary"
         >
-          {loaded.kind === "ready" && props.pickExtensionFolder !== undefined ? (
-            <div className="host-settings__controls">
-              <OctantButton
-                disabled={busy}
-                onClick={() => void install()}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Install extension…
-              </OctantButton>
-              <OctantButton
-                disabled={busy}
-                onClick={() => setImporting(true)}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Import from another browser…
-              </OctantButton>
-            </div>
-          ) : null}
-        </SettingRow>
+          Install extension…
+        </OctantButton>
+        <OctantButton
+          disabled={busy}
+          onClick={() => setImporting(true)}
+          size="sm"
+          type="button"
+          variant="secondary"
+        >
+          Import from another browser…
+        </OctantButton>
+      </div>
+    );
+
+  return (
+    <SettingsSection
+      description="An extension can read and change the sites it asks for, including what an agent reads there. It stays off until you turn it on in a profile, and never runs in a Private page."
+      title="Extensions"
+    >
+      <SettingAnchor
+        className="setgroup"
+        focused={props.focusedSetting === "browser-extensions"}
+        settingId="browser-extensions"
+      >
         {loaded.kind === "loading" ? <SettingsState kind="loading">Loading…</SettingsState> : null}
         {loaded.kind === "unavailable" ? (
-          <SettingsState kind="empty">{loaded.message}</SettingsState>
+          <SettingsEmptyRow>{loaded.message}</SettingsEmptyRow>
         ) : null}
         {loaded.kind === "ready" && loaded.extensions.length === 0 ? (
-          <SettingsState kind="empty">No extensions installed.</SettingsState>
+          <SettingsEmptyRow {...(add === undefined ? {} : { action: add })}>
+            {add === undefined
+              ? "None installed. Add one in the Octant desktop app."
+              : "None installed."}
+          </SettingsEmptyRow>
         ) : null}
         {loaded.kind === "ready"
           ? loaded.extensions.map((extension) => {
@@ -244,7 +253,10 @@ export function BrowserExtensionsSection(props: BrowserExtensionsSectionProps) {
               );
             })
           : null}
-      </div>
+        {loaded.kind === "ready" && loaded.extensions.length > 0 && add !== undefined ? (
+          <SettingsAddRow>{add}</SettingsAddRow>
+        ) : null}
+      </SettingAnchor>
       <OctantDialogPresence>
         {importing ? (
           <BrowserExtensionImportDialog

@@ -152,8 +152,7 @@ export function AgentRunSettingsPanel(props: {
             />
           </SettingRow>
           <SettingRow
-            description="How many agents one thread runs at once."
-            more="Waiting agents don't count."
+            description="Waiting agents don't count."
             label="At once in one thread"
             scope="app"
             settingId="subagent-concurrency-per-thread"
@@ -168,7 +167,6 @@ export function AgentRunSettingsPanel(props: {
             />
           </SettingRow>
           <SettingRow
-            description="How many agents run at once across all threads."
             label="At once across Octant"
             scope="app"
             settingId="subagent-concurrency-on-host"
@@ -189,8 +187,7 @@ export function AgentRunSettingsPanel(props: {
               DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES
             }
             defaultValue={String(DEFAULT_AGENT_RUN_WORKING_TIME_MINUTES)}
-            description="How long an agent may work per attempt, not counting waits for approval or answers."
-            more="Project and thread ceilings still apply, and a change affects the next attempt."
+            description="Not counting time spent waiting for you; a change applies from the next attempt."
             scope="app"
             settingId="subagent-working-minutes"
           >
@@ -207,8 +204,7 @@ export function AgentRunSettingsPanel(props: {
           </SettingRow>
           <SettingRow
             label="No time limit at Full access"
-            description="Agents of a thread at Full access work until they finish or you cancel them."
-            more="An agent whose provider stops responding then keeps its place until you cancel it. Other threads keep the limit above."
+            description="An agent whose provider stops responding then keeps its place until you cancel it."
             scope="app"
             settingId="subagent-no-limit-full-access"
           >
@@ -229,8 +225,7 @@ export function AgentRunSettingsPanel(props: {
               DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES
             }
             defaultValue={String(DEFAULT_AGENT_RUN_PROVIDER_SLOT_WAIT_MINUTES)}
-            description="How long an agent waits when its provider is taking no more requests, before it stops and can be retried."
-            more="A change applies to agents already waiting."
+            description="Then the agent stops and can be retried."
             scope="app"
             settingId="subagent-provider-wait-minutes"
           >
@@ -281,7 +276,6 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
     keyof PlaybookLimits,
     {
       readonly label: string;
-      readonly description: string;
       /** Shown and typed in this unit; stored in the limit's own. */
       readonly unit?: { readonly suffix: string; readonly factor: number };
     }
@@ -289,16 +283,13 @@ const PLAYBOOK_LIMIT_ROWS: Readonly<
 > = {
   stepsPerPlaybook: {
     label: "Steps per playbook",
-    description: "How many steps a coordinator's saved playbook may have.",
   },
   playbooksPerProject: {
     label: "Playbooks per Project",
-    description: "How many playbooks one Project may keep.",
   },
   // In KB: 32768 with no unit in an 88px field read as a count of something.
   resultBytes: {
     label: "Step result size",
-    description: "How large one step's result may be.",
     unit: { suffix: "KB", factor: 1024 },
   },
 };
@@ -313,12 +304,7 @@ function PlaybookLimitRow(props: {
   const row = PLAYBOOK_LIMIT_ROWS[props.limit];
   const factor = row.unit?.factor ?? 1;
   return (
-    <SettingRow
-      description={row.description}
-      label={row.label}
-      scope="app"
-      settingId={props.settingId}
-    >
+    <SettingRow label={row.label} scope="app" settingId={props.settingId}>
       <OctantNumberStepper
         field
         label={row.label}

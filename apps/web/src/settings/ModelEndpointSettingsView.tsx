@@ -20,8 +20,12 @@ import type { ProviderSettingsViewProps } from "../providers/ProviderSettingsVie
 import type { ProviderProbeFailure } from "../providers/useProviderController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { SettingsSection, SettingsSkeletonRows } from "./primitives";
+import {
+  SettingsAddRow,
+  SettingsEmptyRow,
+  SettingsSection,
+  SettingsSkeletonRows,
+} from "./primitives";
 import {
   AddEndpointFlow,
   type AddEndpointFlowProps,
@@ -53,6 +57,12 @@ export type ModelEndpointSettingsViewProps = Omit<ProviderSettingsViewProps, "di
    * that flow adds.
    */
   readonly addProviderRequest?: number;
+  /**
+   * Counts the page's Add endpoint presses while there is no endpoint. Given,
+   * the page itself offers the first one, and this section draws nothing until
+   * it has an endpoint to show.
+   */
+  readonly addEndpointRequest?: number;
   /** A deep link landed on Model endpoints: the first way in takes focus. */
   readonly focused?: boolean;
   /** Voice settings, so an endpoint with voice models can offer them. */
@@ -364,6 +374,14 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
     // openAdd reads the endpoints as they stand when the request arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [addRequest]);
+  const lastEndpointRequest = useRef(props.addEndpointRequest ?? 0);
+  const endpointRequest = props.addEndpointRequest ?? 0;
+  useEffect(() => {
+    if (endpointRequest === lastEndpointRequest.current) return;
+    lastEndpointRequest.current = endpointRequest;
+    openAdd(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endpointRequest]);
 
   if (openInstance !== undefined && detail !== undefined) {
     const described = describe(openInstance);
@@ -493,6 +511,17 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
     </OctantDialogPresence>
   );
 
+  // The page offers the first endpoint itself. The dialog keeps its place in
+  // the tree, so the endpoint it adds does not close it on its next step.
+  if (empty && props.addEndpointRequest !== undefined) {
+    return (
+      <div className="provider-settings" id="settings-model-endpoints" ref={section}>
+        <div className="provider-settings__message-slot" />
+        {null}
+        {addDialog}
+      </div>
+    );
+  }
   if (empty) {
     if (props.status === "loading") {
       return (
@@ -521,7 +550,7 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
           {message}
         </div>
         <SettingsSection title="Model endpoints">
-          <OctantEmpty
+          <SettingsEmptyRow
             action={
               <OctantButton
                 disabled={busy}
@@ -533,11 +562,9 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
                 Add endpoint
               </OctantButton>
             }
-            detail="Octant's own agent needs one: an API provider, or a service you run."
-            layout="line"
-            title="No model endpoints yet"
-            tone="page"
-          />
+          >
+            None added. Octant's own agent needs one: an API provider, or a service you run.
+          </SettingsEmptyRow>
         </SettingsSection>
         {addDialog}
       </div>
@@ -551,21 +578,9 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
         {message}
       </div>
       <SettingsSection
-        actions={
-          <OctantButton
-            disabled={busy}
-            onClick={() => openAdd(true)}
-            size="sm"
-            type="button"
-            variant="secondary"
-          >
-            Add endpoint
-          </OctantButton>
-        }
         description={
           <>
-            Services Octant itself sends requests to. Their models show under Octant in the model
-            picker.{" "}
+            Their models show under Octant in the model picker.{" "}
             <span aria-label="Endpoint summary" className="endpoint-list__summary" role="status">
               {summarize(rows.map((row) => row.status))}
             </span>
@@ -596,6 +611,17 @@ export function ModelEndpointSettingsView(props: ModelEndpointSettingsViewProps)
             />
           ))}
         </ul>
+        <SettingsAddRow>
+          <OctantButton
+            disabled={busy}
+            onClick={() => openAdd(true)}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Add endpoint
+          </OctantButton>
+        </SettingsAddRow>
       </SettingsSection>
       {addDialog}
     </div>

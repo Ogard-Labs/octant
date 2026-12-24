@@ -21,14 +21,14 @@ type Props = Pick<
  */
 export default function ProjectPullRequestsModule(props: Props) {
   if (props.subject.mode !== "code") {
-    return unavailable("Pull requests", "Pull requests open from a Code thread.");
+    return unavailable("pull-requests", "They open from a Code thread.");
   }
   if (props.subject.projectId === undefined) {
-    return unavailable("Pull requests", "This thread has no Project to list pull requests for.");
+    return unavailable("pull-requests", "This thread has no Project to list pull requests for.");
   }
   const codeClient = props.codeClient;
   if (codeClient === undefined) {
-    return unavailable("Pull requests", "The Code connection is unavailable in this window.");
+    return unavailable("pull-requests", "This window can't reach Code on this computer.");
   }
   const gitlab =
     props.serverUrl &&

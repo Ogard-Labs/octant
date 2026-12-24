@@ -2,13 +2,17 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Plus, X } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantPopover } from "../ui/base/OctantPopover";
 
 export interface ArtifactTagsProps {
   readonly tags: ReadonlyArray<string>;
   /** Begins adding a tag; absent when this surface cannot change tags. */
   readonly onAdd?: (tag: string) => void;
   readonly onRemove?: (tag: string) => void;
-  /** The row's add control is a quiet text button; the card's sits in a chip row. */
+  /**
+   * A card shows every tag. A row has one line for them, so it shows the first
+   * and counts the rest, which open from the count.
+   */
   readonly variant?: "card" | "row";
   /**
    * Whether the tag field is open, when a control outside the chips opens it
@@ -38,6 +42,9 @@ export function ArtifactTags(props: ArtifactTagsProps) {
   const addButtonRef = useRef<HTMLButtonElement>(null);
   const restoreFocusRef = useRef(false);
   const canChange = props.onAdd !== undefined || props.onRemove !== undefined;
+  const [showingRest, setShowingRest] = useState(false);
+  const shown = props.variant === "row" ? props.tags.slice(0, 1) : props.tags;
+  const rest = props.tags.slice(shown.length);
 
   useEffect(() => {
     if (adding) {
@@ -62,23 +69,27 @@ export function ArtifactTags(props: ArtifactTagsProps) {
 
   return (
     <span className="artifact-tags">
-      {props.tags.map((tag) => (
-        <span className="artifact-tags__chip" key={tag}>
-          {tag}
-          {props.onRemove === undefined ? null : (
-            <OctantButton
-              aria-label={`Remove tag ${tag}`}
-              className="artifact-tags__chip-remove"
-              onClick={() => props.onRemove?.(tag)}
-              size="sm"
-              type="button"
-              variant="bare"
-            >
-              <X aria-hidden="true" size={12} />
-            </OctantButton>
-          )}
-        </span>
+      {shown.map((tag) => (
+        <TagChip key={tag} onRemove={props.onRemove} tag={tag} />
       ))}
+      {rest.length === 0 ? null : (
+        <OctantPopover
+          className="artifact-tags__rest"
+          initialFocus="popup"
+          onOpenChange={setShowingRest}
+          open={showingRest}
+          title="Tags"
+          trigger={`+${String(rest.length)}`}
+          triggerClassName="artifact-tags__more"
+          triggerLabel={`${String(rest.length)} more: ${rest.join(", ")}`}
+        >
+          <span className="artifact-tags">
+            {props.tags.map((tag) => (
+              <TagChip key={tag} onRemove={props.onRemove} tag={tag} />
+            ))}
+          </span>
+        </OctantPopover>
+      )}
       {props.onAdd === undefined ? null : adding ? (
         <span className="artifact-tags__add">
           <label className="sr-only" htmlFor={inputId}>
@@ -117,6 +128,29 @@ export function ArtifactTags(props: ArtifactTagsProps) {
         >
           <Plus aria-hidden="true" size={16} />
           Tag
+        </OctantButton>
+      )}
+    </span>
+  );
+}
+
+function TagChip(props: {
+  readonly tag: string;
+  readonly onRemove?: ((tag: string) => void) | undefined;
+}) {
+  return (
+    <span className="artifact-tags__chip">
+      <span className="artifact-tags__chip-name">{props.tag}</span>
+      {props.onRemove === undefined ? null : (
+        <OctantButton
+          aria-label={`Remove tag ${props.tag}`}
+          className="artifact-tags__chip-remove"
+          onClick={() => props.onRemove?.(props.tag)}
+          size="sm"
+          type="button"
+          variant="bare"
+        >
+          <X aria-hidden="true" size={12} />
         </OctantButton>
       )}
     </span>

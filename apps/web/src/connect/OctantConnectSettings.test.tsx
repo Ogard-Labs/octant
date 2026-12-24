@@ -57,7 +57,6 @@ function show(
         {({ accept, list, section }) => (
           <>
             {accept}
-            {list?.signOutEverywhere}
             {list?.rows(NONE_PAIRED)}
             {list?.problem}
             {list?.question}
@@ -372,12 +371,14 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     show({ hub, addComputerThroughConnect }, stack);
     // Named as it named itself, not as the list does.
     const studio = await screen.findByRole("group", { name: "Studio setting" });
-    expect(within(studio).getByText("Paired · Linux · Online · In this app")).toBeVisible();
+    expect(within(studio).getByText("Paired · Linux · In this app")).toBeVisible();
+    // Its state stands as a word at the row's end, as every other computer's does.
+    expect(within(studio).getByText("Online")).toBeVisible();
     expect(screen.queryByText("Anything it says")).toBeNull();
     expect(await stack.registry.get(STUDIO_HOST)).toMatchObject({ displayName: "Studio" });
     await userEvent.click(screen.getByRole("switch", { name: "Show Studio in this app" }));
     expect(
-      await screen.findByText("Listed on Octant Connect · Linux · Online · Not in this app"),
+      await screen.findByText("Listed on Octant Connect · Linux · Not in this app"),
     ).toBeVisible();
     expect(await stack.registry.get(STUDIO_HOST)).toBeUndefined();
   });
@@ -427,6 +428,27 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(commands).toEqual([]);
     await userEvent.click(within(dialog).getByRole("button", { name: "Take off" }));
     await waitFor(() => expect(commands).toEqual([{ kind: "take-off", member: MEMBER }]));
+  });
+
+  it("signs everything out from the account's last row, and asks first", async () => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => account,
+    });
+    show({ hub });
+    const group = await screen.findByRole("group", { name: "Account" });
+    const rows = within(group).getAllByRole("group", { name: / setting$/ });
+    const everywhere = within(group).getByRole("group", {
+      name: "Lost a computer or a phone? setting",
+    });
+    expect(rows.at(-1)).toBe(everywhere);
+    const button = within(everywhere).getByRole("button", { name: "Sign out everywhere…" });
+    expect(button).toHaveAttribute("data-variant", "destructive");
+    await userEvent.click(button);
+    const question = await screen.findByRole("dialog", { name: "Sign everything out?" });
+    expect(commands).toEqual([]);
+    await userEvent.click(within(question).getByRole("button", { name: "Sign out everywhere" }));
+    await waitFor(() => expect(commands).toEqual([{ kind: "sign-out-everywhere" }]));
   });
 
   it("says when signing out did not reach Octant Connect", async () => {
@@ -500,7 +522,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
 
   it("leaves signing in to the computer itself in a paired browser", () => {
     render(<OctantConnectElsewhere />);
-    expect(screen.getByText(/Sign a computer in on that computer/)).toBeVisible();
+    expect(screen.getByText(/Each computer signs itself in/)).toBeVisible();
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 });

@@ -12,7 +12,7 @@ import { contributedThemePresetId } from "@octant/plugin-host/themes";
 import { threadRestUndoStore } from "../app/threadRestUndoStore";
 import { PluginThemesContext } from "./pluginThemes";
 import { ThemeAppearanceEditor } from "./ThemeAppearanceEditor";
-import { glassGround } from "./ThemeSettingsProvider";
+import { glassCoat, glassGround } from "./ThemeSettingsProvider";
 import type { ThemeController } from "./useThemeController";
 
 function controller(): ThemeController {
@@ -152,15 +152,16 @@ describe("ThemeAppearanceEditor", () => {
     expect(theme.applyPatch).toHaveBeenCalledWith({ style: "default", semanticOverrides: [] });
   });
 
-  it("compares the other scheme and material inside the preview without saving or painting the window", async () => {
+  it("draws the window as the saved choices leave it, without painting the window itself", async () => {
     const user = userEvent.setup();
     const theme = controller();
     const draft = { ...DEFAULT_THEME_SETTINGS, mode: "light" as const, glassTint: 83 };
     const rootPaint = document.documentElement.style.cssText;
-    render(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />);
+    const { rerender } = render(
+      <ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />,
+    );
     const preview = within(screen.getByRole("group", { name: "Appearance preview" }));
     const sample = preview.getByRole("group", { name: "Sample workspace" });
-    expect(preview.getByText("Preview only")).toBeVisible();
     const expand = preview.getByRole("button", { name: "Full preview" });
     expect(expand).toHaveAttribute("aria-expanded", "false");
     await user.click(expand);
@@ -173,28 +174,79 @@ describe("ThemeAppearanceEditor", () => {
         .concat(sample.style.getPropertyValue("--preview-glass-sidebar"));
     expect(grounds()).toEqual(["#fcfcfb", "#fcfcfb", "#efefec", "#ffffff", "#f2f2f0"]);
     expect(sample).toHaveAttribute("data-octant-depth", "flat");
+    expect(sample).toHaveAttribute("data-glass", "off");
+    await user.click(preview.getByRole("button", { name: "Thread" }));
     for (const text of ["Environment", "Files", "Ask first", "Run device tests?", "Context 32%"]) {
       expect(preview.getByText(text)).toBeVisible();
     }
-    await user.click(preview.getByRole("button", { name: "Dark" }));
+    // It follows the page's own choices, so it has no scheme, glass or tint of
+    // its own to answer to.
+    for (const name of ["Light", "Dark", "Glass", "Opaque"]) {
+      expect(preview.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
+    expect(preview.queryByRole("slider")).not.toBeInTheDocument();
+    rerender(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{ ...theme, draft: { ...draft, mode: "dark" } }}
+        glass="window"
+      />,
+    );
     expect(grounds()).toEqual(["#232322", "#232322", "#1b1b19", "#121214", "#0b0b0c"]);
-    await user.click(preview.getByRole("button", { name: "Glass" }));
-    expect(sample).toHaveAttribute("data-material", "glass");
-    expect(preview.getByText("83%")).toBeVisible();
+    expect(sample).toHaveAttribute("data-glass", "window");
     // One density for both grounds, the same the window is painted at.
-    expect(sample.style.getPropertyValue("--preview-ground")).toBe(`${glassGround("dark", 83)}%`);
-    fireEvent.change(preview.getByRole("slider", { name: "Preview opacity" }), {
-      target: { value: "54" },
-    });
-    expect(preview.getByText("54%")).toBeVisible();
-    expect(sample.style.getPropertyValue("--preview-ground")).toBe(`${glassGround("dark", 54)}%`);
-    await user.click(preview.getByRole("button", { name: "Opaque" }));
-    expect(sample).toHaveAttribute("data-material", "opaque");
+    expect(sample.style.getPropertyValue("--preview-ground")).toBe(
+      `${glassGround("dark", glassCoat("dark", 83).subtle)}%`,
+    );
     await user.click(preview.getByRole("button", { name: "Compact preview" }));
     expect(expand).toHaveAttribute("aria-expanded", "false");
-    expect(sample.style.getPropertyValue("--octant-workspace-base")).toBe("#232322");
     expect(document.documentElement.style.cssText).toBe(rootPaint);
     expect(theme.applyPatch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the preview opaque when transparency is reduced or contrast is raised", () => {
+    const theme = controller();
+    for (const kept of [{ reducedTransparency: true }, { increasedContrast: true }]) {
+      const { unmount } = render(
+        <ThemeAppearanceEditor
+          part="look"
+          controller={{ ...theme, draft: { ...DEFAULT_THEME_SETTINGS, ...kept } }}
+          glass="window"
+        />,
+      );
+      expect(screen.getByRole("group", { name: "Sample workspace" })).toHaveAttribute(
+        "data-glass",
+        "off",
+      );
+      unmount();
+    }
+  });
+
+  it("opens the preview on the start screen when that is where the background shows", async () => {
+    const user = userEvent.setup();
+    const theme = controller();
+    render(
+      <ThemeAppearanceEditor
+        part="look"
+        controller={{
+          ...theme,
+          draft: {
+            ...DEFAULT_THEME_SETTINGS,
+            appBackground: { ...DEFAULT_THEME_SETTINGS.appBackground, scope: "welcome" },
+          },
+        }}
+      />,
+    );
+    const sample = screen.getByRole("group", { name: "Sample workspace" });
+    const screens = within(screen.getByRole("group", { name: "Preview screen" }));
+    expect(screens.getByRole("button", { name: "Start screen" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(sample.querySelector(".app-backdrop")).not.toBeNull();
+    // A thread has no ground behind it with this choice, and the preview says so.
+    await user.click(screens.getByRole("button", { name: "Thread" }));
+    expect(sample.querySelector(".app-backdrop")).toBeNull();
   });
 
   it("opens Custom Light with validated seeds and keeps the palette on a refused edit", async () => {
@@ -233,7 +285,9 @@ describe("ThemeAppearanceEditor", () => {
       <ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />,
     );
     const preview = within(screen.getByRole("group", { name: "Appearance preview" }));
-    expect(preview.getByRole("button", { name: "Light", pressed: true })).toBeVisible();
+    const sample = preview.getByRole("group", { name: "Sample workspace" });
+    expect(sample.style.colorScheme).toBe("light");
+    await user.click(preview.getByRole("button", { name: "Thread" }));
     expect(preview.getByText("Octant")).toBeVisible();
     expect(preview.getByText(/The tests passed/)).toBeVisible();
     screen.getByRole("radio", { name: "Light" }).focus();
@@ -245,7 +299,7 @@ describe("ThemeAppearanceEditor", () => {
         controller={{ ...theme, draft: { ...draft, mode: "dark" } }}
       />,
     );
-    expect(screen.getByRole("button", { name: "Dark", pressed: true })).toBeVisible();
+    expect(sample.style.colorScheme).toBe("dark");
   });
 
   it("keeps the current accent available when the full palette is folded away", async () => {
@@ -256,7 +310,7 @@ describe("ThemeAppearanceEditor", () => {
     );
     const palette = within(screen.getByRole("radiogroup", { name: "Accent color" }));
     expect(palette.getAllByRole("radio")).toHaveLength(6);
-    const more = screen.getByRole("button", { name: "Show more accent colors" });
+    const more = screen.getByRole("button", { name: "All accent colors" });
     expect(more).toHaveAttribute("aria-expanded", "false");
     more.focus();
     await user.keyboard("{Enter}");
@@ -281,7 +335,7 @@ describe("ThemeAppearanceEditor", () => {
           controller={{ ...controller(), settings, draft: settings }}
         />,
       );
-      await user.click(screen.getByRole("button", { name: "Show more accent colors" }));
+      await user.click(screen.getByRole("button", { name: "All accent colors" }));
       const paint = (name: string) =>
         screen.getByRole("radio", { name }).style.getPropertyValue("--settings-accent-swatch");
       expect(paint("Mono")).not.toBe(paint("White"));

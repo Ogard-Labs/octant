@@ -1,5 +1,5 @@
-/* Residual rules for the Extensions/Skills settings surface. Cards, chips,
-   and group chrome come from octant.css (.extcard, .tag, .badge, .setgroup);
+/* Residual rules for the Extensions/Skills settings surface. Rows and chips
+   come from octant.css (.extcard, .tag, .badge) and groups from settings.css;
    what remains here is the group body layout, the in-card detail blocks,
    and the pre-install review panel the system has no vocabulary for. */
 
@@ -50,16 +50,25 @@
   color: var(--octant-warning-text);
 }
 
-/* A section's body is the Settings kit card: the 16px card radius, one
-   hairline, the raised fill. Installed packages and skills are rows inside it,
-   divided by their own hairline at the card's inset. */
+/* A section's body is the Settings list: rows on the page's ground under the
+   label's hairline. What is not a row (a search field, a summary) stands one
+   step under that line. */
 .extensions-settings__body {
   display: grid;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-3) var(--oct-space-4);
-  background: var(--oct-settings-card-fill);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
+  padding: var(--oct-space-3) 0 0;
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.extensions-settings__body:has(
+  > :is(.extensions-settings__cards, .connectors, .setempty):first-child
+) {
+  gap: 0;
+  padding-top: 0;
+}
+
+.extensions-settings__body > .connectors > .connectors__row:first-child {
+  border-top: 0;
 }
 
 .extensions-settings__cards {
@@ -79,11 +88,16 @@
   align-items: center;
   gap: 2px var(--oct-space-3);
   padding: 12px 0;
-  background: transparent;
-  border: 0;
   border-bottom: 1px solid var(--oct-border-soft);
-  border-radius: 0;
-  box-shadow: none;
+}
+
+/* A plugin a person is looking at before it is installed is a review, so it
+   keeps a box of its own. */
+.extensions-settings div.extcard {
+  background: var(--oct-surface);
+  border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-border);
+  outline-offset: -1px;
 }
 
 .extensions-settings__cards .extcard:last-child {
@@ -754,9 +768,10 @@
   color: var(--oct-meta);
 }
 
-/* Settings > Permissions > Safe networks: rows over hairlines like every
+/* Settings > Permissions > Network limits: rows over hairlines like every
    Settings list: the list's name with Save at its end, one row per trusted
-   place or refused host, and an add row whose fields end the row. */
+   place or refused host, and an add row whose fields end the row. The page's
+   own sheet (system-settings.css) sets them on the group's edges. */
 .safe-networks {
   display: grid;
   gap: var(--oct-space-4);
@@ -765,17 +780,6 @@
 .safe-networks__list {
   display: grid;
   gap: var(--oct-space-3);
-}
-
-.safe-networks__list > .setrow {
-  padding: 0;
-  border-top: 0;
-}
-
-.safe-networks__list > * + .setrow,
-.safe-networks__list > .setrow + .safe-networks__places {
-  padding-top: var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .safe-networks__places,

@@ -86,6 +86,7 @@ function BoundComposerStashActions(
   const newThread = binding.newThreadDraft;
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const save = {
+    about: "draft" as const,
     label: "Save draft",
     icon: <Archive size={16} />,
     disabled: !hasContent || stash.busy || binding.unavailable !== undefined,
@@ -104,6 +105,7 @@ function BoundComposerStashActions(
     newThread === undefined
       ? undefined
       : {
+          about: "draft" as const,
           label: "Discard draft",
           icon: <Trash2 size={16} />,
           disabled: stash.busy,
@@ -111,6 +113,7 @@ function BoundComposerStashActions(
         };
   useRegisterComposerMenuAction("composer-discard-draft", discard);
   const browse = {
+    about: "draft" as const,
     label: "Saved drafts",
     icon: <FileStack size={16} />,
     disabled: stash.busy,

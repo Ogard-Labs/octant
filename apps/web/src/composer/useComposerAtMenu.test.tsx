@@ -9,6 +9,7 @@ import type { OctantCommand } from "../palette/commandModel";
 import {
   ComposerSlashTypeahead,
   providerCommandEntries,
+  slashCommandRows,
   useComposerSlashCommands,
   type ComposerProviderCommands,
 } from "./useComposerSlashCommands";
@@ -121,6 +122,72 @@ function renderComposer(resolve: (reference: string) => Promise<boolean>, files?
 }
 
 describe("composer / menu", () => {
+  const run = { kind: "run", run: () => undefined } as const;
+  const sources = {
+    thread: [{ id: "babysit-pr", title: "/babysit", group: "Actions", action: run }],
+    window: [
+      { id: "destination:reports", title: "Reports", group: "Go to", action: run },
+      { id: "thread:chat:1", title: "Rename the docs", group: "Threads", action: run },
+      { id: "thread:front:pin", title: "Pin", group: "Threads", action: run },
+      { id: "thread:front:snooze:today", title: "Snooze · Today", group: "Threads", action: run },
+      { id: "thread:reply-detail:high", title: "Show high", group: "Threads", action: run },
+      {
+        id: "skill:docs",
+        title: "Docs skill",
+        group: "Skills",
+        action: { kind: "address", reference: "$docs" },
+      },
+    ],
+    artifacts: [
+      {
+        id: "artifact-command:doc",
+        title: "/doc",
+        rankedTitle: "doc",
+        group: "Artifacts",
+        action: { kind: "address", reference: "/doc " },
+      },
+    ],
+    provider: [
+      {
+        id: "provider-command:review",
+        title: "/review",
+        rankedTitle: "review",
+        group: "Provider commands",
+        action: { kind: "address", reference: "/review " },
+      },
+    ],
+  } satisfies Parameters<typeof slashCommandRows>[0];
+  const listed = (query: string, from: Parameters<typeof slashCommandRows>[0] = sources) =>
+    slashCommandRows(from, query).map(({ group, commands }) => [
+      group,
+      ...commands.map(({ title }) => title),
+    ]);
+
+  it("opens on the thread's, the artifact and the provider's commands, with no pages or threads", () => {
+    expect(listed("")).toEqual([
+      ["This thread", "/babysit", "Pin"],
+      ["Artifacts", "/doc"],
+      ["Provider commands", "/review"],
+    ]);
+  });
+
+  it("adds pages, threads and the thread's finer choices once the query names them", () => {
+    expect(listed("rep")).toEqual([["Go to", "Reports"]]);
+    expect(listed("snooze")).toEqual([["This thread", "Snooze · Today"]]);
+    // A command that starts with the query stands before a thread that holds it.
+    expect(listed("doc")).toEqual([
+      ["Artifacts", "/doc"],
+      ["Threads", "Rename the docs"],
+    ]);
+  });
+
+  it("lists what there is where a composer has no commands of its own", () => {
+    const window = sources.window.filter(({ group }) => group === "Go to");
+    expect(listed("", { thread: [], window, artifacts: [], provider: [] })).toEqual([
+      ["Go to", "Reports"],
+    ]);
+  });
+
   const provider: ComposerProviderCommands = {
     label: "Claude Code",
     commands: [{ name: "review", description: "Review a pull request", argumentHint: "<pr>" }],
@@ -136,7 +203,6 @@ describe("composer / menu", () => {
     const message = screen.getByRole("textbox", { name: "Message" });
     await user.type(message, "/");
     expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "Open Settings",
       "/reviewClaude Code's own · <pr> · Review a pull request",
     ]);
     // Each group's name is said once, as the label over its rows.

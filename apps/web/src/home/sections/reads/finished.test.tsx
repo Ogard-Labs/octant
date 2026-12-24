@@ -15,6 +15,17 @@ import {
   NOW,
   renderSection,
 } from "../HomeSectionsView.test-fixtures";
+import { sidebarThreads } from "../../../app/sidebarThreads";
+import { threadRowState } from "../../../projects/threadRowState";
+import {
+  buildSidebarStatusView,
+  FINISHED_GROUP_ID,
+  PINNED_GROUP_ID,
+} from "../../../shell/activityViewModel";
+import type { ChatThreadNavigationItem } from "../../../shell/navigationModel";
+import { sidebarFinishedThreads } from "../../../shell/runningNow";
+import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
+import type { WorkingNowThread } from "../../workingNow";
 import { finishedOutcome } from "./finished";
 import type { HomeReadSources } from "./sources";
 
@@ -33,8 +44,29 @@ const changed = (count: number, freshness: "fresh" | "stale" = "fresh") => ({
 
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
+/** The window's row of a board card's thread, unopened since its turn ended. */
+function unopened(
+  card: BoardEntry["card"],
+  overrides: Partial<ChatThreadNavigationItem> = {},
+): WorkingNowThread {
+  return {
+    mode: "binding" in card ? "work" : "code",
+    thread: {
+      threadId: String(card.threadId),
+      title: card.title,
+      projectId: String(card.projectId),
+      activity: "unread",
+      unread: true,
+      ...(card.lastMeaningfulActivityAt === null
+        ? {}
+        : { updatedAt: card.lastMeaningfulActivityAt }),
+      ...overrides,
+    },
+  };
+}
+
 function finished(
-  cards: ReadonlyArray<Parameters<typeof boardEntry>[0]>,
+  cards: ReadonlyArray<BoardEntry["card"]>,
   overrides: {
     readonly board?: Partial<HomeReadSources["board"]>;
     readonly finished?: Partial<HomeReadSources["finished"]>;
@@ -46,6 +78,7 @@ function finished(
     board: { ...base.board, entries: cards.map(boardEntry), ...overrides.board },
     finished: {
       ...base.finished,
+      threads: cards.map((card) => unopened(card)),
       projectNames: new Map([[boardFixtureProject, "Octant"]]),
       ...overrides.finished,
     },
@@ -85,8 +118,12 @@ describe("what came out of a finished thread", () => {
   });
 });
 
-describe("Finished on Home", () => {
-  it("lists the threads nobody has marked Done, latest first, each with its Project, what came out and its age", async () => {
+const HEADING = "Finished since you looked";
+const texts = (section: HTMLElement) =>
+  rows(section).map((row) => row.querySelector(".home-section__text")?.textContent);
+
+describe("Finished since you looked", () => {
+  it("lists the threads latest first, each with its Project, what came out and its age", async () => {
     renderSection(
       "finished",
       finished([
@@ -95,17 +132,13 @@ describe("Finished on Home", () => {
           artifacts: { count: 2 },
           lastMeaningfulActivityAt: minutesAgo(5),
         }),
-        codeBoardCard("03", "Marked Done", {
-          status: "done",
-          statusReason: "delivery-satisfied",
-        }),
-        codeBoardCard("04", "Paused", { status: "ready", statusReason: "interrupted" }),
       ]),
     );
-    const section = await findSection("Finished");
-    expect(
-      rows(section).map((row) => row.querySelector(".home-section__text")?.textContent),
-    ).toEqual(["NewerOctant · 2 files made · 5m", "OlderOctant · 2 files changed · 1h"]);
+    const section = await findSection(HEADING);
+    expect(texts(section)).toEqual([
+      "NewerOctant · 2 files made · 5m",
+      "OlderOctant · 2 files changed · 1h",
+    ]);
     // Beside its button a narrow row cuts the facts before the age, not the age.
     expect(rows(section)[1]?.querySelector(".home-section__row-meta-age")?.textContent).toBe(
       " · 1h",
@@ -116,10 +149,38 @@ describe("Finished on Home", () => {
     expect(within(section).getByText("2")).toBeVisible();
   });
 
+  it("lists a Chat thread, and one the board has not answered for, with its Project or No Project, its age and Open", async () => {
+    const user = userEvent.setup();
+    const onOpenThread = vi.fn();
+    const chat = listedThread(3, { title: "Plan the week", unread: true }, "chat");
+    const code = unopened(codeBoardCard("01", "Tidy the settings pages"), {
+      updatedAt: minutesAgo(8),
+    });
+    renderSection(
+      "finished",
+      finished([], {
+        board: { status: "loading" },
+        finished: { threads: [chat, code], onOpenThread },
+      }),
+    );
+    const section = await findSection(HEADING);
+    expect(texts(section)).toEqual([
+      "Plan the weekNo Project · 3m",
+      "Tidy the settings pagesOctant · 8m",
+    ]);
+    await user.click(within(section).getByRole("button", { name: "Open Plan the week" }));
+    expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(chat);
+    // Mark done is the board's to offer: Chat has no delivery to confirm.
+    await user.click(screen.getByRole("button", { name: "More for Plan the week" }));
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Open thread",
+    ]);
+  });
+
   it("offers Review where files changed and Open elsewhere", async () => {
     const user = userEvent.setup();
     const onReview = vi.fn();
-    const onOpenEntry = vi.fn();
+    const onOpenThread = vi.fn();
     const withFiles = codeBoardCard("01", "Tidy the settings pages", {
       ...changed(9),
       lastMeaningfulActivityAt: minutesAgo(1),
@@ -129,15 +190,15 @@ describe("Finished on Home", () => {
     });
     renderSection(
       "finished",
-      finished([withFiles, without], { board: { onOpenEntry }, finished: { onReview } }),
+      finished([withFiles, without], { finished: { onReview, onOpenThread } }),
     );
-    const section = await findSection("Finished");
+    const section = await findSection(HEADING);
     await user.click(
       within(section).getByRole("button", { name: "Review Tidy the settings pages" }),
     );
     expect(onReview).toHaveBeenCalledExactlyOnceWith(boardEntry(withFiles));
     await user.click(within(section).getByRole("button", { name: "Open Search in place" }));
-    expect(onOpenEntry).toHaveBeenCalledExactlyOnceWith(boardEntry(without));
+    expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(unopened(without));
   });
 
   it("marks a thread Done from the row's menu and reads the board again once the host took it", async () => {
@@ -146,7 +207,7 @@ describe("Finished on Home", () => {
     const onMarkDone = vi.fn(async () => true);
     const card = workBoardCard("01", "Draft the brief");
     renderSection("finished", finished([card], { board: { reread }, finished: { onMarkDone } }));
-    await findSection("Finished");
+    await findSection(HEADING);
     await user.click(screen.getByRole("button", { name: "More for Draft the brief" }));
     await user.click(await screen.findByRole("menuitem", { name: "Mark done" }));
     expect(onMarkDone).toHaveBeenCalledExactlyOnceWith(
@@ -161,33 +222,89 @@ describe("Finished on Home", () => {
     await waitFor(() => expect(onMarkDone).toHaveBeenCalledTimes(2));
     expect(reread).toHaveBeenCalledTimes(1);
   });
+});
 
-  it("leaves out a thread that runs again or asks for something, whatever the board last read", async () => {
-    const card = codeBoardCard("01", "Runs again");
-    renderSection(
-      "finished",
-      finished(
-        [card, codeBoardCard("02", "Rests"), codeBoardCard("03", "Executes", { executing: true })],
-        {
-          finished: {
-            threads: [listedThread(1, { threadId: String(card.threadId), activity: "working" })],
-          },
-        },
+describe("Finished on Home and in the sidebar", () => {
+  const FACTS: ReadonlyArray<Partial<ChatThreadNavigationItem>> = [
+    { unread: true },
+    { unread: true, waitingSince: minutesAgo(4) },
+    { unread: true, activity: "working" },
+    { unread: true, activity: "attention", awaitingKind: "approval" },
+    { unread: true, followUp: true },
+    { unread: true, latestTurnFailed: true },
+    { unread: true, limited: {} },
+    { unread: true, woke: true },
+    { unread: true, shelf: "snoozed" },
+    { unread: true, shelf: "completed" },
+    { activity: "idle" },
+  ];
+  const window = (["chat", "work", "code"] as const).map((mode) =>
+    FACTS.map(
+      (facts, index): ChatThreadNavigationItem => ({
+        threadId: `${mode}-${String(index)}`,
+        title: `${mode} ${String(index)}`,
+        updatedAt: minutesAgo(index),
+        ...facts,
+      }),
+    ),
+  );
+  const [chat = [], work = [], code = []] = window;
+  const hiddenWorker = { threadId: "worker", title: "A worker", unread: true };
+
+  /** What the sidebar draws of these rows, and what Home is handed of the same ones. */
+  function bothLists(codeSidebarThreads: ReadonlyArray<ChatThreadNavigationItem>) {
+    const { local } = sidebarThreads({
+      allProjects: [],
+      readyModes: ["chat", "work", "code"],
+      coordinators: false,
+      server: { projects: [], workProjects: [] },
+      navigation: {
+        markedChatNavigation: chat,
+        workProjectThreads: work,
+        codeSidebarThreads,
+        withProviderMark: (row) => row,
+      },
+    });
+    const { groups } = buildSidebarStatusView({
+      projects: [],
+      // Rows at rest stand on their own shelves, outside the state headings.
+      threads: local.filter((thread) => thread.shelf === undefined),
+    });
+    const listed = (mode: WorkingNowThread["mode"], threads: typeof chat) =>
+      threads.map((thread) => ({ mode, thread }));
+    return {
+      groups,
+      home: sidebarFinishedThreads(
+        [
+          ...listed("chat", chat),
+          ...listed("work", work),
+          ...listed("code", [...codeSidebarThreads, hiddenWorker]),
+        ],
+        codeSidebarThreads,
       ),
+    };
+  }
+
+  it("are the same threads, whatever else each thread's row says", async () => {
+    const { groups, home } = bothLists(code);
+    const group = groups.find(({ id }) => id === FINISHED_GROUP_ID);
+    const expected = ["chat", "work", "code"].flatMap((mode) => [`${mode} 0`, `${mode} 1`]);
+    expect(group?.threads.map(({ title }) => title).toSorted()).toEqual(expected.toSorted());
+
+    renderSection("finished", finished([], { finished: { threads: home } }));
+    const section = await findSection(HEADING);
+    expect(home.map(({ thread }) => thread.title).toSorted()).toEqual(expected.toSorted());
+    // Home draws five of the six the sidebar's heading counts, and says so.
+    expect(section.querySelector(".home-section__count")?.textContent).toBe(
+      `5 of ${String(group?.threads.length)}`,
     );
-    const section = await findSection("Finished");
-    expect(
-      rows(section).map((row) => row.querySelector(".home-section__row-title")?.textContent),
-    ).toEqual(["Rests"]);
   });
 
-  it("says the board could not be read, unless it still has what it read before", async () => {
-    const failed = { status: "failed" } as const;
-    const { rerenderSection } = renderSection("finished", finished([], { board: failed }));
-    expect(await screen.findByText("Octant could not read your finished threads.")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
-
-    rerenderSection(finished([codeBoardCard("01", "Kept")], { board: failed }));
-    expect(within(await findSection("Finished")).getByText("Kept")).toBeVisible();
+  it("agree on a pinned thread too, which the sidebar keeps under Pinned with the word Finished", () => {
+    const pinned = { threadId: "pin", title: "Pinned", unread: true, pinned: true };
+    const { groups, home } = bothLists([pinned]);
+    const row = groups.find(({ id }) => id === PINNED_GROUP_ID)?.threads[0];
+    expect(row === undefined ? undefined : threadRowState(row).state?.status).toBe("unread");
+    expect(home.map(({ thread }) => thread.threadId)).toContain("pin");
   });
 });

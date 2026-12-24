@@ -137,7 +137,6 @@ function SidePanel(props: {
           setState((current) => closeUtilityTabState(current, id));
         }}
         onSelectSurface={(id) => setState((current) => selectUtilityTabState(current, id))}
-        overview={<p>Thread overview</p>}
         renderTab={(tab) => (
           <>
             {tab.surface.id === "browser" ? <BrowserPageRow /> : null}
@@ -322,7 +321,6 @@ describe("the side panel", () => {
     const launcher = screen.getByRole("region", { name: "Open a tool" });
     expect(within(launcher).getByRole("heading", { name: "Open a tool" })).toBeVisible();
     // Environment stays floating and is not duplicated inside the empty side panel.
-    expect(screen.queryByText("Thread overview")).toBeNull();
     expect(within(launcher).queryByRole("button", { name: /^Environment/ })).toBeNull();
     await user.click(within(launcher).getByRole("button", { name: /^Terminal/ }));
     expect(onChoose).toHaveBeenCalledWith("terminal");
@@ -385,8 +383,14 @@ describe("the side panel", () => {
     await chooseFromMenu(user, "Review", "Open to the side");
     const terminal = screen.getByRole("region", { name: "Terminal" });
     const review = screen.getByRole("region", { name: "Review" });
-    expect(within(terminal).getByText("Terminal")).toBeVisible();
-    expect(within(review).getByText("Review")).toBeVisible();
+    // The bar above names both halves; neither repeats its name.
+    expect(within(terminal).queryByText("Terminal")).toBeNull();
+    expect(within(review).queryByText("Review")).toBeNull();
+    const shown = (name: string) =>
+      tab(name).closest("[data-side-panel-tab]")?.getAttribute("data-shown");
+    expect(shown("Terminal")).toBe("true");
+    expect(tab("Terminal")).toHaveAccessibleDescription(/Also in view, in the other half/);
+    expect(shown("Review")).toBeNull();
     expect(review).toHaveAttribute("data-focused", "true");
     expect(terminal).not.toHaveAttribute("data-focused");
     expect(within(terminal).getByText("Live terminal")).toBeVisible();
@@ -607,12 +611,12 @@ describe("the side panel", () => {
     );
     const terminal = screen.getByRole("region", { name: "Terminal" });
     expect(
-      within(terminal).getByRole("heading", { name: "Terminal is unavailable" }),
+      within(terminal).getByRole("heading", { name: "Terminal can't open here" }),
     ).toBeVisible();
     expect(within(terminal).queryByText("Live terminal")).toBeNull();
     expect(
       within(terminal)
-        .getByRole("heading", { name: "Terminal is unavailable" })
+        .getByRole("heading", { name: "Terminal can't open here" })
         .closest('.right-utility-dock__tool[data-dock-state="true"]'),
     ).not.toBeNull();
     expect(screen.getByText("Live review")).toBeVisible();
@@ -651,6 +655,27 @@ describe("the side panel", () => {
       render(<SidePanel initial={opened("files")} narrow onClose={vi.fn()} />);
       expect(screen.getByRole("button", { name: "Close side panel" })).toBeVisible();
       expect(screen.queryByRole("button", { name: "Close Files" })).toBeNull();
+    });
+
+    it("leads with Back to thread on a phone, where it is as wide as the window", async () => {
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query === "(max-width: 680px)",
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      try {
+        const onClose = vi.fn();
+        render(<SidePanel initial={opened("files")} narrow onClose={onClose} />);
+        const back = screen.getByRole("button", { name: "Back to thread" });
+        expect(screen.queryByRole("button", { name: "Close side panel" })).toBeNull();
+        expect(
+          back.compareDocumentPosition(tab("Files")) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        await userEvent.click(back);
+        expect(onClose).toHaveBeenCalledOnce();
+      } finally {
+        vi.unstubAllGlobals();
+      }
     });
 
     it("drags no tab, and moves one only from its menu", async () => {
@@ -726,8 +751,21 @@ describe("the Environment card", () => {
     expect(card).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
     expect(card).toMatch(/box-shadow:\s*none/);
     expect(card).toMatch(/backdrop-filter:\s*none/);
-    expect(ruleBody(dockStylesheet, '.floating-environment:not([data-pinned="true"])')).toMatch(
-      /outline:\s*1px solid var\(--oct-hairline\);\s*outline-offset:\s*-1px/,
+    expect(
+      ruleBody(
+        dockStylesheet,
+        '.floating-environment:not([data-pinned="true"], [data-placement="tools"])',
+      ),
+    ).toMatch(/outline:\s*1px solid var\(--oct-hairline\);\s*outline-offset:\s*-1px/);
+  });
+
+  it("stands in the tools' column as one of the panel's pages, at a width its rows still read in", () => {
+    const page = ruleBody(dockStylesheet, '.floating-environment[data-placement="tools"]');
+    expect(page).toMatch(/border-radius:\s*0/);
+    expect(page).not.toMatch(/outline|box-shadow/);
+    // Label and value stay within reach of each other however wide the column is.
+    expect(ruleBody(dockStylesheet, ".floating-environment__body > *")).toMatch(
+      /max-width:\s*25\.75rem/,
     );
   });
 

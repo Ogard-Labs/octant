@@ -234,7 +234,7 @@ function isFileEditToolName(toolName: string): boolean {
  * One quiet line for a settled turn's machinery, e.g. "12 tool calls · 4 files
  * edited". Empty when there is nothing to fold.
  */
-export function settledTurnActivitySummary(activity: TurnActivity, workedFor?: string): string {
+export function settledTurnActivitySummary(activity: TurnActivity): string {
   const toolCalls = activity.rows.filter((row) => row.kind === "tool").length;
   // A denied or failed write changed nothing, so only a completed call is an edit.
   const filesEdited = activity.rows.filter(
@@ -263,18 +263,7 @@ export function settledTurnActivitySummary(activity: TurnActivity, workedFor?: s
         : `Continued ${runtimeTurns} times after background work`,
     );
   }
-  // The duration leads the line, but never makes a fold of its own: a turn with
-  // nothing to fold keeps it in the turn header.
-  if (parts.length > 0 && workedFor !== undefined) parts.unshift(workedFor);
   return parts.join(" · ");
-}
-
-/**
- * Whether a settled turn's machinery folds behind its summary line. The turn
- * header and the fold both read it, so the duration is drawn in one of them.
- */
-export function settledTurnFoldsActivity(activity: TurnActivity): boolean {
-  return activity.rows.some(canFold);
 }
 
 function runningTool(activity: TurnActivity | undefined) {

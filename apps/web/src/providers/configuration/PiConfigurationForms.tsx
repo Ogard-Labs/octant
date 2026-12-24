@@ -1,8 +1,8 @@
 import { type ProviderInstance } from "@octant/contracts";
-import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { SettingRow } from "../../settings/primitives";
 import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
+import { ConfigurationSaveButton } from "./ConfigurationSaveButton";
 
 export function PiConfigurationForm(props: {
   readonly disabled: boolean;
@@ -36,14 +36,10 @@ export function PiConfigurationForm(props: {
         />
       </SettingRow>
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save Pi settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save Pi settings for ${props.instance.displayName}`}
+        />
       </div>
     </form>
   );
@@ -82,14 +78,10 @@ export function OhMyPiConfigurationForm(props: {
         />
       </SettingRow>
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save Oh My Pi settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save Oh My Pi settings for ${props.instance.displayName}`}
+        />
       </div>
     </form>
   );

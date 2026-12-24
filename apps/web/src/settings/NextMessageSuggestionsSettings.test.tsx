@@ -29,7 +29,7 @@ describe("Suggest my next message setting", () => {
         ))}
       </>,
     );
-    expect(screen.getByText(/Suggestions are unavailable with Tools off/)).toBeVisible();
+    expect(screen.getByText(/Needs Tools on/)).toBeVisible();
     for (const name of [
       "Suggest my next message in text conversations",
       "Suggest my next message in folder threads",

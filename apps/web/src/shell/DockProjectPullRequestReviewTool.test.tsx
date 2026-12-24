@@ -904,22 +904,25 @@ describe("a GitLab merge request in the review", () => {
     expect(reference).toBeVisible();
     expect(reference.parentElement).toHaveTextContent("acme/platform/app !12");
     expect(screen.getByText("Changes requested")).toBeVisible();
+    // Where the guide would stand, the page says why there is none, and asks for none.
+    await user.click(screen.getByRole("tab", { name: "Guide" }));
     expect(screen.getByText("The reviewer and the Guide do not run on GitLab.")).toBeVisible();
     // Opening it lives in the "…" menu; the reference itself links to it.
     expect(reference.closest("a")).toHaveAttribute(
       "href",
       "https://code.acme.io/acme/platform/app/-/merge_requests/12",
     );
-    // No merge, Guide, chat or copy link is offered.
+    // No merge, chat or copy link is offered.
     expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
-    expect(screen.queryByRole("tab", { name: "Guide" })).toBeNull();
     expect(screen.queryByRole("button", { name: /Open chat/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
     expect(loadSwitches).not.toHaveBeenCalled();
 
     // Closing sits in the page's menu, with no unlink beside it.
     await user.click(screen.getByRole("button", { name: "More merge request actions" }));
-    expect(screen.queryByRole("menuitem", { name: /Unlink/ })).toBeNull();
+    expect(
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent?.trim()),
+    ).toEqual(["Open on GitLab", "Refresh", "Close merge request"]);
     await user.click(await screen.findByRole("menuitem", { name: "Close merge request" }));
     expect(act).toHaveBeenLastCalledWith({ kind: "close", ...gitlabQuery });
     expect(await screen.findByText("Closed the merge request.")).toBeVisible();

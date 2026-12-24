@@ -74,6 +74,7 @@ export function usePromptLinkActions(binding: ComposerStashBinding): {
   };
   function action(label: string, input: PromptLinkInput) {
     return {
+      about: "draft" as const,
       label,
       icon: <Link size={16} />,
       disabled: input.words.trim().length === 0,

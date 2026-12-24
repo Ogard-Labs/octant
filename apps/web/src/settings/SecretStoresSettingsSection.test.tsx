@@ -177,6 +177,21 @@ describe("SecretStoresSettingsSection", () => {
     expect(screen.queryByRole("button", { name: /Link/ })).not.toBeInTheDocument();
   });
 
+  it("is one group with one button until a store is linked, and one list after", async () => {
+    const user = userEvent.setup();
+    const { client } = fakeClient(viewOf(false), (command) =>
+      command.kind === "link-store" ? viewOf(true) : viewOf(false),
+    );
+    render(<SecretStoresSettingsSection client={client} />);
+    expect(await screen.findByText("Use the password manager you already have")).toBeVisible();
+    expect(screen.getAllByRole("button")).toHaveLength(1);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Link 1Password" }));
+    expect(await screen.findByRole("heading", { name: "Linked secret stores" })).toBeVisible();
+    expect(screen.queryByText("Use the password manager you already have")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Item reference" })).toBeVisible();
+  });
+
   it("links the store, and shows why a locked one was not linked", async () => {
     const user = userEvent.setup();
     const { client, commands } = fakeClient(viewOf(false), (command) =>

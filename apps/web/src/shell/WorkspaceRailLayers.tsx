@@ -1,4 +1,4 @@
-import type { CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
+import type { CanvasStart } from "@octant/domain/canvas-quick-starts";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { AutomationCenterProps } from "../automation/AutomationCenter";
 import type { GitlabPullRequestReads } from "../code/gitlabPullRequestReads";
@@ -114,6 +114,7 @@ export interface WorkspaceRailLayersProps {
   readonly onOpenWorkBoardThread: (target: WorkThreadOpenTarget) => void;
   readonly onSelectProjectPullRequest?: (row: CodeProjectPullRequestRow) => void;
   readonly onStartPullRequestThread?: (row: CodeProjectPullRequestRow) => void;
+  readonly onOpenProjects?: () => void;
   /** Reads a pull request beside the list; without it a row opens in the dock. */
   readonly renderProjectPullRequestDetail?: (row: CodeProjectPullRequestRow) => ReactNode;
   readonly githubViewerLogin?: string;
@@ -154,9 +155,8 @@ export interface WorkspaceRailLayersProps {
   readonly imageProfiles: ReadonlyArray<ImageGenerationProfileView>;
   readonly onOpenImageSettings?: () => void;
   readonly onCreateArtifact: () => void;
-  readonly onNewDesign?: () => void;
-  /** Opens a blank document, sheet, or presentation beside a new thread. */
-  readonly onQuickStart?: (start: CanvasQuickStart) => void;
+  /** Opens a blank or templated artifact beside a new thread. */
+  readonly onStartArtifact?: (start: CanvasStart) => void;
   /** Opens the Image generator from the Artifacts header; absent without an image client. */
   readonly onOpenImageLibrary?: () => void;
   readonly onOpenArtifact: (entry: ArtifactLibraryEntry) => void;
@@ -307,6 +307,9 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               isNarrow={props.isNarrow}
               load={(query) => props.codeClient.queryProjectPullRequests(query)}
               refresh={(command) => props.codeClient.refreshProjectPullRequests(command)}
+              {...(props.onOpenProjects === undefined
+                ? {}
+                : { onOpenProjects: props.onOpenProjects })}
               {...(props.onStartPullRequestThread === undefined
                 ? {}
                 : { onStartThread: props.onStartPullRequestThread })}
@@ -419,8 +422,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           <LazyRailSurface label="Artifacts">
             <ArtifactLibrarySurface
               onCreate={props.onCreateArtifact}
-              {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
-              {...(props.onQuickStart === undefined ? {} : { onQuickStart: props.onQuickStart })}
+              {...(props.onStartArtifact === undefined ? {} : { onStart: props.onStartArtifact })}
               {...(props.onOpenImageLibrary === undefined ||
               props.imageGenerationClient === undefined
                 ? {}

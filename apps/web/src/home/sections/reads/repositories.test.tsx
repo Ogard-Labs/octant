@@ -254,7 +254,7 @@ describe("Your repositories on Home", () => {
     const pending = {
       readCatalogue: vi.fn(() => new Promise(() => undefined)),
     } as unknown as GithubClient;
-    const { rerenderSection } = renderSection(
+    const { rerenderSection, unmount } = renderSection(
       "your-repositories",
       withRepositories({ client: pending }),
       { arranged: true },
@@ -282,12 +282,16 @@ describe("Your repositories on Home", () => {
     expect(section.dataset.state).toBe("unavailable");
 
     const { client: failingClient } = makeGithubClient({ reject: new Error("offline") });
-    rerenderSection(withRepositories({ client: failingClient }));
+    unmount();
+    renderSection("your-repositories", withRepositories({ client: failingClient }), {
+      arranged: true,
+    });
+    const failed = await findSection("Your repositories");
     expect(
-      await within(section).findByText("Octant could not load your repositories."),
+      await within(failed).findByText("Octant could not load your repositories."),
     ).toBeVisible();
-    expect(section.dataset.state).toBe("failed");
-    expect(within(section).queryByText(/No repositories to clone/)).toBeNull();
+    expect(failed.dataset.state).toBe("failed");
+    expect(within(failed).queryByText(/No repositories to clone/)).toBeNull();
   });
 
   it("re-fetches with refresh when Home refreshes while keeping previous rows visible", async () => {
@@ -387,7 +391,7 @@ describe("Your repositories on Home", () => {
           normalizeRepositoryKey({ host: "github.com", owner: "acme", name: "already-local" }),
         ]),
       }),
-      { counts: { needYou: 0, working: 1 } },
+      { counts: { needYou: 0, working: 1, finished: 0 } },
     );
 
     expect(

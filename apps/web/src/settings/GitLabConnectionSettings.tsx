@@ -6,7 +6,14 @@ import type {
   GitlabHostConnection,
 } from "@octant/contracts/gitlab-connection";
 import { OctantButton } from "../ui/base/OctantButton";
-import { SettingRow, SettingsFactList, SettingsSection, SettingsState } from "./primitives";
+import {
+  SettingRow,
+  SettingsEmptyRow,
+  SettingsFactList,
+  SettingsSection,
+  SettingsState,
+  SettingsStateWord,
+} from "./primitives";
 
 /**
  * Settings › GitLab for one host: the person's `glab` and one row per GitLab
@@ -31,6 +38,13 @@ const STATE_LABELS: Readonly<Record<GitlabHostConnection["state"], string>> = {
   "signed-out": "Signed out",
   unconnected: "Not connected",
   "too-old": "GitLab too old",
+};
+
+const STATE_TONES: Readonly<Record<GitlabHostConnection["state"], "ok" | "attention" | "off">> = {
+  connected: "ok",
+  "signed-out": "attention",
+  unconnected: "off",
+  "too-old": "attention",
 };
 
 function glabLine(glab: GitlabCliState, minimum: string): string {
@@ -77,7 +91,11 @@ function HostRow(props: { readonly host: GitlabHostConnection }) {
   return (
     <li className="gitlab-settings__host" data-state={host.state}>
       <span className="oct-row-label oct-meta--mono">{host.host ?? "Unknown address"}</span>
-      <span className="gitlab-settings__state">{STATE_LABELS[host.state]}</span>
+      <span className="gitlab-settings__state">
+        <SettingsStateWord tone={STATE_TONES[host.state]}>
+          {STATE_LABELS[host.state]}
+        </SettingsStateWord>
+      </span>
       <span className="gitlab-settings__line">
         {host.line}
         {host.state === "connected" && !host.encrypted ? (
@@ -189,7 +207,7 @@ export function GitLabConnectionSettings({
         title="GitLab addresses"
       >
         {snapshot.hosts.length === 0 ? (
-          <SettingsState kind="empty">No Project's remote names a GitLab address.</SettingsState>
+          <SettingsEmptyRow>No Project's remote names a GitLab address.</SettingsEmptyRow>
         ) : (
           <ul className="setgroup gitlab-settings__hosts">
             {snapshot.hosts.map((host, index) => (

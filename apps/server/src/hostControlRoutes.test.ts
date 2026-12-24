@@ -23,7 +23,7 @@ import { desktopCredentialStore } from "./hostDataMap";
 import { createWindowsLogonEntryPolicy, type HostRuntimeDiagnostics } from "@octant/host-runtime";
 import { createWindowsUserServiceManager } from "@octant/cli/service-manager";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
-import { decodeWindowId } from "@octant/contracts";
+import { decodeUtcTimestamp, decodeWindowId } from "@octant/contracts";
 import {
   createHostControlRouteHandler,
   type HostControlRouteDependencies,
@@ -112,6 +112,22 @@ describe("host control routes", () => {
     const { handler } = setup();
     expect(await handler(makeRequest("/api/hosts", { method: "GET" }))).toBeUndefined();
     expect(await handler(makeRequest("/api/other"))).toBeUndefined();
+  });
+
+  it("says when the last backup was made, and omits it while there is none", async () => {
+    const status = async (overrides: Partial<HostControlRouteDependencies>) => {
+      const response = await setup(overrides).handler(
+        makeRequest("/api/host-control/status", { method: "GET", capability }),
+      );
+      return decodeHostControlStatus(await response!.json());
+    };
+    const lastBackup = {
+      at: decodeUtcTimestamp("2026-08-10T08:00:00.000Z"),
+      byteLength: 8_192,
+    };
+
+    expect((await status({ lastBackup: () => lastBackup })).lastBackup).toEqual(lastBackup);
+    expect(await status({ lastBackup: () => undefined })).not.toHaveProperty("lastBackup");
   });
 
   it("adds the host's memory report to status when a guard is wired, and omits it otherwise", async () => {

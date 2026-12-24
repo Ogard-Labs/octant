@@ -21,7 +21,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from "react";
-import { Globe, Slash, SlidersHorizontal, X } from "../ui/icons";
+import { Globe, SlidersHorizontal, X } from "../ui/icons";
 import type { ChatAttachmentId } from "@octant/contracts/chat";
 import type { ProjectId } from "@octant/contracts";
 import { clipboardHasImage, collectPastedImages } from "./composerImagePaste";
@@ -49,7 +49,6 @@ import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { applyComposerCaret } from "../composer/composerThreadDraftStore";
 import { markInteraction, markInteractionAfterPaint } from "../polling/interactionTrace";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ThreadComposer, type ComposerPendingHandoff } from "../composer/ThreadComposer";
@@ -57,20 +56,12 @@ import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import type { ComposerNoticeItem, ComposerProgress } from "../composer/ComposerNotice";
 import { appendTranscript } from "../voice/appendTranscript";
 import { ComposerModelPicker, isComposerReasoningOption } from "../providers/ComposerModelPicker";
-import { useOctantCommands } from "../palette/CommandRegistry";
 import { useComposerSuggestionInput } from "../composer/useComposerSuggestionInput";
 import {
+  ComposerSlashTypeahead,
   composerProviderCommands,
-  providerCommandEntries,
+  useComposerSlashCommands,
 } from "../composer/useComposerSlashCommands";
-import { useComposerArtifactCommands } from "../composer/artifactCommands";
-import {
-  applySlashCommandToken,
-  filterOctantCommands,
-  parseSlashCommandToken,
-  type OctantCommand,
-  type SlashCommandToken,
-} from "../palette/commandModel";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 
@@ -301,7 +292,6 @@ export function ChatComposer(props: ChatComposerProps) {
   const modelId = useId();
   const researchRoutingId = useId();
   const mentionListId = useId();
-  const commandListId = useId();
   const attachment = props.attachment ?? { kind: "supported" as const };
   const imageAttachment = props.imageAttachment ?? attachment;
   const mentionCandidates = props.threadMentions?.candidates ?? [];
@@ -313,19 +303,15 @@ export function ChatComposer(props: ChatComposerProps) {
     disabled: false,
   });
   const activeMention = mention.activeOptionId;
-  // `/` commands come from the host command registry mounted by the shell. A
-  // skill only appears when this composer actually has the host's draft
-  // resolution path, because that path — not this list — decides whether the
-  // reference is allowed. The thread's provider's own commands follow,
-  // labelled as its own; choosing one writes `/name ` into the draft, which is
-  // sent to the runtime as the prompt, as in Work and Code.
-  const offeredCommands = [
-    ...useOctantCommands().filter((command) => command.action.kind === "run"),
-    ...useComposerArtifactCommands(),
-    ...providerCommandEntries(
-      composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
-    ),
-  ];
+  const slash = useComposerSlashCommands({
+    draft: props.draft,
+    onDraftChange: (draft, caretIndex) => {
+      props.onDraftChange(draft, caretIndex);
+      rememberCaret(caretIndex ?? null);
+    },
+    textarea: () => messageRef.current,
+    provider: composerProviderCommands(props.providerGroups, props.selectedProviderInstanceId),
+  });
   const atMenu = useComposerAtMenu({
     agentScope:
       props.agentThreadId === null ? undefined : { mode: "chat", threadId: props.agentThreadId },
@@ -338,12 +324,6 @@ export function ChatComposer(props: ChatComposerProps) {
       ? {}
       : { onResolveExtensionReference: resolveExtensionReference }),
   });
-  const [commandToken, setCommandToken] = useState<SlashCommandToken | undefined>(undefined);
-  const [activeCommandIndex, setActiveCommandIndex] = useState(0);
-  const commandMatches =
-    commandToken === undefined ? [] : filterOctantCommands(offeredCommands, commandToken.query);
-  const commandOpen = offeredCommands.length > 0 && commandToken !== undefined;
-  const activeCommand = commandOpen ? commandMatches[activeCommandIndex] : undefined;
   const trimmedDraft = props.draft.trim();
   const sendKeys = useComposerSendKeys();
   const baseSendDisabledReason =
@@ -464,69 +444,10 @@ export function ChatComposer(props: ChatComposerProps) {
     })();
   }
 
-  /**
-   * Recompute the `/` token after every edit or caret move, for the same reason
-   * the `#` token is derived rather than stored: the draft is caller-owned, so
-   * the composer can never believe a typeahead is open over text that changed
-   * underneath it.
-   */
-  function syncCommandToken(draft: string, caretIndex: number | null) {
-    if (offeredCommands.length === 0) return;
-    const next = parseSlashCommandToken(draft, caretIndex);
-    if (
-      next?.start === commandToken?.start &&
-      next?.end === commandToken?.end &&
-      next?.query === commandToken?.query
-    ) {
-      return;
-    }
-    setCommandToken(next);
-    setActiveCommandIndex(0);
-  }
-
   function syncTokens(draft: string, caretIndex: number | null) {
     atMenu.sync(draft, caretIndex);
     mention.sync(draft, caretIndex);
-    syncCommandToken(draft, caretIndex);
-  }
-
-  /**
-   * Run a chosen command.
-   *
-   * The `/` token is removed first so the draft keeps only the user's prose. A
-   * `run` command invokes the callback the ordinary control already uses; an
-   * `address` command hands its reference to the host's draft resolution path,
-   * which resolves, authorizes, and reports the outcome as an ordinary composer
-   * receipt. Neither branch performs the action itself.
-   */
-  function chooseCommand(command: OctantCommand) {
-    if (commandToken === undefined || extensionResolving) return;
-    const removed = applySlashCommandToken(props.draft, commandToken);
-    const written = command.action.kind === "address" ? providerCommandText(command) : undefined;
-    const applied =
-      written === undefined
-        ? removed
-        : {
-            draft: `${removed.draft.slice(0, removed.caretIndex)}${written}${removed.draft.slice(removed.caretIndex)}`,
-            caretIndex: removed.caretIndex + written.length,
-          };
-    props.onDraftChange(applied.draft, applied.caretIndex);
-    rememberCaret(applied.caretIndex);
-    setCommandToken(undefined);
-    setActiveCommandIndex(0);
-    queueMicrotask(() => {
-      const message = messageRef.current;
-      if (message === null) return;
-      message.focus();
-      message.setSelectionRange(applied.caretIndex, applied.caretIndex);
-      rememberCaret(applied.caretIndex);
-    });
-    if (command.action.kind === "run") {
-      command.action.run();
-      return;
-    }
-    if (written !== undefined) return;
-    void resolveExtensionReference(command.action.reference);
+    slash.sync(draft, caretIndex);
   }
 
   function onDraftKeyUp(event: KeyboardEvent<ComposerInputElement>) {
@@ -535,24 +456,10 @@ export function ChatComposer(props: ChatComposerProps) {
     syncTokens(event.currentTarget.value, event.currentTarget.selectionStart);
   }
 
-  const commandListbox = useOctantListbox({
-    activeIndex: activeCommandIndex,
-    allowHomeEnd: false,
-    allowTabActivate: true,
-    count: commandOpen ? commandMatches.length : 0,
-    disabled: !commandOpen,
-    onActivate: (index) => {
-      const command = commandMatches[index];
-      if (command !== undefined) chooseCommand(command);
-    },
-    onActiveIndexChange: setActiveCommandIndex,
-    onDismiss: commandOpen ? () => setCommandToken(undefined) : undefined,
-  });
-
   async function onDraftKeyDown(event: KeyboardEvent<ComposerInputElement>) {
     if (event.nativeEvent.isComposing) return;
     if (atMenu.handleKeyDown(event)) return;
-    if (commandListbox.handleKeyDown(event)) return;
+    if (slash.handleKeyDown(event)) return;
     if (mention.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
     if (props.onQueueKey?.(event) === true) return;
@@ -720,15 +627,15 @@ export function ChatComposer(props: ChatComposerProps) {
       aria-activedescendant={
         atMenu.active !== undefined
           ? `${atMenu.listId}-${atMenu.active.id}`
-          : activeCommand !== undefined
-            ? `${commandListId}-${activeCommand.id}`
+          : slash.active !== undefined
+            ? `${slash.listId}-${slash.active.id}`
             : activeMention === undefined
               ? undefined
               : `${mentionListId}-${activeMention}`
       }
       aria-autocomplete={
         props.threadMentions === undefined &&
-        offeredCommands.length === 0 &&
+        !slash.offered &&
         props.onResolveExtensionReference === undefined
           ? undefined
           : "list"
@@ -736,8 +643,8 @@ export function ChatComposer(props: ChatComposerProps) {
       aria-controls={
         atMenu.open
           ? atMenu.listId
-          : commandOpen
-            ? commandListId
+          : slash.open
+            ? slash.listId
             : mention.listed
               ? mentionListId
               : undefined
@@ -745,10 +652,10 @@ export function ChatComposer(props: ChatComposerProps) {
       aria-describedby={statusId}
       aria-expanded={
         props.threadMentions === undefined &&
-        offeredCommands.length === 0 &&
+        !slash.offered &&
         props.onResolveExtensionReference === undefined
           ? undefined
-          : atMenu.open || commandOpen || mention.listed
+          : atMenu.open || slash.open || mention.listed
       }
       autoFocus={props.readOnly !== true}
       className="composer-input window-no-drag"
@@ -780,43 +687,7 @@ export function ChatComposer(props: ChatComposerProps) {
 
   const typeahead = (
     <>
-      {commandOpen ? (
-        <div className="chat-composer__command-typeahead">
-          {commandMatches.length === 0 ? (
-            <p className="chat-composer__command-empty" role="status">
-              No commands match. Leaving this as ordinary text.
-            </p>
-          ) : (
-            <OctantListbox
-              aria-label="Commands you can run"
-              as="ul"
-              className="chat-composer__command-list"
-              id={commandListId}
-            >
-              {commandMatches.map((command, index) => (
-                <li className="chat-composer__command-option" key={command.id} role="presentation">
-                  <OctantListboxOption
-                    id={`${commandListId}-${command.id}`}
-                    onClick={() => chooseCommand(command)}
-                    onMouseEnter={() => setActiveCommandIndex(index)}
-                    selected={index === activeCommandIndex}
-                    size="sm"
-                    variant={index === activeCommandIndex ? "secondary" : "ghost"}
-                  >
-                    <Slash aria-hidden="true" size={16} />
-                    <span>{command.title}</span>
-                    <span className="chat-composer__command-meta">
-                      {command.detail === undefined
-                        ? command.group
-                        : `${command.group} · ${command.detail}`}
-                    </span>
-                  </OctantListboxOption>
-                </li>
-              ))}
-            </OctantListbox>
-          )}
-        </div>
-      ) : null}
+      <ComposerSlashTypeahead controller={slash} />
       {mention.open ? (
         <ThreadMentionTypeahead
           activeIndex={mention.activeIndex}
@@ -1193,14 +1064,6 @@ function composeStatus(input: {
     notices,
     progress,
   };
-}
-
-/** The text a provider's own `/` row, or an artifact command's, writes into the draft; undefined for any other row. */
-function providerCommandText(command: OctantCommand): string | undefined {
-  return command.action.kind === "address" &&
-    (command.id.startsWith("provider-command:") || command.id.startsWith("artifact-command:"))
-    ? command.action.reference
-    : undefined;
 }
 
 /**

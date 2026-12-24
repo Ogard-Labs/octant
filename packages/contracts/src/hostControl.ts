@@ -291,6 +291,8 @@ export const HostControlStatus = Schema.Struct({
   /** Absent while the host runs without a memory guard (a test seam). */
   memory: Schema.optional(HostMemoryStatus),
   restartRecovery: Schema.optional(HostRestartRecovery),
+  /** The newest finished backup on the host; absent when it has none. */
+  lastBackup: Schema.optional(Schema.Struct({ at: UtcTimestamp, byteLength: NonNegativeInt })),
   lifecycle: Schema.Struct({
     stop: HostLifecycleControlAvailability,
     restart: HostLifecycleControlAvailability,

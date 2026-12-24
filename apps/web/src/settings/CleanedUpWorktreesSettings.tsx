@@ -15,7 +15,7 @@ export interface CleanedUpWorktreesSettingsProps {
 }
 
 export const CLEANED_UP_WORKTREES_FACT =
-  "These threads' worktree folders were removed to save space. The branch, the thread and its checkpoints are kept, and a thread takes no new turn until its worktree is restored.";
+  "Their folders were removed to save space. The branch, the thread and its checkpoints are kept, and a thread takes no new turn until you restore its worktree.";
 
 const STATE_COPY: Record<CleanedUpWorktree["state"], string> = {
   "cleaned-up": "Cleaned up",

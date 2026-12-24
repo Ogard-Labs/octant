@@ -97,11 +97,17 @@ describe("BrowserProfilesSection", () => {
           message: "Browser profiles are kept by the Octant app, which is not running.",
         }) as BrowserProfilesResult,
     );
-    render(<BrowserProfilesSection client={{ manageProfiles }} />);
+    render(
+      <BrowserProfilesSection client={{ manageProfiles }} focusedSetting="browser-profiles" />,
+    );
 
-    expect(
-      await screen.findByText("Browser profiles are kept by the Octant app, which is not running."),
-    ).toBeInTheDocument();
+    const reason = await screen.findByText(
+      "Browser profiles are kept by the Octant app, which is not running.",
+    );
+    // A link to a profile lands on the list when it has none.
+    await waitFor(() =>
+      expect(reason.closest('[data-setting-id="browser-accounts"]')).toHaveFocus(),
+    );
     expect(screen.queryByRole("button", { name: /Sign out of/ })).not.toBeInTheDocument();
   });
 

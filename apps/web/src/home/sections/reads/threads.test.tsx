@@ -327,7 +327,7 @@ describe("Working on Home", () => {
       });
       return (
         <HomeSectionsView
-          counts={{ needYou: 0, working: 0 }}
+          counts={{ needYou: 0, working: 0, finished: 0 }}
           generation={0}
           onRefresh={vi.fn()}
           sections={sections}
@@ -553,7 +553,7 @@ describe("Pinned threads on Home", () => {
     };
     render(
       <HomeSectionsView
-        counts={{ needYou: 0, working: 0 }}
+        counts={{ needYou: 0, working: 0, finished: 0 }}
         generation={0}
         onRefresh={vi.fn()}
         sections={[

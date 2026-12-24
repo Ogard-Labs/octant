@@ -93,6 +93,7 @@ export interface SettingsContainerProps {
   readonly surface: "settings" | "usage";
   readonly sidebarVibrancySupported: boolean;
   readonly glassOffNote: string;
+  readonly glassUnavailable: boolean;
   readonly themeController: ReturnType<typeof useThemeController>;
   readonly typography?: ThemeTypography;
   readonly workNavigation: ReturnType<typeof useWorkThreadNavigation>;
@@ -130,6 +131,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
     settings,
     sidebarVibrancySupported,
     glassOffNote,
+    glassUnavailable,
     themeController,
     workNavigation,
     workSettings,
@@ -361,6 +363,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       search={controller.settingsSearch}
       settings={settings}
       glassOffNote={glassOffNote}
+      glassUnavailable={glassUnavailable}
       sidebarVibrancySupported={sidebarVibrancySupported}
       themeController={themeController}
       diagnosticsExportClient={diagnosticsExportClient}

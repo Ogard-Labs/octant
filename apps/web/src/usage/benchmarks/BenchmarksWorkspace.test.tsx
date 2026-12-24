@@ -827,13 +827,14 @@ describe("the runs list", () => {
     expect(screen.getByRole("textbox", { name: "Suite name" })).toBeVisible();
   });
 
-  it("in Settings, says no suite yet as the grey empty line and keeps New suite in the head", async () => {
+  it("in Settings, says no suite yet as the empty row, with New suite at its end", async () => {
     const actor = user();
     mount(makeClient({ listSuites: vi.fn(async () => ({ suites: [] })) }), { embedded: true });
 
     const line = await screen.findByText(/^No suites yet\./);
-    expect(line).toHaveClass("setempty");
-    expect(line.querySelector("button")).toBeNull();
+    expect(line.closest(".setempty")).toContainElement(
+      screen.getByRole("button", { name: "New suite" }),
+    );
     const starts = screen.getAllByRole("button", { name: "New suite" });
     expect(starts).toHaveLength(1);
     await actor.click(starts[0] as HTMLElement);

@@ -58,8 +58,28 @@ describe("PersonMemorySettings", () => {
     render(<PersonMemorySettings client={client} projectNames={projectNames} />);
     expect(await screen.findByText("Prefers CSV over spreadsheets.")).toBeVisible();
     expect(screen.getByText(/From “Invoices” \(Folder thread, Shop, 2026-11-01\)/)).toBeVisible();
-    expect(screen.getByText(PERSON_MEMORY_FACT)).toBeVisible();
+    // What it is and how much of it there is are one line under the heading.
+    expect(screen.getByText(`${PERSON_MEMORY_FACT} 1 entry from 1 thread.`)).toBeVisible();
     expect(screen.getByText(PERSON_MEMORY_PROVIDER_NOTE)).toBeVisible();
+  });
+
+  it("leads with the memories and leaves erasing them all to the last group", async () => {
+    const { client } = fakeClient(view());
+    render(<PersonMemorySettings client={client} projectNames={projectNames} />);
+    await screen.findByText("Prefers CSV over spreadsheets.");
+    const headings = screen.getAllByRole("heading").map((heading) => heading.textContent);
+    expect(headings[0]).toBe("What Octant remembers");
+    expect(headings.at(-1)).toBe("Erase memory");
+    const forget = screen.getByRole("button", { name: "Forget everything" });
+    expect(forget).toHaveAttribute("data-variant", "destructive");
+    expect(forget.closest("section")).toHaveAttribute("data-tone", "danger");
+  });
+
+  it("offers no erasing while there is nothing to erase", async () => {
+    const { client } = fakeClient(view({ entries: [], rememberedThreads: 0 }));
+    render(<PersonMemorySettings client={client} projectNames={projectNames} />);
+    expect(await screen.findByText("Nothing is remembered yet.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Forget everything" })).toBeDisabled();
   });
 
   it("deletes one memory by its id", async () => {
@@ -138,7 +158,7 @@ describe("PersonMemorySettings", () => {
       }),
     );
     render(<PersonMemorySettings client={{ read, change }} projectNames={projectNames} />);
-    expect(await screen.findByText("Learned on Desktop.")).toBeVisible();
+    expect(await screen.findByText("Preference. Learned on Desktop.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Edit" }));
     const input = screen.getByRole("textbox", { name: "Memory text" });
     await user.clear(input);

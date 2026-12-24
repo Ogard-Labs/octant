@@ -38,6 +38,8 @@ const RENAMED_SETTINGS: ReadonlyMap<string, string> = new Map([
   // Plain is the background's first choice, so the row that switched the
   // picture on and off is the background's own.
   ["appearance.scheme.backdrop", "app-background"],
+  // The permission step is part of the guided set-up's own row.
+  ["computer-use-permission-actions", "computer-use-setup"],
   ["hub-public-funnel", "hub-public-entrance"],
   ["hub-public-standby", "hub-public-entrance"],
   ["provider-claude-code-mode", "claude-code-mode"],

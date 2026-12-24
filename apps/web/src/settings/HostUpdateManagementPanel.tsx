@@ -25,7 +25,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { SettingRow, SettingsDisclosure } from "./primitives";
+import { SettingRow, SettingsAddField, SettingsDisclosure } from "./primitives";
 import "./app-update-settings.css";
 
 const MODE_LABELS: Readonly<Record<HostUpdatePolicyMode, string>> = {
@@ -421,7 +421,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
           </OctantButton>
         </SettingRow>
         {manualCommand === undefined ? null : (
-          <OctantAlert tone="warning">
+          <OctantAlert layout="row" tone="warning">
             Run <code>{manualCommand}</code> on that computer, then reconnect.
           </OctantAlert>
         )}
@@ -483,16 +483,28 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
       </SettingRow>
 
       {compatibility.kind === "work-incompatible-management-supported" ? (
-        <OctantAlert tone="neutral">{compatibility.message}</OctantAlert>
+        <OctantAlert layout="row" tone="neutral">
+          {compatibility.message}
+        </OctantAlert>
       ) : null}
       {caps.skipReason === undefined ? null : (
-        <OctantAlert tone="neutral">{caps.skipReason}</OctantAlert>
+        <OctantAlert layout="row" tone="neutral">
+          {caps.skipReason}
+        </OctantAlert>
       )}
-      {error === undefined ? null : <OctantAlert tone="danger">{error}</OctantAlert>}
-      {notice === undefined ? null : <OctantAlert tone="neutral">{notice}</OctantAlert>}
+      {error === undefined ? null : (
+        <OctantAlert layout="row" tone="danger">
+          {error}
+        </OctantAlert>
+      )}
+      {notice === undefined ? null : (
+        <OctantAlert layout="row" tone="neutral">
+          {notice}
+        </OctantAlert>
+      )}
 
       {snapshot.quarantinedVersions.length > 0 ? (
-        <OctantAlert tone="warning">
+        <OctantAlert layout="row" tone="warning">
           Skipped after repeated failure: {snapshot.quarantinedVersions.join(", ")}.{" "}
           <OctantButton
             disabled={busy}
@@ -594,7 +606,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
         scope="host"
         settingId={`host-updates-${hostKey}-pin`}
       >
-        <div className="app-update__actions">
+        <SettingsAddField>
           <OctantInput
             aria-label="Pinned version"
             disabled={busy || !caps.canChangePolicy}
@@ -622,7 +634,7 @@ export function HostUpdateManagementPanel(props: HostUpdateManagementPanelProps)
               Unpin
             </OctantButton>
           )}
-        </div>
+        </SettingsAddField>
       </SettingRow>
 
       {snapshot.rollbackCandidate === undefined ? null : (

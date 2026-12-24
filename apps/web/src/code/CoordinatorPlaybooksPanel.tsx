@@ -370,19 +370,22 @@ function WaitingQuestion(props: {
           />
         </label>
       ) : null}
-      <div className="coordinator-playbooks__choices">
-        {props.choices.map((choice) => (
-          <OctantButton
-            disabled={props.busy}
-            key={choice}
-            onClick={() => props.onAnswer(choice, reason.trim())}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
-            {choice}
-          </OctantButton>
-        ))}
+      <div className="coordinator-playbooks__answer">
+        <div aria-labelledby={props.id} className="coordinator-playbooks__choices" role="group">
+          {props.choices.map((choice) => (
+            <OctantButton
+              disabled={props.busy}
+              key={choice}
+              onClick={() => props.onAnswer(choice, reason.trim())}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {choice}
+            </OctantButton>
+          ))}
+        </div>
+        {/* It ends the question without an answer, so it is not one of them. */}
         <OctantButton
           disabled={props.busy}
           onClick={props.onWithdraw}

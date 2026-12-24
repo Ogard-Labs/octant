@@ -21,7 +21,7 @@ type Props = Pick<
 
 export default function AgentsModule(props: Props) {
   if (props.agentRunClient === undefined) {
-    return unavailable("Agents", "Agents are not available in this thread.");
+    return unavailable("agents", "This window can't read the thread's agents.");
   }
   const networkAccess = (form: "row" | "alone") =>
     props.nativeHarnessClient === undefined || props.subject.mode !== "code" ? undefined : (

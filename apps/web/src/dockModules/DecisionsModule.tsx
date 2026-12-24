@@ -3,7 +3,7 @@ import { DecisionsView, PairedDecisionCards } from "../decisions/DecisionsView";
 import type { DecisionAccess } from "../decisions/decisionAccess";
 import { usePendingRequests } from "../pendingRequests/usePendingRequests";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
-import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
 
 type Props = Pick<ThreadUtilityDockContentProps, "subject" | "decisionAccess">;
 
@@ -34,9 +34,10 @@ export default function DecisionsModule({ subject, decisionAccess }: Props) {
     (subject.hostId !== undefined && subject.hostId !== String(LOCAL_HOST_ID))
   ) {
     return (
-      <OctantEmpty
-        title="Decisions unavailable"
-        message="Open this thread on the computer running it to see its decisions."
+      <ToolUnavailable
+        reason="Open this thread on the computer running it to see its decisions."
+        title={toolCannotOpen("decisions")}
+        tool="decisions"
       />
     );
   }

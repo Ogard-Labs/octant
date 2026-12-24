@@ -1061,7 +1061,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
             disabled={busy}
             onValueChange={choose}
             options={[
-              ...(canStartPrivate ? [{ id: NO_PROJECT, label: "No project" }] : []),
+              ...(canStartPrivate ? [{ id: NO_PROJECT, label: "No Project" }] : []),
               ...projects.map((project) => ({ id: String(project.id), label: project.name })),
             ]}
             value={privateFolder ? NO_PROJECT : (destination?.id ?? "")}

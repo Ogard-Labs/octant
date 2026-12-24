@@ -76,13 +76,13 @@ const codeTabs: ReadonlyArray<
 > = [
   ["code-overview", "Overview", undefined, { role: "region", name: "Thread conversation" }],
   ["code-terminal", "Terminal", "xterm", { role: "heading", name: "No terminal attached" }],
-  ["code-test", "Tests", undefined, { role: "text", name: "Repository test approval unavailable" }],
-  ["code-git", "Git", undefined, { role: "text", name: "Git mutation approval unavailable" }],
+  ["code-test", "Tests", undefined, { role: "heading", name: "Tests can't open here" }],
+  ["code-git", "Git", undefined, { role: "heading", name: "Git can't open here" }],
   [
     "code-pr",
     "Pull request",
     undefined,
-    { role: "text", name: "Pull request approval unavailable" },
+    { role: "heading", name: "This pull request can't open here" },
   ],
   [
     "code-local-review",
@@ -742,12 +742,8 @@ describe("WorkspaceView Code tab registration", () => {
       // the surface appears only after the deferred chunk resolves. Keep a
       // generous wait budget for loaded CI runners; the assertion itself is
       // unchanged — the exact surface must render and be visible.
-      // A state drawn as the panes' one empty state (a mark and two lines) is a
-      // status with no heading, so it is found by its words.
       expect(
-        await (expected.role === "text"
-          ? screen.findByText(expected.name, undefined, { timeout: 5_000 })
-          : screen.findByRole(expected.role, { name: expected.name }, { timeout: 5_000 })),
+        await screen.findByRole(expected.role, { name: expected.name }, { timeout: 5_000 }),
       ).toBeVisible();
       expect(
         screen.queryByRole("heading", { name: "No Code Project open" }),
@@ -766,7 +762,7 @@ describe("WorkspaceView Code tab registration", () => {
     render(<WorkspaceView {...propsFor(codeTab("code-git", "Git"))} />);
 
     expect(
-      await screen.findByText("Git mutation approval unavailable", undefined, { timeout: 5_000 }),
+      await screen.findByText("Git can't open here", undefined, { timeout: 5_000 }),
     ).toBeVisible();
     expect(
       await screen.findByRole("region", { name: "Environment details" }, { timeout: 5_000 }),
@@ -4132,7 +4128,7 @@ describe("WorkspaceView Chat thread Environment", () => {
     );
 
     expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
-    expect(screen.getByText(/Planning · Virtual Project/)).toBeVisible();
+    expect(screen.getByText(/Planning · No folder/)).toBeVisible();
     // The Chat's own facts: a count only when there is something to count (this
     // thread has no attachment or source), and no memory row while memory is
     // Project-scoped, which is the constant case.

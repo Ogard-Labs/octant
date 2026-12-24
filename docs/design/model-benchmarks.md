@@ -155,14 +155,13 @@ with its case count and last run, and offers New suite, Import suite (a file or
 pasted JSON, read through the contract, a failure worded as one sentence), and
 per-row Edit, Export as JSON, and Delete. With no suite yet the list is one
 quiet line, **No suites yet**, whose one action is **New suite**, and the
-header keeps only Import suite. In Settings that line is the Settings empty
-line, a grey one-row group with the sentence and no button, and **New suite**
-stays in the header beside Import suite: a title, sentence and button in a card
-was a fourth look of an empty list. The editor holds the name and
+header keeps only Import suite. In Settings that line is the section's empty
+row with **New suite** at its end, and with a suite in the list **New suite** is
+its last row, as every list in Settings adds; Import suite stays at the head. The editor holds the name and
 description (in Settings, with the passing threshold and where to suggest, the
-rows of one grey group, each label at the row's start and its control at the
+rows of one group, each label at the row's start and its control at the
 row's end, as every Settings form stands; each case is its name and remove mark
-over a grey group of the same rows, since a case that stacked its labels over
+over a group of the same rows, since a case that stacked its labels over
 full-width fields read as another page); cases of kind prompt or Code (**Add
 Prompt case** and **Add Code case**, named by the Kind choice's own words; a Code
 case adds the Code Project and branch or tag), each with a title, prompt,

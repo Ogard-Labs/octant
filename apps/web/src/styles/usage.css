@@ -1130,9 +1130,9 @@ p.provider-limits__warning {
   border-radius: var(--oct-radius-pill);
 }
 
-/* Inside Settings a table, and the Activity chart over its table, sits on the
-   grey group ground like every other Settings card, with the card's 16px
-   inset; a section label over it loses its rule, as Settings labels have none. */
+/* Inside Settings a table, and the Activity chart over its table, is a section
+   like any other: the label, one hairline, then the rows on the page's own
+   ground. */
 .settings-view
   .settings-usage-stack
   :is(
@@ -1146,16 +1146,12 @@ p.provider-limits__warning {
 .settings-view
   .settings-usage-stack
   :is(.usage-dashboard__table-card, .usage-thread-metrics-scroll, .usage-table-scroll) {
-  padding: var(--oct-space-1) var(--oct-space-4);
-  background: var(--oct-settings-card-fill);
-  border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+  padding: var(--oct-space-1) var(--oct-settings-row-inset);
+  border-top: 1px solid var(--oct-hairline);
 }
 
-/* Every table's text and lines stand on the card's 16px inset, the rows'
-   edges of every other Settings group (472-1200 at 1440): the first and last
-   cells give up their own inline padding. */
+/* A table's text starts and ends on the rows' edges: the first and last cells
+   give up their own inline padding. */
 .settings-view .settings-usage-stack :is(.usage-table, .usage-dashboard__table) tr > :first-child {
   padding-inline-start: 0;
 }
@@ -1168,14 +1164,8 @@ p.provider-limits__warning {
   border-bottom: 0;
 }
 
-/* Operational details and Delete usage data's two rows sit in a grey group
-   like every other Settings card: the fold as the group's one row (the
-   Settings fold, which keeps its own inset), and the delete actions as the
-   rows of theirs. On the page ground they read as loose lines between the
-   tables. */
-.settings-view
-  .settings-usage-stack
-  :is(.usage-dashboard__operational-details, .usage-dashboard__controls .surface-list) {
+/* Deleting the usage data is the one box here, as every destructive group is. */
+.settings-view .settings-usage-stack .usage-dashboard__controls .surface-list {
   background: var(--oct-settings-card-fill);
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
@@ -1191,9 +1181,8 @@ p.provider-limits__warning {
 }
 
 /* A Usage section's own actions (Refresh, Import suite), the tabs' toolbar
-   and Activity's view switch end on the rows' control edge, 16px inside the
-   group's edge, as every Settings control does; they ended on the group's
-   outer edge, 15px past the controls below them. */
+   and Activity's view switch end on the rows' control edge, as every Settings
+   control does. */
 .settings-view .settings-usage-stack .surface-section__head > .surface-section__actions,
 .settings-view .settings-usage-stack .usage-dashboard__section-header > [data-slot="toggle-group"] {
   margin-inline-end: var(--oct-settings-row-inset);

@@ -14,70 +14,45 @@
   margin-bottom: var(--oct-space-6);
 }
 
-.artifact-library__header-actions {
+/* Nothing made yet: a tile for each thing that can be started, three to a row,
+   where the first artifacts will stand. */
+.artifact-starts {
+  display: grid;
+  gap: var(--oct-space-1);
+  max-width: 54rem;
+  padding-top: var(--oct-space-2);
+}
+
+.artifact-starts__title {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+}
+
+.artifact-starts__line {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
+.artifact-starts > .picture-tiles {
+  grid-template-columns: repeat(auto-fill, minmax(max(9rem, 30%), 1fr));
+  padding-top: var(--oct-space-4);
+}
+
+/* What an artifact is, at the start of its row: the kind's glyph on a quiet
+   tint of its hue. */
+.artifact-kind {
   display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-/* Six buttons need about 67rem beside the title. In a narrower header the
-   five that are not New artifact fold into one "…" menu before it, so the
-   header keeps one row; wrapped, New artifact stood alone on a second line. */
-.surface-header:has(.artifact-library__header-actions) {
-  container: artifact-head / inline-size;
-}
-
-.artifact-library__header-fold {
-  display: none;
-}
-
-@container artifact-head (max-width: 67rem) {
-  .artifact-library__header-extra {
-    display: none;
-  }
-
-  .artifact-library__header-fold {
-    display: inline-flex;
-  }
-}
-
-.pane-bar.dock-artifacts__selection {
-  justify-content: flex-start;
-  min-height: 36px;
-  height: auto;
-  flex-wrap: wrap;
-  padding-block: var(--oct-space-1);
-}
-
-.dock-artifacts__selection > .pane-bar__title {
-  max-width: min(100%, max(10ch, 100% - 14em));
-}
-
-.dock-artifacts__selection > button:last-child:not([aria-haspopup]) {
-  margin-inline-start: auto;
-}
-
-/* One bar at every width: the artifact's name, its version right after it,
-   then the Canvas's own tools on the same row where they fit beside the name's
-   first six characters and on a row of their own, at its end, where they do
-   not: the name is cut before the tools leave the row, whole in its tooltip.
-   Kept whole, a long name sent the tools to a second row of their own, a lone
-   "…" in the narrow sheet. The bar once drew three ways (the version beside
-   the name at 550px, under it at 480px, the name gone at 360px). */
-.pane-bar.dock-artifacts__selection:has(> .dock-artifacts__tools) {
-  flex-wrap: wrap;
-}
-
-.dock-artifacts__selection:has(> .dock-artifacts__tools) > .pane-bar__title {
-  flex: 1 1 0;
-  min-width: 6ch;
-  max-width: max-content;
-}
-
-.dock-artifacts__tools {
   flex: none;
-  margin-inline-start: auto;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--oct-radius-sm);
+  background: color-mix(in oklab, var(--miniature-hue) 14%, transparent);
+  color: var(--miniature-hue);
 }
 
 .dock-artifacts__bar {
@@ -140,20 +115,29 @@
 }
 
 /* The name takes the room and the tags keep a fixed column, as the page table's
-   rule says: the tags taking it left a wide empty column on most lists. 8rem
-   holds "+ Tag" and a short tag; more tags scroll sideways in it. */
+   rule says: the tags taking it left a wide empty column on most lists. 10rem
+   holds a short tag, the count of the rest and "+ Tag". */
 .artifact-table__head,
 .artifact-table-row {
-  --surface-table-columns: minmax(0, 1fr) 8rem 7rem 9rem 11rem;
+  --surface-table-columns: minmax(0, 1fr) 10rem 7rem 9rem 11rem;
 }
 
-/* The open button is the name column alone: the name over where it lives. */
+/* The open button is the name column alone: the kind's mark, then the name over
+   where it lives. */
 .artifact-table-row__open {
   display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--oct-space-3);
+  white-space: normal;
+}
+
+.artifact-table-row__name {
+  display: flex;
+  flex: 1 1 0;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
-  white-space: normal;
+  min-width: 0;
 }
 
 .artifact-table-row__share {
@@ -168,14 +152,12 @@
   gap: var(--oct-space-1);
 }
 
-/* Tags stay on one line, so a row with many tags keeps the same height as
-   the rest; the line scrolls sideways instead of wrapping. */
+/* Tags stay on one line, so a row with many tags keeps the same height as the
+   rest: the first tag, cut where it is long, then a count that opens them all. */
 .artifact-table-row__tags {
   display: flex;
   align-items: center;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .artifact-table-row__tags > .artifact-tags {
@@ -183,7 +165,34 @@
 }
 
 .artifact-table-row__tags .artifact-tags__chip {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.artifact-tags__chip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.artifact-tags__more {
   flex: none;
+  min-width: 24px;
+  height: 24px;
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.artifact-tags__more:is(:hover, [aria-expanded="true"]) {
+  background: var(--oct-wash-hover);
+  color: var(--oct-fg);
+}
+
+.artifact-tags__rest {
+  max-width: 20rem;
+  padding: var(--oct-space-2);
 }
 
 .artifact-table-row__aside {
@@ -350,32 +359,10 @@
   min-width: 0;
 }
 
-.artifact-card--media {
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-}
-
-.artifact-card--media .artifact-card__body {
-  padding: 0;
-}
-
-.artifact-card--media .artifact-card__header {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  min-width: 0;
-}
-
-.artifact-card--media .artifact-card__kind {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-}
-
-.artifact-card--media > .artifact-tags {
-  margin: 0;
+/* A generated image or video opens nothing from here, so its words stand on the
+   card with the picture's own gap over them. */
+.artifact-card__body--media {
+  padding-top: var(--oct-space-2);
 }
 
 /* The button recipe fixes a control's height and keeps it on one line; a
@@ -467,7 +454,7 @@
 }
 
 .artifact-card--canvas > .artifact-tags {
-  margin: calc(var(--oct-space-1) * -1) var(--oct-space-3) var(--oct-space-3);
+  margin: calc(var(--oct-space-1) * -1) var(--oct-space-2) var(--oct-space-2);
 }
 
 .artifact-card--canvas .artifact-tags__chip {
@@ -510,16 +497,16 @@
   }
 }
 
-/* A preview is the artifact's own page, usually white. In dark it is dimmed
-   to half its brightness, under the card's title ink, so a white page is never
-   the brightest thing on the page, and it fills the card's top edge to edge as
-   it does in light: set in an inset well it read as a second frame only the
+/* A preview is the artifact's own page, usually white. In dark it is dimmed so
+   a white page is never the brightest thing on the page: at 0.72 pure white is
+   184 of 255 against the card title's 226. It fills the card's top edge to edge
+   as it does in light: set in an inset well it read as a second frame only the
    dark theme had. Its drawing keeps its own colours, only dimmed, so a photo
    still reads as a photo. Dark is every theme that is not light, as the
    stylesheet's dark variant reads it: keyed to the dark attribute alone, the
    dimming never ran where the window follows the system. */
 html:not([data-octant-theme-mode="light"]) .artifact-card__preview-svg {
-  filter: brightness(0.5);
+  filter: brightness(0.72);
 }
 
 /* The 4px scale: 0.625rem drew a 9px inset, beside a 12px grid gap. */

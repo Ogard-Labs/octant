@@ -64,12 +64,7 @@ import { UsageLimitNotice } from "../transcript/UsageLimitNotice";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
-import {
-  NO_TURN_ACTIVITY,
-  runningStepTitle,
-  settledTurnFoldsActivity,
-  toolStepsActivity,
-} from "../transcript/turnActivity";
+import { NO_TURN_ACTIVITY, runningStepTitle, toolStepsActivity } from "../transcript/turnActivity";
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
@@ -1252,14 +1247,6 @@ const AttemptBlock = memo(function AttemptBlock(props: {
     props.attempt.reasoningMs,
     props.attempt.toolStepsSkipped,
   );
-  const workedFor = turnWorkedFor(
-    props.attempt.outcome,
-    props.attempt.createdAt,
-    props.attempt.updatedAt,
-  );
-  // The duration lives in the fold's summary when the turn folds; otherwise in the header.
-  const workedForInFold =
-    workedFor !== undefined && toolActivity !== undefined && settledTurnFoldsActivity(toolActivity);
   const toolCallRecords = useToolCallRecordsReader({
     serverUrl: props.serverUrl,
     windowCapability: props.windowCapability,
@@ -1331,13 +1318,8 @@ const AttemptBlock = memo(function AttemptBlock(props: {
         className="turn-agent"
       >
         <TurnHeader
-          at={props.attempt.updatedAt}
           outcome={props.attempt.outcome}
           held={held}
-          {...(props.providerGroups === undefined
-            ? {}
-            : { provider: providerModelLabel(props.providerGroups, props.attempt) })}
-          {...(workedFor === undefined || workedForInFold ? {} : { workedFor })}
           startedAt={props.attempt.createdAt}
           step={runningStepTitle(toolActivity)}
         />
@@ -1373,7 +1355,6 @@ const AttemptBlock = memo(function AttemptBlock(props: {
         <TurnActivityRows
           // A turn whose subagents left no tool row still lists them, at its level.
           activity={toolActivity ?? NO_TURN_ACTIVITY}
-          {...(workedForInFold && workedFor !== undefined ? { workedFor } : {})}
           running={running}
           heldOn={heldOn}
           settled={
@@ -1485,7 +1466,14 @@ const AttemptBlock = memo(function AttemptBlock(props: {
           step={runningStepTitle(toolActivity)}
         />
         <TurnActions
+          answeredBy={props.attempt}
+          providerGroups={providerGroups}
           at={props.attempt.updatedAt}
+          workedFor={turnWorkedFor(
+            props.attempt.outcome,
+            props.attempt.createdAt,
+            props.attempt.updatedAt,
+          )}
           copyValue={responseBody}
           forkDisabled={props.forkDisabled}
           latest={props.tailAttempt}

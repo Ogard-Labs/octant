@@ -79,10 +79,14 @@ describe("ComposerContextMeter", () => {
       >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
+          <ShortcutTrigger />
         </ComposerContextMeterGate>
       </ComposerContextMeterProvider>,
     );
-    await user.click(screen.getByRole("button", { name: /Usage not reported/ }));
+    // Nothing is known, so no ring stands in the row; the shortcut still opens it.
+    expect(document.querySelector(".composer-context-meter")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Shortcut" }));
+    expect(screen.getByRole("button", { name: /Usage not reported/, hidden: true })).toBeVisible();
     const popover = screen.getByRole("dialog", { name: "Context and usage" });
     expect(popover).toHaveTextContent(
       "This provider reports no usage, so there is no context meter.",
@@ -424,20 +428,39 @@ describe("ComposerContextMeter", () => {
     expect(screen.queryByRole("dialog", { name: "Context inspector" })).not.toBeInTheDocument();
   });
 
-  it("names an unplanned thread instead of inventing usage", async () => {
+  it("draws no ring until there is a figure, and says so when asked for by the shortcut", async () => {
     const user = userEvent.setup();
-    render(
-      <ComposerContextMeterProvider status="not-planned" subjectKey="chat-thread:a">
+    const meter = (fallback: ComposerContextUsageFallback | undefined, subjectKey: string) => (
+      <ComposerContextMeterProvider
+        {...(fallback === undefined ? {} : { fallback })}
+        status="not-planned"
+        subjectKey={subjectKey}
+      >
         <ComposerContextMeterGate enabled>
           <ComposerContextMeter />
+          <ShortcutTrigger />
         </ComposerContextMeterGate>
-      </ComposerContextMeterProvider>,
+      </ComposerContextMeterProvider>
     );
-    const button = screen.getByRole("button", { name: /No context plan yet/i });
-    await user.click(button);
+    const ring = () => document.querySelector(".composer-context-meter__ring");
+    const { rerender } = render(meter(undefined, "chat-thread:a"));
+    expect(ring()).toBeNull();
+    rerender(meter({ limits: [], contextTokens: 0, contextWindow: 1_000 }, "chat-thread:a"));
+    expect(ring()).toBeNull();
+    rerender(meter({ limits: [], contextTokens: 10, contextWindow: 1_000 }, "chat-thread:a"));
+    expect(ring()).not.toBeNull();
+
+    rerender(meter(undefined, "chat-thread:b"));
+    expect(ring()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Shortcut" }));
     expect(screen.getByRole("dialog", { name: "Context usage" })).toHaveTextContent(
       "No context plan yet.",
     );
+    expect(ring()).not.toBeNull();
+    // Closed, the empty ring leaves the row again and the person is where they were.
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(ring()).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Shortcut" })).toHaveFocus());
   });
 
   it("fills the ring from the window the provider itself reported when no context plan exists", async () => {

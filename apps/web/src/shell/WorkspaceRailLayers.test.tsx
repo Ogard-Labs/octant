@@ -529,4 +529,44 @@ describe("WorkspaceRailLayers", () => {
       expect(codeApi.queryProjectPullRequests).toHaveBeenCalledWith({ version: 1 });
     });
   });
+
+  it("opens Automations, Agents and Artifacts beside a Chat thread, and Back returns to it", async () => {
+    automationGate.enabled = true;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse({ entries: [], runs: [], items: [] })),
+    );
+    const user = userEvent.setup();
+    const shell = client(chatShellBootstrap());
+    render(
+      <App
+        automationClient={
+          { list: vi.fn(async () => ({ items: [] })) } as unknown as AutomationClient
+        }
+        chatClient={chats()}
+        codeClient={codes()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shell}
+      />,
+    );
+
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
+    const pane = await screen.findByRole("region", { name: "Workspace pane: Older chat" });
+    for (const place of ["Automations", "Agents", "Artifacts"]) {
+      await user.click(screen.getByRole("button", { name: "More destinations" }));
+      await user.click(await screen.findByRole("menuitem", { name: place }));
+      // Each place is a chunk of its own, loaded the first time it is opened.
+      await act(() => vi.dynamicImportSettled());
+      expect(await screen.findByRole("heading", { name: place, level: 1 })).toBeVisible();
+      expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
+      await user.click(screen.getByRole("button", { name: "Back" }));
+      expect(screen.queryByRole("heading", { name: place, level: 1 })).not.toBeInTheDocument();
+      expect(document.querySelector(".workspace")).not.toHaveAttribute("hidden");
+      expect(pane).toBeVisible();
+    }
+  });
 });

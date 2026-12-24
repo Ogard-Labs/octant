@@ -823,7 +823,7 @@ describe.each(HOSTS)("CanvasSharePanel on a $hostPlatform host", (host) => {
 
     const description = screen.getByText(/^A share is a read-only snapshot/);
     expect(description).toHaveTextContent(
-      `It stays on ${host.computer} — nothing is uploaded, and there is no link.`,
+      `It stays on ${host.computer}: nothing is uploaded, and there is no link.`,
     );
     expect(description.textContent).not.toMatch(host.elsewhere);
   });

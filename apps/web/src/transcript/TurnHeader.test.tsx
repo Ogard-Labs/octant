@@ -5,20 +5,15 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { TurnHeader, TurnLiveLine, TurnTime, turnTimeTitle } from "./TurnHeader";
+import { TurnHeader, TurnLiveLine, TurnTime } from "./TurnHeader";
 import { TurnActivityRows } from "./TurnActivityRows";
 import { ReplyDetailContext } from "./replyDetail";
 import { runningCommand, type TurnActivity } from "./turnActivity";
 
 describe("TurnHeader", () => {
-  it("keeps successful reply status without a Completed word and leaves the actions to the reply's end", () => {
-    render(
-      <TurnHeader at="2026-01-02T03:04:05.000Z" outcome="completed" workedFor="Worked for 4s" />,
-    );
-    expect(screen.queryByText("Completed")).not.toBeInTheDocument();
-    expect(screen.getByText("Worked for 4s")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Fork from here" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Copy message" })).not.toBeInTheDocument();
+  it("draws nothing over a completed reply, whose foot line says the rest", () => {
+    const { container } = render(<TurnHeader outcome="completed" />);
+    expect(container).toBeEmptyDOMElement();
   });
 
   it.each(["failed", "interrupted", "waiting", "cancelled"] as const)(
@@ -52,16 +47,6 @@ describe("TurnHeader", () => {
     expect(screen.getByRole("status")).toHaveAttribute("data-tone", "held");
     expect(screen.queryByText("Working")).not.toBeInTheDocument();
     expect(container.querySelector(".octant-spinner")).toBeNull();
-  });
-
-  it("keeps provider details out of the transcript row while exposing them with the timestamp on hover", () => {
-    const provider = "Pi RPC — GPT-5.3 Codex Spark";
-    const at = "2026-01-02T03:04:05.000Z";
-
-    render(<TurnHeader at={at} outcome="completed" provider={provider} />);
-
-    expect(screen.queryByText(provider)).not.toBeInTheDocument();
-    expect(screen.getByTitle(`${provider} · ${turnTimeTitle(at)}`)).toBeInTheDocument();
   });
 
   describe("a running turn", () => {

@@ -77,6 +77,7 @@ export function useComposerArtifactCommands(): ReadonlyArray<OctantCommand> {
         : COMPOSER_ARTIFACT_COMMAND_NAMES.map((name) => ({
             id: `artifact-command:${name}`,
             title: `/${name}`,
+            rankedTitle: name,
             group: "Artifacts" as const,
             detail: composerArtifactCommandDetail(name),
             keywords: [name],

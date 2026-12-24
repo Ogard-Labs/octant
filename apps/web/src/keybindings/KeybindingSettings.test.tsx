@@ -27,22 +27,116 @@ describe("KeybindingSettings", () => {
     renderSettings(memoryStore());
 
     for (const action of OCTANT_KEYBINDING_ACTIONS) {
+      if (action.id.startsWith("thread-jump-")) continue;
       const heading = screen.getByRole("heading", { level: 2, name: action.area });
       const group = heading.parentElement;
       if (group === null) throw new Error(`Missing ${action.area} group`);
       expect(
         within(group).getByRole("button", {
-          name: `Change the chord for ${action.label}`,
+          name: `Change the shortcut for ${action.label}`,
         }),
       ).toBeInTheDocument();
     }
+    expect(screen.getByRole("heading", { level: 2, name: "App" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Shell" })).not.toBeInTheDocument();
+  });
+
+  it("draws the nine numbered thread jumps as one row and records them together", async () => {
+    const user = userEvent.setup();
+    const { hook, rerender } = renderSettings(memoryStore());
+
+    expect(screen.queryByRole("button", { name: /Open visible thread/ })).not.toBeInTheDocument();
+    const jumps = screen.getByRole("button", {
+      name: "Change the shortcut for Open thread 1 to 9",
+    });
+    await user.click(jumps);
+    // The number is the part left open, so a letter is not an answer.
+    fireEvent.keyDown(jumps, { key: "j", metaKey: true, altKey: true });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Hold your keys and press a number from 1 to 9.",
+    );
+    expect(hook.result.current.document).toBe("");
+
+    fireEvent.keyDown(jumps, { key: "4", metaKey: true, altKey: true });
+    expect(JSON.parse(hook.result.current.document)).toEqual(
+      Object.fromEntries(
+        Array.from({ length: 9 }, (_, index) => [
+          `thread-jump-${String(index + 1)}`,
+          `Mod+Alt+${String(index + 1)}`,
+        ]),
+      ),
+    );
+    rerender();
+    expect(
+      screen.getByRole("button", { name: "Change the shortcut for Open thread 1 to 9" }),
+    ).toHaveTextContent(/1 to .*9$/);
+
+    await user.click(
+      screen.getByRole("button", { name: "Reset Open thread 1 to 9 to its default shortcut" }),
+    );
+    expect(hook.result.current.document).toBe("");
+  });
+
+  it("draws a chord in full ink, one spelling per key", () => {
+    renderSettings(memoryStore('{"zen-mode":"Mod+Alt+ArrowDown"}'));
+
+    const zen = screen.getByRole("button", { name: "Change the shortcut for Toggle Zen desk" });
+    expect(zen).toHaveTextContent("↓");
+    expect(zen).not.toHaveTextContent(/arrow|down/i);
+    expect(zen.querySelector("kbd")).toHaveAttribute("data-tone", "strong");
+  });
+
+  it("shows only what the person changed, or only what has no shortcut", async () => {
+    const user = userEvent.setup();
+    renderSettings(memoryStore('{"zen-mode":"Mod+Alt+J"}'));
+
+    await user.click(screen.getByRole("button", { name: "Changed" }));
+    expect(
+      screen
+        .getAllByRole("button", { name: /^Change the shortcut for/ })
+        .map((button) => button.getAttribute("aria-label")),
+    ).toEqual(["Change the shortcut for Toggle Zen desk"]);
+
+    await user.click(screen.getByRole("button", { name: "Not set" }));
+    expect(
+      screen.queryByRole("button", { name: "Change the shortcut for Toggle Zen desk" }),
+    ).not.toBeInTheDocument();
+    for (const button of screen.getAllByRole("button", { name: /^Change the shortcut for/ })) {
+      expect(button).toHaveTextContent("Not set");
+    }
+  });
+
+  it("says every shortcut is on its default when nothing was changed, with the way back", async () => {
+    const user = userEvent.setup();
+    renderSettings(memoryStore());
+
+    await user.click(screen.getByRole("button", { name: "Changed" }));
+    expect(screen.getByText("Every shortcut is on its default.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Show all" }));
+    expect(
+      screen.getByRole("button", { name: "Change the shortcut for Start a new thread" }),
+    ).toBeInTheDocument();
+  });
+
+  it("holds Save JSON back until the text differs from what is saved", async () => {
+    const user = userEvent.setup();
+    renderSettings(memoryStore('{"zen-mode":"Mod+Alt+J"}'));
+
+    await user.click(screen.getByText("Edit keybindings JSON"));
+    const field = screen.getByLabelText("Keybindings JSON");
+    const save = screen.getByRole("button", { name: "Save JSON" });
+    expect(save).toBeDisabled();
+    fireEvent.change(field, { target: { value: "{}" } });
+    expect(save).toBeEnabled();
+    fireEvent.change(field, { target: { value: '{"zen-mode":"Mod+Alt+J"}' } });
+    expect(save).toBeDisabled();
   });
 
   it("shows the numbered thread jumps as Not set in a browser, where the browser keeps Mod+digit for tabs", () => {
     renderSettings(memoryStore());
 
     expect(
-      screen.getByRole("button", { name: "Change the chord for Open visible thread 1" }),
+      screen.getByRole("button", { name: "Change the shortcut for Open thread 1 to 9" }),
     ).toHaveTextContent("Not set");
   });
 
@@ -50,10 +144,10 @@ describe("KeybindingSettings", () => {
     renderSettings(memoryStore('{"new-thread":"Mod+Alt+J","new-coordinator":"Mod+Alt+K"}'));
 
     expect(
-      screen.getByRole("button", { name: "Change the chord for Start a new thread" }),
+      screen.getByRole("button", { name: "Change the shortcut for Start a new thread" }),
     ).toHaveTextContent("J");
     expect(
-      screen.getByRole("button", { name: /Change the chord for .*coordinator/ }),
+      screen.getByRole("button", { name: /Change the shortcut for .*coordinator/ }),
     ).toHaveTextContent("K");
     expect(screen.queryByRole("button", { name: /Switch to (Chat|Work|Code)/ })).toBeNull();
   });
@@ -65,19 +159,19 @@ describe("KeybindingSettings", () => {
 
     await user.type(search, "palette");
     expect(
-      screen.getByRole("button", { name: "Change the chord for Open the command palette" }),
+      screen.getByRole("button", { name: "Change the shortcut for Open the command palette" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Change the chord for Start a new thread" }),
+      screen.queryByRole("button", { name: "Change the shortcut for Start a new thread" }),
     ).toBeNull();
 
     await user.clear(search);
     await user.type(search, "mod+k");
     expect(
-      screen.getByRole("button", { name: "Change the chord for Open the command palette" }),
+      screen.getByRole("button", { name: "Change the shortcut for Open the command palette" }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: "Change the chord for Start a new thread" }),
+      screen.queryByRole("button", { name: "Change the shortcut for Start a new thread" }),
     ).toBeNull();
 
     await user.clear(search);
@@ -87,11 +181,11 @@ describe("KeybindingSettings", () => {
       screen.queryAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
     ).toEqual(["Keybindings file"]);
 
-    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    await user.click(screen.getByRole("button", { name: "Show all" }));
     expect(search).toHaveValue("");
     expect(screen.queryByText("No shortcuts match.")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Change the chord for Start a new thread" }),
+      screen.getByRole("button", { name: "Change the shortcut for Start a new thread" }),
     ).toBeInTheDocument();
   });
 
@@ -128,15 +222,15 @@ describe("KeybindingSettings", () => {
     const store = memoryStore();
     const { hook, rerender } = renderSettings(store);
 
-    const zen = screen.getByRole("button", { name: "Change the chord for Toggle Zen desk" });
+    const zen = screen.getByRole("button", { name: "Change the shortcut for Toggle Zen desk" });
     await user.click(zen);
-    expect(zen).toHaveTextContent("Press a chord…");
+    expect(zen).toHaveTextContent("Press the keys…");
     fireEvent.keyDown(zen, { key: "j", metaKey: true, altKey: true });
 
     expect(JSON.parse(hook.result.current.document)).toEqual({ "zen-mode": "Mod+Alt+J" });
     rerender();
     expect(
-      screen.getByRole("button", { name: "Change the chord for Toggle Zen desk" }),
+      screen.getByRole("button", { name: "Change the shortcut for Toggle Zen desk" }),
     ).toHaveTextContent(/J/);
   });
 
@@ -148,7 +242,7 @@ describe("KeybindingSettings", () => {
     const group = heading.parentElement;
     if (group === null) throw new Error("Missing Composer group");
     const picker = within(group).getByRole("button", {
-      name: "Change the chord for Open the model picker",
+      name: "Change the shortcut for Open the model picker",
     });
     expect(picker).toHaveTextContent(/M/);
     await user.click(picker);
@@ -159,7 +253,7 @@ describe("KeybindingSettings", () => {
     });
     rerender();
     expect(
-      screen.getByRole("button", { name: "Change the chord for Open the model picker" }),
+      screen.getByRole("button", { name: "Change the shortcut for Open the model picker" }),
     ).toHaveTextContent(/K/);
   });
 
@@ -168,7 +262,7 @@ describe("KeybindingSettings", () => {
     const { hook, rerender } = renderSettings(memoryStore());
 
     const raise = screen.getByRole("button", {
-      name: "Change the chord for Raise the effort level",
+      name: "Change the shortcut for Raise the effort level",
     });
     expect(raise).toHaveTextContent("Not set");
     expect(raise).not.toHaveTextContent("Unbound");
@@ -180,12 +274,12 @@ describe("KeybindingSettings", () => {
     });
     rerender();
     const recorded = screen.getByRole("button", {
-      name: "Change the chord for Raise the effort level",
+      name: "Change the shortcut for Raise the effort level",
     });
     expect(recorded).not.toHaveTextContent("Not set");
     // Its neighbour stays unbound.
     expect(
-      screen.getByRole("button", { name: "Change the chord for Lower the effort level" }),
+      screen.getByRole("button", { name: "Change the shortcut for Lower the effort level" }),
     ).toHaveTextContent("Not set");
   });
 
@@ -219,7 +313,7 @@ describe("KeybindingSettings", () => {
     });
     const { hook, rerender } = renderSettings(refusing);
 
-    const zen = screen.getByRole("button", { name: "Change the chord for Toggle Zen desk" });
+    const zen = screen.getByRole("button", { name: "Change the shortcut for Toggle Zen desk" });
     await user.click(zen);
     fireEvent.keyDown(zen, { key: "j", metaKey: true, altKey: true });
 
@@ -228,7 +322,7 @@ describe("KeybindingSettings", () => {
     expect(JSON.parse(hook.result.current.document)).toEqual({ "zen-mode": "Mod+Alt+J" });
     rerender();
     expect(
-      screen.getByRole("button", { name: "Change the chord for Toggle Zen desk" }),
+      screen.getByRole("button", { name: "Change the shortcut for Toggle Zen desk" }),
     ).toHaveTextContent(/J/);
   });
 
@@ -239,7 +333,7 @@ describe("KeybindingSettings", () => {
     const { hook } = renderSettings(memoryStore());
 
     try {
-      const zen = screen.getByRole("button", { name: "Change the chord for Toggle Zen desk" });
+      const zen = screen.getByRole("button", { name: "Change the shortcut for Toggle Zen desk" });
       await user.click(zen);
       fireEvent.keyDown(zen, { key: "j", metaKey: true, altKey: true });
 
@@ -260,12 +354,12 @@ describe("KeybindingSettings", () => {
     const group = heading.parentElement;
     if (group === null) throw new Error("Missing Terminal group");
     const next = within(group).getByRole("button", {
-      name: "Change the chord for Move focus out of the terminal to the next control",
+      name: "Change the shortcut for Move focus out of the terminal to the next control",
     });
     await user.click(next);
     // A bare Escape cancels recording; one held with a modifier is the chord.
     fireEvent.keyDown(next, { key: "Escape" });
-    expect(next).not.toHaveTextContent("Press a chord…");
+    expect(next).not.toHaveTextContent("Press the keys…");
     await user.click(next);
     fireEvent.keyDown(next, { key: "Escape", altKey: true });
 
@@ -280,7 +374,7 @@ describe("KeybindingSettings", () => {
     const { hook } = renderSettings(store);
 
     const search = screen.getByRole("button", {
-      name: "Change the chord for Find a file by name",
+      name: "Change the shortcut for Find a file by name",
     });
     await user.click(search);
     fireEvent.keyDown(search, { key: "q" });
@@ -294,7 +388,7 @@ describe("KeybindingSettings", () => {
     const { hook } = renderSettings(memoryStore());
 
     const search = screen.getByRole("button", {
-      name: "Change the chord for Find a file by name",
+      name: "Change the shortcut for Find a file by name",
     });
     await user.click(search);
     fireEvent.keyDown(search, { key: "z", ctrlKey: true });
@@ -318,7 +412,7 @@ describe("KeybindingSettings", () => {
       "code-file-search: Mod+C is Copy in text fields. Using the default instead.",
     );
     expect(
-      screen.getByRole("button", { name: "Change the chord for Find a file by name" }),
+      screen.getByRole("button", { name: "Change the shortcut for Find a file by name" }),
     ).toHaveTextContent("Ctrl+P");
   });
 
@@ -374,11 +468,10 @@ describe("KeybindingSettings", () => {
     expect(hook.result.current.document).toBe('{"zen-mode":"Mod+Alt+J"}');
     threadRestUndoStore.dismiss();
 
-    // Nothing of the person's is left to put back, so nothing is offered.
+    // Nothing of the person's is left to put back, so there is nothing to press.
     act(() => hook.result.current.resetAll());
     rerender();
-    await user.click(screen.getByRole("button", { name: "Reset all to defaults" }));
-    expect(threadRestUndoStore.current()).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Reset all to defaults" })).toBeDisabled();
   });
 });
 

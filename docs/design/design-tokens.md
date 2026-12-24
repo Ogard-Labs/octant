@@ -355,7 +355,8 @@ Source: [Spacing](../../DESIGN.md#spacing),
 - **One gutter per surface.** A page has one inline inset and everything stands
   on it. A grouped card takes a 16px inset for everything inside, including
   content that is not a row, and its row hairlines are inset by the same 16px so
-  the line starts where the text does.
+  the line starts where the text does. A Settings section has no card: its rows
+  and its hairlines start where its heading does.
 - **Text and icons share a left edge within a surface.** A Back control's glyph
   sits on the content's left edge; every leading icon in the sidebar stands on
   the nav inset (`--oct-nav-inset`), so no row's text begins to the left of

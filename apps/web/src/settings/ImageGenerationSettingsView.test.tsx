@@ -92,10 +92,9 @@ describe("ImageGenerationSettingsView", () => {
         settings={{ customSources: [] }}
       />,
     );
-    expect(screen.getByText("No eligible provider yet")).toBeVisible();
-    expect(
-      screen.getByText("No image provider is on. Add a provider or custom endpoint below."),
-    ).toBeVisible();
+    expect(screen.getByText("Needs an OpenAI-compatible endpoint.")).toBeVisible();
+    // The way to add the first one is the whole of the empty list.
+    expect(screen.queryByText(/No image provider/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add image provider" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add image source" })).not.toBeInTheDocument();
@@ -111,8 +110,11 @@ describe("ImageGenerationSettingsView", () => {
         settings={{ customSources: [] }}
       />,
     );
-    expect(screen.getByText(/Connect an OpenAI-compatible image API/)).toBeVisible();
-    expect(screen.getByText("No custom image source yet.")).toBeVisible();
+    expect(
+      screen.getByText("An image model on an OpenAI-compatible endpoint, such as Recraft."),
+    ).toBeVisible();
+    expect(screen.getByText("None added yet.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add image source" })).toBeVisible();
   });
 
   it("does not count a configured image profile as needing setup", () => {
@@ -186,7 +188,7 @@ describe("ImageGenerationSettingsView", () => {
     );
 
     expect(screen.queryByText(/No image provider is on/)).not.toBeInTheDocument();
-    expect(screen.getByText(/Add an OpenAI-compatible custom endpoint above/)).toBeVisible();
+    expect(screen.getByText("Needs an OpenAI-compatible endpoint.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Add image source" })).not.toBeInTheDocument();
   });
 

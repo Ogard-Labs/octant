@@ -104,6 +104,23 @@ export function threadUsedTotal(reading: ThreadUsedReading): string | undefined 
   }
 }
 
+/**
+ * What a row that is always drawn shows at its end: the figure, or in a word
+ * why there is none. A name with nothing after it read as a broken row.
+ */
+export function threadUsedValue(reading: ThreadUsedReading): string {
+  switch (reading.kind) {
+    case "loading":
+      return "Reading";
+    case "unavailable":
+      return "Not available";
+    case "unreported":
+      return "Not reported";
+    default:
+      return threadUsedTotal(reading) ?? "Not reported";
+  }
+}
+
 /** Its split, in one form everywhere: "55.2K in · 1.9K out". */
 export function threadUsedSplit(reading: ThreadUsedReading): string | undefined {
   if (reading.kind !== "used") return undefined;

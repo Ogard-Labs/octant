@@ -221,8 +221,8 @@ export const HOME_WIDGET_READ_DESCRIPTIONS: {
     summary: "Active threads pinned to the sidebar",
   },
   "finished-threads": {
-    label: "Finished",
-    summary: "Threads that finished and wait for you to look",
+    label: "Finished since you looked",
+    summary: "Threads whose turn ended and that you have not opened since",
   },
 };
 

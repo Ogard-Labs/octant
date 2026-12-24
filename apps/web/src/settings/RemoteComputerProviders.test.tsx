@@ -363,8 +363,16 @@ describe("SettingsView provider computer switching", () => {
 
       expect(await screen.findByText("Devbox Claude")).toBeInTheDocument();
       expect(screen.queryByRole("heading", { name: "Stalled turns" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("heading", { name: "Provider channels" })).not.toBeInTheDocument();
-      expect(screen.getByText(/Provider channel settings are changed on/)).toBeInTheDocument();
+      // Its channels are its own to change: the section says where, and holds no switch.
+      expect(
+        screen.queryByRole("switch", { name: "Let providers send their own telemetry" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("switch", { name: "Let providers update themselves" }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText("Changed on devbox01, which keeps its own sign-ins and API keys."),
+      ).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Model jobs" }));
       expect(await screen.findByText("Model jobs on devbox01.")).toBeInTheDocument();

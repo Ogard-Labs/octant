@@ -255,7 +255,7 @@ describe("Design Studio with the agent", () => {
     });
     render(<DesignStudio assetUrls={new Map()} block={current} onUpdateBlock={onUpdateBlock} />);
     fireEvent.click(screen.getByTestId("design-layer-select-headline"));
-    fireEvent.click(screen.getByTestId("design-studio-assets-toggle"));
+    fireEvent.click(screen.getByRole("tab", { name: "Assets" }));
     fireEvent.click(screen.getByTestId("design-studio-section-hero"));
     const html = current.frames[0]?.html ?? "";
     expect(html).toContain("oct-hero");
@@ -273,7 +273,7 @@ describe("Design Studio with the agent", () => {
     );
     const view = render(studio());
     fireEvent.click(screen.getByTestId("design-layer-select-cta"));
-    fireEvent.click(screen.getByTestId("design-studio-assets-toggle"));
+    fireEvent.click(screen.getByRole("tab", { name: "Assets" }));
     fireEvent.change(screen.getByTestId("design-studio-component-name"), {
       target: { value: "Link button" },
     });
@@ -320,7 +320,7 @@ describe("Design Studio with the agent", () => {
       ),
     );
     fireEvent.click(screen.getByTestId("design-layer-select-headline"));
-    fireEvent.click(screen.getByTestId("design-studio-assets-toggle"));
+    fireEvent.click(screen.getByRole("tab", { name: "Assets" }));
     fireEvent.click(screen.getByRole("button", { name: "Ask the agent to add Card" }));
     expect(add).toHaveBeenCalledWith({
       blockId: "site",
@@ -333,7 +333,7 @@ describe("Design Studio with the agent", () => {
 
   it("lists the links that move between frames in Prototype", () => {
     render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
-    fireEvent.click(screen.getByTestId("design-studio-prototype-toggle"));
+    fireEvent.click(screen.getByRole("tab", { name: "Prototype" }));
     expect(screen.getByRole("button", { name: "#cta → Pricing" })).toBeTruthy();
   });
 
@@ -347,7 +347,7 @@ describe("Design Studio with the agent", () => {
       <DesignStudio assetUrls={new Map()} block={current} onUpdateBlock={onUpdateBlock} />,
     );
     fireEvent.click(screen.getByTestId("design-layer-select-cta"));
-    fireEvent.click(screen.getByTestId("design-studio-prototype-toggle"));
+    fireEvent.click(screen.getByRole("tab", { name: "Prototype" }));
     expect(screen.queryByTestId("design-studio-entrance-pricing")).toBeNull();
     await user.click(screen.getByRole("combobox", { name: "How Play moves to Pricing" }));
     await user.click(await screen.findByRole("option", { name: "Push" }));
@@ -395,7 +395,7 @@ describe("Design Studio with the agent", () => {
     fireEvent.click(screen.getByTestId("design-layer-select-headline"));
     // Outside Prototype the layer carries no link handle.
     expect(screen.queryByTestId("design-studio-connect-handle")).toBeNull();
-    fireEvent.click(screen.getByTestId("design-studio-prototype-toggle"));
+    fireEvent.click(screen.getByRole("tab", { name: "Prototype" }));
 
     const handle = screen.getByRole("button", { name: "Link #headline to a frame" });
     fireEvent.click(handle);

@@ -48,7 +48,8 @@ Under the tab bar each tool on screen is a flat pane that shares its edges
 with its neighbour and with the stage: no gap, no corner of its own and no
 shadow, one 1px line between two panes
 ([DESIGN.md: Window frame](../../DESIGN.md#window-frame) owns the material). A pane
-has one bar (32px, or 44px for Browser navigation) for its controls, since
+has one 42px bar for its controls, the Browser's address row included
+([One pane bar](../../DESIGN.md#one-pane-bar)), since
 its tab names it (navigation as words, actions as icons, status as text; when
 they do not fit, each view switch folds into one control naming the current
 view, then every named control — word buttons, view switches, icon actions and
@@ -320,7 +321,8 @@ and, on Summary, the merge target and action. A conflict-free result alone
 does not establish readiness. Checks read in words, with a stale note when
 they could not be refreshed. Open the checks summary to see the full list.
 Failures and unfinished checks stay visible first, with View all for longer
-lists. The comment count ("2 comments") opens Timeline and is its own label.
+lists. The comment count ("2 comments") opens Timeline and is its own label; with
+no comments, and nothing unread about them, the section is not drawn.
 Linked threads and compact Automatic actions switches with accessible
 explanations follow; the switches stand under a hairline with 16px above
 their heading, since they are settings and not another fact. Merge status,
@@ -336,8 +338,17 @@ is no Request reviewers action because the host offers no such command.
 The **Merge** label and the 42px method menu share one 28px-high button
 with a straight 1px seam and rounded outer corners, the height of the page's
 other buttons, so Merge is not the tallest control on the page. The chevron offers Squash
-and merge (the default), Merge commit and Rebase and merge. Merge still
+and merge (the default), Create merge commit and Rebase and merge, each a verb. Merge still
 requires inline confirmation naming the reviewed head.
+
+Merge is the page's filled button only when everything is green. While a check has
+failed, still runs or has no result, while changes are requested or a review is
+missing, and while the request merges by itself (Merge when ready, a queue or a
+train), it is a secondary button and the reason stands beside it: "1 check failing,
+changes requested." or "GitHub merges it by itself when it is ready." It keeps its
+name and stays pressable wherever the host would accept it: the forge decides what
+is required, and a request that joins a train is not merged past anything, so the
+button never says that it is. The Review pane follows the same rule.
 
 The Summary tab opens with a Description disclosure, expanded by default.
 Markdown headings step down through four sizes, paragraphs use a 1.7 line

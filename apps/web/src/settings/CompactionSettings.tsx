@@ -240,11 +240,13 @@ export function CompactionSettings(props: CompactionSettingsProps) {
   const { focusedSetting, settings, onSettingsChange } = props;
   return (
     <section aria-label="Compaction" className="settings-section-stack" id="settings-compaction">
-      <SettingsSection title="When the window fills">
+      <SettingsSection
+        description="Compacting gives the agent a summary of the older part of a thread. Your messages are all kept."
+        title="When the window fills"
+      >
         <div className="setgroup">
           <SettingRow
-            description="Compacts an Octant Harness or model endpoint thread once it fills this much of its window."
-            more="It compacts before the next turn. Every message is kept."
+            description="Once an Octant Harness or model endpoint thread has filled this much of its window."
             focused={focusedSetting === settingId("auto-compact-octant")}
             label="Compact Octant threads"
             scope="host"
@@ -259,7 +261,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="In the sessions Octant starts, replaces the share at which Claude Code, Codex and other runtimes compact."
+            description="Replaces the share at which Claude Code, Codex and other runtimes compact the sessions Octant starts."
             more={
               runtimeDefaults === undefined
                 ? RUNTIME_COMPACTION_MORE
@@ -283,8 +285,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       <SettingsSection title="When a thread goes quiet">
         <div className="setgroup">
           <SettingRow
-            description="After a thread sits idle this long, Octant compacts it once, so your next reply starts from a summary."
-            more="Small threads are left alone."
+            description="Compacts a thread once after it has been idle this long, unless it is small."
             focused={focusedSetting === settingId("auto-compact-idle")}
             label="Compact quiet threads"
             scope="host"
@@ -300,7 +301,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
           </SettingRow>
           <SettingRow
             description="What happens to a Claude Code thread once its prompt cache has probably expired."
-            more="When you return, the composer offers to compact before your message, and you can keep the full history instead. Before the cache expires compacts quiet threads shortly before the deadline, whether or not you come back. Octant estimates one hour for subscriptions and five minutes for other accounts."
+            more="When you return offers to compact before your message goes. Before the cache expires compacts shortly before the deadline, whether or not you come back. Octant estimates one hour for subscriptions and five minutes for other accounts."
             focused={focusedSetting === settingId("claude-quiet-compaction")}
             label="Claude threads after the cache expires"
             scope="host"
@@ -318,8 +319,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Compacts a long Claude Code thread whose next scheduled run comes after its cache expires."
-            more="Uses a model request after a turn. Octant estimates one hour for subscriptions and five minutes for other accounts."
+            description="Uses a model request to compact a long thread whose next scheduled run comes after its cache expires."
             focused={focusedSetting === settingId("claude-cache-compaction")}
             label="Claude threads between scheduled runs"
             scope="host"
@@ -338,8 +338,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
       <SettingsSection title="Other rules">
         <div className="setgroup">
           <SettingRow
-            description="Compacts a thread once a provider's 5-hour or weekly limit is this full, so another provider can take over."
-            more="Octant does this before the limit stops you."
+            description="Once a provider's 5-hour or weekly limit is this full, so another provider can take over before it stops you."
             focused={focusedSetting === settingId("auto-compact-limit")}
             label="Compact near a usage limit"
             scope="host"
@@ -354,8 +353,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Prepares a compaction's summary ahead, so the thread is not held while it compacts."
-            more="An unused summary still spends tokens. Codex accounts follow this default unless you set their own switch in Experimental."
+            description="Prepares the summary ahead so the thread is not held, and spends tokens even if the summary goes unused."
             focused={focusedSetting === settingId("background-compaction")}
             label="Background compaction"
             scope="host"

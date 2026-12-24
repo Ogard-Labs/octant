@@ -1,5 +1,3 @@
-import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { ArrowDown, ArrowUp, X } from "../ui/icons";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   DEFAULT_NATIVE_HARNESS_JOB_SLOTS,
@@ -27,7 +25,12 @@ import {
 import { roomOf } from "../usage/providerRoom";
 import { useProviderRooms } from "../usage/useProviderRooms";
 import type { ModelToolVerification } from "../providers/useProviderController";
-import { SettingsFold, SettingsSection, useRevealedFocus } from "../settings/primitives";
+import {
+  SettingsEmptyRow,
+  SettingsFold,
+  SettingsSection,
+  useRevealedFocus,
+} from "../settings/primitives";
 import { settingId } from "../settings/registry";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -395,23 +398,30 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
         {...(suggestAll === null || (props.providers.length === 0 && !hasSavedRouting)
           ? {}
           : { actions: suggestAll })}
-        description="Coordinator workers and agents use these roles. A thread you start yourself runs on the model you pick in its composer."
+        description="Coordinator workers and agents use these. A thread you start yourself runs on the model in its composer."
         title="Model roles"
       >
         {props.providers.length === 0 && !hasSavedRouting ? (
-          <OctantEmpty
-            layout="line"
-            action={
-              props.onOpenModelEndpoints === undefined ? null : (
-                <OctantButton onClick={props.onOpenModelEndpoints} size="sm" variant="secondary">
-                  Open Model endpoints
-                </OctantButton>
-              )
-            }
-            detail="Add a model endpoint, then choose which of its models does which job."
-            title="No model endpoint yet"
-            tone="page"
-          />
+          <div className="setgroup">
+            <SettingsEmptyRow
+              {...(props.onOpenModelEndpoints === undefined
+                ? {}
+                : {
+                    action: (
+                      <OctantButton
+                        onClick={props.onOpenModelEndpoints}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Open Model endpoints
+                      </OctantButton>
+                    ),
+                  })}
+            >
+              Roles need a model endpoint, whose models then do each job.
+            </SettingsEmptyRow>
+          </div>
         ) : (
           <div className="setgroup native-harness-roles">
             {/* The outcome of the last change sits above the roles, where it is

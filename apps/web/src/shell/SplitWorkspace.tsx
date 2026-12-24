@@ -1008,7 +1008,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                             >
                               <span
                                 className="oct-nav-name workspace-pane__title"
-                                data-short={title.length <= 10 || undefined}
+                                data-short={title.length <= 24 || undefined}
                               >
                                 {title}
                               </span>
@@ -1038,6 +1038,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       <OctantStatusChip
                         className="workspace-pane__status"
                         glyph={state.glyph}
+                        title={state.label}
                         tone={state.tone}
                       >
                         {state.label}

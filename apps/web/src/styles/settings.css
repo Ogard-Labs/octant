@@ -17,11 +17,21 @@
   --oct-settings-reading-width: 760px;
   --oct-settings-control: 180px;
   --oct-settings-control-height: 28px;
-  /* A group card is the page with a 2% wash of ink over it and one hairline,
-     so it reads as a quiet region of the page, not a raised object. */
+  /* A box is the page with a 2% wash of ink over it and one hairline, so it
+     reads as a quiet region of the page, not a raised object. */
   --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
   --oct-settings-tile-fill: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  /* Rows stand on the page's ground with their text on the heading's left
+     edge. What a pointer washes reaches this far past that edge, so its words
+     do not touch the wash's end. */
+  --oct-settings-row-inset: 0px;
+  --oct-settings-row-bleed: 8px;
+}
+
+/* A boxed section (`boxed` on `SettingsSection`) insets its rows instead. */
+.settings-view .settings-card-section--open[data-boxed="true"] {
   --oct-settings-row-inset: 16px;
+  --oct-settings-row-bleed: 0px;
 }
 
 .settings-view__sidebar {
@@ -304,10 +314,18 @@
   flex: 0 0 auto;
 }
 
-/* Late sections keep at least the one line's slot. Every chip shows: the row
-   wraps onto a second line where the column ends, the rows' controls' edge,
-   rather than hiding chips behind More while their boxes ran sideways past
-   the column (Limits measured 1632 against a 1216 edge). */
+/* The slot a long page keeps for its links whether or not they are drawn, so
+   neither a late section nor a taller window moves the page. Every chip shows:
+   the row wraps onto a second line where the column ends, the rows' controls'
+   edge, rather than hiding chips behind More while their boxes ran sideways
+   past the column (Limits measured 1632 against a 1216 edge). */
+.settings-view__page-head:has(> .settings-view__outline) {
+  /* The slot is most of the step to the first section, so a page whose links
+     are not drawn has no hole under its name, and drawn links stay clear of
+     the first section's heading. */
+  margin-bottom: var(--oct-space-3);
+}
+
 .settings-view__outline {
   min-height: 28px;
   min-width: 0;
@@ -371,28 +389,29 @@
    button with a fill at rest (the ghost recipe's fill is a hover fill, so on
    this surface it rests on the chip fill); only an action standing in a
    sentence is text, in the foreground ink with an underline when pointed at,
-   never the accent. A section's own collapse toggle is its heading and keeps
-   no fill. */
+   never the accent. A section's own collapse toggle is its heading, and a
+   compact row's name is the row's label: both open what is under them and
+   keep no fill. */
 /* Use background-color rather than the background shorthand so ghost buttons
    keep the shared button recipe's background-clip: padding-box and paint at the
    same height as adjacent default, secondary, and outline buttons. */
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
-  ) {
+  ):not(.crow__line > *) {
   background-color: var(--oct-fill-4);
 }
 
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
-  ):hover {
+  ):not(.crow__line > *):hover {
   background-color: var(--oct-fill-3);
 }
 .settings-view
   [data-slot="button"][data-variant="ghost"]:not([data-size^="icon"]):not(
     .settings-collapse__toggle
-  ):active {
+  ):not(.crow__line > *):active {
   background-color: var(--oct-wash-pressed);
 }
 
@@ -420,6 +439,45 @@
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
+}
+
+/* The row that changed carries the mark, so the rail only speaks it. */
+.settings-view__saved[data-on-row="true"] > [role="status"] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* A saved change answers where it was made: a small tick just past the row's
+   control, in the page's gutter, so nothing in the row moves for it. */
+.settings-view .setrow {
+  position: relative;
+}
+
+.settings-view .setrow[data-saved="true"]::after {
+  position: absolute;
+  inset-block-start: calc(50% - 7px);
+  inset-inline-end: calc(var(--oct-settings-row-inset) - 14px);
+  width: 5px;
+  height: 9px;
+  border-block-end: 1.5px solid var(--octant-success-text);
+  border-inline-end: 1.5px solid var(--octant-success-text);
+  content: "";
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .settings-view .setrow[data-saved="true"]::after {
+    animation: settings-saved-in var(--oct-motion-fast) var(--oct-ease-standard);
+  }
+}
+
+@keyframes settings-saved-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* Align the rail heading with the search icon and section labels. */
@@ -899,7 +957,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="provider-credential-pass-through-add"],
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control),
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
-.setrow:has(> .setrow-control .settings-transparency) {
+.setrow:has(> .setrow-control :is(.settings-transparency, .settings-ground-tiles)) {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -919,7 +977,8 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control)
   > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
-.setrow:has(> .setrow-control .settings-transparency) > .setrow-control {
+.setrow:has(> .setrow-control :is(.settings-transparency, .settings-ground-tiles))
+  > .setrow-control {
   grid-column: 1;
   grid-row: auto;
   justify-self: stretch;
@@ -1143,20 +1202,16 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 
 /* --- Search results panel --- */
 
-/* The results are one grey group, as the Usage tables are: the group's fill
-   and hairline edge (drawn inside, because the list holds the keyboard and
-   resets its outline), rows on its 16px reading edge with inset hairlines
-   between them, and the lit row a rounded fill inside the group. */
+/* The results are plain rows on the page's own ground, their text on the
+   heading's left edge with a hairline between them. The lit row's rounded fill
+   runs past the text on both sides, so nothing moves when it lights. */
 .settings-search-results {
   display: grid;
   gap: 0;
-  padding: var(--oct-space-1);
-  margin: 0;
+  padding: 0;
+  margin: 0 calc(-1 * var(--oct-space-3));
   list-style: none;
   outline: none;
-  background: var(--oct-settings-card-fill);
-  border-radius: var(--oct-radius-md);
-  box-shadow: inset 0 0 0 1px var(--oct-hairline);
 }
 
 .settings-search-results__option {
@@ -1404,17 +1459,7 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   box-shadow: none;
 }
 
-/* Scanning and partial-result messages share one reserved line so the
-   configured-provider section does not jump when discovery finishes. */
-.provider-discovery__status-slot {
-  height: 48px;
-  overflow-y: auto;
-}
-
-.provider-discovery__status-slot:empty {
-  visibility: hidden;
-}
-
+/* One width for "Check again" and "Checking…", so the head never moves. */
 .provider-discovery__scan-action {
   min-width: 88px;
   justify-content: center;
@@ -1543,6 +1588,15 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   text-transform: none;
 }
 
+/* A service's own mark stands at the start of its section's name, on the
+   section's left edge, where its rows' text starts too. */
+.settings-section-mark {
+  display: inline-flex;
+  margin-inline-end: var(--oct-space-2);
+  color: var(--octant-text-primary);
+  vertical-align: -3px;
+}
+
 /* A legend is drawn on the fieldset border by default. `float: none` is that
    default, so it left the label sitting on the card edge; a floated legend is
    no longer the rendered legend and lays out as an ordinary grid child. */
@@ -1651,19 +1705,17 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    `inherit` left a square focus edge. A provider's details fold stands on its
    row's text edge with no rail of its own, so it keeps none. */
 .settings-view .setfold:not(.provider-details__fold) > .setfold__head {
+  margin-inline: calc(-1 * var(--oct-settings-row-bleed));
+  padding-inline-end: calc(var(--oct-settings-row-inset) + var(--oct-settings-row-bleed));
   border-radius: var(--oct-radius-sm);
 }
 
-.settings-view .settings-card-section--open > .setgroup > .setfold:first-child > .setfold__head {
+.settings-view [data-boxed="true"] > .setgroup > .setfold:first-child > .setfold__head {
   border-start-start-radius: var(--oct-radius-md);
   border-start-end-radius: var(--oct-radius-md);
 }
 
-.settings-view
-  .settings-card-section--open
-  > .setgroup
-  > .setfold:last-child:not([open])
-  > .setfold__head {
+.settings-view [data-boxed="true"] > .setgroup > .setfold:last-child:not([open]) > .setfold__head {
   border-end-start-radius: var(--oct-radius-md);
   border-end-end-radius: var(--oct-radius-md);
 }
@@ -1747,6 +1799,12 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+}
+
+/* A group outside a section is a row or a fold that speaks for itself: the
+   hairline over it is the one a section's label has. */
+.settings-view .setgroup:not(.settings-card-section .setgroup, .setfold__body .setgroup) {
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .settings-view .provider-settings {
@@ -1853,12 +1911,15 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   border: 0;
 }
 
+/* A row can be named by a person's own words or by an address (a memory, a
+   website), so a word longer than the column breaks inside it. */
 .setrow-label {
   color: var(--octant-text-primary);
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
   font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-label);
+  overflow-wrap: anywhere;
 }
 
 /* A row's sentence, and the note that holds it with More, never leaves one
@@ -1950,7 +2011,9 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
    While the control shows the default the note takes no room: kept at its
    width, an unseen "Default 10 minutes" narrowed every sentence on Limits and
    Worktrees and pushed More onto its own line. */
-.setrow-control:has(> .setrow-default) {
+.setrow-control:has(> .setrow-default),
+.setrow-control:has(> .prov-state),
+.setrow-control:has(> [role="status"] > .prov-state) {
   display: flex;
   align-items: center;
   gap: var(--oct-space-3);
@@ -2112,6 +2175,7 @@ textarea.settings-view__text-input {
 
 .settings-view__effective-note {
   display: block;
+  margin-top: var(--oct-space-2);
 }
 
 /* Appearance's blocks are sections of the same page as General's, so they take
@@ -2145,7 +2209,6 @@ textarea.settings-view__text-input {
 }
 
 .settings-appearance-preview__bar,
-.settings-appearance-preview__bar > span:first-child,
 .settings-appearance-preview__request,
 .settings-appearance-preview__composer,
 .settings-appearance-preview__tabs,
@@ -2165,20 +2228,13 @@ textarea.settings-view__text-input {
   border-bottom: 1px solid var(--oct-hairline);
 }
 
-.settings-appearance-preview__bar > span:first-child {
-  margin-inline-end: auto;
-}
-
 .settings-appearance-preview__expand {
   display: none;
+  margin-inline-start: auto;
 }
 
-.settings-appearance-preview__bar .settings-view__slider-field {
-  width: min(160px, 100%);
-}
-
-/* Keep the sample's aliases local. Inherited aliases have already resolved in
-   the window's mode, which can be the opposite of the one being previewed. */
+/* Keep the sample's aliases local: they are resolved from the theme being
+   edited, which the window paints a moment later. */
 .settings-appearance-preview__body {
   --oct-meta: var(--oct-muted);
   --oct-wash-selected: var(--workspace-tool-selected);
@@ -2190,12 +2246,20 @@ textarea.settings-view__text-input {
   overflow-wrap: anywhere;
 }
 
-.settings-appearance-preview__body[data-material="glass"] {
+.settings-appearance-preview__body[data-view="start"] {
+  grid-template-columns: 28% minmax(0, 1fr);
+}
+
+.settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"]) {
   background: var(--preview-wallpaper);
 }
 
-.settings-appearance-preview__body[data-material="glass"]
+.settings-appearance-preview__body[data-glass="sidebar"]
   .settings-appearance-preview__conversation {
+  background: var(--octant-workspace-base);
+}
+
+.settings-appearance-preview__body[data-glass="window"] .settings-appearance-preview__conversation {
   background: color-mix(in srgb, var(--octant-glass-workspace) var(--preview-ground), transparent);
 }
 
@@ -2209,16 +2273,48 @@ textarea.settings-view__text-input {
   background: var(--octant-sidebar);
 }
 
-.settings-appearance-preview__body[data-material="glass"] .settings-appearance-preview__threads {
+.settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"])
+  .settings-appearance-preview__threads {
   background: color-mix(in srgb, var(--preview-glass-sidebar) var(--preview-ground), transparent);
 }
 
 .settings-appearance-preview__conversation {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
   gap: var(--oct-space-2);
   padding: var(--oct-space-4);
+}
+
+.settings-appearance-preview__conversation > :not(.app-backdrop) {
+  position: relative;
+  z-index: 1;
+}
+
+/* The start screen: the question in the background's upper half, where a scene
+   keeps its sky empty, and the composer at the foot. */
+.settings-appearance-preview__body[data-view="start"] .settings-appearance-preview__conversation {
+  min-height: 240px;
+  align-content: space-between;
+  padding-inline: max(var(--oct-space-4), 14%);
+  padding-block: 48px var(--oct-space-6);
+}
+
+.settings-appearance-preview__question {
+  margin: 0;
+  color: var(--oct-fg-strong);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-xl);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-label);
+  text-align: center;
+}
+
+/* Behind a thread the picture steps back, as it does behind a real one. */
+.settings-appearance-preview__body[data-view="thread"] .app-backdrop {
+  opacity: 0.4;
 }
 
 .settings-appearance-preview__prose {
@@ -2250,7 +2346,7 @@ textarea.settings-view__text-input {
   background: var(--oct-composer-tint);
 }
 
-.settings-appearance-preview__body[data-material="glass"] .settings-appearance-preview__composer {
+.settings-appearance-preview__body[data-glass="window"] .settings-appearance-preview__composer {
   background: color-mix(in srgb, var(--oct-composer-tint) 42%, transparent);
 }
 
@@ -2309,6 +2405,10 @@ textarea.settings-view__text-input {
 @container (width <= max(460px, 33em)) {
   .settings-appearance-preview__body {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .settings-appearance-preview__body[data-view="start"] .settings-appearance-preview__conversation {
+    padding-inline: var(--oct-space-4);
   }
 
   .settings-appearance-preview__inspector {
@@ -2438,13 +2538,21 @@ textarea.settings-view__text-input {
   cursor: default;
 }
 
-.settings-transparency__card:hover {
+.settings-transparency__card:hover:not(:disabled) {
   border-color: var(--octant-border-strong);
   background: var(--muted);
 }
 
 .settings-transparency__card:active {
   background: var(--oct-wash-pressed);
+}
+
+.settings-transparency__card:disabled .settings-transparency__desktop {
+  opacity: 0.4;
+}
+
+.settings-transparency__card:disabled .settings-transparency__label {
+  color: var(--oct-meta);
 }
 
 .settings-transparency__card[aria-pressed="true"] {
@@ -2460,7 +2568,7 @@ textarea.settings-view__text-input {
 /* Miniature wallpaper behind the preview window is fixed so the translucency
    difference between Off, Sidebar, and Window is legible in every theme. */
 /* ui-style-exception: fixed-scheme */
-.settings-appearance-preview__body[data-material="glass"],
+.settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"]),
 .settings-transparency__desktop {
   --preview-wallpaper:
     radial-gradient(circle at 18% 24%, #f59e0b 0%, transparent 48%),
@@ -2527,7 +2635,7 @@ textarea.settings-view__text-input {
 
 .settings-transparency__stage {
   display: flex;
-  background: var(--octant-workspace);
+  background: var(--octant-workspace-base);
 }
 
 .settings-transparency__sheet {
@@ -2576,7 +2684,7 @@ textarea.settings-view__text-input {
 .settings-transparency__card[data-scope="window"] .settings-transparency__stage {
   background: color-mix(
     in oklab,
-    var(--octant-workspace) var(--settings-transparency-opacity, 72%),
+    var(--octant-workspace-base) var(--settings-transparency-opacity, 72%),
     transparent
   );
 }
@@ -2890,12 +2998,6 @@ textarea.settings-view__text-input {
   gap: 8px;
 }
 
-.settings-view__empty {
-  margin: 0;
-  color: var(--oct-muted);
-  font-size: var(--oct-text-detail);
-}
-
 @supports ((not (backdrop-filter: blur(1px))) and (not (-webkit-backdrop-filter: blur(1px)))) {
   :is(.shell--material-translucent, .shell--sidebar-translucent) .settings-view__effective-note {
     display: block;
@@ -3076,16 +3178,6 @@ html[data-octant-increased-contrast="true"]
   line-height: 1.4;
 }
 
-/* The agreement Purge waits for stands on its own line under what a purge
-   removes, in the row's text ink, the box beside its words. */
-.host-settings__purge-confirm {
-  display: flex;
-  align-items: baseline;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-2);
-  color: var(--oct-fg);
-}
-
 .host-settings__field {
   display: grid;
   gap: 4px;
@@ -3133,20 +3225,6 @@ html[data-octant-increased-contrast="true"]
   gap: 8px;
 }
 
-/* Whether a GitHub capability or profile is usable, said at its row's control
-   edge. */
-.github-settings__capability-state {
-  font-size: var(--oct-text-detail);
-}
-
-.github-settings__capability-state--available {
-  color: var(--oct-muted);
-}
-
-.github-settings__capability-state--unavailable {
-  color: var(--oct-meta);
-}
-
 /* One GitLab host per row: host and state, then the server's sentence and the
    command to copy, each on its own line. */
 .gitlab-settings__hosts {
@@ -3160,7 +3238,7 @@ html[data-octant-increased-contrast="true"]
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--oct-space-1) var(--oct-space-6);
   align-items: baseline;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   border-top: 1px solid var(--oct-hairline);
   overflow-wrap: anywhere;
 }
@@ -3169,7 +3247,6 @@ html[data-octant-increased-contrast="true"]
   border-top: 0;
 }
 
-.gitlab-settings__state,
 .gitlab-settings__line {
   color: var(--oct-muted);
 }
@@ -3209,12 +3286,6 @@ html[data-octant-increased-contrast="true"]
   text-align: end;
 }
 
-.host-data-map {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
 .host-data-map__subheading {
   margin: 8px 0 0;
   color: var(--octant-text-secondary);
@@ -3239,15 +3310,6 @@ html[data-octant-increased-contrast="true"]
 .host-data-map__project + .host-data-map__project {
   padding-top: var(--oct-space-4);
   border-top: 1px solid var(--oct-hairline);
-}
-
-.host-data-map__related {
-  margin: 0;
-  padding-left: var(--oct-space-5);
-}
-
-.host-data-map__related a {
-  color: var(--octant-text-primary);
 }
 
 @media (max-width: 720px) {
@@ -3634,28 +3696,105 @@ html[data-octant-increased-contrast="true"]
   margin-top: var(--oct-space-3);
 }
 
-/* Background: one open section of shared setting rows. The source row, the
-   scope and pattern dials, and the photo frame are ordinary rows on the
-   page's control column; the built-in catalog is the first group's fold, so
-   its stills stand inside the card under their own quiet group headings. */
-
-/* The fold's closed row names the picture in use at its end: a frame of it
-   the size of the photo row's, then its name in the fold's state ink. Drawn
-   as a row of its own outside the card, the catalog started 16px left of the
-   labels above it and ended 16px right of their controls. */
-.settings-app-background__catalog-current {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-2);
+/* Background: a tile for each ground, drawn by the renderer that draws it
+   behind Octant, then the picture catalog or the photo library of the chosen
+   one, and an Adjust fold. The tiles wear the Transparency cards' ring. */
+.settings-ground-tiles {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: var(--oct-space-3);
 }
 
-.settings-app-background__catalog-current > img {
-  width: 44px;
-  height: 28px;
-  object-fit: cover;
+.settings-ground-tiles--scenes {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* The bare button draws no ground of its own; its one step of padding is room
+   for the focus edge, and the margin gives the step back to the grid. */
+.settings-ground-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: calc(100% + 2 * var(--oct-space-1));
+  height: auto;
+  min-width: 0;
+  margin: calc(-1 * var(--oct-space-1));
+  padding: var(--oct-space-1);
+  gap: var(--oct-space-1);
+  align-content: start;
+  justify-items: stretch;
+  border-radius: var(--oct-radius-md);
+  color: var(--oct-muted);
+  font-weight: var(--oct-weight-regular);
+  text-align: start;
+}
+
+.settings-ground-tile__page {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  overflow: hidden;
+  place-items: center;
+  aspect-ratio: 16 / 10;
   border-radius: var(--oct-radius-sm);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
+  background: var(--octant-workspace-base);
+}
+
+/* The composer's outline at the foot says the tile is a start screen, so None
+   reads as an empty page and not as a tile that failed to draw. */
+.settings-ground-tile__composer {
+  position: absolute;
+  inset-inline: 22%;
+  bottom: 12%;
+  z-index: 1;
+  height: 14%;
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: 3px;
+  background: var(--oct-composer-tint, var(--octant-card));
+}
+
+.settings-ground-tile__label {
+  font-size: var(--oct-text-xs);
+  line-height: 1.3;
+}
+
+.settings-ground-tile:hover {
+  color: var(--oct-fg);
+}
+
+.settings-ground-tile:hover .settings-ground-tile__page {
+  outline-color: var(--oct-hairline-strong);
+}
+
+.settings-ground-tile[aria-checked="true"] {
+  color: var(--oct-fg-strong);
+}
+
+.settings-ground-tile[aria-checked="true"] .settings-ground-tile__page {
+  outline: 2px solid var(--octant-accent);
+  outline-offset: 0;
+}
+
+:root[data-octant-style="mono"]
+  .settings-ground-tile[aria-checked="true"]
+  .settings-ground-tile__page {
+  outline-color: var(--oct-fg-strong);
+}
+
+.settings-ground-tile[aria-checked="true"] .settings-ground-tile__label {
+  font-weight: var(--oct-weight-medium);
+}
+
+@container settings-content (width <= max(520px, 36em)) {
+  .settings-ground-tiles:not(.settings-ground-tiles--scenes) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .settings-ground-tiles--scenes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* The groups stand a step apart; a group's name sits close on its own row. */
@@ -3821,7 +3960,7 @@ html[data-octant-increased-contrast="true"]
 .settings-app-background__gallery {
   display: grid;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   border-top: 1px solid var(--oct-hairline);
 }
 
@@ -3881,8 +4020,8 @@ html[data-octant-increased-contrast="true"]
   overflow: hidden;
 }
 
-/* Quiet lines inside the section: the pattern hint between two rows, and the
-   upload or contrast status at the end. */
+/* A quiet line under the tiles or after the rows: why the background is
+   hidden, or why an upload failed. */
 .settings-app-background__note {
   margin: 0;
   padding: 8px 0 0;
@@ -3890,12 +4029,6 @@ html[data-octant-increased-contrast="true"]
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
-}
-
-/* The hint sits between two rows, so the dial row after it keeps the
-   separator the adjacent-sibling rule would otherwise drop. */
-.setgroup > .settings-app-background__note + .setrow {
-  border-top: 1px solid var(--oct-hairline);
 }
 
 .settings-app-background__file {
@@ -3935,14 +4068,6 @@ html[data-octant-increased-contrast="true"]
 .settings-view .setrow-control .composer-model-picker__trigger:not(:disabled):hover {
   border-color: var(--oct-hairline-strong);
   background: var(--oct-fill-3);
-}
-
-/* Provider card details moved from styles.css. */
-.provider-card {
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-control);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
 }
 
 /* The photo in use wears a ring drawn over its picture, inside the tile. */
@@ -3991,10 +4116,6 @@ html[data-octant-increased-contrast="true"]
   gap: 2px;
   background: color-mix(in oklab, var(--oct-bg) 86%, transparent);
   border-radius: var(--oct-radius-sm);
-}
-
-.provider-card:hover {
-  border-color: var(--octant-border-strong);
 }
 
 .provider-card__edit label {
@@ -4176,18 +4297,18 @@ html[data-octant-increased-contrast="true"]
   }
 }
 
-/* ── Settings kit: sections, grouped cards, rows ────────────────────────
+/* ── Settings kit: sections, rows and boxes ─────────────────────────────
    Every Settings page is built from one section: a label, an optional
-   one-line description in muted ink, then one grouped card holding its rows.
-   The card is the card shape of the window frame (the 16px card radius, one
-   hairline, no shadow) one step above the workspace fill, and the rows inside
-   it are divided by a hairline inset from the card's edges.
+   one-line description in muted ink, a hairline, then its rows on the page's
+   ground, divided by hairlines, their text on the label's left edge. A box
+   (the window frame's card radius, one hairline, no shadow) is drawn only
+   round an object of its own: `boxed` on the section, and every destructive
+   section. First run's answers are boxed groups under its own root.
 
-   The rules are scoped to `.settings-view` and placed last so they win over
-   the open-section recipes above, which first run still shares. The section
-   itself stays `overflow: visible`: its rows hold menus and popovers that
-   escape the card, so the first and last row round themselves instead of the
-   card clipping them. */
+   The rules are placed last so they win over the open-section recipes above,
+   which other surfaces share. The section itself stays `overflow: visible`:
+   its rows hold menus and popovers that escape a box, so the first and last
+   row round themselves instead of the box clipping them. */
 
 .settings-view .settings-card-section.settings-card-section--open > h2,
 .settings-view .settings-card-section.settings-card-section--open > .settings-section-head > h2 {
@@ -4214,23 +4335,36 @@ html[data-octant-increased-contrast="true"]
   font-size: var(--oct-type-meta);
 }
 
-/* The grouped card. A row list, a fact list, and a panel body are the three
-   things a section holds. First run's answers are the same groups, outside
-   the Settings view: there the rows lost their inset and the card its
-   corners. */
+/* The group: a row list, a fact list or a panel body. On the page it is the
+   hairline under the section's label and nothing else, so two groups in one
+   section read on as one list. */
 .first-run {
   --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
   --oct-settings-row-inset: 16px;
+  --oct-settings-row-bleed: 0px;
 }
 
-:is(.settings-view, .first-run)
+.settings-view
   .settings-card-section--open
   > :is(.setgroup, .settings-fact-list, .settings-panel__body) {
   overflow: visible;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--oct-hairline);
+  border-radius: 0;
+}
+
+.settings-view .settings-card-section--open > .setgroup:empty {
+  border-top: 0;
+}
+
+:is(.settings-view [data-boxed="true"], .first-run .settings-card-section--open)
+  > :is(.setgroup, .settings-fact-list, .settings-panel__body) {
+  overflow: visible;
   background: var(--oct-settings-card-fill);
-  /* A flat card: one hairline drawn inside the box, so it survives forced
-     colours. It is an outline and not a border so it takes no room: a border
-     put the rows' 16px inset at 17px from the card's edge. */
+  /* One hairline drawn inside the box, so it survives forced colours. It is an
+     outline and not a border so it takes no room: a border put the rows' 16px
+     inset at 17px from the box's edge. */
   border: 0;
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
@@ -4241,6 +4375,7 @@ html[data-octant-increased-contrast="true"]
   :is(.settings-view, .first-run)
   .settings-card-section--open
   > :is(.setgroup, .settings-fact-list, .settings-panel__body) {
+  border-color: var(--octant-border-strong);
   outline-color: var(--octant-border-strong);
 }
 
@@ -4252,7 +4387,7 @@ html[data-octant-increased-contrast="true"]
 .settings-view .settings-card-section--open > .settings-panel__body {
   display: grid;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 .settings-view .settings-panel__body > .settings-panel__stack {
@@ -4263,8 +4398,8 @@ html[data-octant-increased-contrast="true"]
   padding-inline: 0;
 }
 
-/* A hairline between rows, inset from the card's edges rather than running
-   to them. A gradient paints it so the row itself needs no pseudo-element or
+/* A hairline between rows, on the rows' text edge: inset from a box's edges
+   rather than running to them. A gradient paints it so the row itself needs no pseudo-element or
    border, and a row that already uses either keeps it. */
 :is(.settings-view, .first-run)
   .settings-card-section--open
@@ -4302,7 +4437,7 @@ html[data-octant-increased-contrast="true"]
   > .setgroup-note
   + .setrow {
   min-height: 52px;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   border-top: 0;
 }
 
@@ -4311,7 +4446,7 @@ html[data-octant-increased-contrast="true"]
   > .settings-fact-list
   > .settings-fact-list__row {
   min-height: 52px;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   border-top: 0;
 }
 
@@ -4326,35 +4461,34 @@ html[data-octant-increased-contrast="true"]
     .settings-view__toggle,
     .settings-state--empty
   ) {
-  padding-inline: var(--oct-space-4);
+  padding-inline: var(--oct-settings-row-inset);
 }
 
 .settings-view .settings-card-section--open > .setgroup > .setgroup-head {
-  padding: var(--oct-space-3) var(--oct-space-4) 0;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset) 0;
 }
 
 .settings-view .settings-card-section--open > .setgroup > .setgroup-note {
-  padding: 0 var(--oct-space-4) var(--oct-space-3);
+  padding: 0 var(--oct-settings-row-inset) var(--oct-space-3);
 }
 
-/* Inline row notices, release/channel notes, and disclosures inside an open
-   Settings card share the rows' 16px horizontal inset and 12px block rhythm
-   instead of colliding with the card's corners or touching its edge. */
+/* Inline row notices, release/channel notes, and disclosures inside a group
+   share the rows' inset and 12px block rhythm. */
 :is(.settings-view, .first-run) .settings-card-section--open > .setgroup > .callout--row {
   align-items: center;
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 .settings-view .settings-card-section--open > .setgroup > .settings-output-well {
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 .settings-view .settings-card-section--open > .setgroup > .app-update__offer-notes {
   margin: 0;
   max-width: none;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
 /* A label that carries actions on its own line pads the same way. */
@@ -4364,15 +4498,6 @@ html[data-octant-increased-contrast="true"]
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   line-height: 1.35;
-}
-
-/* Two cards in one section (a switch row, then the facts it reports on) sit a
-   step apart rather than touching. */
-.settings-view
-  .settings-card-section--open
-  > :is(.setgroup, .settings-fact-list)
-  + :is(.setgroup, .settings-fact-list) {
-  margin-top: var(--oct-space-3);
 }
 
 /* A discrete object inside a section that is not a row list (a pairing
@@ -4391,13 +4516,11 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* What a section says about itself (an empty list, a load in progress, the
-   answer to an action, the reason a control is off) sits in a card like its
-   rows. On the page ground under the label it read as stray text between
-   cards (Code's Xcode builds, Worktrees' kept worktrees). A fold placed
-   between two row lists (Advanced cleanup) is a card for the same reason.
-   The error test sits outside `:is()` so this rule's `margin: 0` stays below
-   the step rule's weight: inside, it outweighed the step and a card after a
-   group touched it. */
+   answer to an action, the reason a control is off) is a line of its list,
+   under a hairline as its rows are; in a boxed section it is a box like the
+   rows' own. A fold placed between two row lists (Advanced cleanup) is the
+   same. The error test sits outside `:is()` so this rule's `margin: 0` stays
+   below the step rule's weight. */
 .settings-view
   .settings-card-section--open
   > :is(.settings-state, .settings-section-line, .settings-disclosure, p:not([class])):not(
@@ -4410,11 +4533,21 @@ html[data-octant-increased-contrast="true"]
   > .settings-state:not(.settings-state--error) {
   max-width: none;
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-line-detail);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.settings-view
+  [data-boxed="true"]
+  > :is(.settings-state, .settings-section-line, .settings-disclosure, p:not([class])):not(
+    :empty,
+    .settings-state--error
+  ) {
   background: var(--oct-settings-card-fill);
+  border: 0;
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
@@ -4470,7 +4603,7 @@ html[data-octant-increased-contrast="true"]
 
 /* A note to tick before a row's switch turns on stands under that row, inside its card. */
 .settings-view .settings-card-section--open > .setgroup > .check {
-  padding: 0 var(--oct-space-4) var(--oct-space-3);
+  padding: 0 var(--oct-settings-row-inset) var(--oct-space-3);
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-line-detail);
@@ -4500,18 +4633,15 @@ html[data-octant-increased-contrast="true"]
   transform: translateY(-1px) rotate(45deg);
 }
 
-/* Access activity keeps its notices and its list under one search target;
-   the list draws as the section's card, its entries inset like rows. */
+/* Access activity keeps its notices and its list under one search target; the
+   list draws as the section's own rows. */
 .settings-view .settings-card-section--open > [data-setting-id="access-activity"] {
   display: grid;
-  gap: var(--oct-space-3);
 }
 
-.settings-view .settings-card-section--open > [data-setting-id="access-activity"] > .setgroup {
-  background: var(--oct-settings-card-fill);
-  border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+/* A group a search target wraps is still the section's group. */
+.settings-view .settings-card-section--open > [data-setting-id] > .setgroup {
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .settings-view
@@ -4519,12 +4649,28 @@ html[data-octant-increased-contrast="true"]
   > [data-setting-id="access-activity"]
   > .setgroup
   > .setrow {
-  padding-inline: var(--oct-space-4);
+  padding-inline: var(--oct-settings-row-inset);
 }
 
-/* Cards in one section, whatever each holds, stand a step apart. */
+/* A failure is the one line that keeps a box of its own, so it stands clear of
+   the rows; and boxes in one section, whatever each holds, stand a step apart. */
+.settings-view .settings-card-section--open > .settings-state--error {
+  margin-block: var(--oct-space-3);
+}
+
 .settings-view
   .settings-card-section--open
+  > :is(h2, .settings-section-head, .settings-section-note)
+  + .settings-state--error {
+  margin-top: 0;
+}
+
+.settings-view .settings-card-section--open > .settings-state--error:last-child {
+  margin-bottom: 0;
+}
+
+.settings-view
+  [data-boxed="true"]
   > :is(
     .setgroup,
     .settings-fact-list,
@@ -4564,17 +4710,17 @@ html[data-octant-increased-contrast="true"]
   > .setgroup
   > .settings-view__field {
   min-height: 52px;
-  padding: var(--oct-space-2) var(--oct-space-4);
+  padding: var(--oct-space-2) var(--oct-settings-row-inset);
   border-top: 0;
 }
 
 .settings-view .setgroup > .settings-disclosure--section > summary {
-  padding-inline: var(--oct-space-4);
+  padding-inline: var(--oct-settings-row-inset);
   border-top: 0;
 }
 
 .settings-view .setgroup > .settings-disclosure--section > .settings-disclosure__body {
-  padding-inline: var(--oct-space-4);
+  padding-inline: var(--oct-settings-row-inset);
 }
 
 /* The drill-in row (Text's Code and Terminal typography, Appearance's Theme
@@ -4619,7 +4765,7 @@ html[data-octant-increased-contrast="true"]
 /* Lists of reported items inside a card: the hairline comes from the card
    rather than from each item. */
 .settings-view .federated-hosts-lifecycle__list > .setrow {
-  padding-inline: var(--oct-space-4);
+  padding-inline: var(--oct-settings-row-inset);
   border-top: 0;
 }
 
@@ -4675,10 +4821,6 @@ html[data-octant-increased-contrast="true"]
   gap: 0;
 }
 
-.settings-view .settings-card-section--open.provider-list > .settings-section-note {
-  margin-bottom: var(--oct-space-3);
-}
-
 .settings-view .provlist > .provrow {
   display: grid;
   grid-template-areas:
@@ -4690,7 +4832,7 @@ html[data-octant-increased-contrast="true"]
   gap: 0 var(--oct-space-3);
   min-width: 0;
   min-height: 52px;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   border-top: 0;
 }
 
@@ -4815,16 +4957,10 @@ html[data-octant-increased-contrast="true"]
 
 /* Add image provider and Add video provider are their list's last row, with
    the row inset; with no provider yet, the empty line is the row above it. */
-.settings-view .provider-list .provider-settings__foot,
-.settings-view .provider-list .provider-settings__empty {
+.settings-view .provider-list .provider-settings__foot {
   margin: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   border-top: 0;
-}
-
-.settings-view .provider-list .provider-settings__empty {
-  color: var(--oct-fg-2);
-  font-size: var(--oct-type-row-label);
 }
 
 /* ── Usage on the kit ───────────────────────────────────────────────────
@@ -4871,8 +5007,8 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-view .provider-history__breakdown .provider-history__table-scroll {
-  margin-inline: calc(-1 * var(--oct-space-4));
-  padding-inline: var(--oct-space-4);
+  margin-inline: calc(-1 * var(--oct-settings-row-inset));
+  padding-inline: var(--oct-settings-row-inset);
 }
 
 /* Provider limits is a SurfaceSection on the standalone Usage page; inside
@@ -4891,10 +5027,8 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-view .provider-limits__list {
-  padding: var(--oct-space-3) var(--oct-space-4);
-  background: var(--oct-settings-card-fill);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-md);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .settings-view .provider-limits > .surface-section__head {
@@ -5172,11 +5306,6 @@ html[data-octant-increased-contrast="true"]
   max-width: 70%;
 }
 
-.protected-files__paths {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
 .host-worktrees__actions {
   display: flex;
   flex-wrap: wrap;
@@ -5359,6 +5488,7 @@ html[data-octant-increased-contrast="true"]
 
 .provider-settings[data-provider-detail="true"]
   > :not(.provider-list, .provider-settings__message-slot),
+.provider-settings[data-provider-detail="true"] ~ .provider-advanced,
 .settings-section-stack:has(
     > #settings-configured-providers .provider-settings[data-provider-detail="true"]
   )
@@ -5412,19 +5542,16 @@ html[data-octant-increased-contrast="true"]
   margin-inline-start: auto;
 }
 
-/* A folded section is a row in a grey group, on every page: its name in the
+/* A folded section is a row under a hairline, on every page: its name in the
    row's ink and weight, and what it holds at the trailing edge, where every
-   other row puts its value. A bold heading on the page ground with a sentence
-   beside it read as a third section style. */
+   other row puts its value. A bold heading with a sentence beside it read as
+   a third section style. */
 .settings-view
   .settings-card-section--open
   > .settings-section-head.settings-section-head--collapsible {
   min-height: 52px;
-  padding: var(--oct-space-2) var(--oct-space-4);
-  background: var(--oct-settings-card-fill);
-  border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+  padding: var(--oct-space-2) var(--oct-settings-row-inset);
+  border-top: 1px solid var(--oct-hairline);
 }
 
 /* The title reads as every other fold's (Advanced cleanup, What a check
@@ -5451,7 +5578,7 @@ html[data-octant-increased-contrast="true"]
 /* A fold that is a group's last line takes a row's inset, so its chevron
    lines up with the fold rows' (it hung 10px left of them). */
 .settings-view .setgroup > .settings-disclosure--inline > summary {
-  padding-inline-start: var(--oct-space-4);
+  padding-inline-start: var(--oct-settings-row-inset);
 }
 
 /* Octant Harness's folds hold that inset on the fold itself, for their
@@ -5474,18 +5601,12 @@ html[data-octant-increased-contrast="true"]
   margin-inline-start: 0;
 }
 
-.settings-view
-  .settings-card-section--open:not(.settings-card-section--collapsed)
-  > .settings-section-head--collapsible {
-  margin-bottom: var(--oct-space-3);
-}
-
-/* A folded row follows the section before it a card's step apart, not a
-   section's, so a run of folded rows reads as one list. */
+/* A folded row follows the section before it at once, not a section's step
+   later, so a run of folded rows reads as one list. */
 .settings-view
   .settings-card-section
   + .settings-card-section--collapsed:has(> .settings-section-head--collapsible) {
-  margin-top: calc(-1 * var(--oct-space-3));
+  margin-top: calc(-1 * var(--oct-space-6));
 }
 
 /* A list's one line (loading, nothing yet) is a row of the group it belongs
@@ -5494,7 +5615,7 @@ html[data-octant-increased-contrast="true"]
   .settings-card-section--open
   > .setgroup
   > .settings-state:not(.settings-state--error) {
-  padding: var(--oct-space-3) var(--oct-space-4);
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
   font-size: var(--oct-text-detail);
   line-height: var(--oct-line-detail);
 }
@@ -5511,6 +5632,7 @@ html[data-octant-increased-contrast="true"]
 .crow {
   display: grid;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .crow__line {
@@ -5518,13 +5640,16 @@ html[data-octant-increased-contrast="true"]
   min-height: 36px;
   align-items: center;
   gap: var(--oct-space-3);
-  padding: var(--oct-space-1) var(--oct-space-4);
+  padding: var(--oct-space-1) var(--oct-settings-row-inset, var(--oct-space-4));
 }
 
-.crow__toggle {
-  gap: var(--oct-space-1);
+/* Its name starts where a fold's does: the chevron on the row's edge. */
+.settings-view .crow__toggle {
+  gap: var(--oct-space-2);
   min-width: 0;
   max-width: 60%;
+  margin-inline-start: calc(-1 * var(--oct-space-1));
+  padding-inline: var(--oct-space-1);
 }
 
 .crow__name {
@@ -5588,7 +5713,7 @@ html[data-octant-increased-contrast="true"]
 .crow__detail {
   display: grid;
   gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-4) var(--oct-space-3);
+  padding: 0 var(--oct-settings-row-inset, var(--oct-space-4)) var(--oct-space-3);
   color: var(--oct-fg-2);
   font-size: var(--oct-type-meta);
   overflow-wrap: anywhere;
@@ -5719,20 +5844,14 @@ html[data-octant-increased-contrast="true"]
   position: absolute;
 }
 
-.settings-preset-swatch__band {
-  inset: 0 0 auto;
-  height: 5px;
-  background: var(--swatch-band);
-}
-
 .settings-preset-swatch__sidebar {
-  inset: 5px auto 0 0;
+  inset: 0 auto 0 0;
   width: 12px;
   background: var(--swatch-sidebar);
 }
 
 .settings-preset-swatch__card {
-  top: 9px;
+  top: 6px;
   left: 16px;
   width: 22px;
   height: 11px;
@@ -5798,35 +5917,6 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-2);
 }
 
-.settings-app-background__sample {
-  display: grid;
-  place-items: center;
-  isolation: isolate;
-  overflow: hidden;
-  position: relative;
-  width: 4em;
-  min-height: 2.5em;
-  color: var(--oct-fg);
-  background: var(--octant-workspace-base);
-  border: 1px solid var(--oct-hairline);
-  border-radius: var(--oct-radius-sm);
-  font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
-}
-
-.settings-app-background__sample > span {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  color: color-mix(in srgb, var(--oct-fg) 15%, transparent);
-  font: var(--oct-type-section-head) / 1 var(--oct-font-mono);
-  overflow-wrap: anywhere;
-}
-
-html[data-octant-increased-contrast="true"] .settings-app-background__sample > span {
-  display: none;
-}
-
 .settings-app-background__characters > .settings-view__text-input {
   width: 9ch;
   flex: 0 0 auto;
@@ -5884,7 +5974,14 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 
 .setfold > .setfold__head,
 .setfold__body .setfold > .setfold__head {
-  padding-inline-start: var(--oct-fold-start);
+  padding-inline-start: calc(var(--oct-fold-start) + var(--oct-settings-row-bleed, 0px));
+}
+
+/* A whole section inside a fold already stands at the fold's content edge, so
+   what it holds starts at that edge and not one step past it. */
+.setfold__body .settings-card-section,
+.provider-advanced .provider-catalog-group {
+  --oct-settings-row-start: initial;
 }
 
 .setfold__body {
@@ -5919,6 +6016,10 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 
 .setfold__body > .setgroup > .setgroup-head + * {
   background-image: none;
+}
+
+.setfold__body > .setgroup > .setgroup-note {
+  padding-inline-start: var(--oct-settings-row-start);
 }
 
 .setfold__body > .setgroup + .setgroup {
@@ -5961,8 +6062,9 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 
 /* The empty line (`SettingsEmptyRow`, or `SettingsState kind="empty"`): one
    grey line as the group's first row, at the row's inset, in the row label's
-   size. On its own in a section it is a one-row group. A grey box under an
-   intro, a centred line and a 12px note were three more looks of it. */
+   size, with the one thing to do about it at the row's end. On its own in a
+   section it is a one-row group. A grey box under an intro, a centred line and
+   a 12px note were three more looks of it. */
 .settings-view .setempty,
 .settings-view .settings-card-section--open > .setgroup > .setempty {
   min-height: 44px;
@@ -5976,6 +6078,47 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
   text-align: start;
 }
 
+/* A list's last row when adding to it opens a form: only its button, on the
+   edge the rows' own controls end on. */
+/* An empty provider list and the button that adds to it are one line, until the
+   form that button opens takes the list's width. */
+.settings-view
+  .provlist:has(> .setempty):has(> .provider-settings__foot):not(
+    :has(.provider-settings__manual-body)
+  ) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* On that line the button is not a row, so it draws no hairline of its own. */
+.settings-view
+  .provlist:has(> .setempty):not(:has(.provider-settings__manual-body))
+  > .provider-settings__foot {
+  background-image: none;
+}
+
+.settings-view .setaddrow {
+  display: flex;
+  justify-content: flex-end;
+  padding: var(--oct-space-2) var(--oct-settings-row-inset);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.settings-view .setempty--action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2) var(--oct-space-6);
+}
+
+.settings-view .setempty--action > p {
+  flex: 1 1 18em;
+  margin: 0;
+}
+
 /* In a fold that holds no rows the line stands on the fold's content edge
    under the fold's sentence: the fold already pads to that edge, and the
    line's own 16px set it a step right of the sentence above it. */
@@ -5985,10 +6128,85 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 }
 
 .settings-view .settings-card-section--open > .setempty {
-  background: var(--oct-settings-card-fill);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+/* A page with nothing on it yet (`SettingsEmptyPage`): one box with the page's
+   own mark on a tint of the accent, what the page gives, and its one button. */
+.setpage-empty {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-4);
+  padding: var(--oct-space-5) var(--oct-space-4);
   border-radius: var(--oct-radius-md);
+  background: var(--oct-settings-card-fill);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
+}
+
+.setpage-empty__mark {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: var(--oct-radius-md);
+  background: color-mix(in oklab, var(--oct-accent) 14%, transparent);
+  color: var(--oct-accent-fg);
+}
+
+.setpage-empty__brands {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-3);
+}
+
+.setpage-empty__text {
+  display: grid;
+  gap: 2px;
+}
+
+.setpage-empty__text > :is(h2, p) {
+  margin: 0;
+}
+
+.setpage-empty__text > h2 {
+  color: var(--octant-text-primary);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-label);
+}
+
+.setpage-empty__text > p {
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-line-detail);
+  text-wrap: pretty;
+}
+
+@container settings-content (max-width: 560px) {
+  .setpage-empty {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .setpage-empty > [data-slot="button"] {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  /* A row of brand marks takes a line of its own: beside the words it left
+     them a column of three words. */
+  .setpage-empty:has(> .setpage-empty__brands) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .setpage-empty:has(> .setpage-empty__brands) > [data-slot="button"] {
+    grid-column: 1;
+  }
+
+  .app-update__actions {
+    justify-content: flex-start;
+  }
 }
 
 /* The error line under a Settings field (`OctantFieldError`, with the field's
@@ -6035,6 +6253,7 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
     .setadd__line,
     .settings-section-head__actions,
     .settings-view__actions,
+    .setempty,
     .image-sources__foot,
     .surface-empty__action,
     .library__row-foot,

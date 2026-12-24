@@ -280,23 +280,24 @@ function CodeTranscriptScene() {
             aria-label="Assistant message"
             className="code-thread-workspace__message turn-agent"
           >
-            <TurnHeader at={beforeNow(60)} outcome="completed" provider="Octant Code" />
-            <TurnActivityRows
-              activity={SETTLED_ACTIVITY}
-              running={false}
-              settled
-              workedFor="Worked for 1m 52s"
-            />
+            <TurnActivityRows activity={SETTLED_ACTIVITY} running={false} settled />
             <AssistantMessageBody body={REPLY} />
             <CodeTurnChangedFilesCard changedFiles={CHANGED_FILES} proof={FINISHED_RECEIPT} />
-            <TurnActions at={beforeNow(60)} copyValue={REPLY} latest={false} outcome="completed" />
+            <TurnActions
+              answeredBy={{ modelId: "Octant Code", providerInstanceId: undefined }}
+              at={beforeNow(60)}
+              copyValue={REPLY}
+              latest={false}
+              outcome="completed"
+              workedFor="Worked for 1m 52s"
+            />
           </article>
           <UserTurn at={beforeNow(20)} text="Run the whole suite as well." />
           <article
             aria-label="Assistant message"
             className="code-thread-workspace__message turn-agent"
           >
-            <TurnHeader outcome="running" provider="Octant Code" startedAt={startedAt} />
+            <TurnHeader outcome="running" startedAt={startedAt} />
             <TurnActivityRows activity={RUNNING_ACTIVITY} running liveCommand={liveCommand} />
             <TurnLiveLine
               outcome="running"
@@ -547,12 +548,7 @@ function MessageQueueScene() {
             aria-label="Assistant message"
             className="code-thread-workspace__message turn-agent"
           >
-            <TurnHeader
-              at={beforeNow(120)}
-              outcome="interrupted"
-              provider="Octant Code"
-              reason="The provider stopped before it replied."
-            />
+            <TurnHeader outcome="interrupted" reason="The provider stopped before it replied." />
           </article>
         </div>
       </div>
@@ -893,10 +889,18 @@ function homeSources(): HomeReadSources {
     },
     board: { status: "ready", entries: HOME_FINISHED, reread: noop, onOpenEntry: noop },
     finished: {
-      threads: HOME_THREADS,
+      threads: HOME_FINISHED.map(({ card }) => ({
+        mode: "code",
+        thread: {
+          threadId: String(card.threadId),
+          title: card.title,
+          activity: "unread",
+          projectId: String(card.projectId),
+          updatedAt: card.lastMeaningfulActivityAt ?? VISUAL_NOW,
+        },
+      })),
       projectNames: HOME_PROJECT_NAMES,
-      work: true,
-      coordinators: undefined,
+      onOpenThread: noop,
       onReview: noop,
       onMarkDone: async () => true,
       onOpenAll: noop,
@@ -1001,7 +1005,7 @@ function HomePageScene() {
     <div className="visual-check__pane">
       <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
         <HomePage
-          counts={{ needYou: 1, working: 2 }}
+          counts={{ needYou: 1, working: 2, finished: 3 }}
           customization={{ order: [], visibility: [] }}
           onCustomizationChange={noop}
           sources={homeSources()}
@@ -1028,6 +1032,7 @@ function homeEmptySources(): HomeReadSources {
     } as never,
     workingNow: { ...full.workingNow, threads: [] },
     board: { ...full.board, entries: [] },
+    finished: { ...full.finished, threads: [] },
     pullRequests: {
       ...full.pullRequests,
       load: async () => decodeCodeProjectPullRequestView(empty),
@@ -1068,7 +1073,7 @@ export function QuietHome() {
   return (
     <>
       <HomePage
-        counts={{ needYou: 0, working: 0 }}
+        counts={{ needYou: 0, working: 0, finished: 0 }}
         customization={{ order: [], visibility: [] }}
         onCustomizationChange={noop}
         sources={homeEmptySources()}
@@ -1132,11 +1137,12 @@ function HomeOutlineScene() {
   return (
     <div className="visual-check__pane">
       <SurfaceLoading
-        counts={{ needYou: 1, working: 2 }}
+        counts={{ needYou: 1, working: 2, finished: 3 }}
         requests={1}
         sections={[
           { id: "needs-you", rows: 1 },
           { id: "working-now", rows: 2 },
+          { id: "finished", rows: 3 },
         ]}
         variant="home"
       />
@@ -1162,7 +1168,7 @@ export function HomeGallerySections() {
   return (
     <div className="visual-check__pane visual-check__pane--padded">
       <HomeSectionsView
-        counts={{ needYou: 1, working: 2 }}
+        counts={{ needYou: 1, working: 2, finished: 0 }}
         generation={0}
         onRefresh={noop}
         sections={GALLERY_SECTIONS}
@@ -1341,7 +1347,7 @@ function HomeMoreWidgetsScene() {
   return (
     <div className="visual-check__pane visual-check__pane--padded">
       <HomeSectionsView
-        counts={{ needYou: 1, working: 2 }}
+        counts={{ needYou: 1, working: 2, finished: 0 }}
         generation={0}
         onRefresh={noop}
         sections={MORE_SECTIONS}
@@ -1529,26 +1535,28 @@ function ThreadAutoFixOfferScene() {
   }));
   return (
     <section className="code-thread-workspace" aria-label="Code thread">
-      <ThreadWatchHandoff
-        client={client}
-        projectId={CI_PROJECT}
-        threadId={SURFACE_IDS.thread}
-        mayStartAutoFix
-        onDismissLine={async () => true}
-        followUp={{
-          state: "open",
-          origin: "automatic",
-          threadId: SURFACE_IDS.thread,
-          createdAt: decodeUtcTimestamp(VISUAL_NOW),
-          triggerSequence: 1,
-          acknowledgedThroughSequence: 0,
-          reason:
-            PULL_REQUEST_HANDOFF_HEADING +
-            [AUTO_FIX_OFFER, MERGE_WHEN_READY_OFFER]
-              .map((offer) => `octant/app#42 ${offer}`)
-              .join("\n"),
-        }}
-      />
+      <div className="thread-column">
+        <ThreadWatchHandoff
+          client={client}
+          projectId={CI_PROJECT}
+          threadId={SURFACE_IDS.thread}
+          mayStartAutoFix
+          onDismissLine={async () => true}
+          followUp={{
+            state: "open",
+            origin: "automatic",
+            threadId: SURFACE_IDS.thread,
+            createdAt: decodeUtcTimestamp(VISUAL_NOW),
+            triggerSequence: 1,
+            acknowledgedThroughSequence: 0,
+            reason:
+              PULL_REQUEST_HANDOFF_HEADING +
+              [AUTO_FIX_OFFER, MERGE_WHEN_READY_OFFER]
+                .map((offer) => `octant/app#42 ${offer}`)
+                .join("\n"),
+          }}
+        />
+      </div>
     </section>
   );
 }
@@ -1909,9 +1917,9 @@ const gitlabSwitches = (
 
 /**
  * A GitLab merge request's page: its pipeline and review decision, Merge with
- * the two methods its project allows, Merge when ready off, the line that says
- * the reviewer and the Guide are not here, Open on GitLab, and the menu that
- * closes it. The person's comment and review forms read one open discussion;
+ * the two methods its project allows, Merge when ready off, the Guide tab that
+ * says the reviewer and the Guide are not here, and the menu with Open on GitLab
+ * and Close. The person's comment and review forms read one open discussion;
  * the tool strips every other write before the page sees it.
  */
 function GitlabPullRequestDetailScene() {

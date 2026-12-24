@@ -23,6 +23,7 @@ import {
 import type { CanvasVersionHistoryEntry } from "@octant/contracts/canvas-revision";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { canvasBlockLabel } from "./canvasBlockLabel";
 import { canvasTableRowLabel } from "./blocks/TableBlock";
 import { canvasCommentAgentState } from "./canvasCommentAgentTurn";
@@ -403,6 +404,15 @@ function authorLabel(item: Pick<CanvasCommentThread["comment"], "author" | "orig
   }
 }
 
+/** How long ago something was written, the whole date in its title. */
+function WrittenAt(props: { readonly at: string }) {
+  return (
+    <time dateTime={props.at} title={absoluteTimeFormatter.format(new Date(props.at))}>
+      {relativeTimeLabel(props.at)}
+    </time>
+  );
+}
+
 /**
  * The conversation on a Canvas. Comments are journaled by the host and read
  * back at a sequence; every command names the sequence it saw, so a comment
@@ -739,6 +749,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                 <p className="canvas-comments__meta">
                   <span>{onLabel}</span>
                   <span>{authorLabel(thread.comment)}</span>
+                  <WrittenAt at={thread.comment.createdAt} />
                   {resolved ? <span>Resolved</span> : null}
                   {agentState.kind === "sent" ? <span>Sent to agent</span> : null}
                   {agentState.kind === "addressed" ? (
@@ -778,7 +789,10 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                 <p className="canvas-comments__body">{thread.comment.body}</p>
                 {thread.replies.map((reply) => (
                   <p className="canvas-comments__reply" key={String(reply.replyId)}>
-                    <span className="canvas-comments__meta">{authorLabel(reply)}</span>
+                    <span className="canvas-comments__meta">
+                      <span>{authorLabel(reply)}</span>
+                      <WrittenAt at={reply.createdAt} />
+                    </span>
                     {reply.body}
                   </p>
                 ))}

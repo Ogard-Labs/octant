@@ -172,7 +172,7 @@ describe("Automations due today on Home", () => {
     const { client, list } = makeClient([due]);
     render(
       <HomeSectionsView
-        counts={{ needYou: 0, working: 0 }}
+        counts={{ needYou: 0, working: 0, finished: 0 }}
         generation={0}
         onRefresh={vi.fn()}
         sections={[
@@ -192,9 +192,11 @@ describe("Automations due today on Home", () => {
 
   it("says in Customize whether it is empty, unavailable or failed, and never draws failed as empty", async () => {
     const { client: emptyClient } = makeClient([]);
-    const { rerenderSection } = renderSection("routines-due-today", withAutomations(emptyClient), {
-      arranged: true,
-    });
+    const { rerenderSection, unmount } = renderSection(
+      "routines-due-today",
+      withAutomations(emptyClient),
+      { arranged: true },
+    );
     const section = await findSection("Automations due today");
     expect(await within(section).findByText("No automations due today.")).toBeVisible();
     expect(section.dataset.state).toBe("empty");
@@ -208,9 +210,11 @@ describe("Automations due today on Home", () => {
         throw new Error("unreachable");
       }),
     } as unknown as AutomationClient;
-    rerenderSection(withAutomations(failingClient));
-    expect(await within(section).findByText("Octant could not read automations.")).toBeVisible();
-    expect(section.dataset.state).toBe("failed");
-    expect(within(section).queryByText("No automations due today.")).toBeNull();
+    unmount();
+    renderSection("routines-due-today", withAutomations(failingClient), { arranged: true });
+    const failed = await findSection("Automations due today");
+    expect(await within(failed).findByText("Octant could not read automations.")).toBeVisible();
+    expect(failed.dataset.state).toBe("failed");
+    expect(within(failed).queryByText("No automations due today.")).toBeNull();
   });
 });

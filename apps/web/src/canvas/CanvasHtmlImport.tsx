@@ -174,8 +174,8 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
     >
       <p className="canvas-html-import__heading">Import HTML</p>
       <p className="canvas-start-from__note">
-        Bring a single HTML page, such as one an AI assistant made for you, into a new Canvas.
-        Octant takes out anything it would load from the internet and tells you what it removed.
+        Octant makes a new design from one HTML page, takes out anything it would load from the
+        internet, and tells you what it removed.
       </p>
       <OctantToggleGroup<"file" | "paste">
         aria-label="Page from"

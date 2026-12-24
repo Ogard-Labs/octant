@@ -697,11 +697,7 @@ button.first-run__fact-action {
   --oct-settings-row-inset: 0px;
 }
 
-.octant-dialog__popup.first-run
-  .first-run__computer-guide
-  .settings-card-section--open
-  > .setgroup
-  > .setrow {
+.octant-dialog__popup.first-run .first-run__computer-guide > .setgroup > .setrow {
   padding-inline: 0;
 }
 

@@ -68,6 +68,17 @@ const STATE_LABELS: Readonly<Record<IntegrationAuthenticationState, string>> = {
   unavailable: "Unavailable",
 };
 
+const STATE_TONES: Readonly<
+  Record<IntegrationAuthenticationState, "ok" | "attention" | "failed" | "off">
+> = {
+  ready: "ok",
+  "scope-limited": "ok",
+  unauthorized: "off",
+  "external-token": "attention",
+  "rate-limited": "attention",
+  unavailable: "failed",
+};
+
 /**
  * The host words a missing Linear sign-in app as the environment variable that
  * would set it up. A person cannot act on a variable name, so the window says
@@ -397,17 +408,18 @@ export function LinearConnectionSettings({
   const firstReady = readyMultiAccounts[0];
   return (
     <IntegrationServiceCard
-      account={
-        readyMultiAccounts.length === 0 || firstReady === undefined ? (
-          STATE_LABELS.unauthorized
-        ) : readyMultiAccounts.length > 1 ? (
-          `${String(readyMultiAccounts.length)} accounts`
-        ) : hideIdentities ? (
-          <MaskedIdentity kind="account" value={accountLabel(firstReady)} />
-        ) : (
-          accountLabel(firstReady)
-        )
-      }
+      {...(firstReady === undefined
+        ? {}
+        : {
+            account:
+              readyMultiAccounts.length > 1 ? (
+                `${String(readyMultiAccounts.length)} accounts`
+              ) : hideIdentities ? (
+                <MaskedIdentity kind="account" value={accountLabel(firstReady)} />
+              ) : (
+                accountLabel(firstReady)
+              ),
+          })}
       action={
         accounts.length === 0 && multi.oauthConfigured && multi.indexDamaged !== true ? (
           <OctantButton
@@ -438,7 +450,17 @@ export function LinearConnectionSettings({
             : "Issues for your Projects."
       }
       id="settings-linear"
+      mark="linear"
       name="Linear"
+      state={
+        multi.indexDamaged === true
+          ? { label: "Damaged", tone: "failed" }
+          : accounts.some(accountNeedsReconnect)
+            ? { label: "Needs reconnecting", tone: "attention" }
+            : firstReady === undefined
+              ? { label: STATE_LABELS.unauthorized, tone: "off" }
+              : { label: STATE_LABELS.ready, tone: "ok" }
+      }
     >
       <SettingsSection description="Linear accounts connected on this computer." title="Accounts">
         {multi.indexDamaged === true ? (
@@ -966,13 +988,13 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
 
   return (
     <IntegrationServiceCard
-      account={
-        connected && account !== undefined ? (
-          <MaskedIdentity kind="account" value={display.text(account.login, "account")} />
-        ) : (
-          STATE_LABELS[snapshot.state]
-        )
-      }
+      {...(connected && account !== undefined
+        ? {
+            account: (
+              <MaskedIdentity kind="account" value={display.text(account.login, "account")} />
+            ),
+          }
+        : {})}
       action={
         snapshot.state === "unauthorized" ? (
           <OctantButton
@@ -999,7 +1021,9 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
           : remediationText(snapshot.remediation)
       }
       id="settings-linear"
+      mark="linear"
       name="Linear"
+      state={{ label: STATE_LABELS[snapshot.state], tone: STATE_TONES[snapshot.state] }}
     >
       <SettingsSection
         description="Linear authentication on the selected computer."

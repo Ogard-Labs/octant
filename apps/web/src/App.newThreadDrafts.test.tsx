@@ -1286,7 +1286,7 @@ describe("New thread's drafts", () => {
   it.each([
     ["Work", "Strategy Docs"],
     ["Code, where threads may start in a plain folder", "Octant"],
-  ] as const)("takes No project from the composer in place in %s", async (mode, projectName) => {
+  ] as const)("takes No Project from the composer in place in %s", async (mode, projectName) => {
     const user = userEvent.setup();
     const codeApi = codes();
     const codeBootstrap = codeApi.bootstrap;
@@ -1323,7 +1323,7 @@ describe("New thread's drafts", () => {
     );
     await user.click(
       within(await screen.findByRole("listbox", { name: "Project options" })).getByRole("option", {
-        name: /No project/,
+        name: /No Project/,
       }),
     );
 
@@ -1619,7 +1619,7 @@ describe("Work scratch folders and Turn into project", () => {
     return { workThreadClient, workTurnClient };
   }
 
-  it("starts a Work thread with No project in a scratch folder, surfaces a non-blocking warning, and hides the scratch Project from pickers", async () => {
+  it("starts a Work thread with No Project in a scratch folder, surfaces a non-blocking warning, and hides the scratch Project from pickers", async () => {
     const user = userEvent.setup();
     writeThreadArrangement("projects", undefined, globalThis, "all");
     const activeProjects: ProjectBootstrap["active"][number][] = [workProjectSummary({})];
@@ -1707,8 +1707,8 @@ describe("Work scratch folders and Turn into project", () => {
     await user.click(await screen.findByRole("button", { name: "New thread in Strategy Docs" }));
     await user.click(await screen.findByRole("button", { name: "Project: Strategy Docs" }));
     const options = await screen.findByRole("listbox", { name: "Project options" });
-    await user.click(within(options).getByRole("option", { name: /No project/ }));
-    await screen.findByRole("button", { name: "Project: No project" });
+    await user.click(within(options).getByRole("option", { name: /No Project/ }));
+    await screen.findByRole("button", { name: "Project: No Project" });
 
     const composer = await screen.findByRole("textbox", { name: "First message" });
     await user.type(composer, "Plan offsite agenda");

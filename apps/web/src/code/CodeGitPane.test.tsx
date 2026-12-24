@@ -12,7 +12,7 @@ import {
 } from "./CodeDeliveryPane.test-fixtures";
 
 describe("CodeGitPane", () => {
-  it("names each change in a word and stages a file when it is ticked into the commit", async () => {
+  it("marks each change with its letter, says the word in its name, and stages a file when it is ticked into the commit", async () => {
     const client = codeClient();
     render(
       <CodeGitPane
@@ -26,8 +26,10 @@ describe("CodeGitPane", () => {
     );
 
     expect(screen.getByText("feature/delivery")).toBeVisible();
-    expect(screen.getAllByText("Changed")).toHaveLength(2);
-    expect(screen.queryByText("M")).not.toBeInTheDocument();
+    expect(screen.getAllByText("M")).toHaveLength(2);
+    expect(
+      screen.getAllByRole("button", { name: /^Show the changes in .* \(changed/ }),
+    ).toHaveLength(2);
     expect(screen.getByRole("checkbox", { name: "Include src/staged.ts" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Include src/changed.ts" })).not.toBeChecked();
     expect(screen.queryByRole("button", { name: /0 files/ })).not.toBeInTheDocument();
@@ -69,11 +71,21 @@ describe("CodeGitPane", () => {
 
     const first = await screen.findByRole("region", { name: "Changes in src/changed.ts" });
     expect(first).toHaveTextContent("const answer = 42;");
-    await user.click(screen.getByRole("button", { name: "Show the changes in src/staged.ts" }));
+    // The letter says what happened for the eye, the name says it in a word,
+    // and the row counts its own lines.
+    const chosen = screen.getByRole("button", {
+      name: "Show the changes in src/changed.ts (changed)",
+    });
+    const row = chosen.closest("li");
+    expect(row).toHaveTextContent(/^M/);
+    expect(row).toHaveTextContent(/\+1−1$/);
+    await user.click(
+      screen.getByRole("button", { name: /^Show the changes in src\/staged\.ts \(/ }),
+    );
     const second = await screen.findByRole("region", { name: "Changes in src/staged.ts" });
     expect(second).toHaveTextContent("export const staged = true;");
     expect(
-      screen.getByRole("button", { name: "Show the changes in src/staged.ts" }),
+      screen.getByRole("button", { name: /^Show the changes in src\/staged\.ts \(/ }),
     ).toHaveAttribute("aria-current", "true");
   });
 
@@ -102,7 +114,9 @@ describe("CodeGitPane", () => {
     const first = await screen.findByRole("region", { name: "Changes in src/changed.ts" });
     expect(first).toHaveTextContent("const answer = 42;");
     expect(first).toHaveTextContent("This diff is truncated and is not complete.");
-    await user.click(screen.getByRole("button", { name: "Show the changes in src/staged.ts" }));
+    await user.click(
+      screen.getByRole("button", { name: /^Show the changes in src\/staged\.ts \(/ }),
+    );
     const second = await screen.findByRole("region", { name: "Changes in src/staged.ts" });
     expect(second).toHaveTextContent("This file's diff is not shown");
     expect(second).toHaveTextContent("it was cut before staged.ts");
@@ -287,7 +301,7 @@ describe("CodeGitPane", () => {
     const { rerender } = render(pane(status));
 
     expect(screen.getByText("2 included")).toBeVisible();
-    expect(screen.getByText("Changed, partly included")).toBeVisible();
+    expect(screen.getByTitle("changed, partly included")).toHaveTextContent("M");
     const part = screen.getByRole("checkbox", { name: "Include src/part.ts" });
     const head = screen.getByRole("checkbox", { name: "Include every file" });
     expect(part).toBePartiallyChecked();
@@ -335,7 +349,7 @@ describe("CodeGitPane", () => {
       />,
     );
     const box = screen.getByRole("checkbox", { name: "Include src/both.ts" });
-    expect(screen.getByText("Conflict")).toBeVisible();
+    expect(screen.getByTitle("conflict")).toHaveTextContent("!");
     expect(screen.getByText("None included")).toBeVisible();
     expect(box).not.toBeChecked();
     expect(box).not.toBePartiallyChecked();
@@ -391,7 +405,10 @@ describe("CodeGitPane", () => {
       />,
     );
 
-    expect(screen.getByText("Renamed")).toBeVisible();
+    expect(screen.getByText("R")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /^Show the changes in src\/new\.ts \(renamed/ }),
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("checkbox", { name: "Include src/new.ts" }));
     await waitFor(() =>
       expect(client.executeOperation).toHaveBeenCalledWith(

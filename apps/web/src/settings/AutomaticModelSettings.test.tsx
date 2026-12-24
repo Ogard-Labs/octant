@@ -95,7 +95,7 @@ describe("Automatic model calls", () => {
     const source = screen.getByRole("combobox", { name: "Thread title source" });
     expect(source).toHaveTextContent("Use first message");
     expect(source).toHaveAccessibleDescription(
-      /use the first message as the title or send an excerpt to a model for a title/,
+      /The first message itself, or a title a model writes from an excerpt of it/,
     );
     await chooseSelectFieldOption(user, source, "API endpoint");
     const api = screen.getByRole("combobox", { name: "API endpoint model" });

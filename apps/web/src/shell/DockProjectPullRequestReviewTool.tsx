@@ -1,5 +1,6 @@
 import { pullRequestRowStateMark } from "../code/pullRequestState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { ToolUnavailable, toolCannotOpen } from "./ToolUnavailable";
 import { GitPullRequest } from "../ui/icons";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { OwnerUnlockNotGiven, PullRequestReviewClient } from "@octant/client-runtime";
@@ -664,10 +665,10 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       return quiet(workspace.status === "error" ? workspace.message : "Detail is unavailable.");
     }
     return (
-      <OctantEmpty
-        message={workspace.status === "error" ? workspace.message : "Detail is unavailable."}
-        state="neutral"
-        title="Review is unavailable"
+      <ToolUnavailable
+        reason={workspace.status === "error" ? workspace.message : "Its detail could not be read."}
+        title={toolCannotOpen("review")}
+        tool="review"
       />
     );
   }
@@ -695,7 +696,7 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
       ? "GitLab could not return detail for this merge request."
       : "GitHub could not return detail for this pull request.";
     if (page) return quiet(unavailable);
-    return <OctantEmpty message={unavailable} state="neutral" title="Review is unavailable" />;
+    return <ToolUnavailable reason={unavailable} title={toolCannotOpen("review")} tool="review" />;
   }
 
   // A snapshot that includes GitLab also carries GitHub rows.

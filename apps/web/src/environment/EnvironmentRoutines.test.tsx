@@ -147,7 +147,7 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
 
     // One "+" holds both ways to add one; neither stands on the row.
     expect(screen.queryByRole("button", { name: "Follow up later" })).not.toBeInTheDocument();
@@ -306,7 +306,7 @@ describe("EnvironmentRoutines", () => {
       const fake = client([]);
       renderRoutines(fake, { mode });
       await waitFor(() => expect(fake.list).toHaveBeenCalled());
-      await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
 
       await choose("New automation");
       const form = screen.getByRole("form", { name: "New automation" });
@@ -343,7 +343,7 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
 
     await userEvent.click(screen.getByRole("button", { name: "Create automation" }));
@@ -356,7 +356,7 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     const form = screen.getByRole("form", { name: "New automation" });
     await userEvent.type(within(form).getByLabelText("Name"), "Heartbeat");
@@ -390,7 +390,7 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
 
     await choose("Follow up later");
     expect(screen.getByRole("button", { name: "Tomorrow at 9:00" })).toHaveAttribute(
@@ -417,7 +417,7 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "chat" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
 
     await userEvent.click(screen.getByRole("button", { name: "Add an automation" }));
     expect(await screen.findByRole("menuitem", { name: "Follow up later" })).toBeInTheDocument();
@@ -433,7 +433,7 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("Follow up later");
     await userEvent.click(screen.getByRole("button", { name: "In 1 hour" }));
     await userEvent.click(screen.getByRole("button", { name: "Schedule follow-up" }));
@@ -482,7 +482,7 @@ describe("EnvironmentRoutines", () => {
     renderRoutines(fake);
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
     await Promise.resolve();
-    expect(screen.getByRole("button", { name: "Automations" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Automations None" })).toBeInTheDocument();
   });
 
   it("keeps listing an in-thread routine after its first run", async () => {
@@ -514,7 +514,7 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "chat" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     const form = screen.getByRole("form", { name: "New automation" });
     await userEvent.type(within(form).getByLabelText("Name"), "Morning notes");
@@ -551,7 +551,7 @@ describe("EnvironmentRoutines", () => {
     const plain = client([]);
     const first = renderRoutines(plain, { mode: "code" });
     await waitFor(() => expect(plain.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     await continueHere(screen.getByRole("form", { name: "New automation" }));
     expect(screen.queryByLabelText("Playbook to run (optional)")).toBeNull();
@@ -560,7 +560,7 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "code", coordinator: true });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     const form = screen.getByRole("form", { name: "New automation" });
     expect(within(form).queryByLabelText("Playbook to run (optional)")).toBeNull();
@@ -578,7 +578,7 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "code" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     const form = screen.getByRole("form", { name: "New automation" });
     await userEvent.type(within(form).getByLabelText("Name"), "Triage");
@@ -601,7 +601,7 @@ describe("EnvironmentRoutines", () => {
     const fake = client([]);
     renderRoutines(fake, { mode: "code" });
     await waitFor(() => expect(fake.list).toHaveBeenCalled());
-    await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Automations None" }));
     await choose("New automation");
     const form = screen.getByRole("form", { name: "New automation" });
     expect(

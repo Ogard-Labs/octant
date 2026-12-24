@@ -183,6 +183,8 @@ export type HomeWidgetReading =
        * holds in full, so "5 of 11" would name rows the person cannot reach.
        */
       readonly uncounted?: true;
+      /** A later read failed, so this is the answer before it: the page's head says so. */
+      readonly stale?: true;
       /** A figures read's facts, in its order; a section shows those its widget names. */
       readonly figures?: ReadonlyArray<HomeFigure>;
       readonly chart?: HomeChart;
@@ -225,7 +227,7 @@ export function figuresReading(
 export const HOME_READ_EMPTY_SENTENCES: { readonly [Read in HomeWidgetRead]: string } = {
   "waiting-requests": "Nothing is waiting for you.",
   "working-threads": "Nothing is working right now.",
-  "finished-threads": "No finished threads to look at.",
+  "finished-threads": "Nothing has finished since you looked.",
   "plan-usage": "No plan limits to show for this provider.",
   "pull-requests": "No open pull requests from you or waiting on your review.",
   "turns-by-hour": "No turns yet today.",

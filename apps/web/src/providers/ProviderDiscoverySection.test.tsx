@@ -61,8 +61,8 @@ describe("ProviderDiscoverySection", () => {
 
   it("shows readiness badges", () => {
     render(<ProviderDiscoverySection {...defaultProps} />);
-    expect(screen.getByText("Ready")).toBeDefined();
-    expect(screen.getByText("Authentication required")).toBeDefined();
+    expect(screen.getByText("Ready")).toHaveAttribute("data-tone", "ok");
+    expect(screen.getByText("Needs sign-in")).toHaveAttribute("data-tone", "warn");
   });
 
   it("shows onboarding guidance for unauthenticated candidates", () => {
@@ -70,19 +70,21 @@ describe("ProviderDiscoverySection", () => {
     expect(screen.getByText("Authenticate with Claude Code.")).toBeDefined();
   });
 
-  it("shows scanning state", () => {
-    render(<ProviderDiscoverySection {...defaultProps} snapshot={undefined} scanning />);
-    expect(
-      screen.getByText("Scanning for installed runtimes. This can take a few seconds."),
-    ).toBeDefined();
-    expect(screen.getByText("Scanning…")).toBeDefined();
+  it("draws nothing while it looks, or when a scan nobody asked for finds nothing", () => {
+    const { container, rerender } = render(
+      <ProviderDiscoverySection {...defaultProps} snapshot={undefined} scanning />,
+    );
+    expect(container).toBeEmptyDOMElement();
+    rerender(
+      <ProviderDiscoverySection {...defaultProps} snapshot={{ ...baseSnapshot, candidates: [] }} />,
+    );
+    expect(container).toBeEmptyDOMElement();
   });
 
-  it("says the host search found nothing when the scan has no candidates", () => {
+  it("answers a scan a person asked for that finds nothing, and says how to go on", () => {
     const emptySnapshot = { ...baseSnapshot, candidates: [] };
-    render(<ProviderDiscoverySection {...defaultProps} snapshot={emptySnapshot} />);
-    expect(screen.getByText(/No providers found on this computer/)).toBeDefined();
-    expect(screen.getByText(/Add one with Add provider/)).toBeDefined();
+    render(<ProviderDiscoverySection {...defaultProps} asked snapshot={emptySnapshot} />);
+    expect(screen.getByText("Nothing new. Add provider sets one up by hand.")).toBeDefined();
     expect(screen.queryByText(/under Advanced/)).toBeNull();
   });
 
@@ -95,11 +97,12 @@ describe("ProviderDiscoverySection", () => {
     render(
       <ProviderDiscoverySection
         {...defaultProps}
+        asked
         instances={[configuredInstance]}
         snapshot={{ ...baseSnapshot, candidates: [] }}
       />,
     );
-    expect(screen.getByText(/Nothing else found on this computer/)).toBeDefined();
+    expect(screen.getByText(/^Nothing new\./)).toBeDefined();
     expect(screen.queryByText(/No providers found/)).toBeNull();
   });
 
@@ -137,7 +140,7 @@ describe("ProviderDiscoverySection", () => {
       configuration: { kind: "ollama-native-http", baseUrl: "http://127.0.0.1:11434" },
     } as unknown as ProviderInstance;
 
-    render(
+    const { container } = render(
       <ProviderDiscoverySection
         {...defaultProps}
         snapshot={snapshot}
@@ -145,16 +148,20 @@ describe("ProviderDiscoverySection", () => {
       />,
     );
 
+    // The row it has is the whole answer; the section has nothing to add.
     expect(screen.queryByText("Ollama")).toBeNull();
-    // A row is a configuration fact, not readiness: the readiness summary below
-    // this line is the one that says whether anything still needs setup.
-    expect(screen.getByText(/already listed below/i)).toBeDefined();
-    expect(screen.queryByText(/No providers found on this host/)).toBeNull();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("calls onScan when Check again is clicked", () => {
     const onScan = vi.fn(async () => {});
-    render(<ProviderDiscoverySection {...defaultProps} onScan={onScan} />);
+    render(
+      <ProviderDiscoverySection
+        {...defaultProps}
+        onScan={onScan}
+        snapshot={{ ...baseSnapshot, status: "cancelled" as const }}
+      />,
+    );
     fireEvent.click(screen.getByText("Check again"));
     expect(onScan).toHaveBeenCalledOnce();
   });
@@ -162,7 +169,7 @@ describe("ProviderDiscoverySection", () => {
   it("calls onConnect when Connect is clicked", () => {
     const onConnect = vi.fn(async () => true);
     render(<ProviderDiscoverySection {...defaultProps} onConnect={onConnect} />);
-    const connectButtons = screen.getAllByText("Enable");
+    const connectButtons = screen.getAllByText("Turn on");
     fireEvent.click(connectButtons[0]!);
     expect(onConnect).toHaveBeenCalledOnce();
   });
@@ -170,7 +177,8 @@ describe("ProviderDiscoverySection", () => {
   it("shows cancelled status with retry", () => {
     const cancelledSnapshot = { ...baseSnapshot, status: "cancelled" as const, candidates: [] };
     render(<ProviderDiscoverySection {...defaultProps} snapshot={cancelledSnapshot} />);
-    expect(screen.getByText(/Scan was cancelled/)).toBeDefined();
+    expect(screen.getByText("The scan was stopped.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeDefined();
   });
 
   it("shows partial status notice", () => {

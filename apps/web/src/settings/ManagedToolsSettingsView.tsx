@@ -8,7 +8,7 @@ import { samePollingData } from "../polling/samePollingData";
 import { getInjectedHostBridge, type OctantHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { SettingRow, SettingsEmptyRow, SettingsState } from "./primitives";
 
 type ManagedToolsBridge = Pick<
   OctantHostBridge,
@@ -39,6 +39,10 @@ function toolDescription(tool: ManagedToolStatus): string {
   return `From the ${tool.packageName} package, ${source}.`;
 }
 
+/**
+ * The device tools' rows in Settings › Computer use › Tool updates: each tool
+ * with its version, whether Octant keeps them current, and a check now.
+ */
 export function ManagedToolsSettingsView(props: {
   readonly bridge?: ManagedToolsBridge;
   readonly focusedSetting?: string | undefined;
@@ -63,10 +67,7 @@ export function ManagedToolsSettingsView(props: {
       ) {
         return;
       }
-      if (bridge?.getManagedToolsStatus === undefined) {
-        setError("Managed tools require the Octant desktop app.");
-        return;
-      }
+      if (bridge?.getManagedToolsStatus === undefined) return;
       pollInFlight.current = true;
       const request = ++revision.current;
       try {
@@ -116,105 +117,77 @@ export function ManagedToolsSettingsView(props: {
   }
   const supported = status?.supported === true;
   const tools = (status?.tools ?? []).filter((tool) => tool.tool !== "opencode");
+  // A window that cannot reach the desktop app has no tools to name or update.
+  if (bridge?.getManagedToolsStatus === undefined) {
+    return (
+      <SettingsEmptyRow>Device tools are kept current by the Octant desktop app.</SettingsEmptyRow>
+    );
+  }
   return (
-    <section
-      aria-label="Device tools"
-      className="settings-section-stack"
-      id="settings-device-tools"
-    >
-      <SettingsSection
-        title="Device tools"
-        description="Octant ships a verified copy of each tool and can replace it when a newer release is out."
+    <>
+      {tools.map((tool) => (
+        <SettingRow
+          key={tool.tool}
+          settingId={`managed-tool-${tool.tool}`}
+          label={toolLabel(tool)}
+          description={toolDescription(tool)}
+          scope="host"
+        >
+          <span>{tool.available ? `${tool.packageName} ${tool.version}` : "Unavailable"}</span>
+        </SettingRow>
+      ))}
+      <SettingRow
+        focused={props.focusedSetting === "managed-tools-automatic-updates"}
+        settingId="managed-tools-automatic-updates"
+        label="Update device tools automatically"
+        description="Checks daily and upgrades each tool while it is idle, after verifying the release."
+        scope="host"
       >
-        <div className="setgroup">
-          {tools.length === 0 ? (
-            <SettingRow
-              settingId="managed-tools-empty"
-              label="Bundled tools"
-              description="No managed tools are available on this computer."
-              scope="host"
-            >
-              <span>Unavailable</span>
-            </SettingRow>
-          ) : (
-            tools.map((tool) => (
-              <SettingRow
-                key={tool.tool}
-                settingId={`managed-tool-${tool.tool}`}
-                label={toolLabel(tool)}
-                description={toolDescription(tool)}
-                scope="host"
-              >
-                <span>
-                  {tool.available ? `${tool.packageName} ${tool.version}` : "Unavailable"}
-                </span>
-              </SettingRow>
-            ))
-          )}
-        </div>
-      </SettingsSection>
-      <SettingsSection
-        title="Device tool updates"
-        description="Which tool versions Octant runs, and when it checks for updates."
+        <OctantSwitch
+          label="Automatically update device tools"
+          describedBy="managed-tools-automatic-updates-description"
+          checked={status?.automaticUpdates ?? false}
+          disabled={busy || !supported || bridge.setManagedToolAutomaticUpdates === undefined}
+          onCheckedChange={(enabled) => {
+            const setter = bridge.setManagedToolAutomaticUpdates;
+            void run(setter === undefined ? undefined : () => setter(enabled));
+          }}
+        />
+      </SettingRow>
+      <SettingRow
+        focused={props.focusedSetting === "managed-tools-update-check"}
+        settingId="managed-tools-update-check"
+        label="Device tools update check"
+        description={
+          // The answer reads under the row's name, where it has the row's
+          // width; beside the button it squeezed the name into two lines.
+          <span role="status">
+            {status === undefined
+              ? "Checking tools…"
+              : tools.length === 0
+                ? "No device tools on this computer."
+                : tools
+                    .map((tool) => `${toolLabel(tool)}: ${UPDATE_LABELS[tool.update]}`)
+                    .join(" · ")}
+          </span>
+        }
+        scope="host"
       >
-        <div className="setgroup">
-          <SettingRow
-            focused={props.focusedSetting === "managed-tools-automatic-updates"}
-            settingId="managed-tools-automatic-updates"
-            label="Update device tools automatically"
-            description="Check daily and upgrade each tool while it is idle."
-            more="Updates are verified against the package registry's published integrity hash before they replace the running copy."
-            scope="host"
-          >
-            <OctantSwitch
-              label="Automatically update device tools"
-              describedBy="managed-tools-automatic-updates-description"
-              checked={status?.automaticUpdates ?? false}
-              disabled={busy || !supported || bridge?.setManagedToolAutomaticUpdates === undefined}
-              onCheckedChange={(enabled) => {
-                const setter = bridge?.setManagedToolAutomaticUpdates;
-                void run(setter === undefined ? undefined : () => setter(enabled));
-              }}
-            />
-          </SettingRow>
-          <SettingRow
-            focused={props.focusedSetting === "managed-tools-update-check"}
-            settingId="managed-tools-update-check"
-            label="Device tools update check"
-            description={
-              // The answer reads under the row's name, where it has the row's
-              // width; beside the button it squeezed the name into two lines.
-              <span role="status">
-                {status === undefined
-                  ? "Checking tools…"
-                  : tools.length === 0
-                    ? "Checks again without waiting for the daily check."
-                    : tools
-                        .map((tool) => `${toolLabel(tool)}: ${UPDATE_LABELS[tool.update]}`)
-                        .join(" · ")}
-              </span>
-            }
-            scope="host"
-          >
-            <OctantButton
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={busy || !supported || bridge?.checkManagedToolUpdates === undefined}
-              onClick={() => void run(bridge?.checkManagedToolUpdates)}
-            >
-              Check device tools
-            </OctantButton>
-          </SettingRow>
-        </div>
-        <div aria-live="polite">
-          {error !== undefined ? (
-            <SettingsState kind="error">{error}</SettingsState>
-          ) : status?.message === undefined ? null : (
-            <SettingsState kind="empty">{status.message}</SettingsState>
-          )}
-        </div>
-      </SettingsSection>
-    </section>
+        <OctantButton
+          type="button"
+          size="sm"
+          variant="secondary"
+          disabled={busy || !supported || bridge.checkManagedToolUpdates === undefined}
+          onClick={() => void run(bridge.checkManagedToolUpdates)}
+        >
+          Check device tools
+        </OctantButton>
+      </SettingRow>
+      {error !== undefined ? (
+        <SettingsState kind="error">{error}</SettingsState>
+      ) : status?.message === undefined ? null : (
+        <SettingsState kind="empty">{status.message}</SettingsState>
+      )}
+    </>
   );
 }

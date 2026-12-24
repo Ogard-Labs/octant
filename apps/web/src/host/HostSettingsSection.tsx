@@ -37,19 +37,21 @@ import { driverLabel } from "../providers/providerSettingsPresentation";
 import { THREAD_TYPE_LABELS, THREAD_TYPE_OPTIONS } from "../shell/threadTypeLabels";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCheckbox } from "../ui/base/OctantCheckbox";
-import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { type ConfirmQuestion, OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { formatBytes } from "../ui/formatBytes";
 import {
+  SettingGroup,
   SettingRow,
   SettingsAddField,
   SettingsFold,
-  SettingsPanel,
   SettingsSection,
   SettingsState,
+  SettingsStateWord,
 } from "../settings/primitives";
 import {
   AutomationNotificationSettings,
@@ -60,12 +62,12 @@ import { HostDataMapView } from "./HostDataMap";
 import { HostValueRows } from "./HostValueRows";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { formatMemoryEventTime, hostMemoryFact, hostReliefFact } from "./hostMemoryNotice";
+import { copyToClipboard } from "./hubEntranceAction";
 
 /**
- * The Settings host card for one local or headless
- * host. An authorized local principal sees compact identity, owner mode,
- * service policy, versions, readiness, capabilities, and lifecycle,
- * backup, and recovery controls. Every state is honest: unreachable hosts,
+ * The Settings pages for one local or headless host: This computer holds the
+ * background service, its memory and its resources, Diagnostics what is read
+ * when something is wrong. Every state is honest: unreachable hosts,
  * refused transitions, and failed backups render as such — never as
  * fabricated success. All authority checks happen server-side; this
  * component only renders what the authenticated host control surface
@@ -89,9 +91,11 @@ export interface HostSettingsSectionProps {
    * capabilities a person reads only when something is wrong.
    */
   readonly view?: "computer" | "diagnostics";
-  /** Diagnostics only: saving reports, opening the page. */
+  /** Diagnostics only: saving reports, under the health line. */
   readonly reports?: ReactNode;
-  /** Diagnostics only: where each file lives, closing the page. */
+  /** Diagnostics only: how much the journal grew, among the readings for support. */
+  readonly journalGrowth?: ReactNode;
+  /** Diagnostics only: where each file lives, last in the details for support. */
   readonly dataMap?: ReactNode;
 }
 
@@ -122,7 +126,8 @@ const OWNER_MODE_LABELS: Readonly<Record<HostControlStatus["identity"]["serviceM
   service: "Managed service",
 };
 
-const BACKUP_LABEL_PATTERN = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+/** The labels the host takes: the label becomes part of a file's name. */
+const BACKUP_LABEL_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const isDriverKind = Schema.is(ProviderDriverKind);
 
 const PLATFORM_CAPABILITY_LABELS: Readonly<Record<string, string>> = {
@@ -178,6 +183,7 @@ export function HostSettingsSection({
   focusedSetting,
   view = "computer",
   reports,
+  journalGrowth,
   dataMap,
 }: HostSettingsSectionProps) {
   const diagnostics = view === "diagnostics";
@@ -245,49 +251,43 @@ export function HostSettingsSection({
     }
   };
 
-  if (statusState.kind === "loading") {
+  if (statusState.kind !== "ready") {
     return (
       <section aria-label={pageName} className="host-settings" id={pageId}>
-        <Fragment key="reports">{diagnostics ? reports : null}</Fragment>
         <Fragment key="resources">{diagnostics ? null : resources}</Fragment>
-        <SettingsState kind="loading">Loading status…</SettingsState>
-        {/* A status read that never settles is itself a sign of a host in
-            trouble, when reset and diagnostics are most wanted. */}
+        {statusState.kind === "loading" ? (
+          <SettingsState kind="loading">Loading status…</SettingsState>
+        ) : (
+          <SettingsState kind="error">{statusState.message}</SettingsState>
+        )}
+        {statusState.kind === "loading" ? null : (
+          <OctantButton
+            onClick={() => {
+              setStatusState({ kind: "loading" });
+              void refresh();
+            }}
+            type="button"
+            variant="secondary"
+          >
+            Retry
+          </OctantButton>
+        )}
+        {/* Resetting a layout, saving a report and finding a file are most
+            wanted when the host is misbehaving, so a status that never settles
+            or cannot be read hides none of them. */}
         <Fragment key="maintenance">{diagnostics ? null : maintenance}</Fragment>
-        <Fragment key="data-map">{diagnostics ? dataMap : null}</Fragment>
-      </section>
-    );
-  }
-
-  if (statusState.kind === "error") {
-    return (
-      <section aria-label={pageName} className="host-settings" id={pageId}>
         <Fragment key="reports">{diagnostics ? reports : null}</Fragment>
-        <Fragment key="resources">{diagnostics ? null : resources}</Fragment>
-        <SettingsState kind="error">{statusState.message}</SettingsState>
-        <OctantButton
-          onClick={() => {
-            setStatusState({ kind: "loading" });
-            void refresh();
-          }}
-          type="button"
-          variant="secondary"
-        >
-          Retry
-        </OctantButton>
-        {/* Resetting a layout or exporting diagnostics is most wanted when the
-            host is misbehaving, so an unreachable host must not hide them. */}
-        <Fragment key="maintenance">{diagnostics ? null : maintenance}</Fragment>
-        <Fragment key="data-map">{diagnostics ? dataMap : null}</Fragment>
+        <Fragment key="support">
+          {diagnostics ? <SupportDetails dataMap={dataMap} journalGrowth={journalGrowth} /> : null}
+        </Fragment>
       </section>
     );
   }
 
   const { status } = statusState;
   const policy = status.policy;
-  const policyToggleAction: HostLifecycleAction =
-    policy.kind === "known" && policy.enabled ? "disable" : "enable";
-  const policyToggle = status.lifecycle[policyToggleAction];
+  const startsAutomatically = policy.kind === "known" && policy.enabled;
+  const startupChange = status.lifecycle[startsAutomatically ? "disable" : "enable"];
 
   const refreshAction = (
     <OctantButton
@@ -309,6 +309,7 @@ export function HostSettingsSection({
   );
 
   if (diagnostics) {
+    const health = hostHealth(status);
     return (
       <section
         aria-label="Diagnostics"
@@ -317,60 +318,29 @@ export function HostSettingsSection({
         id="settings-diagnostics"
       >
         {feedback}
+        <SettingsSection actions={refreshAction} title="Health">
+          <div className="setgroup">
+            <SettingRow
+              description={health.sentence}
+              label="Octant on this computer"
+              scope="host"
+              settingId="host-health"
+            >
+              <SettingsStateWord tone={health.tone}>{health.word}</SettingsStateWord>
+            </SettingRow>
+          </div>
+        </SettingsSection>
+        {/* Keyed, so a report being saved and an open fold survive the status
+            arriving. */}
         <Fragment key="reports">{reports}</Fragment>
-        <SettingsSection
-          actions={refreshAction}
-          description="What to quote when you report a problem."
-          title="Versions and ids"
-        >
-          {/* Facts are the rows This computer draws: the label in the row
-              label's ink at the start, the value at the row's end. */}
-          <div className="setgroup">
-            <HostValueRows
-              rows={[
-                {
-                  label: "Octant version",
-                  value: <Identifier>{status.versions.server}</Identifier>,
-                },
-                { label: "Wire version", value: <Identifier>{status.versions.wire}</Identifier> },
-                { label: "Computer ID", value: <Identifier>{status.identity.hostId}</Identifier> },
-                {
-                  label: "Instance",
-                  value: <Identifier>{status.identity.instanceId}</Identifier>,
-                },
-              ]}
-            />
-          </div>
-        </SettingsSection>
-        <SettingsSection
-          description="How the store and the service are doing now."
-          title="Readiness"
-        >
-          <div className="setgroup">
-            <HostValueRows rows={readinessFacts(status)} />
-          </div>
-        </SettingsSection>
-        <SettingsSection
-          description="What Octant's service can use on this computer."
-          title="Capabilities"
-        >
-          {status.capabilities.length === 0 ? (
-            <SettingsState kind="empty">No platform capabilities reported.</SettingsState>
-          ) : (
-            // One row of tags in one card: as a row each, six names took six
-            // 52px rows with nothing at their end.
-            <div className="setgroup">
-              <ul aria-label="Capabilities" className="host-settings__capability-tags">
-                {status.capabilities.map((capability) => (
-                  <li key={capability}>
-                    <OctantBadge title={capability}>{capabilityLabel(capability)}</OctantBadge>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </SettingsSection>
-        <Fragment key="data-map">{dataMap}</Fragment>
+        <Fragment key="support">
+          <SupportDetails
+            copyFocused={focusedSetting === "copy-support-details"}
+            dataMap={dataMap}
+            journalGrowth={journalGrowth}
+            status={status}
+          />
+        </Fragment>
       </section>
     );
   }
@@ -391,12 +361,40 @@ export function HostSettingsSection({
           not remounted when the host's status arrives. After the feedback slot,
           which is placed as the page's first child. */}
       <Fragment key="resources">{resources}</Fragment>
+      {/* One thing, one group: whether it starts by itself, what runs now, and
+          stopping it. */}
       <SettingsSection
         actions={refreshAction}
-        description="Octant's background service on this computer."
-        title="Service"
+        description="Octant's own service on this computer. Windows, phones and automations connect to it."
+        title="Background service"
       >
         <div className="setgroup">
+          <SettingRow
+            description={
+              policy.kind === "known" ? (
+                `Starts Octant when you sign in to this computer. ${policy.enabled ? "On" : "Off"} since ${policyUpdatedLabel(policy.updatedAt)}.`
+              ) : (
+                <>
+                  Whether it starts by itself could not be read.{" "}
+                  <CommandWords text={policy.reason} />
+                </>
+              )
+            }
+            {...(policy.kind === "known" && startupChange.kind === "unavailable"
+              ? { more: <CommandWords text={startupChange.reason} /> }
+              : {})}
+            label="Automatic startup"
+            scope="host"
+            settingId="host-automatic-startup"
+          >
+            <OctantSwitch
+              checked={startsAutomatically}
+              describedBy="host-automatic-startup-description"
+              disabled={lifecycleBusy || startupChange.kind === "unavailable"}
+              label="Automatic startup"
+              onCheckedChange={(checked) => void runLifecycle(checked ? "enable" : "disable")}
+            />
+          </SettingRow>
           <HostValueRows
             rows={[
               { label: "Runs as", value: OWNER_MODE_LABELS[status.identity.serviceMode] },
@@ -404,61 +402,10 @@ export function HostSettingsSection({
               { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
             ]}
           />
-        </div>
-      </SettingsSection>
-      <SettingsSection title="Service policy">
-        <div className="setgroup">
-          <SettingRow
-            description={
-              policy.kind === "known" ? (
-                `${policy.enabled ? "On" : "Off"} since ${policyUpdatedLabel(policy.updatedAt)}.`
-              ) : (
-                <>
-                  Startup policy is unavailable. <CommandWords text={policy.reason} />
-                </>
-              )
-            }
-            label="Automatic startup"
-            scope="host"
-            settingId="host-automatic-startup"
-          >
-            {/* The button says only the action: the row's label already
-                names what it acts on, and "Disable automatic startup" beside
-                "Automatic startup" said it twice. The spoken name keeps it. */}
-            <OctantButton
-              aria-describedby="host-automatic-startup-description"
-              aria-label={
-                policyToggleAction === "disable"
-                  ? "Disable automatic startup"
-                  : "Enable automatic startup"
-              }
-              disabled={lifecycleBusy || policyToggle.kind === "unavailable"}
-              onClick={() => void runLifecycle(policyToggleAction)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              {policyToggleAction === "disable" ? "Disable" : "Enable"}
-            </OctantButton>
-          </SettingRow>
-        </div>
-      </SettingsSection>
-
-      {status.memory === undefined ? null : (
-        <SettingsSection
-          description="When Octant counts this computer as low on memory and frees idle work."
-          title="Memory"
-        >
-          <HostMemoryLimits client={client} memory={status.memory} onSaved={() => void refresh()} />
-        </SettingsSection>
-      )}
-
-      <SettingsSection title="Lifecycle">
-        <div className="setgroup">
           <SettingRow
             description={
               <>
-                Stop or restart Octant's background service on the chosen computer.
+                Restart brings it back by itself. Stop leaves it down until Octant starts again.
                 {lifecycleSentences.plain.map((sentence) => (
                   <Fragment key={sentence}>
                     {" "}
@@ -476,12 +423,22 @@ export function HostSettingsSection({
                     </Fragment>
                   )),
                 })}
-            label="Background service"
+            label="Restart or stop"
             scope="host"
             settingId="host-lifecycle"
           >
             <div className="host-settings__controls">
               {/* Restart brings the work back by itself, so only Stop asks. */}
+              <OctantButton
+                aria-label="Restart service"
+                disabled={lifecycleBusy || status.lifecycle.restart.kind === "unavailable"}
+                onClick={() => void runLifecycle("restart")}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Restart
+              </OctantButton>
               <OctantButton
                 aria-expanded={confirmingStop}
                 aria-haspopup="dialog"
@@ -494,16 +451,6 @@ export function HostSettingsSection({
                 variant="destructive"
               >
                 Stop
-              </OctantButton>
-              <OctantButton
-                aria-label="Restart service"
-                disabled={lifecycleBusy || status.lifecycle.restart.kind === "unavailable"}
-                onClick={() => void runLifecycle("restart")}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Restart
               </OctantButton>
             </div>
           </SettingRow>
@@ -533,6 +480,15 @@ export function HostSettingsSection({
         </OctantDialogPresence>
       </SettingsSection>
 
+      {status.memory === undefined ? null : (
+        <SettingsSection
+          description="When Octant counts memory as low and frees idle work."
+          title="Memory"
+        >
+          <HostMemoryLimits client={client} memory={status.memory} onSaved={() => void refresh()} />
+        </SettingsSection>
+      )}
+
       {automationNotifications === undefined ? null : (
         <AutomationNotificationSettings
           client={automationNotifications}
@@ -557,12 +513,15 @@ export function HostSettingsSection({
  */
 export function HostDataSettingsSection({
   client,
+  children,
   dataFolder,
   dataFolderNotice,
   focusedSetting,
   threads = [],
 }: {
   readonly client: HostControlClient;
+  /** The page's other sections, between Your data and retention, so Purge stays last. */
+  readonly children?: ReactNode;
   /** The data folder's rows, first in Your data; absent where it cannot be moved. */
   readonly dataFolder?: ReactNode;
   /** The data folder's notice and dialogs, after Your data's group. */
@@ -571,24 +530,24 @@ export function HostDataSettingsSection({
   readonly threads?: ReadonlyArray<PrivacyTarget>;
 }) {
   const backupLabelId = useId();
-  const retentionRef = useRef<HTMLDivElement>(null);
-
-  // Search and moved links land on retention; its panel has no SettingRow to
-  // focus itself, so the section reveals it and moves focus to its first
-  // control, as a row does.
-  useEffect(() => {
-    if (focusedSetting !== "thread-retention" || retentionRef.current === null) return;
-    const control = retentionRef.current.querySelector<HTMLElement>(
-      ':is(button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])):not(:disabled)',
-    );
-    control?.focus();
-    retentionRef.current.scrollIntoView?.({ block: "start" });
-  }, [focusedSetting]);
   const [dataMapState, setDataMapState] = useState<DataMapState>({ kind: "loading" });
   const [backupLabel, setBackupLabel] = useState("");
   const [backupState, setBackupState] = useState<BackupState>({ kind: "idle" });
   const [restoreOutcome, setRestoreOutcome] = useState<HostRestoreOutcome>();
+  const [lastBackup, setLastBackup] = useState<HostControlStatus["lastBackup"]>();
   const exporter = useHostPrivacyExport(() => client.exportHost());
+
+  const readLastBackup = useCallback(async () => {
+    try {
+      setLastBackup((await client.status()).lastBackup);
+    } catch {
+      // The row then says what a backup is, and nothing about the last one.
+      setLastBackup(undefined);
+    }
+  }, [client]);
+  useEffect(() => {
+    void readLastBackup();
+  }, [readLastBackup]);
 
   useEffect(() => {
     let current = true;
@@ -617,6 +576,7 @@ export function HostDataSettingsSection({
     try {
       const outcome = await client.backup(label === "" ? undefined : label);
       setBackupState({ kind: "done", outcome });
+      if (outcome.kind === "created") void readLastBackup();
     } catch (error) {
       setBackupState({
         kind: "error",
@@ -655,20 +615,26 @@ export function HostDataSettingsSection({
         <div className="setgroup">
           {dataFolder}
           <SettingRow
-            description="Create a named snapshot before risky changes."
+            description={
+              lastBackup === undefined
+                ? "A copy of Octant's database, to go back to."
+                : `A copy of Octant's database, to go back to. Last one ${formatMemoryEventTime(lastBackup.at)}, ${formatBytes(lastBackup.byteLength)}.`
+            }
             label="Backup"
             scope="host"
             settingId="host-backup"
           >
             <SettingsAddField
+              addDisabled={backupState.kind === "pending" || !backupLabelValid}
+              addLabel={backupState.kind === "pending" ? "Creating backup…" : "Create backup"}
               error={
                 backupLabelValid ? undefined : (
                   <OctantFieldError id={`${backupLabelId}-error`}>
-                    Use lowercase letters and digits, with dots, dashes or underscores after the
-                    first.
+                    Use lowercase letters, digits and dashes, starting with a letter or digit.
                   </OctantFieldError>
                 )
               }
+              onAdd={() => void runBackup()}
             >
               <OctantInput
                 aria-label="Backup label"
@@ -678,7 +644,7 @@ export function HostDataSettingsSection({
                 autoCapitalize="off"
                 autoComplete="off"
                 id={backupLabelId}
-                maxLength={64}
+                maxLength={32}
                 onChange={(event) => setBackupLabel(event.target.value)}
                 // The placeholder shows the form a label takes; a word that is
                 // not one is no misspelling to underline.
@@ -686,15 +652,6 @@ export function HostDataSettingsSection({
                 spellCheck={false}
                 value={backupLabel}
               />
-              <OctantButton
-                disabled={backupState.kind === "pending" || !backupLabelValid}
-                onClick={() => void runBackup()}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                {backupState.kind === "pending" ? "Creating backup…" : "Create backup"}
-              </OctantButton>
             </SettingsAddField>
           </SettingRow>
           <SettingRow
@@ -720,27 +677,30 @@ export function HostDataSettingsSection({
           <SettingsState kind="error">{backupState.message}</SettingsState>
         ) : null}
         {restoreOutcome === undefined ? null : (
-          <SettingsState kind="loading">{restoreOutcome.guidance}</SettingsState>
+          <p className="settings-section-line" role="status">
+            {restoreOutcome.guidance}
+          </p>
         )}
         <HostPrivacyExportOutcome exporter={exporter} />
       </SettingsSection>
 
+      {children}
+
       {/* Purging history is the page's destructive group, so it sits last. */}
-      <div ref={retentionRef}>
-        <ThreadRetentionPanel
-          client={client}
-          projects={privacyProjects(dataMapState)}
-          threads={threads}
-        />
-      </div>
+      <ThreadRetention
+        client={client}
+        focusedSetting={focusedSetting}
+        projects={privacyProjects(dataMapState)}
+        threads={threads}
+      />
     </section>
   );
 }
 
 /**
- * Where each of this computer's files lives, on Diagnostics: paths are what a
- * person reads out when something is wrong, and on Data & storage they made
- * the page a wall of folders above the backup and retention controls.
+ * Where each of this computer's files lives, in Diagnostics' details for
+ * support: paths are what a person reads out when something is wrong, and on
+ * Data & storage they stood as a wall of folders above the backup row.
  */
 export function HostDataMapSection({ client }: { readonly client: HostControlClient }) {
   const [state, setState] = useState<DataMapState>({ kind: "loading" });
@@ -763,25 +723,14 @@ export function HostDataMapSection({ client }: { readonly client: HostControlCli
       current = false;
     };
   }, [client]);
-  return <DataMapPanel state={state} />;
-}
-
-function DataMapPanel({ state }: { readonly state: DataMapState }) {
-  if (state.kind === "loading") {
-    return (
-      <SettingsPanel title="Data map" description="What this computer stores, and where.">
-        <SettingsState kind="loading">Loading data map…</SettingsState>
-      </SettingsPanel>
-    );
-  }
-  if (state.kind === "error") {
-    return (
-      <SettingsPanel title="Data map" description="What this computer stores, and where.">
-        <SettingsState kind="error">{state.message}</SettingsState>
-      </SettingsPanel>
-    );
-  }
-  return <HostDataMapView report={state.report} />;
+  if (state.kind === "ready") return <HostDataMapView report={state.report} />;
+  return (
+    <SettingGroup label="Data map">
+      <SettingsState kind={state.kind}>
+        {state.kind === "loading" ? "Loading data map…" : state.message}
+      </SettingsState>
+    </SettingGroup>
+  );
 }
 
 function formatRetentionWindow(state: ThreadRetentionState | undefined): string {
@@ -877,12 +826,18 @@ function isThreadMode(value: string): value is "chat" | "work" | "code" {
   return value === "chat" || value === "work" || value === "code";
 }
 
-function ThreadRetentionPanel({
+/**
+ * How long threads are kept, then Purge in a group of its own, last on the
+ * page. Both act on the scope chosen here, so the purge says which it is.
+ */
+function ThreadRetention({
   client,
+  focusedSetting,
   projects,
   threads,
 }: {
   readonly client: HostControlClient;
+  readonly focusedSetting: string | undefined;
   readonly projects: ReadonlyArray<PrivacyTarget>;
   readonly threads: ReadonlyArray<PrivacyTarget>;
 }) {
@@ -903,9 +858,12 @@ function ThreadRetentionPanel({
     readonly scope: RetentionScope;
     readonly value: string;
   }>();
-  const [confirmPurge, setConfirmPurge] = useState(false);
+  const [confirmingPurge, setConfirmingPurge] = useState(false);
+  const purgeOpener = useRef<HTMLButtonElement>(null);
+  const retentionRef = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<SetThreadRetentionOutcome | PurgeThreadsOutcome>();
+  const [windowOutcome, setWindowOutcome] = useState<SetThreadRetentionOutcome>();
+  const [purgeOutcome, setPurgeOutcome] = useState<PurgeThreadsOutcome>();
   const [purgeFailure, setPurgeFailure] = useState<string>();
 
   const load = useCallback(async () => {
@@ -930,6 +888,17 @@ function ThreadRetentionPanel({
   useEffect(() => {
     void load().catch(() => undefined);
   }, [load]);
+
+  // Search and moved links land on retention; its section has no row of that
+  // id, so it reveals itself and moves focus to its first control, as a row does.
+  useEffect(() => {
+    if (focusedSetting !== "thread-retention" || retentionRef.current === null) return;
+    const control = retentionRef.current.querySelector<HTMLElement>(
+      ':is(button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])):not(:disabled)',
+    );
+    control?.focus();
+    retentionRef.current.scrollIntoView?.({ block: "start" });
+  }, [focusedSetting]);
 
   const scope = (): RetentionScope | undefined => {
     if (scopeKind === "host") return { kind: "host" };
@@ -977,260 +946,317 @@ function ThreadRetentionPanel({
   if (savedWindow !== undefined && !windowChoices.some((choice) => choice.id === savedWindow))
     windowChoices.push({ id: savedWindow, label: `${savedWindow} days` });
 
+  const purgeTarget =
+    selectedScope === undefined
+      ? undefined
+      : purgeTargetWords(selectedScope, {
+          project: projects.find((project) => project.id === projectId)?.title,
+          thread: threads.find((thread) => thread.id === threadId && thread.mode === mode)?.title,
+        });
+
+  const purge = () => {
+    if (selectedScope === undefined) return;
+    const known = state;
+    setBusy(true);
+    setPurgeFailure(undefined);
+    void client
+      .purgeThreads({ scope: selectedScope, confirm: true })
+      .then(
+        async (result) => {
+          setPurgeOutcome(result);
+          if (!("kind" in result)) {
+            await forgetHere([...result.purged, ...result.alreadyPurged]);
+          }
+          // A reload that fails leaves the report of the purge standing.
+          await load().catch(() => undefined);
+        },
+        async (error: unknown) => {
+          // Only the failure of the purge itself: the words of the host,
+          // what stopped it and what to do. (No apostrophes in this
+          // handler: the stylesheet check reads them as quotes.)
+          setPurgeOutcome(undefined);
+          setPurgeFailure(
+            error instanceof Error ? error.message : "The purge could not be completed.",
+          );
+          // A purge stopped part way has erased the threads before
+          // the stop: the tombstones new since the last read name
+          // them, so their drafts here go now rather than at the
+          // next purge. An older tombstone may name a thread that
+          // moved away and back, live again under the same id.
+          const retention = await client.readThreadRetention().catch(() => undefined);
+          if (retention === undefined) return;
+          setState(retention);
+          if (known === undefined) return;
+          const before = new Set(known.tombstones.map(tombstoneKey));
+          await forgetHere(
+            retention.tombstones.filter((tombstone) => !before.has(tombstoneKey(tombstone))),
+          );
+        },
+      )
+      .finally(() => {
+        setBusy(false);
+        setConfirmingPurge(false);
+      });
+  };
+
   return (
-    <SettingsSection
-      title="Thread retention"
-      description="Set how long history is kept, or permanently delete chosen thread history."
-      tone="danger"
-    >
-      {/* Each choice is a row of its own, its words at the start and its
-          control at the end; Purge stands last, in a group of its own. */}
-      <div className="setgroup" id="settings-thread-retention">
-        <SettingRow
-          description="This computer, one Project or one thread."
-          htmlFor="thread-retention-scope"
-          label="Scope"
-          scope="host"
-          settingId="thread-retention-scope"
+    <>
+      <div ref={retentionRef}>
+        <SettingsSection
+          title="Thread retention"
+          description="How long history is kept before a purge may remove it."
         >
-          <OctantSelectField
-            className="settings-view__select"
-            id="thread-retention-scope"
-            onValueChange={(value) => {
-              if (isRetentionScopeKind(value)) setScopeKind(value);
-            }}
-            options={[
-              { id: "host", label: "This computer" },
-              { id: "project", label: "One Project" },
-              { id: "thread", label: "One thread" },
-            ]}
-            value={scopeKind}
-          />
-        </SettingRow>
-        {scopeKind === "project" ? (
-          <PrivacyTargetSearch
-            id="thread-retention-project"
-            label="Find a Project"
-            onSelect={(id) => {
-              const selected = projects.find((project) => project.id === id);
-              setProjectId(id);
-              setProjectQuery(selected?.title ?? id);
-            }}
-            query={projectQuery}
-            setQuery={(value) => {
-              setProjectQuery(value);
-              setProjectId("");
-            }}
-            targets={projects}
-          />
-        ) : null}
-        {scopeKind === "thread" ? (
-          <>
+          {/* Each choice is a row of its own, its words at the start and its
+          control at the end. */}
+          <div className="setgroup" id="settings-thread-retention">
             <SettingRow
-              description="Choose which threads to search."
-              htmlFor="thread-retention-mode"
-              label="Thread type"
+              description="This computer, one Project or one thread."
+              htmlFor="thread-retention-scope"
+              label="Scope"
               scope="host"
-              settingId="thread-retention-mode"
+              settingId="thread-retention-scope"
             >
               <OctantSelectField
                 className="settings-view__select"
-                id="thread-retention-mode"
+                id="thread-retention-scope"
                 onValueChange={(value) => {
-                  if (isThreadMode(value)) {
-                    setMode(value);
-                    const selected = threads.find((thread) => thread.id === threadId);
-                    if (selected !== undefined && selected.mode !== value) {
-                      setThreadId("");
-                      setThreadQuery("");
-                    }
-                  }
+                  if (isRetentionScopeKind(value)) setScopeKind(value);
                 }}
-                options={THREAD_TYPE_OPTIONS}
-                value={mode}
+                options={[
+                  { id: "host", label: "This computer" },
+                  { id: "project", label: "One Project" },
+                  { id: "thread", label: "One thread" },
+                ]}
+                value={scopeKind}
               />
             </SettingRow>
-            <PrivacyTargetSearch
-              id="thread-retention-thread"
-              label="Find a thread"
-              onSelect={(id) => {
-                const selected = threads.find((thread) => thread.id === id);
-                if (selected !== undefined) setMode(selected.mode);
-                setThreadId(id);
-                setThreadQuery(selected?.title ?? id);
-              }}
-              query={threadQuery}
-              setQuery={(value) => {
-                setThreadQuery(value);
-                setThreadId("");
-              }}
-              targets={threads.filter((thread) => thread.mode === mode)}
-            />
-          </>
-        ) : null}
-        <SettingRow
-          description={`Default for this computer: ${formatRetentionWindow(state)}; only a purge you confirm removes threads.`}
-          htmlFor="thread-retention-window"
-          label="Retention window"
-          more="A confirmed purge removes the named thread, or expired threads in a Project or on this computer, from ordinary reads, including derived projections and that thread's own journal events. Unsent composer drafts for those threads are removed from this client. Other threads, Projects, usage, and credentials stay. The database may keep the bytes until its next rebuild."
-          scope="host"
-          settingId="thread-retention-window"
-        >
-          {/* Choosing a window sets it for the chosen scope at once, as every
+            {scopeKind === "project" ? (
+              <PrivacyTargetSearch
+                id="thread-retention-project"
+                label="Find a Project"
+                onSelect={(id) => {
+                  const selected = projects.find((project) => project.id === id);
+                  setProjectId(id);
+                  setProjectQuery(selected?.title ?? id);
+                }}
+                query={projectQuery}
+                setQuery={(value) => {
+                  setProjectQuery(value);
+                  setProjectId("");
+                }}
+                targets={projects}
+              />
+            ) : null}
+            {scopeKind === "thread" ? (
+              <>
+                <SettingRow
+                  description="Choose which threads to search."
+                  htmlFor="thread-retention-mode"
+                  label="Thread type"
+                  scope="host"
+                  settingId="thread-retention-mode"
+                >
+                  <OctantSelectField
+                    className="settings-view__select"
+                    id="thread-retention-mode"
+                    onValueChange={(value) => {
+                      if (isThreadMode(value)) {
+                        setMode(value);
+                        const selected = threads.find((thread) => thread.id === threadId);
+                        if (selected !== undefined && selected.mode !== value) {
+                          setThreadId("");
+                          setThreadQuery("");
+                        }
+                      }
+                    }}
+                    options={THREAD_TYPE_OPTIONS}
+                    value={mode}
+                  />
+                </SettingRow>
+                <PrivacyTargetSearch
+                  id="thread-retention-thread"
+                  label="Find a thread"
+                  onSelect={(id) => {
+                    const selected = threads.find((thread) => thread.id === id);
+                    if (selected !== undefined) setMode(selected.mode);
+                    setThreadId(id);
+                    setThreadQuery(selected?.title ?? id);
+                  }}
+                  query={threadQuery}
+                  setQuery={(value) => {
+                    setThreadQuery(value);
+                    setThreadId("");
+                  }}
+                  targets={threads.filter((thread) => thread.mode === mode)}
+                />
+              </>
+            ) : null}
+            <SettingRow
+              description={`Default for this computer: ${formatRetentionWindow(state)}; only a purge you confirm removes threads.`}
+              htmlFor="thread-retention-window"
+              label="Retention window"
+              more="A thread past its window stays until you purge. A window for one Project or one thread goes before this computer's."
+              scope="host"
+              settingId="thread-retention-window"
+            >
+              {/* Choosing a window sets it for the chosen scope at once, as every
               other select on the page does; a separate Set button stacked under
               the select pushed the row's sentence down. */}
-          <OctantSelectField
-            className="settings-view__select"
-            disabled={busy || selectedScope === undefined}
-            id="thread-retention-window"
-            onValueChange={(value) => {
-              const window = WINDOW_OPTIONS.find((option) => option.value === value)?.window;
-              if (selectedScope === undefined || window === undefined) return;
-              setSavingWindow({ scope: selectedScope, value });
-              setBusy(true);
-              void client
-                .setThreadRetention({ scope: selectedScope, window })
-                .then((result) => {
-                  setOutcome(result);
-                  setPurgeFailure(undefined);
-                  // Success is the state snapshot; only a refusal carries `kind`.
-                  if (!("kind" in result)) setState(result);
-                })
-                .finally(() => {
-                  setSavingWindow(undefined);
-                  setBusy(false);
-                });
-            }}
-            options={windowChoices}
-            placeholder={state !== undefined && selectedScope !== undefined ? "Not set" : ""}
-            value={shownWindow}
-          />
-        </SettingRow>
-      </div>
-      <div className="setgroup">
-        <SettingRow
-          description={
-            <>
-              Permanently erases the chosen threads and their history.
-              <label className="host-settings__purge-confirm">
-                <OctantCheckbox
-                  checked={confirmPurge}
-                  onChange={(event) => setConfirmPurge(event.currentTarget.checked)}
-                />
-                I understand this permanently erases the selected thread history.
-              </label>
-            </>
-          }
-          label="Purge thread history"
-          scope="host"
-          settingId="thread-retention-purge"
-        >
-          <OctantButton
-            disabled={busy || !confirmPurge || scope() === undefined}
-            onClick={() => {
-              const next = scope();
-              if (next === undefined) return;
-              const known = state;
-              setBusy(true);
-              setPurgeFailure(undefined);
-              void client
-                .purgeThreads({ scope: next, confirm: true })
-                .then(
-                  async (result) => {
-                    setOutcome(result);
-                    if (!("kind" in result)) {
-                      await forgetHere([...result.purged, ...result.alreadyPurged]);
-                    }
-                    // A reload that fails leaves the report of the purge standing.
-                    await load().catch(() => undefined);
-                  },
-                  async (error: unknown) => {
-                    // Only the failure of the purge itself: the words of the host,
-                    // what stopped it and what to do. (No apostrophes in this
-                    // handler: the stylesheet check reads them as quotes.)
-                    setOutcome(undefined);
-                    setPurgeFailure(
-                      error instanceof Error ? error.message : "The purge could not be completed.",
-                    );
-                    // A purge stopped part way has erased the threads before
-                    // the stop: the tombstones new since the last read name
-                    // them, so their drafts here go now rather than at the
-                    // next purge. An older tombstone may name a thread that
-                    // moved away and back, live again under the same id.
-                    const retention = await client.readThreadRetention().catch(() => undefined);
-                    if (retention === undefined) return;
-                    setState(retention);
-                    if (known === undefined) return;
-                    const before = new Set(known.tombstones.map(tombstoneKey));
-                    await forgetHere(
-                      retention.tombstones.filter(
-                        (tombstone) => !before.has(tombstoneKey(tombstone)),
-                      ),
-                    );
-                  },
-                )
-                .finally(() => {
-                  setBusy(false);
-                  setConfirmPurge(false);
-                });
-            }}
-            size="sm"
-            type="button"
-            variant="destructive"
-          >
-            Purge
-          </OctantButton>
-        </SettingRow>
-        {/* What a purge deletes and keeps is the group's own grey fold row
-            under the sentence the tick box agrees to: in view it ran to five
-            lines, and as the row's More its chevron sat indented. It reads
-            as a row's sentence does. */}
-        <SettingsFold title="What a purge removes">
-          <div className="setrow-hint">
-            It deletes {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
-            worktrees and initialized submodule commits inside them. It keeps{" "}
-            {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It keeps the totals in{" "}
-            {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but removes the thread from them.
+              <OctantSelectField
+                className="settings-view__select"
+                disabled={busy || selectedScope === undefined}
+                id="thread-retention-window"
+                onValueChange={(value) => {
+                  const window = WINDOW_OPTIONS.find((option) => option.value === value)?.window;
+                  if (selectedScope === undefined || window === undefined) return;
+                  setSavingWindow({ scope: selectedScope, value });
+                  setBusy(true);
+                  void client
+                    .setThreadRetention({ scope: selectedScope, window })
+                    .then((result) => {
+                      setWindowOutcome(result);
+                      // Success is the state snapshot; only a refusal carries `kind`.
+                      if (!("kind" in result)) setState(result);
+                    })
+                    .finally(() => {
+                      setSavingWindow(undefined);
+                      setBusy(false);
+                    });
+                }}
+                options={windowChoices}
+                placeholder={state !== undefined && selectedScope !== undefined ? "Not set" : ""}
+                value={shownWindow}
+              />
+            </SettingRow>
           </div>
-        </SettingsFold>
+          {windowOutcome === undefined ? null : "kind" in windowOutcome ? (
+            <SettingsState kind="error">{windowOutcome.guidance}</SettingsState>
+          ) : (
+            <SettingsState kind="success">Retention window saved.</SettingsState>
+          )}
+        </SettingsSection>
       </div>
-      {breakpointCleanup?.store === breakpointStore && breakpointCleanup.threadIds.length > 0 ? (
-        <SettingsState kind="error">
-          Thread history was deleted, but saved breakpoint settings could not be removed. Check this
-          browser's device storage, then retry cleanup.
-          <OctantButton
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              const failedIds = breakpointCleanup.threadIds.filter(
-                (id) => !breakpointCleanup.store.purgeThread(id),
-              );
-              setBreakpointCleanup({ store: breakpointCleanup.store, threadIds: failedIds });
-            }}
+      <SettingsSection id="settings-thread-purge" title="Purge thread history" tone="danger">
+        <div className="setgroup">
+          <SettingRow
+            description={
+              purgeTarget === undefined
+                ? "Choose the Project or thread under Thread retention first."
+                : purgeTarget.sentence
+            }
+            label={purgeTarget?.label ?? "Nothing chosen"}
+            accessibleLabel="Purge thread history"
+            scope="host"
+            settingId="thread-retention-purge"
           >
-            Retry breakpoint cleanup
-          </OctantButton>
-        </SettingsState>
-      ) : null}
-      {purgeFailure === undefined ? null : (
-        <SettingsState kind="error">{purgeFailure}</SettingsState>
-      )}
-      {outcome === undefined ? null : "kind" in outcome ? (
-        <SettingsState kind="error">{outcome.guidance}</SettingsState>
-      ) : "operation" in outcome ? (
-        <SettingsState kind="success">
-          Purged {outcome.purged.length} thread{outcome.purged.length === 1 ? "" : "s"}
-          {outcome.alreadyPurged.length === 0
-            ? ""
-            : `, ${outcome.alreadyPurged.length} already purged`}
-          . Deleted {outcome.deleted.length === 0 ? "nothing" : purgeScopeList(outcome.deleted)}.
-          Kept {purgeScopeList(outcome.retained)}.{keptFilesSentence(outcome)}
-        </SettingsState>
-      ) : (
-        <SettingsState kind="success">Retention window saved.</SettingsState>
-      )}
-    </SettingsSection>
+            <OctantButton
+              aria-expanded={confirmingPurge}
+              aria-haspopup="dialog"
+              aria-label="Purge thread history"
+              disabled={busy || purgeTarget === undefined}
+              onClick={() => setConfirmingPurge(true)}
+              ref={purgeOpener}
+              size="sm"
+              type="button"
+              variant="destructive"
+            >
+              Purge
+            </OctantButton>
+          </SettingRow>
+          <SettingsFold title="What a purge removes">
+            <div className="setrow-hint">
+              It deletes {purgeScopeList(THREAD_PURGE_DELETED_SCOPES)}, including any managed
+              worktrees and initialized submodule commits inside them, and unsent drafts for those
+              threads on this device. It keeps {purgeScopeList(THREAD_PURGE_RETAINED_SCOPES)}. It
+              keeps the totals in {purgeScopeList(THREAD_PURGE_DELINKED_SCOPES)} but removes the
+              thread from them.
+            </div>
+          </SettingsFold>
+        </div>
+        <OctantDialogPresence>
+          {confirmingPurge && purgeTarget !== undefined ? (
+            <OctantConfirmDialog
+              confirmLabel="Purge"
+              destructive
+              onCancel={() => setConfirmingPurge(false)}
+              onConfirm={purge}
+              pending={busy}
+              restoreFocus={purgeOpener}
+              title={purgeTarget.question}
+            >
+              {purgeTarget.sentence} This cannot be undone. Backups made before it still hold the
+              history.
+            </OctantConfirmDialog>
+          ) : null}
+        </OctantDialogPresence>
+        {breakpointCleanup?.store === breakpointStore && breakpointCleanup.threadIds.length > 0 ? (
+          <SettingsState kind="error">
+            Thread history was deleted, but saved breakpoint settings could not be removed. Check
+            this browser's device storage, then retry cleanup.
+            <OctantButton
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                const failedIds = breakpointCleanup.threadIds.filter(
+                  (id) => !breakpointCleanup.store.purgeThread(id),
+                );
+                setBreakpointCleanup({ store: breakpointCleanup.store, threadIds: failedIds });
+              }}
+            >
+              Retry breakpoint cleanup
+            </OctantButton>
+          </SettingsState>
+        ) : null}
+        {purgeFailure === undefined ? null : (
+          <SettingsState kind="error">{purgeFailure}</SettingsState>
+        )}
+        {purgeOutcome === undefined ? null : "kind" in purgeOutcome ? (
+          <SettingsState kind="error">{purgeOutcome.guidance}</SettingsState>
+        ) : (
+          <SettingsState kind="success">
+            Purged {purgeOutcome.purged.length} thread{purgeOutcome.purged.length === 1 ? "" : "s"}
+            {purgeOutcome.alreadyPurged.length === 0
+              ? ""
+              : `, ${purgeOutcome.alreadyPurged.length} already purged`}
+            . Deleted{" "}
+            {purgeOutcome.deleted.length === 0 ? "nothing" : purgeScopeList(purgeOutcome.deleted)}.
+            Kept {purgeScopeList(purgeOutcome.retained)}.{keptFilesSentence(purgeOutcome)}
+          </SettingsState>
+        )}
+      </SettingsSection>
+    </>
   );
+}
+
+/**
+ * What a purge of the chosen scope erases, as the row and its dialog say it.
+ * A computer or a Project loses only threads past their window; a Project also
+ * loses its own memory and canvases, whatever its threads' windows are.
+ */
+function purgeTargetWords(
+  scope: RetentionScope,
+  names: { readonly project: string | undefined; readonly thread: string | undefined },
+): { readonly label: string; readonly question: ConfirmQuestion; readonly sentence: string } {
+  if (scope.kind === "host")
+    return {
+      label: "Expired threads on this computer",
+      question: "Purge expired threads on this computer?",
+      sentence: "Erases every thread that is past its retention window. Threads kept forever stay.",
+    };
+  if (scope.kind === "project") {
+    const name = names.project ?? "this Project";
+    return {
+      label: name,
+      question: `Purge ${name}?`,
+      sentence: `Erases the Project's memory and canvases, and its threads that are past their retention window. The Project itself stays.`,
+    };
+  }
+  const name = names.thread ?? "this thread";
+  return {
+    label: name,
+    question: `Purge ${name}?`,
+    sentence: "Erases this thread and its history, whatever its retention window is.",
+  };
 }
 
 /**
@@ -1299,47 +1325,196 @@ function keptFilesSentence(report: ThreadPurgeReport): string {
 }
 
 /**
- * The host's health in words: the store and the events it has replayed, who is
- * connected, and memory. "Replay (journal / projections)" named the mechanism.
+ * How Octant is doing on this computer, in one word and one sentence, and only
+ * what the host read: the check of its database at the start, the memory it
+ * watches, and a run that ended without a clean stop. A count of open sessions
+ * or of recorded events says nothing about health, so it is not read as one.
  */
-function readinessFacts(
-  status: HostControlStatus,
-): ReadonlyArray<{ readonly label: string; readonly value: ReactNode }> {
+export function hostHealth(status: HostControlStatus): {
+  readonly tone: "ok" | "attention" | "failed";
+  readonly word: string;
+  readonly sentence: string;
+} {
+  const { store } = status.readiness;
+  if (store.integrity !== "ok" || store.state !== "current") {
+    return {
+      tone: "failed",
+      word: "Needs repair",
+      sentence:
+        "Octant found a problem in its database. Save diagnostics below before you restart, and send the file with your report.",
+    };
+  }
+  const memory = status.memory;
+  if (memory !== undefined && memory.pressure !== "normal") {
+    return {
+      tone: "attention",
+      word: memory.pressure === "critical" ? "Memory very low" : "Memory low",
+      sentence: `Octant uses ${memory.processMegabytes} MB. It frees idle work when memory runs short and leaves running turns alone.`,
+    };
+  }
+  if (memory?.previousStop !== undefined) {
+    return {
+      tone: "attention",
+      word: "Restarted",
+      sentence: `Octant stopped unexpectedly ${formatMemoryEventTime(memory.previousStop.lastSeenAt)} and is running again.`,
+    };
+  }
+  return {
+    tone: "ok",
+    word: "No problems found",
+    sentence: `Its database opened without problems ${formatUptime(status.readiness.uptimeSeconds)} ago${memory === undefined ? "" : ", and memory is normal"}.`,
+  };
+}
+
+interface SupportFact {
+  readonly label: string;
+  readonly value: string;
+}
+
+function versionFacts(status: HostControlStatus): ReadonlyArray<SupportFact> {
+  return [
+    { label: "Octant version", value: status.versions.server },
+    { label: "Wire version", value: status.versions.wire },
+    { label: "Computer ID", value: status.identity.hostId },
+    { label: "Instance", value: status.identity.instanceId },
+  ];
+}
+
+/**
+ * The host's readings for support. The number of read models beside the number
+ * of events read as events not yet applied ("110 recorded, 51 applied") on a
+ * computer with nothing wrong, so only the events are counted.
+ */
+function readingFacts(status: HostControlStatus): ReadonlyArray<SupportFact> {
+  const { readiness, memory } = status;
   return [
     {
       label: "Database",
-      value: `${status.readiness.store.state === "current" ? "Up to date" : status.readiness.store.state}, integrity ${status.readiness.store.integrity}`,
+      value: `${readiness.store.state === "current" ? "Up to date" : idWords(readiness.store.state)}, integrity ${readiness.store.integrity}`,
     },
-    {
-      label: "Events read back",
-      // Counts in words, in the card's one face; the code face is for ids.
-      value: `${status.readiness.replay.journalHead} recorded, ${status.readiness.replay.projections} applied`,
-    },
-    { label: "Connected windows", value: status.readiness.clientsConnected },
-    { label: "Uptime", value: formatUptime(status.readiness.uptimeSeconds) },
-    {
-      label: "Active work",
-      // Reporting "0 (attention required)" reads as a contradiction, so the
-      // qualifier only appears when there is live work to attend to.
-      value: `${status.work.active}${status.work.attentionRequired && status.work.active > 0 ? " (attention required)" : ""}`,
-    },
-    ...(status.memory === undefined
+    { label: "Events recorded", value: String(readiness.replay.journalHead) },
+    // A window's access lasts a day past its last use, so this is not how many
+    // are open now.
+    { label: "Windows in the last 24 hours", value: String(readiness.clientsConnected) },
+    { label: "Uptime", value: formatUptime(readiness.uptimeSeconds) },
+    { label: "Open provider sessions", value: String(status.work.active) },
+    ...(memory === undefined
       ? []
       : [
-          { label: "Memory", value: hostMemoryFact(status.memory) },
-          ...(status.memory.lastRelief === undefined
+          { label: "Memory", value: hostMemoryFact(memory) },
+          ...(memory.lastRelief === undefined
             ? []
-            : [{ label: "Last memory relief", value: hostReliefFact(status.memory.lastRelief) }]),
-          ...(status.memory.previousStop === undefined
+            : [{ label: "Last memory relief", value: hostReliefFact(memory.lastRelief) }]),
+          ...(memory.previousStop === undefined
             ? []
             : [
                 {
                   label: "Last unexpected stop",
-                  value: `${formatMemoryEventTime(status.memory.previousStop.lastSeenAt)}, Octant using ${status.memory.previousStop.processMegabytes} MB`,
+                  value: `${formatMemoryEventTime(memory.previousStop.lastSeenAt)}, Octant using ${memory.previousStop.processMegabytes} MB`,
                 },
               ]),
         ]),
   ];
+}
+
+/** What Copy puts on the clipboard: the facts as they read, and no path or Project name. */
+export function supportDetailsText(status: HostControlStatus): string {
+  return [
+    ...versionFacts(status),
+    ...readingFacts(status),
+    { label: "Capabilities", value: status.capabilities.map(capabilityLabel).join(", ") || "None" },
+  ]
+    .map((fact) => `${fact.label}: ${fact.value}`)
+    .join("\n");
+}
+
+/**
+ * What someone helping asks for: one Copy, and under it one fold, closed, with
+ * everything it takes and where the files are. The files' places stay readable
+ * while the status cannot be read.
+ */
+function SupportDetails({
+  copyFocused = false,
+  dataMap,
+  journalGrowth,
+  status,
+}: {
+  readonly copyFocused?: boolean;
+  readonly dataMap: ReactNode;
+  readonly journalGrowth: ReactNode;
+  readonly status?: HostControlStatus;
+}) {
+  const [copied, setCopied] = useState<"copied" | "failed">();
+  return (
+    <SettingsSection id="settings-support-details" title="For support">
+      <div className="setgroup">
+        {status === undefined ? null : (
+          <SettingRow
+            description={
+              copied === "failed"
+                ? "The clipboard did not take it. Open the details and select them instead."
+                : "Versions, ids and readings, never a path or a Project's name."
+            }
+            focused={copyFocused}
+            label="Copy the details"
+            scope="host"
+            settingId="copy-support-details"
+          >
+            <OctantButton
+              aria-label={copied === "copied" ? "Details copied" : "Copy details for support"}
+              className="settings-view__action"
+              onClick={() => {
+                void copyToClipboard(supportDetailsText(status)).then((done) =>
+                  setCopied(done ? "copied" : "failed"),
+                );
+              }}
+              type="button"
+              variant="secondary"
+            >
+              {copied === "copied" ? "Copied" : "Copy"}
+            </OctantButton>
+          </SettingRow>
+        )}
+        <SettingsFold
+          title="Details for support"
+          {...(status === undefined ? {} : { state: `Octant ${status.versions.server}` })}
+        >
+          {status === undefined ? null : (
+            <>
+              <SettingGroup label="Versions and ids">
+                <HostValueRows
+                  rows={versionFacts(status).map((fact) => ({
+                    label: fact.label,
+                    value: <Identifier>{fact.value}</Identifier>,
+                  }))}
+                />
+              </SettingGroup>
+              <SettingGroup label="Capabilities">
+                {status.capabilities.length === 0 ? (
+                  <SettingsState kind="empty">No platform capabilities reported.</SettingsState>
+                ) : (
+                  <ul aria-label="Capabilities" className="host-settings__capability-tags">
+                    {status.capabilities.map((capability) => (
+                      <li key={capability}>
+                        <OctantBadge title={capability}>{capabilityLabel(capability)}</OctantBadge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </SettingGroup>
+            </>
+          )}
+          {status === undefined && journalGrowth === undefined ? null : (
+            <SettingGroup label="Readings">
+              {status === undefined ? null : <HostValueRows rows={readingFacts(status)} />}
+              {journalGrowth}
+            </SettingGroup>
+          )}
+          {dataMap}
+        </SettingsFold>
+      </div>
+    </SettingsSection>
+  );
 }
 
 /**
@@ -1419,8 +1594,7 @@ function BackupOutcomeView({ outcome }: { readonly outcome: HostBackupOutcome })
   }
   return (
     <p aria-live="polite" className="settings-section-line">
-      Backup {outcome.label} created — migration version {outcome.migrationVersion}, journal head{" "}
-      {outcome.journalHead}, {outcome.byteLength.toLocaleString("en")} bytes.
+      Backup {outcome.label} created, {formatBytes(outcome.byteLength)}.
     </p>
   );
 }

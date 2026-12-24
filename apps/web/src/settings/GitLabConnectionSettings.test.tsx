@@ -203,7 +203,7 @@ describe("GitLabSettingsSectionModule", () => {
   it("a paired device, which gets no GitLab client, sees a note pointing to the computer that runs Octant", () => {
     render(<GitLabSettingsSectionModule />);
     expect(
-      screen.getByText(/GitLab sign-in is read on the computer that runs Octant/),
+      screen.getByText(/GitLab sign-in is read on the computer running Octant/),
     ).toBeInTheDocument();
     // A note, not a failure: nothing to retry from here.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

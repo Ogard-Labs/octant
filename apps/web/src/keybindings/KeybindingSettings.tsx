@@ -8,7 +8,6 @@ import {
   isShadowedKeybinding,
   keybindingHolder,
   parseChord,
-  type OctantChord,
   type OctantKeybindingActionId,
 } from "@octant/domain";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -19,6 +18,7 @@ import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   SETTINGS_REVEAL_EVENT,
   SettingRow,
@@ -34,19 +34,97 @@ import "./keybinding-settings.css";
 type KeybindingAction = (typeof OCTANT_KEYBINDING_ACTIONS)[number];
 type KeybindingArea = KeybindingAction["area"];
 
-const ARROW_SYMBOLS: Readonly<Record<string, string>> = {
-  ArrowUp: "↑",
-  ArrowDown: "↓",
-  ArrowLeft: "←",
-  ArrowRight: "→",
-};
+type ThreadJumpId = Extract<OctantKeybindingActionId, `thread-jump-${number}`>;
 
-/** The chord as the keycaps read: an arrow is its arrow, not the word. */
-function chordKeys(chord: OctantChord, apple: boolean): string {
-  return describeChord(chord, apple).replace(
-    /Arrow(?:Up|Down|Left|Right)/g,
-    (name) => ARROW_SYMBOLS[name] ?? name,
+/**
+ * Open thread 1 to 9 are nine actions and one choice: the keys held with the
+ * number. They are one row, and recording it binds all nine.
+ */
+const THREAD_JUMPS: ReadonlyArray<ThreadJumpId> = [
+  "thread-jump-1",
+  "thread-jump-2",
+  "thread-jump-3",
+  "thread-jump-4",
+  "thread-jump-5",
+  "thread-jump-6",
+  "thread-jump-7",
+  "thread-jump-8",
+  "thread-jump-9",
+];
+const THREAD_JUMP_IDS: ReadonlySet<string> = new Set(THREAD_JUMPS);
+
+interface ShortcutRow {
+  /** The row's key, and the first of the actions it stands for. */
+  readonly id: OctantKeybindingActionId;
+  readonly label: string;
+  readonly area: KeybindingArea;
+  readonly actions: ReadonlyArray<KeybindingAction>;
+}
+
+/** One row per action, with the nine numbered thread jumps drawn as one. */
+const SHORTCUT_ROWS: ReadonlyArray<ShortcutRow> = OCTANT_KEYBINDING_ACTIONS.flatMap(
+  (action): ReadonlyArray<ShortcutRow> => {
+    if (!THREAD_JUMP_IDS.has(action.id)) {
+      return [{ id: action.id, label: action.label, area: action.area, actions: [action] }];
+    }
+    if (action.id !== THREAD_JUMPS[0]) return [];
+    return [
+      {
+        id: action.id,
+        label: "Open thread 1 to 9",
+        area: action.area,
+        actions: OCTANT_KEYBINDING_ACTIONS.filter((entry) => THREAD_JUMP_IDS.has(entry.id)),
+      },
+    ];
+  },
+);
+
+type ShortcutFilter = "all" | "changed" | "not-set";
+
+/** What a row shows now: its keys, whether they are the person's own, and what stops them. */
+interface ShortcutReading {
+  /** `undefined` while no action of the row has a chord. */
+  readonly keys: string | undefined;
+  readonly custom: boolean;
+  /** Every way to write the row's keys, for the search. */
+  readonly written: ReadonlyArray<string>;
+}
+
+function readRow(row: ShortcutRow, controller: KeybindingController, apple: boolean) {
+  const chords = row.actions.flatMap((action) => {
+    const chord = controller.keybindings.bindings.get(action.id);
+    return chord === undefined ? [] : [{ action, chord }];
+  });
+  const custom = chords.some(
+    ({ action, chord }) => formatChord(chord) !== defaultChordFor(action, apple, isDesktopApp()),
   );
+  const first = chords[0];
+  const last = chords.at(-1);
+  let keys: string | undefined;
+  if (first !== undefined && last !== undefined) {
+    const held = `${String(first.chord.mod)}${String(first.chord.alt)}${String(first.chord.shift)}`;
+    // Nine numbers under the same keys read as one range; anything else was
+    // written by hand in the JSON, action by action.
+    const range =
+      chords.length === row.actions.length &&
+      chords.every(
+        ({ chord }, index) =>
+          `${String(chord.mod)}${String(chord.alt)}${String(chord.shift)}` === held &&
+          chord.key === String(index + 1),
+      );
+    keys =
+      row.actions.length === 1
+        ? describeChord(first.chord, apple)
+        : range
+          ? `${describeChord(first.chord, apple)} to ${describeChord(last.chord, apple)}`
+          : "Set one by one";
+  }
+  const reading: ShortcutReading = {
+    keys,
+    custom,
+    written: chords.flatMap(({ chord }) => [describeChord(chord, apple), formatChord(chord)]),
+  };
+  return reading;
 }
 
 export interface KeybindingSettingsProps {
@@ -59,11 +137,11 @@ export interface KeybindingSettingsProps {
 }
 
 /**
- * Change which chord reaches which surface.
+ * Change which shortcut reaches which surface.
  *
  * Two ways in, because they answer different questions: pressing the keys is
- * how you find out whether a chord is comfortable, and the JSON is how you move
- * a set of them between machines. Both write the same document, and the list
+ * how you find out whether a shortcut is comfortable, and the JSON is how you
+ * move a set of them between machines. Both write the same document, and the list
  * always shows what is actually in effect — including a chord that two actions
  * ended up sharing, which is otherwise only discoverable by pressing it.
  */
@@ -89,42 +167,47 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
     });
   };
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<ShortcutFilter>("all");
   const needle = query.trim().toLowerCase();
+  const showAll = () => {
+    setQuery("");
+    setFilter("all");
+  };
 
   /**
    * A search matches the action's name or its keys, written either way: the
    * symbols the list shows (⌘⇧P) or the words the JSON uses (Mod+Shift+P).
    */
-  const matches = (action: KeybindingAction): boolean => {
+  const matches = (row: ShortcutRow, reading: ShortcutReading): boolean => {
+    if (filter === "changed" && !reading.custom) return false;
+    if (filter === "not-set" && reading.keys !== undefined) return false;
     if (needle === "") return true;
-    if (action.label.toLowerCase().includes(needle)) return true;
-    const chord = controller.keybindings.bindings.get(action.id);
-    if (chord === undefined) return false;
-    return [chordKeys(chord, apple), describeChord(chord, apple), formatChord(chord)].some((text) =>
-      text.toLowerCase().includes(needle),
-    );
+    if ([row, ...row.actions].some((named) => named.label.toLowerCase().includes(needle))) {
+      return true;
+    }
+    return reading.written.some((text) => text.toLowerCase().includes(needle));
   };
 
   // Every area keeps its section while a search runs, so the page's "On this
   // page" row keeps its links: an area with no match is hidden, not removed,
   // and following its link clears the search. Removing it emptied the row and
   // left a blank band where the links had been.
-  const groups = OCTANT_KEYBINDING_ACTIONS.reduce<
-    Array<{ readonly area: KeybindingArea; readonly actions: Array<KeybindingAction> }>
-  >((result, action) => {
-    const group = result.find((candidate) => candidate.area === action.area);
-    if (!matches(action)) {
-      if (group === undefined) result.push({ area: action.area, actions: [] });
-      return result;
-    }
+  const groups = SHORTCUT_ROWS.reduce<
+    Array<{
+      readonly area: KeybindingArea;
+      readonly rows: Array<{ readonly row: ShortcutRow; readonly reading: ShortcutReading }>;
+    }>
+  >((result, row) => {
+    let group = result.find((candidate) => candidate.area === row.area);
     if (group === undefined) {
-      result.push({ area: action.area, actions: [action] });
-    } else {
-      group.actions.push(action);
+      group = { area: row.area, rows: [] };
+      result.push(group);
     }
+    const reading = readRow(row, controller, apple);
+    if (matches(row, reading)) group.rows.push({ row, reading });
     return result;
   }, []);
-  const nothingMatches = groups.every((group) => group.actions.length === 0);
+  const nothingMatches = groups.every((group) => group.rows.length === 0);
   const jsonErrorId = useId();
 
   const recordKeyEvent = useCallback(
@@ -167,7 +250,22 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
         setRecordError(parsed.reason);
         return;
       }
-      controller.bind(actionId, candidate);
+      if (THREAD_JUMP_IDS.has(actionId)) {
+        if (!/^[1-9]$/.test(parsed.chord.key)) {
+          setRecordError("Hold your keys and press a number from 1 to 9.");
+          return;
+        }
+        controller.bindAll(
+          new Map(
+            THREAD_JUMPS.map((id, index) => [
+              id,
+              formatChord({ ...parsed.chord, key: String(index + 1) }),
+            ]),
+          ),
+        );
+      } else {
+        controller.bind(actionId, candidate);
+      }
       setRecording(undefined);
       setRecordError(undefined);
     },
@@ -183,21 +281,27 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [recordKeyEvent, recording]);
 
-  const conflictingLabel = (action: KeybindingAction): string | undefined => {
+  /** The first of the row's keys an earlier action already holds, and which action that is. */
+  const conflictOf = (row: ShortcutRow): string | undefined => {
+    const action = row.actions.find((entry) =>
+      isShadowedKeybinding(controller.keybindings, entry.id),
+    );
+    const chord = action === undefined ? undefined : controller.keybindings.bindings.get(action.id);
+    if (action === undefined || chord === undefined) return undefined;
     const holder = keybindingHolder(controller.keybindings, action.id);
-    return OCTANT_KEYBINDING_ACTIONS.find((other) => other.id === holder)?.label;
+    const label = OCTANT_KEYBINDING_ACTIONS.find((other) => other.id === holder)?.label;
+    return `Shares ${describeChord(chord, apple)} with ${label ?? "another action"} and will not run.`;
   };
 
-  // One grey group per area, each a Settings section with the area as its
-  // heading, so each joins the page's "On this page" chips; the list was one
-  // card about 3,000px tall. The search leads them as the first group's row.
+  // One section per area with the area as its heading, so each joins the
+  // page's "On this page" chips; the list was one card about 3,000px tall. The
+  // search, the filter and Reset all lead them in the first row.
   return (
     <>
       <div className="settings-card-section settings-card-section--open">
         <div className="setgroup">
           <SettingRow
             description="Click a shortcut, then press the new keys."
-            more="Changes apply at once."
             focused={props.focused === true}
             label="Shortcuts"
             scope="app"
@@ -211,13 +315,42 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
               type="search"
               value={query}
             />
+            <OctantToggleGroup<ShortcutFilter>
+              aria-label="Which shortcuts to show"
+              onValueChange={(value) => {
+                const next = value[0];
+                if (next !== undefined) setFilter(next);
+              }}
+              value={[filter]}
+            >
+              <OctantToggleGroupItem value="all">All</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="changed">Changed</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="not-set">Not set</OctantToggleGroupItem>
+            </OctantToggleGroup>
+            <OctantButton
+              aria-label="Reset all to defaults"
+              disabled={controller.document === ""}
+              onClick={resetAll}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Reset all
+            </OctantButton>
           </SettingRow>
           {nothingMatches ? (
-            <SettingsEmptyRow>
-              No shortcuts match.{" "}
-              <OctantButton onClick={() => setQuery("")} type="button" variant="link">
-                Clear search
-              </OctantButton>
+            <SettingsEmptyRow
+              action={
+                <OctantButton onClick={showAll} size="sm" type="button" variant="secondary">
+                  Show all
+                </OctantButton>
+              }
+            >
+              {needle !== ""
+                ? "No shortcuts match."
+                : filter === "changed"
+                  ? "Every shortcut is on its default."
+                  : "Every action has a shortcut."}
             </SettingsEmptyRow>
           ) : null}
         </div>
@@ -225,71 +358,62 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
       {groups.map((group) => {
         const headingId = `keybinding-settings-${group.area.toLowerCase()}`;
         return (
-          <FilteredArea
-            hidden={group.actions.length === 0}
-            key={group.area}
-            onReveal={() => setQuery("")}
-          >
+          <FilteredArea hidden={group.rows.length === 0} key={group.area} onReveal={showAll}>
             <SettingsSection id={headingId} title={group.area}>
               <ul className="setgroup keybinding-settings__list">
-                {group.actions.map((action) => {
-                  const chord = controller.keybindings.bindings.get(action.id);
-                  const bound = chord === undefined ? "Not set" : chordKeys(chord, apple);
-                  const custom =
-                    chord !== undefined &&
-                    formatChord(chord) !== defaultChordFor(action, apple, isDesktopApp());
-                  const shadowed = isShadowedKeybinding(controller.keybindings, action.id);
-                  const conflict = shadowed ? conflictingLabel(action) : undefined;
+                {group.rows.map(({ row, reading }) => {
+                  const conflict = conflictOf(row);
                   return (
-                    <li key={action.id}>
+                    <li key={row.id}>
                       <span className="keybinding-settings__action">
-                        <span>{action.label}</span>
+                        <span>{row.label}</span>
                       </span>
                       <OctantButton
-                        aria-label={`Change the chord for ${action.label}`}
+                        aria-label={`Change the shortcut for ${row.label}`}
                         onBlur={() => {
-                          if (recording === action.id) {
+                          if (recording === row.id) {
                             setRecording(undefined);
                             setRecordError(undefined);
                           }
                         }}
                         onClick={() => {
                           setRecordError(undefined);
-                          setRecording(recording === action.id ? undefined : action.id);
+                          setRecording(recording === row.id ? undefined : row.id);
                         }}
                         size="sm"
-                        variant={recording === action.id ? "secondary" : "ghost"}
+                        variant={recording === row.id ? "secondary" : "ghost"}
                       >
-                        {recording === action.id ? (
-                          "Press a chord…"
-                        ) : chord === undefined ? (
-                          <span className="keybinding-settings__unset">{bound}</span>
+                        {recording === row.id ? (
+                          "Press the keys…"
+                        ) : reading.keys === undefined ? (
+                          <span className="keybinding-settings__unset">Not set</span>
                         ) : (
-                          <OctantKbd form="cap">{bound}</OctantKbd>
+                          <OctantKbd className="keybinding-settings__keys" form="cap" tone="strong">
+                            {reading.keys}
+                          </OctantKbd>
                         )}
                       </OctantButton>
-                      {custom ? (
+                      {reading.custom ? (
                         <OctantButton
-                          aria-label={`Reset ${action.label} to its default chord`}
-                          onClick={() => controller.reset(action.id)}
+                          aria-label={`Reset ${row.label} to its default shortcut`}
+                          onClick={() => controller.reset(...row.actions.map((entry) => entry.id))}
                           size="sm"
                           variant="ghost"
                         >
                           Reset
                         </OctantButton>
                       ) : null}
-                      {recording === action.id && recordError !== undefined ? (
+                      {recording === row.id && recordError !== undefined ? (
                         /* ui-boundary-exception: inline-field-error */
                         <p className="keybinding-settings__warning" role="alert">
                           {recordError}
                         </p>
                       ) : null}
-                      {shadowed ? (
+                      {conflict === undefined ? null : (
                         <span className="keybinding-settings__warning" role="note">
-                          Shares {bound} with {conflict === undefined ? "another action" : conflict}{" "}
-                          and will not run.
+                          {conflict}
                         </span>
-                      ) : null}
+                      )}
                     </li>
                   );
                 })}
@@ -302,7 +426,7 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
         const action = OCTANT_KEYBINDING_ACTIONS.find((entry) => entry.id === rejection.actionId);
         return (
           <OctantAlert key={`${rejection.actionId}-${rejection.chord}`} tone="warning">
-            {action === undefined ? "" : `${action.label} — `}
+            {action === undefined ? "" : `${action.label}, `}
             {rejection.actionId}: {rejection.reason} Using the default instead.
           </OctantAlert>
         );
@@ -342,11 +466,8 @@ export function KeybindingSettings(props: KeybindingSettingsProps) {
                 )}
               </SettingRow>
               <div className="settings-view__actions">
-                <OctantButton onClick={resetAll} size="sm" variant="ghost">
-                  Reset all to defaults
-                </OctantButton>
                 <OctantButton
-                  disabled={draft === undefined}
+                  disabled={draft === undefined || draft === controller.document}
                   onClick={() => {
                     if (draft === undefined) return;
                     const failure = controller.saveDocument(draft);

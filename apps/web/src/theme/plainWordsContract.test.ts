@@ -165,8 +165,6 @@ const TASK_NOT_A_THREAD: ReadonlyArray<{ readonly where: RegExp; readonly text: 
   { where: /^continuity\/ConversationInputs\.tsx:/, text: /task briefing/ },
   { where: /^settings\/OctantInstructionsSettings\.tsx:/, text: /suits which task/ },
   { where: /^remote\/RemoteThreadStart\.tsx:/, text: /^Describe the task$/ },
-  // Template interpolation identifier `task.runTime` in DockThreadOverview.tsx.
-  { where: /^shell\/DockThreadOverview\.tsx:/, text: /\$\{task\.runTime/ },
 ];
 
 // Sentences where "host" names something distinct from the computer Octant runs
@@ -260,7 +258,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     { where: /^desktop\/DesktopPreview\.tsx:/, text: /\bdev[- ]server\b/i },
     {
       where:
-        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(runningServices\.ts|sections\/reading\.ts|sections\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx|shell\/DockThreadOverview\.tsx):/,
+        /^(environment\/(CodeThreadEnvironment|LocalServersGroup|ThreadEnvironmentPanel)\.tsx|environment\/useLocalServersController\.ts|home\/(runningServices\.ts|sections\/reading\.ts|sections\/reads\/services\.tsx)|host\/PairedComputerThreadServers\.tsx):/,
       text: /\bservers?\b/i,
     },
     { where: /^settings\/StalledTurnSettings\.tsx:/, text: /\bdev server\b/i },

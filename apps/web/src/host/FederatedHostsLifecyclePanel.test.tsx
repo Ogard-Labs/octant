@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { LOCAL_HOST_ID, decodeHostId } from "@octant/contracts/host";
 import type {
@@ -114,12 +114,14 @@ describe("FederatedHostsLifecyclePanel", () => {
     await waitFor(() => {
       expect(lifecycle.reconnect).toHaveBeenCalledWith(OFFICE.hostId);
     });
-    expect(await screen.findByText(/resuming from cursor-42/i)).toBeInTheDocument();
+    expect(await screen.findByText("Reconnected Office.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("cursor-42");
 
     fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]!);
     await waitFor(() => {
       expect(lifecycle.removeLocal).toHaveBeenCalledWith(LAPTOP.hostId);
     });
+    expect(await screen.findByText("Removed Laptop from this browser.")).toBeInTheDocument();
   });
 
   it("says what each computer is to this browser first, and never this computer's name twice", () => {
@@ -134,7 +136,7 @@ describe("FederatedHostsLifecyclePanel", () => {
     unmount();
     render(<FederatedHostsLifecyclePanel lifecycle={createLifecycle([LOCAL])} />);
     expect(screen.getByText("This Mac").closest("li")).toHaveTextContent(
-      "This MacThis computer · Connected",
+      "This MacThis computerConnected",
     );
   });
 
@@ -165,6 +167,30 @@ describe("FederatedHostsLifecyclePanel", () => {
     await waitFor(() => {
       expect(lifecycle.revoke).toHaveBeenCalledExactlyOnceWith(readyRemote.hostId);
     });
+    expect(await screen.findByText("Revoked this device's access to Office.")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(String(readyRemote.hostId));
+  });
+
+  it("keeps naming a computer in the result after its row is gone, and hides the name with the rest", async () => {
+    const lifecycle = createLifecycle([
+      LOCAL,
+      { ...OFFICE, actions: { canReconnect: false, canRevoke: false, canRemove: true } },
+    ]);
+    const { rerender } = render(<FederatedHostsLifecyclePanel lifecycle={lifecycle} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Remove computer" }),
+    );
+    expect(await screen.findByText("Removed Office from this browser.")).toBeInTheDocument();
+    act(() => lifecycle.setSnapshots([LOCAL]));
+    expect(screen.getByText("Removed Office from this browser.")).toBeInTheDocument();
+    rerender(
+      <SettingsDisplayMaskContext value={{ enabled: true }}>
+        <FederatedHostsLifecyclePanel lifecycle={lifecycle} />
+      </SettingsDisplayMaskContext>,
+    );
+    expect(document.body.textContent).not.toMatch(/office/i);
+    expect(document.body.textContent).not.toContain(String(OFFICE.hostId));
   });
 
   it("asks before Rotate key ends the key in use, in the words Settings uses for it", async () => {

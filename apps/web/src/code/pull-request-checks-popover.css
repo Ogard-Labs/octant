@@ -65,11 +65,11 @@
 }
 
 .pr-checks-popover__icon[data-state="success"] {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }
 
 .pr-checks-popover__icon[data-state="failure"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .pr-checks-popover__icon[data-state="pending"],
@@ -100,7 +100,7 @@
 }
 
 .pr-checks-popover__state[data-state="failure"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .pr-checks-popover__details {
@@ -171,9 +171,9 @@
 }
 
 .pr-checks-trigger[data-tone="negative"] {
-  color: var(--oct-danger-fg);
+  color: var(--oct-pr-closed);
 }
 
 .pr-checks-trigger[data-tone="positive"] {
-  color: var(--oct-success-fg);
+  color: var(--oct-pr-open);
 }

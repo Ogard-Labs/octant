@@ -127,6 +127,30 @@ describe("drawing a preview of an artifact", () => {
     expect(markup).not.toMatch(/\b(?:href|src|xlink|url\()/i);
   });
 
+  it("draws a Canvas that wears a look in the look's colours, and any other in neutral inks", () => {
+    const brand = {
+      "color-background": "#fbf7ef",
+      "color-text": "#1f2a37",
+      "color-muted": "#6b7280",
+      "color-primary": "#1d4e89",
+    };
+    const worn = renderArtifactThumbnail({
+      ...definition([chart]),
+      designSystem: { name: "Calm", brand },
+    });
+    expect(worn).toContain('fill="#fbf7ef"');
+    expect(worn).toContain('fill="#1d4e89"');
+
+    const neutral = renderArtifactThumbnail(definition([chart]));
+    // A value that is not a plain colour never reaches the markup.
+    const unsafe = renderArtifactThumbnail({
+      ...definition([chart]),
+      designSystem: { name: "Odd", brand: { ...brand, "color-primary": "url(#a)" } },
+    });
+    expect(neutral).toContain('fill="#f4f4f5"');
+    expect(unsafe).toBe(neutral);
+  });
+
   it("draws the chart's own values rather than a stock shape", () => {
     const tall = renderArtifactThumbnail(definition([chart]));
     const flat = renderArtifactThumbnail(

@@ -17,7 +17,14 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { GoogleCliAccountSettings } from "./GoogleCliAccountSettings";
 import { ThreadSecretsSettings } from "./ThreadSecretsSettings";
 import "../styles/secret-stores.css";
-import { SettingRow, SettingsSection, SettingsState } from "./primitives";
+import { KeyRound } from "../ui/icons";
+import {
+  SettingAnchor,
+  SettingRow,
+  SettingsEmptyPage,
+  SettingsSection,
+  SettingsState,
+} from "./primitives";
 
 /** What each state of the tool means for the person, in plain words. */
 export const SECRET_STORE_TOOL_STATE_TEXT: Readonly<Record<SecretStoreToolState, string>> = {
@@ -50,6 +57,12 @@ export interface SecretStoresSettingsSectionProps {
  * point a provider's API key at an item in it from the provider's own page.
  * Octant keeps the item's address and fetches the key when it is used. This
  * page never asks for, receives, or shows a key.
+ *
+ * Until a store is linked the page is one group that says what linking gives
+ * and links it: checking an item, the two command lines and credential
+ * commands all read from a linked store. A part that was set up before the
+ * store was unlinked, and a secret a thread already has, stay on the page to
+ * be taken away.
  */
 export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionProps) {
   const { client } = props;
@@ -173,32 +186,35 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
     });
   };
 
+  const linked = linkedStore !== undefined;
+  const unlinkedStore = linked
+    ? undefined
+    : (view?.stores.find((store) => store.tool === "ready" || store.tool === "locked") ??
+      view?.stores[0]);
+  const problemLine =
+    problem === undefined || view === undefined ? null : (
+      <SettingsState kind="error">{problem}</SettingsState>
+    );
+
   return (
     <div className="settings-section-stack" id="settings-secret-stores">
-      <SettingsSection
-        description="Link a password manager you already use. Octant keeps only an item's address and asks the manager for the key each time. It never stores, logs, or shows the key."
-        title="Linked secret stores"
-      >
-        {view === undefined ? (
+      {view === undefined ? (
+        <SettingsSection title="Linked secret stores">
           <SettingsState kind={loadFailed ? "error" : "loading"}>
             {loadFailed
               ? (problem ?? "Secret stores could not be read from this computer.")
               : "Reading secret stores…"}
           </SettingsState>
-        ) : !view.brokerAvailable ? (
-          <SettingsState kind="empty">
-            This computer has no keychain Octant can use, so it cannot link a secret store. The
-            Octant app on macOS and a Linux computer with a keyring provide one.
-          </SettingsState>
-        ) : (
+        </SettingsSection>
+      ) : linked ? (
+        <SettingsSection
+          description="Octant keeps only an item's address and asks the store for the key each time. It never stores, logs, or shows the key."
+          title="Linked secret stores"
+        >
           <div className="setgroup">
             {view.stores.map((store) => (
               <SettingRow
-                description={
-                  store.linked
-                    ? `Linked. ${SECRET_STORE_TOOL_STATE_TEXT[store.tool]}`
-                    : `Not linked. ${SECRET_STORE_TOOL_STATE_TEXT[store.tool]}`
-                }
+                description={`${store.linked ? "Linked" : "Not linked"} · ${SECRET_STORE_TOOL_STATE_TEXT[store.tool]}`}
                 focused={props.focusedSetting === "secret-store-link"}
                 key={store.kind}
                 label={store.label}
@@ -211,7 +227,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                     onClick={() => setUnlinking(store)}
                     size="sm"
                     type="button"
-                    variant="ghost"
+                    variant="destructive"
                   >
                     Unlink
                   </OctantButton>
@@ -229,37 +245,20 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
               </SettingRow>
             ))}
           </div>
-        )}
-        <div aria-live="polite">
-          {problem === undefined || view === undefined ? null : (
-            <SettingsState kind="error">{problem}</SettingsState>
-          )}
-        </div>
-      </SettingsSection>
-
-      {view?.brokerAvailable === true ? (
-        <SettingsSection
-          description="Check that Octant can read an item. Nothing is shown or kept: the answer says whether the item was found. To use an item as a provider's key, open that provider in Providers & Models."
-          title="Check an item"
-        >
           <form aria-label="Check an item" className="setgroup" noValidate onSubmit={check}>
             <SettingRow
-              description={
-                linkedStore === undefined
-                  ? "Link a store first."
-                  : "An item reference looks like the example below."
-              }
+              description="Says whether Octant can read the item, and never shows it."
               focused={props.focusedSetting === "secret-store-check"}
-              htmlFor="secret-store-reference"
-              label="Item reference"
+              label="Check an item"
+              more="To use an item as a provider's key, open that provider in Providers & Models."
               scope="host"
               settingId="secret-store-check"
             >
               <OctantInput
+                aria-label="Item reference"
                 autoComplete="off"
                 className="settings-view__text-input"
-                disabled={busy || linkedStore === undefined}
-                id="secret-store-reference"
+                disabled={busy}
                 maxLength={512}
                 onChange={(event) => {
                   setReference(event.target.value);
@@ -270,7 +269,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 value={reference}
               />
               <OctantButton
-                disabled={busy || linkedStore === undefined || reference.trim() === ""}
+                disabled={busy || reference.trim() === ""}
                 size="sm"
                 type="submit"
                 variant="secondary"
@@ -280,6 +279,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
             </SettingRow>
           </form>
           <div aria-live="polite">
+            {problemLine}
             {checked === undefined ? null : (
               <SettingsState kind={checked === "found" ? "success" : "error"}>
                 {SECRET_STORE_CHECK_TEXT[checked]}
@@ -287,9 +287,56 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
             )}
           </div>
         </SettingsSection>
-      ) : null}
+      ) : (
+        <div>
+          {/* The page's one group stands for every row it cannot draw yet, so
+              a link to any of them lands here. */}
+          <SettingAnchor focused={props.focusedSetting !== undefined} settingId="secret-store-link">
+            <SettingsEmptyPage
+              icon={<KeyRound size={16} />}
+              title={
+                view.brokerAvailable
+                  ? "Use the password manager you already have"
+                  : "This computer cannot link a secret store"
+              }
+              {...(!view.brokerAvailable || unlinkedStore === undefined
+                ? {}
+                : {
+                    action: (
+                      <OctantButton
+                        disabled={busy}
+                        onClick={() => void run({ kind: "link-store", store: unlinkedStore.kind })}
+                        size="sm"
+                        type="button"
+                        variant="default"
+                      >
+                        Link {unlinkedStore.label}
+                      </OctantButton>
+                    ),
+                  })}
+            >
+              {view.brokerAvailable
+                ? `Octant asks it for a key each time one is needed, and never stores, logs or shows the key.${
+                    unlinkedStore === undefined || unlinkedStore.tool === "ready"
+                      ? ""
+                      : ` ${unlinkedStore.label}: ${SECRET_STORE_TOOL_STATE_TEXT[unlinkedStore.tool]}`
+                  }`
+                : "It has no keychain Octant can use. The Octant app on macOS and a Linux computer with a keyring provide one."}
+            </SettingsEmptyPage>
+          </SettingAnchor>
+          <div aria-live="polite">{problemLine}</div>
+        </div>
+      )}
 
-      {view?.brokerAvailable === true ? (
+      {threadSecrets === undefined ? null : (
+        <ThreadSecretsSettings
+          client={threadSecrets}
+          focusedSetting={props.focusedSetting}
+          hiddenWhileEmpty={!linked}
+        />
+      )}
+
+      {view?.brokerAvailable === true && (linked || (awsKey ?? null) !== null) ? (
         <SettingsSection
           description="Let the AWS command line in Octant's own shell sign in without your credentials file. Point it at the two items that hold your access key pair. Each command gets a session that lasts one hour, made from that pair; the pair itself never leaves Octant's keychain."
           title="AWS command line"
@@ -393,6 +440,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
           client={client}
           linkedStore={linkedStore}
           focusedSetting={props.focusedSetting}
+          hiddenWhileEmpty={!linked}
         />
       ) : null}
 
@@ -416,11 +464,9 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
           </OctantConfirmDialog>
         )}
       </OctantDialogPresence>
-      {threadSecrets === undefined ? null : (
-        <ThreadSecretsSettings client={threadSecrets} focusedSetting={props.focusedSetting} />
-      )}
       <CommandCredentialBindingsSettings
         client={client.commandBindings}
+        hiddenWhileEmpty={!linked}
         projectNames={props.projectNames ?? new Map()}
       />
     </div>

@@ -23,11 +23,11 @@ holds the Project/thread breadcrumb and compact thread strip, so the transcript
 does not repeat a second title block. Split panes and utility surfaces retain
 their own pane headers and lifecycle controls.
 
-Thread and tile headers, the side panel strip, the Environment title and the
-bottom toolbar share the 42px pane height. Browser has a
-44px navigation row. Column dividers run from the window's top edge. A
+Thread and tile headers, the side panel strip, every tool's own row (the
+Browser's address included), the Environment title and the
+bottom toolbar share the 42px pane height. Column dividers run from the window's top edge. A
 divider between two tools starts below their shared tab strip.
-In a split, each tile keeps a short title and the focused tile has a heavier label and underline.
+In a split the strip's tabs name both sides, and the side that takes commands has the open tab's fill.
 A single tile whose bar would hold only its More menu draws no bar only where the tool
 offers the same entries on its own context menu (the Terminal's); there they
 stay on that menu and in the command palette. Any other tool keeps its bar for
@@ -50,25 +50,24 @@ Project's own page holds the same place in its toolbar when it is the active
 surface. Open in is not in the header: it stands in Environment's Workspace group
 ([Environment tool](#environment-tool)). The actions stand in no split's
 file, preview, settings or Project pane header, and in no start screen, draft or
-reader page. In a narrow header the free run gives way first; the Project actions
-fold into their More menu one at a time from the last; only when no action is inline
-does the Project's name drop to its mark (the mark stays whole, and the slash after the name goes with it); then the title truncates,
-down to a floor of about six characters and its ellipsis (less only where the handle
-itself is narrower). Last, if the header's controls would still cross the pane's
-edge, or the title would be cut under those six characters (at 900 wide with the
-sidebar hidden it drew 4px of itself beside a menu that still had its word), the
-Project actions' menu drops its word and chevron and stays, a 28px ghost
-icon button with the More glyph, named "More Project actions" with a tooltip, so the
-thread's own controls at its end are never clipped (at 760 wide with the sidebar
-hidden the window's controls take most of a thread's header) and its actions, "Run
-in" and "Worktrees…" stay in reach. A mark or chip the handle would cut (the
+reader page. In a narrow header what says least gives way first. The free run goes;
+the Project actions' More menu drops its word and chevron and stays, a 28px ghost
+icon button with the More glyph, named "More Project actions" with a tooltip, so its
+actions, "Run in" and "Worktrees…" stay in reach; the actions fold into it one at a
+time from the last; only when no action is inline does the Project's name drop to its
+mark (the mark stays whole, and the slash after the name goes with it) and the state
+chip's word to its glyph, which keeps its colour, its name and a tooltip; then the
+title truncates, down to a floor of about 24 characters and its ellipsis (less only
+where the handle itself is narrower), so two threads about the same thing still read
+apart. A mark or chip the handle would cut (the
 Project's mark, or after the title the environment mark, the pull request chip and
 the status chip) is not drawn, and keeps its room, so nothing moves. A split's pane can be narrower than any
 of this allows for (a fifth of the stage): where the header cannot hold its end controls whole, the two panel
 toggles are not drawn (under about 166px of header), then Environment and the Project actions (under about
-102px), so a control is whole and inside its pane or absent, never clipped. Coming back is the reverse: the menu's
-word returns first, once the header has room for the difference it makes, then the
-name, and an action returns only while the name is shown. A Project with no actions
+102px), so a control is whole and inside its pane or absent, never clipped. Coming back is the reverse: the
+name and the chip's word return together, an action returns only while the name is
+shown, and the menu's word is last, once the header has room for the difference it
+makes. A Project with no actions
 folds its name the same way. The side panel and the
 bottom panel are shown and hidden from the toggles at the end of the thread's
 header, and their tools open from the side panel's + and the bottom panel's
@@ -630,6 +629,12 @@ thread works or waits on the person, its live state with the running step or
 what it waits on ("Working 14m · Running tests"), the Project under its own
 mark, the branch, the provider under its own glyph with the model ("Claude ·
 Opus 5.5", the model read from its id), and fork lineage, one fact per line. A
+forked Chat row lies as every other row does, its age and its title on the same
+edges: its fork mark, which opens who it was forked from and what was forked
+from it, leads the row's actions and comes with them on hover, focus or an open
+menu, and what it stands over fades rather than moves. By touch and at 560px and
+under, where the row keeps its overflow button in view, the mark stands before
+that button. A
 mentioned thread's chip opens the same card
 ([Mentioning a thread in a prompt](thread-view.md#mentioning-a-thread-in-a-prompt)). Below a rule come the pull requests the
 thread worked on, up to 50, in flight first (open and draft), then merged, then
@@ -1059,9 +1064,10 @@ rows the person keeps shown (Settings › Sidebar › Sidebar destinations decid
 which and in what order, for the rail as for the sidebar; the Inbox can move
 but not be hidden, and a stored choice to hide it from before is ignored and
 dropped on the next save). The places are the same on Home, on a page and on an
-open thread of any kind, and each opens its page from all of them; only
-Automations, which acts for Work and Code, is left out while a Chat thread is in
-front. [Decisions](decision-inbox.md) stood after Inbox only while a
+open thread of any kind, and each opens its page from all of them, so no icon
+moves under the pointer: Automations acts for Work and Code and is offered
+beside a Chat thread too (maintainer decision, 2026-12-23). What a page cannot
+do from there, the page says; the rail does not hide the place. [Decisions](decision-inbox.md) stood after Inbox only while a
 thread was open and moved every icon under it, so it is not a place (maintainer
 decision, 2026-12-23); a stored order that names it loads with the entry
 skipped. More holds the menu-only
@@ -1229,8 +1235,8 @@ decision from the person, including a request arriving during inspection;
 the sheet of item 4 lies over the thread's right part only, as the side
 panel's does.
 
-1. Use an already open, empty tool column first. **Back to tools** restores
-   the picker. A hidden panel stays hidden. Asking for the picker while
+1. Use an already open, empty tool column first, under the panel's own bar.
+   Its launcher returns when Environment closes. A hidden panel stays hidden. Asking for the picker while
    inspecting shows it alongside the inspector where both fit.
 2. Otherwise measure the focused pane. At the default size, reserve 328px
    for Environment and 12px of clearance where at least 480px remains for
@@ -1238,9 +1244,14 @@ panel's does.
    workspace, the tool column can temporarily give back width down to 400px
    (568px for a split) to make room. Never borrow from another thread pane.
 3. Where the thread cannot spare that width, an open tool column shows
-   Environment in place of its tools. **Back to tools** restores the same
-   mounted tools and their scroll positions. A native Browser page leaves
-   the window while hidden and reattaches to the same running page.
+   Environment in place of its tools. The panel's bar stays: its tabs, **+**
+   and panel toggles are in reach, and no tab reads as the open one while
+   Environment stands under them. Choosing a tab or a tool closes
+   Environment, so the tool can be seen, and so does **Close Environment**;
+   there is no Back row. The same mounted tools return with their scroll
+   positions. A native Browser page leaves the window while hidden and
+   reattaches to the same running page. Why the bar stays: hidden, it took
+   the way to every other tool and both panel toggles with it.
 4. Without a second column, the inspector is the narrow side panel's sheet
    ([The narrow sheet](#right-dock-and-bottom-panel)) docked to the pane's
    right edge: under the pane's top row, ending 8px above the thread's
@@ -1270,7 +1281,13 @@ track. Unpinned it is a card on the pane: 8px clear of the pane's top and
 trailing edge and 12px of its foot, with the card's corner and hairline,
 and only as tall as what it holds. Pinned it is a column of the pane:
 flush and full height, on the pane line against the thread, with the same
-line under its header. The card's 8px comes out of its own width, never the
+line under its header. In a tool column it is one of the panel's own pages:
+square, with no outline, between lines the panel already draws; a curve beside
+a straight divider read as a card inside a column. In any column wider than it
+needs, its rows keep the width they have beside a thread (about 360px at the
+default size) from the leading edge, and the rest stays empty: a value half a
+window from its label had to be followed with a finger. The card's 8px comes
+out of its own width, never the
 thread's. Why: both stood full height in the same track, so the pin moved
 one hairline and read as doing nothing. Close dismisses the inspector
 without changing that choice.
@@ -1286,7 +1303,8 @@ only tools, so the Environment button never covers the inspector's Close button.
 Recalculate placement on resize and when focus moves to another pane.
 Pressing a resting thread's Environment button first focuses that pane.
 
-A temporary view focuses Back. Beside a thread, opening the inspector
+A view that covers something focuses its way out: Close, or Back where it
+takes the thread's place. Beside a thread, opening the inspector
 leaves focus in place. Close, Back and Escape inside the inspector restore
 the previous focus, with the thread's Environment button as a fallback.
 A menu or dialog inside it handles its own Escape first. A press in the
@@ -1404,39 +1422,11 @@ Artifacts. **Open in tab** opens the loaded file in the workspace. **Refresh** k
 checkout change notice can refresh the selected document when its path is
 affected. It never picks a file or opens a closed tool.
 
-With no open tab, the dock
-opens on a stack of cards, one fact group each and each omitted when the window
-has nothing true to put in it. A card is the overview's own recipe: the surface
-fill, a hairline, a medium-weight title, and rows at the 28px step, with a
-figure or word in meta ink at the title's right. **Environment** names where
-the thread runs (the host, the Project, the branch with Worktree when it runs
-in one) and the mode at its right, and, in the desktop app's own window for a
-thread on this computer, a **Remote access** switch read once from the host's
-listener status: on asks first, in the same words as Settings, and then turns
-the listener off through the same host action, and off opens Settings › Computers & devices, where the address and
-certificate enabling needs are chosen and confirmed; **Local servers** lists the servers this
-thread's checkout is serving, each a dot (the success ink when it answers) and
-its name with the port, from one observation when the overview opens, never a
-poll; both titles open the Environment tool. **Context** shows the share used
-at its right beside a short neutral bar, with used of total under it, from the
-composer meter's own source. **Changes** (Code only) shows the board's observed
-`+`/`-` totals over the file count, never a stale observation, as the row that
-opens Review, and the thread's pull request with its checks in words.
-**Outputs** lists the documents and Canvases the window knows the thread has
-(those it had when opened and those its turns wrote since, never a deleted
-file), newest first and at most five, each a row that opens it in Document or
-Canvas, with the count at the title's right. **Agents** lists the
-runs the thread's agent handed work to, from the same read and cadence as the
-Environment tab's Agents row: each running one a spinner, task, and how long
-it has run, with the running count at the title's right, and the finished ones
-folded under one "N finished" row; each row shows its run time at the trailing
-edge in a fixed-width slot, by the same rule as the transcript's subagent rows
-([Thread view: Subagents in a thread](thread-view.md#subagents-in-a-thread)); a
-row opens that run in Agents.
-**Working now** lists the other threads the window knows are working (any
-mode, at most five, newest first, never the thread on screen), each a spinner,
-title, Project, and age, and opens that thread. Model and access are not
-repeated here: they are on the composer. Tools open from the side panel's +, whose menu opens in a
+With no open tab, the dock opens on the **Open a tool** launcher
+([Side panel tabs](#side-panel-tabs)), which says what is going on in a tool at
+its row's end. A stack of cards with the thread's own facts stood here before;
+Environment holds each of them, and a launcher that only names tools hid what
+was live. Tools open from the side panel's +, whose menu opens in a
 portal aligned to the leading edge of the +. It extends to the right and
 shifts just enough to stay inside the window. Opening from the keyboard lands
 on a menu item. Choosing a tool or dismissing with Escape returns focus to
@@ -1543,6 +1533,14 @@ tablist named "Side panel" with one Tab stop: the arrows, Home and End move
 between tabs and bring one to the front. With no tool open the bar holds the + at the start
 and the panel toggles at its end, over the centred **Open a tool** launcher
 listing every available tool for the thread (maintainer decision, 2026-12-06).
+A row ends with what is going on in its tool now, in the meta ink: **Review**
+"4 files", **Tasks** "3 open", **Terminal** "running" ("2 running" for more than
+one), **Agents** "2 working". The words come from what the window already holds;
+only the count of changed files is read, from the board, while the launcher is
+in view. A quiet tool, an unread fact and a stale count say nothing, never a
+zero. After the tools stand the pull requests linked to this thread, under
+**Pull request** (**Pull requests** for several), by glyph, number and title;
+one opens in its own tab. Nothing else is added to the launcher.
 The launcher and **Add tool** use one grouping: the common tools (Browser,
 Terminal, Files, Review, Pull requests, Side Chat and Navigator) first without
 a heading, then **More tools** and **Devices** under their names.
@@ -1551,11 +1549,13 @@ a heading, then **More tools** and **Devices** under their names.
 available in that panel. Browser, Terminal, Files, Review, Pull requests,
 Side Chat and Navigator appear directly. **More tools**, **Devices** and
 **Related pull requests** open in place and appear only when populated.
+A tool's row carries the same live words as the launcher's, except the changed
+files, which only the launcher reads.
 **Recent** keeps the last two tools chosen from the secondary groups directly
 available while this launcher is mounted, subject to the same availability
 checks. Related pull requests shows the count from the existing repository
 listing and the first five requests under the repository name. **Show N more**
-reveals the rest here and in the empty panel. Search covers the whole listing
+reveals the rest, as it does for a long list in the empty panel. Search covers the whole listing
 without first expanding it. Each request's glyph and number
 use its reported state. Back or Escape returns to the group entry.
 Its rows are the shared 28px menu rows, as in the tab row's "…" menu beside
@@ -1657,7 +1657,9 @@ within the row is not built.
 
 **The split.** **Open to the side** shows that tab beside the tab in front, one
 on each side, and the panel splits in two; each side is a pane of its own, and
-the bar marks the tab of each as shown. Choosing another tab while split shows
+the bar marks the tab of each: the side that takes commands is the open tab, the
+other has a quieter fill and is described as also in view. The halves do not repeat
+their names under the bar. Choosing another tab while split shows
 it in place of the tab in front, on that side. Closing a tab on one side fills
 that side with its neighbour, and with no other tab left the remaining side
 shows alone. **Show alone** ends the split and keeps every tab open. Environment
@@ -1679,7 +1681,13 @@ keeps its one server session when moved.
 the stage's right edge: from under the stage's top row to 8px above the
 composer of the thread beside it, with no backdrop and no blur. It is as wide
 as the docked panel would be (what the panel asks for, at most half the
-workspace, at least its default 360px) and never wider than the window less 48px. It has
+workspace, at least its default 360px) and never wider than the window less 48px.
+At 680px and below it takes the whole width instead, since what is left beside it is
+cut mid-word: it is a page over the thread, led by **Back to thread** in place of the
+Close at its end, and it still stops above the composer, so a message can be written
+while a tool is open. Environment in a pane that narrow is the same sheet with the
+same way back, in place of its own Close, and stops above a card that asks over the
+composer too, so an open ask can still be answered. The sheet has
 the panel's ground made opaque, a hairline on its left and bottom edges, a
 rounded bottom-left corner and the float shadow. The same tab bar heads it,
 with one tool shown at a time, no split and no dragging, and a **Close side
@@ -1707,6 +1715,11 @@ Use a 16px inset, 16px icons and the navigation row height (32px by default).
 Group titles and row names use the medium row label role. Secondary values
 use the meta role in stronger ink, with the smaller section role reserved for
 nested captions. Tabular figures align at the trailing edge, before any row action.
+A row that states a fact always ends with a value in the interface face: a figure
+with its unit, or a word for why there is none (**None**, **Reading**, **Not
+reported**, **Not available**, **No folder**). A name with nothing after it read as a
+broken row. Only a path, a branch, a commit and a command take the mono face; a state
+such as Reconnecting is a word and does not.
 Only a change of purpose gets an inset hairline. Changes and Pull requests
 stay together. A menu ends in a chevron. Omit empty groups.
 
@@ -1793,8 +1806,9 @@ Session section with nothing to say more was there).
      counts. The figures use right-aligned tabular digits. A reported estimate
      carries ≈ and an accessible “Estimated” label. With used tokens but no named maximum there is
      no Current context row: a bare "18.4K used" stood beside the composer popover's "doesn't
-     report a context window" for the same thread. With nothing reported it is one meta line
-     saying so, with no meter, no zero and no summary. The renderer never invents an estimate. A **Compact session** button sits at its foot where
+     report a context window" for the same thread. With nothing reported the row has a word in
+     place of the figure (**Reading**, **None yet**, **Not reported**) and the whole sentence as
+     its tooltip, with no meter, no zero and no summary. The renderer never invents an estimate. A **Compact session** button sits at its foot where
      the thread offers one, through the composer's own confirmation and host path (maintainer
      request, 2026-11-16). These rows are the same whether the thread or its Git surface
      stands beside the panel: Git has no composer, and keying them to one dropped Compact
@@ -1803,15 +1817,15 @@ Session section with nothing to say more was there).
      figure, 2026-12-18) uses a bar chart glyph for cumulative input and output
      tokens across this thread's recorded requests, with no date filter.
      A capped scan or excluded record reads **Incomplete**. Withhold the
-     total if a request has no usage. Show **No usage yet** for an empty
-     reading. Opening the row shows the split (`55.2K in · 1.9K out`), the request count and how many lack
+     total if a request has no usage: the row reads **Not reported**. Show **No usage yet**
+     for an empty reading. Opening the row shows the split (`55.2K in · 1.9K out`), the request count and how many lack
      usage, **Open Usage dashboard**, and a **Spend ceiling** row when
      Settings › Usage › Show spend ceiling is on (off by default) or a ceiling is set on the
      thread or its Project, or has refused a turn (the Project page follows the same rule;
      maintainer request, 2026-11-17). Its popover holds the four fields (tokens, turns, hours, US
      dollars), Set, Raise and Clear, the money note and every refusal message; Escape or a press
      outside closes it without changing the ceiling.
-   - **Automations** keeps the Project's routines folded behind a count.
+   - **Automations** keeps the Project's routines folded behind a count, or says **None**.
      The separate **Add an automation** (+) menu includes **New automation**
      even when the list is empty.
    - **Sources** in Code opens the thread's image attachments from a folded
@@ -1877,9 +1891,15 @@ Project's root.
 
 **The Git pane.** Commit or push opens one pane for the checkout's changes. Its
 header names the branch and keeps **Pull** and **Refresh changes** as named
-icon buttons. Each changed file is a row with a checkbox, its name before its
-folder, and its state in a word (New, Changed, Deleted, Renamed, Conflict,
-"partly included" when only some of it is staged). Ticking a file stages it and
+icon buttons. Each changed file is a row marked as Files and Review mark it: a
+checkbox, the change's letter in its colour (A, M, D, R, and ! for a conflict),
+its name before its folder, and its green and red line counts at the trailing
+edge. The word (new, changed, deleted, renamed, conflict, and "partly included"
+when only some of the file is staged) is in the letter's and the name's tooltip
+and in the row's accessible name, so colour and a letter are never the only
+sign. A file Git gives no lines for (an untracked or binary one) has no counts,
+and so has the last file of a diff the host cut short, whose count would be
+low. Ticking a file stages it and
 clearing it unstages it, each through the same `stage-git` and `unstage-git`
 operations and approvals the pane always used; a head checkbox includes or
 leaves out every file. A partly included file shows the checkbox's dash, and so
@@ -1889,10 +1909,9 @@ dash, and Commit names the same number. A conflicted file is neither: Git
 refuses to commit it until it is settled, so its box is empty and the count
 leaves it out until the person ticks it, which marks it settled. **Discard
 changes** sits on a tracked file's row, over
-its state word at the row's trailing edge while the pointer or keyboard is on
-it, and asks before it discards: the words, the head's "None included" and the
-buttons above all end on one edge, where a column kept empty for Discard put
-the words 36px inside it. The list's head ("2 changed files") and "Commit
+its line counts at the row's trailing edge while the pointer or keyboard is on
+it, and asks before it discards: the counts, the head's "None included" and the
+buttons above all end on one edge. The list's head ("2 changed files") and "Commit
 message" are the page's two heads, the detail size and medium weight in the
 secondary ink. Above the
 list, under the header, the commit message has a small **Suggest** that drafts
@@ -1908,7 +1927,7 @@ truncated and is not complete."), and a file past the cut says its diff is not
 shown instead of reading as a file without changes. Two rows over an empty pane left
 the person nothing to read before committing (2026-12-18). A clean checkout shows
 one line, "Nothing to commit", in place of the list and the message. Under Plan
-the rows show their state only; nothing stages, discards or pulls.
+the rows show their change only; nothing stages, discards or pulls.
 
 **Moving a busy thread.** The Move to Project dialog offers turn timing while
 a Code turn is executing or waiting for the person's input. An idle thread
@@ -1961,7 +1980,7 @@ Pressing a row
 opens that pull request as a tab of the thread's pane, named by its number
 (#917), drawn with the Pull requests page's reading view (Summary, Changes and
 Timeline, the status column, Merge with its method and confirmation); its More
-actions menu starts with **Unlink from this thread**, which journals the
+actions menu ends with **Unlink from thread**, which journals the
 person's unlink on the thread: the thread stops listing the pull request and
 stops being one of its linked threads (for babysitting and line notes too)
 until the thread touches it again, whatever the branch or an earlier
@@ -2019,7 +2038,7 @@ reads it uses and the gaps are in
 
 ## Browser toolbar
 
-The Browser uses a 44px toolbar below the tool tabs. It never wraps. Back,
+The Browser's toolbar is the panel's 42px tool row, below the tool tabs. It never wraps. Back,
 forward and reload sit in a single 90×28px group, with a short divider before
 reload. Navigation and trailing icons are 28px, rest on the toolbar ground and
 pick up a wash on interaction. The address field is the shared field at the
@@ -2030,8 +2049,9 @@ uses the available width between 120px and 720px. Its connection mark
 appears only with a page. Empty, its placeholder shortens to **Address** below
 328px. After the field, in this order and each only when
 it applies: **Stop recording** while the person records the page, a **status** icon (who may use the page, who holds it, how long it
-idles, or that the agent cannot use it, as its name and tooltip; a spinner while
-the page loads or the agent drives it), **Take over** or **Hand back**, the
+idles, or that the agent cannot use it, as its name and tooltip; a person's mark while a
+person holds or drives the page or the agent cannot use it, the agent's otherwise, and a
+spinner while the page loads or the agent drives it), **Take over** or **Hand back**, the
 extensions button (when an extension is on in the page's profile), **New
 page** (a +, in the side panel while the Browser holds one started page and so
 draws no page row), and the
@@ -2064,6 +2084,12 @@ way to a second page while no row is drawn, so it never pushes another icon out
 by count. When only the profile is left and the floor still fails, the
 profile's choices, its cookie import and its sign-out move into More as well. Back, forward and
 reload always stay. The toolbar has 8px side insets and 8px between groups.
+Where the host refuses this window the thread's browser as a whole, the pane is the
+shared [state of a tool that cannot open](../../DESIGN.md#toasts-and-notices)
+alone, "This window can't use this thread's browser" with the likely reasons, and no
+toolbar: an address field over it invited an address that could go nowhere. A refusal
+about one page keeps the toolbar and says in a person's words whose page it is
+("This page is open in another window.").
 With no page open the row is the history buttons, the
 empty field and the profile icon. The page below lists recent pages and running
 local servers when available. A server is named by what runs it and where
@@ -2197,7 +2223,8 @@ paused thread stood under Ready.
 
 A lane with no thread in it is not drawn: an empty one took a fifth of the board
 to say so. **Focus**, the default, names the empty ones in one line under the
-lanes ("Empty Waiting · Paused"), at every width. **All columns** draws all six
+lanes ("Empty Waiting · Paused"), at every width, with the page's own bottom
+room under it. **All columns** draws all six
 in the same order. The choice is **Columns** in the View menu, beside grouping
 and Code's layout, so the page's head holds nothing but its title, its age and
 Refresh. It applies only to the open status board, including
@@ -2666,6 +2693,11 @@ to six items in fixed order (maintainer decision, 2026-12-06):
 5. Separator, then **Copy link**.
 6. **Unlink from thread** (only when a thread is in view and linked to that pull request).
 
+A request's own page and its Review pane use the same menu. What only that page can do
+(**Refresh**, **Close** or **Reopen**) stands between Copy link and Unlink, so Unlink is
+last everywhere. A GitLab merge request, which opens nowhere else in Octant, offers
+**Open on GitLab** there and what its page can do, in the same menu.
+
 Primary click opens the pull request in its side-panel `#N` tab when a thread is
 in view (or in the Pull requests reading surface), and Cmd/Ctrl-click opens it
 in the system browser.
@@ -2765,9 +2797,9 @@ ending stays visible, including suffixes such as `.test.tsx`. The list keeps
 counts outside the shortened path and shows the full path on hover or
 keyboard focus. The
 folder keeps its own order (a dot-folder's leading dot stays where it is:
-`.config/` drew as `config/.`). A file's header names its change in the Git
-list's words (New, Changed, Deleted, Renamed), so a file's state has one name
-in the list and in the diff under it, and its mode only when it matters
+`.config/` drew as `config/.`). A file's header names its change in the words the
+Git list's tooltips use (New, Changed, Deleted, Renamed), so a file's state has
+one name in the list and in the diff under it, and its mode only when it matters
 (Executable, Symlink, Submodule, Made executable, No longer executable), never
 git's text: a new file read "new mode 100644 added". Diffs run edge to
 edge of the pane, each file under a sticky header at least 28px high. Below
@@ -2920,7 +2952,7 @@ through it.
 
 | Step | Points at                                               | Says                                                                    |
 | ---- | ------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 1    | New thread                                              | Pick a Project or No project, an agent and a model                      |
+| 1    | New thread                                              | Pick a Project or No Project, an agent and a model                      |
 | 2    | The Projects list in the sidebar (or the rail's button) | Each Project keeps its threads, files and settings together             |
 | 3    | The Tools buttons in the thread's header                | Environment, Terminal, Review, Browser and Files open beside the thread |
 | 4    | The composer's box, without the queue held over it      | Write a request and check what the agent can do                         |
@@ -3089,7 +3121,9 @@ set** on Windows and Linux, where Control+Alt+Arrow switches workspaces or
 rotates the screen, so the person records a chord there) open the row below or
 above the open thread in the order the sidebar draws, wrapping at either end.
 **Open visible thread 1** to **9** (`Mod+1` to `Mod+9`) open the nth drawn row,
-and do nothing when fewer rows are drawn. The order is read from the rows the
+and do nothing when fewer rows are drawn. Settings › Keybindings draws the nine as
+one row, **Open thread 1 to 9**, whose chord is recorded once with the digit left
+open. The order is read from the rows the
 sidebar already draws: filters apply, a folded group and the Snoozed and Settled
 shelves hold no place in it, and the renderer adds no host read. The numbered
 jumps ship **Not set** in a browser client, where the browser keeps `Mod+digit`

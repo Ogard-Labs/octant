@@ -50,7 +50,7 @@ const groups = [
 describe("Design Studio parts", () => {
   it("offers the thread's own routing and each tool-capable model for a direction", () => {
     const options = studioExploreModelOptions(groups);
-    expect(options.map((option) => option.label)).toEqual(["This thread's own routing", "Model A"]);
+    expect(options.map((option) => option.label)).toEqual(["Use this thread's model", "Model A"]);
     expect(options[1]?.group).toBe("Provider A");
   });
 

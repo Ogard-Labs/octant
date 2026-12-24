@@ -447,12 +447,10 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                       ? undefined
                       : `${slash.listId}-${slash.active.id}`
                 }
-                aria-autocomplete={slash.commandIds.length === 0 ? undefined : "list"}
+                aria-autocomplete={slash.offered ? "list" : undefined}
                 aria-controls={atMenu.open ? atMenu.listId : slash.open ? slash.listId : undefined}
                 aria-expanded={
-                  slash.commandIds.length === 0 && !atMenu.open
-                    ? undefined
-                    : atMenu.open || slash.open
+                  !slash.offered && !atMenu.open ? undefined : atMenu.open || slash.open
                 }
                 aria-label="First message"
                 autoFocus

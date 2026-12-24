@@ -144,7 +144,7 @@ function renderNeedsYou(needsYou: WaitingRequestsReadSource) {
 function renderPageWith(needsYou: WaitingRequestsReadSource) {
   const page = (next: WaitingRequestsReadSource) => (
     <HomePage
-      counts={{ needYou: 0, working: 0 }}
+      counts={{ needYou: 0, working: 0, finished: 0 }}
       customization={{ order: [], visibility: [] }}
       onCustomizationChange={vi.fn()}
       sources={homeSources({ needsYou: next })}
@@ -269,7 +269,7 @@ describe("Needs you on Home", () => {
     const onSettings = vi.fn();
     render(
       <HomeSectionsView
-        counts={{ needYou: 0, working: 1 }}
+        counts={{ needYou: 0, working: 1, finished: 0 }}
         generation={0}
         onRefresh={vi.fn()}
         sections={[

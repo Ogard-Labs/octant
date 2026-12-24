@@ -140,6 +140,10 @@ export function RememberedToolApprovalsPanel(props: {
                 ? "1 approval remembered"
                 : `${grantCount} approvals remembered`
       }
+      // With no approval to land on, a link to them lands on the fold.
+      {...(loaded.kind !== "loading" && grantCount === 0
+        ? { focused: props.focusedSetting === "tool-approvals", settingId: "tool-approvals" }
+        : {})}
       title="Remembered tool approvals"
     >
       <p className="oct-meta">

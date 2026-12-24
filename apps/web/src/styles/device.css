@@ -481,7 +481,8 @@
    from the panel's top rather than centred in what the toolbar leaves, which
    put Android's 38px above the others' and Desktop's 8px below. A device
    tool stands under its tile's bar, so its middle is half a bar higher. */
-.right-utility-dock__tool .device-stage:has(> .device-card:not(.device-card--sheet)) {
+.right-utility-dock__tool
+  .device-stage:has(> :is(.surface-empty, .device-card:not(.device-card--sheet))) {
   position: static;
 }
 
@@ -505,7 +506,7 @@
 /* With no device on it the stage is no stage: the state stands on the
    panel's own ground like every other tool's, where the grey button shows in
    light and dark keeps the dock's ink, not a near-black well. */
-.device-pane:has(> .device-stage > .device-card:not(.device-card--sheet)) {
+.device-pane:has(> .device-stage > :is(.surface-empty, .device-card:not(.device-card--sheet))) {
   --device-stage: transparent;
 }
 

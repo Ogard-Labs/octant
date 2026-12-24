@@ -6,12 +6,12 @@
 .home-section__grip,
 .home-section__hide {
   flex: none;
-  color: var(--oct-meta);
 }
 
 /* As wide as the margin it hangs in and the gap after it, so the heading
    starts where it does with no grip. */
 .home-section__grip {
+  color: var(--oct-meta);
   margin-inline: calc(var(--oct-surface-gutter) * -1)
     calc(var(--oct-surface-gutter) - var(--oct-rail-button-h) - var(--oct-space-2));
 }

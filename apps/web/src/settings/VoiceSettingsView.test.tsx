@@ -98,12 +98,13 @@ describe("VoiceSettingsView", () => {
         settings={{}}
       />,
     );
-    expect(screen.getByText("No endpoint for voice yet")).toBeVisible();
+    // One row says it for every part of speech, with what would change it.
     expect(
       screen.getByText(
-        "Voice runs on an OpenAI-compatible endpoint. An OpenAI API or Mistral key can transcribe; add one under Providers & Models › Model endpoints.",
+        "Dictation and reading aloud need an endpoint. An OpenAI or Mistral key works.",
       ),
     ).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Text to speech" })).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: "Transcribe with" })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Open Model endpoints" }));
     expect(onOpenModelEndpoints).toHaveBeenCalledOnce();
@@ -408,7 +409,9 @@ describe("Apple Speech in Voice settings", () => {
     expect(onSettingsChange).toHaveBeenCalledWith({
       voice: { transcriptionEngine: "apple-speech" },
     });
-    expect(screen.getByText("No endpoint for reading aloud yet")).toBeVisible();
+    expect(
+      screen.getByText("A provider's voice needs an OpenAI-compatible endpoint."),
+    ).toBeVisible();
   });
 
   it("is not offered where it cannot run", async () => {

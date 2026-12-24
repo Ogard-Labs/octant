@@ -4,7 +4,7 @@ import {
   CANVAS_MAP_TILE_ATTRIBUTION,
   CANVAS_MAP_TILE_MAX_CONCURRENT,
 } from "@octant/domain/canvas-map-tile-policy";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MapBlock, type CanvasMapTileRuntime } from "./MapBlock";
@@ -69,14 +69,20 @@ describe("MapBlock", () => {
     expect(loadTile).not.toHaveBeenCalled();
     expect(screen.queryByTestId("canvas-map-attribution")).not.toBeInTheDocument();
 
-    const initialZoomText = screen.getByTestId("canvas-map-zoom").textContent ?? "";
-    const initialZoom = Number(initialZoomText.replace(/^z/, ""));
+    // The zoom is a tile level, so it is said in the map's own name and never
+    // drawn beside the control.
+    const map = screen.getByRole("region", { name: /zoom \d+\. Arrow keys pan/ });
+    const zoomOf = () => Number(/zoom (\d+)/.exec(map.getAttribute("aria-label") ?? "")?.[1]);
+    const initialZoom = zoomOf();
+    const zoom = screen.getByRole("group", { name: "Map zoom" });
+    expect(zoom).not.toHaveTextContent(/\d/);
 
-    await user.click(screen.getByTestId("canvas-map-zoom-in"));
-    expect(screen.getByTestId("canvas-map-zoom")).toHaveTextContent(`z${String(initialZoom + 1)}`);
+    await user.click(within(zoom).getByRole("button", { name: "Zoom in" }));
+    expect(zoomOf()).toBe(initialZoom + 1);
 
-    await user.click(screen.getByTestId("canvas-map-zoom-out"));
-    expect(screen.getByTestId("canvas-map-zoom")).toHaveTextContent(`z${String(initialZoom)}`);
+    await user.click(within(zoom).getByRole("button", { name: "Zoom out" }));
+    expect(zoomOf()).toBe(initialZoom);
+    expect(within(zoom).getByRole("button", { name: "Fit map to stops" })).toHaveTextContent("Fit");
 
     // Clicking a numbered stop selects its marker and displays the callout card with note & coordinates.
     await user.click(screen.getByTestId("canvas-map-stop-fushimi"));

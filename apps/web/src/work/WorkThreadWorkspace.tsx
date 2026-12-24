@@ -290,12 +290,7 @@ import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { TeachRepoDialog } from "../offers/TeachRepoDialog";
 import { TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { RewindDialog, composerAfterRewind } from "../transcript/RewindDialog";
-import {
-  runningStepTitle,
-  NO_TURN_ACTIVITY,
-  settledTurnFoldsActivity,
-  toolStepsActivity,
-} from "../transcript/turnActivity";
+import { runningStepTitle, NO_TURN_ACTIVITY, toolStepsActivity } from "../transcript/turnActivity";
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
@@ -692,7 +687,6 @@ function WorkTurnHeader(props: {
 }) {
   const outcome = turnHeaderOutcome(props.turn);
   const usageLimit = props.turn.failure?.usageLimit;
-  const workedFor = workTurnWorkedFor(props.turn);
   const activity = toolStepsActivity(
     props.turn.toolSteps,
     props.turn.toolStepsTruncated,
@@ -702,16 +696,10 @@ function WorkTurnHeader(props: {
   return (
     <>
       <TurnHeader
-        at={props.turn.updatedAt}
         outcome={outcome}
-        provider={providerModelLabel(props.providerGroups, props.turn.authority)}
         startedAt={props.turn.acceptedAt}
         step={runningStepTitle(activity)}
         held={workTurnHeld(props.turn, props.heldOn)}
-        {...(workedFor === undefined ||
-        (activity !== undefined && settledTurnFoldsActivity(activity))
-          ? {}
-          : { workedFor })}
         {...(props.turn.failure === undefined ? {} : { reason: props.turn.failure.message })}
       />
       {props.turn.inputReceipt === undefined ? null : (
@@ -801,7 +789,6 @@ function WorkToolGroup(props: {
     from: props.turn.acceptedAt,
     ...(props.subagentsUntil === undefined ? {} : { until: props.subagentsUntil }),
   };
-  const workedFor = workTurnWorkedFor(props.turn);
   const status = props.turn.status;
   const canvasClient = props.canvasClient;
   const threadId = String(props.turn.threadId);
@@ -815,9 +802,6 @@ function WorkToolGroup(props: {
       running={status === "accepted" || status === "running"}
       heldOn={props.heldOn}
       settled={status === "completed" || status === "failed" || status === "cancelled"}
-      {...(workedFor !== undefined && activity !== undefined && settledTurnFoldsActivity(activity)
-        ? { workedFor }
-        : {})}
       {...(toolCallRecords === undefined ? {} : { toolCallRecords })}
       connectorApps={{
         client: canvasClient,
@@ -835,17 +819,6 @@ function WorkToolGroup(props: {
           })}
     />
   );
-}
-
-/**
- * Where a turn's header sits: before its first assistant entry, or after the
- * whole turn when no reply exists yet. A turn that ended without a reply used
- * to leave the transcript silent — the journal recorded the failure while the
- * surface showed only the user's own message — so the header is emitted for
- * every turn, reply or not.
- */
-function workTurnWorkedFor(turn: WorkTurnState): string | undefined {
-  return turnWorkedFor(turnHeaderOutcome(turn), turn.acceptedAt, turn.updatedAt);
 }
 
 /** A journaled Work task as the task list draws it. */
@@ -1770,14 +1743,17 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     return { actions, forkPoint, rewindFrom };
   }
 
-  /** The action row that ends a turn's reply, the same one Chat and Code draw. */
+  /** The foot line that ends a turn's reply, the same one Chat and Code draw. */
   function workTurnActions(turn: WorkTurnState, copyValue: string | undefined) {
     const canFork = turnActionsFor("assistant", turn).actions.some(
       (action) => action.value === "fork",
     );
     return (
       <TurnActions
+        answeredBy={turn.authority}
+        providerGroups={props.providerGroups}
         at={turn.updatedAt}
+        workedFor={turnWorkedFor(turnHeaderOutcome(turn), turn.acceptedAt, turn.updatedAt)}
         copyValue={copyValue}
         forkDisabled={forking}
         latest={String(turn.turnId) === String(turns.at(-1)?.turnId)}

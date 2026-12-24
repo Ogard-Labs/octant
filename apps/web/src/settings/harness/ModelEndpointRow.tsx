@@ -98,7 +98,7 @@ export function ModelEndpointRow(props: ModelEndpointRowProps) {
             onClick={() => props.onFix(fix.kind)}
             size="sm"
             type="button"
-            variant={fix.kind === "sign-in" ? "default" : "outline"}
+            variant="secondary"
           >
             {fix.label}
           </OctantButton>

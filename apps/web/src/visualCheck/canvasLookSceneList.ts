@@ -16,7 +16,7 @@ export const CANVAS_SHEET_TOOLS_SCENE = "canvas-sheet-tools";
 export const CANVAS_DASHBOARD_TOOLS_SCENE = "canvas-dashboard-tools";
 /** Two metrics and a table drawn from a sheet, the first metric's rows open under it. */
 export const CANVAS_SHEET_READINGS_SCENE = "canvas-sheet-readings";
-/** New Canvas with its quick starts beside Blank, and Import document… in its footer. */
+/** New Canvas with its templates as drawn tiles, and Import document… in its footer. */
 export const CANVAS_CREATE_STARTS_SCENE = "canvas-create-starts";
 /** The Import document form before a file is chosen. */
 export const CANVAS_DOCUMENT_IMPORT_SCENE = "canvas-document-import";

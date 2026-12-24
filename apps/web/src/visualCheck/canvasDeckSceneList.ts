@@ -37,7 +37,7 @@ export const CANVAS_DECK_SCENES: ReadonlyArray<SceneMeta> = [
   },
   {
     id: CANVAS_DECK_COPY_SCENE,
-    waitFor: ".canvas-deck__copy button",
-    hover: ".canvas-deck__slide:first-child .canvas-deck__copy button",
+    waitFor: ".canvas-deck__tools button",
+    hover: ".canvas-deck__slide:first-child .canvas-deck__tools button",
   },
 ];

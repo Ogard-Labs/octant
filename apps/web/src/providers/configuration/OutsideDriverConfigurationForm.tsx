@@ -18,6 +18,7 @@ import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { SettingRow } from "../../settings/primitives";
 import { transientCredential } from "../ProviderSettingsCredentials";
 import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
+import { ConfigurationSaveButton } from "./ConfigurationSaveButton";
 
 type KeyChoice = "none" | "bearer" | "header";
 
@@ -553,14 +554,7 @@ function OutsideDriverFormCore(props: OutsideDriverFormCoreProps) {
       )}
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       <div className="provider-card__edit-actions">
-        <OctantButton
-          aria-label={`Save connection for ${name}`}
-          disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-        >
-          Save
-        </OctantButton>
+        <ConfigurationSaveButton disabled={props.disabled} label={`Save connection for ${name}`} />
         <OctantButton onClick={close} size="sm" type="button" variant="ghost">
           Cancel
         </OctantButton>

@@ -2,7 +2,8 @@ import type { BrowserAutomationClient } from "@octant/client-runtime/browser-aut
 import type { BrowserProfileSummary } from "@octant/contracts/browser-profiles";
 import { useCallback, useState } from "react";
 import {
-  SettingRow,
+  SettingAnchor,
+  SettingsAddRow,
   SettingsEmptyRow,
   SettingsSection,
   SettingsState,
@@ -28,7 +29,7 @@ export interface AutomationPermissionsStatus {
 /**
  * The part a list of one kind plays inside Automation permissions: its review
  * opens from the section's menu, its list reloads with the section's Refresh,
- * and it reports what the section's row and empty line need.
+ * and it reports what the section's menu and empty line need.
  */
 export interface AutomationPermissionsPart {
   readonly editing: boolean;
@@ -70,8 +71,8 @@ const SETTING_IDS: ReadonlyArray<string> = [
  * child may do in the Browser as you, in one section. Session permissions,
  * recurring downloads and recurring uploads were three sections of the same
  * shape (a sentence, a held button, Refresh, an empty line) and read as one
- * list split in three; they are one row with one New permission… menu and one
- * Refresh, then every permission of every kind, or one empty line.
+ * list split in three; they are one list of every kind, with Refresh at its
+ * head and one New permission… menu in the empty line or the last row.
  */
 export function BrowserAutomationPermissionsSection(props: {
   readonly client: Pick<
@@ -131,8 +132,7 @@ export function BrowserAutomationPermissionsSection(props: {
       ? "No Browser profile on this computer yet"
       : "Nothing here can take one yet";
   };
-  // Why New permission… stays off, said in the row's own sentence beside it.
-  const purpose = "Lets an automation use your sign-ins, or move files, on sites you approve.";
+  // Why New permission… stays off, said in the empty row beside it.
   const blockedReason = !noneOffered
     ? undefined
     : props.profiles.length === 0
@@ -145,52 +145,55 @@ export function BrowserAutomationPermissionsSection(props: {
     refreshKey,
     onStatus: report(kind),
   });
+  const add = (
+    <OctantMenu
+      items={offered.map(({ kind, label, description }) => ({
+        value: kind,
+        label,
+        description: blocked(kind) ? heldBecause(kind) : description,
+        disabled: blocked(kind),
+      }))}
+      onValueChange={(value) => {
+        const chosen = offered.find(({ kind }) => kind === value);
+        if (chosen !== undefined) setEditing(chosen.kind);
+      }}
+      selectionMode="action"
+      trigger="New permission…"
+      triggerClassName={octantButtonClassName({ variant: "secondary" })}
+      triggerDisabled={!anyOpen || busy}
+      triggerLabel="New permission…"
+      value=""
+    />
+  );
+  const empty = loaded && count === 0;
   return (
-    <SettingsSection title="Automation permissions">
-      <div className="setgroup">
-        <SettingRow
-          label="Let an automation act for you"
-          scope="host"
-          settingId="browser-session-permissions"
-          focused={props.focusedSetting !== undefined && SETTING_IDS.includes(props.focusedSetting)}
-          description={blockedReason === undefined ? purpose : `${purpose} ${blockedReason}`}
-          more="A session permission lets a caller use a profile's sign-in on the sites you list; a terminal's ends when Octant stops, another's is kept across a restart until it expires, is revoked or its caller changes. A download or upload permission names the sites, the folder, the files or file types and how many it may move until it expires. Each grants nothing else, and reviewing one starts nothing."
+    <SettingsSection
+      actions={
+        <OctantButton
+          aria-label="Refresh automation permissions"
+          disabled={busy}
+          onClick={() => setRefreshKey((key) => key + 1)}
+          size="sm"
+          type="button"
+          variant="ghost"
         >
-          <div className="host-settings__controls">
-            <OctantMenu
-              items={offered.map(({ kind, label, description }) => ({
-                value: kind,
-                label,
-                description: blocked(kind) ? heldBecause(kind) : description,
-                disabled: blocked(kind),
-              }))}
-              onValueChange={(value) => {
-                const chosen = offered.find(({ kind }) => kind === value);
-                if (chosen !== undefined) setEditing(chosen.kind);
-              }}
-              selectionMode="action"
-              trigger="New permission…"
-              triggerClassName={octantButtonClassName({ variant: "secondary" })}
-              triggerDisabled={!anyOpen || busy}
-              triggerLabel="New permission…"
-              value=""
-            />
-            <OctantButton
-              aria-label="Refresh automation permissions"
-              disabled={busy}
-              onClick={() => setRefreshKey((key) => key + 1)}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              Refresh
-            </OctantButton>
-          </div>
-        </SettingRow>
+          Refresh
+        </OctantButton>
+      }
+      description="Lets an automation use your sign-ins, or move files, on sites you approve. Each permission expires, and grants nothing but what it names."
+      title="Automation permissions"
+    >
+      <SettingAnchor
+        className="setgroup"
+        focused={props.focusedSetting !== undefined && SETTING_IDS.includes(props.focusedSetting)}
+        settingId="browser-session-permissions"
+      >
         {loading ? (
           <SettingsState kind="loading">Loading automation permissions…</SettingsState>
-        ) : loaded && count === 0 ? (
-          <SettingsEmptyRow>No automation permissions.</SettingsEmptyRow>
+        ) : empty ? (
+          <SettingsEmptyRow action={add}>
+            {blockedReason === undefined ? "None given." : `None given. ${blockedReason}`}
+          </SettingsEmptyRow>
         ) : null}
         {props.client.manageSessionGrants === undefined ? null : (
           <BrowserSessionGrantsSection
@@ -213,7 +216,8 @@ export function BrowserAutomationPermissionsSection(props: {
             profiles={props.profiles}
           />
         )}
-      </div>
+        {loading || empty ? null : <SettingsAddRow>{add}</SettingsAddRow>}
+      </SettingAnchor>
     </SettingsSection>
   );
 }

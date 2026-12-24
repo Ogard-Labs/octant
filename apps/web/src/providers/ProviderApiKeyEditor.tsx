@@ -215,7 +215,7 @@ export function ProviderApiKeyEditor(props: ProviderApiKeyEditorProps) {
                   }
                   value={pending.label}
                 />
-                <OctantButton disabled={disabled} size="sm" type="submit">
+                <OctantButton disabled={disabled} size="sm" type="submit" variant="secondary">
                   Save label
                 </OctantButton>
                 <OctantButton
@@ -246,7 +246,7 @@ export function ProviderApiKeyEditor(props: ProviderApiKeyEditorProps) {
                   spellCheck={false}
                   type="password"
                 />
-                <OctantButton disabled={disabled} size="sm" type="submit">
+                <OctantButton disabled={disabled} size="sm" type="submit" variant="secondary">
                   Replace key
                 </OctantButton>
                 <OctantButton
@@ -367,7 +367,7 @@ export function ProviderApiKeyEditor(props: ProviderApiKeyEditorProps) {
             spellCheck={false}
             type="password"
           />
-          <OctantButton disabled={disabled} size="sm" type="submit">
+          <OctantButton disabled={disabled} size="sm" type="submit" variant="secondary">
             Add key
           </OctantButton>
         </div>

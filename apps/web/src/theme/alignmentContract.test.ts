@@ -216,18 +216,23 @@ describe("the shell's edges and gaps", () => {
     }
   });
 
-  it("stands a dock card's title and every row's name on one edge", () => {
-    expect(rule(dock, ".dock-card__head")).toMatch(/border:\s*0;/);
-    // 4 + 6 + 4 is the 14px an icon takes, so icon and dot rows share a column.
-    expect(rule(octant, '.octant-status-dot[data-size="sm"]')).toMatch(/width:\s*6px/);
-    expect(rule(dock, ".dock-card__dot")).toMatch(/margin-inline:\s*var\(--oct-space-1\)/);
-  });
-
-  it("draws a Settings card's edge inside its box so its rows keep an exact 16px inset", () => {
-    const card = settings.slice(
+  it("stands a Settings section's rows on the heading's own edge, with no edge of its own", () => {
+    const group = settings.slice(
       settings.indexOf(".settings-card-section--open\n  > :is(.setgroup"),
     );
-    const body = card.slice(0, card.indexOf("}"));
+    const body = group.slice(0, group.indexOf("}"));
+    expect(body).toMatch(/background:\s*none;/);
+    expect(body).toMatch(/border-top:\s*1px solid var\(--oct-hairline\);/);
+    expect(body).not.toMatch(/outline/);
+    expect(rule(settings, ".settings-view")).toContain("--oct-settings-row-inset: 0px;");
+  });
+
+  it("draws a boxed Settings section's edge inside its box so its rows keep an exact 16px inset", () => {
+    const box = settings.slice(settings.indexOf(':is(.settings-view [data-boxed="true"]'));
+    const body = box.slice(0, box.indexOf("}"));
+    expect(
+      rule(settings, '.settings-view .settings-card-section--open[data-boxed="true"]'),
+    ).toContain("--oct-settings-row-inset: 16px;");
     expect(body).toMatch(/border:\s*0;/);
     expect(body).toMatch(/outline:\s*1px solid var\(--oct-hairline\);/);
     expect(body).toMatch(/outline-offset:\s*-1px;/);
@@ -496,21 +501,25 @@ describe("the shell's edges and gaps", () => {
   });
 
   it("stands a hover-only transcript row in the space between rows, only where it ends its turn", () => {
-    // A row inside a turn's menu gives its space through the menu, so More,
-    // at the menu's foot, keeps to the row's line in a stopped turn too.
     const hoverRows = rule(
       components,
       [
         ".turn-user > .turn-message-meta:last-child,",
-        ".turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child,",
-        '.turn-agent > .turn-actions:last-child:not([data-latest="true"]),',
-        ".turn-agent",
-        '  > .turn-action-menu:not(:has(> .turn-header[data-outcome="completed"]:not(:empty))):has(',
-        '    > .turn-actions:not([data-latest="true"])',
-        "  )",
+        ".turn-user > .turn-action-menu:last-child > .turn-message-meta:last-child",
       ].join("\n"),
     );
     expect(hoverRows).toContain("margin-bottom: calc(var(--oct-space-5) * -1);");
+    // A reply's foot line is read at rest, so it gives up only the room its row
+    // holds over its words. A line inside a turn's menu gives it through the
+    // menu, so More, at the menu's foot, keeps to the line.
+    const footLines = rule(
+      components,
+      [
+        '.turn-agent > .turn-actions:last-child:not([data-latest="true"]),',
+        '.turn-agent > .turn-action-menu:has(> .turn-actions:not([data-latest="true"]))',
+      ].join("\n"),
+    );
+    expect(footLines).toContain("margin-bottom: calc(var(--oct-space-2) * -1);");
   });
 
   it("ends the list with its own rows, with no footer strip under them", () => {

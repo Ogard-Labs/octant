@@ -12,12 +12,18 @@ import { canvasChoiceQuestionFingerprint } from "@octant/domain";
 import { canvasContributedLookSource } from "@octant/domain/canvas-library-policy";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { Schema } from "effect";
-import { ArtifactLibraryHeader } from "../artifacts/ArtifactLibraryView";
+import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library";
+import { ArtifactLibraryHeader, ArtifactLibraryView } from "../artifacts/ArtifactLibraryView";
+import { ArtifactTemplateDialog } from "../artifacts/ArtifactTemplateDialog";
+import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { CanvasDesignSystemPanel } from "../canvas/CanvasDesignSystemPanel";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { CanvasGeneratorDialog } from "../canvas/CanvasGeneratorDialog";
 import { chatProvenance } from "../canvas/test-fixtures";
-import { modelPickerGroups, VISUAL_NOW } from "./fixtures";
+import { Surface } from "../surface/SurfaceHeader";
+import { ARTIFACT_PREVIEWS } from "./artifactPreviewFixtures";
+import { CANVAS_RECIPES } from "./canvasRecipeFixtures";
+import { ARTIFACT_LISTING, modelPickerGroups, VISUAL_NOW } from "./fixtures";
 
 const noop = (): void => undefined;
 
@@ -46,6 +52,34 @@ const PICTURES = Schema.decodeUnknownSync(Schema.Array(ArtifactLibraryImageEntry
   picture(3, "image/png", {}),
 ]);
 
+/** The bytes of each: a drawn stand-in, in the colours its request names. */
+async function pictureBytes(entry: ArtifactLibraryImageEntry): Promise<Blob> {
+  const at = PICTURES.findIndex((candidate) => candidate.attachmentId === entry.attachmentId);
+  const [ground, shape] = PICTURE_COLOURS[at] ?? PICTURE_COLOURS[2];
+  const canvas = document.createElement("canvas");
+  canvas.width = 240;
+  canvas.height = 240;
+  const pen = canvas.getContext("2d");
+  if (pen !== null) {
+    pen.fillStyle = ground;
+    pen.fillRect(0, 0, 240, 240);
+    pen.fillStyle = shape;
+    pen.beginPath();
+    pen.arc(150, 100, 56, 0, Math.PI * 2);
+    pen.fill();
+    pen.fillRect(0, 176, 240, 64);
+  }
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob ?? new Blob()), entry.mime);
+  });
+}
+
+const PICTURE_COLOURS = [
+  ["linen", "midnightblue"],
+  ["wheat", "sienna"],
+  ["beige", "darkolivegreen"],
+] as const;
+
 function GeneratorScene() {
   const groups = modelPickerGroups();
   return (
@@ -54,7 +88,7 @@ function GeneratorScene() {
       initialKind="look"
       onClose={noop}
       onStart={async () => undefined}
-      pictures={{ list: async () => PICTURES, read: async () => new Blob() }}
+      pictures={{ list: async () => PICTURES, read: pictureBytes }}
       project={{
         mode: "code",
         projectId: decodeProjectId("00000000-0000-4000-8000-000000000101"),
@@ -221,30 +255,73 @@ function ChoiceKeepScene() {
   );
 }
 
+const STARTS = {
+  onStart: noop,
+  onOpenImageStudio: noop,
+  onFromTemplate: noop,
+  onNewLook: noop,
+};
+
+const NOTHING_MADE: ArtifactLibraryListing = {
+  ...ARTIFACT_LISTING,
+  entries: [],
+  projects: [],
+  tags: [],
+  matchCount: 0,
+};
+
+/** Pictures for the first cards; a card the host drew nothing for shows its kind. */
+const GALLERY: ArtifactLibraryListing = {
+  ...ARTIFACT_LISTING,
+  entries: ARTIFACT_LISTING.entries.map((entry) => {
+    const markup =
+      entry.title === "Launch plan"
+        ? ARTIFACT_PREVIEWS.chart
+        : entry.title === "Q3 report"
+          ? ARTIFACT_PREVIEWS.document
+          : entry.title === "Build times by week"
+            ? ARTIFACT_PREVIEWS.dark
+            : undefined;
+    return markup === undefined ? entry : { ...entry, preview: { format: "svg", markup } };
+  }),
+};
+
+function ArtifactsScene(props: { readonly listing: ArtifactLibraryListing }) {
+  return (
+    <Surface ariaLabel="Artifact library" header={<ArtifactLibraryHeader {...STARTS} />}>
+      <ArtifactLibraryView
+        {...STARTS}
+        busy={false}
+        filters={{ ...INITIAL_ARTIFACT_FILTERS, tab: "all" }}
+        listing={props.listing}
+        observedAt={VISUAL_NOW}
+        onFiltersChange={noop}
+        onOpen={noop}
+        onViewChange={noop}
+        pageHeader="shell"
+        view="gallery"
+      />
+    </Surface>
+  );
+}
+
+function TemplatesScene() {
+  return (
+    <ArtifactTemplateDialog
+      client={{ recipes: async () => ({ recipes: [...CANVAS_RECIPES] }) }}
+      onClose={noop}
+      onNewTemplate={noop}
+      onStart={noop}
+    />
+  );
+}
+
 export const CANVAS_MAKING_RENDERERS = [
   { id: "canvas-generator-references", render: () => <GeneratorScene /> },
   { id: "canvas-look-skills", render: () => <LookSkillsScene /> },
   { id: "canvas-choice-keep", render: () => <ChoiceKeepScene /> },
-  {
-    id: "artifacts-header-generator",
-    render: () => (
-      <div className="visual-check__pane visual-check__pane--padded">
-        <ArtifactLibraryHeader
-          onCreate={noop}
-          onNewDesign={noop}
-          onNewLook={noop}
-          onNewTemplate={noop}
-          onOpenImageStudio={noop}
-        />
-      </div>
-    ),
-  },
-  {
-    id: "artifacts-header-quick-start",
-    render: () => (
-      <div className="visual-check__pane visual-check__pane--padded">
-        <ArtifactLibraryHeader onCreate={noop} onNewDesign={noop} onQuickStart={noop} />
-      </div>
-    ),
-  },
+  { id: "artifacts-header-generator", render: () => <ArtifactsScene listing={NOTHING_MADE} /> },
+  { id: "artifacts-header-quick-start", render: () => <ArtifactsScene listing={GALLERY} /> },
+  { id: "artifacts-gallery", render: () => <ArtifactsScene listing={GALLERY} /> },
+  { id: "artifacts-templates", render: () => <TemplatesScene /> },
 ];

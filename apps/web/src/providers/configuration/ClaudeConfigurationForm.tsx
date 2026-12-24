@@ -5,7 +5,6 @@ import {
 } from "@octant/contracts";
 import { useRef, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { SettingRow } from "../../settings/primitives";
@@ -18,6 +17,7 @@ import type { ProviderSettingsViewProps } from "../ProviderSettingsView";
 import { claudeAccountUsesStoredKey, normalizeClaudeGatewayBaseUrl } from "@octant/domain";
 import { ClaudeAccountSettingsFields, ClaudeGatewayAddressField } from "./ClaudeAccountFields";
 import { claudeConfigurationFromFields } from "./claudeAccountValues";
+import { ConfigurationSaveButton } from "./ConfigurationSaveButton";
 
 interface ClaudeConfigurationFormProps {
   readonly instance: Extract<ProviderInstance, { driverKind: "claude" }>;
@@ -195,14 +195,10 @@ export function ClaudeConfigurationForm(props: ClaudeConfigurationFormProps) {
         </OctantAlert>
       )}
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save Claude settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save Claude settings for ${props.instance.displayName}`}
+        />
       </div>
     </form>
   );

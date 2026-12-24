@@ -300,7 +300,7 @@ it("offers only a fresh preview when the person picks one of two same-name Proje
   }
 });
 
-it("creates a No project folder only on request and reviews the returned binding before moving", async () => {
+it("creates a No Project folder only on request and reviews the returned binding before moving", async () => {
   const destination = remote.hosts[0]?.hostId;
   const bindingRevisionId = "30000000-0000-4000-8000-000000000001";
   const time = "2026-08-05T20:00:00.000Z";

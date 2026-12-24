@@ -226,7 +226,6 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
       <div className="setgroup-head">Text conversations</div>
       {props.leading}
       <SettingRow
-        description="The provider and model for new text conversations."
         label="Default provider and model"
         scope="host"
         focused={props.focusedSetting === "chat-default-model"}
@@ -256,7 +255,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
       {/* The server already routes a turn to this model when the default
             provider cannot serve it, but nothing in Settings could set it. */}
       <SettingRow
-        description="Optional: answers when the default provider cannot."
+        description="Answers when the default provider cannot."
         label="Fallback model"
         scope="host"
         focused={props.focusedSetting === "chat-fallback-model"}
@@ -306,7 +305,6 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
         </div>
       </SettingRow>
       <SettingRow
-        description="Turns on research for new text conversations."
         label="Research by default"
         scope="host"
         focused={props.focusedSetting === "chat-research-enabled"}
@@ -323,7 +321,6 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
         />
       </SettingRow>
       <SettingRow
-        description="Where research requests go when a thread does not choose."
         label="Default research backend"
         scope="host"
         focused={props.focusedSetting === "chat-research-backend"}
@@ -354,7 +351,6 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
             one line beneath. */}
       <div className="octant-instructions-row">
         <SettingRow
-          description="Sets the tone for new text conversations."
           htmlFor={personalityId}
           label="Instructions for text conversations"
           scope="host"
@@ -398,8 +394,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
         </SettingRow>
       </div>
       <SettingRow
-        description="Resumes an interrupted answer when Octant opens again."
-        more="This applies to all text conversations after a crash, quit or restart. You can turn it off in a conversation’s menu."
+        description="After a crash, quit or restart, unless the conversation’s own menu turns it off."
         label="Continue text conversations after restart"
         scope="mode"
         focused={props.focusedSetting === "chat-restart-continuation"}

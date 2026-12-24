@@ -72,7 +72,7 @@ export function usePullRequestActions(): PullRequestActions | undefined {
 }
 
 export interface PullRequestMenuItemSpec {
-  readonly value: "side-panel" | "tab" | "browser" | "system-browser" | "copy" | "unlink";
+  readonly value: "side-panel" | "tab" | "browser" | "system-browser" | "forge" | "copy" | "unlink";
   readonly label: string;
   readonly icon: ReactNode;
   readonly disabled?: boolean;
@@ -93,13 +93,18 @@ export interface PullRequestMenuTarget {
   readonly onUnlinked?: ((outcome: CodeThreadRestOutcome) => void) | undefined;
 }
 
+interface PullRequestMenuSections {
+  /** Where the request opens. */
+  readonly primary: ReadonlyArray<PullRequestMenuItemSpec>;
+  readonly secondary: ReadonlyArray<PullRequestMenuItemSpec>;
+  /** The last entry of every menu that has it. */
+  readonly unlink: PullRequestMenuItemSpec | undefined;
+}
+
 export function buildPullRequestMenuSections(
   actions: PullRequestActions,
   target: PullRequestMenuTarget,
-): {
-  readonly primary: ReadonlyArray<PullRequestMenuItemSpec>;
-  readonly secondary: ReadonlyArray<PullRequestMenuItemSpec>;
-} {
+): PullRequestMenuSections {
   const { pullRequest, title, threadId } = target;
   const hasUrl = actions.addressOf(pullRequest) !== undefined;
   const browserDisabled = actions.activeMode === "chat" || actions.openInBrowser === undefined;
@@ -123,7 +128,7 @@ export function buildPullRequestMenuSections(
       onSelect: () => actions.openAsTab(pullRequest, title, threadId),
     });
   }
-  if (gitlab) return { primary, secondary: [] };
+  if (gitlab) return { primary, secondary: [], unlink: undefined };
   primary.push({
     value: "browser",
     label: "Open in Browser",
@@ -154,28 +159,53 @@ export function buildPullRequestMenuSections(
       },
     },
   ];
-  const explicitUnlink = target.onUnlink;
   const contextUnlink =
     target.linkedToThread === true && threadId !== undefined ? actions.unlinkFromThread : undefined;
-  if (explicitUnlink !== undefined || contextUnlink !== undefined) {
-    secondary.push({
-      value: "unlink",
-      label: "Unlink from thread",
-      icon: <Unplug aria-hidden="true" size={16} />,
-      onSelect: () => {
-        const promise =
-          explicitUnlink !== undefined
-            ? explicitUnlink()
-            : threadId !== undefined && contextUnlink !== undefined
-              ? contextUnlink(threadId, pullRequest)
-              : undefined;
-        if (promise !== undefined && target.onUnlinked !== undefined) {
-          void promise.then((outcome) => target.onUnlinked?.(outcome));
-        }
-      },
-    });
-  }
-  return { primary, secondary };
+  const unlink =
+    target.onUnlink ??
+    (contextUnlink === undefined || threadId === undefined
+      ? undefined
+      : () => contextUnlink(threadId, pullRequest));
+  return { primary, secondary, unlink: unlinkItem(unlink, target.onUnlinked) };
+}
+
+function unlinkItem(
+  unlink: (() => Promise<CodeThreadRestOutcome>) | undefined,
+  onUnlinked: ((outcome: CodeThreadRestOutcome) => void) | undefined,
+): PullRequestMenuItemSpec | undefined {
+  if (unlink === undefined) return undefined;
+  return {
+    value: "unlink",
+    label: "Unlink from thread",
+    icon: <Unplug aria-hidden="true" size={16} />,
+    onSelect: () => {
+      const outcome = unlink();
+      if (onUnlinked !== undefined) void outcome.then(onUnlinked);
+    },
+  };
+}
+
+/**
+ * What the page of a request on a forge Octant only reads can still offer: its
+ * own address there. It has no tab, Browser or copied link to give.
+ */
+function forgeMenuSections(props: PullRequestMoreMenuProps): PullRequestMenuSections {
+  const open = props.openOnForge;
+  return {
+    primary:
+      open === undefined
+        ? []
+        : [
+            {
+              value: "forge",
+              label: open.label,
+              icon: <ExternalLink aria-hidden="true" size={16} />,
+              onSelect: open.onSelect,
+            },
+          ],
+    secondary: [],
+    unlink: unlinkItem(props.onUnlink, props.onUnlinked),
+  };
 }
 
 export interface PullRequestContextMenuProps extends PullRequestMenuTarget {
@@ -201,7 +231,10 @@ export function PullRequestContextMenu(props: PullRequestContextMenuProps) {
       cloneElement(props.render, undefined, props.children)
     );
   }
-  const { primary, secondary } = buildPullRequestMenuSections(actions, props);
+  const sections = buildPullRequestMenuSections(actions, props);
+  const { primary } = sections;
+  const secondary =
+    sections.unlink === undefined ? sections.secondary : [...sections.secondary, sections.unlink];
   const triggerProps = {
     "aria-expanded": open,
     className:
@@ -263,11 +296,15 @@ export function PullRequestContextMenu(props: PullRequestContextMenuProps) {
   );
 }
 
-export interface PullRequestMoreMenuProps extends PullRequestMenuTarget {
+export interface PullRequestMoreMenuProps extends Omit<PullRequestMenuTarget, "pullRequest"> {
+  /** Left out by the page of a request Octant cannot open anywhere else. */
+  readonly pullRequest?: PullRequestIdentity | undefined;
+  /** The request's own page on its forge, for one Octant only reads there. */
+  readonly openOnForge?: { readonly label: string; readonly onSelect: () => void } | undefined;
   readonly triggerLabel: string;
   readonly triggerClassName?: string | undefined;
   readonly trigger?: ReactNode | undefined;
-  /** Extra actions appended at the end (such as Close/Reopen on the pull request page). */
+  /** The page's own entries (Refresh, Close or Reopen), kept above Unlink. */
   readonly extraItems?: ReactNode | undefined;
 }
 
@@ -277,8 +314,16 @@ export interface PullRequestMoreMenuProps extends PullRequestMenuTarget {
  */
 export function PullRequestMoreMenu(props: PullRequestMoreMenuProps) {
   const actions = usePullRequestActions();
-  if (actions === undefined) return null;
-  const { primary, secondary } = buildPullRequestMenuSections(actions, props);
+  const { pullRequest } = props;
+  const sections =
+    actions === undefined || pullRequest === undefined
+      ? forgeMenuSections(props)
+      : buildPullRequestMenuSections(actions, { ...props, pullRequest });
+  const { primary, secondary, unlink } = sections;
+  const extras = props.extraItems;
+  const opens = primary.length > 0;
+  const rest = secondary.length > 0 || extras !== undefined || unlink !== undefined;
+  if (!opens && !rest) return null;
   return (
     <OctantMenuRoot>
       <OctantMenuTrigger
@@ -294,50 +339,34 @@ export function PullRequestMoreMenu(props: PullRequestMoreMenuProps) {
       <OctantMenuPortal>
         <OctantMenuPositioner align="end">
           <OctantMenuPopup aria-label={props.triggerLabel} className="min-w-[13rem] window-no-drag">
-            {primary.map((item) => (
-              <OctantMenuItem
-                {...(item.disabled === true ? { disabled: true } : {})}
-                key={item.value}
-                onClick={() => {
-                  if (item.disabled !== true) item.onSelect();
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="inline-flex size-(--oct-icon-md) shrink-0 items-center justify-center"
-                >
-                  {item.icon}
-                </span>
-                <span className="truncate">{item.label}</span>
-              </OctantMenuItem>
-            ))}
-            {secondary.length === 0 ? null : <OctantMenuSeparator />}
-            {secondary.map((item) => (
-              <OctantMenuItem
-                {...(item.disabled === true ? { disabled: true } : {})}
-                key={item.value}
-                onClick={() => {
-                  if (item.disabled !== true) item.onSelect();
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="inline-flex size-(--oct-icon-md) shrink-0 items-center justify-center"
-                >
-                  {item.icon}
-                </span>
-                <span className="truncate">{item.label}</span>
-              </OctantMenuItem>
-            ))}
-            {props.extraItems === undefined ? null : (
-              <>
-                <OctantMenuSeparator />
-                {props.extraItems}
-              </>
-            )}
+            {menuItems(primary)}
+            {opens && rest ? <OctantMenuSeparator /> : null}
+            {menuItems(secondary)}
+            {extras}
+            {unlink === undefined ? null : menuItems([unlink])}
           </OctantMenuPopup>
         </OctantMenuPositioner>
       </OctantMenuPortal>
     </OctantMenuRoot>
   );
+}
+
+function menuItems(items: ReadonlyArray<PullRequestMenuItemSpec>): ReactNode {
+  return items.map((item) => (
+    <OctantMenuItem
+      {...(item.disabled === true ? { disabled: true } : {})}
+      key={item.value}
+      onClick={() => {
+        if (item.disabled !== true) item.onSelect();
+      }}
+    >
+      <span
+        aria-hidden="true"
+        className="inline-flex size-(--oct-icon-md) shrink-0 items-center justify-center"
+      >
+        {item.icon}
+      </span>
+      <span className="truncate">{item.label}</span>
+    </OctantMenuItem>
+  ));
 }

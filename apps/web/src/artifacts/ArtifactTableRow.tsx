@@ -5,6 +5,8 @@ import { AgeCell } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ArtifactSyncStatus } from "./ArtifactSyncStatus";
 import { KIND_LABEL } from "./ArtifactCard";
+import { ArtifactKindMark } from "./ArtifactKindMark";
+import { ArtifactProject } from "./ArtifactProject";
 import { ArtifactTags } from "./ArtifactTags";
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
 
@@ -53,9 +55,12 @@ export function ArtifactTableRow(props: ArtifactTableRowProps) {
         type="button"
         variant="bare"
       >
-        <span className="oct-row-label surface-table__label">{entry.title}</span>
-        <span className="oct-meta surface-table__meta" id={`${rowId}-meta`}>
-          {entry.projectName ?? "No Project"} · {KIND_LABEL[entry.kind]}
+        <ArtifactKindMark kind={entry.kind} />
+        <span className="artifact-table-row__name">
+          <span className="oct-row-label surface-table__label">{entry.title}</span>
+          <span className="oct-meta surface-table__meta" id={`${rowId}-meta`}>
+            <ArtifactProject entry={entry} /> · {KIND_LABEL[entry.kind]}
+          </span>
         </span>
       </OctantButton>
       {/* Always drawn, so a row with no tags and no tag editing keeps its

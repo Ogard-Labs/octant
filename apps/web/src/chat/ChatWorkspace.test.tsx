@@ -4261,7 +4261,7 @@ describe("ChatWorkspace", () => {
     expect(screen.getByRole("menuitem", { name: "Export…" })).toBeVisible();
 
     await user.click(screen.getByRole("menuitem", { name: "New canvas…" }));
-    const dialog = await screen.findByRole("dialog", { name: "New Canvas" });
+    const dialog = await screen.findByRole("dialog", { name: "New" });
     expect(within(dialog).getByRole("region", { name: "Canvas tools" })).toBeVisible();
 
     // The canvas tools open as a dialog over the thread, and Escape closes it.
@@ -4320,7 +4320,7 @@ describe("ChatWorkspace", () => {
     expect(screen.queryByRole("menuitem", { name: "New canvas…" })).toBeNull();
     await user.click(show);
     expect(onOpenCanvas).toHaveBeenCalledWith(expect.objectContaining({ title: "Newer" }));
-    expect(screen.queryByRole("dialog", { name: "New Canvas" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New" })).toBeNull();
   });
 
   function recipeCanvasClient() {

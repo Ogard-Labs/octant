@@ -577,14 +577,14 @@ function deriveChatEnvironmentIdentity(
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
       label: input.projectName,
-      detail: "Virtual Project",
+      detail: "No folder",
       status: "available",
     });
   }
   return buildCompactIdentity({
     host: LOCAL_HOST_ID,
     label: "No Project",
-    detail: "Virtual context",
+    detail: "No folder",
     status: "available",
   });
 }

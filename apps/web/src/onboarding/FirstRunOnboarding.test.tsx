@@ -1144,7 +1144,7 @@ describe("FirstRunOnboarding", () => {
     const auto = screen.getByRole("radio", { name: /Auto/ });
     expect(auto).toBeDisabled();
     expect(auto).toHaveAccessibleDescription(
-      "This provider has no reviewer of its own, so this thread asks first.",
+      "Auto needs a reviewer, and this provider has none. You are asked instead.",
     );
     expect(screen.getByRole("radio", { name: /Ask first/ })).toHaveAttribute(
       "aria-checked",

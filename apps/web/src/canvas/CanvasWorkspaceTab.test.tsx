@@ -33,6 +33,11 @@ import { CANVAS_SELECTION_STALE_MESSAGE } from "./selectionAsk/canvasSelectionAs
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 import { installProseMirrorDom } from "./editor/proseMirrorDom.test-support";
 
+// A Canvas's code block colours its code through Monaco, which reads matchMedia
+// from a timer of its own and fails the file in jsdom after every test passed.
+// The code stays plain text here; colouring has its own tests.
+vi.mock("../code/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 const skillDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 const canvasTab = {
@@ -1901,6 +1906,11 @@ describe("CanvasWorkspaceTab", () => {
     // took the page's bare h2, 44px under the Canvas's 22px title.
     const title = cssDeclarations(".canvas-view__header h1")["font-size"];
     expect(title).toBe("var(--oct-text-xl)");
+    // Under a look a second heading is that size too, so the title takes the display
+    // step where the pane has room for it.
+    expect(cssDeclarations(".canvas-view[data-look] > .canvas-view__header h1")["font-size"]).toBe(
+      "var(--oct-text-3xl)",
+    );
     const lookless = ".canvas-view:not([data-look])";
     expect(cssDeclarations(`${lookless} h1.canvas-block__heading`)["font-size"]).toBe(title);
     expect(cssDeclarations(`${lookless} h2.canvas-block__heading`)["font-size"]).toBe(
@@ -3512,7 +3522,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     fireEvent.click(await screen.findByTestId("canvas-version-1"));
     expect(await screen.findByRole("heading", { name: "Version One Draft" })).toBeInTheDocument();
     expect(await screen.findByTestId("canvas-historical-banner")).toHaveTextContent(
-      "Viewing v1 (read-only historical version)",
+      "You are viewing version 1, an older version",
     );
 
     const getCallsBeforeAgentRevision = get.mock.calls.length;
@@ -4404,7 +4414,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     fireEvent.click(await screen.findByTestId("canvas-version-1"));
     await waitFor(() =>
       expect(screen.getByTestId("canvas-historical-banner")).toHaveTextContent(
-        "Viewing v1 (read-only historical version)",
+        "You are viewing version 1, an older version",
       ),
     );
     expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
@@ -4420,7 +4430,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     await waitFor(() => expect(history).toHaveBeenCalledTimes(2));
 
     expect(screen.getByTestId("canvas-historical-banner")).toHaveTextContent(
-      "Viewing v1 (read-only historical version)",
+      "You are viewing version 1, an older version",
     );
     expect(screen.getByTestId("design-studio-layer-list").textContent).toContain(
       "Archived Headline",

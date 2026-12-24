@@ -247,7 +247,7 @@ describe("ProviderSettingsView", () => {
     }
   });
 
-  it("adds no pane heading of its own and opens on the providers and their defaults before discovery", () => {
+  it("adds no pane heading of its own and opens on the providers before discovery, without the defaults", () => {
     renderProviderSettings(
       <ProviderSettingsView {...fixture()} discovery={<section aria-label="Find providers" />} />,
     );
@@ -258,14 +258,26 @@ describe("ProviderSettingsView", () => {
 
     const discovery = screen.getByRole("region", { name: "Find providers" });
     const providers = screen.getByRole("region", { name: "Providers" });
-    const defaults = screen.getByRole("region", { name: "Defaults" });
-    expect(within(defaults).getByLabelText("Permission persistence")).toBeVisible();
+    // The defaults stand in Advanced, the page's last fold.
+    expect(screen.queryByLabelText("Permission persistence")).not.toBeInTheDocument();
     expect(
-      providers.compareDocumentPosition(defaults) & Node.DOCUMENT_POSITION_FOLLOWING,
+      providers.compareDocumentPosition(discovery) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(
-      defaults.compareDocumentPosition(discovery) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+  });
+
+  it("asks for the first provider in one composed group with one button, and drops it once there is one", () => {
+    const { rerender } = renderProviderSettings(
+      <ProviderSettingsView {...fixture()} instances={[]} />,
+    );
+    expect(screen.getByText("Connect your first provider")).toBeVisible();
+    expect(screen.getAllByRole("button", { name: "Add provider" })).toHaveLength(1);
+
+    rerender(<ProviderSettingsView {...fixture()} />);
+    expect(screen.queryByText("Connect your first provider")).toBeNull();
+    // Adding another is the list's last row.
+    const add = screen.getAllByRole("button", { name: "Add provider" });
+    expect(add).toHaveLength(1);
+    expect(add[0]?.closest(".setaddrow")).not.toBeNull();
   });
 
   it("summarizes ready, setup-needed, and off providers before the list", () => {
@@ -692,7 +704,6 @@ describe("ProviderSettingsView", () => {
   });
 
   it("opens Add endpoint on the API providers and custom endpoints, with nothing chosen", async () => {
-    const user = userEvent.setup();
     const props = fixture({ instance: ollamaProvider() });
     renderAdding(<ModelEndpointSettingsView {...props} />);
 
@@ -2669,14 +2680,14 @@ describe("ProviderSettingsView", () => {
         accountLabel: "person@contoso.example",
       })),
     };
-    renderExpanded(<ModelEndpointSettingsView {...props} />);
+    const { rerender } = renderExpanded(<ModelEndpointSettingsView {...props} />);
     const card = screen.getByLabelText("Foundry relay");
-    const optIn = within(card).getByRole("checkbox", {
-      name: "Allow sign-in with a code from this computer's terminal for Foundry relay",
-    });
-    const save = within(card).getByRole("button", {
-      name: "Save Azure AI Foundry settings for Foundry relay",
-    });
+    const optInName = "Allow sign-in with a code from this computer's terminal for Foundry relay";
+    const saveName = "Save Azure AI Foundry settings for Foundry relay";
+    const optIn = within(card).getByRole("checkbox", { name: optInName });
+    const save = within(card).getByRole("button", { name: saveName });
+    // Nothing is changed yet, so there is nothing to save.
+    expect(save).toBeDisabled();
 
     // Off unless the person turns it on, and it names the host-local command.
     expect(optIn).not.toBeChecked();
@@ -2689,8 +2700,24 @@ describe("ProviderSettingsView", () => {
       authentication: "directory-oauth",
       deviceCodeSignIn: true,
     });
-    await user.click(optIn);
-    await user.click(save);
+    // The host keeps it, and the form starts over from what it kept.
+    const kept = directoryFoundryProvider();
+    rerender(
+      <ModelEndpointSettingsView
+        {...props}
+        instances={[
+          {
+            ...kept,
+            configuration: { ...kept.configuration, deviceCodeSignIn: true },
+            version: 2,
+          } as ProviderInstance,
+        ]}
+      />,
+    );
+    const saved = screen.getByLabelText("Foundry relay");
+    expect(within(saved).getByRole("button", { name: saveName })).toBeDisabled();
+    await user.click(within(saved).getByRole("checkbox", { name: optInName }));
+    await user.click(within(saved).getByRole("button", { name: saveName }));
     expect(saves[1]?.[1]).not.toHaveProperty("deviceCodeSignIn");
   });
 
@@ -3815,16 +3842,13 @@ describe("ProviderSettingsView", () => {
     expect(within(details).getByText(fact("Version v0.0.0-beta-18721"))).toBeVisible();
   });
 
-  it("surfaces active-session removal denial and the current-session permission default", () => {
+  it("surfaces active-session removal denial", () => {
     render(
       <ProviderSettingsView
         {...fixture({ error: "Stop active sessions before removing this provider." })}
       />,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Stop active sessions");
-    expect(screen.getByLabelText("Permission persistence")).toHaveTextContent(
-      "Current session only",
-    );
   });
 
   it("preserves draft edits within a version and resets them after authoritative recovery", async () => {
@@ -3930,7 +3954,9 @@ describe("ProviderSettingsView", () => {
     ).not.toBeVisible();
     await user.click(within(disclosure).getByText("Agent-eligible models"));
 
-    expect(screen.getByText(/Choosing one turns nothing on/)).toBeVisible();
+    expect(
+      screen.getByText("The models the composer offers when one message goes to several."),
+    ).toBeVisible();
     const toggle = screen.getByRole("switch", { name: "Model One from Existing CLI" });
     expect(toggle).not.toBeChecked();
     await user.click(toggle);
@@ -3981,7 +4007,7 @@ describe("ProviderSettingsView", () => {
     await user.click(within(fold("Agent-eligible models")).getByText("Agent-eligible models"));
 
     expect(screen.queryByRole("switch", { name: /Model One from/ })).toBeNull();
-    expect(screen.getByText(/No ready models yet/)).toBeVisible();
+    expect(screen.getByText(/^No model is ready yet\./)).toBeVisible();
   });
 
   it("offers a tool-verified endpoint model to the agent-eligible pool and withholds an unverified one", async () => {
@@ -5996,11 +6022,14 @@ describe("where Settings lists each provider kind", () => {
 
   it("offers one way in with no endpoints, where each sign-in says its terms once chosen", async () => {
     const user = userEvent.setup();
-    renderProviderSettings(<ModelEndpointSettingsView {...fixture()} instances={[]} />);
-
-    expect(screen.getByText("No model endpoints yet")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Add endpoint" }));
-    const dialog = screen.getByRole("dialog", { name: "Add provider" });
+    // With none, Advanced holds the row that adds the first and asks for it
+    // here, so the page draws no section of its own for it.
+    const { rerender } = renderProviderSettings(
+      <ModelEndpointSettingsView {...fixture()} addEndpointRequest={0} instances={[]} />,
+    );
+    expect(screen.queryByRole("heading", { name: "Model endpoints" })).not.toBeInTheDocument();
+    rerender(<ModelEndpointSettingsView {...fixture()} addEndpointRequest={1} instances={[]} />);
+    const dialog = await screen.findByRole("dialog", { name: "Add provider" });
     expect(within(dialog).queryByText(/Signing in accepts these terms/)).toBeNull();
     for (const [choice, action] of [
       [/^ChatGPT plan/, "Sign in with ChatGPT"],

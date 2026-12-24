@@ -23,10 +23,11 @@ function client(initial: BlockedToolsSnapshot, answer?: () => BlockedToolsResult
 describe("BlockedToolsSettings", () => {
   it("starts with nothing blocked and says what a block does", async () => {
     const { fake } = client(snapshot());
-    render(<BlockedToolsSettings client={fake} />);
-    expect(
-      await screen.findByText("No tool is blocked. Each provider runs its own."),
-    ).toBeVisible();
+    render(<BlockedToolsSettings client={fake} focusedSetting="blocked-tools" />);
+    const none = await screen.findByText("No tool is blocked. Each provider runs its own.");
+    expect(none).toBeVisible();
+    // A link to the blocked tools lands on the line that stands in for them.
+    await waitFor(() => expect(none.closest('[data-setting-id="blocked-tools"]')).toHaveFocus());
     expect(screen.getByText(BLOCKED_TOOLS_FACT)).toBeVisible();
   });
 

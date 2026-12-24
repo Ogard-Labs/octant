@@ -45,7 +45,7 @@ describe("Composer attachment", () => {
 });
 
 describe("Composer thread actions", () => {
-  it("offers the thread's own actions as a group of the add menu and runs the one chosen", async () => {
+  it("offers the thread's own actions under a caption of the add menu and runs the one chosen", async () => {
     const user = userEvent.setup();
     const markDone = vi.fn();
     const choose = vi.fn();
@@ -54,6 +54,7 @@ describe("Composer thread actions", () => {
         onFileSelected={vi.fn()}
         onRefused={vi.fn()}
         threadActions={[
+          { about: "draft", label: "Save draft", onSelect: vi.fn() },
           { label: "Mark done", onSelect: markDone },
           { label: "Use Canvas instead of Claude artifacts", onSelect: choose, disabled: true },
         ]}
@@ -61,6 +62,17 @@ describe("Composer thread actions", () => {
     );
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
     expect(await screen.findByRole("menuitem", { name: "Choose file…" })).toBeVisible();
+    // Three quiet captions, the message first and the draft's own actions last.
+    expect(
+      screen
+        .getAllByRole("group")
+        .map((group) => [group.firstElementChild?.textContent, group.childElementCount - 1]),
+    ).toEqual([
+      ["Add to message", 1],
+      ["Thread", 2],
+      ["Draft", 1],
+    ]);
+    expect(screen.getByRole("group", { name: "Draft" })).toBeVisible();
     expect(
       screen.getByRole("menuitem", { name: "Use Canvas instead of Claude artifacts" }),
     ).toHaveAttribute("aria-disabled", "true");

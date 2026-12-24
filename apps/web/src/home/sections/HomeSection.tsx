@@ -119,6 +119,8 @@ export interface HomeSectionProps {
   readonly id: string;
   /** Absent while a plugin's widget is not known yet: its name's place holds a bar. */
   readonly name?: string;
+  /** Nothing can fill the section again, so Customize offers to remove it rather than hide it. */
+  readonly gone?: boolean;
   /** The plugin a widget comes from, said after its name so its controls never pass as Octant's. */
   readonly pluginName?: string;
   /** The state every row in the section is in, for the sections that are one: its mark leads the heading. */
@@ -201,7 +203,8 @@ export function HomeSection(props: HomeSectionProps) {
   const nameId = useId();
   const state = homeSectionState(props);
   const { arrange, reading } = props;
-  const spokenName = props.name ?? props.id;
+  // Its controls say "this widget" where there is no name to say.
+  const spokenName = props.gone === true ? undefined : props.name;
   const list = props.view?.piece === "list" && props.body === undefined;
   // A list with no rows has nothing to see all of.
   const seeAll = list && state !== "ready" ? undefined : props.seeAll;
@@ -273,7 +276,7 @@ export function HomeSection(props: HomeSectionProps) {
           ) : (
             <OctantButton
               aria-describedby={count === undefined ? undefined : `${nameId}-count`}
-              aria-label={`See all of ${spokenName}${props.pluginName === undefined ? "" : ` · ${props.pluginName}`}`}
+              aria-label={`See all of ${props.name ?? "this widget"}${props.pluginName === undefined ? "" : ` · ${props.pluginName}`}`}
               className="home-section__destination window-no-drag"
               onClick={seeAll.onSelect}
               type="button"
@@ -290,7 +293,9 @@ export function HomeSection(props: HomeSectionProps) {
           </span>
         )}
         {props.headEnd}
-        {arrange === undefined ? null : <HomeSectionEnd arrange={arrange} name={spokenName} />}
+        {arrange === undefined ? null : (
+          <HomeSectionEnd arrange={arrange} gone={props.gone === true} name={spokenName} />
+        )}
       </header>
       <div className="home-section__body" inert={arrange !== undefined}>
         <HomeSectionBody {...props} state={state} />

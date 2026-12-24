@@ -492,15 +492,16 @@ export function buildSidebarNavigation(
 
 /**
  * Low-frequency destinations stay available without competing with the active
- * thread and Project tree. The profile menu is host-wide, while availability
- * remains mode-aware and fail-closed through the same input as primary nav.
+ * thread and Project tree. Like the primary places they are the same whichever
+ * kind of thread is in front, and fail closed through the same input: a page
+ * says itself what the host refuses there.
  */
 export function buildSidebarAppMenu(
   input: SidebarNavigationInput,
 ): ReadonlyArray<SidebarNavigationDescriptor & { readonly id: SidebarAppMenuDescriptorId }> {
   return [
     ...(input.agentsCenterEnabled ? [descriptors.agents] : []),
-    ...(input.activeMode !== "chat" && input.automationsEnabled ? [descriptors.automations] : []),
+    ...(input.automationsEnabled ? [descriptors.automations] : []),
     ...(input.artifactLibrary === "available" ? [descriptors["artifact-library"]] : []),
     ...(input.imageLibrary === "available" ? [descriptors["image-library"]] : []),
     ...(input.plugins === "available" ? [descriptors.plugins] : []),

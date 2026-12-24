@@ -93,7 +93,7 @@ describe("GuidedTour", () => {
     // The Tools step has no control in this window, so four steps remain, in order.
     expect(label()).toBe("1 of 4 · New thread");
     expect(screen.getByRole("dialog")).toHaveTextContent(
-      "Choose a Project or start with No project",
+      "Choose a Project or start with No Project",
     );
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(label()).toBe("2 of 4 · Projects");

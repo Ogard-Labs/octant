@@ -81,10 +81,10 @@ describe("the Access menu", () => {
     ]);
     const described = [
       ["Auto Recommended", "The provider's own reviewer approves"],
-      ["Ask first", "Asks before commands and edits"],
-      ["Accept edits", "Edits freely, asks before commands"],
-      ["Plan", "Read-only: no commands or edits"],
-      ["Full access", "No sandbox or prompts, still recorded"],
+      ["Ask first", "You approve each command and edit"],
+      ["Accept edits", "Edits go through, you approve commands"],
+      ["Plan", "Reads only: no commands or edits"],
+      ["Full access", "Nothing is asked. No sandbox, still recorded"],
     ];
     rows.forEach((row, index) => {
       const [name, description] = described[index] ?? [];
@@ -130,7 +130,7 @@ describe("the Access menu", () => {
     expect(onStrictChange).toHaveBeenLastCalledWith(false);
 
     await userEvent.click(
-      screen.getByRole("menuitem", { name: "Use Project’s Strict preference" }),
+      screen.getByRole("menuitem", { name: "Follow the Project’s Strict setting" }),
     );
     expect(onStrictChange).toHaveBeenLastCalledWith("inherit");
   });
@@ -175,7 +175,9 @@ describe("the Access menu", () => {
     expect(
       await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
     ).toHaveAccessibleDescription("From this Project");
-    expect(screen.queryByRole("menuitem", { name: "Use Project’s Strict preference" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Follow the Project’s Strict setting" }),
+    ).toBeNull();
     unmount();
 
     render(picker("thread"));
@@ -184,7 +186,7 @@ describe("the Access menu", () => {
       await screen.findByRole("menuitemcheckbox", { name: "Strict" }),
     ).toHaveAccessibleDescription("Set for this thread");
     expect(
-      screen.getByRole("menuitem", { name: "Use Project’s Strict preference" }),
+      screen.getByRole("menuitem", { name: "Follow the Project’s Strict setting" }),
     ).toBeInTheDocument();
   });
 });
@@ -198,7 +200,7 @@ describe("the approval control", () => {
     expect(trigger).toHaveTextContent("Ask first");
     expect(trigger.querySelectorAll("svg")).toHaveLength(2);
     expect(trigger.getAttribute("title")).toMatch(/^Access: Ask first\./);
-    expect(trigger).toHaveAccessibleDescription("Asks before commands and edits");
+    expect(trigger).toHaveAccessibleDescription("You approve each command and edit");
     await userEvent.click(trigger);
     expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
   });
@@ -214,7 +216,7 @@ describe("the approval control", () => {
       await userEvent.click(screen.getByRole("button", { name: "Access: Ask first" }));
       expect(await screen.findAllByRole("menuitemradio")).toHaveLength(5);
       expect(screen.getByRole("menuitemradio", { name: "Plan" })).toHaveAccessibleDescription(
-        "Read-only: no commands or edits",
+        "Reads only: no commands or edits",
       );
       expect(popup).not.toHaveBeenCalled();
     } finally {
@@ -337,7 +339,9 @@ describe("the sandbox at Full access in the mode picker", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Access:/ }));
     const item = await screen.findByRole("menuitemcheckbox", { name: /Strict/ });
     expect(item).toHaveAttribute("aria-disabled", "true");
-    expect(item).toHaveTextContent("can't run under Strict at Full access");
+    expect(item).toHaveTextContent(
+      "Strict at Full access needs Claude, Codex or an Octant model. Choose one to turn it on.",
+    );
   });
 
   it("lets an inherited sandbox be turned off on a provider that cannot keep it", async () => {
@@ -376,7 +380,7 @@ describe("the sandbox at Full access in the mode picker", () => {
     );
     await userEvent.click(
       await screen.findByRole("menuitem", {
-        name: "Use Strict protections instead of the legacy sandbox",
+        name: "Replace the legacy sandbox with Strict",
       }),
     );
     expect(onStrictChange).toHaveBeenCalledWith(true);

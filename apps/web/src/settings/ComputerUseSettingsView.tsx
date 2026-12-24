@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ComputerUseSetup } from "./ComputerUseSetup";
+import { useState, type ReactNode } from "react";
+import { ComputerUseSetup, computerUseWorks } from "./ComputerUseSetup";
 import { useComputerUseSetup, type ComputerBridge } from "./useComputerUseSetup";
 import {
   type ComputerUseSettings,
@@ -14,12 +14,67 @@ import { thisComputerName, useHostPlatform } from "../platform";
 import { getInjectedHostBridge } from "../shell/hostBridge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
-import { SettingRow, SettingsFold, SettingsSection, SettingsState } from "./primitives";
+import {
+  SettingRow,
+  SettingsEmptyRow,
+  SettingsFold,
+  SettingsSection,
+  SettingsStateWord,
+} from "./primitives";
 
 const NO_REMEMBERED_APPS: ReadonlyArray<RememberedComputerUseApp> = [];
 const NO_REMEMBERED_DESKTOP_FILES: ReadonlyArray<RememberedDesktopFileTransfer> = [];
 const NO_PROJECT_NAMES: ReadonlyMap<string, string> = new Map();
 
+const UPDATE_LABELS: Readonly<Record<ComputerUseStatus["update"], string>> = {
+  idle: "Not checked yet",
+  checking: "Checking for updates…",
+  downloading: "Downloading update…",
+  staged: "Update ready when computer-use threads finish",
+  current: "Up to date",
+  failed: "Update unavailable",
+};
+
+interface Standing {
+  readonly tone: "ok" | "attention" | "failed" | "off";
+  readonly word: string;
+}
+
+/**
+ * How Computer use is doing on this computer, in one word: what is left of its
+ * three steps (two permissions and a working test) once it is on.
+ */
+function computerUseStanding(input: {
+  readonly available: boolean;
+  readonly enabled: boolean;
+  readonly status: ComputerUseStatus | undefined;
+  readonly unreadable: boolean;
+}): Standing {
+  if (!input.available) return { tone: "off", word: "Not on this computer" };
+  if (input.unreadable || input.status?.permissionsUnavailable === true) {
+    return { tone: "failed", word: "Couldn’t check" };
+  }
+  if (input.status === undefined) return { tone: "off", word: "Checking…" };
+  if (!input.enabled) return { tone: "off", word: "Off" };
+  if (computerUseWorks(input.status, input.enabled)) return { tone: "ok", word: "Ready" };
+  // Without its driver no step can finish; the row under them says what to do.
+  if (input.status.driver === "failed" || input.status.driver === "unavailable") {
+    return { tone: "failed", word: "Driver not working" };
+  }
+  const steps =
+    (input.status.permissions.accessibility ? 0 : 1) +
+    (input.status.permissions.screenRecording ? 0 : 1) +
+    1;
+  return { tone: "attention", word: steps === 1 ? "Needs 1 step" : `Needs ${String(steps)} steps` };
+}
+
+/**
+ * Settings › Computer use. It opens with one row that says how Computer use is
+ * doing here. Where it cannot run, this computer's own set-up and driver rows
+ * stop there; the rest of the page (what was remembered, disposable desktops,
+ * devices) holds on every computer. While it needs set-up the steps stand open
+ * under the row, and once it works they fold away.
+ */
 export function ComputerUseSettingsView(props: {
   readonly settings: ComputerUseSettings;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => Promise<boolean> | boolean | void;
@@ -28,12 +83,25 @@ export function ComputerUseSettingsView(props: {
   readonly rememberedDesktopFiles?: ReadonlyArray<RememberedDesktopFileTransfer>;
   readonly projectNames?: ReadonlyMap<string, string>;
   readonly bridge?: ComputerBridge;
+  /** The page's other sections, between what is remembered and the tools. */
+  readonly children?: ReactNode;
+  /** The device tools' own rows, in the same fold as the driver's. */
+  readonly deviceTools?: ReactNode;
 }) {
   const bridge = props.bridge ?? getInjectedHostBridge();
   const computer = thisComputerName(useHostPlatform());
   const setup = useComputerUseSetup(bridge, props.settings.enabled);
-  const { status, busy, run } = setup;
+  const { status, error, busy, run } = setup;
   const supported = status?.supported === true;
+  // Only a desktop app that can answer for this computer has anything to set up.
+  const available = bridge?.getComputerUseStatus !== undefined && status?.supported !== false;
+  const standing = computerUseStanding({
+    available,
+    enabled: props.settings.enabled,
+    status,
+    unreadable: error !== undefined && status === undefined,
+  });
+  const works = computerUseWorks(status, props.settings.enabled);
   const rememberedApps = props.rememberedApps ?? NO_REMEMBERED_APPS;
   const projectNames = props.projectNames ?? NO_PROJECT_NAMES;
   const [forgettingKey, setForgettingKey] = useState<string>();
@@ -66,28 +134,28 @@ export function ComputerUseSettingsView(props: {
       setForgettingKey(undefined);
     }
   };
-  const updateLabels: Readonly<Record<ComputerUseStatus["update"], string>> = {
-    idle: "Not checked yet",
-    checking: "Checking for updates…",
-    downloading: "Downloading update…",
-    staged: "Update ready when computer-use threads finish",
-    current: "Up to date",
-    failed: "Update unavailable",
-  };
   return (
-    <section aria-label="Computer use" id="settings-computer-use">
-      <SettingsSection
-        title="Plugin"
-        description={`While on, agents on a supported provider can use apps on ${computer}. Under Strict, each app asks you first.`}
-      >
+    <section
+      aria-label="Computer use"
+      className="settings-section-stack"
+      id="settings-computer-use"
+    >
+      <SettingsSection title={`On ${computer}`}>
         <div className="setgroup">
           <SettingRow
             focused={props.focusedSetting === "computer-use-enabled"}
             settingId="computer-use-enabled"
             label="Computer use"
-            description={`Allow threads to request access to applications on ${computer}.`}
+            description={
+              available
+                ? `Agents on a supported provider can use apps on ${computer}. Under Strict, each app asks you first.`
+                : "Runs in the Octant desktop app on an Apple Silicon Mac."
+            }
             scope="host"
           >
+            <span role="status">
+              <SettingsStateWord tone={standing.tone}>{standing.word}</SettingsStateWord>
+            </span>
             <OctantSwitch
               label="Enable Computer use"
               describedBy="computer-use-enabled-description"
@@ -98,81 +166,30 @@ export function ComputerUseSettingsView(props: {
               }
             />
           </SettingRow>
+          {available && works ? (
+            <SettingsFold state="All set" title="Permissions and test">
+              <ComputerUseSetup
+                settings={props.settings}
+                onSettingsChange={props.onSettingsChange}
+                bridge={bridge}
+                setup={setup}
+              />
+            </SettingsFold>
+          ) : null}
         </div>
       </SettingsSection>
-      <ComputerUseSetup
-        settings={props.settings}
-        onSettingsChange={props.onSettingsChange}
-        bridge={bridge}
-        setup={setup}
-      />
-      <SettingsSection
-        title="Driver and updates"
-        description="Which driver version Octant runs, and when it checks for updates."
-      >
-        <div className="setgroup">
-          <SettingRow
-            focused={props.focusedSetting === "computer-use-version"}
-            settingId="computer-use-version"
-            label="Installed driver"
-            description="Octant bundles and manages its own copy of CuaDriver."
-            scope="host"
-          >
-            <span>
-              {status?.version === undefined ? "Unavailable" : `CuaDriver ${status.version}`}
-            </span>
-          </SettingRow>
-          <SettingRow
-            focused={props.focusedSetting === "computer-use-automatic-updates"}
-            settingId="computer-use-automatic-updates"
-            label="Automatic updates"
-            description="Check daily and upgrade after computer-use threads finish."
-            scope="host"
-          >
-            <OctantSwitch
-              label="Automatically update Computer use"
-              describedBy="computer-use-automatic-updates-description"
-              checked={props.settings.automaticUpdates}
-              disabled={busy}
-              onCheckedChange={(automaticUpdates) =>
-                props.onSettingsChange({
-                  computerUse: {
-                    ...props.settings,
-                    automaticUpdates,
-                    automaticUpdatesChosen: true,
-                  },
-                })
-              }
+      {available && !works ? (
+        <SettingsSection title="Set up">
+          <div className="setgroup">
+            <ComputerUseSetup
+              settings={props.settings}
+              onSettingsChange={props.onSettingsChange}
+              bridge={bridge}
+              setup={setup}
             />
-          </SettingRow>
-          <SettingRow
-            focused={props.focusedSetting === "computer-use-update-check"}
-            settingId="computer-use-update-check"
-            label="Update check"
-            description={
-              // The answer reads under the row's name, with the row's width,
-              // and the threads still running say why an update waits.
-              <span role="status">
-                {status === undefined ? "Checking driver…" : updateLabels[status.update]}
-                {status?.activeSessions
-                  ? ` · ${status.activeSessions} computer-use thread${status.activeSessions === 1 ? "" : "s"} active`
-                  : ""}
-              </span>
-            }
-            scope="host"
-          >
-            <OctantButton
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={busy || !supported || bridge?.checkComputerUseUpdates === undefined}
-              onClick={() => void run(bridge?.checkComputerUseUpdates)}
-            >
-              Check for updates
-            </OctantButton>
-          </SettingRow>
-        </div>
-      </SettingsSection>
+          </div>
+        </SettingsSection>
+      ) : null}
       {/* Both remembered lists are fold rows of one group, as Permissions'
           remembered approvals are; as two folded cards they were a second fold
           look. A remembered grant is authority, so one that exists opens its
@@ -184,19 +201,25 @@ export function ComputerUseSettingsView(props: {
             key={rememberedApps.length > 0 ? "apps" : "no-apps"}
             state={
               rememberedApps.length === 0
-                ? "None remembered"
+                ? "None"
                 : rememberedApps.length === 1
-                  ? "1 app remembered"
-                  : `${rememberedApps.length} apps remembered`
+                  ? "1 app"
+                  : `${rememberedApps.length} apps`
             }
+            // With none to land on, a link to them lands on the fold.
+            {...(rememberedApps.length === 0
+              ? {
+                  focused: props.focusedSetting === "computer-use-remembered-apps",
+                  settingId: "computer-use-remembered-apps",
+                }
+              : {})}
             title="Remembered applications"
           >
-            <p className="oct-meta">
-              Granted by “Remember for this Project” on a Computer use approval under Strict. Forget
-              one and the next thread asks again.
-            </p>
             {rememberedApps.length === 0 ? (
-              <SettingsState kind="empty">No remembered applications.</SettingsState>
+              <SettingsEmptyRow>
+                None yet. “Remember for this Project” on a Computer use approval under Strict adds
+                one.
+              </SettingsEmptyRow>
             ) : (
               <div className="setgroup">
                 {rememberedApps.map((entry, index) => {
@@ -204,7 +227,7 @@ export function ComputerUseSettingsView(props: {
                   const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
                   return (
                     <SettingRow
-                      description={`Threads in ${projectName} under Strict can use ${entry.appId} without asking.`}
+                      description="Threads there use it under Strict without asking."
                       focused={
                         index === 0 && props.focusedSetting === "computer-use-remembered-apps"
                       }
@@ -237,20 +260,24 @@ export function ComputerUseSettingsView(props: {
             key={rememberedDesktopFiles.length > 0 ? "files" : "no-files"}
             state={
               rememberedDesktopFiles.length === 0
-                ? "None remembered"
+                ? "None"
                 : rememberedDesktopFiles.length === 1
-                  ? "1 Project remembered"
-                  : `${rememberedDesktopFiles.length} Projects remembered`
+                  ? "1 Project"
+                  : `${rememberedDesktopFiles.length} Projects`
             }
+            {...(rememberedDesktopFiles.length === 0
+              ? {
+                  focused: props.focusedSetting === "computer-use-remembered-desktop-files",
+                  settingId: "computer-use-remembered-desktop-files",
+                }
+              : {})}
             title="Remembered desktop files"
           >
-            <p className="oct-meta">
-              Granted by “Remember for this Project” when an agent sends a file into a disposable
-              desktop on this computer under Strict below Full access. Forget one and the next file
-              asks again.
-            </p>
             {rememberedDesktopFiles.length === 0 ? (
-              <SettingsState kind="empty">No remembered desktop files.</SettingsState>
+              <SettingsEmptyRow>
+                None yet. “Remember for this Project” adds one when an agent sends a file into a
+                disposable desktop on this computer under Strict below Full access.
+              </SettingsEmptyRow>
             ) : (
               <div className="setgroup">
                 {rememberedDesktopFiles.map((entry, index) => {
@@ -258,7 +285,7 @@ export function ComputerUseSettingsView(props: {
                   const projectName = projectNames.get(String(entry.projectId)) ?? "Project";
                   return (
                     <SettingRow
-                      description={`Agents in ${projectName} under Strict below Full access send files into their desktops on this computer without asking.`}
+                      description="Agents there send files into their desktops under Strict without asking."
                       focused={
                         index === 0 &&
                         props.focusedSetting === "computer-use-remembered-desktop-files"
@@ -289,6 +316,81 @@ export function ComputerUseSettingsView(props: {
           </SettingsFold>
         </div>
       </SettingsSection>
+      {props.children}
+      {/* What Octant keeps current by itself is one fold, last: the driver on a
+          computer that can run it, then the device tools. */}
+      <div className="setgroup">
+        <SettingsFold
+          {...(status === undefined || !available ? {} : { state: UPDATE_LABELS[status.update] })}
+          title="Tool updates"
+        >
+          {!available ? null : (
+            <>
+              <SettingRow
+                focused={props.focusedSetting === "computer-use-version"}
+                settingId="computer-use-version"
+                label="Installed driver"
+                description="Octant's own copy, apart from any you installed yourself."
+                scope="host"
+              >
+                <span>
+                  {status?.version === undefined ? "Unavailable" : `CuaDriver ${status.version}`}
+                </span>
+              </SettingRow>
+              <SettingRow
+                focused={props.focusedSetting === "computer-use-automatic-updates"}
+                settingId="computer-use-automatic-updates"
+                label="Update the driver automatically"
+                description="Checks daily and upgrades after computer-use threads finish."
+                scope="host"
+              >
+                <OctantSwitch
+                  label="Automatically update Computer use"
+                  describedBy="computer-use-automatic-updates-description"
+                  checked={props.settings.automaticUpdates}
+                  disabled={busy}
+                  onCheckedChange={(automaticUpdates) =>
+                    props.onSettingsChange({
+                      computerUse: {
+                        ...props.settings,
+                        automaticUpdates,
+                        automaticUpdatesChosen: true,
+                      },
+                    })
+                  }
+                />
+              </SettingRow>
+              <SettingRow
+                focused={props.focusedSetting === "computer-use-update-check"}
+                settingId="computer-use-update-check"
+                label="Driver update check"
+                description={
+                  // The answer reads under the row's name, with the row's width,
+                  // and the threads still running say why an update waits.
+                  <span role="status">
+                    {status === undefined ? "Checking driver…" : UPDATE_LABELS[status.update]}
+                    {status?.activeSessions
+                      ? ` · ${status.activeSessions} computer-use thread${status.activeSessions === 1 ? "" : "s"} active`
+                      : ""}
+                  </span>
+                }
+                scope="host"
+              >
+                <OctantButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy || !supported || bridge?.checkComputerUseUpdates === undefined}
+                  onClick={() => void run(bridge?.checkComputerUseUpdates)}
+                >
+                  Check for updates
+                </OctantButton>
+              </SettingRow>
+            </>
+          )}
+          {props.deviceTools}
+        </SettingsFold>
+      </div>
     </section>
   );
 }

@@ -216,9 +216,9 @@ export function handoffAccountOf(
  * account of its kind names it: a move off a signed-out account read "Claude
  * Personal · claude-sonnet-4". Two endpoints or added agents that merely
  * share a driver are unrelated services, so one never names the other's
- * model. A model nobody names keeps its id, as the turn's own header shows it.
+ * model. A model nobody names keeps its id, as the turn's own foot line shows it.
  */
-function handoffModelNameOf(
+export function handoffModelNameOf(
   groups: ReadonlyArray<PickerGroup>,
   selection: TranscriptProviderSelection,
   account: HandoffAccount | undefined,

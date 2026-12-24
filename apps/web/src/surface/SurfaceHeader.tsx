@@ -70,7 +70,7 @@ export interface SurfaceRefresh {
   /** When the page last read its content; absent before the first answer. */
   readonly updatedAt?: number | undefined;
   readonly busy?: boolean;
-  /** The last read failed, so what the page shows is older than it. */
+  /** The last read failed, so what the page shows is from the one before. */
   readonly failed?: boolean;
   /** Absent while there is nothing the page could read again. */
   readonly onRefresh?: (() => void) | undefined;
@@ -155,15 +155,23 @@ function HeaderRefresh(props: SurfaceRefresh) {
   const at = updatedAt === undefined ? undefined : new Date(updatedAt);
   return (
     <>
-      <span className="oct-meta surface-header__freshness" role="status">
+      <span
+        className="oct-meta surface-header__freshness"
+        data-failed={failed ? "" : undefined}
+        role="status"
+      >
         {busy && (failed || at === undefined) ? (
           "Checking…"
-        ) : failed ? (
-          "Last refresh failed"
-        ) : at === undefined ? null : (
-          <time dateTime={at.toISOString()} title={absoluteTimeFormatter.format(at)}>
-            {`Updated ${relativeTimeLabel(at.toISOString(), now.getTime())}`}
-          </time>
+        ) : (
+          <>
+            {failed ? "Couldn't refresh" : null}
+            {failed && at !== undefined ? " · " : null}
+            {at === undefined ? null : (
+              <time dateTime={at.toISOString()} title={absoluteTimeFormatter.format(at)}>
+                {`Updated ${relativeTimeLabel(at.toISOString(), now.getTime())}`}
+              </time>
+            )}
+          </>
         )}
       </span>
       {onRefresh === undefined ? null : (

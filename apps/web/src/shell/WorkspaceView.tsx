@@ -2113,6 +2113,7 @@ function renderCodeTab(
   codeController: CodeController,
   transfer: ReturnType<typeof usePersonalMove>,
 ): React.ReactNode {
+  const openProviderSettings = props.onOpenProviderSettings ?? props.onOpenSettings;
   if (
     tab.kind === "code-pr" &&
     tab.pullRequest !== undefined &&
@@ -2358,7 +2359,7 @@ function renderCodeTab(
               onThreadHandedOff: (threadId: string, outcome: ThreadHandOffOutcome) =>
                 props.onThreadHandedOff?.(threadId, outcome, "code"),
             })}
-        {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
+        {...(openProviderSettings === undefined ? {} : { onOpenSettings: openProviderSettings })}
       />
     </Suspense>
   );
@@ -3456,13 +3457,11 @@ function renderNonCodeTab(
   }
   if (tab.kind === "browser") {
     return props.browserAutomationClient === undefined ? (
-      // A pane's state: the mark, one line, one muted line with the reason.
-      // It said "Browser unavailable" over the tab's own title and a sentence
-      // about an automation client.
+      // The words every tool uses for a pane it cannot open in.
       <OctantEmpty
-        message="This computer has no Browser to open pages in."
-        state="warning"
-        title="Browser is unavailable"
+        detail="This computer has no Browser to open pages in."
+        layout="line"
+        title="Browser can't open here"
       />
     ) : (
       <Suspense fallback={<OctantEmpty state="loading" title="Loading browser" />}>

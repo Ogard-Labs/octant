@@ -295,17 +295,18 @@ describe("WindowChrome", () => {
     // The hover fill is the design system's neutral soft ink (--oct-fg-soft),
     // the same feedback .shell-icon-button gives, still no accent.
     expect(cssRule(".window-chrome__button:hover")).toContain("background: var(--oct-fg-soft);");
-    // "On" is a control pressed into the page, not the pointed-at wash: a
-    // toggle that was on looked like one being hovered.
+    // "On" is the wash every selected thing wears, stronger than the pointed-at
+    // one, so a toggle that is on is told from one that is off in light too.
     // A pressed toggle and an open menu trigger share the one rule, so the two
-    // cannot drift into two looks. The tool row's pressed segment is lifted
-    // inside its tray instead (see the alignment contract).
-    const pressed = cssRule('.window-chrome__button[aria-pressed="true"]');
-    expect(pressed).toContain("background: var(--octant-control);");
+    // cannot drift into two looks, and a pointer over one that is on leaves it.
+    // The tool row's pressed segment is lifted inside its tray instead (see the
+    // alignment contract).
+    const pressed =
+      /\.window-chrome__button\[aria-expanded="true"\],\s*\.window-chrome__button\[aria-pressed="true"\],\s*\.window-chrome__button\[aria-expanded="true"\]:hover,\s*\.window-chrome__button\[aria-pressed="true"\]:hover \{([^}]*)\}/.exec(
+        shellStyles,
+      )?.[1];
+    expect(pressed).toContain("background: var(--oct-wash-selected);");
     expect(pressed).not.toContain("box-shadow");
-    expect(shellStyles).toMatch(
-      /\.window-chrome__button\[aria-expanded="true"\],\s*\.window-chrome__button\[aria-pressed="true"\] \{/,
-    );
   });
 
   it("keeps the window chrome's toggles above every rail reader layer", () => {
@@ -843,10 +844,17 @@ describe("WindowChrome", () => {
     expect(coarse).toMatch(
       /:focus-within\s*>\s*\.sidebar-navigation__thread\s*\{\s*padding-inline-end: 32px;/,
     );
-    // The fork mark stands left of that action, in the room the row keeps for both.
-    expect(coarse).toMatch(/\.sidebar-navigation__thread-lineage \{\s*right: 32px;/);
+    // The fork mark stands left of that action, in the room the row keeps for
+    // both. Nowhere else does a forked row keep room of its own.
     expect(coarse).toMatch(
-      /thread-lineage\s*\)\s*>\s*\.sidebar-navigation__thread\s*\{\s*padding-inline-end: 56px;/,
+      /\[data-has-lineage="true"\]:has\(\.sidebar-navigation__thread-actions\)\s*>\s*\.sidebar-navigation__thread\s*\{\s*padding-inline-end: 56px;/,
+    );
+    expect(shellStyles.match(/data-has-lineage/g)).toHaveLength(3);
+    expect(shellStyles.match(/data-has-lineage[^{]*\{[^}]*padding/g)).toHaveLength(1);
+    expect(shellStyles).not.toContain("thread-lineage)");
+    // With a pointer it comes with the actions, and what it covers fades.
+    expect(shellStyles).toMatch(
+      /\[data-has-lineage="true"\]:is\([^{]*\)\s*\.sidebar-navigation__thread-copy\s*\{\s*mask-image: linear-gradient\(to left, transparent 80px, black 96px\);\s*\}/,
     );
   });
 

@@ -1308,7 +1308,15 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         </div>
       )}
 
-      <div className="canvas-spreadsheet__formula-bar" data-testid="canvas-spreadsheet-formula-bar">
+      <div
+        className={
+          still
+            ? "canvas-spreadsheet__formula-bar"
+            : "canvas-spreadsheet__formula-bar canvas-block__tools"
+        }
+        data-in-use={(view.query ?? "") === "" ? undefined : "true"}
+        data-testid="canvas-spreadsheet-formula-bar"
+      >
         {still ? (
           <span className="canvas-spreadsheet__cell-ref" aria-label="Selected cells">
             {shownAddress}

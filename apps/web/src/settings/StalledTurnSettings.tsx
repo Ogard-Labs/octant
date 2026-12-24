@@ -19,8 +19,7 @@ export function StalledTurnSettings({
     <SettingsSection title="Stalled turns">
       <div className="setgroup">
         <SettingRow
-          description="Notices a turn when its provider sends nothing for this long, and ends it under Strict."
-          more="A tool call the provider reports as running is not silence, up to the tool-call pause limit. Changes to this limit and the two below apply from the next turn."
+          description="Notices a turn whose provider sends nothing for this long outside a running tool call, and ends it under Strict."
           focused={focusedSetting === settingId("stalled-turn-limit")}
           label="Stalled-turn limit"
           scope="host"
@@ -34,10 +33,9 @@ export function StalledTurnSettings({
         {/* The other three limits are rarely changed, so they stand folded. */}
         <SettingsFold title="More limits">
           <SettingRow
-            description="How long a turn can stall at Full access."
+            description="A thread under Strict keeps the limit above at every level."
             atDefault={props.settings.fullAccessStalledTurnLimitMinutes === null}
             defaultValue="Off"
-            more="Off by default, since Full access adds no limit of Octant's own; a thread under Strict keeps the stalled-turn limit above at every level."
             focused={focusedSetting === settingId("full-access-stalled-turn-limit")}
             label="Stalled-turn limit at Full access"
             scope="host"
@@ -53,7 +51,7 @@ export function StalledTurnSettings({
             />
           </SettingRow>
           <SettingRow
-            description="Pauses the stalled-turn limit for up to this long while a running tool call has not finished."
+            description="How long a running tool call can hold off the stalled-turn limit."
             focused={focusedSetting === settingId("provider-tool-call-pause-limit")}
             label="Tool-call pause limit"
             scope="host"
@@ -67,8 +65,7 @@ export function StalledTurnSettings({
             />
           </SettingRow>
           <SettingRow
-            description="Stops a provider session that only runs background work once its thread has had no turn for this long."
-            more="Background work is something like a dev server. Its tasks stop with it."
+            description="Stops background work, such as a dev server, once its thread has had no turn for this long."
             focused={focusedSetting === settingId("background-session-idle-limit")}
             label="Background work limit"
             scope="host"

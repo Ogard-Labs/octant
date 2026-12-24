@@ -335,7 +335,7 @@ function FolderlessDraftScene() {
 /**
  * New thread's list of Projects over the draft it opens from: the search
  * field, the current Project first and marked, each with its computer and
- * folder and its number, then No project.
+ * folder and its number, then No Project.
  */
 function NewThreadProjectsScene() {
   return (
@@ -1043,7 +1043,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
   },
   {
-    // The character field's Customize fold, open, with a set of its own.
+    // The character field's Adjust fold, open, with a set of its own.
     id: "settings-background-custom",
     render: () => (
       <SettingsView

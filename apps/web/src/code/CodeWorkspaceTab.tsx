@@ -204,6 +204,7 @@ export default function CodeWorkspaceTab(props: {
     ...(testListing.unreadable === undefined
       ? {}
       : { testsUnreadable: { reason: testListing.unreadable, onRetry: testListing.retry } }),
+    ...(testListing.reading ? { testsReading: true as const } : {}),
   };
   return (
     <div
@@ -309,7 +310,8 @@ export default function CodeWorkspaceTab(props: {
           onRequestFileRefresh={editorFile.refresh}
           {...(editorFile.file === undefined &&
           testListing.definitions === undefined &&
-          testListing.unreadable === undefined
+          testListing.unreadable === undefined &&
+          !testListing.reading
             ? {}
             : { projections })}
           tab={props.tab}
@@ -323,20 +325,20 @@ export default function CodeWorkspaceTab(props: {
  * Load the host's repository test definitions for the thread's checkout.
  *
  * The definitions are authoritative and the renderer never invents one, so
- * until the host has answered there is no projection to hand the pane — the
- * workspace says the tests are unavailable rather than showing an empty picker
- * that looks like a repository without tests. Loading is scoped to the Tests
- * tab because discovery reads the checkout, and no other surface needs it.
- */
-/**
- * The Tests tab's listing, and why the checkout could not be read when that is
- * why there is none. The host refuses a listing of a checkout it cannot reach
- * as waiting or unavailable; the tab then says so as every checkout tool does,
- * with Try again, instead of calling itself a restored tab with no tests.
+ * until the host has answered the tab says it is loading them rather than
+ * showing an empty picker that looks like a repository without tests. Loading
+ * is scoped to the Tests tab because discovery reads the checkout, and no
+ * other surface needs it.
+ *
+ * The host refuses a listing of a checkout it cannot reach as waiting or
+ * unavailable; the tab then says so as every checkout tool does, with Try
+ * again, instead of calling itself a restored tab with no tests.
  */
 interface CodeTestListingRead {
   readonly definitions?: ReadonlyArray<CodeRepositoryTestDefinition>;
   readonly unreadable?: string;
+  /** The host has been asked and has not answered. */
+  readonly reading: boolean;
   readonly retry: () => void;
 }
 
@@ -348,26 +350,32 @@ function useCodeTestDefinitions(options: {
 }): CodeTestListingRead {
   const [definitions, setDefinitions] = useState<ReadonlyArray<CodeRepositoryTestDefinition>>();
   const [unreadable, setUnreadable] = useState<string>();
+  const [answered, setAnswered] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((count) => count + 1), []);
   const { client, enabled, threadId, checkoutId } = options;
+  const reads =
+    enabled && client.listTests !== undefined && threadId !== undefined && checkoutId !== undefined;
 
   useEffect(() => {
     const listTests = client.listTests?.bind(client);
     if (!enabled || listTests === undefined || threadId === undefined || checkoutId === undefined) {
       setDefinitions(undefined);
       setUnreadable(undefined);
+      setAnswered(false);
       return;
     }
     let active = true;
     void listTests(threadId, checkoutId)
       .then((listing) => {
         if (!active) return;
+        setAnswered(true);
         setDefinitions(listing.definitions);
         setUnreadable(undefined);
       })
       .catch((error: unknown) => {
         if (!active) return;
+        setAnswered(true);
         setDefinitions(undefined);
         setUnreadable(
           error instanceof CodeClientFailure &&
@@ -382,6 +390,7 @@ function useCodeTestDefinitions(options: {
   return {
     ...(definitions === undefined ? {} : { definitions }),
     ...(unreadable === undefined ? {} : { unreadable }),
+    reading: reads && !answered,
     retry,
   };
 }

@@ -116,7 +116,7 @@ export function useCloudMachineProjectWakeStatus(input: {
       kind: "suspended",
       tone: "warning",
       role: "status",
-      text: `${project.name} is suspended. Resume it in Settings › Permissions.`,
+      text: `${project.name} is suspended. Resume it in Settings › Computers & devices.`,
     };
   }
 

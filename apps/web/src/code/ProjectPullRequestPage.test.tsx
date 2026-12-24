@@ -23,7 +23,8 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ProjectPullRequestReviewPane } from "./ProjectPullRequestReviewPane";
-import { checksSummary } from "./ProjectPullRequestSupport";
+import { checksSummary, mergeCaution } from "./ProjectPullRequestSupport";
+import { PullRequestActionsContext, type PullRequestActions } from "./PullRequestActionsMenu";
 import { MAX_PULL_REQUEST_LINE_DRAFTS, pullRequestLineDraftsKey } from "./pullRequestLineDrafts";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
@@ -110,18 +111,39 @@ function detailView(
   });
 }
 
-function renderPage(extra: Partial<Parameters<typeof DockProjectPullRequestReviewTool>[0]> = {}) {
+/** The window's own pull request destinations, as the shell gives every page. */
+function menuActions(): PullRequestActions {
+  return {
+    activeMode: "code",
+    openInSidePanel: vi.fn(),
+    openAsTab: vi.fn(),
+    openInBrowser: vi.fn(),
+    openInSystemBrowser: vi.fn(),
+    copyLink: vi.fn(),
+    addressOf: (identity) => `https://github.acme.example/${String(identity.number)}`,
+  };
+}
+
+function renderPage(
+  extra: Partial<Parameters<typeof DockProjectPullRequestReviewTool>[0]> = {},
+  actions = menuActions(),
+) {
   const view = detailView();
   return render(
-    <DockProjectPullRequestReviewTool
-      layout="page"
-      load={async () => view}
-      query={query}
-      refresh={async () => view}
-      {...extra}
-    />,
+    <PullRequestActionsContext.Provider value={actions}>
+      <DockProjectPullRequestReviewTool
+        layout="page"
+        load={async () => view}
+        query={query}
+        refresh={async () => view}
+        {...extra}
+      />
+    </PullRequestActionsContext.Provider>,
   );
 }
+
+const menuWords = async () =>
+  (await screen.findAllByRole("menuitem")).map((item) => item.textContent?.trim());
 
 /** Refresh sits in the page's "…" menu, and on the dock's own bar. */
 async function refreshDetail(user: ReturnType<typeof userEvent.setup>): Promise<void> {
@@ -505,6 +527,114 @@ describe("the pull-request reading pane", () => {
     expect(screen.getByRole("button", { name: "Merge method" })).toBeDisabled();
   });
 
+  describe("what Merge looks like", () => {
+    const merged = async (method: "squash" | "merge" | "rebase") => ({
+      status: "merged" as const,
+      number: 12,
+      method,
+      mergedAt: decodeUtcTimestamp("2026-08-22T08:00:00.000Z"),
+    });
+    const observed = (overrides: Partial<CodeProjectPullRequestDetailObserved>) => {
+      const view = detailView();
+      if (view.detail.state !== "observed") throw new Error("expected observed detail");
+      return { ...view, detail: { ...view.detail, ...overrides } };
+    };
+    const green: Partial<CodeProjectPullRequestDetailObserved> = {
+      checks: [{ name: "lint", state: "success" }],
+      reviews: [{ author: "reviewer", state: "approved", body: "" }],
+      reviewDecision: "approved",
+    };
+    const open = (
+      overrides: Partial<CodeProjectPullRequestDetailObserved>,
+      extra: Partial<Parameters<typeof DockProjectPullRequestReviewTool>[0]> = {},
+    ) => {
+      const view = observed(overrides);
+      renderPage({
+        load: async () => view,
+        refresh: async () => view,
+        onMerge: merged,
+        ...extra,
+      });
+    };
+
+    it("fills the button only when the checks and reviews are green", async () => {
+      open(green);
+      const merge = await screen.findByRole("button", { name: "Squash and merge" });
+      await waitFor(() => expect(merge).toBeEnabled());
+      expect(merge).toHaveAttribute("data-variant", "default");
+      expect(merge).not.toHaveAccessibleDescription(/failing|requested|missing/);
+    });
+
+    it.each([
+      [
+        "a check failed",
+        { ...green, checks: [{ name: "unit tests", state: "failure" }] },
+        "1 check failing.",
+      ],
+      [
+        "changes are requested",
+        {
+          ...green,
+          reviews: [{ author: "reviewer", state: "changes-requested", body: "" }],
+          reviewDecision: "changes-requested",
+        },
+        "Changes requested.",
+      ],
+      [
+        "the reviewer who asked for changes only commented since",
+        {
+          ...green,
+          reviews: [
+            { author: "reviewer", state: "changes-requested", body: "" },
+            { author: "reviewer", state: "commented", body: "One more thing." },
+          ],
+        },
+        "Changes requested.",
+      ],
+    ] satisfies ReadonlyArray<
+      readonly [string, Partial<CodeProjectPullRequestDetailObserved>, string]
+    >)("steps back with the reason beside it while %s", async (_when, overrides, reason) => {
+      open(overrides);
+      const merge = await screen.findByRole("button", { name: "Squash and merge" });
+      await waitFor(() => expect(merge).toBeEnabled());
+      expect(merge).toHaveAttribute("data-variant", "secondary");
+      expect(merge).toHaveAccessibleDescription(reason);
+      expect(screen.getByText(reason)).toBeVisible();
+      // Merging stays the person's call: it asks once, as ever.
+      await userEvent.click(merge);
+      expect(screen.getByRole("button", { name: "Confirm merge" })).toBeVisible();
+    });
+
+    it("steps back while the forge is set to merge it by itself", async () => {
+      const view = observed(green);
+      if (view.detail.state !== "observed") throw new Error("expected observed detail");
+      expect(
+        mergeCaution({
+          detail: view.detail,
+          freshness: view.freshness,
+          gitlab: false,
+          mergeInProgress: true,
+        }),
+      ).toBe("GitHub merges it by itself when it is ready.");
+      expect(
+        mergeCaution({ detail: view.detail, freshness: view.freshness, gitlab: false }),
+      ).toBeUndefined();
+    });
+  });
+
+  it("leaves out the comments section while there are none", async () => {
+    const view = detailView();
+    if (view.detail.state !== "observed") throw new Error("expected observed detail");
+    const without = { ...view, detail: { ...view.detail, comments: [] } };
+    const { unmount } = renderPage();
+    expect(await screen.findByRole("button", { name: "1 comment" })).toBeVisible();
+    unmount();
+    renderPage({ load: async () => without, refresh: async () => without });
+    expect(await screen.findByRole("region", { name: "Checks" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Comments" })).toBeNull();
+    expect(screen.queryByText("No comments")).toBeNull();
+  });
+
   it("keeps the toolbar to Open chat and one menu that opens, copies and refreshes", async () => {
     const user = userEvent.setup();
     renderPage({ onOpenChat: vi.fn() });
@@ -515,30 +645,23 @@ describe("the pull-request reading pane", () => {
         .map((button) => button.getAttribute("aria-label")),
     ).toEqual(["Open chat", "More pull request actions"]);
     await user.click(within(toolBar).getByRole("button", { name: "More pull request actions" }));
-    const items = (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
-    expect(items).toEqual(expect.arrayContaining(["Open on GitHub", "Copy link", "Refresh"]));
+    expect(await menuWords()).toEqual([
+      "Open in side panel",
+      "Open as a tab",
+      "Open in Browser",
+      "Open in system browser",
+      "Copy link",
+      "Refresh",
+    ]);
   });
 
-  it("opens a pull request on the Project's own host from the menu", async () => {
+  it("opens a pull request in the system browser from the menu, by its own identity", async () => {
     const user = userEvent.setup();
-    const openExternal = vi.fn();
-    const baseView = detailView();
-    if (baseView.detail.state !== "observed") throw new Error("expected observed detail");
-    const url = "https://github.acme.example/Ogard-Labs/octant/pull/42";
-    const onEnterprise = { ...baseView, detail: { ...baseView.detail, url } };
-    render(
-      <MarkdownLinkActionsContext.Provider value={{ openExternal }}>
-        <DockProjectPullRequestReviewTool
-          layout="page"
-          load={async () => onEnterprise}
-          query={query}
-          refresh={async () => onEnterprise}
-        />
-      </MarkdownLinkActionsContext.Provider>,
-    );
+    const actions = menuActions();
+    renderPage({}, actions);
     await user.click(await screen.findByRole("button", { name: "More pull request actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Open on GitHub" }));
-    expect(openExternal).toHaveBeenCalledWith(url);
+    await user.click(await screen.findByRole("menuitem", { name: "Open in system browser" }));
+    expect(actions.openInSystemBrowser).toHaveBeenCalledWith(query);
   });
 
   it("lists the failing check first in the status column", async () => {
@@ -748,14 +871,22 @@ describe("the pull-request reading pane", () => {
     expect(act).toHaveBeenCalledWith({ kind: "close", ...query });
   });
 
-  it("offers Unlink from this thread first in More actions when the pull request is open in a thread", async () => {
+  it("ends More actions with Unlink from thread when the pull request is open in a thread", async () => {
     const user = userEvent.setup();
     const onUnlinkFromThread = vi.fn(async () => ({ status: "ok" }) as const);
-    renderPage({ onUnlinkFromThread });
+    renderPage({ onUnlinkFromThread, act: vi.fn(), loadActionContext: actionContext });
     await user.click(await screen.findByRole("button", { name: "More pull request actions" }));
-    const items = await screen.findAllByRole("menuitem");
-    expect(items[0]).toHaveAccessibleName("Unlink from this thread");
-    await user.click(items[0] as HTMLElement);
+    expect(await menuWords()).toEqual([
+      "Open in side panel",
+      "Open as a tab",
+      "Open in Browser",
+      "Open in system browser",
+      "Copy link",
+      "Refresh",
+      "Close pull request",
+      "Unlink from thread",
+    ]);
+    await user.click(screen.getByRole("menuitem", { name: "Unlink from thread" }));
     expect(onUnlinkFromThread).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Unlinked from this thread.")).toBeVisible();
   });
@@ -765,7 +896,7 @@ describe("the pull-request reading pane", () => {
     const message = "This thread changed in another window. Try again.";
     renderPage({ onUnlinkFromThread: async () => ({ status: "refused", message }) as const });
     await user.click(await screen.findByRole("button", { name: "More pull request actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Unlink from this thread" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Unlink from thread" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
   });
 
@@ -1687,7 +1818,7 @@ describe("a pull request that is a layer of a stack", () => {
     const confirmation = await screen.findByRole("region", { name: "Confirm stack merge" });
     expect(confirmation).toHaveTextContent("A merge commit avoids that.");
     await user.click(screen.getByRole("button", { name: "Merge method" }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Merge commit" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Create merge commit" }));
     expect(confirmation).not.toHaveTextContent("A merge commit avoids that.");
   });
 
@@ -1985,7 +2116,7 @@ describe("merging a GitLab merge request", () => {
       { onMerge: vi.fn() },
       { mergeability: "unknown", ...detail },
     );
-    expect(await screen.findByRole("button", { name: "Merge commit" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Create merge commit" })).toBeDisabled();
   });
 
   it("a GitLab merge request offers only the methods its project allows", async () => {
@@ -1995,12 +2126,12 @@ describe("merging a GitLab merge request", () => {
 
     await user.click(await screen.findByRole("button", { name: "Merge method" }));
     expect((await screen.findAllByRole("menuitemradio")).map((item) => item.textContent)).toEqual([
-      "Merge commit",
+      "Create merge commit",
     ]);
     await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: "Merge commit" }));
+    await user.click(screen.getByRole("button", { name: "Create merge commit" }));
     const confirmation = screen.getByRole("region", { name: "Confirm merge request merge" });
-    expect(confirmation).toHaveTextContent("Merge commit · !12");
+    expect(confirmation).toHaveTextContent("Create merge commit · !12");
     await user.click(within(confirmation).getByRole("button", { name: "Confirm merge" }));
     expect(onMerge).toHaveBeenCalledWith("merge", head);
   });
@@ -2019,14 +2150,42 @@ describe("merging a GitLab merge request", () => {
     expect(await screen.findByText("Reads merge requests.")).toBeVisible();
     await waitFor(() => expect(loadSwitches).toHaveBeenCalledWith(gitlabQuery));
     expect(
-      screen.queryByRole("button", { name: /^(Merge commit|Squash and merge|Rebase and merge)$/ }),
+      screen.queryByRole("button", {
+        name: /^(Create merge commit|Squash and merge|Rebase and merge)$/,
+      }),
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "Merge method" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Merge when ready" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Auto-fix" })).toBeNull();
+    // The note stands where the guide would, not above the merge status.
+    expect(screen.queryByRole("note")).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "Guide" }));
     expect(screen.getByRole("note")).toHaveTextContent(
       "The reviewer and the Guide do not run on GitLab.",
     );
+  });
+
+  it("opens the merge request on its own GitLab from the shared menu", async () => {
+    const user = userEvent.setup();
+    const openExternal = vi.fn();
+    const view = gitlabView(undefined);
+    if (view.detail.state !== "observed") throw new Error("expected observed detail");
+    render(
+      <PullRequestActionsContext.Provider value={menuActions()}>
+        <MarkdownLinkActionsContext.Provider value={{ openExternal }}>
+          <DockProjectPullRequestReviewTool
+            layout="page"
+            load={async () => view}
+            query={gitlabQuery}
+            refresh={async () => view}
+          />
+        </MarkdownLinkActionsContext.Provider>
+      </PullRequestActionsContext.Provider>,
+    );
+    await user.click(await screen.findByRole("button", { name: "More merge request actions" }));
+    expect(await menuWords()).toEqual(["Open on GitLab", "Refresh"]);
+    await user.click(screen.getByRole("menuitem", { name: "Open on GitLab" }));
+    expect(openExternal).toHaveBeenCalledWith(view.detail.url);
   });
 
   it("the author may turn off Merge when ready without merge rights", async () => {
@@ -2066,7 +2225,9 @@ describe("merging a GitLab merge request", () => {
       expect(screen.queryByRole("switch", { name: "Merge when ready" })).toBeNull(),
     );
     expect(
-      screen.queryByRole("button", { name: /^(Merge commit|Squash and merge|Rebase and merge)$/ }),
+      screen.queryByRole("button", {
+        name: /^(Create merge commit|Squash and merge|Rebase and merge)$/,
+      }),
     ).toBeNull();
   });
 
@@ -2179,7 +2340,7 @@ describe("merging a GitLab merge request", () => {
       { methods: ["merge"], viewerMayMerge: true, train: true },
       { onMerge: async () => ({ status: "queued", number: 12 }) as const },
     );
-    await user.click(await screen.findByRole("button", { name: "Merge commit" }));
+    await user.click(await screen.findByRole("button", { name: "Create merge commit" }));
     await user.click(screen.getByRole("button", { name: "Confirm merge" }));
     expect(
       await screen.findByText(
@@ -2205,7 +2366,9 @@ describe("merging a GitLab merge request", () => {
     renderGitlab(undefined, { onMerge: vi.fn() });
     expect(await screen.findByText("Reads merge requests.")).toBeVisible();
     expect(
-      screen.queryByRole("button", { name: /^(Merge commit|Squash and merge|Rebase and merge)$/ }),
+      screen.queryByRole("button", {
+        name: /^(Create merge commit|Squash and merge|Rebase and merge)$/,
+      }),
     ).toBeNull();
   });
 

@@ -15,6 +15,8 @@ const NOT_SHOWN: Readonly<Record<string, string>> = {
     "modal and portalled; it opens from a button in the gallery, so it is not in the page until pressed",
   OctantConfirmDialog:
     "modal and portalled; it opens from a button in the gallery, so it is not in the page until pressed",
+  OctantFormDialog:
+    "modal and portalled; it opens from a button in the gallery, so it is not in the page until pressed",
   OctantSheet:
     "modal and portalled; it opens from a button in the gallery, so it is not in the page until pressed",
   OctantDialogPresence:

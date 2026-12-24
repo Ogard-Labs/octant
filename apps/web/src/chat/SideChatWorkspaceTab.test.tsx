@@ -230,9 +230,7 @@ describe("SideChatWorkspaceTab", () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "This tab’s Side Chat conversation no longer exists.",
-      ),
+      expect(screen.getByRole("alert")).toHaveTextContent("This conversation no longer exists"),
     );
     expect(screen.queryByRole("region", { name: "Chat workspace" })).toBeNull();
   });

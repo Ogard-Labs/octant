@@ -7,6 +7,7 @@ import {
   type ThreadRowActivity,
   threadRowStatusInput,
 } from "./navigationModel";
+import { isFinishedThread } from "./runningNow";
 
 export const ACTIVITY_VIEW_STORAGE_KEY = "octant.sidebar.activity-view.v1";
 export const ALL_ACTIVITY_VIEW_MODES = ["chat", "work", "code"] as const;
@@ -294,7 +295,8 @@ export function buildSidebarFolderView(input: {
  * The list under its state headings, in the order a person would act on them
  * (maintainer decision, 2026-12-23): the pins and coordinators, what needs
  * them, what runs, what finished and nobody has looked at, and then everything
- * else as Earlier. Each group lists its newest threads first. With no thread
+ * else as Earlier, a turn that failed or stopped at a limit under its own word.
+ * Each group lists its newest threads first. With no thread
  * in any of the three states, "Earlier" would name every row there is, so the
  * rest stands without it.
  */
@@ -314,7 +316,7 @@ export function buildSidebarStatusView(input: {
     if (thread.pinned === true || thread.coordinator === true) return PINNED_GROUP_ID;
     if (thread.activity === "attention") return NEEDS_YOU_GROUP_ID;
     if (isListedWorking(thread)) return WORKING_GROUP_ID;
-    return thread.activity === "unread" ? FINISHED_GROUP_ID : EARLIER_GROUP_ID;
+    return isFinishedThread(thread) ? FINISHED_GROUP_ID : EARLIER_GROUP_ID;
   };
   const placed = Map.groupBy(rows, groupIdFor);
   const inAState = [NEEDS_YOU_GROUP_ID, WORKING_GROUP_ID, FINISHED_GROUP_ID].some((id) =>

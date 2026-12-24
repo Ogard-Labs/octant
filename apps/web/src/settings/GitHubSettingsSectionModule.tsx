@@ -1,5 +1,6 @@
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import { GitHubConnectionSettings } from "./GitHubConnectionSettings";
+import { SettingsSection, SettingsState } from "./primitives";
 
 export interface GitHubSettingsSectionModuleProps {
   readonly githubClient?: GithubClient | undefined;
@@ -16,12 +17,11 @@ export interface GitHubSettingsSectionModuleProps {
 export default function GitHubSettingsSectionModule(props: GitHubSettingsSectionModuleProps) {
   if (props.githubClient === undefined) {
     return (
-      <section aria-label="GitHub" id="settings-github">
-        <p>
-          GitHub is set up on the computer that owns it. Open Settings there to set it up or inspect
-          the account.
-        </p>
-      </section>
+      <SettingsSection id="settings-github" title="GitHub">
+        <SettingsState kind="empty">
+          GitHub is set up on the computer running Octant. Open Settings there.
+        </SettingsState>
+      </SettingsSection>
     );
   }
   return (

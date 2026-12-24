@@ -536,6 +536,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools allow provider cloud sessions remote sandbox execution opt in consent model charges",
         },
         {
+          id: settingId("provider-permission-persistence"),
+          label: "Permission persistence",
+          scope: "host",
+          keywords:
+            "permission persistence approvals remember this project current session allow for this session defaults",
+        },
+        {
           id: settingId("claude-in-chrome"),
           label: "Claude in Chrome",
           scope: "host",
@@ -1710,7 +1717,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("computer-use-setup"),
           label: "Guided setup",
           scope: "host",
-          keywords: "computer use setup onboarding permissions resume",
+          keywords:
+            "computer use setup onboarding permission permissions resume accessibility screen recording system settings macos",
         },
         {
           id: settingId("computer-use-test"),
@@ -1738,15 +1746,9 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("computer-use-automatic-updates"),
-          label: "Automatic updates",
+          label: "Update the driver automatically",
           scope: "host",
           keywords: "automatic updates upgrade",
-        },
-        {
-          id: settingId("computer-use-permission-actions"),
-          label: "Computer use permissions",
-          scope: "app",
-          keywords: "permission permissions accessibility screen recording system settings macos",
         },
         {
           id: settingId("computer-use-update-check"),
@@ -1822,27 +1824,20 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       keywords:
         "permissions protected files secrets ssh keys credentials remembered websites sites origins browser always allow forget remembered tool approvals extension tools revoke trust allowed access network safe networks servers ssh trusted hosts domains address ranges local network this mac private network overlay egress proxy refused recently refused trust allow outbound connections",
       settings: [
-        ...[
-          ["sandbox-restrictions", "Sandbox restrictions"],
-          ["sandbox-policy-summary", "Effective sandbox protection"],
-          ["sandbox-policy-folders", "Allowed sandbox folders"],
-          ["sandbox-policy-add-folder", "Add an allowed folder"],
-          ["sandbox-policy-blocked-actions", "Blocked actions"],
-          ["sandbox-policy-network", "Sandbox network"],
-          ["sandbox-policy-services", "Sandbox local services"],
-          ["sandbox-policy-local-services", "Local service exceptions"],
-          ["sandbox-policy-credentials", "Sandbox credentials"],
-          ["sandbox-policy-denials", "Recently blocked actions"],
-          ["sandbox-policy-save", "Save sandbox restrictions"],
-        ].map(([id, label]) => ({
-          id: settingId(id ?? "sandbox-restrictions"),
-          label: label ?? "Sandbox restrictions",
-          description:
-            "Configure sandbox limits, inherited policy and precise remembered exceptions.",
+        {
+          id: settingId("browser-site-approvals"),
+          label: "Remembered websites",
+          scope: "host",
           keywords:
-            "sandbox restrictions allowed folders read only write network blocked session project exception",
-          scope: "host" as const,
-        })),
+            "remembered websites browser origin site approval allow always forget revoke open page permission",
+        },
+        {
+          id: settingId("tool-approvals"),
+          label: "Remembered tool approvals",
+          scope: "host",
+          keywords:
+            "remembered tool approvals mcp plugin extension server project allow always revoke ask again permission",
+        },
         {
           id: settingId("protected-files"),
           label: "Protected files",
@@ -1868,20 +1863,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Block a tool",
           scope: "host",
           keywords: "blocked tools block add provider tool deny disallowedTools",
-        },
-        {
-          id: settingId("browser-site-approvals"),
-          label: "Remembered websites",
-          scope: "host",
-          keywords:
-            "remembered websites browser origin site approval allow always forget revoke open page permission",
-        },
-        {
-          id: settingId("tool-approvals"),
-          label: "Remembered tool approvals",
-          scope: "host",
-          keywords:
-            "remembered tool approvals mcp plugin extension server project allow always revoke ask again permission",
         },
         {
           id: settingId("network-limits"),
@@ -1911,6 +1892,34 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "ssh config 1password ssh agent keys discover unregistered servers aliases proactive",
         },
+        {
+          id: settingId("sandbox-strict"),
+          label: "Strict for new threads",
+          scope: "host",
+          keywords:
+            "strict protections on off state general folder threads project default where set sandbox",
+        },
+        ...[
+          ["sandbox-restrictions", "Configure protections"],
+          ["sandbox-policy-summary", "Effective sandbox protection"],
+          ["sandbox-policy-folders", "Allowed sandbox folders"],
+          ["sandbox-policy-add-folder", "Add an allowed folder"],
+          ["sandbox-policy-blocked-actions", "Blocked actions"],
+          ["sandbox-policy-network", "Sandbox network"],
+          ["sandbox-policy-services", "Sandbox local services"],
+          ["sandbox-policy-local-services", "Local service exceptions"],
+          ["sandbox-policy-credentials", "Sandbox credentials"],
+          ["sandbox-policy-denials", "Recently blocked actions"],
+          ["sandbox-policy-save", "Save sandbox restrictions"],
+        ].map(([id, label]) => ({
+          id: settingId(id ?? "sandbox-restrictions"),
+          label: label ?? "Configure protections",
+          description:
+            "Configure sandbox limits, inherited policy and precise remembered exceptions.",
+          keywords:
+            "sandbox restrictions allowed folders read only write network blocked session project exception",
+          scope: "host" as const,
+        })),
       ],
     },
     {
@@ -1918,6 +1927,24 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       keywords:
         "limits octant own limits unattended tool steps turns wake-ups wakeups messages shield denials pull requests watch auto-fix waiting follow-ups workflows how many how long",
       settings: [
+        {
+          id: settingId("limits-changed"),
+          label: "Changed limits",
+          scope: "host",
+          keywords: "changed limits summary show reset all defaults back to default",
+        },
+        {
+          id: settingId("resource-maxAgents"),
+          label: "Agents at once",
+          scope: "host",
+          keywords: "agent limit agents at once subagent helper concurrency parallel how many",
+        },
+        {
+          id: settingId("limits-spend-ceiling"),
+          label: "Spend ceiling",
+          scope: "host",
+          keywords: "spending limit budget money cost cap tokens thread project ceiling",
+        },
         {
           id: settingId("tool-steps-per-turn"),
           label: "Tool steps kept per turn",
@@ -2074,6 +2101,18 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "check item reference op vault found locked missing test",
         },
         {
+          id: settingId("thread-secrets-active"),
+          label: "Active secrets",
+          scope: "host",
+          keywords: "active thread secrets revoke token password agent time left end",
+        },
+        {
+          id: settingId("thread-secrets-remembered"),
+          label: "Remembered secrets",
+          scope: "host",
+          keywords: "remembered thread secrets forget delete token saved keychain",
+        },
+        {
           id: settingId("secret-store-aws-cli"),
           label: "AWS command line",
           scope: "host",
@@ -2125,18 +2164,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "credential commands new command binding 1password op fixed command code project recipient executable environment references approval",
         },
-        {
-          id: settingId("thread-secrets-active"),
-          label: "Active secrets",
-          scope: "host",
-          keywords: "active thread secrets revoke token password agent time left end",
-        },
-        {
-          id: settingId("thread-secrets-remembered"),
-          label: "Remembered secrets",
-          scope: "host",
-          keywords: "remembered thread secrets forget delete token saved keychain",
-        },
       ],
     },
     {
@@ -2145,10 +2172,22 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         "memory remember person preferences past threads other projects forget learn privacy no trace distill",
       settings: [
         {
+          id: settingId("person-memory-entry"),
+          label: "What Octant remembers",
+          scope: "host",
+          keywords: "entries remembered edit delete source thread",
+        },
+        {
           id: settingId("person-memory"),
           label: "Remember across threads",
           scope: "host",
           keywords: "memory remember across threads projects on off automatic",
+        },
+        {
+          id: settingId("past-thread-search"),
+          label: "Search past threads",
+          scope: "host",
+          keywords: "search past threads earlier other projects what did we do tool",
         },
         {
           id: settingId("person-memory-sync"),
@@ -2170,10 +2209,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "allow another computer approve join owner enable enrollment where shared memory is kept",
         },
         {
-          id: settingId("past-thread-search"),
-          label: "Search past threads",
+          id: settingId("person-memory-excluded-project"),
+          label: "Projects kept out of memory",
           scope: "host",
-          keywords: "search past threads earlier other projects what did we do tool",
+          keywords: "projects kept out excluded remember again",
         },
         {
           id: settingId("person-memory-exclude"),
@@ -2182,22 +2221,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "keep project out of memory exclude private",
         },
         {
-          id: settingId("person-memory-excluded-project"),
-          label: "Projects kept out of memory",
-          scope: "host",
-          keywords: "projects kept out excluded remember again",
-        },
-        {
           id: settingId("person-memory-untraced"),
           label: "Threads that leave no trace",
           scope: "host",
           keywords: "threads leave no trace private allow memory",
-        },
-        {
-          id: settingId("person-memory-entry"),
-          label: "What Octant remembers",
-          scope: "host",
-          keywords: "entries remembered edit delete source thread",
         },
         {
           id: settingId("person-memory-forget"),
@@ -2339,8 +2366,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-devices"),
           label: "Computers and devices on Octant Connect",
           scope: "host",
-          keywords:
-            "octant connect computers devices list show in this app sign out everywhere lost phone take off",
+          keywords: "octant connect computers devices list show in this app sign out take off",
           partOf: settingId("connect-address"),
         },
         {
@@ -2376,6 +2402,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Delete the profile copy",
           scope: "host",
           keywords: "octant connect profile copy delete remove picture name",
+          partOf: settingId("connect-address"),
+        },
+        {
+          id: settingId("connect-sign-out-everywhere"),
+          label: "Sign out of Octant Connect everywhere",
+          scope: "host",
+          keywords: "octant connect sign out everywhere every computer device lost phone stolen",
           partOf: settingId("connect-address"),
         },
         {
@@ -2622,12 +2655,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "vitest test workers processes parallel",
         },
         {
-          id: settingId("resource-maxAgents"),
-          label: "Agent limit",
-          scope: "host",
-          keywords: "subagent helper concurrency",
-        },
-        {
           id: settingId("resource-cpuTargetPercent"),
           label: "CPU limit for new work",
           scope: "host",
@@ -2665,6 +2692,25 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "refresh resources hardware cpu memory load",
         },
         {
+          id: settingId("host-automatic-startup"),
+          label: "Automatic startup",
+          scope: "host",
+          keywords: "automatic startup launch at login start",
+        },
+        {
+          id: settingId("host-lifecycle"),
+          label: "Restart or stop",
+          scope: "host",
+          keywords: "background service host process stop restart lifecycle",
+        },
+        {
+          id: settingId("host-memory-limits"),
+          label: "Memory limits",
+          scope: "host",
+          keywords:
+            "memory limits low very low pressure ram gigabytes gb automatic custom critical",
+        },
+        {
           id: settingId("reset-layout"),
           label: "Pane layout",
           scope: "app",
@@ -2676,25 +2722,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "app",
           keywords: "reset window size position native bounds",
           nativeRequired: "nativeBoundsAvailable",
-        },
-        {
-          id: settingId("host-automatic-startup"),
-          label: "Automatic startup",
-          scope: "host",
-          keywords: "automatic startup launch at login start",
-        },
-        {
-          id: settingId("host-memory-limits"),
-          label: "Memory limits",
-          scope: "host",
-          keywords:
-            "memory limits low very low pressure ram gigabytes gb automatic custom critical",
-        },
-        {
-          id: settingId("host-lifecycle"),
-          label: "Background service",
-          scope: "host",
-          keywords: "host process stop restart",
         },
       ],
     },
@@ -2735,18 +2762,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "export my data download everything this computer holds readable file privacy",
         },
         {
-          id: settingId("thread-retention"),
-          label: "Thread retention",
-          scope: "host",
-          keywords: "thread type retention window purge journal erase delete history",
-        },
-        {
-          id: settingId("todo-list-host"),
-          label: "Keep the to-do list on",
-          scope: "host",
-          keywords: "to-dos list host hub paired computer this computer where",
-        },
-        {
           id: settingId("tool-call-records"),
           label: "Keep tool inputs and outputs",
           scope: "host",
@@ -2761,6 +2776,24 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "xcode derived data deriveddata build folders cache stale orphaned disk space remove",
         },
+        {
+          id: settingId("todo-list-host"),
+          label: "Keep the to-do list on",
+          scope: "host",
+          keywords: "to-dos list host hub paired computer this computer where",
+        },
+        {
+          id: settingId("thread-retention"),
+          label: "Thread retention",
+          scope: "host",
+          keywords: "thread type retention window how long history is kept forever days expired",
+        },
+        {
+          id: settingId("thread-retention-purge"),
+          label: "Purge thread history",
+          scope: "host",
+          keywords: "purge erase delete thread history permanently expired remove",
+        },
       ],
     },
     {
@@ -2769,11 +2802,10 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         "diagnostics support failure report journal growth capabilities wire version computer id instance readiness store replay clients uptime data map files paths where stored location artifacts credentials keychain caches what leaves this machine",
       settings: [
         {
-          id: settingId("data-map"),
-          label: "Data map",
+          id: settingId("host-health"),
+          label: "Health",
           scope: "host",
-          keywords:
-            "data map privacy stored location journal projections artifacts credentials keychain secret-service caches provider calls update checks marketplace",
+          keywords: "health status working problem wrong database memory unexpected stop readiness",
         },
         {
           id: settingId("troubleshoot-octant"),
@@ -2796,10 +2828,24 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "export diagnostics evidence packet support redacted safe sealed receipt provider storage network remote auth migration confinement process cleanup",
         },
         {
+          id: settingId("copy-support-details"),
+          label: "Copy the details for support",
+          scope: "host",
+          keywords:
+            "copy details for support versions wire computer id instance capabilities readings database events",
+        },
+        {
           id: settingId("journal-growth"),
           label: "Journal growth",
           scope: "host",
           keywords: "journal growth events per day kind rows database size diagnostics",
+        },
+        {
+          id: settingId("data-map"),
+          label: "Data map",
+          scope: "host",
+          keywords:
+            "data map privacy stored location journal projections artifacts credentials keychain secret-service caches provider calls update checks marketplace",
         },
       ],
     },

@@ -16,7 +16,7 @@ export interface DraftEnvironmentProps {
   readonly focused: boolean;
   /** The computer the thread will start on. */
   readonly computer: { readonly name: string; readonly thisComputer: boolean };
-  /** The Project the thread will start in and its folder; absent for No project. */
+  /** The Project the thread will start in and its folder; absent for No Project. */
   readonly project?: { readonly name: string; readonly folder?: string | undefined } | undefined;
   /**
    * Code: what the thread starts from before the person chooses in the
@@ -126,7 +126,7 @@ export function DraftEnvironment(props: DraftEnvironmentProps) {
               />
               <EnvironmentRow
                 icon={Folder}
-                label={props.project?.name ?? "No project"}
+                label={props.project?.name ?? "No Project"}
                 {...(folder === undefined || folder === ""
                   ? {}
                   : { path: homeRelativePath(folder), title: folder })}

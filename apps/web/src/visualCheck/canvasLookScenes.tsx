@@ -27,6 +27,7 @@ import {
   CanvasPageSetupPanel,
 } from "../canvas/CanvasPageSetupPanel";
 import { CreateCanvasDraft, type CanvasCreationContext } from "../canvas/CreateCanvasDraft";
+import { CANVAS_RECIPES } from "./canvasRecipeFixtures";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
@@ -688,13 +689,13 @@ function NewCanvasDialog(props: { readonly children: ReactNode }) {
   return (
     <OctantDialog
       className="chat-workspace__canvas-dialog"
-      label="New Canvas"
+      label="New"
       labelledBy="visual-new-canvas-title"
       onClose={() => undefined}
       open
     >
       <section aria-label="Canvas tools" className="chat-workspace__canvas">
-        <OctantDialogHeader title="New Canvas" titleId="visual-new-canvas-title" />
+        <OctantDialogHeader title="New" titleId="visual-new-canvas-title" />
         <section aria-label="Create Canvas" className="canvas-create-panel">
           {props.children}
         </section>
@@ -704,9 +705,8 @@ function NewCanvasDialog(props: { readonly children: ReactNode }) {
 }
 
 /**
- * New Canvas on a host that offers no recipes: Blank and New document under
- * Documents, the quick starts of Slides and data a tab away, and Import
- * document… at the start of the footer.
+ * New Canvas: the host's templates as drawn tiles in their groups, New
+ * document chosen, and Import document… at the start of the footer.
  */
 function CreateStartsScene() {
   return (
@@ -720,6 +720,7 @@ function CreateStartsScene() {
         }
         onCancel={() => undefined}
         onCreate={async () => null}
+        sources={{ recipes: CANVAS_RECIPES, libraryTemplates: [], skillTemplates: [] }}
       />
     </NewCanvasDialog>
   );
@@ -1385,7 +1386,7 @@ export const CANVAS_LOOK_RENDERERS = [
   {
     id: CANVAS_CREATE_STARTS_SCENE,
     render: () => <CreateStartsScene />,
-    settled: drawn(".canvas-start-from__option"),
+    settled: drawn(".canvas-start-from .picture-tile"),
   },
   {
     id: CANVAS_SHEET_PAPER_SCENE,
@@ -1527,7 +1528,7 @@ export const CANVAS_LOOK_RENDERERS = [
       await drawn(
         '[data-scene-part="blocks"] [data-block-kind="spreadsheet"] .canvas-selection-ask',
       )();
-      await drawn(".canvas-deck__slide > .canvas-selection-ask")();
+      await drawn(".canvas-deck__asking > .canvas-selection-ask")();
       await facesLoaded();
     },
   },

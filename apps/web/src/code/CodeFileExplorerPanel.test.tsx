@@ -313,7 +313,7 @@ describe("CodeFileExplorerPanel", () => {
   it("explains an unbound thread instead of showing an empty tree", () => {
     render(<CodeFileExplorerPanel onOpenFile={vi.fn()} />);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "This Code thread is not bound to a checkout",
+      "Files can't open hereThis thread has no checkout, so there are no repository files to list.",
     );
   });
 });

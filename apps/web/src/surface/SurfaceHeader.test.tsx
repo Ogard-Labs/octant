@@ -175,14 +175,22 @@ describe("the header's Refresh", () => {
         refresh={{
           label: "Refresh board",
           failed: true,
-          updatedAt: Date.now(),
+          updatedAt: Date.now() - 5.5 * 60_000,
           onRefresh: vi.fn(),
         }}
         title="Board"
       />,
     );
-    // An age from an earlier read would contradict the failure.
-    expect(screen.getByRole("status")).toHaveTextContent("Last refresh failed");
+    // The age is of what the page still shows, not of the read that failed.
+    expect(screen.getByRole("status")).toHaveTextContent(/^Couldn't refresh · Updated 5m ago$/);
+
+    rerender(
+      <SurfaceHeader
+        refresh={{ label: "Refresh board", failed: true, onRefresh: vi.fn() }}
+        title="Board"
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent(/^Couldn't refresh$/);
   });
 
   it("ignores a press while it reads, and keeps the focus the press put on it", () => {

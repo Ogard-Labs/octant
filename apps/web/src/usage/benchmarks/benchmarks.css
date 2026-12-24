@@ -93,16 +93,12 @@
   gap: var(--oct-space-3);
 }
 
-/* In Settings a suite's own fields are the rows of one grey group, as every
-   Settings form stands: the label at the row's start, the control 288px wide
-   ending on the content edge. Labels stacked over full-width fields with no
-   group read as a different page. */
+/* In Settings a suite's own fields are rows, as every Settings form stands:
+   the label at the row's start, the control 288px wide ending on the content
+   edge. Labels stacked over full-width fields read as a different page. */
 .settings-view .benchmark-editor__fields {
   gap: 0;
-  background: var(--oct-settings-card-fill);
-  border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .settings-view .benchmark-editor__fields > .usage-workspace__field {
@@ -414,13 +410,8 @@
   overflow-wrap: anywhere;
 }
 
-/* In Settings an empty list is the shared empty line (`SettingsEmptyRow`) in
-   a one-row grey group, as every other Settings list draws it; a title, a
-   sentence and a button in a card was a fourth look of it. */
+/* In Settings an empty list is the shared empty line (`SettingsEmptyRow`)
+   under the section's hairline, as every other Settings list draws it. */
 .settings-view .benchmarks .surface-section > .setempty {
-  padding: var(--oct-space-3) var(--oct-space-4);
-  background: var(--oct-settings-card-fill);
-  border-radius: var(--oct-radius-md);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+  border-top: 1px solid var(--oct-hairline);
 }

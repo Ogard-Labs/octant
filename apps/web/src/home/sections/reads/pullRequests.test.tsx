@@ -225,7 +225,7 @@ describe("Pull requests on Home", () => {
     renderSection(
       "pull-requests",
       withView({ ...pullRequestView([]), freshness: { status: "empty" } }, { onOpenAll }),
-      { counts: { needYou: 0, working: 1 } },
+      { counts: { needYou: 0, working: 1, finished: 0 } },
     );
 
     expect(await screen.findByText("Pull requests have not been checked yet.")).toBeVisible();
@@ -263,7 +263,7 @@ describe("Pull requests on Home", () => {
           },
         ],
       } as CodeProjectPullRequestView),
-      { counts: { needYou: 0, working: 1 } },
+      { counts: { needYou: 0, working: 1, finished: 0 } },
     );
 
     expect(await screen.findByText("Some Projects have not been checked yet.")).toBeVisible();

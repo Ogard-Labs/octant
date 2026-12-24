@@ -454,7 +454,7 @@ describe("message queue controls", () => {
     const list = await screen.findByRole("list");
     const reason = screen.getByRole("status");
     expect(reason).toHaveTextContent(
-      /^2 messages held.*Interrupted.*Thread settings changed.*requeue/i,
+      /^2 messages held.*Interrupted.*Settings changed since these were written\. Change them back and choose Resume queue, or remove/i,
     );
     expect(reason.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const resume = screen.getByRole("button", { name: "Resume queue" });

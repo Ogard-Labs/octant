@@ -1,3 +1,5 @@
+import type { MiniatureSection } from "../CanvasMiniature";
+
 /**
  * What the Assets panel inserts. Page sections are written with the frame
  * kit's section classes and tokens alone, so they take the design's look;
@@ -5,7 +7,7 @@
  * hold. Nothing here loads anything or runs script.
  */
 export interface StudioSectionPattern {
-  readonly id: string;
+  readonly id: MiniatureSection;
   readonly label: string;
   readonly html: string;
 }

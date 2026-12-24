@@ -712,7 +712,10 @@ modelId }`, and the model picker is provider-first. Each Claude instance is
   renderer surface lists alongside them). The
   composer of an open Chat, Work, or Code thread also carries a **Create
   image…** icon beside attach and dictate. It opens the same generation sheet,
-  scoped to that thread, so the result lands there as a thread artifact.
+  scoped to that thread, so the result lands there as a thread artifact. The
+  sheet asks for the prompt first; the profile, model, quality, size or shape
+  and count stand in rows under it, and while a job runs each picture is awaited
+  in a frame of the shape that was asked for.
   The agent's tool is offered in Chat, Work, and Code turns whose provider
   carries app-managed tools (never a Side Chat; in a turn the host runs as
   itself, such as a routine's, only where the Project holds a kept choice

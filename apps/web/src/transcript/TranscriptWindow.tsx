@@ -26,6 +26,7 @@ import { TranscriptFindBar } from "./TranscriptFindBar";
 import { RevealHiddenStepsContext } from "./revealHiddenSteps";
 import { TranscriptFindSeedContext } from "./transcriptFindSeed";
 import { ThreadFindContext, useHostTurnMatches, type ThreadFindMode } from "./threadFind";
+import { watchShortThread } from "./shortThread";
 import { TranscriptOutline, type TranscriptOutlinePreview } from "./TranscriptOutline";
 import { ArrowDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -502,6 +503,13 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     if (trailRef.current !== null) observer.observe(trailRef.current);
     return () => observer.disconnect();
   }, [align, hasLead, hasTrail]);
+
+  useLayoutEffect(() => {
+    const scroll = scrollElementRef.current;
+    return scroll === null
+      ? undefined
+      : watchShortThread(scroll, [leadRef.current, listRef.current, trailRef.current]);
+  }, [hasLead, hasTrail]);
 
   function rememberPosition(scroll: HTMLElement): void {
     if (

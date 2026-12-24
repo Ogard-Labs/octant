@@ -125,7 +125,7 @@ it("says a server that is not Linux does not report load and stops asking", asyn
   );
   await waitFor(() =>
     expect(
-      screen.getByText("This server does not report load. Vitals needs a Linux server."),
+      screen.getByText("This server does not report its load. Vitals needs a Linux server."),
     ).toBeVisible(),
   );
 });

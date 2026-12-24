@@ -37,15 +37,19 @@ export default function DocumentModule(props: Props) {
         ? target.boundCodeThreadId !== props.subject.threadId || !props.subject.checkoutId
         : props.subject.mode !== "work" || target.boundCodeThreadId !== undefined)
     ) {
-      return unavailable("Document", "Document preview is unavailable for this thread.");
+      return unavailable("document", "This thread can't show the document.");
     }
     return <LocalFileDocument key={target.targetId} {...props} selected={selected} />;
   }
   if (props.subject.mode !== "code" || props.codeClient === undefined) {
-    return unavailable("Document", "Document preview is unavailable for this thread.");
+    return unavailable("document", "This thread can't show the document.");
   }
   if (props.writtenDocumentPath === undefined) {
-    return unavailable("Document", "This thread has not written a document yet.");
+    return unavailable(
+      "document",
+      "A document the agent writes in this thread shows here.",
+      "No document yet",
+    );
   }
   return (
     <DockDocumentTool

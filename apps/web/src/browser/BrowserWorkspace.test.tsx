@@ -237,6 +237,34 @@ function stubNativeSurfaceDom(): () => void {
 }
 
 describe("BrowserWorkspace", () => {
+  it("says once, in plain words, that this window can't use the thread's browser", async () => {
+    const browser = client();
+    vi.mocked(browser.inspectThread).mockRejectedValue(
+      new BrowserAutomationClientFailure(
+        "unauthorized",
+        "Browser thread is not owned by this window authority.",
+      ),
+    );
+    const tab = {
+      kind: "browser",
+      id: "90000000-0000-4000-8000-000000000011",
+      mode: "work",
+      title: "Browser",
+      threadId,
+    } as const;
+    render(<BrowserWorkspace client={browser} tab={tab as never} />);
+    const state = await screen.findByRole("alert");
+    expect(
+      within(state).getByRole("heading", { name: "This window can't use this thread's browser" }),
+    ).toBeVisible();
+    expect(state).toHaveTextContent(
+      "The thread may have moved to another Project, or this window no longer has access to it.",
+    );
+    // No start screen that cannot start, and none of the host's own words.
+    expect(screen.queryByRole("textbox", { name: "Browser URL" })).toBeNull();
+    expect(screen.queryByText(/authority/)).toBeNull();
+  });
+
   it("keeps the dock's name for a tab while its pane is still loading", () => {
     resetBrowserTabPages();
     const browser = client();
@@ -344,7 +372,7 @@ describe("BrowserWorkspace", () => {
     }
     const band = styles.match(/\n\.browser-annotate \{([^}]*)\}/)?.[1] ?? "";
     // One height whatever is armed or said, so a live page never resizes for a tool.
-    expect(band).toMatch(/height:\s*44px/);
+    expect(band).toMatch(/height:\s*var\(--oct-pane-header-h\)/);
     expect(band).toMatch(/flex:\s*0 0 auto/);
     const row = styles.match(/(?:^|\n)\.product-feedback \{([^}]*)\}/)?.[1] ?? "";
     expect(row).toMatch(/flex:\s*0 0 auto/);
@@ -362,7 +390,12 @@ describe("BrowserWorkspace", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/browser-workspace.css"), "utf8");
     const field = styles.match(/\.browser-workspace__field \{([^}]*)\}/)?.[1] ?? "";
 
-    expect(styles).toMatch(/\.browser-workspace__chrome \{[^}]*height:\s*44px/);
+    // The address row and the find row are a tool's one 42px row, as every other.
+    for (const row of ["browser-workspace__chrome", "browser-find"]) {
+      expect(styles).toMatch(
+        new RegExp(`\\.${row} \\{[^}]*[^-]height:\\s*var\\(--oct-pane-header-h\\)`),
+      );
+    }
     expect(styles).toMatch(/\.browser-page-row > \.panel-tabs \{[^}]*height:\s*36px/);
     expect(field).toMatch(/min-width:\s*120px/);
     expect(field).toMatch(/height:\s*28px/);

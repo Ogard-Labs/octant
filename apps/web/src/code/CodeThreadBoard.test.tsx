@@ -1475,6 +1475,14 @@ describe("CodeThreadBoard", () => {
     expect(abreast).toMatch(
       /\.board\[data-grouping="status"\] \{ flex: 1 1 0px; min-height: 0; \}/,
     );
+    // Only lanes that end the page run to its edge: the line that names the empty
+    // ones keeps the page's bottom room under it.
+    expect(rules).toMatch(
+      /\.code-board__body \{[^}]*padding: 0 var\(--oct-space-1\) calc\(var\(--oct-space-12\) \+ var\(--oct-space-4\)\);/,
+    );
+    expect(abreast.match(/[^{}]*\{[^{}]*padding-bottom: 0;[^{}]*\}/g)).toEqual([
+      expect.stringMatching(/:not\( ?:has\(> \.board-empty-summary\) ?\) \{/),
+    ]);
     // The lane's foot fades while more cards lie below and is clear at its end.
     expect(abreast).toMatch(
       /\.board-col-body \{[^}]*mask-image: linear-gradient\([^}]*--board-lane-fade-bottom[^}]*animation-timeline: scroll\(self block\);/,

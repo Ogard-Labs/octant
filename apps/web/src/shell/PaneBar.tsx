@@ -3,7 +3,7 @@ import { Info } from "../ui/icons";
 import { OctantPopover } from "../ui/base/OctantPopover";
 
 /**
- * A pane's one toolbar row: a 36px bar on the 12px inset with a hairline under
+ * A pane's one toolbar row: the pane header's height on the 12px inset with a hairline under
  * it, a name at its left and quiet status or controls at its right.
  *
  * `toolbarLabel` is for a pane whose whole bar is the control strip (the

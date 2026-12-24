@@ -1,4 +1,5 @@
 import "../styles/artifacts.css";
+import "../styles/canvas-bar.css";
 import {
   ArtifactLibraryClientFailure,
   copyClaudePageToCanvas,
@@ -331,11 +332,11 @@ export default function ArtifactsModule(props: Props) {
       threadRunning === true &&
       (openThreadCard !== undefined || String(resolvedOpen.canvasId) === writtenCanvasId);
     const renderArtifactHeader = (title: string, version: ReactNode, tools?: ReactNode) => (
-      <div className="pane-bar dock-artifacts__selection" role="group" aria-label="Artifact">
+      <div className="canvas-bar" role="group" aria-label="Artifact">
         {version === null ? (
-          <h3 className="pane-bar__title">{title}</h3>
+          <h3 className="canvas-bar__name">{title}</h3>
         ) : (
-          <span className="pane-bar__title" title={title}>
+          <span className="canvas-bar__name" title={title}>
             {title}
           </span>
         )}
@@ -346,16 +347,13 @@ export default function ArtifactsModule(props: Props) {
               setOpen(undefined);
               setBrowsingList(true);
             }}
-            size="sm"
             type="button"
             variant="ghost"
           >
             All artifacts
           </OctantButton>
         ) : null}
-        {tools === undefined ? null : (
-          <span className="canvas-workspace-tab__controls dock-artifacts__tools">{tools}</span>
-        )}
+        {tools === undefined ? null : <span className="canvas-bar__tools">{tools}</span>}
       </div>
     );
     const opening = renderArtifactHeader(resolvedOpen.title, null);

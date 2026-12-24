@@ -1,5 +1,5 @@
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
-import { SettingsEmptyRow } from "../../settings/primitives";
+import { SettingsAddRow, SettingsEmptyRow } from "../../settings/primitives";
 import { Download, FileSpreadsheet, Pencil, Plus, RefreshCw, Trash2, Upload } from "../../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -586,9 +586,9 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
         <SurfaceSection
           actions={
             <>
-              {/* With no suite yet, New suite is the empty line's one action;
-                  in Settings the empty line is the shared grey row, so it stays here. */}
-              {suites.length === 0 && props.embedded !== true ? null : (
+              {/* With no suite yet, New suite is the empty line's one action; in
+                  Settings it is the list's last row, as every Add there is. */}
+              {suites.length === 0 || props.embedded === true ? null : (
                 <OctantButton onClick={startSuite} type="button" variant="ghost">
                   <Plus aria-hidden="true" size={16} />
                   New suite
@@ -638,6 +638,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                   disabled={pasted.trim() === ""}
                   onClick={() => importText(pasted)}
                   type="button"
+                  variant="secondary"
                 >
                   Read pasted JSON
                 </OctantButton>
@@ -650,7 +651,13 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
             </div>
           ) : null}
           {suites.length === 0 && props.embedded === true ? (
-            <SettingsEmptyRow>
+            <SettingsEmptyRow
+              action={
+                <OctantButton onClick={startSuite} type="button" variant="secondary">
+                  New suite
+                </OctantButton>
+              }
+            >
               No suites yet. A suite is a set of prompts with checks, run against several models to
               see which does best.
             </SettingsEmptyRow>
@@ -743,6 +750,13 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
               </table>
             </div>
           )}
+          {suites.length > 0 && props.embedded === true ? (
+            <SettingsAddRow>
+              <OctantButton onClick={startSuite} type="button" variant="secondary">
+                New suite
+              </OctantButton>
+            </SettingsAddRow>
+          ) : null}
         </SurfaceSection>
       )}
 

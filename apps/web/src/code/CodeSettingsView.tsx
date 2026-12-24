@@ -554,8 +554,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         >
           <div className="setgroup">
             <SettingRow
-              description="Whether a coordinator starts workers itself or asks you first."
-              more="Projects can choose their own, for this and for Show workers."
+              description="Projects can choose their own, for this and for Show workers."
               focused={props.focusedSetting === "code-coordinator-starting"}
               label="Starting workers"
               scope="mode"
@@ -577,8 +576,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="Where else workers show, besides their coordinator's thread."
-              more="Workers live in their coordinator's thread. Their requests always reach Needs you. Projects can choose their own."
+              description="They always show in their coordinator's thread, and their requests always reach Needs you."
               focused={props.focusedSetting === "code-coordinator-show-workers"}
               label="Show workers"
               scope="mode"
@@ -594,8 +592,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="How many workers one coordinator may have open."
-              more="Done, settled, and archived workers don't count."
+              description="Done, settled and archived workers don't count."
               focused={props.focusedSetting === "code-coordinator-open-workers"}
               label="Open workers per coordinator"
               scope="mode"
@@ -627,8 +624,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         <SettingsSection title="Devices">
           <div className="setgroup">
             <SettingRow
-              description="Let an Android emulator Octant boots start from its saved quickboot snapshot."
-              more="Off, every boot is cold and takes about a minute; a saved snapshot can leave the emulator offline for minutes after it loads, so the boot times out."
+              description="A saved snapshot can time out, but without one every boot is cold and takes about a minute."
               label="Android snapshot boot"
               focused={props.focusedSetting === "code-android-snapshot-boot"}
               scope="mode"
@@ -655,7 +651,6 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         <SettingsSection title="Editor">
           <div className="setgroup">
             <SettingRow
-              description="Used when a thread has no saved diff layout."
               label="Default diff layout"
               focused={props.focusedSetting === "code-default-diff-layout"}
               scope="mode"
@@ -676,8 +671,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               </OctantToggleGroup>
             </SettingRow>
             <SettingRow
-              description="Type errors and go to definition across the checkout, from the TypeScript server bundled with Octant."
-              more="It reads the checkout and cannot write, run other programs, or reach the network."
+              description="Type errors and go to definition, from a TypeScript server that only reads the checkout."
               label="Language services"
               focused={props.focusedSetting === "code-language-services"}
               scope="mode"
@@ -702,8 +696,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             : {
                 shell: (
                   <SettingRow
-                    description="The shell for thread and Project terminals."
-                    more="On Windows, terminals run only at Full access."
+                    description="On Windows, terminals run only at Full access."
                     focused={props.focusedSetting === "code-terminal-shell"}
                     label="Terminal shell"
                     scope="mode"
@@ -731,7 +724,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         <SettingsSection title="External editor">
           <div className="setgroup">
             <SettingRow
-              description="An absolute path to the editor Octant opens files in."
+              description="An absolute path."
               label="External editor executable"
               scope="app"
               settingId="code-editor-executable"
@@ -782,8 +775,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="Auto lets a reviewer approve actions: the provider's own or Octant Shield."
-            more="Auto is the recommended level. If no reviewer can run, threads ask you."
+            description="Auto, the recommended level, lets a reviewer approve actions, and asks you when none can run."
             focused={props.focusedSetting === "code-default-access"}
             label="Default access"
             scope="mode"
@@ -805,8 +797,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Who approves at Auto."
-            more="Provider's own uses the provider's reviewer, or Octant Shield if it has none. Projects can choose their own."
+            description="Provider's own uses Octant Shield when it has none, and a Project can choose another."
             focused={props.focusedSetting === "code-auto-reviewer"}
             label="Auto reviewer"
             scope="mode"
@@ -856,7 +847,6 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       <SettingsSection title="New threads">
         <div className="setgroup">
           <SettingRow
-            description="The provider and model for new threads in the app and terminal."
             focused={props.focusedSetting === "code-default-model"}
             label="Default model"
             scope="host"
@@ -889,8 +879,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="When this is off, a thread can start in a plain folder or without a Project."
-            more="Branches, diffs, and pull requests are not available there."
+            description="Off, a thread can start in a plain folder or without a Project, without branches, diffs or pull requests."
             label="Require a Git repository"
             focused={props.focusedSetting === "code-require-git"}
             scope="mode"
@@ -906,8 +895,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="When Octant stops in the middle of a turn, the thread picks the turn up by itself when Octant opens again."
-            more="That covers a crash, a quit, or a restart of this computer. A thread whose push or pull request may have gone out waits for you. A thread can turn this off from its menu."
+            description="After a crash, quit or restart, except a turn whose push may have gone out, which waits for you."
             focused={props.focusedSetting === "code-restart-continuation"}
             label="Continue after restart"
             scope="mode"

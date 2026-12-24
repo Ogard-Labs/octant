@@ -94,11 +94,6 @@ export interface TurnActivityRowsProps {
    */
   readonly settled?: boolean;
   /**
-   * "Worked for 1m 5s", for the fold's summary line. A caller passes it only
-   * where the turn header leaves it out, so the duration is shown once.
-   */
-  readonly workedFor?: string;
-  /**
    * How a published page's snapshot runs its script, by the tool call that
    * published it. Absent leaves such a snapshot unable to run here.
    */
@@ -699,12 +694,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
       props.subagents !== undefined &&
       (quiet.subagents === "all" ? subagentRows.length > 0 : quiet.attentionSubagents > 0);
     const thinking = quiet.showThinking ? thinkingDisclosure : null;
-    // The caller leaves the turn's duration out of its header when Low's
-    // settled fold would carry it; a quiet level draws no fold, so the
-    // duration is its own line here, open or not.
-    const workedFor = settled && !running ? props.workedFor : undefined;
     if (
-      workedFor === undefined &&
       !offerHidden &&
       !offerHide &&
       quiet.rows.length === 0 &&
@@ -722,7 +712,6 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
         {...stepsTarget}
         {...(running ? { "data-live": "true" } : {})}
       >
-        {workedFor === undefined ? null : <p className="turn-activity__worked-for">{workedFor}</p>}
         {offerHidden || offerHide ? (
           <OctantButton
             aria-expanded={offerHide}
@@ -762,20 +751,12 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   }
 
   const runs = settled && !running ? settledActivityRuns(activity.rows) : undefined;
-  const firstFold = runs?.find((item) => item.kind === "fold");
-  function renderFold(
-    rows: ReadonlyArray<TurnActivityRow>,
-    id: string,
-    workedFor: string | undefined,
-  ) {
+  function renderFold(rows: ReadonlyArray<TurnActivityRow>, id: string) {
     const toolNames = rows.flatMap((row) => (row.kind === "tool" ? [row.toolName] : []));
     const files = activityFiles(rows);
     const kindCounts = countToolKinds(toolNames);
-    const summary = settledTurnActivitySummary({ rows, reasoning: "" }, workedFor);
-    const groupName =
-      toolNames.length === 0
-        ? summary
-        : [workedFor, toolCallsAccessibleName(toolNames)].filter(Boolean).join(" · ");
+    const summary = settledTurnActivitySummary({ rows, reasoning: "" });
+    const groupName = toolNames.length === 0 ? summary : toolCallsAccessibleName(toolNames);
     const open = disclosures.isOpen(
       id,
       opening.toolCalls || rows.some((row) => disclosures.isOpen(rowKey(row), false)),
@@ -798,16 +779,11 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           <Wrench aria-hidden="true" className="turn-activity__kind-icon" size={16} />
           {kindCounts.length === 0 ? (
             <span className="turn-activity__name">{summary}</span>
-          ) : workedFor === undefined ? null : (
-            <span aria-hidden="true" className="turn-activity__duration">
-              {workedFor}
-            </span>
-          )}
-          {kindCounts.length > 0 ? (
+          ) : (
             <span className="turn-activity__count">
               {toolNames.length} {toolNames.length === 1 ? "tool call" : "tool calls"}
             </span>
-          ) : null}
+          )}
           {files === undefined ? null : (
             <span className="turn-activity__files" title={files}>
               {files}
@@ -863,11 +839,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
         : runs.map((item) =>
             item.kind === "row"
               ? renderDisclosure(item.row, true)
-              : renderFold(
-                  item.rows,
-                  `fold:${rowKey(item.first)}`,
-                  item === firstFold ? props.workedFor : undefined,
-                ),
+              : renderFold(item.rows, `fold:${rowKey(item.first)}`),
           )}
       {props.subagents === undefined ? null : (
         <TurnSubagentRows rows={subagentRows} window={props.subagents} />

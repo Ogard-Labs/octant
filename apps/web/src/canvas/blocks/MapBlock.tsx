@@ -31,9 +31,10 @@ import {
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
-import { Layers, Maximize2, Minus, Plus, X } from "../../ui/icons";
+import { Layers, X } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
+import { BoardZoomControls } from "./BoardZoomControls";
 import { useCanvasStill } from "./canvasStill";
 
 /**
@@ -510,7 +511,6 @@ export function MapBlock(props: {
             {tileRuntime === undefined ? null : (
               <OctantButton
                 type="button"
-                size="sm"
                 variant={tilesEnabled ? "secondary" : "ghost"}
                 aria-pressed={tilesEnabled}
                 data-testid="canvas-map-tiles-toggle"
@@ -521,42 +521,15 @@ export function MapBlock(props: {
                 <span>Map tiles</span>
               </OctantButton>
             )}
-            <OctantButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-label="Zoom out"
-              data-testid="canvas-map-zoom-out"
-              disabled={activeViewport.zoom <= CANVAS_MIN_MAP_ZOOM}
-              onClick={() => setViewport((v) => ({ ...v, zoom: clampZoom(v.zoom - 1) }))}
-            >
-              <Minus aria-hidden="true" size={16} />
-            </OctantButton>
-            <span className="canvas-map__zoom-readout" data-testid="canvas-map-zoom">
-              z{activeViewport.zoom}
-            </span>
-            <OctantButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-label="Zoom in"
-              data-testid="canvas-map-zoom-in"
-              disabled={activeViewport.zoom >= CANVAS_MAX_MAP_ZOOM}
-              onClick={() => setViewport((v) => ({ ...v, zoom: clampZoom(v.zoom + 1) }))}
-            >
-              <Plus aria-hidden="true" size={16} />
-            </OctantButton>
-            <OctantButton
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-label="Fit map to stops"
-              data-testid="canvas-map-fit"
-              onClick={() => setViewportOverride(undefined)}
-            >
-              <Maximize2 aria-hidden="true" size={16} />
-              <span>Fit</span>
-            </OctantButton>
+            <BoardZoomControls
+              atMax={activeViewport.zoom >= CANVAS_MAX_MAP_ZOOM}
+              atMin={activeViewport.zoom <= CANVAS_MIN_MAP_ZOOM}
+              fitLabel="Fit map to stops"
+              label="Map zoom"
+              onFit={() => setViewportOverride(undefined)}
+              onZoomIn={() => setViewport((v) => ({ ...v, zoom: clampZoom(v.zoom + 1) }))}
+              onZoomOut={() => setViewport((v) => ({ ...v, zoom: clampZoom(v.zoom - 1) }))}
+            />
           </div>
         )}
       </header>

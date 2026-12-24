@@ -1008,6 +1008,22 @@ describe("window glass", () => {
     );
   });
 
+  it("keeps the start screens' ground under a thread shorter than its pane, below its text and on the stage alone", () => {
+    const surface = flatten(read("styles/surface.css"));
+    const frame = ".shell-frame:has(main.workspace[data-octant-short-thread]:not([hidden]))";
+    const ground =
+      surface.split(`${frame} > .app-backdrop[data-placement="welcome"] {`)[1]?.split("}")[0] ?? "";
+    // It comes in under the last line, so no word stands on it.
+    expect(ground).toMatch(
+      /--oct-ground-head: linear-gradient\( to bottom, transparent calc\(var\(--oct-thread-end, 100%\) \+ var\(--oct-space-6\)\)/,
+    );
+    expect(ground).toContain("--oct-ground-under: 0px;");
+    expect(ground).toContain("inset: 0 var(--octant-stage-right) 0 var(--octant-stage-left);");
+    // A tool beside it stays solid, as beside a start screen.
+    expect(surface).toContain(`${frame} :is(.right-utility-dock, .bottom-utility-panel),`);
+    expect(surface).toContain(`${frame} .right-utility-dock::before,`);
+  });
+
   it("fades a start screen's ground from full strength at 55% of the stage to nothing at its foot, on dark and light alike", () => {
     const surface = read("styles/surface.css");
     const rule = /\.app-backdrop\[data-placement="welcome"\] \{([^}]*?)display: none;/.exec(

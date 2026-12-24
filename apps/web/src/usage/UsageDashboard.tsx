@@ -360,6 +360,12 @@ export function UsageDashboard(props: UsageDashboardProps) {
                 </OctantButton>
               </SettingsEmptyRow>
             </div>
+          ) : props.showHeading === false ? (
+            <div className="settings-card-section settings-card-section--open">
+              <SettingsEmptyRow>
+                No usage recorded yet. It appears after an agent completes a provider request.
+              </SettingsEmptyRow>
+            </div>
           ) : (
             <OctantEmpty
               layout="line"

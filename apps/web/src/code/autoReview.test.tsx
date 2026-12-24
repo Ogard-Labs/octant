@@ -6,6 +6,7 @@ import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-su
 import { autoReviewFor } from "./autoReview";
 import { CodeSettingsView } from "./CodeSettingsView";
 import { PermissionModePicker } from "./PermissionModePicker";
+import { TaskAccessContext } from "./TaskAccessContext";
 
 const id = (value: string) => value as ProviderInstanceId;
 const instance = (value: string, driverKind: string, enabled = true) =>
@@ -61,7 +62,7 @@ describe("who answers a thread's prompts at Auto, as the picker shows it", () =>
     expect(withModel("claude")).toEqual({ status: "reviewer", reviewer: "octant-shield" });
     expect(withModel("off")).toMatchObject({
       status: "none",
-      reason: expect.stringContaining("Shield model"),
+      reason: expect.stringContaining("The reviewer model's provider"),
     });
     expect(withModel("removed")).toMatchObject({ status: "none" });
     // A key provider keeps its own reviewer whatever Shield's model is.
@@ -89,7 +90,7 @@ describe("who answers a thread's prompts at Auto, as the picker shows it", () =>
     expect(trigger).toHaveAccessibleName("Access: Auto");
     expect(trigger).toHaveAttribute(
       "title",
-      "Access: Auto. Octant Shield approves, asks if unsure",
+      "Access: Auto. Octant's reviewer approves, asks if unsure",
     );
     await user.click(trigger);
     expect(
@@ -97,25 +98,32 @@ describe("who answers a thread's prompts at Auto, as the picker shows it", () =>
     ).not.toHaveAttribute("aria-disabled", "true");
   });
 
-  it("lists Auto unavailable with the reason when no reviewer can run", async () => {
+  it("lists Auto unavailable with the reason and one action when no reviewer can run", async () => {
     const user = userEvent.setup();
+    const onOpenAccess = vi.fn();
     render(
-      <PermissionModePicker
-        autoReview={{
-          status: "none",
-          reason: "No Octant Shield model can run for this thread, so it asks first.",
-        }}
-        autoSupported={false}
-        onChange={() => undefined}
-        value="auto"
-      />,
+      <TaskAccessContext value={{ client: {}, subject: {}, onOpenAccess } as never}>
+        <PermissionModePicker
+          autoReview={{
+            status: "none",
+            reason: "Auto needs a reviewer model, and none can run here. You are asked instead.",
+          }}
+          autoSupported={false}
+          onChange={() => undefined}
+          value="auto"
+        />
+      </TaskAccessContext>,
     );
     const trigger = screen.getByRole("button", { name: /^Access:/ });
     expect(trigger).toHaveAccessibleName("Access: Ask first");
     await user.click(trigger);
     expect(
-      await screen.findByText("No Octant Shield model can run for this thread, so it asks first."),
+      await screen.findByText(
+        "Auto needs a reviewer model, and none can run here. You are asked instead.",
+      ),
     ).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "Choose a reviewer for Auto…" }));
+    expect(onOpenAccess).toHaveBeenCalledOnce();
   });
 });
 

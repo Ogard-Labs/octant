@@ -303,8 +303,8 @@ any moment.
   presentation** open a blank, editable artifact at once, in the workspace
   theme, and a look chosen afterwards restyles it. The Create Canvas chooser
   offers them beside the recipes and your templates. The Artifacts library
-  header offers them under **Quick start**, each beside a new Chat thread, as
-  **Design Studio** opens there.
+  offers them in its **New** menu and, before anything is made, as start tiles,
+  each beside a new Chat thread.
 - **Composer commands (built).** Octant's own `/` list gains `/doc`, `/sheet`,
   `/deck`, and `/design`, under **Artifacts**. Each opens the thread's newest
   artifact of that kind beside the conversation, or, with words after it
@@ -1011,7 +1011,7 @@ that changes what people can do links a user guide PR.
    change, and a script written as JSX on a public link, at share version 36
    with no Canvas schema change.
 10. **Creating and editing with agents (in part).** Quick starts in the Create
-    Canvas chooser and the Artifacts library header, Word, Markdown, and
+    Canvas chooser and the Artifacts page's **New** menu, Word, Markdown, and
     PowerPoint imports into a new Canvas, addressing every open comment in one
     turn, comments on several parts, and Copy data and Copy as PNG for tables,
     charts, diagrams, and slides are built, with no Canvas schema change. The

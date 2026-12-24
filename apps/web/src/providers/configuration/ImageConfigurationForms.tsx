@@ -28,6 +28,7 @@ import {
   bflImageConfigurationFrom,
   ideogramImageConfigurationFrom,
 } from "./configurationValues";
+import { ConfigurationSaveButton } from "./ConfigurationSaveButton";
 
 function ProviderField(props: {
   readonly children: ReactNode;
@@ -557,14 +558,10 @@ export function OpenAiImageConfigurationForm(props: OpenAiImageConfigurationForm
         instance={props.instance}
       />
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save OpenAI image settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save OpenAI image settings for ${props.instance.displayName}`}
+        />
         {props.credentialManagementAvailable ? (
           <OctantButton
             disabled={props.disabled || props.credential.status !== "stored"}
@@ -627,14 +624,10 @@ export function GeminiImageConfigurationForm(props: GeminiImageConfigurationForm
         instance={props.instance}
       />
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save Gemini image settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save Gemini image settings for ${props.instance.displayName}`}
+        />
         {props.credentialManagementAvailable ? (
           <OctantButton
             disabled={props.disabled || props.credential.status !== "stored"}
@@ -704,14 +697,10 @@ export function BflImageConfigurationForm(props: BflImageConfigurationFormProps)
         instance={props.instance}
       />
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save Black Forest Labs image settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save Black Forest Labs image settings for ${props.instance.displayName}`}
+        />
         {props.credentialManagementAvailable ? (
           <OctantButton
             disabled={props.disabled || props.credential.status !== "stored"}
@@ -781,14 +770,10 @@ export function IdeogramImageConfigurationForm(props: IdeogramImageConfiguration
         instance={props.instance}
       />
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save Ideogram image settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save Ideogram image settings for ${props.instance.displayName}`}
+        />
         {props.credentialManagementAvailable ? (
           <OctantButton
             disabled={props.disabled || props.credential.status !== "stored"}
@@ -973,14 +958,10 @@ export function VideoConfigurationForm(props: VideoConfigurationFormProps) {
         instance={props.instance}
       />
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save ${VIDEO_PROFILE_COPY[props.instance.driverKind].label} settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save ${VIDEO_PROFILE_COPY[props.instance.driverKind].label} settings for ${props.instance.displayName}`}
+        />
         {props.credentialManagementAvailable ? (
           <OctantButton
             disabled={props.disabled || props.credential.status !== "stored"}

@@ -38,7 +38,7 @@ import { ConnectionDiagnosisNote } from "./ConnectionDiagnosisNote";
 import {
   DisconnectComputer,
   hostConnectionGuidance,
-  hostStateLabel,
+  HostStateWord,
   hubFacts,
 } from "./FederatedHostsLifecyclePanel";
 
@@ -569,24 +569,14 @@ function PairedComputers({
     }
   };
 
-  const connectionNote = (computer: PairedComputer): string => {
-    const host = connected?.find((entry) => entry.origin === computer.origin);
-    if (connected === undefined) return "Checking connection…";
-    if (host === undefined) return "Not connected in this window. Forget it and pair again.";
-    if (onOpenComputer)
-      return (
-        hostConnectionGuidance(host) ??
-        (host.state === "ready"
-          ? "Connected"
-          : host.state === "connecting"
-            ? "Connecting…"
-            : "Offline")
-      );
-    return [
-      hostStateLabel(host.state),
-      ...hubFacts(host),
-      ...[hostConnectionGuidance(host) ?? host.reason].filter((each) => each !== undefined),
-    ].join(" · ");
+  /** What the state word beside the row does not say: how it got here, and what is wrong. */
+  const connectionFacts = (
+    host: FederatedHostLifecycleSnapshot | undefined,
+  ): ReadonlyArray<string> => {
+    if (connected === undefined) return ["Checking connection…"];
+    if (host === undefined) return ["Not connected in this window. Forget it and pair again."];
+    const reason = hostConnectionGuidance(host) ?? host.reason;
+    return [...hubFacts(host), ...(reason === undefined ? [] : [reason])];
   };
 
   async function reconnect(hostId: string) {
@@ -763,11 +753,10 @@ function PairedComputers({
       const paths = computer.routeOrder;
       const changeOrder = bridge.setPairedComputerRouteOrder;
       const inUse = relayed
-        ? " · Through a relay"
+        ? ["Through a relay"]
         : active && paths && changeOrder
-          ? " · " + machineConnectionPathLabel(classifyMachineConnectionPath(active)) + " in use"
-          : "";
-      const routeLabel = (paths && changeOrder ? " · " + paths.length + " routes" : "") + inUse;
+          ? [machineConnectionPathLabel(classifyMachineConnectionPath(active)) + " in use"]
+          : [];
       const canRotate =
         snapshot !== undefined &&
         snapshot.state === "ready" &&
@@ -776,7 +765,10 @@ function PairedComputers({
       const description = [
         ...(listed ? ["Paired"] : []),
         ...(connect === undefined ? [] : [connect.note]),
-        `${computer.origin} · ${connectionNote(computer)}${routeLabel}`,
+        computer.origin,
+        ...connectionFacts(snapshot),
+        ...(paths && changeOrder ? [`${paths.length} routes`] : []),
+        ...inUse,
       ].join(" · ");
       const row = (
         <SettingRow
@@ -812,6 +804,7 @@ function PairedComputers({
           settingId={`paired-computer-${computer.origin}`}
         >
           <div className="host-settings__controls">
+            {snapshot === undefined ? null : <HostStateWord state={snapshot.state} />}
             {onOpenComputer && snapshot?.state === "ready" && (
               <OctantButton
                 type="button"

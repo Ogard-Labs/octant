@@ -34,10 +34,9 @@ export function TerminalSettings(props: {
         <SettingRow
           atDefault={preferences.scrollbackLines === DEFAULT_TERMINAL_SCROLLBACK_LINES}
           defaultValue={`${DEFAULT_TERMINAL_SCROLLBACK_LINES.toLocaleString("en-US")} lines`}
-          description="Lines of output each terminal keeps to scroll back through and search, and how much a reopened window shows again."
+          description="Each open terminal takes about 10 MB of memory for 10,000 lines, more when it is wide."
           focused={props.focusedSetting === settingId("terminal-scrollback")}
           label="Terminal scrollback"
-          more="Each terminal holds them in this window's memory: about 10 MB for 10,000 lines 80 columns wide, more for wider ones."
           scope="app"
           settingId="terminal-scrollback"
         >
@@ -55,10 +54,9 @@ export function TerminalSettings(props: {
         <SettingRow
           atDefault={preferences.confirmStopWhileBusy}
           defaultValue="On"
-          description="Before Stop, Close or Restart ends a terminal while a program runs in it, ask first and name the program."
+          description="Asks before Stop, Close or Restart ends a running program, and names it."
           focused={props.focusedSetting === settingId("terminal-confirm-stop")}
           label="Ask before stopping a busy terminal"
-          more="A terminal at its prompt never asks."
           scope="app"
           settingId="terminal-confirm-stop"
         >

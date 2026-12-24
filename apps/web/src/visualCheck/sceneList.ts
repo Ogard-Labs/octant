@@ -146,12 +146,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   {
     id: "settings-disabled-switches",
     narrow: true,
-    waitFor: '[data-setting-id="next-message-suggestions-work"] .setrow-hint',
+    waitFor: '[data-setting-id="next-message-suggestions-work"]',
   },
   { id: "settings-sheet-sidebar", waitFor: ".sidebar-row-layout-page" },
   {
     id: "settings-background-custom",
-    open: ".settings-app-background__customize > summary",
+    open: ".settings-app-background__adjust > summary",
   },
   { id: "settings-workflows", narrow: true },
   { id: "settings-workflow-limits", narrow: true },

@@ -50,6 +50,9 @@
    once per group (maintainer request, 2026-11-29). */
 .chat-composer__command-group {
   display: grid;
+  /* A long description ends in an ellipsis. An auto column grew past the list
+     instead, and choosing with the arrows then scrolled every row sideways. */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .chat-composer__command-group + .chat-composer__command-group {

@@ -55,7 +55,7 @@ function clients(callers: boolean) {
 
 it("draws session, download and upload permissions as one section with one empty line", async () => {
   render(<BrowserAutomationPermissionsSection client={clients(true)} profiles={personal} />);
-  expect(await screen.findByText("No automation permissions.")).toBeVisible();
+  expect(await screen.findByText("None given.")).toBeVisible();
   expect(screen.getAllByRole("heading", { name: "Automation permissions" })).toHaveLength(1);
   expect(screen.queryByText("No session permissions.")).toBeNull();
   expect(screen.queryByText("No recurring downloads.")).toBeNull();
@@ -66,7 +66,7 @@ it("draws session, download and upload permissions as one section with one empty
 it("opens the chosen kind's review from the one New permission menu", async () => {
   const user = userEvent.setup();
   render(<BrowserAutomationPermissionsSection client={clients(true)} profiles={personal} />);
-  await screen.findByText("No automation permissions.");
+  await screen.findByText("None given.");
   await user.click(screen.getByRole("button", { name: "New permission…" }));
   expect(await screen.findByRole("menuitem", { name: "Session permission…" })).toBeVisible();
   expect(screen.getByRole("menuitem", { name: "Upload permission…" })).toBeVisible();
@@ -80,7 +80,7 @@ it("reloads every kind with its one Refresh", async () => {
   const user = userEvent.setup();
   const client = clients(true);
   render(<BrowserAutomationPermissionsSection client={client} profiles={personal} />);
-  await screen.findByText("No automation permissions.");
+  await screen.findByText("None given.");
   const before = [
     client.manageSessionGrants.mock.calls.length,
     client.manageDownloadPermissions.mock.calls.length,
@@ -96,9 +96,9 @@ it("reloads every kind with its one Refresh", async () => {
 
 it("holds New permission and says why in the row's sentence while nothing can take one", async () => {
   render(<BrowserAutomationPermissionsSection client={clients(false)} profiles={personal} />);
-  expect(await screen.findByText(/Nothing in this Project can take one yet\.$/)).toBeVisible();
+  const line = await screen.findByText("None given. Nothing in this Project can take one yet.");
+  expect(line).toBeVisible();
   expect(screen.getByRole("button", { name: "New permission…" })).toBeDisabled();
-  expect(screen.getByText("No automation permissions.")).toBeVisible();
 });
 
 it("holds back only the kind whose list could not be read", async () => {
@@ -106,7 +106,7 @@ it("holds back only the kind whose list could not be read", async () => {
   const client = clients(true);
   client.manageDownloadPermissions.mockRejectedValue(new Error("offline"));
   render(<BrowserAutomationPermissionsSection client={client} profiles={personal} />);
-  const trigger = screen.getByRole("button", { name: "New permission…" });
+  const trigger = await screen.findByRole("button", { name: "New permission…" });
   await waitFor(() => expect(trigger).toBeEnabled());
   await user.click(trigger);
   expect(await screen.findByRole("menuitem", { name: "Session permission…" })).not.toHaveAttribute(

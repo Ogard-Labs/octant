@@ -426,6 +426,10 @@
      because a transcript interleaves code and tool output that wrap
      badly at prose width. */
   --oct-thread-measure: 760px;
+  /* Running text inside that column stops a little earlier, so a wide column
+     never makes a line too long to read; tables, code and receipts take the
+     whole column. Each Transcript width sets both. */
+  --oct-thread-prose: 680px;
   /* The room a thread's column leaves around itself: 20px each side. At a
      phone's width the pane's panel already stands 20px in from each edge, so
      the column takes none of its own and the gutter stays 20px, not 40. */
@@ -1286,14 +1290,17 @@ html {
 
 .shell[data-transcript-width="narrow"] {
   --oct-thread-measure: 680px;
+  --oct-thread-prose: 640px;
 }
 
 .shell[data-transcript-width="medium"] {
   --oct-thread-measure: 800px;
+  --oct-thread-prose: 700px;
 }
 
 .shell[data-transcript-width="wide"] {
   --oct-thread-measure: 1040px;
+  --oct-thread-prose: 840px;
 }
 
 /* The thread's column: what a conversation surface lays its pieces in, and the
@@ -2242,6 +2249,17 @@ html[data-octant-window-inactive="true"] .octant-switch[data-checked],
   line-height: 1.4;
 }
 
+/* The key a person came to read, on the Keybindings page: full ink on a face
+   of its own. */
+.octant-kbd[data-tone="strong"] {
+  min-width: var(--oct-space-6);
+  padding-inline: var(--oct-space-2);
+  border-color: var(--oct-hairline-strong);
+  background: var(--oct-fill-4);
+  color: var(--oct-fg);
+  text-align: center;
+}
+
 /* Resting is a share of the ink, so the dot lands at the same weight on any
    fill and on glass; a status takes its role's own ink. */
 .octant-status-dot {
@@ -2903,8 +2921,8 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   border-radius: var(--oct-radius-md);
   overflow: hidden;
 }
-/* When a turn changed, at the right edge: under a person's bubble and at the
-   end of the turn header, as a thread activity line in the interface face. */
+/* When a turn changed, under a person's bubble and in a reply's foot line, as
+   a thread activity line in the interface face. */
 .turn-time {
   margin: 0;
   font-family: var(--oct-font-display);
@@ -3232,74 +3250,8 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   font-size: var(--oct-text-xs);
   color: var(--oct-meta);
 }
-/* The elapsed figure sits after the outcome as the turn's closing line, so a
-   long transcript reads as a work log with a duration per turn rather than as
-   an unbroken run of prose. */
-.chat-transcript__worked-for {
-  color: var(--oct-meta);
-}
-.chat-transcript__worked-for::before {
-  content: "·";
-  margin-inline: 0.4em;
-  opacity: 0.6;
-}
 .runstatus .sep {
   opacity: 0.6;
-}
-
-/* ─── dock rows ───────────────────────────────────────────────────────
-   The Environment-panel pattern: an icon, a label, and either a value or
-   a chevron. One row shape for navigation and for read-out both. */
-.dock-group {
-  margin-bottom: var(--oct-space-5);
-}
-.dock-group > .dock-group-head {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-1) var(--oct-space-2);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--oct-meta);
-}
-.dock-group > .dock-group-head .dock-gap {
-  flex: 1;
-}
-.dock-row {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  width: 100%;
-  min-height: 28px;
-  padding-inline: var(--oct-space-2);
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: none;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
-  text-align: left;
-}
-.dock-row:hover {
-  background: var(--oct-fg-soft);
-  color: var(--oct-fg);
-}
-.dock-row:active:not(:has(:is(button, a, [role="button"]):active)) {
-  background: var(--oct-wash-pressed);
-}
-
-.dock-row .icon {
-  color: var(--oct-meta);
-}
-.dock-row .dock-value {
-  margin-left: auto;
-  color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
-}
-.dock-row .dock-value.strong {
-  color: var(--oct-fg-2);
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -3604,17 +3556,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
-/* the toolbar above either view */
-.boardbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-  margin-bottom: var(--oct-space-4);
-}
-.boardbar .boardbar-gap {
-  flex: 1;
-}
 /* a tag whose text embeds something the person typed — a search term, a
    Project name — keeps the tag look but must render that text as typed,
    not uppercased into a label */
@@ -4134,22 +4075,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 .app[data-compact="true"] {
   --oct-sidebar-w: var(--oct-sidebar-w-compact);
-}
-/* the dock is a third column when there is one, declared by the presence
-   of the dock rather than by a class on the shell. One less thing that
-   can be set on one element and forgotten on the other. */
-.app:has(> .dock) {
-  grid-template-columns: var(--oct-sidebar-w) minmax(0, 1fr) var(--oct-dock-w);
-}
-/* below the breakpoint the dock would leave the transcript unreadably
-   narrow, so it goes rather than shrinking */
-@media (max-width: 920px) {
-  .app:has(> .dock) {
-    grid-template-columns: var(--oct-sidebar-w) minmax(0, 1fr);
-  }
-  .app > .dock {
-    display: none;
-  }
 }
 .app > .statusbar {
   grid-column: 1 / -1;
@@ -4685,44 +4610,13 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* ─── dock ────────────────────────────────────────────────────────────
-   The right-hand utility panel. Same surface whichever tool is in it. */
-.dock {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  width: var(--oct-dock-w, 320px);
-  border-left: 1px solid var(--oct-border);
-  background: var(--oct-surface);
-}
-.dock-head {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-height: var(--oct-control-height-sm);
-  padding-inline: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-surface-warm);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--oct-muted);
-  flex: 0 0 auto;
-}
-.dock-head .dock-gap {
-  flex: 1;
-}
+   The side panel's content box, the same whichever tool is in it. */
 .dock-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
   padding: var(--oct-space-4);
   scrollbar-width: thin;
-}
-.dock-foot {
-  border-top: 1px solid var(--oct-border);
-  padding: var(--oct-space-3) var(--oct-space-4);
-  flex: 0 0 auto;
 }
 
 /* ─── composer ────────────────────────────────────────────────────────
@@ -7531,11 +7425,6 @@ html[data-octant-desktop-window="true"]
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--oct-space-1) var(--oct-space-3);
   padding: var(--oct-space-3);
-  border: 0;
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface);
-  outline: 1px solid var(--oct-border);
-  outline-offset: -1px;
 }
 .extcard > .icon-mark {
   grid-row: span 3;
@@ -7703,17 +7592,6 @@ html[data-octant-desktop-window="true"]
   color: var(--oct-muted);
 }
 
-.setgroup {
-  border: 0;
-  border-radius: var(--oct-radius-md);
-  background: var(--card);
-  outline: 1px solid var(--oct-border);
-  outline-offset: -1px;
-  overflow: hidden;
-}
-.setgroup + .setgroup {
-  margin-top: var(--oct-space-6);
-}
 .setgroup-head {
   display: flex;
   align-items: center;
@@ -7727,13 +7605,6 @@ html[data-octant-desktop-window="true"]
   font-weight: var(--oct-weight-medium);
   letter-spacing: normal;
   color: var(--oct-fg);
-}
-.setgroup-head .setgroup-gap {
-  flex: 1;
-}
-.setgroup-foot {
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border-top: 1px solid var(--oct-border);
 }
 
 /* label and hint on the left, control on the right, and the control is

@@ -1360,7 +1360,9 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
     that reaches the push writes two: `pushing` with the planned heads just
     before the push, then how it ended.
 - **Confirmation.** The review enables Merge only for a fresh, unambiguous,
-  open, mergeable observation. Merge opens an inline confirmation that names the reviewed head
+  open, mergeable observation. A check or a review that speaks against it makes Merge the
+  quieter button with the reason beside it and never disables it
+  ([Tool lifecycles](workspace-tool-lifecycles.md)). Merge opens an inline confirmation that names the reviewed head
   and focuses Cancel; nothing merges until the person chooses Confirm merge.
   Turning Merge when ready on asks the same way (Confirm Merge when ready);
   turning it off is immediate.
@@ -1508,8 +1510,11 @@ CI or reviewers should be woken, not left polling; maintainer request,
   **Not now** dismisses the offer without changing either switch. Only
   a local window or a device the host person paired at Full shows the
   buttons. There is no shortcut and Enter cannot start Auto-fix. The
-  offer alone does not count as waiting for the person. **Merge when ready**
-  can appear alongside it. A notice for the same pull request replaces both.
+  offer alone does not count as waiting for the person, so it is never a card
+  above the composer: **Pull request updates** stands at the end of the turn it
+  belongs to, in the hairline receipt frame the files a turn changed have.
+  **Merge when ready** can appear alongside it. A notice for the same pull
+  request replaces both.
 
 - **GitLab Merge when ready.** A local window or the host person's Full
   pairing can use the switch. An agent uses `merge` with `auto` under the merge rule above. Both pin the reviewed

@@ -1288,18 +1288,12 @@ strong {
    half an icon), not left-aligned with them: the avatar's start is the inset
    less the two pixels it is wider than an icon on each side, which is why
    this value stays off the 4px scale. Only the start is pulled in: the
-   chevron ends on the navigation inset, the edge a thread's status mark ends
-   on above it. */
+   row ends on the navigation inset, the edge a thread's status mark ends on
+   above it. */
 .sidebar-profile .sidebar-item {
   min-height: var(--oct-nav-head-h);
   padding-inline: calc(var(--oct-nav-inset) - (20px - var(--oct-icon-md)) / 2) var(--oct-nav-inset);
   gap: 6px;
-}
-
-.sidebar-profile__chevron {
-  flex: none;
-  margin-left: auto;
-  color: var(--oct-meta);
 }
 
 .shell-icon-button {
@@ -1756,15 +1750,16 @@ strong {
   display: contents;
 }
 
-/* When the inspector takes the tool column the Browser loses its client
-   rectangle, which detaches its native view while its page keeps running. */
+/* When the inspector takes the tool column it stands under the panel's bar,
+   whose tabs, + and toggles stay. The Browser loses its client rectangle,
+   which detaches its native view while its page keeps running. */
 .right-utility-dock__surface > .floating-environment[data-placement="tools"] {
   min-width: 0;
-  grid-row: 1 / -1;
+  grid-row: 2 / -1;
 }
 
 .right-utility-dock__surface:has(> .floating-environment[data-placement="tools"])
-  > :is(.side-panel-bar, .right-utility-dock__content),
+  > .right-utility-dock__content,
 .right-utility-dock:has(.floating-environment[data-placement="tools"])
   > .right-utility-dock__resize {
   display: none;
@@ -1916,8 +1911,8 @@ html[data-octant-native-host="true"]
 }
 
 /* The Project actions, after the title and the thread's own controls. They
-   keep their width: the free run gives way first, then the
-   Project actions fold into their menu (ProjectActionButtons), then the title
+   keep their width: the free run gives way first, then the More menu drops its
+   word and the actions fold into it (ProjectActionButtons), then the title
    truncates. A place with nothing in it takes no gap. */
 .workspace-pane__actions {
   display: inline-flex;
@@ -1956,16 +1951,16 @@ html[data-octant-native-host="true"]
 
 /* Also carries `oct-nav-name`, which owns the size, weight and leading; this
    rule gives it its share of the row and truncates it. It names the pane, so
-   it goes last: it keeps about ten characters with its ellipsis, less only
-   where the handle itself is narrower. With no floor it gave way to nothing
-   first, and at 760 wide the squeezed handle showed the environment mark and
-   no title at all. What follows it then overflows the handle and is hidden
+   it goes last: it keeps about 24 characters with its ellipsis (18ch, since a
+   0 is wider than the letters of a sentence), less only where the handle
+   itself is narrower. At ten, two threads about the same thing
+   read the same. What follows it then overflows the handle and is hidden
    whole (above). */
 .workspace-pane__title {
   color: var(--oct-fg-strong);
   font-weight: var(--oct-weight-medium);
   flex: 0 8 auto;
-  min-width: min(10ch, 100%);
+  min-width: min(18ch, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2077,7 +2072,7 @@ html[data-octant-native-host="true"]
   .workspace-pane__header[data-name-folded="true"]
     .workspace-pane__context
     ~ .workspace-pane__title:not([data-short]) {
-    min-width: min(10ch, 100%);
+    min-width: min(18ch, 100%);
   }
 }
 
@@ -2088,7 +2083,7 @@ html[data-octant-native-host="true"]
   }
 }
 
-/* The third step of a narrow header, after the free run and the Project
+/* The last step before the title truncates, after the free run and the Project
    actions: the name drops and its mark stays. The header sets the attribute
    (usePaneNameFold) only once no action stands inline, and takes it off before
    an action returns. */
@@ -2106,7 +2101,16 @@ html[data-octant-native-host="true"]
 .workspace-pane__header[data-name-folded="true"]
   .workspace-pane__context
   ~ .workspace-pane__title:not([data-short]) {
-  min-width: min(10ch, 100% - 16px - var(--oct-space-2));
+  min-width: min(18ch, 100% - 16px - var(--oct-space-2));
+}
+
+/* The state chip's word goes with the name: its glyph and colour still say
+   that the thread waits, in the room the title needs. The word stays in the
+   accessible name and the tooltip. */
+.workspace-pane__header[data-name-folded="true"] .workspace-pane__status {
+  width: calc(var(--oct-icon-md) + 2 * var(--oct-space-1));
+  padding-inline: var(--oct-space-1);
+  overflow: hidden;
 }
 
 /* The slash goes with the name it followed. It does not shrink, so in a
@@ -4521,8 +4525,10 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: var(--oct-wash-pressed);
 }
 
-/* Picked for side by side: a step between a plain tab and the open one. */
-.workspace-content-tabs .content-tab[data-selected="true"] {
+/* In view beside the open one (the other half of the side panel's split), or
+   picked to be: a step between a plain tab and the open one. */
+.workspace-content-tabs .content-tab[data-selected="true"],
+.side-panel-bar__tabs .content-tab[data-shown="true"] {
   color: var(--oct-fg);
   background: var(--oct-wash-hover);
   box-shadow: inset 0 0 0 1px var(--oct-border-faint);
@@ -4563,8 +4569,13 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
 /* A small break between neighbouring idle tools keeps their labels distinct.
    A selected, hovered or dragged tab already has a visible edge. */
 .side-panel-bar__tabs
-  .content-tab:not(:hover, :has([aria-selected="true"]))
-  + .content-tab:not(:hover, :has([aria-selected="true"]), [data-drop])::after {
+  .content-tab:not(:hover, :has([aria-selected="true"]), [data-shown="true"])
+  + .content-tab:not(
+    :hover,
+    :has([aria-selected="true"]),
+    [data-shown="true"],
+    [data-drop]
+  )::after {
   position: absolute;
   left: -2px;
   height: var(--oct-icon-md);

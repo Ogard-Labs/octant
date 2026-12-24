@@ -297,12 +297,15 @@ export function useHomeActivityReading(
   if (counts.every((count) => count.status === "failed")) {
     return { status: "failed", sentence: "Octant could not read your activity." };
   }
-  return figuresReading(
-    counts.flatMap((count) => (count.figure === undefined ? [] : [count.figure])),
-    counts.map((count) => (
-      <OctantDialogPresence key={count.card}>{count.records}</OctantDialogPresence>
-    )),
-  );
+  return {
+    ...figuresReading(
+      counts.flatMap((count) => (count.figure === undefined ? [] : [count.figure])),
+      counts.map((count) => (
+        <OctantDialogPresence key={count.card}>{count.records}</OctantDialogPresence>
+      )),
+    ),
+    ...(counts.some((count) => count.stale) ? { stale: true as const } : {}),
+  };
 }
 
 function ignoreThread(): void {}
@@ -316,6 +319,8 @@ interface RecordsNavigation {
 interface ActivityCount {
   readonly card: ActivityKind;
   readonly status: "loading" | "failed" | "read";
+  /** A refresh failed, so the count is the one before it. */
+  readonly stale: boolean;
   /** Absent for a count of none, and for one nobody can know. */
   readonly figure: HomeCount | undefined;
   readonly records: ReactNode;
@@ -336,6 +341,7 @@ function useActivityCount(
   return {
     card: input.card,
     status: activityStatus(read),
+    stale: read.stale === true,
     figure: activityFigure(input, read, openRecords),
     records:
       drill === undefined ? null : (

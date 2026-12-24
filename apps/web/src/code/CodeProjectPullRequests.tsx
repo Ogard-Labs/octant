@@ -1,4 +1,5 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
+import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
   CodeProjectPullRequestBackgroundRefreshState,
@@ -187,6 +188,8 @@ export interface CodeProjectPullRequestsProps {
   readonly babysitClient?: BabysitClient;
   /** Starts a Code thread for a request no thread is linked to, from Babysit. */
   readonly onStartThread?: (row: CodeProjectPullRequestRow) => void;
+  /** Leads the page to the Projects that have no remote to list requests from. */
+  readonly onOpenProjects?: () => void;
   readonly load: (query: CodeProjectPullRequestQuery) => Promise<CodeProjectPullRequestView>;
   readonly refresh: (
     command: CodeProjectPullRequestRefreshCommand,
@@ -252,6 +255,9 @@ export interface CodeProjectPullRequestsProps {
   /** Injectable for tests; defaults to `window.localStorage` when available. */
   readonly storage?: Pick<Storage, "getItem" | "setItem">;
 }
+
+/** The Projects an empty page names before it counts the rest. */
+const NAMED_PROJECTS = 4;
 
 type WorkspaceState =
   | { readonly status: "loading" }
@@ -534,6 +540,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // "Refresh to load" beside "No GitHub origin" contradicted itself.
   const onGitHub = scopedProjects.some((project) => project.kind === "connected");
   const ready = view !== undefined && hasProjects && onGitHub;
+  const noRemote = view !== undefined && hasProjects && !onGitHub;
   const connectedProjects = scopedProjects.filter(
     (project): project is Extract<CodeProjectPullRequestConnection, { kind: "connected" }> =>
       project.kind === "connected",
@@ -960,11 +967,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         ) : null
       ) : !hasProjects ? (
         dock ? (
-          <OctantEmpty
-            layout="line"
-            detail="Only a Code Project with a GitHub origin lists pull requests."
-            icon={<GitPullRequest size={16} />}
-            title="No pull-request source for this Project"
+          <ToolUnavailable
+            reason="Only a Code Project on GitHub lists pull requests."
+            title={toolCannotOpen("pull-requests")}
+            tool="pull-requests"
           />
         ) : (
           <div className="surface-page-empty">
@@ -980,28 +986,25 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         <EmptyPlace dock={dock}>
           <OctantEmpty
             layout="line"
+            // The one action of an empty state. The page's names Projects, so it
+            // leads to them, and its head keeps the check; the dock already
+            // stands in its Project's thread.
             action={
-              // The one action of an empty state: the size every page and
-              // tool gives it, from the shared rule. On the page it stood at 24px.
-              <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
-                Check again
-              </OctantButton>
-            }
-            detail={
-              gitlabShown
-                ? "Pull requests show up here once a Project's Git remote points at GitHub or GitLab. Add one, then check again."
-                : "Pull requests show up here once a Project's Git remote points at GitHub. Add one, then check again."
+              dock || props.onOpenProjects === undefined ? (
+                <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
+                  Check again
+                </OctantButton>
+              ) : (
+                <OctantButton onClick={props.onOpenProjects} type="button" variant="outline">
+                  Open Projects
+                </OctantButton>
+              )
             }
             icon={<GitPullRequest size={dock ? 16 : 20} />}
-            title={
-              gitlabShown
-                ? dock
-                  ? "This Project isn't on GitHub or GitLab"
-                  : "None of your Code Projects is on GitHub or GitLab"
-                : dock
-                  ? "This Project isn't on GitHub"
-                  : "None of your Code Projects is on GitHub"
-            }
+            {...noRemoteCopy(
+              unconnectedProjects.map((project) => project.projectName),
+              gitlabShown,
+            )}
           />
         </EmptyPlace>
       ) : null}
@@ -1393,7 +1396,18 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                     onRefresh: () => void runRefresh({ kind: "refresh-all" }),
                   },
                 }
-              : {})}
+              : noRemote
+                ? {
+                    // A remote added since the last look is found by looking again.
+                    refresh: {
+                      label: "Refresh pull requests",
+                      updatedAt: undefined,
+                      busy,
+                      failed: false,
+                      onRefresh: () => void runRefresh({ kind: "refresh-all" }),
+                    },
+                  }
+                : {})}
             scope={
               <div aria-label="List options" className="pr-page__list-actions" role="group">
                 {listActions}
@@ -2424,6 +2438,34 @@ export function projectEmptyCopy(freshness: CodeProjectPullRequestFreshness): st
 /** On the page, the box every page's empty state stands in; a pane centres its own. */
 function EmptyPlace(props: { readonly dock: boolean; readonly children: ReactNode }) {
   return props.dock ? props.children : <div className="surface-page-empty">{props.children}</div>;
+}
+
+/** Names the Projects that have no remote to list from, up to the two a title holds. */
+function noRemoteCopy(
+  names: ReadonlyArray<string>,
+  gitlabShown: boolean,
+): { readonly title: string; readonly detail: string } {
+  const remote = gitlabShown ? "GitHub or GitLab remote" : "GitHub remote";
+  const [first, second] = names;
+  if (names.length <= 1) {
+    return {
+      title: `${first ?? "This Project"} has no ${remote}`,
+      detail: "Its pull requests show here once its repository has one.",
+    };
+  }
+  if (names.length === 2) {
+    return {
+      title: `${first} and ${second} have no ${remote}`,
+      detail: "Their pull requests show here once their repositories have one.",
+    };
+  }
+  const more = names.length - NAMED_PROJECTS;
+  const named = more > 0 ? names.slice(0, NAMED_PROJECTS) : names.slice(0, -1);
+  const last = more > 0 ? `${String(more)} more` : names.at(-1);
+  return {
+    title: `None of your ${String(names.length)} Projects has a ${remote}`,
+    detail: `${named.join(", ")} and ${last}. Their pull requests show here once their repositories have one.`,
+  };
 }
 
 /** The one sentence a list with nothing in it says about what will fill it. */

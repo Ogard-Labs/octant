@@ -82,12 +82,14 @@ export function FirstRunComputerUse(
       >
         <div className="first-run__computer-guide">
           <SettingsPageScope.Provider value="host">
-            <ComputerUseSetup
-              setup={setup}
-              settings={computerUse}
-              onSettingsChange={onSettingsChange}
-              bridge={bridge}
-            />
+            <div className="setgroup">
+              <ComputerUseSetup
+                setup={setup}
+                settings={computerUse}
+                onSettingsChange={onSettingsChange}
+                bridge={bridge}
+              />
+            </div>
           </SettingsPageScope.Provider>
         </div>
       </FirstRunOption>

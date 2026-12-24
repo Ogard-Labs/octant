@@ -122,6 +122,20 @@ describe("RememberedToolApprovalsPanel", () => {
     expect(screen.queryByRole("button", { name: /Revoke/ })).not.toBeInTheDocument();
   });
 
+  it("opens and marks the fold for a link to approvals when none is remembered", async () => {
+    render(
+      <RememberedToolApprovalsPanel
+        client={client({ grants: [] })}
+        focusedSetting="tool-approvals"
+        projectNames={projectNames}
+      />,
+    );
+
+    const fold = (await screen.findByText(/No remembered tool approvals/)).closest("details");
+    expect(fold).toHaveAttribute("data-setting-id", "tool-approvals");
+    expect(fold).toHaveAttribute("open");
+  });
+
   it("removes a row at once and tells the host to revoke it", async () => {
     const user = userEvent.setup();
     const extensionClient = client();

@@ -2,6 +2,7 @@ import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { useCodeReviewLineAttribution } from "./CodeReviewLineAttribution";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { CheckoutUnreadable } from "./CheckoutUnreadable";
+import { FileChangeCounts, FileChangeMark } from "./FileChangeMark";
 import { WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import { CodeProviderFileReview } from "./CodeProviderFileReview";
 import type { CodeReviewLineSelection } from "./CodeLocalReview";
@@ -250,6 +251,7 @@ function ChangesUnreadable(props: {
     <CheckoutUnreadable
       {...(props.onRetry === undefined ? {} : { onRetry: props.onRetry })}
       reason={props.message}
+      tool="review"
     />
   );
 }
@@ -1173,13 +1175,6 @@ function FileActionsMenu(props: {
   );
 }
 
-const CHANGE_LETTERS: Readonly<Record<ParsedDiffFile["change"], string>> = {
-  created: "A",
-  deleted: "D",
-  modified: "M",
-  renamed: "R",
-};
-
 /** The changed files, each a row that takes the diff to that file. */
 function ChangedFiles(props: {
   readonly files: ReadonlyArray<ParsedDiffFile>;
@@ -1205,28 +1200,11 @@ function ChangedFiles(props: {
                   type="button"
                   variant="bare"
                 >
-                  <span
-                    aria-hidden="true"
-                    className="code-diff-pane__file-status"
-                    data-change={file.change}
-                  >
-                    {CHANGE_LETTERS[file.change]}
-                  </span>
+                  <FileChangeMark change={file.change} />
                   <span className="sr-only">{CHANGE_LABELS[file.change]}: </span>
                   <DiffPath path={path} />
                   {file.binary ? null : (
-                    <span className="code-diff-pane__file-counts">
-                      {file.additions === 0 ? null : (
-                        <span className="code-diff-pane__file-additions">
-                          +{file.additions.toLocaleString("en")}
-                        </span>
-                      )}
-                      {file.deletions === 0 ? null : (
-                        <span className="code-diff-pane__file-deletions">
-                          −{file.deletions.toLocaleString("en")}
-                        </span>
-                      )}
-                    </span>
+                    <FileChangeCounts additions={file.additions} deletions={file.deletions} />
                   )}
                 </OctantButton>
               </OctantTooltip>

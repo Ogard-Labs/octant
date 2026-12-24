@@ -2,6 +2,7 @@ import type { ActivityCardSource } from "@octant/contracts/code-home-activity";
 import type { HomeSectionColumn } from "@octant/contracts/shell";
 import type { DragEvent } from "react";
 import { IconButton } from "../../shell/IconButton";
+import { OctantButton } from "../../ui/base/OctantButton";
 import {
   OctantMenuGroup,
   OctantMenuGroupLabel,
@@ -61,11 +62,11 @@ const SOURCES: ReadonlyArray<{ readonly id: ActivityCardSource; readonly label: 
  * section.
  */
 export function HomeSectionGrip(props: {
-  readonly name: string;
+  readonly name: string | undefined;
   readonly arrange: HomeSectionArrange;
 }) {
   const { arrange } = props;
-  const label = `Arrange ${props.name}`;
+  const label = `Arrange ${props.name ?? "this widget"}`;
   return (
     <OctantMenuRoot>
       <OctantMenuTrigger
@@ -125,16 +126,34 @@ export function HomeSectionGrip(props: {
   );
 }
 
-/** The heading's end while arranging: Hide, in the room a section's own control has. */
+/**
+ * The heading's end while arranging, in the room a section's own control has:
+ * Hide, or Remove in a word where the gallery has nothing to bring back.
+ */
 export function HomeSectionEnd(props: {
-  readonly name: string;
+  readonly name: string | undefined;
+  readonly gone: boolean;
   readonly arrange: HomeSectionArrange;
 }) {
+  if (props.gone) {
+    return (
+      <OctantButton
+        aria-label="Remove this widget"
+        className="home-section__hide"
+        onClick={props.arrange.onHide}
+        size="sm"
+        type="button"
+        variant="ghost"
+      >
+        Remove
+      </OctantButton>
+    );
+  }
   return (
     <IconButton
       className="home-section__hide"
       icon={EyeOff}
-      label={`Hide ${props.name}`}
+      label={`Hide ${props.name ?? "this widget"}`}
       onClick={props.arrange.onHide}
       type="button"
     />

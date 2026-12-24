@@ -47,7 +47,6 @@ import type { HomeRow } from "./reading";
 import {
   activityView,
   arranging,
-  boardEntry,
   homeSources,
   listedThread,
   NOW,
@@ -58,9 +57,8 @@ import {
   turnsReport,
 } from "./HomeSectionsView.test-fixtures";
 import type { ActivityReadSource, HomeReadSources } from "./reads/sources";
-import { codeBoardCard, workBoardCard } from "../../threadBoard/boardCards.test-fixtures";
 
-const COUNTS: HomeThreadCounts = { needYou: 0, working: 0 };
+const COUNTS: HomeThreadCounts = { needYou: 0, working: 0, finished: 0 };
 const NO_CHOICES: HomeCardCustomization = { order: [], visibility: [] };
 
 function never<T>(): Promise<T> {
@@ -84,7 +82,7 @@ function sectionsView(
     readonly customWidgets?: ReadonlyArray<HomeCustomWidget>;
     readonly arranged?: boolean;
     readonly onRefresh?: () => void;
-    readonly onAnswered?: (at: number) => void;
+    readonly onAnswered?: (at: number | undefined) => void;
   } = {},
 ) {
   return (
@@ -195,7 +193,7 @@ describe("Home's sections", () => {
       onOpenInbox: vi.fn(),
     } as never;
     const promised = renderSections(["needs-you"], homeSources({ needsYou }), {
-      counts: { needYou: 2, working: 0 },
+      counts: { needYou: 2, working: 0, finished: 0 },
     });
     expect(section("needs-you")).toHaveAttribute("aria-busy", "true");
     expect(section("needs-you").querySelectorAll(".home-section__row .skeleton")).not.toHaveLength(
@@ -824,11 +822,12 @@ describe("Home's sections", () => {
       ...homeSources().recentWork,
       threads: [listedThread(9, { title: "Yesterday's draft" }, "chat")],
     };
-    const finished = (overrides: Partial<HomeReadSources["board"]> = {}) => ({
-      ...homeSources().board,
-      entries: [boardEntry(codeBoardCard("01", "Rename the token helper"))],
-      ...overrides,
-    });
+    const finished = {
+      finished: {
+        ...homeSources().finished,
+        threads: [listedThread(1, { title: "Rename the token helper", unread: true })],
+      },
+    };
     const ORDER = ["needs-you", "working-now", "finished", "recent-work"];
 
     it("draws Recent work only while nothing waits, works or has finished", () => {
@@ -847,7 +846,7 @@ describe("Home's sections", () => {
       );
       expect(drawn()).toEqual(["working-now"]);
 
-      rerenderSections(ORDER, homeSources({ recentWork: recent, board: finished() }));
+      rerenderSections(ORDER, homeSources({ recentWork: recent, ...finished }));
       expect(drawn()).toEqual(["finished"]);
 
       rerenderSections(ORDER, homeSources({ recentWork: recent, ...waitingOn([workApproval()]) }));
@@ -867,52 +866,31 @@ describe("Home's sections", () => {
       ).toBeVisible();
     });
 
-    it("holds what follows Finished until the board has answered, so nothing is pushed down", () => {
-      const order = ["working-now", "finished", "pinned-threads"];
-      const pinned = {
-        workingNow: {
-          ...homeSources().workingNow,
-          threads: [listedThread(1, { activity: "working" as const })],
-        },
-        pinnedThreads: {
-          ...homeSources().pinnedThreads,
-          threads: [
-            {
-              threadId: "pinned",
-              title: "Pinned",
-              mode: "chat",
-              pinned: true,
-              lifecycle: "active",
-            } as const,
-          ],
-        },
-      };
-      const { rerenderSections } = renderSections(
-        order,
-        homeSources({ ...pinned, board: finished({ status: "loading", entries: [] }) }),
-      );
-      expect(drawn()).toEqual(["working-now"]);
-      rerenderSections(order, homeSources({ ...pinned, board: finished() }));
-      expect(drawn()).toEqual(["working-now", "finished", "pinned-threads"]);
+    it("draws what finished at once, from the window's own rows, before the board has answered", () => {
+      const board = { ...homeSources().board, status: "loading" as const };
+      renderSections(["finished"], homeSources({ ...finished, board }));
+      expect(rowTitles("finished")).toEqual(["Rename the token helper"]);
     });
 
-    it("leaves a finished thread that also waits to Needs you", () => {
+    it("lists a finished thread that a request also waits in, as the sidebar still counts it", () => {
       const request = workApproval();
       renderSections(
         ["needs-you", "finished"],
         homeSources({
           ...waitingOn([request]),
-          board: finished({
-            entries: [
-              boardEntry(codeBoardCard("01", "Rename the token helper")),
-              boardEntry(
-                workBoardCard("02", "Asks as it ends", { threadId: String(request.threadId) }),
+          finished: {
+            ...finished.finished,
+            threads: [
+              listedThread(
+                1,
+                { threadId: String(request.threadId), title: "Asks at its end" },
+                "work",
               ),
             ],
-          }),
+          },
         }),
       );
-      expect(rowTitles("finished")).toEqual(["Rename the token helper"]);
+      expect(drawn()).toEqual(["needs-you", "finished"]);
     });
 
     it("calls the page quiet, for the drawn ground, only when nothing waits, works or finished", () => {
@@ -920,12 +898,10 @@ describe("Home's sections", () => {
       const { rerenderSections } = renderSections(ORDER, homeSources());
       expect(quiet()).toBe(true);
 
-      rerenderSections(ORDER, homeSources(), { counts: { needYou: 0, working: 1 } });
+      rerenderSections(ORDER, homeSources(), { counts: { needYou: 0, working: 1, finished: 0 } });
       expect(quiet()).not.toBe(true);
-      rerenderSections(ORDER, homeSources({ board: finished() }));
+      rerenderSections(ORDER, homeSources(finished));
       expect(quiet()).toBe(false);
-      rerenderSections(ORDER, homeSources({ board: finished({ status: "loading", entries: [] }) }));
-      expect(quiet()).not.toBe(true);
       rerenderSections(ORDER, homeSources(), { arranged: true });
       expect(quiet()).toBe(false);
     });

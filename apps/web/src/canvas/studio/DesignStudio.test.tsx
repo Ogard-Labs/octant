@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { decodeCanvasBlock, type CanvasDesignBlock } from "@octant/contracts/canvas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DesignBlock } from "../blocks/DesignBlock";
@@ -29,6 +29,12 @@ afterEach(() => {
   cleanup();
 });
 
+function studioBar(): HTMLElement {
+  const bar = screen.getByTestId("design-studio").querySelector<HTMLElement>(".canvas-bar");
+  if (bar === null) throw new Error("The Studio drew no bar.");
+  return bar;
+}
+
 describe("DesignStudio", () => {
   it("renders static design frames with allow-same-origin only and never combines allow-scripts", () => {
     const block = studioFixture();
@@ -50,6 +56,84 @@ describe("DesignStudio", () => {
     }
     expect(screen.getByTestId("design-studio-layers")).toBeTruthy();
     expect(screen.getByTestId("design-studio-layer-list").textContent).toContain("Octant 2.0");
+  });
+
+  it("names the design in the expanded Studio however many frames it holds", () => {
+    const block = studioFixture();
+    const [frame] = block.frames;
+    if (frame === undefined) throw new Error("Expected a frame.");
+    const several: CanvasDesignBlock = {
+      ...block,
+      frames: [frame, { ...frame, frameId: "second" as typeof frame.frameId, title: "Second" }],
+    };
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={several}
+        mode="dialog"
+        onClose={vi.fn()}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+    const bar = studioBar();
+    expect(bar.querySelector(".canvas-bar__name")).toHaveTextContent("Release Bento");
+    expect(within(bar).getByRole("button", { name: /2 frames/ })).toBeInTheDocument();
+  });
+
+  it("holds Inspect, Assets and Prototype as named tabs of one panel", () => {
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={studioFixture()}
+        onClose={vi.fn()}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+    const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
+    expect(tabs).toEqual(["Inspect", "Assets", "Prototype"]);
+    expect(screen.getByRole("tab", { name: "Inspect" })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("tab", { name: "Assets" }));
+    expect(screen.getByTestId("design-studio-assets")).toBeInTheDocument();
+    expect(screen.queryByTestId("design-studio-inspector")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide design panel" }));
+    expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("names a layer by what it is, and keeps the tag for the details", () => {
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={studioFixture()}
+        onClose={vi.fn()}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+    const layer = screen.getByRole("button", { name: "Heading, Octant 2.0" });
+    expect(layer).not.toHaveTextContent("h1");
+    fireEvent.click(layer);
+    expect(screen.getByTestId("design-studio-inspector")).toHaveTextContent("Heading");
+    expect(screen.getByTestId("design-studio-inspector")).toHaveTextContent("h1 #headline");
+  });
+
+  it("has one Undo and one zoom control, in its bar", () => {
+    const onUndo = vi.fn();
+    render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={studioFixture()}
+        canUndo
+        onClose={vi.fn()}
+        onUndo={onUndo}
+        onUpdateBlock={vi.fn()}
+      />,
+    );
+    const bar = studioBar();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(onUndo).toHaveBeenCalledOnce();
+    const zoom = within(bar).getByRole("group", { name: /^Zoom/ });
+    fireEvent.click(within(zoom).getByRole("button", { name: "Zoom in" }));
+    fireEvent.click(within(zoom).getByRole("button", { name: "Fit frame to view (0)" }));
+    expect(screen.getAllByRole("button", { name: "Zoom in" })).toHaveLength(1);
   });
 
   it("commits atomic text and style edits through onUpdateBlock when inspecting a layer", () => {
@@ -222,7 +306,7 @@ describe("DesignStudio", () => {
     // Toggling Layers then Inspector in compact mode keeps one floating drawer open at a time.
     fireEvent.click(screen.getByRole("button", { name: "Show layers panel" }));
     expect(screen.getByTestId("design-studio-layers")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Show inspector" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show design panel" }));
     expect(screen.getByTestId("design-studio-inspector")).toBeTruthy();
     expect(screen.queryByTestId("design-studio-layers")).toBeNull();
 
@@ -239,9 +323,36 @@ describe("DesignStudio", () => {
         readOnly
       />,
     );
-    expect(screen.getByTestId("design-studio-readonly")).toHaveTextContent("History · read-only");
+    expect(screen.getByTestId("design-studio-readonly")).toHaveTextContent("Older version");
     expect(screen.queryByTestId("design-studio-tool-box")).toBeNull();
     expect(screen.queryByTestId("design-studio-inspector")).toBeNull();
+  });
+
+  it("leaves the board its room in a phone's window, where a panel floats over it once asked for", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 760px)",
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    try {
+      render(
+        <DesignStudio
+          assetUrls={new Map()}
+          block={studioFixture()}
+          mode="inline"
+          onUpdateBlock={vi.fn()}
+        />,
+      );
+      expect(screen.queryByTestId("design-studio-layers")).toBeNull();
+      expect(screen.queryByTestId("design-studio-inspector")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Show layers panel" }));
+      expect(screen.getByTestId("design-studio-layers")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Show design panel" }));
+      expect(screen.queryByTestId("design-studio-layers")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("normalizes missing layer IDs before applying Studio edits to unlabelled frames", () => {
@@ -273,7 +384,7 @@ describe("DesignStudio", () => {
       />,
     );
 
-    const headingButton = screen.getByRole("button", { name: /^h1\s*Title$/i });
+    const headingButton = screen.getByRole("button", { name: "Heading, Title" });
     fireEvent.click(headingButton);
     fireEvent.change(screen.getByTestId("design-inspector-text"), {
       target: { value: "Updated title" },

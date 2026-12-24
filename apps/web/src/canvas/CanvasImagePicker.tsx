@@ -12,6 +12,7 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
+import { CanvasPictureThumb } from "./CanvasPictureThumb";
 
 export const CANVAS_IMAGE_PICKER_TITLE_ID = "canvas-image-picker-title";
 export const CANVAS_IMAGE_PICKER_DESCRIPTION_ID = "canvas-image-picker-description";
@@ -36,39 +37,6 @@ export interface CanvasImagePickerProps {
   readonly scopeId: ImageGenerationScopeId;
   readonly onPick: (pick: { readonly attachmentId: ImageArtifactId; readonly alt: string }) => void;
   readonly onClose: () => void;
-}
-
-/** One picture's thumbnail, read from the host when it is shown and let go after. */
-function Thumbnail(props: {
-  readonly results: ThreadImageResults;
-  readonly picture: PickablePicture;
-}) {
-  const [url, setUrl] = useState<string | undefined>(undefined);
-  const { results, picture } = props;
-  useEffect(() => {
-    let cancelled = false;
-    let made: string | undefined;
-    void results
-      .artifact(picture.job.id, picture.attachmentId)
-      .then((blob) => {
-        if (cancelled) return;
-        made = URL.createObjectURL(blob);
-        setUrl(made);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-      if (made !== undefined) URL.revokeObjectURL(made);
-    };
-  }, [results, picture]);
-  return url === undefined ? (
-    <span
-      aria-hidden="true"
-      className="canvas-image-picker__thumb canvas-image-picker__thumb--empty"
-    />
-  ) : (
-    <img alt="" className="canvas-image-picker__thumb" src={url} />
-  );
 }
 
 /**
@@ -107,6 +75,8 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
     };
   }, [results, threadKind, scopeId]);
 
+  const readPicture = (picture: PickablePicture) =>
+    results.artifact(picture.job.id, picture.attachmentId);
   const words = alt.trim();
   const ready = picked !== undefined && words.length > 0;
   return (
@@ -157,7 +127,7 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
               value={String(picture.attachmentId)}
               variant="bare"
             >
-              <Thumbnail picture={picture} results={results} />
+              <CanvasPictureThumb read={readPicture} source={picture} />
             </OctantRadioGroupItem>
           ))}
         </OctantRadioGroup>

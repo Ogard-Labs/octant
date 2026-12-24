@@ -26,7 +26,7 @@ import {
   useBrowserTabPages,
 } from "../browser/browserTabPages";
 import { useEnvironmentPictureSlot } from "../shell/environmentPictureSlot";
-import { useComposerClearance } from "../shell/useComposerClearance";
+import { THREAD_FOOT, useComposerClearance } from "../shell/useComposerClearance";
 import "./thread-browser-cards.css";
 
 /** How often the host is asked for one page's picture where the window has none of its own. */
@@ -175,13 +175,6 @@ export function ThreadBrowserCards(props: ThreadBrowserCardsProps) {
 
 /** The thread pane's own frame: the layer whose foot the floating stack stops above. */
 const frameOf = (stack: HTMLElement): Element | null => stack.closest(".thread-activity-frame");
-
-/**
- * What a floating stack of cards ends above: the composer and the cards that
- * ask above it. Ending above the composer alone, it lay on those cards'
- * answers wherever the thread's column reached under it, as in a narrower window.
- */
-const THREAD_FOOT = ".thread-composer, .ask-stack";
 
 /** The set with one member added or taken away; the same set where that changes nothing. */
 function withMember(set: ReadonlySet<string>, member: string, present: boolean) {

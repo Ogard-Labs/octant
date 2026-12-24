@@ -4,7 +4,7 @@ export const SCRATCH_PROJECT_GROUP_LABEL = "No Project";
 
 /**
  * A Project the host made in a new scratch folder for one thread started
- * with No project. Lists group these threads under the single No Project row
+ * with No Project. Lists group these threads under the single No Project row
  * rather than offering their folders where real Projects appear.
  */
 export function isScratchProject(

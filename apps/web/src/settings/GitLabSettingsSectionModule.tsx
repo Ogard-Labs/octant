@@ -1,6 +1,7 @@
 import type { GitlabClient } from "@octant/client-runtime/gitlab-client";
 import { GitLabConnectionSettings } from "./GitLabConnectionSettings";
 import { IntegrationServiceCard } from "./IntegrationServiceCard";
+import { SettingsSection, SettingsState } from "./primitives";
 
 export interface GitLabSettingsSectionModuleProps {
   readonly gitlabClient?: GitlabClient | undefined;
@@ -15,12 +16,11 @@ export interface GitLabSettingsSectionModuleProps {
 export default function GitLabSettingsSectionModule(props: GitLabSettingsSectionModuleProps) {
   if (props.gitlabClient === undefined) {
     return (
-      <section aria-label="GitLab" id="settings-gitlab">
-        <p>
-          GitLab sign-in is read on the computer that runs Octant. Open Settings there to see which
-          GitLab addresses are signed in.
-        </p>
-      </section>
+      <SettingsSection id="settings-gitlab" title="GitLab">
+        <SettingsState kind="empty">
+          GitLab sign-in is read on the computer running Octant. Open Settings there.
+        </SettingsState>
+      </SettingsSection>
     );
   }
   // The connection's own sections are wrapped as they are, behind Manage: the
@@ -29,8 +29,9 @@ export default function GitLabSettingsSectionModule(props: GitLabSettingsSection
     <IntegrationServiceCard
       account="Uses glab on this computer"
       attention={props.focusedSetting?.startsWith("gitlab") === true}
-      detail="Octant reads the GitLab sign-in that glab holds; it stays with glab."
+      detail="The sign-in stays with glab."
       id="settings-gitlab-card"
+      mark="gitlab"
       name="GitLab"
     >
       <GitLabConnectionSettings client={props.gitlabClient} focusedSetting={props.focusedSetting} />

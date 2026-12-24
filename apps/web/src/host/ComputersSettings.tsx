@@ -208,7 +208,7 @@ function Layout(
     >
       {remote.pausedAlert}
       {connect?.accept}
-      <SettingsSection actions={connect?.list?.signOutEverywhere} description={WORDS} title={TITLE}>
+      <SettingsSection description={WORDS} title={TITLE}>
         {remote.newDevices}
         <div className="setgroup" data-setting-id="computers-list" ref={list} tabIndex={-1}>
           {remote.rows}

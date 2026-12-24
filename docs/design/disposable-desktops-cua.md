@@ -233,7 +233,7 @@ spend. Hetzner and Azure, which have no such stop, stay refused.
 The spend-cap rules:
 
 - **Off until a cap is set.** No billed lease starts until a person sets a
-  monthly cap in Settings › Computer use. Clearing the cap turns billed
+  monthly cap in Settings › Computer use › Disposable desktops. Clearing the cap turns billed
   desktops off again. A cap of zero is a cap, and refuses every billed lease.
 - **Each lease is estimated before it starts.** A billed recipe carries the
   person's own cost per hour (`hourlyCostUsdCents`), because Octant knows no

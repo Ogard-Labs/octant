@@ -155,7 +155,7 @@ describe("the window's decisions", () => {
     rerender(
       <DecisionsModule subject={{ ...subject, hostId: "paired" }} decisionAccess={truncated} />,
     );
-    expect(screen.getByText("Decisions unavailable")).toBeVisible();
+    expect(screen.getByText("Decisions can't open here")).toBeVisible();
     expect(screen.queryByText(decision.text)).toBeNull();
     expect(listDecisions).toHaveBeenCalledOnce();
   });

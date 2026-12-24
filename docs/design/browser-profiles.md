@@ -404,8 +404,8 @@ thread made.
   (`rememberedBrowserProfileSites`), journaled like today's remembered origins:
   it grows only through the approval answer, and a settings write may forget a
   pair but never add one. The pairs are listed in
-  Settings › Permissions › Remembered websites with the profile beside the
-  site. A remembered Private origin never covers a profile page, and a pair
+  Settings › Permissions › What you have allowed, under Remembered websites, with
+  the profile beside the site. A remembered Private origin never covers a profile page, and a pair
   remembered for one Project's profile never covers another Project's profile or
   the Personal profile.
 - **Allow all sites in this profile.** The same card offers "Allow all sites

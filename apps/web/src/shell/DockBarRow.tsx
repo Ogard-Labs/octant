@@ -140,26 +140,14 @@ export function useFoldedControls(
       const style = getComputedStyle(node);
       const padded = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
       const insets = Number.isFinite(padded) && padded > 0 ? padded : INSETS;
-      const name = node.querySelector<HTMLElement>(".dock-tile__name");
-      const leadBox = node.querySelector<HTMLElement>(".dock-tile__lead");
-      // The name's 16px icon and the 8px between them; for tab-led tools
-      // (Browser, Terminal, Files) measure the leading tab strip so trailing
-      // controls fold before crushing the tabs.
-      const lead =
-        name !== null
-          ? 16 + 2 * GAP + name.scrollWidth
-          : leadBox !== null && leadBox.scrollWidth > 0
-            ? Math.min(leadBox.scrollWidth, 160)
-            : 0;
-      // The name gives way before a control may take the second row: at the
-      // last step it counts only its floor — icon, gaps and a truncated
-      // remnant — so the row is the very last resort, not an earlier folding.
-      const leadFloor =
-        name !== null
-          ? 16 + 2 * GAP + 32
-          : leadBox !== null && leadBox.scrollWidth > 0
-            ? Math.min(leadBox.scrollWidth, 96)
-            : 0;
+      // What leads the bar is the tool's own tab strip (Files' open files):
+      // trailing controls fold before they crush it.
+      const leadWidth = node.querySelector<HTMLElement>(".dock-tile__lead")?.scrollWidth ?? 0;
+      const lead = Math.min(leadWidth, 160);
+      // The tabs give way before a control may take the second row: at the
+      // last step they count only a floor, so the row is the very last resort,
+      // not an earlier folding.
+      const leadFloor = Math.min(leadWidth, 96);
       // The row exists only for a control the tool draws itself, the cue step
       // only for state that could fold into the menu.
       const steps = FOLDS.filter(

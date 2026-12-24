@@ -213,7 +213,9 @@ describe("NativeHarnessRoutingPanel without endpoints", () => {
       onOpenModelEndpoints,
     });
 
-    expect(await screen.findByText("No model endpoint yet")).toBeVisible();
+    expect(
+      await screen.findByText("Roles need a model endpoint, whose models then do each job."),
+    ).toBeVisible();
     expect(screen.getByRole("heading", { name: "Model roles" })).toBeVisible();
     expect(screen.queryByText(/Which job uses which role/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Save/ })).not.toBeInTheDocument();
@@ -230,7 +232,7 @@ describe("NativeHarnessRoutingPanel without endpoints", () => {
     });
 
     expect(await screen.findByText("missing-model")).toBeVisible();
-    expect(screen.queryByText("No model endpoint yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Roles need a model endpoint/)).not.toBeInTheDocument();
     expect(screen.getByText("Not offered by a ready provider")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Add a model endpoint" }));
     expect(onOpenModelEndpoints).toHaveBeenCalledOnce();
@@ -244,7 +246,7 @@ describe("NativeHarnessRoutingPanel without endpoints", () => {
     });
 
     expect(await screen.findByText("No models from Azure yet.")).toBeVisible();
-    expect(screen.queryByText("No model endpoint yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Roles need a model endpoint/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Open Model endpoints" })).toBeVisible();
   });
 });
@@ -287,7 +289,7 @@ describe("NativeHarnessRoutingPanel roles", () => {
     expect(screen.getByRole("button", { name: "Sees images model" })).toHaveTextContent("Off");
     expect(screen.queryByRole("group", { name: "Planner" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Small jobs" })).not.toBeInTheDocument();
-    expect(screen.getByText(/Coordinator workers and agents use these roles/)).toBeVisible();
+    expect(screen.getByText(/Coordinator workers and agents use these\./)).toBeVisible();
     await openOtherRoles(user);
     expect(screen.getByRole("button", { name: "Advisor model" })).toHaveTextContent("Off");
   });
@@ -1055,7 +1057,7 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
   it("shows the roles when only a provider that runs its own models is connected", async () => {
     renderPanel({ routing: async () => settings(), fixtures: [claude] });
     expect(await screen.findByRole("button", { name: "Builder model" })).toBeVisible();
-    expect(screen.queryByText("No model endpoint yet")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Roles need a model endpoint/)).not.toBeInTheDocument();
   });
 
   it("previews a suggestion for every role and saves nothing until Use these", async () => {

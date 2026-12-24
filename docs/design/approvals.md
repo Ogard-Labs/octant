@@ -445,8 +445,11 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     scope. Failed cleanup remains retryable and blocks replacement admission.
     An explicit Strict-off terminal runs natively; Plan cannot start a terminal.
 
-    Settings › Permissions › **Configure protections**, thread pickers and
-    Project defaults open the same panel. It shows actual Strict/legacy state,
+    Settings › Permissions › **Protections**, thread pickers and
+    Project defaults open the same panel, which waits in its **Configure
+    protections** fold while no policy is saved and opens for a link that names
+    a Project or a thread. The row above the fold says what Strict is for new
+    threads and opens where it is chosen. It shows actual Strict/legacy state,
     provenance, active versus pending policy, full folder paths and supported
     read/write grants. Expanded details separate toolchain reads, private scratch,
     cache and account exceptions. An inline grouped denial describes its exact
@@ -630,11 +633,13 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     benchmark run in a Project whose start mode is Plan asks first. A Work thread
     moves to Plan from its own access picker, as a Code thread does.
   - **How the picker shows them.** The composer's Access menu lists the levels
-    under an **Access** caption, one row each with what it does on the same
-    line: Auto by who reviews it, Ask first "Asks before commands and edits",
-    Accept edits "Edits freely, asks before commands", Plan "Read-only: no
-    commands or edits", and Full access "No sandbox or prompts, still
-    recorded"; first run uses the same words. Strict stands under them as a
+    under an **Access** caption, one row each with what happens next under its
+    name: Auto by who reviews it, Ask first "You approve each command and
+    edit", Accept edits "Edits go through, you approve commands", Plan "Reads
+    only: no commands or edits", and Full access "Nothing is asked. No sandbox,
+    still recorded"; first run uses the same words. A level that cannot run says
+    why in place of its line, and an Auto without a reviewer offers **Choose a
+    reviewer for Auto…** below. Strict stands under them as a
     switch whose one line says where the thread's value comes from, as the host
     resolves it (Set for this thread, From this Project, From Settings, Off by
     default), or that the other value takes over from the next message while a
@@ -997,8 +1002,8 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
     from them. An account's own key is applied by Octant after the filter.
     A consequence: a command Claude Code runs cannot read the host's
     `ANTHROPIC_API_KEY`. Under Strict Claude Code,
-    Codex, Pi and the ACP agents each keep a fixed list. Settings › Providers & Models › Let through under
-    Strict keeps a per-provider list of names (such as `GH_TOKEN` for an
+    Codex, Pi and the ACP agents each keep a fixed list. Settings › Providers &
+    Models › Advanced › Let through under Strict keeps a per-provider list of names (such as `GH_TOKEN` for an
     agent that runs `gh`), at most 64 per provider, names only and never
     values. Outside Strict the list is not read. Under Strict a name on it
     is added to that provider's fixed list for its turns and its provider
@@ -1305,8 +1310,10 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   journaling every ask either way.
 
   **Octant's own limits become settings** (maintainer decision, 2026-11-16;
-  built: each limit below but the routine window is a host setting in
-  Settings › Limits, journaled with the host's other settings, changed
+  built: each limit below but the routine window is a host setting on
+  Settings › Limits or beside what it bounds (coordinators and waits on Agents &
+  coordinators, picked elements and recordings on Browser), journaled with the
+  host's other settings, changed
   at a local window or a device the host's own person paired, and read by the
   server where it applies; the routine window is set per routine and
   journaled with it). Under the

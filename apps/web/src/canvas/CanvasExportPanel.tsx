@@ -132,6 +132,9 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     props.folderOnly ? FOLDER_TARGET : (props.initialTargetId ?? ready[0]?.targetId ?? ""),
   );
   const selected = targets.find((target) => String(target.targetId) === targetId);
+  const held = targets.filter(
+    (target) => target.status !== "ready" || target.message !== undefined,
+  );
   const formats = (selected !== undefined && takes(selected) ? selected.formats : []).filter(
     (item) => frames === undefined || picturesOfFrames(item),
   );
@@ -380,7 +383,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       <p className="canvas-export__description" id="canvas-export-description">
         {props.folderOnly
           ? `Save version ${props.offers.sequence} to a local or synced folder. Changes to the copy stay separate from this artifact.`
-          : "Send a rendered copy to a destination. Nothing leaves until you approve the payload and the destination."}
+          : "Send a copy to a destination. You see the file and where it goes before it is sent."}
       </p>
       {frames === undefined ? null : (
         <p className="canvas-export__note" data-testid="canvas-export-frames">
@@ -473,19 +476,23 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                   value={targetId}
                 />
               </label>
-              <ul className="canvas-export__statuses canvas-export__destinations">
-                {targets.map((target) => (
-                  <li key={String(target.targetId)}>
-                    <span className="canvas-export__destination-name">{target.label}</span>
-                    <span className="canvas-export__destination-state">
-                      {STATUS_LABEL[target.status]}
-                    </span>
-                    {target.message === undefined ? null : (
-                      <span className="canvas-export__destination-reason">{target.message}</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              {/* The menu names every destination; under it stand only the ones
+                  that cannot be used yet, each with why. */}
+              {held.length === 0 ? null : (
+                <ul className="canvas-export__statuses canvas-export__destinations">
+                  {held.map((target) => (
+                    <li key={String(target.targetId)}>
+                      <span className="canvas-export__destination-name">{target.label}</span>
+                      <span className="canvas-export__destination-state">
+                        {STATUS_LABEL[target.status]}
+                      </span>
+                      {target.message === undefined ? null : (
+                        <span className="canvas-export__destination-reason">{target.message}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </>
           )}
           {chosenFormat === undefined ? (

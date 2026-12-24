@@ -141,6 +141,39 @@ describe("Server connections in Settings", () => {
     expect(extensions.mcpServerSignIn).not.toHaveBeenCalled();
   });
 
+  it("ends the list with adding a server, and puts it beside the sentence while there is none", () => {
+    const { container, rerender } = render(
+      <ServerConnections
+        addServer={<button type="button">Add MCP server…</button>}
+        client={client() as never}
+        disabled={false}
+        localHost
+        onChanged={vi.fn()}
+        servers={servers}
+      />,
+    );
+    const add = screen.getByRole("button", { name: "Add MCP server…" });
+    const row = add.closest(".setaddrow");
+    expect(row).not.toBeNull();
+    expect(row?.nextElementSibling).toBeNull();
+    expect(row?.previousElementSibling).toBe(
+      screen.getByRole("list", { name: "Server connections" }),
+    );
+
+    rerender(
+      <ServerConnections
+        addServer={<button type="button">Add MCP server…</button>}
+        client={client() as never}
+        disabled={false}
+        localHost
+        onChanged={vi.fn()}
+        servers={[]}
+      />,
+    );
+    expect(screen.getAllByRole("button", { name: "Add MCP server…" })).toHaveLength(1);
+    expect(container.querySelector(".setaddrow")).toBeNull();
+  });
+
   it("says so when the host could not report connections", () => {
     render(
       <ServerConnections

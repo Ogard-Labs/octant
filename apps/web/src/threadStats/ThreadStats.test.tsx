@@ -258,7 +258,14 @@ describe("turn details", () => {
 
   it("is reachable from the context meter while the line is hidden", async () => {
     const user = userEvent.setup();
-    render(<Harness summary={summaryOf([turn()])}>{null}</Harness>);
+    render(
+      <Harness
+        limits={[{ window: "five_hour", status: "allowed", utilization: 0.12 }]}
+        summary={summaryOf([turn()])}
+      >
+        {null}
+      </Harness>,
+    );
     expect(screen.queryByTestId("thread-stats-block")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Show context usage/ }));
@@ -272,7 +279,8 @@ describe("turn details", () => {
     const record = turn({ usage: undefined, metrics: { precision: "unavailable", wallMs: 2_000 } });
     render(<Harness summary={summaryOf([record])} />);
 
-    await user.click(screen.getByRole("button", { name: /Show context usage/ }));
+    // No figure means no context ring, so the row in Thread info is the way there.
+    expect(screen.queryByRole("button", { name: /Show context usage/ })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Turn details" }));
 
     const dialog = await screen.findByRole("dialog", { name: "Turn details" });

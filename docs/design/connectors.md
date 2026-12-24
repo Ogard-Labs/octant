@@ -918,10 +918,12 @@ shows only the featured ones that are not connected. The row lays out in 1, 2,
 skill's own description and is left out when the host gives none. The page then groups what is
 installed first, then what is not by the catalog's own categories, Marketplace
 results and tools found on this computer; a search is one flat list.
-Each group stays closed until opened and opens during a search or filter.
+Featured and what is installed stand open, since a page of closed folds showed
+nothing to press on a first visit; every other group stays closed until opened
+and opens during a search or filter.
 Each item is one compact row of one height (mark, name, source, authority
-dots, and its state or next step at the trailing edge), in two columns on a
-wide card; a row says its next step, not a repeated state, and its name opens
+dots, and its state or next step at the trailing edge), in two columns where
+the page is wide; a row says its next step, not a repeated state, and its name opens
 the detail. More than ten uninstalled items show the first eight with "Show
 all N"; everything installed is always drawn, and items awaiting a decision
 (blocked, awaiting trust, not connecting) lead.
@@ -1361,7 +1363,11 @@ the current broker grant; Settings does not probe tools.
 
 Settings › Skills & Extensions › Installed opens with **Server connections**:
 every installed MCP server and connector with its package, transport, state,
-last error sentence and when the host last saw it connect or fail. The
+last error sentence and when the host last saw it connect or fail. **Add MCP
+server…** is the last row of that list, and its empty row's own action while
+there is none. **Sources** (Marketplace fetches, the skill folders and what
+each holds) ends the same view and stands on no other: it is where what is
+installed comes from, and under every view it read as part of each. The
 listing (`/api/extensions/connections`, `list`) is composed on the host from
 retained facts only: the lifecycle snapshot's switches and blocks, the stored
 sign-in record's status read as a reader (a pending attempt reports its last

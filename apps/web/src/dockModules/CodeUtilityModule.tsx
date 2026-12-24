@@ -27,7 +27,7 @@ export function CodeUtilityModule(
 ) {
   const label = surfaceLabel(props.surface);
   if (props.subject.mode !== "code")
-    return unavailable(label, `${label} opens from a Code thread.`);
+    return unavailable(props.surface, "It opens from a Code thread.");
   const controller = props.codeController;
   const threadId = decodeCodeThreadId(props.subject.threadId);
   if (
@@ -41,8 +41,8 @@ export function CodeUtilityModule(
     (props.appleToolchainClient === undefined || props.appleProjectPath === undefined)
   ) {
     return unavailable(
-      "iOS Simulator",
-      "No Xcode project or Apple toolchain found for this thread.",
+      "ios-simulator",
+      "It needs an Xcode project in this thread's checkout and Xcode on this computer.",
     );
   }
   const tab = codeUtilityTab(props.surface, threadId, props.appleProjectPath, props.utilityTabId);

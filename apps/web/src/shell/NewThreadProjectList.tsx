@@ -30,9 +30,9 @@ export interface NewThreadProjectListProps {
   readonly coordinator?: boolean;
   readonly projects: ReadonlyArray<NewThreadProjectChoice>;
   readonly currentProjectId?: ProjectId | undefined;
-  /** Whether the picker offers "No project" (starts an unscoped thread or default folder). */
+  /** Whether the picker offers "No Project" (starts an unscoped thread or default folder). */
   readonly offersNoProject: boolean;
-  /** The Project picked, or undefined for No project. */
+  /** The Project picked, or undefined for No Project. */
   readonly onPick: (projectId: ProjectId | undefined) => void;
   /** Opens the add-project flow directly from the picker. */
   readonly onAddProject?: () => void;
@@ -48,7 +48,7 @@ type Row =
   | { readonly kind: "add-project" };
 
 const RESULTS_ID = "new-thread-projects-results";
-const NO_PROJECT_LABEL = "No project";
+const NO_PROJECT_LABEL = "No Project";
 const ADD_PROJECT_LABEL = "Add Project…";
 
 /**
@@ -70,7 +70,7 @@ function optionId(index: number): string {
 }
 
 /**
- * The current Project first, then No project (when offered), then the rest in
+ * The current Project first, then No Project (when offered), then the rest in
  * the catalog's order, narrowed by what the person typed against the name and
  * the folder, ending with Add Project… when offered.
  */
@@ -104,10 +104,10 @@ export function newThreadProjectRows(input: {
 
 /**
  * Where New thread starts: a searchable Project picker over the window.
- * Picking a Project or No project opens a ready draft there; Add Project…
+ * Picking a Project or No Project opens a ready draft there; Add Project…
  * starts the add-project dialog; Escape closes or opens the ready draft screen
  * (maintainer decision, 2026-12-07). The first nine Projects answer Mod+1 to
- * Mod+9, and No project answers Alt+Mod+N.
+ * Mod+9, and No Project answers Alt+Mod+N.
  */
 export function NewThreadProjectList(props: NewThreadProjectListProps) {
   const inputRef = useRef<HTMLInputElement>(null);

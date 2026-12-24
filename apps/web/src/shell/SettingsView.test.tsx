@@ -1028,13 +1028,20 @@ describe("SettingsView", () => {
     });
     expect(screen.getByRole("heading", { level: 1, name: "Limits" })).toBeVisible();
     const row = document.querySelector<HTMLElement>('[data-setting-id="pull-request-watch-days"]');
-    expect(row).toHaveAttribute("data-focused", "true");
     expect(row).toContainElement(document.activeElement as HTMLElement);
     expect(
       within(screen.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Tool steps", "Wake-ups and messages", "Octant Shield", "Pull requests", "Waiting"]);
+    ).toEqual([
+      "Changed limits",
+      "Agents and spending",
+      "Tool steps",
+      "Wake-ups and messages",
+      "Octant Shield",
+      "Pull requests",
+      "Waiting",
+    ]);
   });
 
   it("leaves no limit behind on Permissions", () => {
@@ -1047,6 +1054,9 @@ describe("SettingsView", () => {
 
   it("lands Device tools' old link on its row at the end of Computer use", () => {
     renderSettings({
+      hostBridge: {
+        getManagedToolsStatus: vi.fn(async () => new Promise<never>(() => undefined)),
+      } as never,
       initialDeepLink: { section: "device-tools", setting: "managed-tools-update-check" },
     });
     expect(screen.getByRole("heading", { level: 1, name: "Computer use" })).toBeVisible();
@@ -1121,9 +1131,9 @@ describe("SettingsView", () => {
       within(outline)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(expect.arrayContaining(["Shell", "Composer", "Terminal", "Typing in the composer"]));
+    ).toEqual(expect.arrayContaining(["App", "Composer", "Terminal", "Typing in the composer"]));
     expect(
-      screen.getByRole("button", { name: "Change the chord for Open the command palette" }),
+      screen.getByRole("button", { name: "Change the shortcut for Open the command palette" }),
     ).toBeVisible();
   });
 
@@ -1210,23 +1220,26 @@ describe("SettingsView", () => {
     }
   });
 
-  it("says a page's scope once under its title, not on every row that shares it", () => {
+  it("says a mixed page's scope once under its title, naming what differs, not on every row", () => {
     renderSettings();
 
     const header = screen.getByRole("heading", { level: 1, name: "General" }).closest("header")!;
-    expect(within(header).getByLabelText("Scope: This app")).toBeInTheDocument();
+    expect(
+      within(header).getByText(
+        /^Applies to this app, except .*Default folder, which apply to this computer\.$/,
+      ),
+    ).toBeVisible();
     const general = screen.getByRole("heading", { name: "General" }).closest("section")!;
     const firstRow = within(general).getAllByTestId("setting-row")[0]!;
     expect(within(firstRow).queryByText("This app")).toBeNull();
   });
 
-  it("names a page's scope under its title when it is the computer's and not the app's", () => {
-    renderSettings({ initialDeepLink: { section: "remote-access" } });
+  it("tells a screen reader the scope of a page whose settings all apply to one place", () => {
+    renderSettings({ initialDeepLink: { section: "limits" } });
 
-    const header = screen
-      .getByRole("heading", { level: 1, name: "Computers & devices" })
-      .closest("header")!;
+    const header = screen.getByRole("heading", { level: 1, name: "Limits" }).closest("header")!;
     expect(within(header).getByLabelText("Scope: This computer")).toBeInTheDocument();
+    expect(within(header).queryByText(/^Applies to/)).toBeNull();
   });
 
   it("shows one Managed in Octant line where a Nightly client's remote access would be", async () => {
@@ -1254,7 +1267,7 @@ describe("SettingsView", () => {
       // A paired browser's bridge reaches the hub settings and administers no listener.
       hostBridge: { hubAdministrationRequest: vi.fn() } as never,
     });
-    expect(await screen.findByText(/Sign a computer in on that computer/)).toBeVisible();
+    expect(await screen.findByText(/Each computer signs itself in/)).toBeVisible();
     expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
   });
 
@@ -1655,6 +1668,7 @@ describe("SettingsView", () => {
       enabled: true,
       configuration: { kind: "codex-cli", binaryPath: "/opt/homebrew/bin/codex" },
       version: 1,
+      createdAt: "2026-07-15T10:00:00.000Z",
     };
     const instances = [
       {
@@ -1664,6 +1678,7 @@ describe("SettingsView", () => {
         enabled: true,
         configuration: { kind: "codex-cli", binaryPath: "/usr/local/bin/codex" },
         version: 1,
+        createdAt: "2026-07-14T10:00:00.000Z",
       },
     ];
     const providerController = {
@@ -1803,7 +1818,7 @@ describe("SettingsView", () => {
     expect(control).toHaveAttribute("aria-checked", "true");
     expect(control).toHaveAttribute("aria-describedby", "sidebar-more-description");
     expect(document.getElementById("sidebar-more-description")).toHaveTextContent(
-      "Keep the destinations you use less, and Customize sidebar, under a More row.",
+      "Off keeps the destinations you use less in the account menu.",
     );
     await user.click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ sidebarMoreEnabled: false });
@@ -1987,8 +2002,9 @@ describe("SettingsView", () => {
     });
     navigateTo("Sidebar");
     expect(screen.getByRole("combobox", { name: "Sidebar background type" })).toBeDisabled();
-    expect(screen.getByLabelText("Sidebar overlay color")).toBeDisabled();
-    expect(screen.getByRole("slider", { name: "Sidebar overlay opacity" })).toBeDisabled();
+    // The overlay lies on a background, and this sidebar has none of its own.
+    expect(screen.queryByLabelText("Sidebar overlay color")).toBeNull();
+    expect(screen.queryByRole("slider", { name: "Sidebar overlay opacity" })).toBeNull();
     expect(
       screen.getByText(/background sits behind everything, including the sidebar/),
     ).toBeVisible();
@@ -2085,22 +2101,27 @@ describe("SettingsView", () => {
     expect(prose).toContain("line-height: var(--oct-line-reading)");
   });
 
-  it("draws every preference section as a label over a grouped card", () => {
+  it("draws every preference section as a label over rows on the page, and boxes only a group that asks for one", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
     expect(styles).toMatch(
       /\.settings-view\s*\{[\s\S]*background:\s*var\(--octant-app-background\)/,
     );
-    // A section owns its label and its card. The section itself stays on the
-    // page ground; the group inside it is the raised card, in Settings and in
-    // first run, which shares the blocks outside Settings (the base group
-    // rule stays transparent everywhere else).
+    // A section owns its label and its rows, both on the page's ground: the
+    // group starts with a hairline and paints nothing. Only a group marked
+    // boxed, and first run, whose steps have no page to stand on, draw a card.
     expect(styles).toMatch(/\.settings-card-section\s*\{[^}]*border:\s*0/);
     expect(styles).toMatch(/\.settings-card-section\s*\{[^}]*box-shadow:\s*none/);
     expect(styles).toMatch(/\.settings-card-section--open\s*\{[\s\S]*box-shadow:\s*none/);
-    expect(styles.replace(/\s+/g, " ")).toMatch(
-      /:is\(\.settings-view, \.first-run\) \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: var\(--oct-settings-card-fill\);/,
+    const flat = styles.replace(/\s+/g, " ");
+    expect(flat).toMatch(
+      /\.settings-view \.settings-card-section--open > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: none; border: 0; border-top: 1px solid var\(--oct-hairline\);/,
     );
+    expect(flat).toMatch(
+      /:is\(\.settings-view \[data-boxed="true"\], \.first-run \.settings-card-section--open\) > :is\(\.setgroup, \.settings-fact-list, \.settings-panel__body\) \{[^}]*background: var\(--oct-settings-card-fill\);/,
+    );
+    // The words of a row start on the heading's own edge while it has no box.
+    expect(flat).toMatch(/\.settings-view \{[^}]*--oct-settings-row-inset: 0px;/);
     expect(styles).toContain("border-radius: var(--oct-radius-md)");
     // Code defaults are SettingRows in the shared open sections; there is no
     // Code-only section recipe left to keep in step with them.
@@ -2328,7 +2349,8 @@ describe("SettingsView", () => {
 
     expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
     expect(screen.getAllByRole("heading", { name: "Background" })).toHaveLength(1);
-    expect(screen.getByRole("combobox", { name: "Application background" })).toHaveFocus();
+    const tiles = screen.getByRole("radiogroup", { name: "Application background" });
+    expect(tiles).toContainElement(document.activeElement as HTMLElement);
   });
 
   it("says on Appearance why a background change was not saved", () => {
@@ -2357,7 +2379,7 @@ describe("SettingsView", () => {
     const page = within(screen.getByRole("main"));
     expect(page.getByRole("status")).toHaveTextContent("Loading Appearance settings…");
     expect(
-      page.queryByRole("combobox", { name: "Application background" }),
+      page.queryByRole("radiogroup", { name: "Application background" }),
     ).not.toBeInTheDocument();
   });
 
@@ -2395,7 +2417,6 @@ describe("SettingsView", () => {
       "Color scheme",
       "Window",
       "Background",
-      "Background look",
       "Accessibility",
       "Import or export theme",
     ]);
@@ -2459,7 +2480,7 @@ describe("SettingsView", () => {
         updateDraft,
       } as never,
     });
-    fireEvent.click(screen.getByText("Customize"));
+    fireEvent.click(screen.getByText("Adjust"));
     const density = screen.getByRole("slider", { name: "Density" });
     fireEvent.change(density, { target: { value: "70" } });
     fireEvent.change(density, { target: { value: "80" } });
@@ -2962,6 +2983,8 @@ describe("SettingsView", () => {
         }),
       } as never,
     });
+    // Where skills come from is the last section of Installed.
+    fireEvent.click(await screen.findByRole("button", { name: /installed/i }));
     expect(await screen.findByText(/future-skills: Folder does not exist yet/)).toBeVisible();
     const before = execute.mock.calls.length;
     readable = true;
@@ -3025,11 +3048,11 @@ describe("SettingsView", () => {
     });
     navigateTo("Skills & Extensions");
     expect(await screen.findAllByRole("heading", { name: "Skills & Extensions" })).toHaveLength(1);
-    expect(
+    fireEvent.click(
       within(await screen.findByRole("group", { name: "View" })).getByRole("button", {
         name: /installed/i,
       }),
-    ).toBeVisible();
+    );
     expect(await screen.findByText(/missing-skills: Folder does not exist yet/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     await waitFor(() =>
@@ -3083,7 +3106,9 @@ describe("SettingsView", () => {
     const control = screen.getByRole("switch", { name: "Let agents download files" });
     expect(control).toHaveAttribute("aria-checked", "false");
     expect(
-      screen.getByText(/Downloads you start yourself go to your Downloads folder/),
+      screen.getByText(
+        "Off blocks downloads below Full access, and under Strict Octant asks before saving one.",
+      ),
     ).toBeVisible();
     await userEvent.setup().click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentBrowserDownloads: true });
@@ -3129,14 +3154,16 @@ describe("SettingsView", () => {
       name: "Tool steps kept per turn at Full access",
     });
     expect(fullAccess).toHaveValue(0);
-    expect(screen.getByText(/0 means no limit/)).toBeVisible();
+    expect(screen.getByText("0 is no limit")).toBeVisible();
     // The event stop follows the limit, and is said where the limit is set,
-    // behind the row's More.
-    expect(
-      screen.getByText(/stops after 64 runtime events for each step kept/),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/no event count stops the turn/)).toBeInTheDocument();
+    // under the row's name.
     const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Tool steps kept per turn" }));
+    expect(screen.getByText(/stops after 64 runtime events for each step kept/)).toBeVisible();
+    await user.click(
+      screen.getByRole("button", { name: "Tool steps kept per turn at Full access" }),
+    );
+    expect(screen.getByText(/no event count stops the turn/)).toBeVisible();
     const belowFull = screen.getByRole("spinbutton", { name: "Tool steps kept per turn" });
     await user.clear(belowFull);
     await user.type(belowFull, "63");
@@ -3239,9 +3266,11 @@ describe("SettingsView", () => {
     });
     navigateTo("Permissions");
 
-    // Both are fold rows of one Remembered approvals group; one remembered
-    // approval opens its fold.
-    expect(screen.getByRole("heading", { name: "Remembered approvals" })).toBeInTheDocument();
+    // The page leads with what was allowed. Both are fold rows of that group;
+    // one remembered approval opens its fold.
+    expect(
+      within(screen.getByRole("main")).getAllByRole("heading", { level: 2 })[0],
+    ).toHaveTextContent("What you have allowed");
     expect(screen.getByText("Remembered websites")).toBeVisible();
     expect(await screen.findByRole("group", { name: "Octant" })).toBeVisible();
     expect(screen.getByText("Remembered tool approvals")).toBeVisible();
@@ -3295,7 +3324,7 @@ describe("SettingsView", () => {
     renderSettings();
     navigateTo("Integrations");
     expect(screen.getByRole("region", { name: "GitHub" })).toHaveTextContent(
-      /set up on the computer that owns it/i,
+      "GitHub is set up on the computer running Octant. Open Settings there.",
     );
     expect(screen.queryByRole("button", { name: "Refresh status" })).not.toBeInTheDocument();
   });
@@ -3310,8 +3339,8 @@ describe("SettingsView", () => {
     navigateTo("Integrations");
     const github = screen.getByRole("region", { name: "GitHub" });
     const linear = screen.getByRole("region", { name: "Linear" });
-    expect(github).toHaveTextContent("inspect the account");
-    expect(linear).toHaveTextContent("inspect the workspace");
+    expect(github).toHaveTextContent("GitHub is set up on the computer running Octant.");
+    expect(linear).toHaveTextContent("Linear is set up on the computer running Octant.");
     expect(github.compareDocumentPosition(linear) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });
 
@@ -3541,7 +3570,7 @@ describe("SettingsView", () => {
 
     renderSettings(NOTIFICATIONS_PAGE);
     expect(screen.queryByRole("combobox", { name: "Desktop notifications" })).toBeNull();
-    expect(screen.getByText("This browser cannot show banners or sound.")).toBeInTheDocument();
+    expect(screen.getByText("Not in this browser")).toBeInTheDocument();
     expect(screen.getByRole("switch", { name: "Show notices in the app" })).toBeInTheDocument();
   });
 
@@ -3571,7 +3600,14 @@ describe("SettingsView", () => {
 
   it("links to each section from an On this page row on a page with four or more", async () => {
     const user = userEvent.setup();
-    renderSettings({ ...THREADS_PAGE, codeController: codeControllerFixture() });
+    renderSettings({
+      ...THREADS_PAGE,
+      codeController: codeControllerFixture(),
+      themeController: {
+        draft: DEFAULT_THEME_SETTINGS,
+        applyPatch: vi.fn(async () => true),
+      } as never,
+    });
 
     const outline = screen.getByRole("navigation", { name: "On this page" });
     const links = within(outline).getAllByRole("link");
@@ -3606,6 +3642,8 @@ describe("SettingsView", () => {
     const outline = within(screen.getByRole("navigation", { name: "On this page" }));
     const links = outline.getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
+      "Changed limits",
+      "Agents and spending",
       "Tool steps",
       "Wake-ups and messages",
       "Octant Shield",

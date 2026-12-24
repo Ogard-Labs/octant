@@ -176,9 +176,8 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
     >
       <p className="canvas-html-import__heading">Import a document</p>
       <p className="canvas-start-from__note">
-        Bring a Word document, Markdown file, or PowerPoint file into a new Canvas. Octant reads its
-        text, tables, and speaker notes, leaves pictures out, and follows nothing the file points
-        to.
+        Octant makes a new document from the text, tables and speaker notes in a Word, Markdown or
+        PowerPoint file, and leaves its pictures out.
       </p>
       <label className="canvas-html-import__label" htmlFor={fileId}>
         File

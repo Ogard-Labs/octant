@@ -44,6 +44,7 @@ import {
   isDirectoryGuid,
   isGatewayDirectory,
 } from "./configurationValues";
+import { ConfigurationSaveButton } from "./ConfigurationSaveButton";
 
 interface HttpConfigurationFormProps {
   readonly instance: Extract<ProviderInstance, { driverKind: "openai-compatible" }>;
@@ -211,14 +212,10 @@ export function HttpConfigurationForm(props: HttpConfigurationFormProps) {
         </OctantAlert>
       )}
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save HTTP settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save HTTP settings for ${props.instance.displayName}`}
+        />
         {props.credentialManagementAvailable &&
         props.credential.status === "stored" &&
         subscription === undefined &&
@@ -458,14 +455,10 @@ export function AnthropicConfigurationForm(props: AnthropicConfigurationFormProp
         </OctantAlert>
       )}
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save Anthropic settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save Anthropic settings for ${props.instance.displayName}`}
+        />
         {props.credentialManagementAvailable &&
         props.credential.status === "stored" &&
         directory === undefined ? (
@@ -654,14 +647,10 @@ export function FoundryConfigurationForm(props: FoundryConfigurationFormProps) {
         </OctantAlert>
       )}
       <div className="provider-card__edit-actions">
-        <OctantButton
+        <ConfigurationSaveButton
           disabled={props.disabled}
-          type="submit"
-          variant="secondary"
-          aria-label={`Save Azure AI Foundry settings for ${props.instance.displayName}`}
-        >
-          Save
-        </OctantButton>
+          label={`Save Azure AI Foundry settings for ${props.instance.displayName}`}
+        />
         {props.credentialManagementAvailable &&
         props.credential.status === "stored" &&
         saved.authentication === "api-key" ? (

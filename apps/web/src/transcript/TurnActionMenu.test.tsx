@@ -164,6 +164,40 @@ describe("the turn action menu", () => {
     );
   });
 
+  it("keeps More off the first line of a reply that has no header", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8");
+    const sheet = document.createElement("style");
+    // The corner's own rule and the two that move it, without the hover states.
+    const start = styles.indexOf(".turn-action-menu__more {");
+    sheet.textContent = styles.slice(start, styles.indexOf(".turn-action-menu:hover", start));
+    document.head.append(sheet);
+    const placed = (reply: string) => {
+      const row = document.createElement("div");
+      row.innerHTML = reply;
+      document.body.append(row);
+      const more = row.querySelector(".turn-action-menu__more");
+      const { top, bottom } = getComputedStyle(more ?? row);
+      row.remove();
+      return { top, bottom };
+    };
+    const more = '<div class="turn-action-menu__more"></div>';
+    const live = '<div class="turn-header turn-live-line"></div>';
+    const header = '<header class="turn-header"></header>';
+    const inside = (parts: string) =>
+      `<article class="turn-agent"><div class="turn-action-menu">${parts}${more}</div></article>`;
+    const around = (parts: string) =>
+      `<div class="turn-action-menu"><article class="turn-agent">${parts}</article>${more}</div>`;
+    for (const reply of [inside, around]) {
+      expect(placed(reply(`${header}<p>Text</p>`)).top).not.toBe("auto");
+      const running = placed(reply(`<p>Text</p>${live}`));
+      const plain = placed(reply("<p>Text</p>"));
+      expect(running.top).toBe("auto");
+      expect(plain.top).toBe("auto");
+      expect(running.bottom).not.toBe(plain.bottom);
+    }
+    sheet.remove();
+  });
+
   it("copies a message from the action beside its timestamp", async () => {
     const user = userEvent.setup();
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();

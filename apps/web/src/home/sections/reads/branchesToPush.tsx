@@ -32,9 +32,6 @@ export function useBranchesToPushReading(
     if (result.status === "unavailable") {
       return { status: "unavailable", sentence: result.sentence };
     }
-    if (result.status === "failed") {
-      return { status: "failed", sentence: "Octant could not check local branches." };
-    }
     if (result.view.branches.length === 0 && result.view.incomplete === true) {
       return { status: "failed", sentence: "Octant could not check all local branches." };
     }

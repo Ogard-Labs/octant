@@ -38,6 +38,20 @@ export const CANVAS_QUICK_STARTS = [
 ] as const;
 
 export type CanvasQuickStart = (typeof CANVAS_QUICK_STARTS)[number];
+
+/**
+ * What the Artifacts page starts beside a new thread: a quick start, the
+ * blank design, or a template the host offers.
+ */
+export interface CanvasStart {
+  readonly templateId: string;
+  /** Names the thread it opens. */
+  readonly title: string;
+  /** Names the Canvas until the person titles it. */
+  readonly untitled: string;
+  /** The template is one the person or a skill keeps, not one of the host's recipes. */
+  readonly kept?: true;
+}
 export type CanvasQuickStartKind = CanvasQuickStart["kind"];
 
 /** The quick start a template id names, when the host keeps that id for one. */

@@ -1805,13 +1805,15 @@ describe("a thread header that runs out of room", () => {
     // one at a time, and the name stays while any action stands inline.
     truncated = true;
     resize();
-    expect(inline()).toEqual(["Run", "Test", "More"]);
+    // Their menu has no word: "More" says less than the title it would take
+    // the room from.
+    expect(inline()).toEqual(["Run", "Test", ""]);
     expect(nameFolded()).toBe(false);
     resize();
-    expect(inline()).toEqual(["Run", "More"]);
+    expect(inline()).toEqual(["Run", ""]);
     expect(nameFolded()).toBe(false);
     resize();
-    expect(inline()).toEqual(["More"]);
+    expect(inline()).toEqual([""]);
     expect(nameFolded()).toBe(false);
 
     // Only with no action inline does the name drop, and its mark stays.
@@ -1822,7 +1824,7 @@ describe("a thread header that runs out of room", () => {
     expect(within(header).getByText("Code task")).toHaveAttribute("tabindex", "0");
     resize();
     expect(nameFolded()).toBe(true);
-    expect(inline()).toEqual(["More"]);
+    expect(inline()).toEqual([""]);
 
     // Coming back: the name needs its width, the gap and a margin over.
     truncated = false;
@@ -1834,9 +1836,9 @@ describe("a thread header that runs out of room", () => {
     resize();
     expect(nameFolded()).toBe(false);
     // An action returns only while the name is shown, so not in that pass.
-    expect(inline()).toEqual(["More"]);
+    expect(inline()).toEqual([""]);
     resize();
-    expect(inline()).toEqual(["Run", "More"]);
+    expect(inline()).toEqual(["Run", ""]);
     expect(nameFolded()).toBe(false);
   });
 

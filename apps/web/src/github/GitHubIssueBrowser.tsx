@@ -731,9 +731,8 @@ function IssueReader(props: GitHubIssueBrowserProps) {
   // read as though the search had found nothing.
   const everyRepositoryRefused =
     scope === "all" && across.kind === "ready" && across.result.refused.length > 0;
-  // The header's freshness says when the list last refreshed; while a notice
-  // says the last refresh failed, "Updated just now" from an earlier read
-  // contradicted it.
+  // The header says the refresh failed beside the age of the list it kept; a
+  // notice in the list says why.
   const refreshFailed =
     staleReason !== undefined ||
     everyRepositoryRefused ||

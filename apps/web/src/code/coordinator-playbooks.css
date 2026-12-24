@@ -116,10 +116,24 @@
   font-size: var(--oct-text-sm);
 }
 
+/* The author's answers at the start, the way out at the far end. */
+.coordinator-playbooks__answer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--oct-space-6);
+}
+
 .coordinator-playbooks__choices {
   display: flex;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.coordinator-playbooks__answer > [data-variant="ghost"] {
+  flex: none;
 }
 
 .coordinator-playbooks__retry {

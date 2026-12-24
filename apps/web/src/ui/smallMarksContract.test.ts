@@ -121,7 +121,6 @@ describe("the three small marks", () => {
     const moved = [
       ".agents-center-row__dot",
       ".host-selector__dot",
-      ".dock-card__dot",
       ".browser-workspace__server-dot",
       ".work-list__active-dot",
       ".canvas-design__running-dot",

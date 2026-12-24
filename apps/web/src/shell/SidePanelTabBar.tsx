@@ -17,6 +17,7 @@ import {
   OctantContextMenuRoot,
   OctantContextMenuTrigger,
 } from "../ui/base/OctantContextMenu";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import {
   OctantMenuItem,
@@ -42,6 +43,7 @@ import {
 import { IconButton } from "./IconButton";
 import { useSelectedTabStrip } from "./PanelTabs";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
+import type { DockToolStates } from "./useDockToolStates";
 import { fitSidePanelTabs, shownSidePanelTabs, type SidePanelTabFit } from "./sidePanelTabFit";
 
 /** One tab in the side panel's bar. */
@@ -63,8 +65,13 @@ export interface SidePanelTabEntry {
 /** The tools the + menu lists, and what choosing one does. */
 export interface SidePanelAddMenuProps {
   readonly tools: ReadonlyArray<DockToolButton>;
-  /** The pull requests the thread is about, listed after the tools. */
+  /**
+   * Pull requests listed after the tools: the repository's open ones in the +
+   * menu, the thread's own in the launcher.
+   */
   readonly references?: ReadonlyArray<DockUtilityLauncherReference>;
+  /** What is going on in a tool now ("4 files", "running"), said at its row's end. */
+  readonly states?: DockToolStates;
   readonly onChoose: (surface: RightUtilityDockSurfaceId) => void;
   /** The tab bar's tools, first to last, which lead the + menu in that order. */
   readonly stripOrder?: ReadonlyArray<RightUtilityDockSurfaceId>;
@@ -74,6 +81,8 @@ export interface SidePanelTabBarProps {
   readonly tabs: ReadonlyArray<SidePanelTabEntry>;
   /** The tab in front. */
   readonly activeTabId: string | undefined;
+  /** Every tool in view: in a split, the one beside the tab in front as well. */
+  readonly shownTabIds?: ReadonlyArray<string>;
   readonly onSelect: (tabId: string) => void;
   readonly onClose: (tabId: string) => void;
   /**
@@ -86,6 +95,8 @@ export interface SidePanelTabBarProps {
   readonly menuFor: (tabId: string) => ReadonlyArray<OctantMenuItemModel>;
   readonly onMenu: (tabId: string, value: string) => void;
   readonly add: SidePanelAddMenuProps;
+  /** Drawn before the tabs: Back, where the sheet fills a phone's width. */
+  readonly leading?: ReactNode;
   /** Drawn after the + (the narrow window's sheet puts its Close there). */
   readonly trailing?: ReactNode;
   /**
@@ -139,6 +150,7 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
 
   return (
     <div className="side-panel-bar" data-tab-fit={fit.kind} ref={bar}>
+      {props.leading}
       <div
         aria-label="Side panel"
         className="panel-tabs side-panel-bar__tabs"
@@ -178,6 +190,9 @@ export function SidePanelTabBar(props: SidePanelTabBarProps) {
             onSelect={() => props.onSelect(tab.id)}
             roving={tab.id === roving}
             selected={tab.id === props.activeTabId}
+            shownBeside={
+              tab.id !== props.activeTabId && props.shownTabIds?.includes(tab.id) === true
+            }
           />
         ))}
       </div>
@@ -298,6 +313,8 @@ function SidePanelFoldedTabs(props: {
  * answering their single-letter shortcut keys) instead of duplicating the
  * floating Environment card inside the side panel. It groups the tools as Add
  * tool does: the common tools, then More tools and Devices under their names.
+ * A row says what is going on in its tool, and the pull requests the thread is
+ * linked to close the list.
  */
 export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
   const groups = groupDockTools(props.tools);
@@ -305,7 +322,9 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
   const [showAll, setShowAll] = useState(false);
   const references = props.references ?? [];
   const shown = showAll ? references : references.slice(0, INITIAL_RELATED_REQUESTS);
-  if (allTools.length === 0 && references.length === 0) return null;
+  if (allTools.length === 0 && references.length === 0) {
+    return <OctantEmpty message="This thread has no tools to open here." title="No tools" />;
+  }
 
   function choose(tool: DockToolButton) {
     if (tool.disabledReason !== undefined) return;
@@ -324,6 +343,7 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
   function renderToolRow(tool: DockToolButton) {
     const key = ADD_KEYS[tool.id];
     const disabled = tool.disabledReason !== undefined;
+    const state = props.states?.[tool.id];
     return (
       <OctantButton
         {...(disabled
@@ -342,6 +362,13 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
       >
         <DockToolIcon surface={tool.id} />
         <span className="side-panel-empty__label">{tool.label}</span>
+        {/* The space keeps the two apart in the row's spoken name. */}
+        {state === undefined ? null : (
+          <>
+            {" "}
+            <span className="side-panel-empty__state">{state}</span>
+          </>
+        )}
         {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
       </OctantButton>
     );
@@ -363,7 +390,9 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
         {references.length === 0 ? null : (
           <>
             <div aria-hidden="true" className="side-panel-empty__divider" />
-            <p className="side-panel-empty__section-label">Relevant to this thread</p>
+            <p className="side-panel-empty__section-label">
+              {references.length === 1 ? "Pull request" : "Pull requests"}
+            </p>
             <div className="side-panel-empty__list">
               {shown.map((reference, index) => (
                 <OctantButton
@@ -402,6 +431,8 @@ function SidePanelTab(props: {
   /** Its whole name, or its icon alone with the name as its tooltip and accessible name. */
   readonly face: "name" | "icon";
   readonly selected: boolean;
+  /** The other side of a split: in view, but not the side that takes commands. */
+  readonly shownBeside: boolean;
   readonly roving: boolean;
   readonly menu: ReadonlyArray<OctantMenuItemModel>;
   readonly draggable: boolean;
@@ -439,6 +470,7 @@ function SidePanelTab(props: {
   }
   const select = (
     <OctantButton
+      {...(props.shownBeside ? { "aria-description": "Also in view, in the other half" } : {})}
       aria-selected={props.selected}
       className="content-tab__select border-0 bg-transparent text-inherit hover:bg-transparent active:bg-transparent focus-visible:bg-transparent aria-expanded:bg-transparent data-active:bg-transparent data-active:text-inherit window-no-drag"
       data-panel-tab={entry.id}
@@ -473,6 +505,7 @@ function SidePanelTab(props: {
         className="content-tab panel-tab side-panel-tab window-no-drag"
         data-drop={props.dropSide}
         data-face={props.face}
+        data-shown={props.shownBeside ? "true" : undefined}
         data-side-panel-tab={entry.surface}
         draggable={props.draggable}
         onAuxClick={(event: MouseEvent<HTMLElement>) => {
@@ -535,6 +568,7 @@ export function SidePanelAddMenu(props: SidePanelAddMenuProps) {
     <DockUtilityLauncher
       onOpen={props.onChoose}
       references={props.references}
+      {...(props.states === undefined ? {} : { states: props.states })}
       {...(props.stripOrder === undefined ? {} : { stripOrder: props.stripOrder })}
       surfaces={props.tools}
       trigger={

@@ -20,6 +20,8 @@ import {
   homeSources,
   listedThread,
   planUsage,
+  pullRequest,
+  pullRequestView,
   todayAt,
   turnsReport,
 } from "./sections/HomeSectionsView.test-fixtures";
@@ -37,7 +39,7 @@ function pageHeader(title: string = WELCOME_QUESTION): HTMLElement {
 function homePage(overrides: Partial<HomePageProps> = {}) {
   return (
     <HomePage
-      counts={{ needYou: 0, working: 0 }}
+      counts={{ needYou: 0, working: 0, finished: 0 }}
       customization={UNARRANGED}
       onCustomizationChange={vi.fn()}
       sources={homeSources()}
@@ -67,7 +69,7 @@ const WEEK = { sharedRange: { kind: "this-week" }, source: "github", pins: [] } 
 
 describe("the Home page", () => {
   it("asks the start screen's question over the day and one sentence of what the window counts", () => {
-    renderHome({ counts: { needYou: 2, working: 1 } });
+    renderHome({ counts: { needYou: 2, working: 1, finished: 0 } });
 
     const page = screen.getByRole("region", { name: "Home" });
     expect(within(page).getByRole("heading", { level: 1, name: WELCOME_QUESTION })).toBeVisible();
@@ -87,7 +89,7 @@ describe("the Home page", () => {
       <>
         <Workspace />
         {homePage({
-          counts: { needYou: 0, working: 1 },
+          counts: { needYou: 0, working: 1, finished: 0 },
           sources: homeSources({
             workingNow: {
               ...homeSources().workingNow,
@@ -125,7 +127,7 @@ describe("the Home page", () => {
     render(
       <PlanUsageProvider client={plan.client} instances={plan.instances}>
         {homePage({
-          counts: { needYou: 0, working: 1 },
+          counts: { needYou: 0, working: 1, finished: 0 },
           onCustomizationChange,
           sources: homeSources({
             workingNow: {
@@ -192,8 +194,69 @@ describe("the Home page", () => {
     expect(reread).toHaveBeenCalledOnce();
   });
 
+  it("says once in its head that a refresh failed, beside the age of the rows it kept", async () => {
+    // The first answer came five minutes ago by the clock the header counts on.
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() - 5.5 * 60_000);
+    try {
+      const load = vi
+        .fn(homeSources().pullRequests.load)
+        .mockResolvedValueOnce(pullRequestView([pullRequest(1)]))
+        .mockRejectedValueOnce(new Error("offline"));
+      renderHome({
+        sources: homeSources({ pullRequests: { ...homeSources().pullRequests, load } }),
+      });
+      const age = () => within(pageHeader()).getByRole("status");
+      await waitFor(() => expect(age()).toHaveTextContent(/^Updated 5m ago$/));
+
+      clock.mockRestore();
+      const refresh = () => within(pageHeader()).getByRole("button", { name: "Refresh Home" });
+      await userEvent.click(refresh());
+      await waitFor(() => expect(age()).toHaveTextContent(/^Couldn't refresh · Updated 5m ago$/));
+      expect(sectionOf("pull-requests")).toHaveTextContent("Pull request 1");
+      expect(sectionOf("pull-requests")).not.toHaveTextContent(/could not/i);
+
+      load.mockResolvedValue(pullRequestView([pullRequest(1), pullRequest(2)]));
+      await userEvent.click(refresh());
+      await waitFor(() => expect(age()).toHaveTextContent(/^Updated just now$/));
+      expect(sectionOf("pull-requests")).toHaveTextContent("Pull request 2");
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("says it too when the host's board stops answering under rows it filled in", async () => {
+    const finished = homeSources({
+      finished: { ...homeSources().finished, threads: [listedThread(1)] },
+    });
+    const home = (status: "ready" | "failed") =>
+      homePage({ sources: { ...finished, board: { ...finished.board, status } } });
+    const { rerender } = render(home("ready"));
+    const age = () => within(pageHeader()).getByRole("status");
+    await waitFor(() => expect(age()).toHaveTextContent(/^Updated just now$/));
+
+    rerender(home("failed"));
+    await waitFor(() => expect(age()).toHaveTextContent(/^Couldn't refresh/));
+    expect(sectionOf("finished")).toHaveTextContent("Task 1");
+
+    rerender(home("ready"));
+    await waitFor(() => expect(age()).toHaveTextContent(/^Updated just now$/));
+  });
+
+  it("leaves a read that never answered to its own section", async () => {
+    renderHome({
+      sources: homeSources({
+        pullRequests: {
+          ...homeSources().pullRequests,
+          load: () => Promise.reject(new Error("offline")),
+        },
+      }),
+    });
+    expect(await screen.findByText(/could not read/i)).toBeVisible();
+    expect(within(pageHeader()).getByRole("status")).not.toHaveTextContent("Couldn't refresh");
+  });
+
   it("holds the outline's head for the one that opens: the question, the day and the same sentence", () => {
-    const counts = { needYou: 1, working: 0 };
+    const counts = { needYou: 1, working: 0, finished: 0 };
     const outline = render(
       <SurfaceLoading
         counts={counts}
@@ -428,6 +491,53 @@ describe("arranging Home", () => {
       "working-now",
       "finished",
       "activity",
+    ]);
+  });
+
+  it("names a widget nothing can fill in words, says one that is off apart, and lets the person remove either", async () => {
+    const gonePlugin = "plugin:20000000-0000-4000-8000-00000000dead:burn-down";
+    const { onCustomizationChange, user } = renderArranging(
+      {
+        customization: {
+          ...UNARRANGED,
+          sections: [
+            { id: gonePlugin, column: "main" },
+            { id: "retired-widget", column: "main" },
+            { id: ERROR_BUDGET.id, column: "main" },
+          ],
+        },
+      },
+      { status: "read", widgets: [], off: [ERROR_BUDGET] },
+    );
+    // Home itself draws none of them.
+    expect(sectionOrder()).toEqual([]);
+    await customize(user);
+
+    const gone = sectionOf(gonePlugin);
+    expect(
+      within(gone).getByRole("heading", { name: "A widget that is no longer installed" }),
+    ).toBeVisible();
+    expect(gone).toHaveTextContent("Install its plugin again to bring it back.");
+    expect(sectionOf("retired-widget")).toHaveTextContent(
+      "This widget is no longer part of Octant.",
+    );
+    const off = sectionOf(ERROR_BUDGET.id);
+    expect(within(off).getByRole("heading", { name: /^Error budget/ })).toBeVisible();
+    expect(off).toHaveTextContent("Errors plugin");
+    expect(off).toHaveTextContent("This widget is off. Settings → Plugins says why.");
+    expect(within(off).getByRole("button", { name: "Hide Error budget" })).toBeVisible();
+
+    // No id reaches the page, in its words or in a control's name.
+    const page = screen.getByRole("region", { name: "Home" });
+    expect(page).not.toHaveTextContent(/plugin:|retired-widget/);
+    for (const control of within(page).getAllByRole("button")) {
+      expect(control).not.toHaveAccessibleName(/plugin:|retired-widget/);
+    }
+
+    await user.click(within(gone).getByRole("button", { name: "Remove this widget" }));
+    expect(storedSections(onCustomizationChange)).toEqual([
+      { id: "retired-widget", column: "main" },
+      { id: ERROR_BUDGET.id, column: "main" },
     ]);
   });
 

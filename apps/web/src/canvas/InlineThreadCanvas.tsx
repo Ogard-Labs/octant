@@ -242,7 +242,7 @@ function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceC
             );
             const baseline = earliestIdx > 0 ? sorted[earliestIdx - 1] : undefined;
             if (baseline === undefined) {
-              setNotice("This is the first version — nothing earlier to restore.");
+              setNotice("This is the first version. There is nothing earlier to restore.");
               return;
             }
             targetVersionId = String(baseline.versionId);
@@ -263,7 +263,7 @@ function useRestoreBeforeTurn(client: CanvasClient, card: CanvasThreadReferenceC
             }
             const baseline = targetIdx > 0 ? sorted[targetIdx - 1] : undefined;
             if (baseline === undefined) {
-              setNotice("This is the first version — nothing earlier to restore.");
+              setNotice("This is the first version. There is nothing earlier to restore.");
               return;
             }
             targetVersionId = String(baseline.versionId);

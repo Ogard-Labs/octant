@@ -109,6 +109,14 @@
     flex: 1 1 0px;
     flex-direction: column;
     min-height: 240px;
+  }
+
+  /* Lanes alone run to the window's edge. Where the empty ones' line ends the
+     page, it keeps the bottom room every page has. */
+  .code-board
+    .code-board__body[data-grouping="status"][data-layout="columns"]:not(
+      :has(> .board-empty-summary)
+    ) {
     padding-bottom: 0;
   }
 

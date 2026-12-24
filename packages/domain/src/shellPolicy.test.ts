@@ -2344,7 +2344,7 @@ describe("chat environment projection", () => {
     });
     expect(projection.identity).toMatchObject({
       label: "Planning",
-      detail: "Virtual Project",
+      detail: "No folder",
       status: "available",
     });
     expect(
@@ -2363,7 +2363,7 @@ describe("chat environment projection", () => {
     });
     expect(projection.identity).toMatchObject({
       label: "No Project",
-      detail: "Virtual context",
+      detail: "No folder",
       status: "available",
     });
     expect(projection.sections.find((section) => section.id === "memory")?.available).toBe(false);

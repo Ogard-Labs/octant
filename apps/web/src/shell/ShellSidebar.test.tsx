@@ -1609,6 +1609,20 @@ describe("ShellSidebar", () => {
       "github-issues": vi.fn(),
       "linear-issues": vi.fn(),
       projects: vi.fn(),
+      agents: vi.fn(),
+      automations: vi.fn(),
+      "artifact-library": vi.fn(),
+    };
+    const settings = {
+      ...defaultShellSettings(),
+      sidebarDestinations: {
+        order: [],
+        visibility: [
+          { id: "agents" as const, visibility: "shown" as const },
+          { id: "automations" as const, visibility: "shown" as const },
+          { id: "artifact-library" as const, visibility: "shown" as const },
+        ],
+      },
     };
     const railIn = (mode: "chat" | "work" | "code") => {
       const { unmount } = render(
@@ -1622,7 +1636,7 @@ describe("ShellSidebar", () => {
           onOpenSettings={vi.fn()}
           projectSection={null}
           railBeside
-          settings={defaultShellSettings()}
+          settings={settings}
           workspace={{ ...defaultWindowWorkspace(windowId), activeMode: mode }}
         />,
       );
@@ -1633,7 +1647,16 @@ describe("ShellSidebar", () => {
       return places;
     };
     const onCode = railIn("code");
-    expect(onCode).toEqual(expect.arrayContaining(["Pull requests", "Issues", "Linear"]));
+    expect(onCode).toEqual(
+      expect.arrayContaining([
+        "Pull requests",
+        "Issues",
+        "Linear",
+        "Agents",
+        "Automations",
+        "Artifacts",
+      ]),
+    );
     expect(railIn("chat")).toEqual(onCode);
     expect(railIn("work")).toEqual(onCode);
   });

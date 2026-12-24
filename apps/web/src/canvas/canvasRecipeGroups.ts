@@ -1,5 +1,7 @@
+import type { MiniatureBlock } from "./CanvasMiniature";
+
 /**
- * The groups New Canvas shows its starting points in. A recipe carries no
+ * The groups a template chooser shows its starting points in. A recipe carries no
  * category of its own, so the renderer keeps this small table keyed by the
  * in-tree recipe ids and the host's quick starts (a blank document, sheet,
  * or presentation); an id it does not know, such as one a skill adds, goes
@@ -7,8 +9,6 @@
  * templates in the last group. Each of those shows only when it has
  * something.
  */
-
-export const BLANK_START = "blank";
 
 const LIBRARY_START_PREFIX = "library:";
 
@@ -36,7 +36,6 @@ const GROUPS: ReadonlyArray<CanvasStartGroupDefinition> = [
     id: "documents",
     label: "Documents",
     ids: [
-      BLANK_START,
       "quick-start-document",
       "memo",
       "article",
@@ -82,6 +81,7 @@ const GROUPS: ReadonlyArray<CanvasStartGroupDefinition> = [
       "app-redesign-prototype",
       "website-redesign",
       "app-flow",
+      "workshop-board",
       "design-system",
       "ui-kit",
     ],
@@ -95,6 +95,8 @@ export interface CanvasStartOption {
   readonly value: string;
   readonly title: string;
   readonly description: string;
+  /** What its tile draws. */
+  readonly blocks: ReadonlyArray<MiniatureBlock>;
 }
 
 export interface CanvasStartGroup {

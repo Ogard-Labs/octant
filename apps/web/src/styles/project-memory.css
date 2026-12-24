@@ -44,18 +44,6 @@
   box-shadow: none;
 }
 
-.project-memory-inspector__project {
-  grid-area: project;
-  margin: 0;
-  padding: var(--oct-space-3) 12px;
-  overflow: hidden;
-  color: var(--octant-text-muted);
-  border-bottom: 1px solid var(--octant-border);
-  font-size: var(--oct-text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .project-memory-inspector__header {
   display: flex;
   align-items: flex-start;

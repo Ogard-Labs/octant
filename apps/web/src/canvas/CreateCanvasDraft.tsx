@@ -14,22 +14,20 @@ import type {
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
-import { CANVAS_QUICK_STARTS, canvasQuickStart } from "@octant/domain/canvas-quick-starts";
+import { canvasQuickStart } from "@octant/domain/canvas-quick-starts";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
-import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
-import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
+import { libraryStartValue } from "./canvasRecipeGroups";
 import {
-  BLANK_START as BLANK,
-  groupCanvasStartOptions,
-  libraryStartValue,
-} from "./canvasRecipeGroups";
-import { Check } from "../ui/icons";
+  blockCount,
+  CanvasStartChooser,
+  DEFAULT_CANVAS_START,
+  type CanvasStartSources,
+} from "./CanvasStartChooser";
 
 export interface CanvasCreationContext {
   readonly hostId: HostId;
@@ -53,12 +51,8 @@ export interface CreateCanvasDraftProps {
   readonly onCreate: (request: CanvasCreateRequest) => Promise<CanvasCreateReceipt | null>;
   /** After a create succeeds and any fill-in ask has been made. */
   readonly onSettled?: (receipt: CanvasCreateReceipt) => void;
-  /** The recipes this host offers. Absent or empty, the draft starts blank only. */
-  readonly recipes?: ReadonlyArray<CanvasDocumentRecipe>;
-  /** The templates the person kept in their library on this host. */
-  readonly libraryTemplates?: ReadonlyArray<CanvasLibraryTemplateSummary>;
-  /** The templates trusted, enabled skills offer; the host reads them from the skill. */
-  readonly skillTemplates?: ReadonlyArray<CanvasContributedTemplateSummary>;
+  /** What the host offers beside its quick starts. */
+  readonly sources: CanvasStartSources;
   /** Takes one of the person's templates out of their library. */
   readonly onRemoveLibraryTemplate?: (template: CanvasLibraryTemplateSummary) => Promise<void>;
   /**
@@ -77,18 +71,16 @@ export function CreateCanvasDraft({
   context,
   onCreate,
   onSettled,
-  recipes = [],
-  libraryTemplates = [],
-  skillTemplates = [],
+  sources,
   onRemoveLibraryTemplate,
   onAskAgentToFill,
   onCancel,
   leadingAction,
 }: CreateCanvasDraftProps) {
+  const { recipes, libraryTemplates, skillTemplates } = sources;
   const fieldId = useId();
   const [title, setTitle] = useState("");
-  const [prompt, setPrompt] = useState("");
-  const [startFrom, setStartFrom] = useState<string>(BLANK);
+  const [startFrom, setStartFrom] = useState<string>(DEFAULT_CANVAS_START);
   const [askAgent, setAskAgent] = useState(true);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,14 +120,7 @@ export function CreateCanvasDraft({
         // A Canvas from one of the person's templates, or one a skill
         // offers, starts blank and takes the template's blocks and look; the
         // host reads them from its library or from the skill.
-        intent:
-          recipe !== undefined || quickStart !== undefined
-            ? "template"
-            : keptTemplate !== undefined
-              ? "blank"
-              : prompt
-                ? "prompt"
-                : "blank",
+        intent: keptTemplate === undefined ? "template" : "blank",
         hostId: context.hostId,
         mode: context.mode,
         workspace: context.workspace,
@@ -145,7 +130,7 @@ export function CreateCanvasDraft({
           recipe?.title ||
           quickStart?.untitled ||
           keptTemplate?.title ||
-          "Untitled canvas",
+          "Untitled",
         sourceManifest: context.sourceManifest,
         requestedAuthority: context.requestedAuthority,
       };
@@ -153,10 +138,10 @@ export function CreateCanvasDraft({
       else if (quickStart !== undefined) request.templateId = quickStart.templateId;
       else if (keptTemplate !== undefined) {
         request.libraryTemplateId = String(keptTemplate.templateId);
-      } else if (prompt) request.prompt = prompt;
+      }
       const result = await onCreate(request as CanvasCreateRequest);
       if (!result) {
-        setDenial("Canvas creation was denied.");
+        setDenial("This computer refused to create it.");
         return;
       }
       // The agent is asked only once the Canvas exists, so the message names
@@ -178,7 +163,6 @@ export function CreateCanvasDraft({
   }, [
     context,
     title,
-    prompt,
     recipe,
     quickStart,
     keptTemplate,
@@ -215,22 +199,14 @@ export function CreateCanvasDraft({
         if (!busy) void handleSubmit();
       }}
     >
-      <StartFromChooser
-        libraryTemplates={libraryTemplates}
-        onChange={setStartFrom}
-        recipes={recipes}
-        skillTemplates={skillTemplates}
-        value={startFrom}
-      />
+      <CanvasStartChooser onChange={setStartFrom} sources={sources} value={startFrom} />
       <label className="canvas-create__label" htmlFor={`${fieldId}-title`}>
         Title
       </label>
       <OctantInput
         data-testid="title-input"
         id={`${fieldId}-title`}
-        placeholder={
-          recipe?.title ?? quickStart?.untitled ?? keptTemplate?.title ?? "Untitled canvas"
-        }
+        placeholder={recipe?.title ?? quickStart?.untitled ?? keptTemplate?.title ?? "Untitled"}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
@@ -251,7 +227,7 @@ export function CreateCanvasDraft({
                 <OctantButton
                   disabled={busy}
                   onClick={() => {
-                    setStartFrom(BLANK);
+                    setStartFrom(DEFAULT_CANVAS_START);
                     void onRemoveLibraryTemplate(libraryTemplate);
                   }}
                   type="button"
@@ -261,19 +237,6 @@ export function CreateCanvasDraft({
                 </OctantButton>
               </span>
             )}
-          </>
-        ) : recipe === undefined ? (
-          <>
-            <label className="canvas-create__label" htmlFor={`${fieldId}-description`}>
-              What should it cover?
-            </label>
-            <OctantTextarea
-              data-testid="prompt-input"
-              id={`${fieldId}-description`}
-              placeholder="Optional"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-            />
           </>
         ) : onAskAgentToFill === undefined ? (
           <p className="canvas-start-from__note">
@@ -289,18 +252,13 @@ export function CreateCanvasDraft({
               <span>Ask this thread's agent to fill it in</span>
             </label>
             {askAgent ? (
-              <>
-                <label className="canvas-create__label" htmlFor={`${fieldId}-notes`}>
-                  What should it cover?
-                </label>
-                <OctantTextarea
-                  data-testid="fill-notes-input"
-                  id={`${fieldId}-notes`}
-                  placeholder="Optional"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                />
-              </>
+              <OctantTextarea
+                aria-label="What should it cover?"
+                data-testid="fill-notes-input"
+                placeholder="What should it cover? Optional"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
             ) : (
               <p className="canvas-start-from__note">
                 Opens with the recipe's sections, each marked with what belongs there.
@@ -324,146 +282,11 @@ export function CreateCanvasDraft({
           </OctantButton>
         )}
         <OctantButton data-testid="create-button" disabled={busy} type="submit">
-          {willAskAgent ? "Create and ask agent" : "Create Canvas"}
+          {willAskAgent ? "Create and ask agent" : "Create"}
         </OctantButton>
       </OctantDialogFooter>
     </form>
   );
-}
-
-/**
- * Where a new Canvas starts: blank, or one of the host's recipes.
- *
- * Two panes: the groups as a short vertical tab list, and beside it the open
- * group's options as rows, each a name over its one-line summary. Choosing a
- * group chooses its first option, so what is chosen is
- * always in view. Every group's panel stands in the same grid cell, so the
- * dialog keeps its size as the group changes; the panels not shown are inert
- * and hidden from assistive technology. The options stay one radio group with
- * one tab stop, and each option's summary is its accessible description.
- */
-function StartFromChooser(props: {
-  readonly recipes: ReadonlyArray<CanvasDocumentRecipe>;
-  readonly libraryTemplates: ReadonlyArray<CanvasLibraryTemplateSummary>;
-  readonly skillTemplates: ReadonlyArray<CanvasContributedTemplateSummary>;
-  readonly value: string;
-  readonly onChange: (value: string) => void;
-}) {
-  const labelId = useId();
-  const idPrefix = useId();
-  // Under about 640px the groups become a row above the list, and the arrow
-  // keys that move along them follow.
-  const narrow = useMediaQueryMatches("(max-width: 640px)");
-  const groups = groupCanvasStartOptions(
-    [
-      { value: BLANK, title: "Blank", description: "An empty Canvas with its title." },
-      ...CANVAS_QUICK_STARTS.map((start) => ({
-        value: start.templateId,
-        title: start.title,
-        description: start.summary,
-      })),
-      ...props.recipes.map((recipe) => ({
-        value: String(recipe.id),
-        title: recipe.title,
-        description: recipe.summary ?? recipe.whenToUse,
-      })),
-    ],
-    props.libraryTemplates.map((template) => ({
-      value: libraryStartValue(String(template.templateId)),
-      title: template.title,
-      description: `${blockCount(template.blockCount)}${template.lookName === undefined ? "" : `, in ${template.lookName}`}`,
-    })),
-    props.skillTemplates.map((template) => ({
-      value: libraryStartValue(String(template.templateId)),
-      title: template.title,
-      description: `From ${template.skill}: ${template.summary ?? `${blockCount(template.blockCount)}${template.lookName === undefined ? "" : `, in ${template.lookName}`}`}`,
-    })),
-  );
-  const shown =
-    groups.find((group) => group.options.some((option) => option.value === props.value)) ??
-    groups[0];
-
-  return (
-    <div className="canvas-start-from">
-      <p className="canvas-start-from__label" id={labelId}>
-        Start from
-      </p>
-      <OctantTabs
-        className="canvas-start-from__panes"
-        onValueChange={(next) => {
-          const group = groups.find((candidate) => candidate.id === next);
-          if (group !== undefined && group !== shown) props.onChange(group.options[0].value);
-        }}
-        orientation={narrow ? "horizontal" : "vertical"}
-        value={shown?.id}
-      >
-        <OctantTabsList
-          activateOnFocus
-          aria-label="Template groups"
-          className="canvas-start-from__groups"
-        >
-          {groups.map((group) => (
-            <OctantTabsTab
-              className="canvas-start-from__group"
-              id={`${idPrefix}-tab-${group.id}`}
-              key={group.id}
-              value={group.id}
-            >
-              {group.label}
-            </OctantTabsTab>
-          ))}
-        </OctantTabsList>
-        <div className="canvas-start-from__stack">
-          {groups.map((group) => {
-            const open = group === shown;
-            return (
-              <div
-                aria-hidden={open ? undefined : true}
-                aria-labelledby={`${idPrefix}-tab-${group.id}`}
-                className="canvas-start-from__panel"
-                data-open={open ? "true" : "false"}
-                inert={!open}
-                key={group.id}
-                role="tabpanel"
-              >
-                <OctantRadioGroup
-                  aria-labelledby={labelId}
-                  className="canvas-start-from__options"
-                  onValueChange={props.onChange}
-                  value={props.value}
-                >
-                  {group.options.map((option) => {
-                    const descriptionId = `${idPrefix}-${option.value}`;
-                    return (
-                      <OctantRadioGroupItem
-                        aria-describedby={descriptionId}
-                        aria-label={option.title}
-                        className="canvas-start-from__option"
-                        key={option.value}
-                        value={option.value}
-                      >
-                        <Check aria-hidden="true" className="canvas-start-from__check" size={16} />
-                        <span className="canvas-start-from__text">
-                          <span className="canvas-start-from__title">{option.title}</span>
-                          <span className="canvas-start-from__summary" id={descriptionId}>
-                            {option.description}
-                          </span>
-                        </span>
-                      </OctantRadioGroupItem>
-                    );
-                  })}
-                </OctantRadioGroup>
-              </div>
-            );
-          })}
-        </div>
-      </OctantTabs>
-    </div>
-  );
-}
-
-function blockCount(count: number): string {
-  return count === 1 ? "1 block" : `${String(count)} blocks`;
 }
 
 /** What a Canvas from a template a skill offers opens with. */

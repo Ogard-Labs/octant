@@ -49,10 +49,10 @@ import {
 import { useSideWithRoom } from "../ui/base/popupSide";
 import { composerPopupOffset } from "../composer/composerPopupOffset";
 
-// One line each, like the other modes' details: as sentences they wrapped
-// and left one word alone on Auto's last line.
+// What happens next, in one line each: as sentences they wrapped and left one
+// word alone on Auto's last line.
 const PROVIDER_REVIEW_DETAIL = "The provider's own reviewer approves";
-const SHIELD_REVIEW_DETAIL = "Octant Shield approves, asks if unsure";
+const SHIELD_REVIEW_DETAIL = "Octant's reviewer approves, asks if unsure";
 
 /**
  * A description followed by a further sentence, as one line of text. The
@@ -110,18 +110,18 @@ export const PERMISSION_MODE_OPTIONS: ReadonlyArray<{
   {
     id: "ask-first",
     label: accessLevelName("ask-first"),
-    detail: "Asks before commands and edits",
+    detail: "You approve each command and edit",
   },
   {
     id: "accept-edits",
     label: accessLevelName("accept-edits"),
-    detail: "Edits freely, asks before commands",
+    detail: "Edits go through, you approve commands",
   },
-  { id: "plan", label: accessLevelName("plan"), detail: "Read-only: no commands or edits" },
+  { id: "plan", label: accessLevelName("plan"), detail: "Reads only: no commands or edits" },
   {
     id: "full-access",
     label: accessLevelName("full-access"),
-    detail: "No sandbox or prompts, still recorded",
+    detail: "Nothing is asked. No sandbox, still recorded",
   },
 ];
 
@@ -226,7 +226,7 @@ export const WINDOWS_PROVIDER_APPROVALS_DETAIL =
 const SANDBOX_DETAIL =
   "Strict restores Octant's protection rules and required approvals. Some workflows that work in the provider's own app remain unavailable under Strict.";
 const SANDBOX_UNSUPPORTED_DETAIL =
-  "This provider can't run under Strict at Full access yet. Use Claude, Codex or an Octant Harness model.";
+  "Strict at Full access needs Claude, Codex or an Octant model. Choose one to turn it on.";
 
 /**
  * Where the thread's Strict value comes from (the thread, its Project or
@@ -269,6 +269,17 @@ function strictSourceLine(
 function composerWidthOf(trigger: Element | null): number | undefined {
   const width = trigger?.closest(".composer")?.getBoundingClientRect().width;
   return width === undefined || width === 0 ? undefined : width;
+}
+
+/** A row that opens a settings panel: sliders before its words, a chevron after. */
+function PanelItem(props: { readonly children: string; readonly onClick: () => void }) {
+  return (
+    <OctantMenuItem onClick={props.onClick}>
+      <SlidersHorizontal aria-hidden="true" size={16} />
+      <span>{props.children}</span>
+      <ChevronRight aria-hidden="true" className="ml-auto text-muted-foreground" size={12} />
+    </OctantMenuItem>
+  );
 }
 
 /**
@@ -491,6 +502,12 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                   );
                 })}
               </OctantMenuChoiceList>
+              {/* The one thing that makes an unavailable Auto available. */}
+              {!autoSupported &&
+              options.some(({ id }) => id === "auto") &&
+              taskAccess?.onOpenAccess !== undefined ? (
+                <PanelItem onClick={taskAccess.onOpenAccess}>Choose a reviewer for Auto…</PanelItem>
+              ) : null}
               {/* The switches are not modes: one rule between the radio choices
                   and them, so Strict does not read as another mode. */}
               {props.onStrictChange !== undefined ? <OctantMenuSeparator /> : null}
@@ -523,26 +540,20 @@ export function PermissionModePicker(props: PermissionModePickerProps) {
                   disabled={props.disabled === true}
                   onClick={() => props.onStrictChange?.("inherit")}
                 >
-                  Use Project’s Strict preference
+                  Follow the Project’s Strict setting
                 </OctantMenuItem>
               ) : null}
               {legacyStrict && props.onStrictChange !== undefined ? (
                 <OctantMenuItem onClick={() => props.onStrictChange?.(true)}>
-                  Use Strict protections instead of the legacy sandbox
+                  Replace the legacy sandbox with Strict
                 </OctantMenuItem>
               ) : null}
               {taskAccess?.onOpenSandboxRestrictions === undefined ? null : (
                 <>
                   <OctantMenuSeparator />
-                  <OctantMenuItem onClick={taskAccess.onOpenSandboxRestrictions}>
-                    <SlidersHorizontal aria-hidden="true" size={16} />
-                    <span>Configure protections…</span>
-                    <ChevronRight
-                      aria-hidden="true"
-                      className="ml-auto text-muted-foreground"
-                      size={12}
-                    />
-                  </OctantMenuItem>
+                  <PanelItem onClick={taskAccess.onOpenSandboxRestrictions}>
+                    Configure protections…
+                  </PanelItem>
                 </>
               )}
               {props.profileName === undefined ? null : (

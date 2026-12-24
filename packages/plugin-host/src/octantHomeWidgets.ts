@@ -37,7 +37,7 @@ const OCTANT_HOME_WIDGETS = {
   components: [
     widget("needs-you", "Needs you", "request", ["wide", "large"], "waiting-requests"),
     widget("working-now", "Working", "running", ["small", "wide", "large"], "working-threads"),
-    widget("finished", "Finished", "list", ["wide", "large"], "finished-threads"),
+    widget("finished", "Finished since you looked", "list", ["wide", "large"], "finished-threads"),
     widget("recent-work", "Recent work", "history", ["small", "wide", "large"], "recent-threads"),
     widget("pull-requests", "Pull requests", "pull-request", ["wide", "large"], "pull-requests"),
     widget("usage", "Plan limits", "gauge", ["small", "wide"], "plan-usage", {

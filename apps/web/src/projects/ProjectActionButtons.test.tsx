@@ -130,7 +130,6 @@ describe("Project actions in a narrow header", () => {
   let free = 200;
   let truncated = false;
   let overflowing = false;
-  let titleWidth = 100;
 
   beforeEach(() => {
     widths.clear();
@@ -139,7 +138,6 @@ describe("Project actions in a narrow header", () => {
     free = 200;
     truncated = false;
     overflowing = false;
-    titleWidth = 100;
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -179,18 +177,9 @@ describe("Project actions in a narrow header", () => {
     Object.defineProperty(HTMLElement.prototype, "clientWidth", {
       configurable: true,
       get(this: HTMLElement) {
-        if (this.matches(".workspace-pane__title")) return titleWidth;
         return this.matches(".workspace-pane__window-drag-space") ? free : 100;
       },
     });
-    // The title's floor as a browser reports it: the stylesheet's six
-    // characters resolved to pixels, beside the handle's own room.
-    const computed = globalThis.getComputedStyle.bind(globalThis);
-    vi.spyOn(globalThis, "getComputedStyle").mockImplementation((element, pseudo) =>
-      element.matches(".workspace-pane__title")
-        ? ({ minWidth: "min(46.8px, 100%)" } as CSSStyleDeclaration)
-        : computed(element, pseudo),
-    );
   });
 
   afterEach(() => {
@@ -222,16 +211,16 @@ describe("Project actions in a narrow header", () => {
       .getAllByRole("button")
       .map((button) => button.textContent);
 
-  it("folds the Project actions into their menu one by one before the title truncates", async () => {
+  it("folds the Project actions into a wordless menu one by one before the title truncates", async () => {
     const host = header();
     render(<ProjectActionButtons actions={["Run", "Test", "Dev"].map(action)} onRun={vi.fn()} />);
     expect(inline(host)).toEqual(["Run", "Test", "Dev"]);
 
     truncated = true;
     act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["Run", "Test", "More"]);
+    expect(inline(host)).toEqual(["Run", "Test", ""]);
     act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["Run", "More"]);
+    expect(inline(host)).toEqual(["Run", ""]);
 
     await userEvent.click(within(host).getByRole("button", { name: "More Project actions" }));
     expect(await screen.findByRole("menuitem", { name: "Test" })).toBeVisible();
@@ -243,68 +232,39 @@ describe("Project actions in a narrow header", () => {
     truncated = false;
     free = 80 + 4;
     act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["Run", "More"]);
+    expect(inline(host)).toEqual(["Run", ""]);
     free = 80 + 4 + 12;
     act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["Run", "Test", "More"]);
+    expect(inline(host)).toEqual(["Run", "Test", ""]);
   });
 
-  it("keeps the menu's word while the title only truncates, drops it once the header's controls would cross its edge, and brings the word back first", () => {
+  it("gives up the menu's word before any action or the title, and brings it back last", () => {
     const host = header();
-    render(<ProjectActionButtons actions={["Run", "Test", "Dev"].map(action)} onRun={vi.fn()} />);
+    render(
+      <ProjectActionButtons actions={["Run", "Test", "Dev", "Lint"].map(action)} onRun={vi.fn()} />,
+    );
+    expect(inline(host)).toEqual(["Run", "Test", "Dev", "More"]);
+
     truncated = true;
-    for (let fold = 0; fold < 3; fold += 1) act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["More"]);
-    // The title truncating is the handle giving way: the menu keeps its word.
     act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["More"]);
-
-    // At 760 wide with the sidebar hidden the window's controls took most of
-    // the header and the thread's Environment button was pushed past the
-    // pane's edge, clipped but still in the tab order. The menu drops its word
-    // and stays, as the header's other 28px icon controls stand.
-    overflowing = true;
-    act(() => observers.forEach((notify) => notify()));
+    expect(inline(host)).toEqual(["Run", "Test", "Dev", ""]);
     const more = within(host).getByRole("button", { name: "More Project actions" });
-    expect(more.textContent).toBe("");
     expect(more).toHaveAttribute("data-compact");
-    expect(host).toHaveAttribute("data-actions-compact");
+    act(() => observers.forEach((notify) => notify()));
+    expect(inline(host)).toEqual(["Run", "Test", ""]);
 
-    // The word comes back only with room for the difference it makes and the
-    // margin, so it never brings back the overflow that took it.
-    overflowing = false;
+    // The action returns first; the word needs room for the difference it
+    // makes and the margin, so it never brings back the squeeze that took it.
     truncated = false;
+    free = 200;
+    act(() => observers.forEach((notify) => notify()));
+    expect(inline(host)).toEqual(["Run", "Test", "Dev", ""]);
     free = 80 - 28 + 8 - 1;
     act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual([""]);
+    expect(inline(host)).toEqual(["Run", "Test", "Dev", ""]);
     free = 80 - 28 + 8;
     act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["More"]);
-    expect(host).not.toHaveAttribute("data-actions-compact");
-  });
-
-  it("drops the menu's word before the thread's title is cut under its six characters", () => {
-    const host = header();
-    render(<ProjectActionButtons actions={["Run", "Test", "Dev"].map(action)} onRun={vi.fn()} />);
-    truncated = true;
-    for (let fold = 0; fold < 3; fold += 1) act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["More"]);
-
-    // At 900 wide with the sidebar hidden the handle was squeezed to 42px and
-    // the title drew 4px of itself beside a menu that still had its word:
-    // nothing crossed the pane's edge, so nothing took the word.
-    titleWidth = 4;
-    act(() => observers.forEach((notify) => notify()));
-    const more = within(host).getByRole("button", { name: "More Project actions" });
-    expect(more.textContent).toBe("");
-    expect(more).toHaveAttribute("data-compact");
-
-    // A title that only fills its floor is not cut under it.
-    titleWidth = 100;
-    truncated = false;
-    free = 80 - 28 + 8;
-    act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["More"]);
+    expect(inline(host)).toEqual(["Run", "Test", "Dev", "More"]);
   });
 
   it("keeps where the actions run within reach in a header too narrow for the menu's word", async () => {
@@ -330,33 +290,12 @@ describe("Project actions in a narrow header", () => {
     expect(screen.getByRole("menuitem", { name: "Worktrees…" })).toBeVisible();
   });
 
-  it("stops holding the Project's name folded once the last action is gone from a compact menu", () => {
-    const host = header();
-    const { rerender } = render(
-      <ProjectActionButtons actions={["Run"].map(action)} onRun={vi.fn()} />,
-    );
-    truncated = true;
-    overflowing = true;
-    for (let fold = 0; fold < 2; fold += 1) act(() => observers.forEach((notify) => notify()));
-    expect(host).toHaveAttribute("data-actions-compact");
-
-    // The header stays as narrow as it was: nothing but the list changes.
-    rerender(<ProjectActionButtons actions={[]} onRun={vi.fn()} />);
-    expect(host).not.toHaveAttribute("data-actions-compact");
-
-    // Actions that come back start with their word, as in any header.
-    truncated = false;
-    overflowing = false;
-    rerender(<ProjectActionButtons actions={["Run"].map(action)} onRun={vi.fn()} />);
-    expect(host).not.toHaveAttribute("data-actions-compact");
-  });
-
   it("brings a folded action back when a sibling goes and only the free run grows", () => {
     const host = header();
     render(<ProjectActionButtons actions={["Run", "Test", "Dev"].map(action)} onRun={vi.fn()} />);
     truncated = true;
     act(() => observers.forEach((notify) => notify()));
-    expect(inline(host)).toEqual(["Run", "Test", "More"]);
+    expect(inline(host)).toEqual(["Run", "Test", ""]);
 
     // The status chip goes: the lead, the group and the title keep their size,
     // and only the drag space widens, so only it signals.

@@ -1466,7 +1466,7 @@ describe("ProjectThreadRows", () => {
     expect(onArchiveThread).toHaveBeenCalledWith("thread-one");
   });
 
-  it("marks a forked thread with a fork glyph next to the status dot", () => {
+  it("marks a forked thread with a fork glyph before the row's actions", () => {
     const origin = { threadId: "thread-origin", title: "Original direction" };
     const forked = {
       threadId: "thread-fork",
@@ -1487,10 +1487,12 @@ describe("ProjectThreadRows", () => {
         .getByRole("button", { name: /Controller foundation/ })
         .closest(".sidebar-navigation__thread-row"),
     ).not.toHaveAttribute("data-has-lineage");
-    const forkMark = lineage.find((mark) => mark.parentElement === forkRow.parentElement);
-    expect(forkMark).toBeDefined();
+    // It stands among the actions, so the row keeps no room of its own for it.
+    const forkMark = lineage.find((mark) => forkRow.parentElement?.contains(mark));
+    expect(forkMark?.parentElement).toHaveClass("sidebar-navigation__thread-actions");
+    expect(forkMark?.parentElement?.firstElementChild).toBe(forkMark);
     expect(forkMark === undefined ? 0 : forkRow.compareDocumentPosition(forkMark)).toBe(
-      Node.DOCUMENT_POSITION_PRECEDING,
+      Node.DOCUMENT_POSITION_FOLLOWING,
     );
     expect(
       screen
@@ -1517,10 +1519,10 @@ describe("ProjectThreadRows", () => {
     const originRow = screen.getByRole("button", { name: /Original direction/ });
     const forkMark = screen
       .getAllByRole("button", { name: "Fork lineage" })
-      .find((mark) => mark.parentElement === forkRow.parentElement);
+      .find((mark) => forkRow.parentElement?.contains(mark) === true);
     const originMark = screen
       .getAllByRole("button", { name: "Fork lineage" })
-      .find((mark) => mark.parentElement === originRow.parentElement);
+      .find((mark) => originRow.parentElement?.contains(mark) === true);
     expect(forkMark).toBeDefined();
     expect(originMark).toBeDefined();
     if (forkMark === undefined || originMark === undefined) return;
@@ -1554,7 +1556,7 @@ describe("ProjectThreadRows", () => {
     const forkRow = screen.getByRole("button", { name: /Second direction/ });
     const forkMark = screen
       .getAllByRole("button", { name: "Fork lineage" })
-      .find((mark) => mark.parentElement === forkRow.parentElement);
+      .find((mark) => forkRow.parentElement?.contains(mark) === true);
     expect(forkMark).toBeDefined();
     if (forkMark === undefined) return;
     await userEvent.click(forkMark);
@@ -1604,7 +1606,7 @@ describe("ProjectThreadRows", () => {
     const originRow = screen.getByRole("button", { name: /Original direction/ });
     const originMark = screen
       .getAllByRole("button", { name: "Fork lineage" })
-      .find((mark) => mark.parentElement === originRow.parentElement);
+      .find((mark) => originRow.parentElement?.contains(mark) === true);
     expect(originMark).toBeDefined();
     expect(originRow.parentElement).toContainElement(originMark ?? originRow);
   });
@@ -1655,7 +1657,7 @@ describe("ProjectThreadRows", () => {
     const forkRow = screen.getByRole("button", { name: /Second direction/ });
     const mark = screen
       .getAllByRole("button", { name: "Fork lineage" })
-      .find((candidate) => candidate.parentElement === forkRow.parentElement);
+      .find((candidate) => forkRow.parentElement?.contains(candidate) === true);
     expect(mark).toBeInstanceOf(HTMLElement);
     if (!(mark instanceof HTMLElement)) return;
     mark.focus();

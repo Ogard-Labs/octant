@@ -582,11 +582,12 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
 }
 
 /**
- * Pin, settle, snooze and Archive for the thread in front, under the row
- * menu's labels and conditions. The snooze times are flat, one command each,
- * because the palette has no submenu. A row names no thread: they all act on
- * the one in front, and its title under each of ten rows read every thread
- * twice. A snooze's second line is when it wakes.
+ * Pin, settle, snooze and archive for the thread in front, under the row
+ * menu's labels and conditions, except that Archive says "this thread". The
+ * snooze times are flat, one command each, because the palette has no submenu.
+ * A row names no thread: they all act on the one in front, and its title under
+ * each of ten rows read every thread twice. A snooze's second line is when it
+ * wakes.
  */
 function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCommand> {
   const { actions, thread } = front;
@@ -655,9 +656,12 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
         open({ title: thread.title, onSnooze: (until) => onSnoozeThread(threadId, until) }),
       );
   }
-  // Last, as in the row menu; Undo takes it back.
+  // Last, as in the row menu; Undo takes it back. It says which thread because
+  // Archive alone is the page of that name, one row above it in a search.
   const { onArchiveThread } = actions;
-  if (onArchiveThread !== undefined) offer("archive", "Archive", () => onArchiveThread(threadId));
+  if (onArchiveThread !== undefined) {
+    offer("archive", "Archive this thread", () => onArchiveThread(threadId));
+  }
   return commands;
 }
 

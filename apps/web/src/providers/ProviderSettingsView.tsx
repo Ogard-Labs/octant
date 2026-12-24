@@ -36,13 +36,12 @@ import {
 import { isMediaProfileDriverKind } from "@octant/domain";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
-import { SettingsSection } from "../settings/primitives";
+import { SettingsEmptyPage } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantSelectField } from "../ui/base/OctantSelect";
-import { OpenCodeManagedUpdate } from "./OpenCodeManagedUpdate";
 import type { ProviderKeyHost } from "./providerKeyHost";
 import { AddProviderWizard, GENERAL_PROVIDER_TYPES } from "./wizard/AddProviderWizard";
+import { ProviderGlyph } from "./ProviderGlyph";
 import { ProviderSettingsList } from "./ProviderSettingsList";
 import { isModelEndpointDriverKind } from "./providerSettingsPresentation";
 import type {
@@ -50,7 +49,6 @@ import type {
   ModelToolVerification,
   TransientProviderCredential,
 } from "./useProviderController";
-import { AddedAcpAgentsSection } from "./AddedAcpAgentsSection";
 import type { LocateBinaryOutcome } from "./useDiscoveryController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -60,7 +58,10 @@ export interface ProviderSettingsViewProps {
   readonly instances: ReadonlyArray<ProviderInstance>;
   readonly usageLimitsClient?: ProviderUsageLimitsClient;
   readonly discoverySnapshot?: DiscoverySnapshot;
+  /** What the scan found that is not in the list yet, drawn under it. */
   readonly discovery?: ReactNode;
+  /** The scan itself, so the list's head can run it again. */
+  readonly scan?: { readonly scanning: boolean; readonly onScan: () => Promise<void> };
   readonly defaults: ProviderDefaults;
   readonly observedByInstance: ReadonlyMap<ProviderInstanceId, ProviderObservedState>;
   /**
@@ -391,6 +392,15 @@ function suggestedAccountName(
   return `${base} (${number})`;
 }
 
+/** The makers a person is most likely to have an account with, for the setup card. */
+const SETUP_MARKS = [
+  { driverKind: "claude", displayName: "Claude" },
+  { driverKind: "codex", displayName: "Codex" },
+  { driverKind: "gemini", displayName: "Gemini" },
+  { driverKind: "opencode", displayName: "OpenCode" },
+  { driverKind: "ollama", displayName: "Ollama" },
+] as const;
+
 export function ProviderSettingsView(props: ProviderSettingsViewProps) {
   const [wizard, setWizard] = useState<AddWizardRequest | undefined>(undefined);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -402,11 +412,31 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
   useEffect(() => {
     onCheckLatestVersions?.();
   }, [instances, onCheckLatestVersions]);
+  const addProvider = () =>
+    props.onAddProvider === undefined
+      ? setWizard({ sequence: (wizard?.sequence ?? 0) + 1 })
+      : props.onAddProvider();
+  // Filled only on the setup card, where it is the page's one thing to do. In
+  // the list it is a secondary button, as every Add in a list is.
+  const addProviderButton = (variant: "default" | "secondary") => (
+    <OctantButton
+      aria-haspopup="dialog"
+      className="window-no-drag"
+      onClick={addProvider}
+      size="sm"
+      type="button"
+      variant={variant}
+    >
+      Add provider
+    </OctantButton>
+  );
+  const nothingAdded = props.instances.every((instance) =>
+    isMediaProfileDriverKind(instance.driverKind),
+  );
   // The settings shell already renders the pane's title and description;
-  // repeating an identity heading here read as three titles
-  // in a row, so the pane goes straight to the person's providers and their
-  // Defaults. Finding more providers and Octant's own OpenCode copy follow:
-  // the OpenCode box used to open the page, above the providers it serves.
+  // repeating an identity heading here read as three titles in a row, so the
+  // pane goes straight to the person's providers, then what the scan found
+  // beside them. Everything else is in the page's Advanced fold.
   return (
     <div
       className="provider-settings"
@@ -421,6 +451,7 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
             className="settings-view__action"
             onClick={() => void props.onRetry()}
             type="button"
+            variant="secondary"
           >
             Retry provider connection
           </OctantButton>
@@ -454,23 +485,24 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
             },
           }));
         }}
-        addAction={
-          // The page's one main action, filled; its words alone, as every
-          // Settings button that adds a thing reads: its plus was the only one.
-          <OctantButton
-            aria-haspopup="dialog"
-            className="window-no-drag"
-            onClick={() =>
-              props.onAddProvider === undefined
-                ? setWizard({ sequence: (wizard?.sequence ?? 0) + 1 })
-                : props.onAddProvider()
+        addAction={addProviderButton("secondary")}
+        {...(props.scan === undefined ? {} : { scan: props.scan })}
+        {...(nothingAdded
+          ? {
+              setupCard: (
+                <SettingsEmptyPage
+                  action={addProviderButton("default")}
+                  icon={SETUP_MARKS.map((mark) => (
+                    <ProviderGlyph key={mark.driverKind} {...mark} size={20} />
+                  ))}
+                  iconKind="brands"
+                  title="Connect your first provider"
+                >
+                  A subscription you have, an API key, or a model on this computer.
+                </SettingsEmptyPage>
+              ),
             }
-            size="sm"
-            type="button"
-          >
-            Add provider
-          </OctantButton>
-        }
+          : {})}
         credentialManagementAvailable={props.credentialManagementAvailable}
         {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
         defaults={props.defaults}
@@ -575,62 +607,7 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
           : { onModelContextWindowChange: props.onModelContextWindowChange })}
         onVerifyModelTools={props.onVerifyModelTools}
       />
-      {props.onAcpAgentStep === undefined ? null : (
-        <AddedAcpAgentsSection
-          busy={props.busy}
-          instances={props.instances}
-          onStep={props.onAcpAgentStep}
-        />
-      )}
-      <SettingsSection title="Defaults">
-        <div className="setgroup">
-          <div className="setrow">
-            <span className="setrow-label">Permission persistence</span>
-            <p className="setrow-hint">
-              <span>
-                With Current session only, an approval card offers Allow for this session where the
-                agent can keep it. Allow once covers one call.
-              </span>
-            </p>
-            <div className="setrow-control">
-              <OctantSelectField
-                aria-label="Permission persistence"
-                className="settings-view__select window-no-drag"
-                disabled={props.busy}
-                onValueChange={(value) =>
-                  void props.onPermissionPersistenceChange(value as PermissionPersistence)
-                }
-                options={[
-                  { id: "current-session", label: "Current session only" },
-                  { id: "project-default", label: "Remember for this Project" },
-                ]}
-                value={props.defaults.permissionPersistence}
-              />
-            </div>
-          </div>
-        </div>
-      </SettingsSection>
       {props.discovery}
-      {props.showManagedOpenCodeUpdate === false ? null : (
-        <OpenCodeManagedUpdate
-          instances={props.instances
-            .filter(
-              (instance) =>
-                instance.driverKind === "opencode" &&
-                instance.configuration.serverUrl === undefined,
-            )
-            .map((instance) => ({
-              id: instance.id,
-              displayName: instance.displayName,
-              binaryPath:
-                "binaryPath" in instance.configuration ? instance.configuration.binaryPath : "",
-            }))}
-          {...(props.hostBridge === undefined || props.hostBridge === null
-            ? {}
-            : { bridge: props.hostBridge })}
-          onChangeBinary={props.onChangeBinary}
-        />
-      )}
       <OctantDialogPresence>
         {wizard === undefined ? null : (
           <AddProviderWizard

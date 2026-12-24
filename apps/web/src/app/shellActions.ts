@@ -1,9 +1,11 @@
-import type { CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
+import type { CanvasStart } from "@octant/domain/canvas-quick-starts";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
 import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
 import type { EnvironmentSelection } from "@octant/client-runtime/environment-selection";
 import type {
+  CodeBoardQuery,
+  CodeBoardView,
   CodeCheckoutIdentity,
   CodeProjectPullRequestDetailObserved,
   CodeTerminalId,
@@ -49,8 +51,7 @@ import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
 import type { useProjectController } from "../projects/useProjectController";
 import type { ArchivedThreadEntry } from "../shell/ArchiveView";
-import type { DockThreadOverviewContent } from "../shell/DockThreadOverviewContent";
-import type { LocalDocument, WrittenDocument } from "../shell/writtenDocuments";
+import type { LocalDocument } from "../shell/writtenDocuments";
 import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
 import type { ThreadPanel } from "../shell/PaneDockTools";
 import type { ThreadUtilityDockKey } from "../shell/rightUtilityDockSelection";
@@ -183,7 +184,7 @@ export type ShellActions = {
   readonly handleSelectCreateHost: NonNullable<WorkspaceViewProps["onSelectCreateHost"]>;
   readonly setCoordinatorFilter: (active: boolean) => void;
   readonly startNewCoordinator: () => void;
-  readonly loadCodeBoard: NonNullable<Parameters<typeof DockThreadOverviewContent>[0]["loadBoard"]>;
+  readonly loadCodeBoard: (query: CodeBoardQuery) => Promise<CodeBoardView>;
   readonly markChatThreadRead: ChatController["markThreadRead"];
   readonly markCodeFollowUp: CodeController["markFollowUp"];
   readonly markCodeThreadRead: CodeController["markThreadRead"];
@@ -216,9 +217,8 @@ export type ShellActions = {
   /** Opens a thread named by a record row — live navigation first, archive second. */
   readonly openThreadRecord: (entry: ArchivedThreadEntry) => void;
   readonly openArtifactLibrary: () => void;
-  readonly openDesignStudio: () => Promise<void>;
-  /** Opens a blank document, sheet, or presentation beside a new thread. */
-  readonly openQuickStart: (start: CanvasQuickStart) => Promise<void>;
+  /** Opens a blank or templated artifact beside a new thread. */
+  readonly startArtifact: (start: CanvasStart) => Promise<void>;
   readonly openAutomationCenter: () => void;
   /** Opens the Automation Center with one routine selected. */
   readonly openRoutine: (automationId: string) => void;
@@ -316,7 +316,6 @@ export type ShellActions = {
   readonly openWorkThread: ShellController["openWorkThread"];
   readonly openLocalDocument: (scope: string, document: LocalDocument) => void;
   /** Opens one of the dock thread's outputs in the tool that shows it. */
-  readonly openWrittenDocument: (document: WrittenDocument) => void;
   readonly persistBottomPanelPresentation: ThreadUtilityPresentation["persistBottomPanelPresentation"];
   readonly pinChatThreadInPane: (threadId: string) => void;
   readonly pinCodeThread: (threadId: string, pinned: boolean) => void;
@@ -374,7 +373,6 @@ export type ShellActions = {
   readonly resizeDockSplit: (share: number) => void;
   /** A tool chosen from the + at the end of the side panel's tab bar. */
   readonly chooseDockTool: (surface: RightUtilityDockSurfaceId) => void;
-  readonly selectMode: (mode: OctantMode) => void;
   readonly selectProjectPullRequest: (row: CodeProjectPullRequestRow) => void;
   readonly selectProjectPullRequestIdentity: (
     identity: ThreadBoardPullRequestIdentity,

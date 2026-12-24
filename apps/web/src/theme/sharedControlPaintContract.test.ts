@@ -28,7 +28,7 @@ describe("shared control paint ownership", () => {
     expect(controlRules).not.toMatch(/rgb\(/);
   });
 
-  it("keeps the composer and a preference group flat, one fill step above the page with one hairline", () => {
+  it("keeps the composer flat, one fill step above the page, and a preference group on the page itself", () => {
     const composerRules = between(
       systemStyles,
       "/* The composer is a flat box, one step from the surface behind it,",
@@ -43,13 +43,21 @@ describe("shared control paint ownership", () => {
     expect(settingsGroupRules).toMatch(/background:\s*transparent/);
     expect(settingsGroupRules).toMatch(/box-shadow:\s*none/);
     expect(settingsGroupRules).not.toMatch(/rgb\(/);
-    // Inside Settings the group is a card one step above the page: its fill
-    // and one hairline, with no shadow.
-    const card = settingsStyles
-      .replace(/\s+/g, " ")
-      .match(
-        /:is\(\.settings-view, \.first-run\) \.settings-card-section--open > :is\([^)]*\) \{([^}]*)\}/,
-      )?.[1];
+    // Inside Settings the group is the page: one hairline under the heading,
+    // with no fill, outline or shadow.
+    const flat = settingsStyles.replace(/\s+/g, " ");
+    const group = flat.match(
+      /\} \.settings-view \.settings-card-section--open > :is\([^)]*\) \{([^}]*)\}/,
+    )?.[1];
+    expect(group).toMatch(/background:\s*none/);
+    expect(group).toMatch(/border-top:\s*1px solid var\(--oct-hairline\)/);
+    expect(group).not.toMatch(/box-shadow|outline/);
+    // Boxed, it is one step above the page: its fill and one hairline, with no
+    // shadow.
+    const card = flat.match(
+      /:is\(\.settings-view \[data-boxed="true"\], \.first-run \.settings-card-section--open\) > :is\([^)]*\) \{([^}]*)\}/,
+    )?.[1];
+    expect(card).toMatch(/background:\s*var\(--oct-settings-card-fill\)/);
     expect(card).not.toMatch(/box-shadow/);
     expect(card).toMatch(/outline:\s*1px solid var\(--oct-hairline\)/);
     expect(card).not.toMatch(/rgb\(/);

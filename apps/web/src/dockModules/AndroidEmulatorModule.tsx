@@ -11,14 +11,17 @@ export type AndroidEmulatorModuleProps = Pick<
 
 export default function AndroidEmulatorModule(props: AndroidEmulatorModuleProps) {
   if (props.subject.mode !== "code")
-    return unavailable("Android emulator", "Android emulator opens from a Code thread.");
+    return unavailable("android-emulator", "It opens from a Code thread.");
   const view = props.codeThreadView;
   const threadId = decodeCodeThreadId(props.subject.threadId);
   if (view === undefined || String(view.thread.id) !== String(threadId)) {
     return loading("Android emulator");
   }
   if (props.androidToolchainClient === undefined) {
-    return unavailable("Android emulator", "This window has no Android toolchain connection.");
+    return unavailable(
+      "android-emulator",
+      "This window can't reach the Android tools on this computer.",
+    );
   }
   const approvals = nativeCodeWorkspaceApprovals(props.hostBridge, view);
   return (

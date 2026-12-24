@@ -68,9 +68,14 @@ describe("BrowserFlowsSection", () => {
     const empty = render(
       <BrowserFlowsSection
         client={{ manageFlows: async () => ({ kind: "browser-flows", flows: [] }) }}
+        focusedSetting="browser-flows"
       />,
     );
-    expect(await screen.findByText(/No saved flows/)).toBeInTheDocument();
+    const none = await screen.findByText(
+      "None saved. Ask an agent to save a Browser check as a flow.",
+    );
+    // A link to the flows lands on the line that stands in for them.
+    await waitFor(() => expect(none.closest('[data-setting-id="browser-flows"]')).toHaveFocus());
     empty.unmount();
 
     render(

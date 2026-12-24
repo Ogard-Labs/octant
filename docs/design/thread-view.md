@@ -4,13 +4,15 @@ How a thread reads in Chat, Work, and Code: the turn header, the transcript, wha
 
 ## Turn header
 
-Every assistant reply in Chat, Work, and Code opens with the same line: who
-answered (provider and model as the picker names them), how the turn stands
-in the [state table](../../DESIGN.md#colour-roles-and-surfaces)'s mark and word
-(Working, Input, Permission, Waiting, Limited, Finished with how long it took,
-Failed with the host's sanitized reason on the line below, in the secondary ink: the status
-word alone carries the outcome's colour), and when it last changed at the
-right edge. A turn held on the person says what the card above the composer
+A reply in Chat, Work, and Code opens with a header only when the turn needs
+one: it waits, it failed or it was stopped. The header is the
+[state table](../../DESIGN.md#colour-roles-and-surfaces)'s mark and word
+(Input, Permission, Waiting, Limited, Failed with the host's sanitized reason
+on the line below, in the secondary ink: the status word alone carries the
+outcome's colour). A completed turn has no header; who answered, when and for
+how long is the reply's [foot line](#reply-actions). A model is named at the
+head of a turn only when it changed, in the "Model switch" or "Context handoff"
+line that already stands there. A turn held on the person says what the card above the composer
 asks, **Input** or **Permission**, with that mark in the held tone, as its
 sidebar row and the title's chip do; Code's waiting line says the same. A turn
 the host parked itself waits on nothing the person can answer and says
@@ -38,10 +40,10 @@ polite announcement. At Answers only, the live line carries it while the
 command is hidden. Once the command finishes, its recorded result and call
 duration stay in the disclosure and an ongoing turn returns to its live line.
 
-A finished turn's duration ("Worked for 1m 5s") is drawn once: at the
-head of the fold's summary line when the turn folds its tool calls, otherwise in
-the header. It is set in the interface face at the detail size; only the status
-word carries colour. `TurnHeader` in `apps/web/src/transcript/` is the one
+A finished turn's duration ("Worked for 1m 5s") is drawn once, in the reply's
+foot line, never in the header or the fold's summary. A finished duration
+leaves out what is zero and what no longer matters: 37s, 1m 5s, 2m, 12m,
+1h 5m. `TurnHeader` in `apps/web/src/transcript/` is the one
 recipe; a mode maps its own lifecycle onto its vocabulary and adds nothing of
 its own.
 
@@ -293,20 +295,32 @@ the attempt can be finished that way.
 ## Reply actions
 
 A finished reply (completed, failed, interrupted or cancelled) ends with one
-action row, `TurnActions` in `apps/web/src/transcript/`, the same in Chat, Work
-and Code: Copy, Fork from here (where the thread can fork), Read aloud (only
-where speech is available; a reply longer than one synthesis request, 4,096
-characters, is read in pieces, in order), Regenerate (where the host supports it), and the
-time at the right of the buttons, a clock time today and the date and time
-older, with the full date in its title. The buttons are 16px ghost icons in
-the meta ink on a 28px row. The row always holds its height, so showing it
-moves nothing: the thread's last reply keeps it visible at rest, an older reply
-fades it up gently on hover or keyboard focus (with no motion under reduced
-motion), and touch and increased contrast always
-show it (the phone keeps it to the last reply; see [Message actions](#message-actions)). A reply still working has no row. A failed or interrupted reply shows
-its time (its last update, or its start when none is journaled yet). Fork also
-stays in a turn's "…" menu. The turn header above the reply keeps only the
-status, how long it took, and the provider and time in its hover details.
+foot line, `TurnActions` in `apps/web/src/transcript/`, the same in Chat, Work
+and Code (maintainer decision, 2026-12-23). It reads from the left, parted by
+middle dots, on a 28px row in the meta ink:
+
+- the provider's 14px mark and the model's name, as the picker names it, when
+  the turn recorded who answered (the account is in its title);
+- the time: a clock time today and the date and time older, with the full date
+  in its title;
+- how long a completed turn took.
+
+These words show on every finished reply. A part the turn did not record is
+left out. The model's name is the one part that shortens, and in a line under
+380px wide the duration goes so the name keeps its room.
+
+The actions stand at the line's end: Copy, Fork from here (where the thread can
+fork), Read aloud (only where speech is available; a reply longer than one
+synthesis request, 4,096 characters, is read in pieces, in order), Regenerate
+(where the host supports it) and the turn's More actions, 16px ghost icons in
+the meta ink. The line always keeps their room, so showing them moves nothing:
+the thread's last reply keeps them visible at rest, an older reply fades them
+up gently on hover or keyboard focus (with no motion under reduced motion), and
+touch and increased contrast always show them (the phone keeps them to the last
+reply; see [Message actions](#message-actions)). A reply still working has no
+line. A failed or interrupted reply shows its time (its last update, or its
+start when none is journaled yet) and no duration. Fork also stays in a turn's
+"…" menu.
 
 ## Transcript
 
@@ -325,21 +339,20 @@ above a transcript of any length: sized from its content, a long transcript
 squeezed the permission card to its heading, 98px of 178 in the running app
 and one word in the packaged one. The rule is on the shared frame because a
 mode's own rule for the same element won only where its stylesheet loaded
-later. A row that shows only on hover (the time and Copy under a
-message, the actions under an older reply) keeps its 28px so nothing moves when
-it appears, and stands in that space rather than adding to it when it ends its
-turn: added to it, a message stood 56px above its reply and 68px below the
-reply before it (maintainer request, 2026-11-30). An older reply's row gives
-20 of its 28px up in every mode, as a message's row does (one shared rule:
-Code alone once overrode a 28px default), so shown on hover it ends where the
-next message's box begins, 12px above its bubble, and at rest a reply's last
-line stands 40px above the next message (2026-12-18: given up whole for one
-32px turn gap, the shown row ended 4px above the next bubble at 900); a
-reply's empty completed header adds nothing. A message's and a reply's More actions
-stands at the end of that foot row, after Copy, the link and the time, outside
+later. The row under a message (the time and Copy) shows only on hover. It
+keeps its 28px so nothing moves when it appears, and stands in the space
+between rows rather than adding to it when it ends its turn: added to it, a
+message stood 56px above its reply (maintainer request, 2026-11-30). It gives
+20 of its 28px up. A reply's foot line is read at rest, so an older reply's
+line gives up only the 8px its row holds over its words, one shared rule for
+every mode. A message's and a reply's More actions
+stands at the end of that foot row, outside
 the bubble at every width: at the turn's top corner it lay inside the bubble,
 and above a reply that opened with a Canvas card it floated on a line of its
-own. A Canvas card in a reply keeps 24px above the text that follows it. The frame fades the first and last
+own. A running reply has no foot row, so there it stands at the end of the
+Working line, or under the reply where no such line shows. The top corner is
+only for a reply with a header, since without one the first line of text runs
+into it. A Canvas card in a reply keeps 24px above the text that follows it. The frame fades the first and last
 12px. Where a translucent composer follows directly, the lower fade continues
 across the 24px gap and 64px under the prompt. Only 18% of the ink reaches
 the glass edge, so even unblurred text stays faint. An equal increase in bottom
@@ -347,7 +360,7 @@ padding preserves the last row's position, and scroll padding keeps keyboard
 targets clear of the composer. The transcript stops above requests, queues,
 handoffs, visible progress and notices. The find bar sits below the top fade.
 The fade also dims the scrollbar thumb at the two extremes, which is accepted. A person's message is a right-aligned bubble (`turn-user`,
-`bubble`: control fill, hairline, `--oct-radius-md`, no shadow) with its time beneath
+`bubble`: ink 6% over the page, no hairline, `--oct-radius-md`, no shadow) with its time beneath
 it (`turn-time`: detail size, muted, right edge), and carries 12px more air
 above it than the reply before it. Unambiguous inline prompt tokens in a sent
 message (`/command`, `@file`, and `$skill`) render as soft semantic-tinted
@@ -386,12 +399,15 @@ label and code keep their own formatting. Pull request and issue references
 use the [same state colours as their cards](workspace-presentation.md#pull-requests-and-issues).
 
 The follow-up composer has 24px of space above it outside the transcript
-scroll frame, so a reply never touches the input. Running text, tables, code blocks and the cards a turn ends with (the files it
-changed, the finished receipt) all run the column's width, which is the reading
-width the person chose,
-and end on the same edge as the divider, the bubble and the composer (a 72ch cap
-on prose stopped paragraphs at about 635px at every width past Narrow, so the
-setting only ever moved tables); markdown headings inside it are headings on
+scroll frame, so a reply never touches the input. Tables, code blocks and the
+cards a turn ends with (the files it changed, the finished receipt) run the
+column's width, which is the reading width the person chose, and end on the same
+edge as the divider, the bubble and the composer. Running text (paragraphs,
+lists, quotes and headings) keeps a measure inside that column, so a wide column
+never makes a line too long to read, and the measure follows the same setting:
+640px at Narrow, 700px at Medium and 840px at Wide (`--oct-thread-prose` beside
+`--oct-thread-measure`; maintainer decision, 2026-12-23). One fixed cap for
+every width would leave the setting moving only tables. Markdown headings inside it are headings on
 the reading scale (22/18/16/15 at the default transcript size, weight 600,
 24px above and 12px below). Lists sit 4px apart. Table headers use strong
 ink and semibold type. The first and last cells align with the text column.
@@ -406,7 +422,10 @@ load, stays plain. A block narrower than 480px wraps its long lines instead
 of scrolling sideways: beside a side panel the column cut the first line
 mid-word behind a sideways bar. A wider block scrolls sideways inside its box
 and keeps the code's shape (wrapping under 680px broke a 900px window's code
-into lines its author never wrote). The phone follows the same width. Tool summaries have 4px above and 12px below the group.
+into lines its author never wrote). Where a line runs past the block's edge the
+last 32px fade, so a cut line reads as a line that goes on; the fade leaves
+when the block is scrolled to that end, and increased contrast and forced
+colours draw none. The phone follows the same width. Tool summaries have 4px above and 12px below the group.
 Their interface type scales independently of the transcript. Tool rows are
 28px each, the name at the meta size and the state at the right as a 16px
 mark (spinner, check, cross), indented together and parted by their height
@@ -533,8 +552,7 @@ binding):
   steps hidden" line. Thinking, tasks and subagent rows stay as at Low.
 
 At both quiet levels a turn's rows are drawn flat, never inside Low's settled
-fold, so what they keep is always in sight, and opened steps are flat too. A
-settled turn's duration, which Low's fold carries, is a line of its own there.
+fold, so what they keep is always in sight, and opened steps are flat too.
 Opening the hidden steps or tasks is a disclosure like any other: a change of
 level puts it back. Approvals, questions, credential requests, errors and a
 parked usage limit are drawn outside the activity rows and never hidden, and
@@ -551,7 +569,7 @@ and nothing hidden is lost.
   completed reads, searches and folder listings can share a disclosure. A
   running action, a failure or a row carrying a receipt, app or outside-content
   tag ends that run. When the turn settles, each run of successful steps folds
-  in place. The first summary carries the duration once. Opening a summary
+  in place. Opening a summary
   reveals the individual steps for inspection and copying in one level.
   Failed calls and waiting tasks start expanded and can be closed by hand.
   Unfinished steps, reviewer decisions and outside-content marks keep their
@@ -1394,7 +1412,8 @@ value with an explanation on hover. The composer stays clear for the message
 and its controls.
 
 **Turn details** opens from the row below these figures or from the context
-meter's popover. It shows the latest turn's model and time, exact token counts,
+meter's popover. The row stands alone for a provider that reports no usage,
+whose thread has no context ring. It shows the latest turn's model and time, exact token counts,
 timing and cost when available. The title and turn position stay visible while
 the detail scrolls. When several turns are available, Previous and Next turn
 move through them from the top of each detail. Thread totals follow the turn
@@ -1431,6 +1450,21 @@ model pill names the model and its reasoning level with a chevron, the microphon
 and send is the 28px icon button with an up arrow, with the control corner: the quiet tile until there is something to send, then the strong ink (see [DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
 
 ## Composer behavior
+
+`/` opens one list, drawn the same in every composer. Its rows stand under
+their group's name, each group once: **This thread** (Pin, Mark done, and what
+else acts on the thread in front), **Artifacts** (`/doc`, `/sheet`, `/deck`,
+`/design`) and **Provider commands** (the provider's own, labelled as its own).
+A bare `/` shows those alone. Pages, other threads, Projects, Settings and
+tools join when the words after `/` match them, and so do the thread's finer
+choices (a snooze time, a reply level). A composer with none of the first three
+lists what there is. A command whose name starts with what was typed stands
+before one that only holds it.
+
+**+** opens one menu in a fixed order, under quiet captions: **Add to message**
+(files, pictures, mentions, whatever the mode can attach), **Thread** (what
+changes the thread) and **Draft** (Save draft, Saved drafts, Copy prompt link).
+A caption with no row under it is not drawn.
 
 Work follow-up composers use the same attached context strip as Code, showing
 the project and working folder instead of Git controls. Full paths require a
@@ -2001,13 +2035,17 @@ wider than the composer. The menu reads, from the top
   order, each with a leading semantic icon (a bolt in the danger ink on **Full
   access**), bolded title (with a quiet **Recommended** pill badge on **Auto**
   when supported), wrapped description beneath, subtle active fill, and a
-  trailing check on the chosen one: **Auto** ("The provider's own reviewer
-  approves" or "Octant Shield approves, asks if unsure"), **Ask
-  first** ("Asks before commands and edits"), **Accept edits** ("Edits freely,
-  asks before commands"), **Plan** ("Read-only: no commands or edits") and
-  **Full access** ("No sandbox or prompts, still recorded"). A level the thread
-  cannot use stays listed and disabled, with its reason in place of its line
-  (Auto where no reviewer can run, a level the host's platform refuses). On
+  trailing check on the chosen one. Each line says what happens next, not which
+  mechanism does it: **Auto** ("The provider's own reviewer
+  approves" or "Octant's reviewer approves, asks if unsure"), **Ask
+  first** ("You approve each command and edit"), **Accept edits** ("Edits go
+  through, you approve commands"), **Plan** ("Reads only: no commands or
+  edits") and **Full access** ("Nothing is asked. No sandbox, still recorded").
+  A level the thread cannot use stays listed and disabled, with its reason in
+  place of its line (Auto where no reviewer can run, a level the host's
+  platform refuses). Where Auto is the one that cannot run, the row **Choose a
+  reviewer for Auto…** under the cards opens the Access panel, the one place
+  that changes it. On
   Windows a level below Full access adds the line that the provider's own
   approvals decide. The levels offered, their order and which are enabled are the
   thread's, as before: a coordinator proposal caps them at the level it
@@ -2024,10 +2062,10 @@ wider than the composer. The menu reads, from the top
   case phase 1 does not admit) takes the line instead, and the switch cannot be
   turned on there; turning an inherited Strict off is always allowed. The
   switch writes on or off for the thread.
-- Plain rows: **Use Project's Strict preference**, which returns the thread to
+- Plain rows: **Follow the Project's Strict setting**, which returns the thread to
   the inherited value, shown while the thread sets its own (and while the host
-  has not yet said where the value comes from); **Use Strict protections instead
-  of the legacy sandbox** with a legacy choice; under a rule, **Configure
+  has not yet said where the value comes from); **Replace the legacy
+  sandbox with Strict** with a legacy choice; under a rule, **Configure
   protections…** with a leading sliders icon and trailing chevron where the
   window offers the panel; and, for a thread started under a profile, the
   caption "Started under" the profile.
@@ -2038,7 +2076,12 @@ First run describes each level in the same words.
 
 ## Context meter
 
-The context meter is a compact composer control, not a dock tab: a 14px
+The context meter is a compact composer control, not a dock tab. It is there
+once it holds a value: a reading above zero, a usage-limit alert, an account
+quota, or a compaction that is offered or under way. Before that there is no
+ring, because an empty one beside the model read as a control waiting to be
+used; its keyboard shortcut still opens the popover, and the ring stays while
+that popover is open. It is a 14px
 circular gauge with a full track and a 2px round-capped arc filled clockwise
 from twelve o'clock by the used share. The ring stands alone in every thread:
 the rounded percentage is in its tooltip and accessible name, never beside it,
@@ -2227,7 +2270,10 @@ the request up the thread). A held queue never folds. With nothing asking above 
 the queue stands one turn's space under the last reply, as a person's message
 would: the transcript's foot alone, without the composer's own top margin,
 which left 56px between a stopped turn's time and the messages it held. A held queue leads with the held count,
-then the host's reason and recovery instructions beside **Resume queue**.
+then the host's reason and recovery instructions beside **Resume queue**. The
+instructions name that button, and where resuming alone would be refused (the
+thread's settings changed since the messages were written) they say what to
+change back first.
 A queue held because the person stopped the turn is not a fault: one quiet
 line in the meta ink reads "1 message in queue", then "Nothing is sent until
 you resume.", beside one outline **Resume** at the 28px of every answer, with

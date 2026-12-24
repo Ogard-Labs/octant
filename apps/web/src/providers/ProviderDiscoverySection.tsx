@@ -1,8 +1,8 @@
 import type { DiscoveryCandidate, DiscoverySnapshot, ProviderInstance } from "@octant/contracts";
-import { useState } from "react";
-import { SettingsSection } from "../settings/primitives";
-import { OctantButton } from "../ui/base/OctantButton";
+import { useState, type ReactNode } from "react";
+import { SettingsEmptyRow, SettingsSection, SettingsStateWord } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { OctantButton } from "../ui/base/OctantButton";
 
 export interface ProviderDiscoverySectionProps {
   readonly snapshot: DiscoverySnapshot | undefined;
@@ -12,114 +12,94 @@ export interface ProviderDiscoverySectionProps {
   readonly onConnect: (candidate: DiscoveryCandidate) => Promise<boolean>;
   readonly connectingPaths: ReadonlySet<string>;
   readonly message?: string;
+  /** A person asked for this scan, so finding nothing is an answer to give. */
+  readonly asked?: boolean;
 }
 
+/**
+ * What the scan found on this computer that the list does not hold yet, or why
+ * it could not look. With nothing to say it draws nothing: the scan runs each
+ * time the page opens, and a section that said so was one more empty box.
+ */
 export function ProviderDiscoverySection(props: ProviderDiscoverySectionProps) {
   const { snapshot, scanning, instances } = props;
 
   // One configured instance per driver family hides further detected candidates.
   const configuredDriverKinds = new Set<string>(instances.map((instance) => instance.driverKind));
   const configuredPaths = new Set(
-    instances
-      .filter((i) => "binaryPath" in i.configuration)
-      .map((i) => (i.configuration as { binaryPath: string }).binaryPath),
+    instances.flatMap((instance) =>
+      "binaryPath" in instance.configuration ? [instance.configuration.binaryPath] : [],
+    ),
   );
-  const candidates = snapshot?.candidates ?? [];
-  const newCandidates = candidates.filter(
+  const newCandidates = (snapshot?.candidates ?? []).filter(
     (candidate) =>
       !configuredDriverKinds.has(candidate.driverKind) &&
       !configuredPaths.has(candidate.binaryPath),
   );
-
-  return (
-    <SettingsSection
-      actions={
-        <OctantButton
-          className="provider-discovery__scan-action"
-          size="sm"
-          variant="ghost"
-          disabled={scanning}
-          onClick={() => void props.onScan()}
-          type="button"
-        >
-          {scanning ? "Scanning…" : "Check again"}
-        </OctantButton>
-      }
-      className="provider-discovery"
-      description="Find installed providers and check their connections."
-      title="Find providers"
+  const lookAgain = (
+    <OctantButton
+      disabled={scanning}
+      onClick={() => void props.onScan()}
+      size="sm"
+      type="button"
+      variant="secondary"
     >
-      <div className="provider-discovery__status-slot" aria-live="polite">
-        {!scanning && newCandidates.length === 0 && snapshot?.status === "completed" ? (
-          <p className="settings-section-line" role="status">
-            {candidates.length > 0
-              ? "Every provider detected on this computer is already listed below."
-              : configuredDriverKinds.size > 0
-                ? "Nothing else found on this computer. Add one with Add provider."
-                : "No providers found on this computer. Add one with Add provider."}
-          </p>
-        ) : null}
-        {scanning && snapshot === undefined ? (
-          <p className="settings-section-line" role="status">
-            Scanning for installed runtimes. This can take a few seconds.
-          </p>
-        ) : null}
+      Check again
+    </OctantButton>
+  );
+  const news = scanNews(props, newCandidates.length, lookAgain);
 
-        {props.message === undefined ? null : (
-          <OctantAlert
-            className="settings-section-line"
-            onRetry={() => void props.onScan()}
-            tone="danger"
-          >
-            {props.message}
-          </OctantAlert>
-        )}
-
-        {snapshot !== undefined && snapshot.status === "cancelled" ? (
-          <p className="settings-section-line" role="status">
-            Scan was cancelled.{" "}
-            <OctantButton
-              size="sm"
-              variant="ghost"
-              onClick={() => void props.onScan()}
-              type="button"
-            >
-              Retry
-            </OctantButton>
-          </p>
-        ) : null}
-
-        {snapshot !== undefined && snapshot.status === "partial" ? (
-          <p className="settings-section-line" role="status">
-            {snapshot.message ?? "Scan completed partially."} Some results may be missing.
-          </p>
-        ) : null}
-
-        {snapshot !== undefined && snapshot.status === "failed" ? (
-          <OctantAlert
-            className="settings-section-line"
-            onRetry={() => void props.onScan()}
-            tone="danger"
-          >
-            {snapshot.message ?? "Couldn't look for installed providers."}
-          </OctantAlert>
-        ) : null}
+  if (news === undefined && newCandidates.length === 0) return null;
+  return (
+    <SettingsSection className="provider-discovery" title="Found on this computer">
+      <div className="setgroup" aria-live="polite">
+        {news}
+        {newCandidates.map((candidate) => (
+          <DiscoveryRow
+            key={`${candidate.driverKind}-${candidate.binaryPath}`}
+            candidate={candidate}
+            connecting={props.connectingPaths.has(candidate.binaryPath)}
+            onConnect={props.onConnect}
+          />
+        ))}
       </div>
-
-      {newCandidates.length === 0 ? null : (
-        <div className="setgroup">
-          {newCandidates.map((candidate) => (
-            <DiscoveryRow
-              key={`${candidate.driverKind}-${candidate.binaryPath}`}
-              candidate={candidate}
-              connecting={props.connectingPaths.has(candidate.binaryPath)}
-              onConnect={props.onConnect}
-            />
-          ))}
-        </div>
-      )}
     </SettingsSection>
   );
+}
+
+/** The section's first row: what went wrong with the scan, or that it found nothing. */
+function scanNews(
+  props: ProviderDiscoverySectionProps,
+  found: number,
+  lookAgain: ReactNode,
+): ReactNode | undefined {
+  const { snapshot, scanning } = props;
+  const failure =
+    props.message ??
+    (snapshot?.status === "failed"
+      ? (snapshot.message ?? "Couldn't look for installed providers.")
+      : undefined);
+  if (failure !== undefined) {
+    return (
+      <OctantAlert onRetry={() => void props.onScan()} tone="danger">
+        {failure}
+      </OctantAlert>
+    );
+  }
+  if (scanning) return undefined;
+  if (snapshot?.status === "cancelled") {
+    return <SettingsEmptyRow action={lookAgain}>The scan was stopped.</SettingsEmptyRow>;
+  }
+  if (snapshot?.status === "partial") {
+    return (
+      <SettingsEmptyRow action={lookAgain}>
+        {snapshot.message ?? "The scan could not look everywhere."} Something may be missing.
+      </SettingsEmptyRow>
+    );
+  }
+  return props.asked === true && found === 0 && snapshot?.status === "completed" ? (
+    <SettingsEmptyRow>Nothing new. Add provider sets one up by hand.</SettingsEmptyRow>
+  ) : undefined;
 }
 
 interface DiscoveryRowProps {
@@ -151,9 +131,7 @@ function DiscoveryRow(props: DiscoveryRowProps) {
       <div className="setrow-control row">
         <ReadinessText readiness={candidate.readiness} />
         {connected ? (
-          <span className="oct-meta" role="status">
-            Connected
-          </span>
+          <SettingsStateWord tone="ok">Turned on</SettingsStateWord>
         ) : (
           <OctantButton
             size="sm"
@@ -166,7 +144,7 @@ function DiscoveryRow(props: DiscoveryRowProps) {
             }}
             type="button"
           >
-            {connecting ? "Connecting…" : "Enable"}
+            {connecting ? "Turning on…" : "Turn on"}
           </OctantButton>
         )}
       </div>
@@ -174,32 +152,21 @@ function DiscoveryRow(props: DiscoveryRowProps) {
   );
 }
 
-/**
- * Readiness is a fact about the runtime on disk, said in words rather than a
- * chip: colour marks only the states that need attention.
- */
+/** What the scan can say about a runtime on disk before anyone turns it on. */
+const READINESS = {
+  ready: { tone: "ok", label: "Ready" },
+  unauthenticated: { tone: "attention", label: "Needs sign-in" },
+  incompatible: { tone: "failed", label: "Not compatible" },
+  unavailable: { tone: "failed", label: "Doesn’t start" },
+} as const;
+
 function ReadinessText(props: { readonly readiness: DiscoveryCandidate["readiness"] }) {
-  const label =
-    props.readiness === "ready"
-      ? "Ready"
-      : props.readiness === "unauthenticated"
-        ? "Authentication required"
-        : props.readiness === "incompatible"
-          ? "Incompatible"
-          : props.readiness === "unavailable"
-            ? "Unavailable"
-            : "Unknown";
-  const tone =
-    props.readiness === "ready"
-      ? "ok"
-      : props.readiness === "unauthenticated"
-        ? "warn"
-        : props.readiness === "incompatible" || props.readiness === "unavailable"
-          ? "danger"
-          : "neutral";
-  return (
-    <span className="prov-state" data-tone={tone}>
-      {label}
-    </span>
-  );
+  const state =
+    props.readiness === "ready" ||
+    props.readiness === "unauthenticated" ||
+    props.readiness === "incompatible" ||
+    props.readiness === "unavailable"
+      ? READINESS[props.readiness]
+      : ({ tone: "off", label: "Not checked" } as const);
+  return <SettingsStateWord tone={state.tone}>{state.label}</SettingsStateWord>;
 }

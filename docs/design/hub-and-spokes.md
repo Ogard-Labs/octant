@@ -2764,7 +2764,7 @@ expose it to a different folder.
 
 A [Work move](thread-lifecycle.md#moving-a-personal-work-conversation)
 binds both Projects and shows the destination Project and access level.
-For No project work, the readiness check names the scratch requirement.
+For No Project work, the readiness check names the scratch requirement.
 A move grant alone cannot create a folder. Only the separate direct
 owner pairing can authorize setup, after which the signed request must
 name the resulting binding. Before sending scratch documents, require the

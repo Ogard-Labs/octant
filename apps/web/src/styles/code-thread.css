@@ -11,11 +11,8 @@
 }
 
 .pull-request-offers {
-  flex: 0 1 auto;
-  max-height: 40%;
-  overflow: auto;
+  padding: var(--oct-space-3);
   overflow-wrap: anywhere;
-  padding-block: var(--oct-space-3);
   font-size: var(--oct-text-sm);
 }
 
@@ -255,16 +252,21 @@
 /* What changed while a turn ran. A work product, so it is the one card
    in a transcript whose replies are bare prose: a hairline ring on the card
    fill, no lift. Rows carry no borders; file-type glyphs under Colour and the
-   diff counts are the only hue. */
+   diff counts are the only hue. What a watched pull request came to, and the
+   offer that follows, end a turn in the same frame. */
+.code-turn-files,
+.pull-request-offers {
+  margin-top: var(--oct-space-3);
+  background: var(--octant-card, var(--octant-workspace));
+  border: 1px solid var(--octant-border);
+  border-radius: var(--oct-radius-md);
+}
+
 .code-turn-files {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-1);
-  margin-top: var(--oct-space-3);
   padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-2);
-  background: var(--octant-card, var(--octant-workspace));
-  border: 1px solid var(--octant-border);
-  border-radius: var(--oct-radius-md);
 }
 
 .code-turn-files__head {

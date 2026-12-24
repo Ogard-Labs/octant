@@ -6,7 +6,6 @@ import { matchProjectForLinearIssue } from "@octant/domain";
 import { enabledModes } from "@octant/domain/mode-policy";
 import { threadListId } from "../home/homeListRows";
 import { useCallback, useMemo, useRef } from "react";
-import { codeBoardCoordinators } from "../code/codeBoardCoordinators";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
 import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
 import type { HomeGitlabPullRequests, IssuesReadSource } from "../home/sections/reads/sources";
@@ -83,7 +82,6 @@ export function HomePageContainer({
     loadCodeBoard,
     loadWorkBoard,
     workNavigationRevision,
-    workersOnBoard,
     ...boardSources
   } = sources;
   const board = useHomeBoard({
@@ -91,14 +89,6 @@ export function HomePageContainer({
     loadWork: loadWorkBoard,
     revision: `${String(codeNavigationRevision)}:${String(workNavigationRevision)}`,
   });
-  const { codeNavigation } = boardSources;
-  const boardCoordinators = useMemo(
-    () =>
-      codeNavigation === undefined
-        ? undefined
-        : codeBoardCoordinators(codeNavigation, workersOnBoard),
-    [codeNavigation, workersOnBoard],
-  );
   const workingNowModes = useMemo(
     () =>
       enabledModes({
@@ -146,7 +136,6 @@ export function HomePageContainer({
   const homeSources = useHomeReadSources({
     ...boardSources,
     board,
-    boardCoordinators,
     onOpenBoardEntry: openBoardEntry,
     ...(issues === undefined ? {} : { issues }),
     loadHomePullRequests,

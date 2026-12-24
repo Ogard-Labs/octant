@@ -5,11 +5,11 @@ import { useEffect, useState } from "react";
  * The board's card for one Code thread: its checkout and the files it has
  * changed, as the host observed them.
  *
- * The board is the one read that carries the changed-file count, so the dock
- * overview borrows it rather than asking Git itself. It is read only while the
- * dock is showing that overview (`enabled`), and a later read keeps the card
- * already on screen until the fresh one lands, so a slow or refused board never
- * blanks the Changes section.
+ * The board is the one read that carries the changed-file count, so the side
+ * panel's launcher borrows it rather than asking Git itself. It is read only
+ * while the launcher shows (`enabled`), and a later read keeps the card already
+ * on screen until the fresh one lands, so a slow or refused board never blanks
+ * the count.
  */
 export function useThreadBoardCard(input: {
   readonly loadBoard: ((query: CodeBoardQuery) => Promise<CodeBoardView>) | undefined;

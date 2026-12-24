@@ -881,7 +881,7 @@ describe("ChatTranscript", () => {
     const { rerender } = render(<ChatTranscript view={view} />);
     const workedFor = screen.getByText("Worked for 1m 5s");
     expect(workedFor).toBeVisible();
-    expect(getComputedStyle(workedFor.closest("header")!).position).not.toBe("absolute");
+    expect(workedFor.closest(".turn-actions")).toHaveAttribute("data-latest", "true");
 
     rerender(
       <ChatTranscript view={viewFixture({ attemptUpdatedAt: "2026-07-20T08:00:00.999Z" })} />,

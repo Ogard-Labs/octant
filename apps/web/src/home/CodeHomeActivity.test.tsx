@@ -75,7 +75,7 @@ function Harness(props: {
   );
   return (
     <HomePage
-      counts={{ needYou: 0, working: 0 }}
+      counts={{ needYou: 0, working: 0, finished: 0 }}
       customization={customization}
       onCustomizationChange={(next) => {
         setCustomization(next);
@@ -90,7 +90,7 @@ function Harness(props: {
 function stripFor(choice: HomeActivityCustomization, read: ActivityRead) {
   return (
     <HomeSectionsView
-      counts={{ needYou: 0, working: 0 }}
+      counts={{ needYou: 0, working: 0, finished: 0 }}
       generation={0}
       onRefresh={() => undefined}
       sections={[{ id: "activity", column: "side" }]}

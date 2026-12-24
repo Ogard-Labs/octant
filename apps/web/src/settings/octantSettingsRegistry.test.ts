@@ -376,26 +376,27 @@ describe("octantSettingsRegistry", () => {
       "resource-limits",
       "resource-maxCommands",
       "resource-maxWorkers",
-      "resource-maxAgents",
       "resource-cpuTargetPercent",
       "resource-memoryReservePercent",
       "resource-save",
       "resource-pause",
       "resource-keepAwake",
       "resource-refresh",
+      "host-automatic-startup",
+      "host-lifecycle",
+      "host-memory-limits",
       "reset-layout",
       "reset-window-bounds",
-      "host-automatic-startup",
-      "host-memory-limits",
-      "host-lifecycle",
     ]);
     expect(section("host")?.keywords).toMatch(/lifecycle/);
     expect(ids("diagnostics")).toEqual([
-      "data-map",
+      "host-health",
       "troubleshoot-octant",
       "save-diagnostics",
       "export-diagnostics",
+      "copy-support-details",
       "journal-growth",
+      "data-map",
     ]);
     expect(ids("general")?.slice(-2)).toEqual(["user-profile", "hide-account-identities"]);
     expect(ids("notifications")).toEqual([
@@ -405,7 +406,19 @@ describe("octantSettingsRegistry", () => {
       "host-automation-notifications",
     ]);
     expect(section("permissions")?.label).toBe("Permissions");
+    // What was allowed leads, and what no policy uses yet closes the page.
     expect(ids("permissions")).toEqual([
+      "browser-site-approvals",
+      "tool-approvals",
+      "protected-files",
+      "protected-files-add",
+      "blocked-tools",
+      "blocked-tools-add",
+      "network-limits",
+      "safe-networks",
+      "server-profiles",
+      "shield-servers-ssh-discovery",
+      "sandbox-strict",
       "sandbox-restrictions",
       "sandbox-policy-summary",
       "sandbox-policy-folders",
@@ -417,20 +430,13 @@ describe("octantSettingsRegistry", () => {
       "sandbox-policy-credentials",
       "sandbox-policy-denials",
       "sandbox-policy-save",
-      "protected-files",
-      "protected-files-add",
-      "blocked-tools",
-      "blocked-tools-add",
-      "browser-site-approvals",
-      "tool-approvals",
-      "network-limits",
-      "safe-networks",
-      "server-profiles",
-      "shield-servers-ssh-discovery",
     ]);
     expect(section("limits")?.label).toBe("Limits");
     expect(section("limits")?.scope).toBe("host");
     expect(ids("limits")).toEqual([
+      "limits-changed",
+      "resource-maxAgents",
+      "limits-spend-ceiling",
       "tool-steps-per-turn",
       "tool-steps-per-turn-full-access",
       "runtime-turns-per-turn",
@@ -459,6 +465,8 @@ describe("octantSettingsRegistry", () => {
     expect(ids("secret-stores")).toEqual([
       "secret-store-link",
       "secret-store-check",
+      "thread-secrets-active",
+      "thread-secrets-remembered",
       "secret-store-aws-cli",
       "secret-store-aws-cli-key-id",
       "secret-store-aws-cli-secret",
@@ -467,9 +475,10 @@ describe("octantSettingsRegistry", () => {
       "secret-store-google-cli-reference",
       "secret-store-google-cli-scopes",
       "credential-commands",
-      "thread-secrets-active",
-      "thread-secrets-remembered",
     ]);
+    // The notes lead Memory, and erasing them ends it.
+    expect(ids("memory")?.at(0)).toBe("person-memory-entry");
+    expect(ids("memory")?.at(-1)).toBe("person-memory-forget");
     expect(section("data")?.label).toBe("Data & storage");
     expect(section("data")?.scope).toBe("host");
     expect(ids("data")).toEqual([
@@ -478,10 +487,11 @@ describe("octantSettingsRegistry", () => {
       "host-backup",
       "host-restore",
       "host-export",
-      "thread-retention",
-      "todo-list-host",
       "tool-call-records",
       "xcode-build-data",
+      "todo-list-host",
+      "thread-retention",
+      "thread-retention-purge",
     ]);
     expect(ids("browser")).toEqual([
       "browser-extensions",
@@ -736,6 +746,7 @@ describe("octantSettingsRegistry", () => {
     expect(providers?.settings.map((setting) => setting.id)).toEqual([
       "providers-computer",
       "model-endpoints",
+      "provider-permission-persistence",
       "claude-in-chrome",
       "provider-own-telemetry",
       "provider-self-update",
@@ -931,7 +942,7 @@ describe("octantSettingsRegistry", () => {
     expect(first("dark mode")).toBe("appearance/appearance.scheme.dark-preset");
     expect(first("password")).not.toBe("keybindings/keybindings");
     expect(first("password")).toBeDefined();
-    expect(first("delete my data")).toBe("data/thread-retention");
+    expect(first("delete my data")).toBe("data/thread-retention-purge");
     // "telemetry" also reaches Safe networks through its "network" synonym.
     const telemetry = searchSettings(available, capabilities, "telemetry").map((result) =>
       result.kind === "setting" ? `${result.sectionId}/${result.settingId}` : result.sectionId,
@@ -990,7 +1001,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "thread-retention-scope",
   "thread-retention-mode",
   "thread-retention-window",
-  "thread-retention-purge",
   // The remote listener's fields: search lands on the Remote listener row
   // under them, and its link on the first of them.
   "remote-listener-hostname",
@@ -1014,7 +1024,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "remote-setup-connect",
   "first-run-task-mode",
   "first-run-task-project",
-  "managed-tools-empty",
   "opencode-managed-available",
   "opencode-managed-update-action",
   "paired-computers-claim",
@@ -1071,6 +1080,10 @@ const UNLISTED_SETTING_ROWS = new Set([
   // to the public entrance's switch: search lands on the list and the switch.
   "servers-set-up",
   "public-entrance-set-up",
+  // Permissions' ways to what Computer use and Browser remember: search lands
+  // on those pages' own lists.
+  "allowed-computer-use",
+  "allowed-browser",
   // The button over the paired devices, found through the list they are in.
   "paired-devices-revoke-all",
 ]);

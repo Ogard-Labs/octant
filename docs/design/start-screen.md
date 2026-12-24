@@ -245,10 +245,10 @@ and permissions. Built-in welcome pane titles read **New thread**, including
 for assistive technology. A custom pane title stays as written.
 If there is an unfinished draft, the action returns to it with its original
 kind. Otherwise a searchable list offers the current Project first when
-present, then **No project**, then the other enabled local folders. The last
+present, then **No Project**, then the other enabled local folders. The last
 row adds a Project. Each folder shows its computer and directory name, with
 the full path on hover. Cmd+1 to Cmd+9 select the first nine folders.
-Option+Cmd+N selects **No project** when offered. Scratch folders never
+Option+Cmd+N selects **No Project** when offered. Scratch folders never
 appear as suggestions. Escape opens the draft directly. **New coordinator**
 requires a Code Project and Escape cancels its picker.
 
@@ -393,6 +393,11 @@ snoozed or settled, which counts the pinned ones and coordinators that stand
 in the list and holds in the Projects arrangement, which has no foot), so
 nothing is read for them. A
 count of none is left out, and the line keeps its one height whatever it says.
+Before **Home** stands the newest thread that finished and has not been opened
+since, as **Continue** and its title, which opens that thread: going on with it is
+often what the person came for. It is the same
+list the sidebar calls Finished, it is one thread and never a list, its title gives
+way first in a narrow column, and with none finished the part is not there.
 **Home** opens [Home](#home) as the rail's Home does. The whole run centres
 symmetrically beneath the composer (maintainer decision, 2026-12-06); on narrow
 columns the counts shorten with an ellipsis while **Home** stays whole at the
@@ -412,8 +417,9 @@ shape.
 
 Home is a page of its own (maintainer decisions, 2026-12-03 and 2026-12-04):
 the New thread composer, then what needs the person, then what is working,
-then what finished, with pull requests under them and the plan's limits and
-the week's numbers beside them (maintainer decision, 2026-12-23). Nothing on
+then what finished since the person looked, with pull requests under them and
+the plan's limits and the week's numbers beside them (maintainer decision,
+2026-12-23). Nothing on
 it is shown at zero or as a dash. Chat, Work and Code open the same page.
 
 ### Opening Home
@@ -457,9 +463,11 @@ From the top, in one order at every width:
 
 1. **The title** asks New thread's question, "What are we building today?", in
    the page title role every page has, over one line: the day, then one sentence
-   of what the window counts ("Two threads need you and one is working."). The counts are
-   the foot line's on New thread. A count of none is left out, and to ten they
-   are words. When no thread is counted and requests wait (a workflow's
+   of what the window counts ("Two threads need you, one is working and three
+   finished since you looked."). What waits and what works are counted as the
+   foot line on New thread counts them, and what finished as the sidebar does
+   ([Finished since you looked](#finished-since-you-looked)). A count of none is left out, and to ten they are
+   words. When no thread is counted and requests wait (a workflow's
    question, another computer's request), the sentence counts requests. It says
    "Nothing needs you right now." only once the window's request list has
    answered; until then, and when that list was refused, the line is the day
@@ -467,7 +475,8 @@ From the top, in one order at every width:
    Home**, then **Customize Home**, both icon buttons
    ([Page shell](../../DESIGN.md#page-shell)).
 2. **The composer**, which is New thread's own ([below](#the-composer-on-home)).
-3. **Needs you**, **Working**, **Finished**, each only while it has rows.
+3. **Needs you**, **Working**, **Finished since you looked**, each only while it
+   has rows.
 4. **Recent work**, only when none of those has rows and the sidebar lists no
    threads (it is hidden, or empty). Elsewhere the sidebar says it.
 5. **Pull requests**, while the person has any.
@@ -497,6 +506,12 @@ in Needs you, because they ask. Home has no frosted or glass surface
   the read's own next step, or **Try again**, which reads again. A read that
   never answered is never drawn as empty. One reason is said once, however many
   sections it leaves empty.
+- _Failed after it had answered._ The rows stay, and the page's head says once
+  that they are old: "Couldn't refresh · Updated 12m ago", the age of what is
+  shown, beside **Refresh Home** ([Page shell](../../DESIGN.md#page-shell)). The
+  line goes once every read, the host's board among them, answers again.
+  Needs you is the exception: a request is never offered from an old list, so
+  it says it could not read what waits, with **Try again**.
 - _Not set up._ A source the person can connect or fix from here (a signed-out
   GitHub, a sign-in that needs secure storage) gets the same one line with its
   step. What this window can never read (no desktop app, a remote window) is
@@ -511,13 +526,12 @@ that only set a source up are left out of a quiet Home; a read that failed is
 still said.
 
 **Loading.** The opening outline draws the page's own head, the composer's box
-and only what the window already knows is coming: Needs you and Working, at as
-many rows as there are, to three. What waits comes from the window's list of
-requests once that has answered, since the count of threads can say nobody
-needs an answer while a decision waits. No other section is promised, so none
-is drawn and taken away. After that, what follows Finished waits for the
-host's board to answer, so nothing already on screen is pushed down. While a
-read is made again its last answer stays.
+and only what the window already knows is coming: Needs you, Working and Finished
+since you looked, at as many rows as there are, to three. What waits comes from
+the window's list of requests once that has answered, since the count of
+threads can say nobody needs an answer while a decision waits. No other section
+is promised, so none is drawn and taken away. While a read is made again its
+last answer stays.
 
 **Rows keep their places.** While the pointer is over a list or focus is in it,
 its rows stay where they are: a row that left the read (answered, or settled
@@ -555,9 +569,9 @@ work to push** (maintainer decision, 2026-12-06). Each widget names one read
 from a closed list Octant owns. Each distinct read is made once when the page
 opens and once per **Refresh Home**, however many sections show it, and keeps
 its last answer on screen while it reads again. A section the person hid reads
-nothing. **Finished**, **Recent work**, **Pinned threads** and the facts of
-Working's rows share one read of the host's board, made while Home is open and
-again when a Code or Work thread moves. Needs you and Working cover the same
+nothing. **Recent work**, **Pinned threads** and the facts of the rows in
+Working and in Finished since you looked share one read of the host's board,
+made while Home is open and again when a Code or Work thread moves. Needs you and Working cover the same
 enabled thread kinds whichever conversation is underneath Home. A read returns
 only what the window's own authority returns. Home's code, its widgets and
 their reads load with the page and run only while it is open.
@@ -571,7 +585,7 @@ starts with, then eleven in the gallery.
 | -------------------------- | ------ | ------------------------- | -------------- |
 | Needs you                  | Main   | Inbox                     | Yes            |
 | Working                    | Main   | Running                   | Yes            |
-| Finished                   | Main   | Inbox                     | Yes            |
+| Finished since you looked  | Main   | Inbox                     | Yes            |
 | Recent work                | Main   | Nothing                   | Yes            |
 | Pull requests              | Main   | Pull requests             | Yes            |
 | Plan limits                | Side   | Settings › Usage          | Yes            |
@@ -720,27 +734,33 @@ executing flag (see [Architecture: persistence](../architecture.md#persistence),
 fast thread reads), so a remote window sees them for exactly the threads it can
 already list.
 
-#### Finished
+#### Finished since you looked
 
-**Finished** lists the threads whose turn ended and which nobody has marked
-Done, latest first, as the [Board](workspace-presentation.md#board) and the
-Inbox list them: the same group, by the same rule, so the three never disagree.
-A thread that runs again, or that waits for the person, is above this list
-already and is left out of it; a coordinator is never listed, and a worker only
-where the person shows workers on the Board.
+**Finished since you looked** lists the threads the sidebar counts as Finished,
+latest first: a turn that ended and that the person has not opened since
+([what Finished means](workspace.md#what-finished-means); maintainer decision,
+2026-12-23). It is the sidebar's own rule over the same rows, Chat threads and
+threads with No Project included, whichever thread is under Home, so a thread is
+on Home exactly when its row in the sidebar says Finished, and the two counts
+are equal. One the person pinned says it under **Pinned**. Opening a thread takes its row off Home as it leaves
+the sidebar's group. The Board and the Inbox ask another question, whether the
+work is marked done, and say so in their heading. This heading opens the Inbox,
+where every finished thread that is not marked done is listed, opened or not.
+Before this Home listed those too, and said "5 of 8" beside a sidebar with
+nothing under Finished.
 
-A row is the Project's mark, the title, then one line that names the Project and
-says what came out, from facts the host's board already has: the files changed
-and the pull request with its state ("4 files changed · Pull request #41"), or
-what a Work thread made, then its age, which stays whole where the row is
-narrow. An empty or a stale fact is left out rather than said as none. At the
-row's end stands **Review**, which opens the thread on Review, when the thread
-changed files, else **Open**. The row's menu, on right-click and its More button,
-holds **Open thread** and **Mark done**, which marks it Done as the thread's own
-menu does. The heading opens the Inbox.
-
-A board that cannot be read says "Octant could not read your finished threads."
-with **Try again**. Rows it listed before stay while a later read fails.
+A row is the Project's mark, the title, then one line that names the Project, or
+**No Project**, and ends with its age, which stays whole where the row is
+narrow. The window knows that much without asking, so the list is full on
+Home's first frame. Between them the line says what came out of a Work or Code
+thread, from facts the host's board already has: the files changed and the pull
+request with its state ("4 files changed · Pull request #41"), or what a Work
+thread made. An empty or a stale fact is left out rather than said as none. At
+the row's end stands **Review**, which opens the thread on Review, when the
+thread changed files, else **Open**. The row's menu, on right-click and its More
+button, holds **Open thread** and, where the Board lists the thread as Finished,
+**Mark done**, which marks it Done as the thread's own menu does. A Chat row, and
+one whose facts have not arrived, shows its Project and age and offers **Open**.
 
 #### Plan limits
 
@@ -1137,14 +1157,19 @@ replacement without the field keeps the stored sections, so a client built befor
 them keeps them when it saves. Widget ids are an open vocabulary: Octant's are
 bare (`needs-you`) and a plugin's are `plugin:<packageId>:<componentId>`. A stored
 section this window does not know or cannot fill keeps its place, draws nothing
-on Home, and says why in Customize ("This widget is no longer part of Octant.",
-"Its plugin is off or no longer installed.").
+on Home, and says why in Customize. One whose plugin is installed but off keeps
+its name and its plugin's ("This widget is off. Settings → Plugins says why.")
+and has **Hide** like any other. One that nothing here can name is headed "A
+widget that is no longer installed", never by its id, with the reason under it
+and **Remove**, since the gallery has nothing to bring back: "Install its plugin
+again to bring it back.", "This widget is no longer part of Octant." or "This
+personal widget was removed."
 
 **Boards from before.** A board of tiles becomes sections the first time it is
 read, and is rewritten only when the person next changes it. Every widget on it
 is kept, in its order: numbers go to the side column and everything else to the
 main one, the sizes are dropped, **Today** and **This week** become the one strip
-where the first of them stood, and **Finished**, which no board could hold, is
+where the first of them stood, and **Finished since you looked**, which no board could hold, is
 put straight after what waits or works where either was shown. A default widget
 switched off before boards existed stays hidden until Reset. The stored board is
 left as it is for a client that still reads it.
@@ -1442,7 +1467,7 @@ Project folder, a model, and the
 [mode](../architecture.md#security-and-authority) new threads start in
 (Auto pre-selected and marked Recommended, then Ask first, Accept edits, Plan,
 and Full access, in that order, each with the Access menu's line; Full access
-reads "No sandbox or prompts, still recorded" and is never pre-selected; Auto uses the provider's own reviewer or
+reads "Nothing is asked. No sandbox, still recorded" and is never pre-selected; Auto uses the provider's own reviewer or
 [Octant Shield](shield.md#octant-shield-1), so it is listed for every
 runtime, and where no reviewer can run the picker shows it unavailable with
 the reason; the pick becomes the default for every new Work and Code thread

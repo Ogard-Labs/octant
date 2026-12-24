@@ -34,7 +34,7 @@ const TIERS = [
     kind: "global-folder" as const,
     label: "Mirror to a folder",
     detail:
-      "A folder you pick, organized by Project. Put it inside a synced folder and your other devices get the files — Octant adds no cloud of its own.",
+      "A folder you pick, organized by Project. Put it inside a synced folder and your other devices get the files. Octant adds no cloud of its own.",
   },
   {
     kind: "project-repository" as const,
@@ -179,8 +179,7 @@ export function ArtifactMirrorSettings(props: ArtifactMirrorSettingsProps) {
             />
             <span>
               Commit mirrored files automatically. Off by default. It commits the artifact files and
-              nothing else — if you have anything else staged it declines instead — and it never
-              pushes.
+              nothing else, declines while anything else is staged, and never pushes.
             </span>
           </label>
 

@@ -1958,7 +1958,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               {props.canvasClient === undefined || !canvasPanelOpen ? null : (
                 <OctantDialog
                   className="chat-workspace__canvas-dialog"
-                  label="New Canvas"
+                  label="New"
                   labelledBy={`${canvasPanelId}-title`}
                   onClose={() => setCanvasPanelOpen(false)}
                   open
@@ -1968,7 +1968,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                     className="chat-workspace__canvas"
                     id={canvasPanelId}
                   >
-                    <OctantDialogHeader title="New Canvas" titleId={`${canvasPanelId}-title`} />
+                    <OctantDialogHeader title="New" titleId={`${canvasPanelId}-title`} />
                     {readOnly ? null : (
                       <CanvasCreatePanel
                         client={props.canvasClient}

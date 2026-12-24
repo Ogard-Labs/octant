@@ -20,7 +20,7 @@ export interface HostWorktreesSettingsProps {
 }
 
 export const HOST_WORKTREES_FACT =
-  "Worktrees other tools and agents made, found in your home folder and your Projects' repositories. Removing one keeps its branch, and Octant refuses one with uncommitted changes.";
+  "Made by other tools and agents. Removing one keeps its branch, and Octant refuses one with uncommitted changes.";
 
 interface Target {
   readonly repositoryPath: string;

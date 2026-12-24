@@ -195,7 +195,12 @@ export function ProviderLinkedKeyEditor(props: ProviderLinkedKeyEditorProps) {
               spellCheck={false}
               value={draft}
             />
-            <OctantButton disabled={disabled || draft.trim() === ""} size="sm" type="submit">
+            <OctantButton
+              disabled={disabled || draft.trim() === ""}
+              size="sm"
+              type="submit"
+              variant="secondary"
+            >
               Use this item
             </OctantButton>
             {editing ? (

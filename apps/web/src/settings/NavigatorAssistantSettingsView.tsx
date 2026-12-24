@@ -44,7 +44,6 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
       }),
     [props.providerSnapshot],
   );
-  const noProviders = groups.length === 0;
 
   const apply = (next: NavigatorAssistantSettings) => {
     props.onSettingsChange({ navigatorAssistant: next });
@@ -52,15 +51,10 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
 
   return (
     <section aria-label="Navigator" id="settings-navigator-assistant">
-      {noProviders ? (
-        <p className="provider-settings__hint" role="status">
-          No provider is ready. Connect one in Providers &amp; Models to set up Navigator.
-        </p>
-      ) : null}
-      <SettingsSection description="The model Navigator uses to chat." title="Navigator">
+      <SettingsSection title="Navigator">
         <div className="setgroup">
           <SettingRow
-            description="The model Navigator uses; without one, Navigator is off, and it never picks a model for you."
+            description="Navigator never picks one for you, so it stays off until you do."
             focused={props.focusedSetting === settingId("default-model")}
             label="Default model"
             scope="app"
@@ -83,11 +77,7 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
               selectedProviderInstanceId={props.settings.defaultProvider?.providerInstanceId}
               setupVariant="secondary"
             />
-            {props.settings.defaultProvider === undefined ? (
-              <p className="settings-view__effective-note" role="status">
-                Navigator is unavailable until a default model is chosen.
-              </p>
-            ) : (
+            {props.settings.defaultProvider === undefined ? null : (
               <OctantButton
                 onClick={() => {
                   const { defaultProvider: _cleared, ...rest } = props.settings;

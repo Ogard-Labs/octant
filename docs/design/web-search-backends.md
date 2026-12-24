@@ -360,14 +360,15 @@ These tools already mark the thread as having read outside content.
 
 ## Settings
 
-Web search opens Settings › Integrations, in the Tools group
+Web search ends Settings › Integrations, after the services, in the Tools group
 ([Settings](settings.md#groups-and-pages)), under two headings that name it,
 **Web search** and **Web search backends**. It shows:
 
 - the data policy, as a choice of the four policies;
 - the backend list, reorderable, each row with its kind, region, the two
-  statements, and its state (Ready, Needs key, Not eligible under this policy
-  with the reason);
+  statements, and its state in words: Ready in the working ink, Needs key and
+  **Held back until you state it keeps no record** (or that it processes in the
+  EU or UK) in the held ink, since the person can change it, and Off plain;
 - Add backend, which asks for the kind, then the address, key, region, and
   statements the kind takes. An address the host would refuse keeps what the
   person typed and gets one red line under the add line, with the field marked

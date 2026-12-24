@@ -51,7 +51,6 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     threadBoardAvailable: true,
     activePaneId: undefined,
     board: unreadBoard,
-    boardCoordinators: undefined,
     onOpenBoardEntry: openNothing,
     sidebarListsThreads: false,
     agentRunClient: undefined as never,
@@ -89,6 +88,7 @@ function input(computerSnapshots: HomeStartInput["computerSnapshots"]): HomeStar
     workingNowProjectNames: emptyMap,
     workingNowProviders: emptyMap,
     workingNowThreads: none,
+    finishedThreads: none,
     workRequestClient: undefined as never,
     workTurnClient: stubClient,
     workspace,
@@ -184,7 +184,7 @@ describe("Home's sources", () => {
     if (sources === undefined) throw new Error("Home had no sources.");
     render(
       <HomeSectionsView
-        counts={{ needYou: 1, working: 0 }}
+        counts={{ needYou: 1, working: 0, finished: 0 }}
         generation={0}
         onRefresh={openNothing}
         sections={[{ id: "needs-you", column: "main" }]}
@@ -212,7 +212,7 @@ describe("Home's sources", () => {
       if (sources === undefined) throw new Error("Home had no sources.");
       return (
         <HomeSectionsView
-          counts={{ needYou: 0, working: 0 }}
+          counts={{ needYou: 0, working: 0, finished: 0 }}
           generation={0}
           onRefresh={openNothing}
           sections={[{ id: "activity", column: "side" }]}
@@ -266,7 +266,7 @@ describe("Home's sources", () => {
     if (sources === undefined) throw new Error("Home had no sources.");
     const page = render(
       <HomeSectionsView
-        counts={{ needYou: 1, working: 0 }}
+        counts={{ needYou: 1, working: 0, finished: 0 }}
         generation={0}
         onRefresh={openNothing}
         sections={[
@@ -286,7 +286,7 @@ describe("Home's sources", () => {
     });
     page.rerender(
       <HomeSectionsView
-        counts={{ needYou: 1, working: 0 }}
+        counts={{ needYou: 1, working: 0, finished: 0 }}
         generation={0}
         onRefresh={openNothing}
         sections={[{ id: "ci-failures", column: "main" }]}

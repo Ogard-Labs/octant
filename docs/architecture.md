@@ -286,7 +286,7 @@ silently across boundaries:
   routines are scheduled-only (`interval`, `weekly-local`, or one-time
   follow-ups); file-arrival and integration-event routines do not exist in Chat
   because Chat has no filesystem (maintainer decision, 2026-12-11).
-- **Work** binds a Project folder (or, for a thread started with **No project**,
+- **Work** binds a Project folder (or, for a thread started with **No Project**,
   a host-created private scratch folder at
   `~/.octant/scratch/<date>-<slug>-<id>` that can later be promoted in place)
   and shares the same guardrail, tool, coordinator, and routine authority model

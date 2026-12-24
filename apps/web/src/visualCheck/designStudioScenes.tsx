@@ -20,7 +20,11 @@ import { computeFitView, DesignStudio } from "../canvas/studio/DesignStudio";
 import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio/designStudioHost";
 import { StudioExploreDialog, StudioPhoneDialog } from "../canvas/studio/StudioAgentDialogs";
 import { StudioAskBar } from "../canvas/studio/StudioAskBar";
-import { StudioAssetsPanel, StudioPrototypePanel } from "../canvas/studio/StudioSidePanels";
+import {
+  StudioAssetsPanel,
+  StudioPrototypePanel,
+  StudioSidePanel,
+} from "../canvas/studio/StudioSidePanels";
 import { studioExportFrames } from "../canvas/studio/studioExportFrames";
 import type { StudioMark, StudioPick } from "../canvas/studio/studioTypes";
 import { decodeCanvasExportOfferList } from "@octant/contracts/canvas-export";
@@ -36,6 +40,7 @@ import {
   DESIGN_STUDIO_ASSETS_SCENE,
   DESIGN_STUDIO_COMPONENTS_SCENE,
   DESIGN_STUDIO_CONNECT_SCENE,
+  DESIGN_STUDIO_EXPANDED_SCENE,
   DESIGN_STUDIO_EXPLORE_SCENE,
   DESIGN_STUDIO_PHONE_SCENE,
   DESIGN_STUDIO_RESPONSIVE_SCENE,
@@ -192,6 +197,32 @@ function StudioScene(props: { readonly block?: CanvasDesignBlock; readonly runVi
     </div>
   );
 }
+
+/** The expanded studio on two frames of a look with a dark ground, on the board. */
+function ExpandedScene() {
+  return (
+    <div className="visual-check__tool">
+      <DesignStudioHostContext.Provider value={HOST}>
+        <DesignStudio
+          assetUrls={new Map()}
+          block={DARK_DESIGN}
+          canUndo
+          mode="dialog"
+          onClose={noop}
+          onPlay={noop}
+          onUndo={noop}
+          onUpdateBlock={noop}
+        />
+      </DesignStudioHostContext.Provider>
+    </div>
+  );
+}
+
+const DARK_DESIGN = block({
+  title: "Trip planner site for the autumn launch",
+  theme: "none",
+  styles: `${PAGE_STYLES} body { background: black; color: white; font-family: sans-serif; }`,
+});
 
 const LANDING_SIZE = { width: 1200, height: 760 } as const;
 const ASK_DESIGN = block();
@@ -384,24 +415,26 @@ function ComponentsScene() {
     <div className="visual-check__tool">
       <div className="design-studio design-studio--inline" data-testid="design-studio">
         <div className="design-studio__workspace">
-          <StudioAssetsPanel
-            block={withComponents()}
-            onDetachInstance={noop}
-            onInsert={noop}
-            onMakeComponent={noop}
-            onPlaceComponent={noop}
-            onAddSystemComponent={sent}
-            selectedInstance={{ instanceId: "f2", componentId: "feature" }}
-            selectedLayerId="f2.1"
-            systemComponents={{
-              systemName: "Trip planner",
-              components: [
-                { id: "nav-bar", name: "Nav bar" },
-                { id: "trip-card", name: "Trip card" },
-                { id: "avatar-stack", name: "Avatar stack" },
-              ],
-            }}
-          />
+          <StudioSidePanel onTabChange={noop} tab="assets">
+            <StudioAssetsPanel
+              block={withComponents()}
+              onDetachInstance={noop}
+              onInsert={noop}
+              onMakeComponent={noop}
+              onPlaceComponent={noop}
+              onAddSystemComponent={sent}
+              selectedInstance={{ instanceId: "f2", componentId: "feature" }}
+              selectedLayerId="f2.1"
+              systemComponents={{
+                systemName: "Trip planner",
+                components: [
+                  { id: "nav-bar", name: "Nav bar" },
+                  { id: "trip-card", name: "Trip card" },
+                  { id: "avatar-stack", name: "Avatar stack" },
+                ],
+              }}
+            />
+          </StudioSidePanel>
         </div>
       </div>
     </div>
@@ -710,6 +743,11 @@ export const DESIGN_STUDIO_RENDERERS = [
     settled: drawn(LANDING_MEASURED),
   },
   {
+    id: DESIGN_STUDIO_EXPANDED_SCENE,
+    render: () => <ExpandedScene />,
+    settled: drawn(LANDING_MEASURED),
+  },
+  {
     id: DESIGN_STUDIO_ASSETS_SCENE,
     render: () => <StudioScene />,
     settled: drawn(LANDING_MEASURED),
@@ -767,13 +805,15 @@ export const DESIGN_STUDIO_RENDERERS = [
       <PrototypeScene
         design={TRANSITION_DESIGN}
         panel={
-          <StudioPrototypePanel
-            activeFrameId="landing"
-            block={TRANSITION_DESIGN}
-            onLink={noop}
-            onSelectLayer={noop}
-            selectedLayerId="cta"
-          />
+          <StudioSidePanel onTabChange={noop} tab="prototype">
+            <StudioPrototypePanel
+              activeFrameId="landing"
+              block={TRANSITION_DESIGN}
+              onLink={noop}
+              onSelectLayer={noop}
+              selectedLayerId="cta"
+            />
+          </StudioSidePanel>
         }
       />
     ),

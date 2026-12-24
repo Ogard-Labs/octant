@@ -140,7 +140,16 @@ describe("a Canvas's design system", () => {
       "aria-pressed",
       "true",
     );
-    await userEvent.click(screen.getByRole("button", { name: "Editorial, dark" }));
+    // The tile is the look's own picture: its ground, its heading face, its series colours.
+    const editorial = screen.getByRole("button", { name: "Editorial, dark" });
+    const picture = editorial.querySelector<HTMLElement>(".look-picture");
+    const drawn = canvasLookDesignSystem("editorial", "dark");
+    expect(picture?.style.getPropertyValue("--oct-bg")).toBe(drawn?.brand["color-background"]);
+    expect(picture?.style.getPropertyValue("--oct-font-heading")).toBe(
+      drawn?.brand["font-heading"],
+    );
+    expect(picture?.style.getPropertyValue("--oct-series-2")).toBe(drawn?.brand["color-chart-2"]);
+    await userEvent.click(editorial);
     await waitFor(() =>
       expect(fake.applyDesignSystem).toHaveBeenLastCalledWith(
         expect.objectContaining({ designSystem: { look: "editorial", scheme: "dark" } }),
@@ -324,7 +333,7 @@ describe("the person's own looks", () => {
     await waitFor(() => expect(screen.queryByRole("list", { name: "Your looks" })).toBeNull());
   });
 
-  it("lists the looks skills offer after the person's own, to wear and file but not remove", async () => {
+  it("lists the looks skills offer after the person's own, to use and save as a file but not remove", async () => {
     const offeredId = "55555555-5555-4555-8555-555555555555" as never;
     const harbor = { ...dusk, name: "Harbor" };
     const fake = {
@@ -362,7 +371,7 @@ describe("the person's own looks", () => {
       "aria-pressed",
       "false",
     );
-    expect(screen.getByRole("button", { name: "Save Harbor as a look file" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save as file: Harbor" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Remove Harbor from your looks" })).toBeNull();
     await userEvent.click(wear);
     await waitFor(() =>
@@ -420,12 +429,12 @@ describe("the person's own looks", () => {
         saveFile={saveFile}
       />,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Save Dusk as a look file" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save as file: Dusk" }));
     expect(saveFile).toHaveBeenCalledWith("dusk.octant-look.json", expect.any(String));
     const text = (saveFile.mock.calls[0] as unknown as [string, string])[1];
     expect(JSON.parse(text)).toMatchObject({ kind: "octant-look", version: 1, name: "Dusk" });
     expect(screen.getByRole("status")).toHaveTextContent("Dusk was saved as a look file");
-    await userEvent.click(screen.getByRole("button", { name: "Save as a look file" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save as file…" }));
     expect(saveFile).toHaveBeenLastCalledWith("quiet.octant-look.json", expect.any(String));
     expect(fake.changeLibrary).not.toHaveBeenCalled();
   });

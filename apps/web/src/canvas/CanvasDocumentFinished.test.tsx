@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -164,6 +164,24 @@ describe("moving blocks while the person edits", () => {
     );
     await userEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
     expect(onMoveBlockTo).toHaveBeenCalledWith("summary", "intro", "after");
+  });
+
+  it("leads from a block's menu to the tools the block draws only while it is in use", async () => {
+    render(
+      <CanvasDocument
+        definition={finished(blocks)}
+        documentEditRuntime={{ onUpdateBlock: vi.fn(), onMoveBlockTo: vi.fn() }}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Move Summary" }));
+    expect(await screen.findByRole("menuitem", { name: "Move down" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Chart data" })).toBeNull();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Move Signups rose every quarter" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Chart data" }));
+    const disclosure = screen.getByText("View chart data");
+    expect(disclosure.closest(".canvas-block__tools")).not.toBeNull();
+    await waitFor(() => expect(disclosure).toHaveFocus());
   });
 
   it("draws no grips for a reader who cannot edit", () => {

@@ -114,7 +114,8 @@ describe("LinearConnectionSettings", () => {
     render(<LinearConnectionSettings client={makeClient()} />);
     expect(await screen.findByText("ogard-labs")).toBeInTheDocument();
     await openLinear();
-    expect(screen.getByText("Connected")).toBeInTheDocument();
+    // Once on the service's own row, once in what Manage opens.
+    expect(screen.getAllByText("Connected")).toHaveLength(2);
     expect(screen.getByText("oauth")).toBeInTheDocument();
     expect(screen.queryByText(/access_token|refresh_token|lin_api_/i)).not.toBeInTheDocument();
   });
@@ -124,7 +125,7 @@ describe("LinearConnectionSettings", () => {
     writeHideAccountIdentities(true);
     const { container } = render(<LinearConnectionSettings client={makeClient()} />);
     await openLinear();
-    expect(await screen.findByText("Connected")).toBeVisible();
+    expect(await screen.findAllByText("Connected")).toHaveLength(2);
     expect(screen.queryByText("ogard-labs")).toBeNull();
     expect(container.innerHTML).not.toContain("ogard-labs");
     await user.click(await screen.findByRole("button", { name: "Reveal account" }));

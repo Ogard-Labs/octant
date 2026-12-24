@@ -49,13 +49,12 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
   const disabled = props.disabled === true;
   return (
     <SettingsSection
-      description="Files an agent sends to or saves from a page. At Full access, or outside Strict, threads download and upload without asking. Downloads you start yourself go to your Downloads folder."
+      description="Files an agent sends to or saves from a page. At Full access, or outside Strict, threads do both without asking."
       title={props.title ?? "Browser uploads and downloads"}
     >
       <div className="setgroup">
         <SettingRow
-          description="Below Full access, lets a page an agent drives start a download; under Strict, Octant asks before saving."
-          more="Off blocks those downloads."
+          description="Off blocks downloads below Full access, and under Strict Octant asks before saving one."
           focused={props.focusedSetting === "browser-agent-downloads"}
           label="Let agents download files"
           scope="host"
@@ -71,7 +70,7 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
           />
         </SettingRow>
         <SettingRow
-          description="The largest file an agent may upload through a page or save from one."
+          description="For what an agent uploads and downloads."
           focused={props.focusedSetting === "browser-transfer-file-limit"}
           label="Largest file"
           scope="host"
@@ -92,8 +91,7 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
           />
         </SettingRow>
         <SettingRow
-          description="How many downloads wait for an agent to save."
-          more="A new one replaces the oldest."
+          description="Until an agent saves them, with a new one replacing the oldest."
           focused={props.focusedSetting === "browser-held-download-limit"}
           label="Downloads kept waiting"
           scope="host"
@@ -110,7 +108,6 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
           />
         </SettingRow>
         <SettingRow
-          description="How many files an agent may send to a page in one upload."
           focused={props.focusedSetting === "browser-upload-file-count-limit"}
           label="Files per upload"
           scope="host"

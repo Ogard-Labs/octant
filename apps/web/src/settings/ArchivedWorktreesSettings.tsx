@@ -19,7 +19,7 @@ export interface ArchivedWorktreesSettingsProps {
 
 /** What the section says archiving does, in the person's words. */
 export const ARCHIVED_WORKTREES_FACT =
-  "Archiving a thread removes its worktree when it has no uncommitted changes and its branch is pushed or merged. These are the ones archiving kept.";
+  "Kept because they hold uncommitted changes, or commits that are not pushed or merged.";
 
 /**
  * Settings › Worktrees. Lists the managed worktrees archived threads

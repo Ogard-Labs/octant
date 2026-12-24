@@ -204,7 +204,12 @@ export function McpPlanReadOnlySection(props: McpPlanReadOnlySectionProps) {
                 value={name}
               />
             </div>
-            <OctantButton disabled={busy || name.trim().length === 0} size="sm" type="submit">
+            <OctantButton
+              disabled={busy || name.trim().length === 0}
+              size="sm"
+              type="submit"
+              variant="secondary"
+            >
               Allow in Plan
             </OctantButton>
           </form>

@@ -4,7 +4,7 @@ import {
   type DesktopLeaseSettings as LeaseSettings,
   type DesktopPaneRequest,
 } from "@octant/contracts/desktop-lease";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { CUA_SPACES_URL, isCuaDaemonMissing } from "../desktop/desktopPaneModel";
 import { openExternalUrl, type ExternalUrlHost } from "../shell/openExternalUrl";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -41,6 +41,8 @@ export function DesktopLeaseSettings(props: {
   readonly client: Pick<DesktopPaneClient, "request">;
   readonly externalUrlHost?: ExternalUrlHost | undefined;
   readonly focusedSetting?: string | undefined;
+  /** The group's first rows: what billed desktops may spend. */
+  readonly spendCap?: ReactNode;
 }) {
   const { client } = props;
   const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
@@ -106,16 +108,13 @@ export function DesktopLeaseSettings(props: {
           : undefined;
 
   return (
-    <SettingsSection
-      title="Disposable desktops"
-      description="Rules for every thread that starts a disposable desktop."
-    >
+    <SettingsSection title="Disposable desktops">
       <div className="setgroup">
+        {props.spendCap}
         <SettingRow
           settingId="desktop-confirm-billed"
           label="Confirm each billed desktop"
-          description="Confirm every desktop that bills you or runs off this computer, and every file sent to one; off, none ask."
-          more="On, you confirm every desktop that bills you or runs off this computer before it starts, and every file sent to one. Off, they start and send without asking, inside your monthly cap; a thread in Plan still starts none."
+          description="Also asks before each file sent to one; off, they start within your monthly cap without asking."
           scope="host"
           focused={props.focusedSetting === "desktop-confirm-billed"}
         >
@@ -130,7 +129,7 @@ export function DesktopLeaseSettings(props: {
         <SettingRow
           settingId="desktop-leases-per-thread"
           label="Desktops per thread"
-          description="How many desktops one thread may hold; lowering it ends none already running."
+          description="Lowering it ends none already running."
           scope="host"
           focused={props.focusedSetting === "desktop-leases-per-thread"}
         >
@@ -146,8 +145,7 @@ export function DesktopLeaseSettings(props: {
         <SettingRow
           settingId="desktop-leases-on-host"
           label="Desktops on this computer"
-          description="How many desktops may run on this computer itself at once, across all threads."
-          more="Cloud desktops don't count."
+          description="At once across all threads, not counting cloud desktops."
           scope="host"
           focused={props.focusedSetting === "desktop-leases-on-host"}
         >
@@ -164,7 +162,7 @@ export function DesktopLeaseSettings(props: {
           <SettingRow
             settingId="desktop-cua-spaces"
             label="Cua Spaces"
-            description="Cua Spaces isn't running on this computer; start it and sign in to lease Spaces here."
+            description="Not running on this computer, so start it and sign in to lease Spaces here."
             scope="host"
             focused={props.focusedSetting === "desktop-cua-spaces"}
           >
@@ -185,7 +183,7 @@ export function DesktopLeaseSettings(props: {
         ) : null}
       </div>
       {status === undefined ? null : (
-        <p className="provider-settings__field-guidance" role="status">
+        <p className="settings-section-line" role="status">
           {status}
         </p>
       )}

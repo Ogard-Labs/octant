@@ -344,7 +344,8 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
             }
             refresh={{
               label: "Refresh issues",
-              updatedAt,
+              // A read that failed with nothing kept leaves no list to give an age.
+              updatedAt: list.status === "error" && list.page === undefined ? undefined : updatedAt,
               busy,
               failed: list.status === "error",
               onRefresh: () => setReloads((count) => count + 1),

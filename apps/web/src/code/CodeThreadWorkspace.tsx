@@ -228,12 +228,7 @@ import { CodeTurnReviewPreviewCard } from "./CodeTurnReviewPreviewCard";
 import { HarnessRetryStatus } from "../transcript/HarnessRetryStatus";
 import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
-import {
-  NO_TURN_ACTIVITY,
-  runningCommand,
-  runningStepTitle,
-  settledTurnFoldsActivity,
-} from "../transcript/turnActivity";
+import { NO_TURN_ACTIVITY, runningCommand, runningStepTitle } from "../transcript/turnActivity";
 import { latestTurnTasks, splitTurnTasks } from "./transcriptActivity";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
@@ -419,6 +414,7 @@ export interface CodeThreadWorkspaceProps {
   readonly browserAutomationClient?: BrowserAutomationClient;
   /** Lists this thread's ready disposable desktops for per-send Computer destination choice. */
   readonly desktopPaneClient?: Pick<DesktopPaneClient, "request">;
+  /** Opens Settings at Providers, where the composer's Set up a provider leads. */
   readonly onOpenSettings?: () => void;
   /** Opens Settings at Image generation, where an image profile is added. */
   readonly onOpenImageSettings?: () => void;
@@ -782,6 +778,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     ...(providerFamily === undefined ? {} : { providerFamily }),
   });
   const [babysitThread, setBabysitThread] = useState<CodeThreadId>();
+  const pullRequestReceipts = useMemo(() => new Map<string, string>(), [props.threadId]);
   const canBabysit =
     view?.thread.lifecycle === "active" &&
     !serverCheckout &&
@@ -793,6 +790,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
           {
             id: "babysit-pr",
             title: "/babysit",
+            rankedTitle: "babysit",
             detail: "Fix a linked pull or merge request until it meets your conditions",
             keywords: ["pr-babysit", "checks", "review", "merge"],
             group: "Actions",
@@ -1701,6 +1699,20 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
       ? undefined
       : continuedOnFallbackPlacement(messages, view.thread.providerHandoff);
   const lastReply = messages.findLast((message) => message.role === "assistant");
+  // It ends the turn it belongs to, inside the transcript.
+  const pullRequestNotice =
+    canBabysit && view ? (
+      <ThreadWatchHandoff
+        mayStartAutoFix={props.pairedDevice !== true || props.actsAsHostPerson === true}
+        onDismissLine={(line) => props.controller.dismissPullRequestOffer(props.threadId, line)}
+        key={String(props.threadId)}
+        client={codeClient}
+        projectId={view.thread.projectId}
+        receipts={pullRequestReceipts}
+        threadId={props.threadId}
+        followUp={props.controller.followUps?.get(String(props.threadId))?.followUp}
+      />
+    ) : null;
   // The host only binds a thread to its provider once a provider session
   // exists, and a completed reply is the renderer's proof of one. A thread
   // whose first turn failed before the provider started has nothing to carry
@@ -3164,10 +3176,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                     message.at !== undefined
                       ? turnWorkedFor("completed", message.startedAt, message.at)
                       : undefined;
-                  const workedForInFold =
-                    workedFor !== undefined &&
-                    activity !== undefined &&
-                    settledTurnFoldsActivity(activity);
                   return (
                     <div className="code-thread-workspace__row">
                       {handoffEntry === undefined ? null : (
@@ -3391,23 +3399,10 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               <TurnHeader
                                 outcome={stopped ? "cancelled" : turnHeaderOutcome(message.status)}
                                 held={stopped ? undefined : held}
-                                {...(workedFor === undefined || workedForInFold
-                                  ? {}
-                                  : { workedFor })}
                                 {...(message.startedAt === undefined
                                   ? {}
                                   : { startedAt: message.startedAt })}
                                 step={runningStepTitle(activity)}
-                                provider={
-                                  message.providerInstanceId === undefined ||
-                                  message.modelId === undefined
-                                    ? "Octant Code"
-                                    : providerModelLabel(providerGroups, {
-                                        providerInstanceId: message.providerInstanceId,
-                                        modelId: message.modelId,
-                                      })
-                                }
-                                {...(message.at === undefined ? {} : { at: message.at })}
                               />
                               <TurnLoopStallNotice
                                 {...(message.loopNotice === undefined
@@ -3449,9 +3444,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 // lists them, at its level.
                                 activity={activity ?? NO_TURN_ACTIVITY}
                                 liveCommand={liveCommand}
-                                {...(workedForInFold && workedFor !== undefined
-                                  ? { workedFor }
-                                  : {})}
                                 publishedSnapshotRuntime={(toolCallId) =>
                                   publishedSnapshotRunRuntimeFor(props.canvasClient, {
                                     mode: "code",
@@ -3746,6 +3738,17 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           ) : null}
                           {delivered || message.role !== "assistant" ? null : (
                             <TurnActions
+                              answeredBy={
+                                message.providerInstanceId === undefined ||
+                                message.modelId === undefined
+                                  ? undefined
+                                  : {
+                                      providerInstanceId: message.providerInstanceId,
+                                      modelId: message.modelId,
+                                    }
+                              }
+                              providerGroups={providerGroups}
+                              workedFor={workedFor}
                               // A reply that failed live has no journaled update
                               // time yet; the turn's start is the time it has.
                               at={message.at ?? message.startedAt}
@@ -3790,6 +3793,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                           turnId={String(message.operationId)}
                         />
                       ) : null}
+                      {message === lastReply ? pullRequestNotice : null}
                       {continuedOnFallback?.afterId === message.id ? (
                         <OctantSeparatorWithLabel aria-label="Continued on the fallback">
                           Octant moved this thread: {continuedOnFallback.reason}
@@ -3803,19 +3807,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               />
             </SelectionThreadScope>
           )}
-          {canBabysit && view && (
-            <ThreadWatchHandoff
-              mayStartAutoFix={props.pairedDevice !== true || props.actsAsHostPerson === true}
-              onDismissLine={(line) =>
-                props.controller.dismissPullRequestOffer(props.threadId, line)
-              }
-              key={String(props.threadId)}
-              client={codeClient}
-              projectId={view.thread.projectId}
-              threadId={props.threadId}
-              followUp={props.controller.followUps?.get(String(props.threadId))?.followUp}
-            />
-          )}
+          {lastReply === undefined ? pullRequestNotice : null}
           <OctantDialogPresence>
             {canBabysit &&
             String(babysitThread) === String(props.threadId) &&
@@ -4530,6 +4522,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                       );
                     }}
                     onSelect={changeProvider}
+                    // A server's providers are set up on the server.
+                    onOpenSettings={serverCheckout ? undefined : props.onOpenSettings}
                     selectedModelId={thread.modelId}
                     selectedProviderInstanceId={thread.providerInstanceId}
                   />

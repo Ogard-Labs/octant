@@ -40,16 +40,12 @@ export type TurnHeaderOutcome =
 
 export interface TurnHeaderProps {
   readonly outcome: TurnHeaderOutcome;
-  /** Who produced the turn, as the model picker names it. */
-  readonly provider?: string;
   /**
    * What holds the turn, from the shared state table: the ask it waits on, a
    * usage limit, or something that is not the person. It is drawn in place of
    * the outcome's own mark and word.
    */
   readonly held?: StatusPresentation | undefined;
-  /** "Worked for 6s"; only a finished turn has one. */
-  readonly workedFor?: string;
   /**
    * When the turn started, ISO 8601. With it, a running turn reads "Working ·
    * 12s · step" and counts from this moment, not from when the row mounted.
@@ -60,8 +56,6 @@ export interface TurnHeaderProps {
    * no step is running, and while the reply text streams.
    */
   readonly step?: string | undefined;
-  /** When the turn last changed, ISO 8601; the header's hover details carry it. */
-  readonly at?: string;
   /** Why the turn failed, stopped, or waits, in the sanitized words the host gives. */
   readonly reason?: string;
 }
@@ -88,28 +82,20 @@ export function turnOutcomeWord(outcome: TurnHeaderOutcome): string {
 const LIVE_OUTCOMES = new Set<TurnHeaderOutcome>(["queued", "streaming", "running"]);
 
 /**
- * Shared turn metadata: active or exceptional status, and quiet completion details. The
- * provider/model stays available in the hover details with the timestamp so
- * the transcript keeps its focus on the reply itself without losing
- * provenance.
+ * What is unusual about a turn, above its reply: it waits, it failed, it was
+ * stopped. A completed turn has nothing to say here, and neither has a running
+ * one whose live line stands at its end; who answered, when and for how long is
+ * the reply's foot line (`TurnActions`).
  */
 export function TurnHeader(props: TurnHeaderProps) {
-  const timestampFormat = useTimestampFormat();
   const presentation = props.held ?? OUTCOME_PRESENTATION[props.outcome];
   // A running turn's live line is drawn at the turn's end by `TurnLiveLine`,
   // so the header holds no status while it shows.
-  const liveLine = turnShowsLiveLine(props);
-  const hoverDetails = [props.provider, turnTimeTitle(props.at, timestampFormat)]
-    .filter((value): value is string => value !== undefined)
-    .join(" · ");
+  const quiet = props.outcome === "completed" || turnShowsLiveLine(props);
   return (
     <>
-      <header
-        className="turn-header"
-        data-outcome={props.outcome}
-        {...(hoverDetails.length === 0 ? {} : { title: hoverDetails })}
-      >
-        {props.outcome === "completed" || liveLine ? null : (
+      {quiet ? null : (
+        <header className="turn-header" data-outcome={props.outcome}>
           <span
             className="turn-header__status"
             data-tone={presentation.tone}
@@ -122,11 +108,8 @@ export function TurnHeader(props: TurnHeaderProps) {
             {props.outcome === "cancelled" ? null : <StatusMark state={presentation} />}
             <span>{presentation.label}</span>
           </span>
-        )}
-        {props.workedFor === undefined ? null : (
-          <span className="oct-activity-line turn-header__worked-for">{props.workedFor}</span>
-        )}
-      </header>
+        </header>
+      )}
       {/* Static text on purpose: the transcript window remounts historical rows
           as the visible range moves, and a live role would re-announce an old
           failure every time its row scrolled back in. */}
@@ -221,7 +204,7 @@ function useElapsedSeconds(startedAt: string): number | undefined {
 
 /**
  * When a person's message was sent, under its bubble on the same edge: the
- * one time treatment the turn header also uses at its end. Renders nothing
+ * one time treatment a reply's foot line also uses. Renders nothing
  * for a timestamp the host did not give in a form a clock can read.
  */
 export function TurnTime(props: {

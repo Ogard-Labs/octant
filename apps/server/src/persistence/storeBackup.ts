@@ -1,7 +1,9 @@
+import { decodeUtcTimestamp } from "@octant/contracts/events";
+import type { HostControlStatus } from "@octant/contracts/host-control";
 import type { WindowsSqliteStores } from "@octant/host-runtime";
-import { dirname, win32 } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, renameSync, rmSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import {
   BackupVerificationFailed,
   PathOutsideDataDirectory,
@@ -370,6 +372,36 @@ function cloneFileOnWrite(from: string, to: string): void {
 
 export function backupPathFor(databasePath: string, label: string): string {
   return `${databasePath}.backup-${label}`;
+}
+
+const BACKUP_FILE = /^octant\.sqlite3\.backup-(?!tmp2?-|pre-migration$)[a-z0-9][a-z0-9-]*$/;
+
+/**
+ * When the newest finished backup in the data directory was written and how
+ * large it is, or undefined when there is none. A snapshot still being written
+ * and the transient pre-migration one are not backups a person can go back to.
+ * The path stays here: what is said about it crosses to clients.
+ */
+export function newestStoreBackup(dataDirectory: string): HostControlStatus["lastBackup"] {
+  let newest: { readonly time: number; readonly byteLength: number } | undefined;
+  try {
+    for (const name of readdirSync(dataDirectory)) {
+      if (!BACKUP_FILE.test(name)) continue;
+      const file = statSync(join(dataDirectory, name), { throwIfNoEntry: false });
+      if (file?.isFile() !== true) continue;
+      if (newest === undefined || file.mtimeMs > newest.time) {
+        newest = { time: file.mtimeMs, byteLength: file.size };
+      }
+    }
+  } catch {
+    return undefined;
+  }
+  return newest === undefined
+    ? undefined
+    : {
+        at: decodeUtcTimestamp(new Date(newest.time).toISOString()),
+        byteLength: newest.byteLength,
+      };
 }
 
 function byteLength(path: string): number {

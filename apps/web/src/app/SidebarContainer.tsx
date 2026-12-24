@@ -92,7 +92,6 @@ import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import { threadHandOffMessage, type resolveThreadHandOffClient } from "../thread/threadHandOff";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
 import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import type { ShellActions, ThreadMoveRequest } from "./shellActions";
 import type { ShellNavigationModel } from "./shellNavigationModel";
@@ -416,6 +415,23 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     }
     return resolved;
   }, [actions, firstPartyPluginsEffective, linearIssuesRead]);
+
+  // The rail's places open the same pages whichever kind of thread is in front.
+  const placeNavigation = {
+    actions: {
+      "new-chat": actions.startNewThread,
+      "new-work-thread": actions.startNewThread,
+      "new-code-thread": actions.startNewThread,
+      inbox: openInbox,
+      todos: openTodos,
+      agents: openAgentsCenter,
+      automations: openAutomationCenter,
+      "artifact-library": openArtifactLibrary,
+      "image-library": openImageLibrary,
+      projects: openProjects,
+      ...pluginSidebarDestinationActions,
+    },
+  };
 
   // What a thread row offers on right-click, per mode. Export and Hand off
   // appear only where this window resolved a client for them, the same test
@@ -973,56 +989,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
               ...(chatStatus === "ready" ? {} : { chatStatus }),
             }
           : {})}
-        {...(activeMode === "chat"
-          ? {
-              chatNavigation: {
-                actions: {
-                  "new-chat": actions.startNewThread,
-                  inbox: openInbox,
-                  todos: openTodos,
-                  agents: openAgentsCenter,
-                  "artifact-library": openArtifactLibrary,
-                  "image-library": openImageLibrary,
-                  projects: openProjects,
-                  ...pluginSidebarDestinationActions,
-                },
-              },
-            }
-          : {})}
-        {...(activeMode === "code"
-          ? {
-              codeNavigation: {
-                actions: {
-                  "new-code-thread": actions.startNewThread,
-                  inbox: openInbox,
-                  todos: openTodos,
-                  agents: openAgentsCenter,
-                  automations: openAutomationCenter,
-                  "artifact-library": openArtifactLibrary,
-                  "image-library": openImageLibrary,
-                  projects: openProjects,
-                  ...pluginSidebarDestinationActions,
-                },
-              },
-            }
-          : {})}
-        {...(activeMode === "work"
-          ? {
-              workNavigation: {
-                actions: {
-                  "new-work-thread": actions.startNewThread,
-                  inbox: openInbox,
-                  todos: openTodos,
-                  agents: openAgentsCenter,
-                  automations: openAutomationCenter,
-                  "artifact-library": openArtifactLibrary,
-                  "image-library": openImageLibrary,
-                  projects: openProjects,
-                  ...pluginSidebarDestinationActions,
-                },
-              },
-            }
-          : {})}
+        chatNavigation={placeNavigation}
+        codeNavigation={placeNavigation}
+        workNavigation={placeNavigation}
         home={{ onOpen: openHome, active: homeActive }}
         onAddFolder={() => openProjectCreate("code")}
         onOpenArchive={openArchive}
@@ -1088,11 +1057,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 Loading Projects…
               </p>
             ) : projectStatus === "disconnected" ? (
-              <OctantAlert className="project-nav__status" tone="warning">
-                <span>{projectErrorMessage}</span>
-                <OctantButton onClick={retryProjects} type="button" variant="secondary">
-                  Retry
-                </OctantButton>
+              <OctantAlert layout="row" onRetry={() => void retryProjects()} tone="warning">
+                {projectErrorMessage}
               </OctantAlert>
             ) : (
               <SidebarRowLayoutContext.Provider value={resolvedProjectsRowLayout}>

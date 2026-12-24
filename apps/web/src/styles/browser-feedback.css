@@ -22,7 +22,7 @@
    right; both give way to the toolbar in a narrow pane. */
 .browser-annotate {
   display: grid;
-  height: 44px;
+  height: var(--oct-pane-header-h);
   flex: 0 0 auto;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;

@@ -398,9 +398,7 @@ describe("CodeSettingsView", () => {
 
     const services = screen.getByRole("switch", { name: "Language services" });
     expect(services).toBeChecked();
-    expect(
-      screen.getByText(/cannot write, run other programs, or reach the network/),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/from a TypeScript server that only reads the checkout/)).toBeVisible();
 
     await userEvent.setup().click(services);
     expect(update).toHaveBeenLastCalledWith({
@@ -428,8 +426,12 @@ describe("CodeSettingsView", () => {
 
     const snapshotBoot = screen.getByRole("switch", { name: "Android snapshot boot" });
     expect(snapshotBoot).not.toBeChecked();
-    // The reason cold boot is the default stays on the row, behind its More.
-    expect(screen.getByText(/can leave the emulator offline for minutes/)).toBeInTheDocument();
+    // What each choice costs is on the row.
+    expect(
+      screen.getByText(
+        "A saved snapshot can time out, but without one every boot is cold and takes about a minute.",
+      ),
+    ).toBeVisible();
 
     await userEvent.setup().click(snapshotBoot);
     expect(update).toHaveBeenLastCalledWith({

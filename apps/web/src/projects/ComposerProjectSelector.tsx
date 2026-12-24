@@ -114,7 +114,7 @@ const SEARCH_PROJECT_THRESHOLD = 7;
 
 export const NEW_PROJECT_FROM_FOLDER_LABEL = "Add Project from folder…";
 export const NEW_PROJECT_FROM_GITHUB_LABEL = "Add Project from GitHub repository…";
-const NO_PROJECT_LABEL = "No project";
+const NO_PROJECT_LABEL = "No Project";
 
 /**
  * The composer's one Project menu: saved Projects (searchable once there are

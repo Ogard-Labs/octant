@@ -84,10 +84,10 @@ export type GuardrailResolution =
     };
 
 export const AUTO_UNSUPPORTED_REASON =
-  "This provider has no reviewer of its own, so this thread asks first.";
+  "Auto needs a reviewer, and this provider has none. You are asked instead.";
 
 export const SHIELD_UNAVAILABLE_REASON =
-  "No Octant Shield model can run for this thread, so it asks first.";
+  "Auto needs a reviewer model, and none can run here. You are asked instead.";
 
 /**
  * Who answers a Reviewed thread's prompts. The person's choice (a Project's,

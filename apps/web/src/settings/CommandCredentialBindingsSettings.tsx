@@ -22,6 +22,8 @@ import "../credentials/credentialRequests.css";
 
 export function CommandCredentialBindingsSettings(props: {
   readonly client: CommandCredentialsClient | undefined;
+  /** No store is linked, so the section is drawn only to take a saved command away. */
+  readonly hiddenWhileEmpty?: boolean;
   readonly projectNames: ReadonlyMap<string, string>;
 }) {
   const clientIdentity = useRef({ client: props.client });
@@ -123,6 +125,8 @@ export function CommandCredentialBindingsSettings(props: {
     }
   };
   if (props.client === undefined) return null;
+  if (props.hiddenWhileEmpty === true && bindings.length === 0 && message === undefined)
+    return null;
   const remove = (binding: CommandCredentialBinding) => {
     const captured = clientIdentity.current;
     setBusy(true);

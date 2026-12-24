@@ -7,13 +7,16 @@ export interface NewThreadFootProps {
   readonly needYou: number;
   /** Every working thread that is not snoozed or settled, wherever the sidebar lists it. */
   readonly working: number;
+  /** The newest thread that finished and has not been opened since; absent when there is none. */
+  readonly finished?: { readonly title: string; readonly onOpen: () => void };
   /** Opens Home, as the rail's Home does. */
   readonly onOpenHome: () => void;
 }
 
 /**
  * One line at the foot of New thread: how many threads need the person, how
- * many are working, and the way to Home, where those threads are listed. A
+ * many are working, the newest one that finished, to go on with instead of
+ * starting over, and the way to Home, where those threads are listed. A
  * part whose count is none is left out. The line keeps its one height whatever
  * it says so nothing above it moves, centres the whole run symmetrically under
  * the composer, and sets count figures in strong ink so they scan at a glance.
@@ -51,7 +54,7 @@ export function NewThreadFoot(props: NewThreadFootProps) {
           something before Home: alone, "Home" read as a stray label. The dot
           stands inside the run, as a count's does: as a cell of its own the
           line dropped the space before it, and it read "Nothing needs you·". */}
-      {tour !== "due" && parts.length === 0 ? (
+      {tour !== "due" && parts.length === 0 && props.finished === undefined ? (
         <span className="new-thread-foot__counts">
           Nothing needs you<span aria-hidden="true"> · </span>
         </span>
@@ -69,6 +72,20 @@ export function NewThreadFoot(props: NewThreadFootProps) {
           <span aria-hidden="true"> · </span>
         </>
       ) : null}
+      {props.finished === undefined ? null : (
+        <>
+          <OctantButton
+            className="new-thread-foot__home new-thread-foot__finished"
+            onClick={props.finished.onOpen}
+            title={props.finished.title}
+            type="button"
+            variant="link"
+          >
+            <span>Continue {props.finished.title}</span>
+          </OctantButton>
+          <span aria-hidden="true"> · </span>
+        </>
+      )}
       <OctantButton
         aria-label="Open Home"
         className="new-thread-foot__home"

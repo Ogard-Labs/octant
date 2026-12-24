@@ -221,11 +221,10 @@
   align-items: center;
   gap: var(--oct-space-1);
 }
+/* The legend's mark is the gap as the chart draws it: a dotted baseline. */
 .provider-history__missing::before {
-  width: 1em;
-  height: 1em;
-  background: var(--oct-muted);
-  opacity: 0.16;
+  width: 1.25em;
+  border-top: 1px dashed var(--oct-muted);
   content: "";
 }
 /* Only the plot: the disclosure's chevron is an svg inside the same figure and
@@ -248,9 +247,10 @@
   fill: var(--usage-series-color);
   clip-path: var(--usage-marker, circle(50%)) fill-box;
 }
-.provider-history__day[data-missing="true"] {
-  fill: var(--oct-muted);
-  fill-opacity: 0.16;
+.provider-history__gap {
+  stroke: var(--oct-muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
 }
 .provider-history__guide {
   stroke: var(--oct-muted);
@@ -513,10 +513,24 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
-/* The toolbar's last control ends on the rows' control edge, 16px inside the
-   groups' edge, as every Settings control does. */
+/* The toolbar's last control ends on the rows' control edge, as every Settings
+   control does. */
 .settings-view .settings-usage-stack .provider-history__header {
   padding-inline-end: var(--oct-settings-row-inset);
+}
+
+/* On a narrow page the period, the measure and the two icons share the line
+   under the tabs; at their own widths Refresh wrapped alone onto a third. */
+@container settings-content (max-width: 560px) {
+  .provider-history__header[data-embedded="true"] .surface-toolbar__spacer {
+    display: none;
+  }
+
+  .provider-history__header[data-embedded="true"] .provider-history__select {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+  }
 }
 
 /* Opened, the chart's readings take the card's width under the chart: in the
