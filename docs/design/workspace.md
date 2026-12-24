@@ -1797,7 +1797,9 @@ Canvas, artifacts and replicas.
 For Google Docs and Slides, show the opened paragraph number or shape ID
 with its text. Explain that page or slide layout and formatting are omitted.
 Keep the opened text in place while another address is typed. Only **Open
-selection** or Enter in the address field requests that selection.
+selection** or Enter in the address field requests that selection. In the
+read-only text field, Ctrl+Home and Ctrl+End reach the start and end of
+the selection without moving focus.
 
 For OneDrive files and mail attachments, show the byte count and read-only
 status. Show plain text only for valid UTF-8 up to 65,536 bytes without a

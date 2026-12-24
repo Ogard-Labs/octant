@@ -125,6 +125,18 @@ describe("cloud documents in the Document tool", () => {
       expect(field).toHaveFocus();
       await user.keyboard("x");
       expect(field).toHaveValue(text);
+      if (!(field instanceof HTMLTextAreaElement)) throw new Error("Expected a text area.");
+      Object.defineProperties(field, {
+        clientHeight: { value: 300 },
+        scrollHeight: { value: 3500 },
+      });
+      await user.keyboard("{Control>}{End}{/Control}");
+      expect(field.selectionStart).toBe(text.length);
+      expect(field.scrollTop).toBe(3200);
+      await user.keyboard("{Control>}{Home}{/Control}");
+      expect(field.selectionEnd).toBe(0);
+      expect(field.scrollTop).toBe(0);
+      expect(field).toHaveFocus();
       expect(view.container.querySelector("a,img,iframe,script")).toBeNull();
       expect(client.open.mock.calls.map(([request]) => request)).toEqual([
         { opaqueRef: file.opaqueRef },

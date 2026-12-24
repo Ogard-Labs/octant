@@ -5,7 +5,7 @@ import type {
   CloudDocumentOpenResult,
   CloudDocumentResult,
 } from "@octant/contracts/cloud-documents";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -389,6 +389,22 @@ function Selection(
   );
 }
 
+// Keep navigation inside the focused preview, even when the browser is still
+// scrolling in the opposite direction. Leave edits and selection to the browser.
+function navigatePreview(event: KeyboardEvent<HTMLParagraphElement | HTMLTextAreaElement>) {
+  if (event.key !== "Home" && event.key !== "End") return;
+  if (event.shiftKey || event.altKey || event.metaKey) return;
+  const preview = event.currentTarget;
+  const start = event.key === "Home";
+  if (preview instanceof HTMLTextAreaElement) {
+    if (!preview.readOnly || !event.ctrlKey) return;
+    const position = start ? 0 : preview.value.length;
+    preview.setSelectionRange(position, position);
+  } else if (event.ctrlKey) return;
+  event.preventDefault();
+  preview.scrollTop = start ? 0 : preview.scrollHeight - preview.clientHeight;
+}
+
 function NativeSelection(props: {
   readonly edit: Native;
   readonly rangePreview: ReactNode;
@@ -432,6 +448,7 @@ function NativeSelection(props: {
         id={fieldId}
         aria-describedby={hint ? fieldId + "-hint" : undefined}
         className={edit.kind === "formula" ? undefined : "cloud-document-text"}
+        onKeyDown={edit.kind === "formula" ? undefined : navigatePreview}
         value={edit.text}
         maxLength={65536}
         readOnly={!props.editable || props.locked || anchor !== edit.anchor}
@@ -511,14 +528,7 @@ function FileBytes({ base64 }: { readonly base64: string }) {
           role="region"
           aria-label="Plain text preview"
           tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.key !== "Home" && event.key !== "End") return;
-            if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
-            event.preventDefault();
-            const preview = event.currentTarget;
-            preview.scrollTop =
-              event.key === "Home" ? 0 : preview.scrollHeight - preview.clientHeight;
-          }}
+          onKeyDown={navigatePreview}
         >
           {text}
         </p>
