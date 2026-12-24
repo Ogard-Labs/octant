@@ -299,11 +299,15 @@ describe("the Agents row of a thread's model picker", () => {
     await waitFor(() => expect(agentsRow()).toHaveFocus());
     expect(onChange).not.toHaveBeenCalled();
 
-    // Back by keyboard returns the same way.
+    // Back by keyboard returns the same way. The list takes focus as it
+    // opens, so Back is reached once focus has landed.
     await user.keyboard("{Enter}");
     await screen.findAllByRole("menuitemradio");
     await user.keyboard("{End}{Enter}");
     const back = await screen.findByRole("button", { name: "Back" });
+    await waitFor(() =>
+      expect(screen.getByRole("searchbox", { name: "Search models" })).toHaveFocus(),
+    );
     back.focus();
     await user.keyboard("{Enter}");
     await waitFor(() => expect(agentsList()).toBeNull());
