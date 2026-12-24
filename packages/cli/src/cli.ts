@@ -7,6 +7,7 @@ import {
   createWindowsHostOwnerPort,
   defaultWindowsHeadlessInstallRootFromProfile,
   openWindowsCliHost,
+  openWindowsUpdateSession,
   runWindowsMaintenanceHold,
   runWindowsWebCommand,
   WINDOWS_MAINTENANCE_HOLD_FLAG,
@@ -47,7 +48,11 @@ import {
 } from "./serviceManager";
 import { createInterface } from "node:readline/promises";
 import { formatMissingLinuxHostTools, missingLinuxHostTools } from "./linuxHostTools";
-import { runServerLifecycleCommand, type ServerLifecycleAction } from "./serverLifecycle";
+import {
+  createLocalHostLifecycleControl,
+  runServerLifecycleCommand,
+  type ServerLifecycleAction,
+} from "./serverLifecycle";
 import {
   createHostHeadlessUpgradePorts,
   resolveHeadlessArtifactCliCommand,
@@ -192,6 +197,9 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedArgs | undefined {
     if (arg === undefined) continue;
     if (arg.startsWith("--")) {
       const name = arg.slice(2);
+      if (name === "__proto__") return undefined;
+      if ((command === "update" || command === "rollback") && Object.hasOwn(flags, name))
+        return undefined;
       // A second selector must never silently redirect a confirmed action.
       if (
         (command === "host" || (command === "connect" && name === "groups")) &&
@@ -495,6 +503,7 @@ export async function runCli(
         },
         dataDirectory: runtime.paths.dataDirectory,
         stateDirectory: runtime.paths.stateDirectory,
+        configDirectory: runtime.paths.configDirectory,
         ports: createHeadlessUpgradePortsForRuntime(runtime, context, artifactCommand.installRoot),
         stdout: process.stdout,
         stderr: process.stderr,
@@ -948,12 +957,20 @@ export async function runCli(
         currentVersion: context.version,
         environment: context.environment,
         interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
+        ask: terminalQuestion(),
         stdout: process.stdout,
         stderr: process.stderr,
         isDesktopServiceActive: () => isDesktopServiceActiveForPlatform(context),
-        openSession: async () => {
-          const opened = await openCommandSession(context, { startHost: false });
-          return opened.kind === "opened" ? opened : undefined;
+        openSession: () =>
+          runtime.platform === "win32"
+            ? openWindowsUpdateSession(runtime.host)
+            : openCommandSession(context, { startHost: false }),
+        proveNoOwner: async () => {
+          const control =
+            runtime.platform === "win32"
+              ? createWindowsHostLifecycleControl(runtime.host)
+              : createLocalHostLifecycleControl(runtime.paths);
+          return (await control.proveNoOwner?.()) === true;
         },
         ports: createHeadlessUpgradePortsForRuntime(runtime, context, targetInstallRoot),
       });
@@ -1214,7 +1231,7 @@ async function openCommandSession(
   // `octant-nightly` names the host it attaches to and never offers to
   // start one; `octant` keeps its own wording.
   if (session.kind === "refuses" && !context.mayStartHost && isNotRunning(session.reason)) {
-    return { kind: "refuses", reason: hostNotRunningMessage(context.identity, context.target) };
+    return { ...session, reason: hostNotRunningMessage(context.identity, context.target) };
   }
   return session;
 }
@@ -1622,10 +1639,10 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
     nightly: null,
   },
   {
-    octant:
-      "update [--check] [--yes] [--json] [--channel stable|preview|nightly] [--version <v>] [--pin [<v>]] [--unpin]",
+    octant: "update [--check] [--yes] [--json] [--channel stable|preview|nightly] [--version <v>]",
     nightly: null,
   },
+  { octant: "update (--pin [<v>] | --unpin) [--json]", nightly: null },
   { octant: "update policy [show | set --mode <mode> ...]", nightly: null },
   { octant: "update cleanup [--dry-run] [--yes] [--json]", nightly: null },
   { octant: "rollback [--to <v>] [--dry-run] [--yes] [--json]", nightly: null },
@@ -1650,7 +1667,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   { octant: "setup offer <computer-id> agent-profile|model-endpoint|routine <fields.json>" },
   { octant: "setup apply <offer-id> [--project <project-id>] | dismiss|withdraw <offer-id>" },
   { octant: "connect sign-in <address> [--email <email> | --provider]" },
-  { octant: "connect accept [<code>] | decline <code> | start-over" },
+  { octant: "connect accept [<code>] | decline | start-over | put-back" },
   { octant: "connect status [--json] | reach on|off | sign-out" },
   {
     octant: `connect thread-settings on [--groups <list>]  (default ${DEFAULT_CONNECT_THREAD_GROUPS.join(",")}, choose from ${CONNECT_THREAD_GROUPS.join(",")})`,

@@ -11,8 +11,10 @@ import {
   CONNECT_ENTRY_IDLE_MS,
   CONNECT_NAME_MAX_CHARACTERS,
   CONNECT_PROOF_WINDOW_MS,
+  CONNECT_RETURN_LINK,
   decodeConnectRefusal,
   type ConnectHostRefusalKind,
+  type ConnectPlatform,
   type ConnectRole,
   type ConnectThreadSettings,
   type ConnectThreadGroup,
@@ -22,6 +24,7 @@ import type { ShellSettings } from "@octant/contracts/shell";
 import { resolveAccountCompactionRules } from "./contextCompaction";
 import { effectiveThreadSettleRules } from "./threadCompletionPolicy";
 import type { UserProfile } from "@octant/contracts/user-profile";
+import type { ConnectListStanding } from "./octantConnectCircle";
 
 // A signed request.
 
@@ -202,6 +205,24 @@ export function connectNameFrom(name: string, fallback: string): string {
   return shown.trim() === "" ? fallback : shown.trim();
 }
 
+const KINDS: Readonly<Record<ConnectPlatform, string>> = {
+  macos: "Mac",
+  windows: "Windows computer",
+  linux: "Linux computer",
+  ios: "iPhone or iPad",
+  android: "Android device",
+  browser: "Web browser",
+};
+
+/**
+ * What to call someone who signed in and was not accepted yet: what it is. The
+ * name is their own choice, and could hold the very code the person is asked to
+ * read off a screen, spelled in more ways than a rule could catch.
+ */
+export function connectNameBeforeAccepted(entry: { readonly platform: ConnectPlatform }): string {
+  return KINDS[entry.platform];
+}
+
 /**
  * One spelling of an email address for the list, the limits and the account.
  * Only the case of plain letters is dropped: other characters have foldings
@@ -218,6 +239,30 @@ export function connectEmailKey(address: string): string {
  */
 export function connectPageIsOwn(address: string, openUrl: string): boolean {
   return openUrl.startsWith(`${address}/`) && /^[\x21-\x7e]{1,2048}$/.test(openUrl);
+}
+
+/** The code the browser carries: 24 random bytes, base64url. */
+export const CONNECT_RETURN_CODE = /^[A-Za-z0-9_-]{32}$/;
+
+/** The link that brings the browser's answer back to the phone app. */
+export function connectReturnLink(input: {
+  readonly requestId: string;
+  readonly code: string;
+}): string {
+  return `${CONNECT_RETURN_LINK}?request=${input.requestId}&code=${input.code}`;
+}
+
+// One expression and no `URL`, which reads an app's own scheme differently from phone to phone.
+const RETURN_LINK = new RegExp(
+  `^${CONNECT_RETURN_LINK}\\?request=(${UUID})&code=([A-Za-z0-9_-]{32})$`,
+);
+
+/** What the browser brought back to the phone app; nothing for any other link. */
+export function readConnectReturnLink(
+  url: string,
+): { readonly requestId: string; readonly code: string } | undefined {
+  const [, requestId, code] = RETURN_LINK.exec(url) ?? [];
+  return requestId === undefined || code === undefined ? undefined : { requestId, code };
 }
 
 /** Digits from a number below 10^8, with its leading zeros. */
@@ -286,7 +331,7 @@ export type ConnectAct =
   | "read-account"
   | "open-connection"
   | "sign-others-out"
-  | "change-provider"
+  | "change-ways-in"
   | "be-listed"
   | "accept-others"
   | "sync-profile"
@@ -297,7 +342,6 @@ const DEVICE_ACTS: ReadonlySet<ConnectAct> = new Set([
   "read-account",
   "open-connection",
   "sign-others-out",
-  "change-provider",
   "sync-profile",
 ]);
 const COMPUTER_ACTS: ReadonlySet<ConnectAct> = new Set([
@@ -308,10 +352,44 @@ const COMPUTER_ACTS: ReadonlySet<ConnectAct> = new Set([
   "ask-share-pass",
 ]);
 
-/** A computer without a window sees no list and reaches nothing; a device is never listed as a computer. */
+/**
+ * A computer without a window sees no list and reaches nothing; a device is
+ * never listed as a computer. Ways to sign in change in a window on a computer
+ * alone, so a phone in the wrong hands adds none.
+ */
 export function connectRoleMay(role: ConnectRole, act: ConnectAct): boolean {
+  if (act === "change-ways-in") return role === "desktop";
   if (role !== "computer" && DEVICE_ACTS.has(act)) return true;
   return role !== "device" && COMPUTER_ACTS.has(act);
+}
+
+/** How long signing in with a passkey or the server's code counts as the person themselves. */
+export const CONNECT_PROOF_OF_PERSON_MS = 30 * 60 * 1000;
+
+/** What takes a computer that is on the list, so nobody does it before there is one. */
+const MEMBER_ACTS: ReadonlySet<ConnectAct> = new Set(["change-ways-in", "sync-thread-settings"]);
+/** What one that waits may do: be there to be accepted, and reach a computer that checks it itself. */
+const WAITING_ACTS: ReadonlySet<ConnectAct> = new Set(["be-listed", "open-connection"]);
+/** What it may do besides while it counts as the person themselves. */
+const PROVEN_ACTS: ReadonlySet<ConnectAct> = new Set(["read-account", "sign-others-out"]);
+
+/**
+ * What a sign-in may do, by its role and by whether the person's computers
+ * accepted it. Whether it may write the list is not asked here: the signatures
+ * on the list decide that.
+ */
+export function connectSignInMay(input: {
+  readonly role: ConnectRole;
+  readonly standing: ConnectListStanding;
+  /** It signed in with a passkey or the server's code within `CONNECT_PROOF_OF_PERSON_MS`. */
+  readonly proven: boolean;
+  readonly act: ConnectAct;
+}): boolean {
+  const { act, proven, role, standing } = input;
+  if (!connectRoleMay(role, act)) return false;
+  if (MEMBER_ACTS.has(act)) return standing === "in";
+  if (standing !== "waiting") return true;
+  return WAITING_ACTS.has(act) || (proven && PROVEN_ACTS.has(act));
 }
 
 export function connectEntryIsIdle(lastUsedAt: number, now: number): boolean {

@@ -10,13 +10,14 @@ import { CanvasPolicyRejected, validateCanvasPlanGraph } from "./canvasPolicy";
 // These bound one reviewed selection. Canvas keeps its larger editing limits.
 const MAX_TASKS = 20;
 const MAX_PREREQUISITES = 8;
+export const CODE_PLAN_WORKER_COUNTS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8];
 export const CODE_PLAN_DEFAULT_WORKERS = 3;
 
 export type CanvasPlanRevision = Pick<CanvasVersion, "versionId" | "sequence">;
 
 export interface CanvasPlanTaskPreview {
   readonly task: CanvasPlanTask;
-  readonly state: "ready" | "waiting" | "blocked" | "doing" | "done";
+  readonly state: "ready" | "queued" | "waiting" | "blocked" | "doing" | "done";
   readonly waitingOn: ReadonlyArray<CanvasPlanTaskId>;
 }
 
@@ -27,7 +28,11 @@ export type CanvasPlanExecutionPreview =
   | {
       readonly kind: "preview";
       readonly tasks: ReadonlyArray<CanvasPlanTaskPreview>;
+      /** All dependency-ready tasks, including those beyond the chosen limit. */
       readonly readyCount: number;
+      readonly concurrentCount: number;
+      readonly queuedCount: number;
+      readonly waitingCount: number;
     };
 
 /** Dependency readiness on one saved plan. This neither admits nor assigns workers. */
@@ -35,10 +40,14 @@ export function previewCanvasPlanExecution(
   block: CanvasPlanBlock,
   selected: CanvasPlanRevision,
   head: CanvasPlanRevision | undefined,
+  workers = CODE_PLAN_DEFAULT_WORKERS,
 ): CanvasPlanExecutionPreview {
   if (head === undefined) return { kind: "unavailable" };
   if (selected.versionId !== head.versionId || selected.sequence !== head.sequence) {
     return { kind: "stale" };
+  }
+  if (!CODE_PLAN_WORKER_COUNTS.includes(workers)) {
+    return { kind: "invalid", message: "Choose a whole number of Agents from 1 to 8." };
   }
 
   // Check every edge, including those on completed tasks, before deriving any rows.
@@ -72,6 +81,7 @@ export function previewCanvasPlanExecution(
   }
 
   const states = new Map<CanvasPlanTaskId, CanvasPlanTaskPreview["state"]>();
+  let readyCount = 0;
   const tasks = canvasPlanDependencyOrder(block.tasks).map((task): CanvasPlanTaskPreview => {
     const waitingOn = (task.dependsOn ?? []).filter((id) => states.get(id) !== "done");
     // A marked blocker holds its descendants. Doing and done already have
@@ -79,13 +89,21 @@ export function previewCanvasPlanExecution(
     let state: CanvasPlanTaskPreview["state"];
     if (task.status !== "todo") state = task.status;
     else if (waitingOn.some((id) => states.get(id) === "blocked")) state = "blocked";
-    else state = waitingOn.length === 0 ? "ready" : "waiting";
+    else if (waitingOn.length > 0) state = "waiting";
+    else {
+      readyCount += 1;
+      state = readyCount <= workers ? "ready" : "queued";
+    }
     states.set(task.taskId, state);
     return { task, state, waitingOn };
   });
+  const concurrentCount = Math.min(readyCount, workers);
   return {
     kind: "preview",
     tasks,
-    readyCount: tasks.filter((row) => row.state === "ready").length,
+    readyCount,
+    concurrentCount,
+    queuedCount: readyCount - concurrentCount,
+    waitingCount: tasks.filter((row) => row.state === "waiting").length,
   };
 }

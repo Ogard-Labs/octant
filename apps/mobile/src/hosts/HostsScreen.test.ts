@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, useState, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { AppState, Platform, type AppStateStatus } from "react-native";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import {
@@ -10,8 +11,12 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { messageTime } from "../ui/turnTime";
+import { createOfflineMobileDemo } from "../demo/offlineMobileDemo";
+import { withHostUpdates } from "../demo/fixtures/hostUpdates";
+import type { MobileMockScenario } from "../dev/mobileMockScenarioId";
+import { decodeHostUpdateRequest } from "@octant/contracts/host-update";
 import { createInMemoryMobileHostRegistryStorage } from "./HostRegistry";
-import { HostsScreen } from "./HostsScreen";
+import { HostsScreen, type SettingsPage } from "./HostsScreen";
 import { createEntranceStore } from "./entranceStore";
 
 const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted(() => {
@@ -38,6 +43,7 @@ vi.mock("expo-clipboard", () => ({
   },
 }));
 vi.mock("expo-constants", () => ({ default: { expoConfig: { version: "0.9.4" } } }));
+vi.mock("expo-web-browser", () => ({}));
 
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
@@ -101,8 +107,9 @@ vi.mock("../notifications/liveStatusPreferences", () => ({
 vi.mock("../notifications/mobileNotificationPort", () => ({
   mobileNotificationPort: { available: true },
 }));
+const listRegistrations = vi.hoisted(() => vi.fn(async () => context.registrations));
 vi.mock("../notifications/mobilePushRegistrationBook", () => ({
-  mobilePushRegistrationBook: () => ({ list: async () => context.registrations }),
+  mobilePushRegistrationBook: () => ({ list: listRegistrations }),
 }));
 vi.mock("../notifications/PushNotificationsPanel", () => ({
   PushNotificationsPanel: (props: { readonly hostLabel: string }) =>
@@ -150,6 +157,7 @@ vi.mock("./RemoveHostPanel", () => ({
 
 let container: HTMLDivElement;
 let root: Root;
+const system = Platform.OS;
 
 beforeEach(() => {
   context.navigation = undefined;
@@ -165,6 +173,10 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  Platform.OS = system;
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 function sampleSession(leaveDemo?: () => void) {
@@ -263,6 +275,163 @@ it("describes the demo in Settings in the person's words", async () => {
   expect(notice).not.toMatch(/listener|host/i);
   expect(notice).toContain("this phone");
 });
+
+function demoSession(demo: MobileMockScenario) {
+  const session = sampleSession(() => undefined);
+  return {
+    ...session,
+    environment: { ...session.environment, updateRequests: demo.updateRequests },
+    hosts: demo.hosts,
+    health: demo.health,
+    transports: demo.transports,
+    transportForHost: (id: string) => demo.transports.find((t) => t.hostId === id),
+  };
+}
+
+it("keeps the public demo, other samples and live-only sections on the sample page", async () => {
+  const demo = createOfflineMobileDemo();
+  const fixture = withHostUpdates(demo);
+  for (const [scenario, hostId, section] of [
+    [demo, studio.hostId, undefined],
+    [demo, studio.hostId, "updates"],
+    [fixture, laptop.hostId, "updates"],
+    [fixture, studio.hostId, "notifications"],
+    [fixture, studio.hostId, "access"],
+  ] as const) {
+    context.session = demoSession(scenario);
+    await show("manage", { page: { kind: "computer", hostId, section }, onOpenPage: vi.fn() });
+    expect(seen(`mobile-settings-computer-${hostId}`)).toBeDefined();
+    expect(seen("mobile-computer-updates")).toBeUndefined();
+    expect(seen(`mobile-host-updates-${hostId}`)).toBeUndefined();
+  }
+});
+
+it.each(["web", "android"] as const)(
+  "opens only Updates from Settings and follows each interrupted Linux request across sleep on %s",
+  followInterruptedUpdates,
+);
+
+async function followInterruptedUpdates(os: "web" | "android") {
+  Platform.OS = os;
+  vi.useFakeTimers();
+  const network = vi.fn(() => {
+    throw new Error("Unexpected live request");
+  });
+  vi.stubGlobal("fetch", network);
+  listRegistrations.mockClear();
+  const listeners = new Set<(state: AppStateStatus) => void>();
+  let currentState: AppStateStatus = "active";
+  vi.spyOn(AppState, "currentState", "get").mockImplementation(() => currentState);
+  vi.spyOn(AppState, "addEventListener").mockImplementation((_event, listener) => {
+    listeners.add(listener);
+    return { remove: () => listeners.delete(listener) };
+  });
+  const change = (state: AppStateStatus) =>
+    act(async () => {
+      currentState = state;
+      listeners.forEach((listener) => listener(state));
+    });
+  const demo = withHostUpdates(createOfflineMobileDemo());
+  const session = demoSession(demo);
+  const connection = demo.connection;
+  if (!connection) throw new Error("Missing simulated connection");
+  const { subscribe, health: readHealth, resume } = connection;
+  const transport = session.transportForHost(studio.hostId);
+  const store = transport && demo.updateRequests?.get(transport);
+  if (!transport || !store) throw new Error("Missing simulated Linux host");
+  const fetch = vi.spyOn(transport, "authenticatedFetch");
+  const requests = () =>
+    fetch.mock.calls.flatMap(([request]) =>
+      request.path === "/api/host-control/update"
+        ? [decodeHostUpdateRequest(JSON.parse(String(request.body)))]
+        : [],
+    );
+  function Settings() {
+    const [page, onOpenPage] = useState<SettingsPage>();
+    const health = useSyncExternalStore(subscribe, readHealth);
+    context.session = { ...session, health, resumeHost: resume };
+    return createElement(HostsScreen, {
+      entryMode: "manage",
+      onPaired: () => undefined,
+      newDevicesRefreshKey: 0,
+      page,
+      onOpenPage,
+    });
+  }
+  const tap = async (name: string, times = 1) => {
+    const control = seen("mobile-" + name);
+    expect(control, name).toBeDefined();
+    await act(async () => {
+      for (let i = 0; i < times; i++) control?.click();
+    });
+  };
+  await act(async () => root.render(createElement(ThemeProvider, null, createElement(Settings))));
+  expect(seen("mobile-fleet-updates")).toBeUndefined();
+  await tap(`host-${studio.hostId}`);
+  expect(seen("title")?.textContent).toBe("Linux Studio");
+  expect(container.querySelectorAll('[data-testid^="mobile-computer-"]')).toHaveLength(1);
+  expect(seen("remove")).toBeUndefined();
+  await tap("computer-updates");
+  expect(seen("title")?.textContent).toBe("Updates");
+  const panel = () => seen(`mobile-host-updates-${studio.hostId}`);
+  const expectStatus = (message: string) => {
+    const region = panel()?.querySelector('[aria-live="polite"]');
+    expect(region?.textContent).toBe(message);
+    if (os === "android")
+      expect(region?.getAttribute("aria-label")).toBe(`Linux Studio. ${message}`);
+  };
+
+  for (const [target, result, running] of [
+    ["2.0.0", "Rolled back to 1.0.0. Data restored.", "1.0.0"],
+    ["2.0.1", "Updated to 2.0.1.", "2.0.1"],
+  ] as const) {
+    fetch.mockClear();
+    await tap(`host-updates-check-${studio.hostId}`);
+    expect(panel()?.textContent).toContain(`Update to ${target}`);
+    await tap(`host-updates-apply-${studio.hostId}`, 2);
+    const waiting =
+      "Waiting for the computer to confirm this update. Checking again automatically.";
+    expectStatus(waiting);
+    const saved = await store.read(studio.hostId);
+    expect(saved).toMatchObject({ targetVersion: target, hostKeyFingerprint: "mock-fingerprint" });
+    await tap(`host-updates-retry-${studio.hostId}`);
+    expectStatus(waiting);
+    await change("background");
+    const before = fetch.mock.calls.length;
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(fetch).toHaveBeenCalledTimes(before);
+    expect(panel()?.textContent).toBe("");
+    await change("active");
+    expectStatus(`Reconnect to check the update to ${target}. No new update will start.`);
+    expect(seen(`mobile-host-updates-apply-${studio.hostId}`)).toBeUndefined();
+    expect(await store.read(studio.hostId)).toEqual(saved);
+    await act(async () => vi.advanceTimersByTimeAsync(10_000));
+    expect(fetch).toHaveBeenCalledTimes(before);
+    await tap(`host-reconnect-${studio.hostId}`);
+    expectStatus(`Updating to ${target}…`);
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expectStatus(`Installing to ${target}…`);
+    expect(await store.read(studio.hostId)).toEqual(saved);
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expectStatus(result);
+    expect(panel()?.textContent).toContain(`Octant ${running} ·`);
+    expect(await store.read(studio.hostId)).toBeUndefined();
+    expect(requests().filter((r) => r.action !== "inspect")).toEqual([
+      expect.objectContaining({ action: "prepare", requestId: saved?.requestId }),
+      expect.objectContaining({
+        action: "start",
+        requestId: saved?.requestId,
+        targetVersion: target,
+      }),
+      { action: "status", requestId: saved?.requestId },
+      { action: "status", requestId: saved?.requestId },
+      { action: "status", requestId: saved?.requestId },
+    ]);
+  }
+  expect(listRegistrations).not.toHaveBeenCalled();
+  expect(ownerAlertsProps.refreshKeys).toEqual([]);
+  expect(network).not.toHaveBeenCalled();
+}
 
 it("lists the computers and the topics on its first page, with no computer's panels on it", async () => {
   context.session = pairedSession();

@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { McpServerConnection } from "@octant/contracts/extension-rpc";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ServerConnections } from "./ServerConnections";
 
 const extensionId = "44000000-0000-4000-8000-000000000002";
@@ -51,6 +52,52 @@ function client() {
 }
 
 describe("Server connections in Settings", () => {
+  it("keeps server names distinct through a refresh and hides reasons, action labels and refusals", async () => {
+    const user = userEvent.setup();
+    const manage = vi.fn();
+    const message = "That Opal account was removed.";
+    const client = {
+      mcpServerSignIn: vi.fn(),
+      reconnectMcpServer: vi.fn(
+        async () => ({ kind: "refused", reason: "not-found", message }) as const,
+      ),
+    };
+    const first = server({ serverName: "private.outpost", packageName: "Opal" });
+    const second = server({
+      ...servers[1],
+      packageName: "Opal",
+      serverName: "east.outpost",
+      reason: "Check north.outpost.",
+    });
+    const pane = (enabled: boolean, rows: ReadonlyArray<McpServerConnection>) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ServerConnections
+          client={client}
+          disabled={false}
+          localHost
+          manageConnector={(row) => (row === first ? manage : undefined)}
+          onChanged={vi.fn()}
+          servers={rows}
+        />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(pane(true, [first, second]));
+    expect(screen.getByText("Server 1")).toBeVisible();
+    expect(screen.getByText("Not connecting")).toBeVisible();
+    mounted.rerender(pane(true, [second, first]));
+    await user.click(screen.getByRole("button", { name: "Manage Server 1" }));
+    expect(manage).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole("button", { name: "Reconnect Server 2" }));
+    expect(client.reconnectMcpServer).toHaveBeenCalledWith({ extensionId, componentId: "b" });
+    expect(await screen.findByRole("alert")).not.toHaveTextContent(message);
+    expect(mounted.container.innerHTML).not.toMatch(/opal|outpost/i);
+    mounted.rerender(pane(false, [second, first]));
+    expect(screen.getByLabelText("Manage private.outpost")).toBeVisible();
+    expect(screen.getByLabelText("Reconnect east.outpost")).toBeVisible();
+    expect(screen.getByText("Check north.outpost.")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(message);
+  });
+
   it("lists every server with its state, flagging the ones that need attention with the host's reason", async () => {
     render(
       <ServerConnections

@@ -13,7 +13,7 @@ import {
 import { assessBranchIntegrationProgress, type BranchIntegrationProgress } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import { boardBranchConflicts } from "./boardBranchConflicts";
-import { previewBoardBranches } from "./boardBranchPreview";
+import { previewBoardBranches, reviewBoardBranches } from "./boardBranchPreview";
 
 const id = (number: number) => `10000000-0000-4000-8000-${String(number).padStart(12, "0")}`;
 const now = "2026-07-20T22:00:00.000Z";
@@ -75,7 +75,12 @@ function fixture() {
   });
   const previewBranchOrder = vi.fn(async () => ({
     kind: "checked" as const,
-    steps: threads.map(() => ({ state: "clean" as const, dependsOn: [] })),
+    steps: ["b", "c", "d"].map((pin, index) => ({
+      state: "clean" as const,
+      commit: pin.repeat(40),
+      tree: String(index + 1).repeat(40),
+      dependsOn: [],
+    })),
   }));
   const access: Parameters<typeof previewBoardBranches>[1] = {
     windowId: decodeWindowId(id(90)),
@@ -201,6 +206,120 @@ describe("Board branch preview", () => {
     expect(observeIntegrationSource).not.toHaveBeenCalled();
   });
 
+  it("binds Recheck to the ordered results even when the source pins stay the same", async () => {
+    const { access, previewBranchOrder } = fixture();
+    const reviewed = await previewBoardBranches(query, access);
+    if (reviewed.kind !== "preview") throw new Error(reviewed.message);
+    const { steps } = await previewBranchOrder();
+    const [first, second, third] = steps;
+    if (!first || !second || !third) throw new Error("Missing fixture step");
+    const reordered = steps.map(({ tree, dependsOn, commit, state }) => ({
+      dependsOn,
+      tree,
+      commit,
+      state,
+    }));
+    previewBranchOrder.mockResolvedValueOnce({ kind: "checked", steps: reordered });
+    expect(
+      await previewBoardBranches({ ...query, expectedRevision: reviewed.revision }, access),
+    ).toEqual(reviewed);
+    for (const replacement of [
+      { ...second, tree: "e".repeat(40) },
+      { ...second, dependsOn: [1] },
+      { state: "included" as const, commit: second.commit, dependsOn: [] },
+    ]) {
+      const git = {
+        ...access.git,
+        previewBranchOrder: async () => ({
+          kind: "checked" as const,
+          steps: [first, replacement, third],
+        }),
+      };
+      const fresh = await previewBoardBranches(query, { ...access, git });
+      expect(fresh.kind).toBe("preview");
+      expect(fresh).not.toHaveProperty("revision", reviewed.revision);
+      expect(
+        await previewBoardBranches(
+          { ...query, expectedRevision: reviewed.revision },
+          { ...access, git },
+        ),
+      ).toMatchObject({ kind: "refused" });
+    }
+  });
+
+  it("never returns a partial, misordered or contradictory simulation as a clean preview", async () => {
+    const { access, previewBranchOrder } = fixture();
+    const { steps } = await previewBranchOrder();
+    const [first, second, third] = steps;
+    if (!first || !second || !third) throw new Error("Missing fixture step");
+    const partial = steps.slice();
+    delete partial[1];
+    for (const invalid of [
+      partial,
+      [first, third, second],
+      [first, { ...second, tree: "" }, third],
+      [first, { ...second, tree: "0".repeat(40) }, third],
+      [first, { ...second, dependsOn: [4] }, third],
+      [first, { ...second, dependsOn: [3] }, third],
+    ]) {
+      const git = {
+        ...access.git,
+        previewBranchOrder: async () => ({ kind: "checked" as const, steps: invalid }),
+      };
+      expect(await previewBoardBranches(query, { ...access, git })).toMatchObject({
+        kind: "refused",
+        step: 2,
+      });
+    }
+  });
+
+  it("rechecks the listed thread's eligibility and binding after simulating the order", async () => {
+    for (const change of [
+      { markedDoneAt: now },
+      { checkoutId: id(99) },
+      { version: 2 },
+      { executionPolicy: "plan" },
+    ]) {
+      const { access, previewBranchOrder } = fixture();
+      const listed = async () =>
+        previewBranchOrder.mock.calls.length === 0
+          ? threads
+          : threads.map((thread, index) =>
+              index === 1 ? decodeCodeThread({ ...thread, ...change }) : thread,
+            );
+      expect(await previewBoardBranches(query, { ...access, listed })).toMatchObject({
+        kind: "refused",
+        step: 2,
+      });
+    }
+  });
+
+  it("requires a current worktree identity and a known common Git directory", async () => {
+    const { access, resolve, observeIntegrationSource, previewBranchOrder } = fixture();
+    expect(
+      await previewBoardBranches(query, {
+        ...access,
+        resolve: async (thread) => {
+          const { rootPath, rootIdentity } = await resolve(thread);
+          return { rootPath, rootIdentity };
+        },
+      }),
+    ).toMatchObject({ kind: "refused", step: 1 });
+    expect(observeIntegrationSource).not.toHaveBeenCalled();
+    const git = {
+      ...access.git,
+      observeIntegrationSource: async (path: string, base: string, branch: string) => ({
+        ...(await observeIntegrationSource(path, base, branch)),
+        commonDirectory: "",
+      }),
+    };
+    expect(await previewBoardBranches(query, { ...access, git })).toMatchObject({
+      kind: "refused",
+      step: 1,
+    });
+    expect(previewBranchOrder).not.toHaveBeenCalled();
+  });
+
   it("rebuilds the next step from a restarted host only after it rechecks all reviewed inputs", async () => {
     const reviewed = await previewBoardBranches(query, fixture().access);
     if (reviewed.kind !== "preview") throw new Error(reviewed.message);
@@ -234,7 +353,6 @@ describe("Board branch preview", () => {
           commit,
           parents: [reviewed.base.commit, first.commit],
           tree,
-          reviewedTree: tree,
           attempt: 1,
           check: { attempt: 1, commit, revision: reviewed.revision, result: "passed" },
         },
@@ -243,10 +361,17 @@ describe("Board branch preview", () => {
     const recheck = { ...query, expectedRevision: reviewed.revision };
     const recover = async (access: Parameters<typeof previewBoardBranches>[1]) =>
       assessBranchIntegrationProgress(
-        await previewBoardBranches(recheck, access),
+        await reviewBoardBranches(recheck, access),
         structuredClone(progress),
       );
     expect(await recover(fixture().access)).toEqual({ kind: "remaining", step: 2, head: commit });
+    const changed = "9".repeat(40);
+    expect(
+      assessBranchIntegrationProgress(await reviewBoardBranches(recheck, fixture().access), {
+        ...progress,
+        steps: progress.steps.map((step) => ({ ...step, tree: changed, reviewedTree: changed })),
+      }),
+    ).toEqual({ kind: "refused", reason: "evidence", step: 1 });
     const { access, observeIntegrationSource } = fixture();
     const moved = {
       ...access,

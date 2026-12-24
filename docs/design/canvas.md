@@ -2148,7 +2148,8 @@ backdrop blur, while a same-origin frame with exact colour keeps its ground,
 gradients, and filter blur, and its text is selectable. The slide kit uses
 no shadows, so its slides print as text.
 
-The PowerPoint form for a destination (`pptx`, Canvas export format) is a deck’s slides
+The **PowerPoint (slide pictures, not editable)** form for a destination
+(`pptx` without an editable deck choice) is a deck’s slides
 alone, written without a dependency as the Word export is: one 1920 by 1080
 PNG per slide across a 16:9 slide, with the slide's title in the title
 placeholder beneath the picture and as the picture's description, so the
@@ -2157,9 +2158,10 @@ else its frame's, its block's title, a heading's text, or a metric's label,
 else "Slide N". The slides are pictures and their text cannot be edited:
 the format reads "PowerPoint (slide pictures, not editable)", the card says
 so, and the file's description does too. Translating HTML and CSS into
-editable shapes would need a second layout engine. The separate **Save as
-PowerPoint (.pptx)…** download uses native shapes only for supported typed
-slides. A Canvas with no deck is not offered the form, and a
+editable shapes would need a second layout engine. **Save as PowerPoint
+(.pptx)…** and the [editable folder copy](#canvas-export-destinations) use
+native shapes only for supported typed slides. A Canvas with no deck is
+not offered the picture form, and a
 destination that takes nothing else is listed as refused with the reason; a
 request for it anyway is refused before anything is drawn. The folder
 destination offers it; an older host's journal skips an
@@ -2684,8 +2686,8 @@ Checklist, Board, Timeline and Gantt. It does not change the saved view.
 Opening it refreshes version history. The block ID, full version ID and
 sequence identify the selection. Only a saved version matching the current
 ID and sequence can show readiness. Pending edits, an unverified history
-or an older version withhold it. Following a different version ends the
-preview until the person selects it again.
+or an older version withhold it. Following a different version or losing
+the verified checkout ends the preview until the person selects it again.
 
 The preview uses the Canvas graph check and dependency order. It also rejects
 repeated prerequisites and applies the [reviewed plan limits](agent-runs.md#delegate-or-run-a-reviewed-plan)
@@ -2697,10 +2699,19 @@ the excess and asks for a smaller plan. Canvas still accepts 256 tasks and
 Each row shows its task ID, title, owner when given, dependencies and readiness.
 Only a to-do task whose prerequisites are all done counts as ready. A blocked
 task holds dependent to-do tasks, including through other blocked tasks.
-Doing and done stay distinct and never count as new starts. The estimate of
-how many could start together assumes three workers. It checks no provider,
-access, spend or capacity, starts no work and records no run. The checklist's
-**Start** still opens a draft.
+Doing and done stay distinct and never count as new starts.
+
+**Agents at once** estimates how many ready tasks could start together.
+Each preview opens at three. Choose one to eight with the keyboard or pointer.
+The first ready tasks in the displayed dependency order fit the limit. The
+remaining ready tasks would queue for an Agent. A task waiting on unfinished
+prerequisites names them and takes no slot. Changing the limit updates the
+rows and announces the new counts. The choice belongs only to this preview
+of this block and version. It changes no saved data or settings.
+
+The estimate checks no provider, access, spend or live capacity. It starts
+no work, incurs no charges and records no run. The checklist's **Start**
+still opens a draft.
 
 ## Choice block
 
@@ -5854,14 +5865,14 @@ offers it only when the package is installed, trusted, enabled, and effective;
 a disabled or uninstalled target is omitted, not listed as refused. The server
 renders the Canvas to Markdown or HTML, shows an approval card with that
 payload and the destination, and calls the target only after approval. PNG,
-PDF, and a deck's PowerPoint file are drawn in the host's own browser, the
+PDF, and PowerPoint slide pictures are drawn in the host's own browser, the
 one the Canvas preview uses ([Canvas visuals](canvas-visuals.md)): a card for
 them names each file
 and its size instead of showing a body, and a destination receives named files
 only if it declared the format. Listing checks for a browser executable without
 launching it. Without one, no picture format is offered, and a direct request
-is refused as `unavailable` before anything is held. PowerPoint requires a deck
-with resolvable slides and is labelled as slide pictures. Selected frames allow
+is refused as `unavailable` before anything is held. PowerPoint slide pictures
+require a deck with resolvable slides. Selected frames allow
 only PNG and PDF. The window shows only the ready destination’s offered formats
 for that version, with no substitute list when none apply. The host checks the
 approved format again before delivery. The call returns a receipt (a link, a
@@ -5981,7 +5992,7 @@ minutes (`CANVAS_PICTURE_DRAWING_DEADLINE_MS`) closed and answered
 network off as the PNG export draws it, and returns it the same way
 ([Deck blocks](#deck-blocks)).
 
-**Editable downloads.** **Save as Word (.docx)**, **Save as PowerPoint
+**Editable downloads.** **Save as Word (.docx)…**, **Save as PowerPoint
 (.pptx)…**, **Save as Excel (.xlsx)…** and **Save as CSV…** use the same
 reader-authorized `POST /api/canvas/html-file` request. The host reads the
 named version, including one opened from history,
@@ -5991,8 +6002,29 @@ or deck. Word, Excel and PowerPoint use the selected version’s paper look
 and creation time. The file name comes from its title, falling back to
 `canvas` when the title contains a path or credential.
 
-Word carries supported text and tables as editable content. The host checks
-the 7 MiB file limit before encoding the bytes for the requesting window.
+**Save as Word (.docx)…** saves pending edits on the current version first.
+If saving fails, keep the draft and stop. Review the selected version, file
+name, size and outgoing text before **Download DOCX**. Focus the scrollable
+preview for keyboard reading. Keep it on that version when a new head arrives.
+Cancel or Escape sends no download request. Close the review if the Canvas
+becomes unavailable.
+
+Build the preview locally from the same Word parts the host writes. Show
+editable text and table cells in order, link destinations as plain text,
+running headers and footers, contents, numbered captions and notes. Check
+both the original text and the text after formatting. Replace detected
+paths and secrets with `[redacted]` and drop links from redacted paragraphs.
+List the kinds of blocks represented only by captions or alt text, including
+images and videos, and the kinds left out entirely. Mention discarded
+directions without revealing their contents. For a fixed layout, point to
+**Print / Save PDF** on that version.
+
+The window and host both enforce the 7 MiB file limit. Before handing the
+download to the browser, check the Canvas, version, Word file type, name,
+size and every document part against the review. Refuse a mismatch so the
+file can never include text or links the person did not review. Report that
+the download was requested and ask the reader to check Downloads if the
+browser handoff is uncertain.
 
 For **Save as PowerPoint (.pptx)…**, choose one active **Deck** and review
 the outgoing slide text before **Download PPTX**. Number multiple choices
@@ -6056,8 +6088,7 @@ workbook or, for CSV, its first sheet.
 These downloads create independent files. Editing a download leaves Canvas
 unchanged. The reader gets the file directly, with no destination approval,
 receipt or export history entry. The plugin and journal formats used by
-**Save a copy** do not include DOCX, XLSX or CSV. Its PowerPoint option
-continues to save slide pictures.
+**Save a copy** do not include DOCX, XLSX or CSV.
 
 **Save a copy.** In the Canvas menu the person can save the selected
 committed version, including an older version opened from history. The
@@ -6067,6 +6098,26 @@ and reads that version's formats. Neither this request nor preparing a folder
 export refreshes online accounts. A new head never changes the selected copy.
 The same folder is available through **Export…**. Existing Plan, pairing,
 approval, intent and outcome rules apply to both ways in.
+
+**PowerPoint (editable)** is a separate choice under **Format** for the
+built-in folder. The ready folder lists the selected version's active decks
+in document order in `editableDecks`, even without a browser. Number repeated
+choices in **Deck**. Show the reason for an unsupported deck and disable
+review. For unsupported layouts, point to **Print / Save PDF** for a fixed
+copy of the Canvas. Choosing PDF or slide pictures separately keeps their
+usual scope. Neither automatically replaces the requested deck.
+
+Only a folder `pptx` preparation may name `editableDeck: { blockId }`. The
+host resolves that choice again and uses the editable download's filter,
+paper look, timestamp, writer, size limit and reopen check. The approval
+names the deck and slide count and shows the sanitized outgoing slide text,
+omissions, exact file name and size. A different deck or a picture approval
+cannot satisfy that review. The folder receives one verified file through
+its existing port. Only the approval holds the choice and preview. The
+intent and outcome keep the same `pptx` format and digest of the reviewed
+file name and bytes. History and interruption notices say **PowerPoint
+(.pptx)** because the journal does not distinguish the two renderings.
+Plugin contributions and their `pptx` slide pictures are unchanged.
 
 **Export history.** **Save a copy** shows the folder history across versions.
 **Export…** in Canvas and the Artifacts library shows all destinations.

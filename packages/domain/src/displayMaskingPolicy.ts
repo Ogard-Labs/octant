@@ -126,6 +126,27 @@ export function displayText(text: string, options?: DisplayMaskOptions): string 
   return replaceSpans(text, displayMaskSpans(text, options));
 }
 
+/** Labels can collapse whitespace. Match both forms before hiding any part of
+ * a longer match, and keep the caller's original whitespace for presentation. */
+export function displayLabelText(text: string, options?: DisplayMaskOptions): string {
+  if (!options?.enabled) return text;
+  const original = displayMaskSpans(text, options);
+  if (original[0]?.[0] === 0 && original[0][1] === text.length) return replaceSpans(text, original);
+  const line = text.replace(/\s+/g, " ");
+  if (line === text) return replaceSpans(text, original);
+  const folded = displayMaskSpans(line, options);
+  if (folded.length === 0) return replaceSpans(text, original);
+
+  // Each run of whitespace occupies one UTF-16 unit in the folded label.
+  const offsets = [0];
+  for (const match of text.matchAll(/\s+|\S/g)) offsets.push(match.index + match[0].length);
+  const spans = [...original];
+  for (const [start, end] of folded) {
+    spans.push([offsets[start] ?? 0, offsets[end] ?? text.length]);
+  }
+  return replaceSpans(text, mergeSpans(spans));
+}
+
 /** Host only. A display copy made with known forms must never default to passing them through. */
 export function maskedHostDisplayText(
   text: string,
@@ -173,6 +194,10 @@ export function hostDisplayMaskSpans(
     }
   }
 
+  return mergeSpans(spans);
+}
+
+function mergeSpans(spans: DisplayMaskSpan[]): ReadonlyArray<DisplayMaskSpan> {
   spans.sort(([left], [right]) => left - right);
   const merged: DisplayMaskSpan[] = [];
   for (const [start, end] of spans) {

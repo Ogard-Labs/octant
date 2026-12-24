@@ -70,21 +70,33 @@ describe("GitObservationPort", () => {
     });
     const preview = (...commits: string[]) =>
       port.previewBranchOrder(linked, base, commits, signal);
+    const firstTree = gitOutput(root, "rev-parse", `${first}^{tree}`).trim();
+    const thirdTree = gitOutput(root, "rev-parse", `${third}^{tree}`).trim();
     expect(await preview(first, second, third, first)).toEqual({
       kind: "checked",
       steps: [
-        { state: "clean", dependsOn: [] },
-        { state: "clean", dependsOn: [] },
-        { state: "clean", dependsOn: [1] },
-        { state: "included", dependsOn: [] },
+        { state: "clean", commit: first, tree: firstTree, dependsOn: [] },
+        {
+          state: "clean",
+          commit: second,
+          tree: expect.stringMatching(/^[a-f0-9]{40}$/),
+          dependsOn: [],
+        },
+        {
+          state: "clean",
+          commit: third,
+          tree: expect.stringMatching(/^[a-f0-9]{40}$/),
+          dependsOn: [1],
+        },
+        { state: "included", commit: first, dependsOn: [] },
       ],
     });
     expect(await preview(base, third, first)).toEqual({
       kind: "checked",
       steps: [
-        { state: "included", dependsOn: [] },
-        { state: "clean", dependsOn: [3] },
-        { state: "included", dependsOn: [] },
+        { state: "included", commit: base, dependsOn: [] },
+        { state: "clean", commit: third, tree: thirdTree, dependsOn: [3] },
+        { state: "included", commit: first, dependsOn: [] },
       ],
     });
     expect(await preview(first, second, conflict)).toEqual({ kind: "conflict", step: 3 });
@@ -221,6 +233,17 @@ describe("GitObservationPort", () => {
     });
     git(root, "config", "merge.custom.driver", "false");
     expect(await read()).toBeUndefined();
+  });
+
+  it("never treats a partial status record as a clean integration source", async () => {
+    const root = createRepository();
+    const port = recordingPort(
+      () => {},
+      (args) => (args.includes("status") ? { exitCode: 0, stdout: "?? unfinished" } : undefined),
+    );
+    expect(
+      await port.observeIntegrationSource(root, "main", "main", new AbortController().signal),
+    ).toBeUndefined();
   });
 
   it("keeps the reviewed paths and diff on the pinned commit after a branch switch", async () => {

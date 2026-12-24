@@ -4,7 +4,9 @@ import {
   decodeSetSideTaskReporting,
   decodeSideTaskId,
   decodeStartSideTask,
+  type AgentRunId,
   type OctantMode,
+  type SideTask,
   type SideTaskChildState,
   type SideTaskResult,
 } from "@octant/contracts";
@@ -17,6 +19,7 @@ import {
   startSideTask,
   type SideTaskStartDependencies,
 } from "./sideTaskStart";
+import type { SideTaskAgentState } from "./sideTaskAgents";
 import type { SideTaskReportStore } from "./sideTaskReportStore";
 import type { SideTaskStore } from "./sideTaskStore";
 
@@ -38,17 +41,27 @@ export interface SideTaskRouteDependencies extends SideTaskStartDependencies {
     readonly windowId: string;
   }) => boolean | Promise<boolean>;
   /**
-   * Opens a reader of what started children are doing, in the sidebar row
-   * vocabulary, as this window may read it. One reader serves one request, so
+   * What a started agent's run reads now. Absent on a host without agent
+   * runs, and it answers nothing for a run the host no longer holds; the
+   * receipt then says only that the agent was started.
+   */
+  readonly agentState?: (input: {
+    readonly threadId: string;
+    readonly runId: AgentRunId;
+  }) => SideTaskAgentState | undefined;
+  /**
+   * Opens a reader of what started child threads are doing, in the sidebar
+   * row vocabulary, as this window may read it. Only a start made while a
+   * start created a thread has one. One reader serves one request, so
    * children of one mode answer from the same navigation read. A child that
    * cannot be read answers `undefined`: the receipt then says nothing rather
    * than guessing. Absent on a host that cannot read thread activity.
    */
   readonly childStates?: (windowId: string) => SideTaskChildStateReader;
   /**
-   * The report journal a started child's reporting switch writes to. Absent
-   * on a host without report-back, where the action refuses and reads omit
-   * the field.
+   * The report journal a started child thread's reporting switch writes to.
+   * Absent on a host without report-back, where the action refuses and reads
+   * omit the field.
    */
   readonly reports?: Pick<SideTaskReportStore, "setReporting" | "reportingOn">;
   readonly now?: () => number;
@@ -65,17 +78,34 @@ function json(data: unknown, status: number, origin: string | null): Response {
   });
 }
 
+/**
+ * A refusal the card shows is a conflict with what the thread holds now, not
+ * a denial of the window: the client reads a 401 or 403 as "this window may
+ * not act here" and shows no card message, so the outside-content question
+ * must not travel as one.
+ */
+const REFUSAL_STATUS = {
+  "not-found": 404,
+  "already-settled": 409,
+  "target-unavailable": 409,
+  "turn-running": 409,
+  "outside-content": 409,
+} as const satisfies Record<
+  Extract<SideTaskResult, { readonly kind: "side-task-refused" }>["reason"],
+  number
+>;
+
 function statusFor(result: SideTaskResult): number {
-  if (result.kind !== "side-task-refused") return 200;
-  return result.reason === "not-found" ? 404 : 409;
+  return result.kind === "side-task-refused" ? REFUSAL_STATUS[result.reason] : 200;
 }
 
 /**
- * A thread's side-task offers: read them, start one in a new thread or
- * continue it in this one with an explicit confirmation, or dismiss it. The
- * thread the offer came from is what the window must be allowed to act on,
- * checked before anything is created or sent; a new thread then carries its
- * own.
+ * A thread's side-task offers: read them, start one as an agent of this
+ * thread or continue it in this thread with an explicit confirmation, or
+ * dismiss it. The thread the offer came from is what the window must be
+ * allowed to act on, checked before anything is started or sent. Starting is
+ * the one request by which a person starts an agent: one agent, from one open
+ * offer of this thread, through the admission that thread's own agent meets.
  */
 export function createSideTaskRouteHandler(dependencies: SideTaskRouteDependencies) {
   const now = dependencies.now ?? Date.now;
@@ -114,15 +144,25 @@ export function createSideTaskRouteHandler(dependencies: SideTaskRouteDependenci
       const sideTasks = dependencies.store.read(threadId);
       const reports = dependencies.reports;
       const childState = dependencies.childStates?.(windowId);
-      if (sideTasks === undefined || (childState === undefined && reports === undefined)) {
-        return json({ sideTasks }, 200, origin);
-      }
-      // The child's live state and reporting switch are read-time
-      // enrichment: they ride on the task view but are never journaled, and
-      // each is simply absent when the host cannot answer it.
+      // What a start made is read now and rides on the task view: an agent's
+      // run state and result delivery, or an older start's thread state and
+      // reporting switch. None of it is journaled here, and each is simply
+      // absent when the host cannot answer it.
       const tasks = await Promise.all(
-        sideTasks.tasks.map(async (task) => {
-          if (task.status !== "started" || task.startedThreadId === undefined) return task;
+        sideTasks.tasks.map(async (task): Promise<SideTask> => {
+          if (task.status !== "started") return task;
+          if (task.startedRunId !== undefined) {
+            const agent = dependencies.agentState?.({ threadId, runId: task.startedRunId });
+            if (agent === undefined) return task;
+            return {
+              ...task,
+              agentStatus: agent.status,
+              ...(agent.resultDelivery === undefined
+                ? {}
+                : { agentResultDelivery: agent.resultDelivery }),
+            };
+          }
+          if (task.startedThreadId === undefined) return task;
           const state = await childState?.({
             mode: task.offer.mode,
             threadId: task.startedThreadId,
@@ -165,6 +205,7 @@ export function createSideTaskRouteHandler(dependencies: SideTaskRouteDependenci
         windowId,
         sideTaskId: String(command.sideTaskId),
         context: command.context,
+        allowOutsideContent: command.allowOutsideContent,
       });
       return json(result, statusFor(result), origin);
     }
@@ -218,9 +259,10 @@ export function createSideTaskRouteHandler(dependencies: SideTaskRouteDependenci
 }
 
 /**
- * The person stops or resumes the reports a started child owes this thread.
- * Only a started task has a child thread to switch; anything else is the
- * same refusal a dismissal of it would give.
+ * The person stops or resumes the reports a started child thread owes this
+ * thread. Only a start that created a thread has one to switch: an agent's
+ * result comes back as an agent result, with no report to stop. Anything else
+ * is the same refusal a dismissal of it would give.
  */
 function setSideTaskReporting(
   dependencies: SideTaskRouteDependencies,

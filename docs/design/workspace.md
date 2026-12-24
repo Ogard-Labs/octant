@@ -1024,8 +1024,9 @@ Waiting (maintainer request, 2026-11-25; extended across Work and Code,
 2026-11-26) is a Work or Code thread between turns that still waits on any item
 shown in its unified waiting row: live background tasks, a pull request in Code
 (its agent's watch, or babysitting or Auto-fix it repairs), a pending or missed
-wake-up, or a working subagent (managed run, provider-started child observed
-since host start, or started side-task child thread). The host projects the
+wake-up, or a working subagent (managed run, an agent started from a side task
+among them, provider-started child observed since host start, or a thread a
+side task started before side tasks ran as agents). The host projects the
 earliest start of those waits as the thread's `waitingSince`, never while a
 turn runs or waits on the person, and never for a settled or archived thread,
 and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
@@ -1059,8 +1060,9 @@ cannot rank the same facts differently.
   snoozed or settled thread says where it rests instead. A Work turn stopped
   on a limit, a stop a move released included, is therefore not reported as
   waiting on the person unless a request or a child also waits, so it raises no
-  Needs you row, Inbox entry or early wake, as in Chat and Code. A side task's
-  receipt still reads such a child as needing the person.
+  Needs you row, Inbox entry or early wake, as in Chat and Code. The receipt of
+  a side task that started a thread still reads such a child as needing the
+  person.
 - **Failed** says the host reported that the thread's latest turn failed and no
   retry or later turn has replaced it (maintainer decision, 2026-12-13: rows
   read Failed until a later turn replaces it, not only while unread). The row
@@ -1384,28 +1386,36 @@ the rest continue. Read marks, Wake, Un-settle and wholly refused actions
 leave no Undo. The settle rules above are unchanged.
 
 **A thread is not settled before its side tasks and child work are done**
-(maintainer decision, 2026-11-25). The host decides this for every way of
-settling, in Chat, Work and Code: a person's Settle is refused with a sentence
-naming the remaining work, and automatic settlement skips the thread. This includes
-a started side task whose thread works or needs the person (its receipt's
-Working and Needs you), one whose report is still owed here, or a child run
-that still runs, Octant-managed or the provider's own. A provider's child
-counts by its last report since this host started, because a report is not
-proof of a process and a host that stopped took its children along. A finished
-child run whose result is only unread does not refuse a person's Settle; the
-two passes still leave such a thread alone. Done is a child that is quiet with
-no report owed, or archived, deleted or purged. Only the thread's own
-children count, a side-task offer nobody started never holds it, and stopping a
-child's reports does not make a working child done. A report the parent's own state keeps from
-being delivered (a Work thread marked Done, a mode that is off, a Code worktree
-that was cleaned up) does not hold the settle, so there is always a way out; a
-report waiting only for the thread's running turn does, since that turn's end
-delivers it. A settle skipped for this is not tried again on a timer. A child
-the person continues after the parent settled brings the parent back with its
-report.
+(maintainer decision, 2026-11-25). While child work remains, the host refuses
+**Settle** in Chat, Work and Code and names the remaining work. Automatic
+settlement skips the thread. Restoring a legacy Done mark leaves the thread
+open while that work continues.
+
+Only the thread's own children count. An agent started from a side task counts
+once, as a child run. The refusal names it by the offer's title. An offer
+nobody started never blocks settlement. For a side task started as a separate
+thread in an older build, the parent stays open while the child is working,
+needs the person or still owes a report. Stopping reports does not make a
+working child done. Archived, deleted and purged children no longer count.
+
+A running child blocks settlement whether Octant or the provider manages it.
+For a provider's child, use its last report since this host started. A stopped
+host took its children with it. A person can settle the thread even if a
+finished child's result is unread. The pull request rules wait until the
+result is acknowledged.
+
+A pending report does not block settlement when the parent cannot receive it
+because a Work thread is marked Done, the mode is off or the Code worktree
+has been cleaned up. A report waiting only for the parent's turn to end
+blocks settlement until delivery. A refused **Settle** request must be made
+again. Automatic rules check eligibility on their next pass. If the person
+continues a child after the parent settles, the child's report brings the
+parent back.
 
 **A side task's report keeps the parent's snooze** (maintainer decision,
-2026-11-25). Its turn runs while the parent stays hidden until the same wake
+2026-11-25). Reports come only from a thread a side task started before side
+tasks ran as agents; an agent started from a side task delivers its result as
+a managed child result, under that delivery's rules. A report's turn runs while the parent stays hidden until the same wake
 time, in Chat, Work and Code. Besides the wakes above, the snooze ends early
 when that turn fails; one that completes, or that the person stops, wakes
 nothing, and a usage-limit snooze keeps its own rules. A snooze that had
@@ -1826,6 +1836,17 @@ supply only a result. Distinguish cached results, missing results and errors,
 including a stored zero or false. A cached result may be stale. Never calculate
 formulas or follow references.
 
+For a local workbook, keep the leading rows and columns frozen when the
+worksheet has one normal left-to-right sheet view and one `frozen` or
+`frozenSplit` pane. Read whole row and column counts from `ySplit` and
+`xSplit`. A missing axis is zero. Ignore the saved scroll position and
+active pane. Never infer a split from the first row or `topLeftCell`.
+Keep the grid readable and flag an unsupported layout for ordinary split
+windows, ambiguous views, invalid counts or a split beyond the decoded grid.
+Do not expand a sheet to fit a pane. Send only the counts or an unsupported
+marker on the first row window of that worksheet, within the existing chunk
+and render limits. Prefer cell data if the hint cannot fit.
+
 For local Document previews, use the workbook's 1900 or 1904 date system
 (1900 when omitted). Read the cell's number format only from the workbook's
 internal styles part. Show recognizable calendar dates as `YYYY-MM-DD`,
@@ -1852,7 +1873,7 @@ internal notes part linked by the current slide.
 
 The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts with
 Office namespaces, reject DTDs and use only internal package relationships.
-Word structure, formula details, slide table ranges and speaker notes travel
+Word structure, formula details, frozen panes, slide table ranges and speaker notes travel
 only in authorized local file chunks, including on a cache hit. They use the
 existing chunk and render budgets. Prefer paragraph text when Word structure
 does not fit. Omit slide table ranges when the slide text is clipped or the
@@ -2293,13 +2314,22 @@ existing positions and patches only the corresponding XML in memory.
   complex fields are unsupported.
 - **Excel** uses the existing CSV view of the first visible, first-listed
   worksheet at `xl/worksheets/sheet1.xml`. It accepts changes to existing
-  plain inline or shared strings, numbers within Excel's precision and range,
-  and booleans of the same type. A shared string must contain a single plain
-  text node. The host checks references on every sheet before it reuses or
-  adds a string. Other cells keep their original references and text. Text
-  starting with `=` stays text. The host refuses edits to rich or phonetic
-  strings, formulas, cached results or grid structure, and edits on a sheet
-  with table definitions.
+  inline or shared strings, numbers within Excel's precision and range,
+  and booleans of the same type. The CSV view includes all visible text runs
+  and excludes phonetic annotations. Preview and revision normalize literal
+  XML line endings before decoding character references. A change to
+  formatted text must fit one unambiguous stretch of runs with byte-identical
+  or absent `rPr` properties. The host checks supported font attributes
+  and their values, keeps each run and marks new edge spaces for
+  preservation. Text starting with `=` stays text.
+  The host checks references on every sheet before it reuses or adds a
+  shared string. It splits off an edited copy when another cell needs the
+  original. Later splits can reuse unreferenced, supported entries without
+  renumbering other cells. Reuse of formatted text requires identical markup,
+  so matching words cannot transfer a different style. Other cells keep their
+  references, text and formatting. The host refuses changes across styles, ambiguous
+  insertions, edits to phonetic strings, unsupported run properties, formulas,
+  cached results or grid structure, and edits on a sheet with table definitions.
   The host clears cached formula values and nonnumeric result types on every
   sheet and requests full recalculation on open. A cleared result is missing,
   even when the old formula value was an error. Literal errors and cell styles

@@ -58,6 +58,76 @@ describe("an export's frame theme", () => {
 });
 
 describe("canvas export contracts", () => {
+  it("binds an editable deck only to a folder PPTX request and a single reviewed file", () => {
+    const request = {
+      schemaVersion: 1,
+      kind: "canvas-export-prepare",
+      canvasId,
+      versionId,
+      expectedSequence: 1,
+      targetId: "folder-on-this-mac",
+      format: "pptx",
+    };
+    const editableDeck = { blockId: "deck" };
+    expect(decodeCanvasExportPrepareRequest(request)).toEqual(request);
+    const selected = { ...request, editableDeck };
+    expect(decodeCanvasExportPrepareRequest(selected)).toEqual(selected);
+    for (const invalid of [
+      { targetId: "reading-copy" },
+      { format: "pdf" },
+      { frames: { blockId: "site", frameIds: ["home"] } },
+      { editableDeck: {} },
+      { editableDeck: { ...editableDeck, preview: "forged" } },
+    ]) {
+      expect(() => decodeCanvasExportPrepareRequest({ ...selected, ...invalid })).toThrow();
+    }
+    const card = {
+      schemaVersion: 1,
+      kind: "canvas-export-approval",
+      approvalId,
+      canvasId,
+      versionId,
+      sequence: 1,
+      targetId: request.targetId,
+      destinationLabel: "A folder on this computer",
+      destinationPath: "/Users/example/Launch.pptx",
+      format: "pptx",
+      title: "Launch",
+      files: [{ name: "Launch.pptx", byteLength: 20 }],
+      editableDeck: {
+        ...editableDeck,
+        title: "Review",
+        preview: "Basic\nResearch highlights",
+        slideCount: 2,
+      },
+      payloadDigest: digest,
+      byteLength: 20,
+      expiresAt: "2026-08-01T21:10:00.000Z",
+    };
+    expect(decodeCanvasExportApprovalCard(card)).toEqual(card);
+    for (const invalid of [
+      { format: "pdf" },
+      { targetId: "reading-copy" },
+      { files: [...card.files, ...card.files] },
+      { files: [{ name: "Other.pptx", byteLength: 20 }] },
+      {
+        destinationPath: "/Users/example/Launch.pdf",
+        files: [{ name: "Launch.pdf", byteLength: 20 }],
+      },
+      { replacesExisting: true },
+      { destinationVisibility: "public" },
+      { byteLength: 19 },
+      { drawsDesignFrames: true },
+      { editableDeck: { ...card.editableDeck, preview: "Notes\n/private/notes.txt" } },
+      { editableDeck: { ...card.editableDeck, preview: "Notes\nBasic dGVzdGluZw==" } },
+      {
+        editableDeck: { ...card.editableDeck, preview: "Notes\nhttps://example.test/?token=test" },
+      },
+    ]) {
+      expect(() => decodeCanvasExportApprovalCard({ ...card, ...invalid })).toThrow();
+    }
+  });
+
   it("limits history to bounded receipt summaries without public or management URLs", () => {
     const entry = {
       exportId,

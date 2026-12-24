@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 import { decodeCanvasBlockId, decodeCanvasVersionId } from "@octant/contracts/canvas";
-import { CANVAS_PPTX_MIME_TYPE } from "@octant/contracts/canvas-export";
+import { CANVAS_DOCX_MIME_TYPE, CANVAS_PPTX_MIME_TYPE } from "@octant/contracts/canvas-export";
 import { expect, it, vi } from "vitest";
 import {
   quarterlyCanvasId as canvasId,
   roadmapCanvasId,
 } from "../projects/canvasInventoryFixtures";
+import { buildCanvasDocx, canvasDocxPreview } from "@octant/domain";
+import { bytesToBase64 } from "../preview/renderedFileKind";
+import { canvasFixture } from "./test-fixtures";
 import { saveCanvasHtmlFile } from "./canvasHtmlFile";
 
 it("downloads only an editable PowerPoint response for the requested Canvas and version", async () => {
@@ -58,6 +61,63 @@ it("downloads only an editable PowerPoint response for the requested Canvas and 
     expect(blob?.type).toBe(CANVAS_PPTX_MIME_TYPE);
     expect(await blob?.text()).toBe("slides");
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:pptx");
+  } finally {
+    click.mockRestore();
+    URL.createObjectURL = original;
+    URL.revokeObjectURL = revoke;
+  }
+});
+
+it("passes only the reviewed Word file to the browser, even for a same-size change", async () => {
+  const versionId = decodeCanvasVersionId("33333333-3333-4333-8333-333333333333");
+  const request = {
+    schemaVersion: 1,
+    kind: "canvas-html-file",
+    canvasId,
+    versionId,
+    form: "docx",
+  } as const;
+  const preview = canvasDocxPreview(canvasFixture);
+  if (preview.kind !== "ready") throw new Error("Expected a Word preview");
+  const bytes = buildCanvasDocx(canvasFixture, new Date("2026-03-09T10:00:00Z"));
+  const result = {
+    kind: "ready-binary",
+    canvasId,
+    versionId,
+    fileName: "Signed Q3 report.docx",
+    mimeType: CANVAS_DOCX_MIME_TYPE,
+    base64: bytesToBase64(bytes),
+  } as const;
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  const create = vi.fn((_blob: Blob) => "blob:docx");
+  const original = URL.createObjectURL;
+  const revoke = URL.revokeObjectURL;
+  URL.createObjectURL = create;
+  URL.revokeObjectURL = vi.fn();
+  try {
+    for (const mismatch of [
+      { mimeType: CANVAS_PPTX_MIME_TYPE },
+      { canvasId: roadmapCanvasId },
+      { versionId: decodeCanvasVersionId("44444444-4444-4444-8444-444444444444") },
+      { fileName: "Different.docx" },
+      { base64: bytesToBase64(buildCanvasDocx({ ...canvasFixture, title: "Signed Q4 report" })) },
+    ]) {
+      expect(
+        await saveCanvasHtmlFile(async () => ({ ...result, ...mismatch }), request, preview),
+      ).toMatch(/selected version|differs from the preview/);
+    }
+    expect(
+      await saveCanvasHtmlFile(async () => Promise.reject(new Error("Offline")), request, preview),
+    ).toContain("Word file could not be made");
+    expect(create).not.toHaveBeenCalled();
+    expect(await saveCanvasHtmlFile(async () => result, request, preview)).toBe(
+      "Download requested for Signed Q3 report.docx.",
+    );
+    expect(click).toHaveBeenCalledOnce();
+    const blob = create.mock.calls[0]?.[0];
+    expect(blob?.type).toBe(CANVAS_DOCX_MIME_TYPE);
+    expect(await blob?.arrayBuffer()).toEqual(bytes.buffer);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:docx");
   } finally {
     click.mockRestore();
     URL.createObjectURL = original;

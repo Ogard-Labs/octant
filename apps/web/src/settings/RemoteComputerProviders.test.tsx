@@ -13,6 +13,7 @@ import { defaultShellSettings } from "@octant/domain";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { connectStack } from "../connect/connectHub.test-support";
 import { readyPairedBridge } from "../host/pairedComputerTestBridge.test-support";
 import {
   HostNetworkNameContext,
@@ -20,6 +21,7 @@ import {
   useHostNetworkName,
   useHostPlatform,
 } from "../platform";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { ProviderSettingsView } from "../providers/ProviderSettingsView";
 import { providerSettingsViewProps } from "../providers/providerSettingsViewProps";
 import { ProviderComputerPicker } from "./ProviderComputerPicker";
@@ -348,6 +350,74 @@ describe("RemoteComputerProviderScope", () => {
 });
 
 describe("SettingsView provider computer switching", () => {
+  it("keeps the same masked computer in the picker, page title and reconnect action after a reorder", async () => {
+    const user = userEvent.setup();
+    const bridge = await readyPairedBridge([]);
+    const reconnect = vi.fn();
+    const local: FederatedHostTransportSlot = {
+      kind: "local",
+      hostId: LOCAL_HOST_ID,
+      displayName: "Linden",
+      state: { kind: "local-ready" },
+    };
+    const first: FederatedHostTransportSlot = {
+      kind: "remote",
+      hostId: DEVBOX_ID,
+      displayName: "Birch",
+      state: { kind: "connecting", hostId: String(DEVBOX_ID), displayName: "Birch" },
+    };
+    const second: FederatedHostTransportSlot = {
+      kind: "remote",
+      hostId: OTHER_ID,
+      displayName: "Chestnut",
+      state: { kind: "unavailable", reason: "offline" },
+      bridge: { ...bridge, reconnect },
+    };
+    const { transports } = connectStack();
+    const pane = (enabled: boolean, slots: readonly FederatedHostTransportSlot[]) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <SettingsView
+          hostFederationTransports={{ ...transports, list: () => [local, ...slots] }}
+          initialDeepLink={{ section: "providers" }}
+          nativeBoundsAvailable
+          onResetLayout={vi.fn()}
+          onResetNativeBounds={vi.fn()}
+          onSearchChange={vi.fn()}
+          onSettingsChange={vi.fn()}
+          search=""
+          settings={defaultShellSettings()}
+          sidebarVibrancySupported
+        />
+      </SettingsDisplayMaskContext>
+    );
+    try {
+      const view = render(pane(false, [first, second]));
+      const picker = screen.getByRole("combobox", { name: "Computer" });
+      expect(picker).toHaveTextContent("Linden");
+      await user.click(picker);
+      expect(await screen.findByRole("option", { name: "Chestnut (offline)" })).toBeVisible();
+      view.rerender(pane(true, [first, second]));
+      const names = /Linden|Birch|Chestnut|Hazel/;
+      expect(document.body.innerHTML).not.toMatch(names);
+      expect(screen.getByRole("option", { name: "Computer 1 (connecting)" })).toBeVisible();
+      await user.click(screen.getByRole("option", { name: "Computer 2 (offline)" }));
+      expect(await screen.findByText("Computer 2 is offline")).toBeVisible();
+      expect(screen.getByTitle("Providers and model endpoints on Computer 2.")).toBeVisible();
+      expect(screen.getByText("Viewing and changing providers on Computer 2.")).toBeVisible();
+      const renamed = { ...second, displayName: "Hazel" };
+      view.rerender(pane(true, [renamed, first]));
+      expect(picker).toHaveTextContent("Computer 2 (offline)");
+      expect(document.body.innerHTML).not.toMatch(names);
+      await user.click(screen.getByRole("button", { name: "Reconnect" }));
+      expect(reconnect).toHaveBeenCalledTimes(1);
+      view.rerender(pane(false, [renamed, first]));
+      expect(screen.getByTitle("Providers and model endpoints on Hazel.")).toBeVisible();
+      expect(screen.getByText("Hazel is offline")).toBeVisible();
+    } finally {
+      bridge.disconnect();
+    }
+  });
+
   it("edits provider, agent and thread settings on the same computer without changing local settings", async () => {
     const user = userEvent.setup();
     const sent: URL[] = [];

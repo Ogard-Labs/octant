@@ -1,3 +1,8 @@
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  decodeCanvasVersionId,
+} from "@octant/contracts/canvas";
 import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
 import { decodeCodeBranchConflicts } from "@octant/contracts/code-branch-preview";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
@@ -5,10 +10,12 @@ import { decodeCodeChangesSinceMessageResult } from "@octant/contracts/code-chan
 import { decodeAggregateVersion } from "@octant/contracts/events";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { createRoot } from "react-dom/client";
+import { PlanBlock } from "../canvas/blocks/PlanBlock";
 import { BoardBranchConflicts } from "../code/BoardBranchConflicts";
 import "../code/board-branch-preview.css";
 import { CodeMessageReview } from "../code/CodeMessageReview";
 import { SnoozeDialog } from "../projects/ThreadSnoozeDialog";
+import "../styles/canvas.css";
 import { TranscriptWindow } from "../transcript/TranscriptWindow";
 import { IconDefaults } from "../ui/IconDefaults";
 
@@ -34,7 +41,7 @@ host.className = "visual-check";
 host.dataset.returnProbe = "";
 document.body.append(host);
 const root = createRoot(host);
-type Step = "read" | "review" | "return" | "snooze" | "conflicts";
+type Step = "read" | "review" | "return" | "snooze" | "conflicts" | "plan";
 
 declare global {
   interface Window {
@@ -46,6 +53,44 @@ declare global {
 document.getElementById("root")?.setAttribute("hidden", "");
 window.showThreadReturn = (step) => {
   const key = `return-${window.innerWidth}`;
+  if (step === "plan") {
+    const block = decodeCanvasBlock({
+      kind: "plan",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "release",
+      title: "Prepare the release",
+      phases: [{ phaseId: "prep", title: "Preparation" }],
+      tasks: [
+        { taskId: "notes", phaseId: "prep", title: "Write notes", status: "todo" },
+        { taskId: "build", phaseId: "prep", title: "Build packages", status: "todo" },
+        {
+          taskId: "review",
+          phaseId: "prep",
+          title: "Review release",
+          status: "todo",
+          dependsOn: ["notes", "build"],
+        },
+      ],
+    });
+    if (block.kind !== "plan") throw Error("Expected a release plan");
+    const selected = {
+      versionId: decodeCanvasVersionId("20000000-0000-4000-8000-000000000007"),
+      sequence: 2,
+    };
+    const preview = {
+      selected,
+      head: selected,
+      checking: false,
+      unsaved: false,
+      refresh: async () => undefined,
+    };
+    root.render(
+      <IconDefaults>
+        <PlanBlock block={block} runtime={{ preview }} />
+      </IconDefaults>,
+    );
+    return;
+  }
   if (step === "conflicts") {
     const other = decodeCodeThreadId("20000000-0000-4000-8000-000000000005");
     const first = {

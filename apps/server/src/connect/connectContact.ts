@@ -237,8 +237,10 @@ export class ConnectContact {
         this.#connected = true;
         this.#attempt = 0;
         this.#problem = undefined;
-        // What changed while the first message was on its way.
+        // What changed while the first message was on its way, here or there:
+        // Connect tells of a change only to whoever is in contact by then.
         this.#tellReach();
+        this.#options.circleChanged();
       } else if (message.kind === "connection") {
         this.#open(message.connectionId, message.pairingKeyFingerprint);
       } else if (message.kind === "circle") {

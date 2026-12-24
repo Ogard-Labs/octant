@@ -63,7 +63,7 @@ function runFormat(run: OfficeNode, node: OfficeNode): string | undefined {
 
 function editRun(node: OfficeNode, value: string, edits: OfficeEdit[]): void {
   if (
-    node.name === "w:t" &&
+    (node.name === "w:t" || node.name === "t") &&
     value.trim() !== value &&
     node.attributes.get("xml:space") !== "preserve"
   ) {
@@ -123,10 +123,6 @@ function paragraphRuns(
   return runs;
 }
 
-/**
- * A plain text edit needs exactly one possible owner, even for repeated
- * text or insertions on a style boundary.
- */
 function editParagraph(
   paragraph: OfficeNode,
   next: string,
@@ -137,7 +133,20 @@ function editParagraph(
   const nodes = [...officeDescendants(paragraph, prefix + ":t")];
   const text = nodes.map(officeText).join("");
   if (text === next) return;
-  const runs = paragraphRuns(paragraph, nodes, prefix);
+  editRuns(text, paragraphRuns(paragraph, nodes, prefix), next, edits, allowJoining);
+}
+
+/**
+ * A plain text edit needs exactly one possible owner, even for repeated
+ * text or insertions on a style boundary.
+ */
+export function editRuns(
+  text: string,
+  runs: readonly TextRun[],
+  next: string,
+  edits: OfficeEdit[],
+  allowJoining = true,
+): void {
   let prefixLength = 0;
   let suffixLength = 0;
   while (prefixLength < text.length && text[prefixLength] === next[prefixLength]) prefixLength++;

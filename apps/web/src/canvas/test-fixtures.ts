@@ -1,4 +1,8 @@
-import { CANVAS_SCHEMA_VERSION, type CanvasDefinition } from "@octant/contracts/canvas";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasDefinition,
+  type CanvasDefinition,
+} from "@octant/contracts/canvas";
 import { loginSequenceExample, orderStateExample, settingsScreenExample } from "@octant/domain";
 import { decodeCanvasActionBlock, type CanvasActionBlock } from "@octant/contracts/canvas-actions";
 
@@ -226,6 +230,36 @@ export const canvasFixture = {
     settingsScreenExample,
   ],
 } as unknown as CanvasDefinition;
+
+/** A saved document with a mix of editable content, media and discarded text. */
+export function earlierWordDocument() {
+  return decodeCanvasDefinition({
+    ...canvasFixture,
+    title: "Earlier report",
+    blocks: [
+      {
+        ...base,
+        kind: "rich-text",
+        blockId: "text",
+        text: "**Approved** text\n/private/details.txt",
+      },
+      ...canvasFixture.blocks.filter((block) =>
+        ["image", "metric", "chart", "table"].includes(block.kind),
+      ),
+      { ...base, kind: "rich-text", blockId: "old", text: "Discarded budget" },
+    ],
+    directions: [
+      {
+        directionId: "old",
+        name: "Old plan",
+        status: "discarded",
+        origin: { versionId: "22222222-2222-4222-8222-222222222222", sequence: 1, blockId: "text" },
+        blockIds: ["old"],
+        createdAt: chatProvenance.createdAt,
+      },
+    ],
+  });
+}
 
 /** An unsafe payload (e.g. a javascript: link) that must fail closed at render. */
 export const unsafeLinkFixture = {

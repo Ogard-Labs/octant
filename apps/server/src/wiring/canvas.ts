@@ -1396,6 +1396,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         canvasId: version.canvasId,
         versionId: version.versionId,
         sequence: version.sequence,
+        createdAt: version.createdAt,
         title: version.definition.title,
         blocks: version.definition.blocks,
         definition: version.definition,

@@ -74,6 +74,11 @@ export interface ThreadWaitsSubagentPort {
   readonly readObservationsForThreads?: (
     threadIds: ReadonlyArray<string>,
   ) => ReadonlyMap<string, ReadonlyArray<AgentObservedChild>>;
+  /**
+   * What a managed run's row is called: the title of the side-task offer the
+   * person started it from, else its task. Absent names every run by its task.
+   */
+  readonly runName?: (entry: AgentRunParentSummaryEntry) => string;
   readonly startedSideTasksOf: (parentThreadId: string) => ReadonlyArray<{
     readonly childThreadId: string;
     readonly offer: SideTaskOffer;
@@ -375,7 +380,7 @@ export class ThreadWaitsService {
       items.push({
         kind: "managed",
         id: String(entry.runId),
-        task: boundedTask(entry.task, "Working agent"),
+        task: boundedTask(this.#deps.subagents.runName?.(entry) ?? entry.task, "Working agent"),
         status: entry.lifecycleStatus,
         startedAt,
         stoppable,

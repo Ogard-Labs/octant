@@ -57,6 +57,9 @@ import {
 import type { CanvasPublicShareDocument } from "@octant/contracts/canvas-public-share";
 import {
   buildCanvasPublicShareDocument,
+  canvasDeckExportText,
+  canvasEditableDeck,
+  canvasEditableSlidePreview,
   canvasShareActiveBlocks,
   canvasShareImageKey,
   CanvasSharePolicyRejected,
@@ -84,6 +87,7 @@ import {
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { Schema } from "effect";
 import { CanvasExportHistoryProjection } from "./canvasExportHistory";
+import { renderCanvasEditablePowerPoint } from "./canvasEditableExport";
 import { renderArtifactDocument, type ArtifactDocumentRender } from "./artifactDocumentRender";
 import type { CanvasDesignFontResolutionTarget } from "./canvasFontCatalogService";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
@@ -123,6 +127,8 @@ export interface CanvasExportDocument {
   readonly canvasId: CanvasId;
   readonly versionId: CanvasVersionId;
   readonly sequence: number;
+  /** Needed for the selected version's editable Office file. */
+  readonly createdAt?: UtcTimestamp;
   readonly title: string;
   readonly blocks: ReadonlyArray<CanvasBlock>;
   /**
@@ -336,7 +342,7 @@ export class CanvasExportService {
             facts: binding.facts,
           })),
         ),
-        presentsDeck(document),
+        document,
         pictures,
       ).filter(included),
       unconfirmed: (this.#unconfirmed.get(String(canvasId)) ?? [])
@@ -509,35 +515,52 @@ export class CanvasExportService {
     }
 
     const binding = this.#soleTargetBinding(offer.targetId, document.canvasId);
-    // A Canvas wearing a look draws its themed designs in the look, not in
-    // the theme of the window that asked.
-    const frameTheme =
-      canvasLookFrameTheme(document.definition?.designSystem) ?? request.frameTheme;
-    // A running design written in JSX is drawn as plain script, from a
-    // transform that loads only for one.
-    await loadCanvasJsxTransform(document.blocks);
-    const rendered = isCanvasExportPictureFormat(request.format)
-      ? await this.#renderPictures(document, request.format, frameTheme, request.frames)
-      : request.frames !== undefined
-        ? refused("malformed", "Only a PNG or PDF export chooses frames.")
-        : renderText(
-            document,
-            request.format,
-            frameTheme,
-            this.#clock(),
-            request.format === "share-document" &&
-              document.definition !== undefined &&
-              this.#resolveShareImages !== undefined
-              ? await this.#resolveShareImages(document.definition, {
-                  canvasId: document.canvasId,
-                  versionId: document.versionId,
-                })
-              : undefined,
-            request.format === "html"
-              ? await this.#resolveDocumentFonts(document, frameTheme)
-              : undefined,
-          );
+    let rendered: Rendered | CanvasExportRefusal;
+    if (request.editableDeck !== undefined) {
+      if (
+        request.format !== "pptx" ||
+        request.targetId !== FOLDER_EXPORT_TARGET_ID ||
+        request.frames !== undefined ||
+        binding?.identity !== undefined
+      ) {
+        return refused("malformed", "Only a folder PowerPoint copy can select an editable deck.");
+      }
+      rendered = renderEditableDeckCopy(document, request.editableDeck);
+    } else {
+      // An editable deck never draws designs or loads their transforms.
+      const frameTheme =
+        canvasLookFrameTheme(document.definition?.designSystem) ?? request.frameTheme;
+      await loadCanvasJsxTransform(document.blocks);
+      if (isCanvasExportPictureFormat(request.format)) {
+        rendered = await this.#renderPictures(document, request.format, frameTheme, request.frames);
+      } else {
+        if (request.frames !== undefined) {
+          return refused("malformed", "Only a PNG or PDF export chooses frames.");
+        }
+        rendered = renderText(
+          document,
+          request.format,
+          frameTheme,
+          this.#clock(),
+          request.format === "share-document" &&
+            document.definition !== undefined &&
+            this.#resolveShareImages !== undefined
+            ? await this.#resolveShareImages(document.definition, {
+                canvasId: document.canvasId,
+                versionId: document.versionId,
+              })
+            : undefined,
+          request.format === "html"
+            ? await this.#resolveDocumentFonts(document, frameTheme)
+            : undefined,
+        );
+      }
+    }
     if (rendered.kind === "refused") return decodeCanvasExportPrepareResult(rendered);
+    const title =
+      request.editableDeck === undefined
+        ? document.title
+        : canvasDeckExportText(document.title, "Canvas");
     const approvalId = decodeApprovalId(this.#uuid());
     let output: CanvasExportRenderedOutput;
     try {
@@ -545,7 +568,7 @@ export class CanvasExportService {
         schemaVersion: 1,
         kind: "canvas-export-output",
         format: rendered.format,
-        title: document.title,
+        title,
         ...(rendered.kind === "text"
           ? {
               body: rendered.body,
@@ -631,11 +654,10 @@ export class CanvasExportService {
     const expiresAtMs = nowMs + CANVAS_EXPORT_APPROVAL_TTL_MS;
     let card: CanvasExportApprovalCard;
     try {
-      // Use the reviewed names in the picture list and its digest. A numbered
-      // copy has the same bytes but the names are part of a picture payload.
+      // A numbered copy has the same bytes but the reviewed names are part of the digest.
       if (
         destination instanceof FolderCopyDestination &&
-        rendered.kind === "pictures" &&
+        rendered.kind === "files" &&
         rendered.files.some((file, index) => file.name !== destination.names[index])
       ) {
         const files = rendered.files.map((file, index) => ({
@@ -662,7 +684,7 @@ export class CanvasExportService {
         targetId: offer.targetId,
         destinationLabel: offer.label,
         format: rendered.format,
-        title: document.title,
+        title,
         ...(destination?.path === undefined
           ? {}
           : {
@@ -1503,7 +1525,7 @@ export class CanvasExportService {
             ? slides.length + (subject.frames?.length ?? 0)
             : undefined;
     return {
-      kind: "pictures",
+      kind: "files",
       subject: subject.kind,
       format,
       files,
@@ -1541,13 +1563,14 @@ type Rendered =
       readonly card: Pick<CanvasExportApprovalCard, "payload" | "writesDesignMarkup" | "images">;
     }
   | {
-      readonly kind: "pictures";
+      readonly kind: "files";
       readonly subject: CanvasExportPictureRequest["subject"]["kind"];
       readonly format: CanvasExportPictureFormat;
       readonly files: ReadonlyArray<{ readonly name: string; readonly bytes: Uint8Array }>;
       readonly byteLength: number;
       readonly payloadDigest: ReturnType<typeof decodeCanvasExportPayloadDigest>;
       readonly card: {
+        readonly editableDeck?: CanvasExportApprovalCard["editableDeck"];
         readonly files: ReadonlyArray<{ readonly name: string; readonly byteLength: number }>;
         readonly pages?: number;
         readonly drawsDesignFrames?: true;
@@ -1555,6 +1578,37 @@ type Rendered =
         readonly frames?: CanvasExportChosenFrames;
       };
     };
+
+function renderEditableDeckCopy(
+  document: CanvasExportDocument,
+  choice: NonNullable<CanvasExportPrepareRequest["editableDeck"]>,
+): Rendered | CanvasExportRefusal {
+  const { definition, createdAt } = document;
+  if (definition === undefined || createdAt === undefined) {
+    return refused("unavailable", "The selected deck is unavailable in this version.");
+  }
+  const file = renderCanvasEditablePowerPoint({ definition, createdAt }, choice);
+  if (file.kind === "refused") return file;
+  const files = [{ name: file.fileName, bytes: file.bytes }];
+  const byteLength = file.bytes.byteLength;
+  return {
+    kind: "files",
+    subject: "slides",
+    format: "pptx",
+    files,
+    byteLength,
+    payloadDigest: decodeCanvasExportPayloadDigest(digestOfFiles(files)),
+    card: {
+      files: [{ name: file.fileName, byteLength }],
+      editableDeck: {
+        blockId: choice.blockId,
+        title: file.deck.title || "Untitled deck",
+        slideCount: file.deck.slides.length,
+        preview: file.deck.slides.map(canvasEditableSlidePreview).join("\n\n"),
+      },
+    },
+  };
+}
 
 /** Explain the actual rendered scope without reading or naming omitted content. */
 function folderContentNote(document: CanvasExportDocument, rendered: Rendered): string | undefined {
@@ -1565,6 +1619,9 @@ function folderContentNote(document: CanvasExportDocument, rendered: Rendered): 
       : undefined;
   }
   if (rendered.card.frames !== undefined) return "Only the selected frames are included.";
+  if (rendered.card.editableDeck !== undefined) {
+    return "Text and tables stay editable. Layout and fonts may differ. Detected paths and secrets are redacted. Speaker notes, animations and other blocks stay in Octant.";
+  }
   if (rendered.subject === "slides") {
     return rendered.format === "pptx"
       ? "Only the deck slides are included. Other blocks and separate frames are left out."
@@ -1723,14 +1780,37 @@ function presentsDeck(document: CanvasExportDocument): boolean {
  */
 function offeredForDocument(
   targets: ReadonlyArray<CanvasExportTargetOffer>,
-  holdsDeck: boolean,
+  document: CanvasExportDocument,
   pictures: boolean,
 ): ReadonlyArray<CanvasExportTargetOffer> {
+  const holdsDeck = presentsDeck(document);
   return targets.map((target): CanvasExportTargetOffer => {
     const formats = target.formats.filter(
       (format) =>
         !isCanvasExportPictureFormat(format) || (pictures && (format !== "pptx" || holdsDeck)),
     );
+    // Only the built-in folder can take the native rendering. Keep the
+    // picture offer separate, including on hosts without a browser.
+    if (
+      target.targetId === FOLDER_EXPORT_TARGET_ID &&
+      target.status === "ready" &&
+      target.formats.includes("pptx") &&
+      document.definition !== undefined &&
+      document.createdAt !== undefined
+    ) {
+      const blocks = canvasShareActiveBlocks(document.definition);
+      const [first, ...rest] = blocks
+        .filter((block) => block.kind === "deck")
+        .map((block) => {
+          const deck = canvasEditableDeck(blocks, block.blockId);
+          return {
+            blockId: block.blockId,
+            title: canvasDeckExportText(block.title) || "Untitled deck",
+            ...(deck.kind === "unavailable" ? { unavailable: deck.message } : {}),
+          };
+        });
+      if (first !== undefined) return { ...target, formats, editableDecks: [first, ...rest] };
+    }
     return formats.length > 0 || target.status !== "ready"
       ? { ...target, formats }
       : {

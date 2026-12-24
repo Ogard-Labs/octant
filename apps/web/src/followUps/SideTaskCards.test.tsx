@@ -1,7 +1,9 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import type { SideTask } from "@octant/contracts";
+import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
 import { listsOf } from "../threadReferences/threadReferenceLists.test-support";
 import { ThreadReferencesContext } from "../threadReferences/ThreadReferences";
 import { SideTaskInline, SideTaskProvider } from "./SideTaskCards";
@@ -9,6 +11,7 @@ import { SideTaskInline, SideTaskProvider } from "./SideTaskCards";
 const threadId = "00000000-0000-4000-8000-000000000020";
 const sideTaskId = "00000000-0000-4000-8000-000000000061";
 const turnId = "turn-1";
+const runId = "00000000-0000-4000-8000-000000000071";
 
 function task(overrides: Partial<SideTask> = {}): SideTask {
   return {
@@ -25,7 +28,6 @@ function task(overrides: Partial<SideTask> = {}): SideTask {
       title: "Fix stale install docs",
       reason: "The README still names the removed setup script.",
       prompt: "Update README.md so the install steps match scripts/setup.ts.",
-      target: "new-worktree",
       context: "fork",
       turnId,
       offeredAt: "2026-09-26T12:00:00.000Z",
@@ -34,20 +36,41 @@ function task(overrides: Partial<SideTask> = {}): SideTask {
   } as never;
 }
 
-const started = {
-  kind: "side-task-started",
+/** A thread a start created before side tasks ran as agents. */
+const started = { threadId: "00000000-0000-4000-8000-000000000099" } as const;
+
+const agentStarted = {
+  kind: "side-task-agent-started",
   sideTaskId,
-  mode: "code",
-  threadId: "00000000-0000-4000-8000-000000000099",
+  threadId,
+  runId,
   title: "Fix stale install docs",
-  startedWith: "fork",
-  sent: true,
+  startedWith: "fresh",
 } as const;
+
+interface AgentsRead {
+  readonly entries: ReadonlyArray<{
+    readonly runId: string;
+    readonly lifecycleStatus: string;
+    readonly resultDeliveryOutcome?: string;
+  }>;
+  readonly onOpen?: (id: string) => void;
+}
+
+function withAgents(agents: AgentsRead | undefined, children: ReactNode) {
+  if (agents === undefined) return children;
+  return (
+    <ThreadSubagentsContext value={{ status: "ready", entries: agents.entries } as never}>
+      <ThreadSubagentOpenContext value={agents.onOpen}>{children}</ThreadSubagentOpenContext>
+    </ThreadSubagentsContext>
+  );
+}
 
 function setup(
   tasks: () => ReadonlyArray<SideTask>,
   client: Record<string, unknown> = {},
   running = false,
+  agents?: AgentsRead,
 ) {
   const full = {
     sideTasks: vi.fn(async () => ({ threadId, tasks: tasks() })),
@@ -61,25 +84,36 @@ function setup(
     })),
     ...client,
   };
-  const onStarted = vi.fn();
-  render(
-    <SideTaskProvider client={full as never} onStarted={onStarted} threadId={threadId}>
-      <SideTaskInline last loadedTurnIds={new Set([turnId])} running={running} turnId={turnId} />
-    </SideTaskProvider>,
+  const onOpenThread = vi.fn();
+  const tree = (read: AgentsRead | undefined) => (
+    <SideTaskProvider client={full as never} onOpenThread={onOpenThread} threadId={threadId}>
+      {withAgents(
+        read,
+        <SideTaskInline last loadedTurnIds={new Set([turnId])} running={running} turnId={turnId} />,
+      )}
+    </SideTaskProvider>
   );
-  return { client: full, onStarted };
+  const view = render(tree(agents));
+  return { client: full, onOpenThread, rerender: (read: AgentsRead) => view.rerender(tree(read)) };
 }
 
 describe("SideTaskInline", () => {
-  it("asks where to run the offer and offers a new worktree, doing it here, and dismissing", async () => {
+  it("asks whether an agent runs the offer or this thread does, and offers dismissing", async () => {
     setup(() => [task()]);
 
     expect(
       await screen.findByRole("article", { name: "Side task: Fix stale install docs" }),
     ).toBeVisible();
     expect(screen.getByText("The README still names the removed setup script.")).toBeVisible();
-    expect(screen.getByText("Start this in a new worktree, or do it here?")).toBeVisible();
-    expect(screen.getByRole("button", { name: "New worktree" })).toBeEnabled();
+    expect(screen.getByText("Start an agent for this, or do it here?")).toBeVisible();
+    expect(screen.getByRole("radiogroup", { name: "What the agent starts with" })).toBeVisible();
+    expect(
+      screen.getByText(
+        "An agent works in its own worktree from the last commit and reports back here.",
+      ),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start agent" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: /New (worktree|thread|chat)/ })).toBeNull();
     expect(screen.getByRole("button", { name: "Do it here" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Dismiss Fix stale install docs" })).toBeEnabled();
   });
@@ -94,21 +128,158 @@ describe("SideTaskInline", () => {
     expect(screen.getByRole("button", { name: "Do it here" })).toBeEnabled();
   });
 
-  it("starts with the conversation the offer suggested, or fresh when the person picks it", async () => {
+  it.each([
+    ["chat", "An agent researches and reports back here. It cannot change anything."],
+    ["work", "An agent works in this Project's folder and reports back here."],
+    ["code", "An agent works in its own worktree from the last commit and reports back here."],
+  ] as const)("says what an agent can do in %s", async (mode, line) => {
+    setup(() => [task({ offer: { ...task().offer, mode } })]);
+    expect(await screen.findByText(line)).toBeVisible();
+  });
+
+  it("starts an agent with the context the person picked, opening nothing and keeping focus", async () => {
     let status: SideTask["status"] = "offered";
-    const { client, onStarted } = setup(() => [task({ status, startedWith: "fresh" })], {
-      start: vi.fn(async () => {
-        status = "started";
-        return started;
-      }),
-    });
+    const onOpen = vi.fn();
+    const { client, onOpenThread } = setup(
+      () => [
+        task(
+          status === "started"
+            ? { status, startedRunId: runId as never, startedWith: "fresh", agentStatus: "running" }
+            : {},
+        ),
+      ],
+      {
+        start: vi.fn(async () => {
+          status = "started";
+          return agentStarted;
+        }),
+      },
+      false,
+      { entries: [], onOpen },
+    );
 
     expect(await screen.findByRole("radio", { name: "Include this conversation" })).toBeChecked();
     await userEvent.click(screen.getByRole("radio", { name: "Fresh" }));
-    await userEvent.click(screen.getByRole("button", { name: "New worktree" }));
-    await waitFor(() => expect(onStarted).toHaveBeenCalledWith(started, undefined));
+    const start = screen.getByRole("button", { name: "Start agent" });
+    await userEvent.click(start);
     expect(client.start).toHaveBeenCalledWith(threadId, sideTaskId, "fresh");
-    expect(await screen.findByText(/Started in a new thread/)).toBeVisible();
+    expect(await screen.findByText(/Agent started/)).toBeVisible();
+    expect(
+      screen.getByRole("group", { name: "Side task: Fix stale install docs" }),
+    ).toHaveTextContent("Fix stale install docs · Agent started · Working · Open");
+    expect(onOpen).not.toHaveBeenCalled();
+    expect(onOpenThread).not.toHaveBeenCalled();
+    expect(document.activeElement === document.body || document.activeElement === start).toBe(true);
+  });
+
+  it("asks the host's outside-content question and starts only when the person allows it", async () => {
+    const question =
+      "Let this thread start helper agents? It has read outside content (a helper's reply counts), which may be steering what it asks a helper to do. Approving covers this thread's later helpers.";
+    const start = vi
+      .fn()
+      .mockResolvedValueOnce({
+        kind: "side-task-refused",
+        sideTaskId,
+        reason: "outside-content",
+        message: question,
+      })
+      .mockResolvedValueOnce(agentStarted);
+    setup(() => [task()], { start });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Start agent" }));
+    expect(await screen.findByText(question)).toBeVisible();
+    expect(start).toHaveBeenNthCalledWith(1, threadId, sideTaskId, "fork");
+
+    await userEvent.click(screen.getByRole("button", { name: "Allow and start agent" }));
+    await waitFor(() =>
+      expect(start).toHaveBeenNthCalledWith(2, threadId, sideTaskId, "fork", undefined, {
+        allowOutsideContent: true,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByText(question)).toBeNull());
+  });
+
+  it.each([
+    ["queued", "Queued"],
+    ["starting", "Starting"],
+    ["running", "Working"],
+    ["waiting", "Waiting"],
+    ["completed", "Done"],
+    ["failed", "Failed"],
+    ["cancelled", "Cancelled"],
+    ["interrupted", "Interrupted"],
+  ] as const)("names a started agent that is %s in the interface's words", async (status, word) => {
+    setup(() => [
+      task({
+        status: "started",
+        startedRunId: runId as never,
+        startedWith: "fresh",
+        agentStatus: status,
+      }),
+    ]);
+    expect(
+      await screen.findByRole("group", { name: "Side task: Fix stale install docs" }),
+    ).toHaveTextContent(`Fix stale install docs · Agent started · ${word}`);
+    expect(screen.queryByRole("button", { name: /reporting/ })).toBeNull();
+  });
+
+  it("follows the pane's live read of the agent over the host's read-time status", async () => {
+    const onOpen = vi.fn();
+    const sideTasks = vi.fn(async () => ({
+      threadId,
+      tasks: [
+        task({
+          status: "started",
+          startedRunId: runId as never,
+          startedWith: "fresh",
+          agentStatus: "running",
+        }),
+      ],
+    }));
+    const { rerender } = setup(() => [], { sideTasks }, false, {
+      entries: [{ runId, lifecycleStatus: "running" }],
+      onOpen,
+    });
+    const receipt = await screen.findByRole("group", { name: "Side task: Fix stale install docs" });
+    expect(receipt).toHaveTextContent("Working");
+    const reads = sideTasks.mock.calls.length;
+
+    rerender({ entries: [{ runId, lifecycleStatus: "completed" }], onOpen });
+    expect(await screen.findByText(/Done/)).toBeVisible();
+    await waitFor(() => expect(sideTasks.mock.calls.length).toBeGreaterThan(reads));
+
+    await userEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(onOpen).toHaveBeenCalledWith(runId);
+  });
+
+  it.each(["failed", "invalidated"] as const)(
+    "says when a started agent's result was not delivered here (%s)",
+    async (delivery) => {
+      setup(() => [
+        task({
+          status: "started",
+          startedRunId: runId as never,
+          startedWith: "fresh",
+          agentStatus: "completed",
+          agentResultDelivery: delivery,
+        }),
+      ]);
+      expect(await screen.findByText(/Result not delivered here/)).toBeVisible();
+    },
+  );
+
+  it("says nothing about delivery once the result reached the thread", async () => {
+    setup(() => [
+      task({
+        status: "started",
+        startedRunId: runId as never,
+        startedWith: "fresh",
+        agentStatus: "completed",
+        agentResultDelivery: "delivered",
+      }),
+    ]);
+    expect(await screen.findByText(/Agent started/)).toBeVisible();
+    expect(screen.queryByText(/Result not delivered here/)).toBeNull();
   });
 
   it("shows the child thread's live state on the started receipt, and nothing when it is unknown", async () => {
@@ -159,20 +330,22 @@ describe("SideTaskInline", () => {
     expect(screen.queryByRole("button", { name: "Do it here" })).toBeNull();
   });
 
-  it("shows why the host refused an action next to the card", async () => {
-    setup(() => [task()], {
-      start: vi.fn(async () => ({
-        kind: "side-task-refused",
-        sideTaskId,
-        reason: "turn-running",
-        message: "Wait for the reply to finish before including the conversation.",
-      })),
-    });
+  it.each([
+    ["turn-running", "Wait for the reply to finish before including the conversation."],
+    ["target-unavailable", "Agents are off in Settings. Turn them on to start this agent."],
+  ] as const)(
+    "shows why the host refused a start (%s) and keeps the offer open",
+    async (reason, message) => {
+      setup(() => [task()], {
+        start: vi.fn(async () => ({ kind: "side-task-refused", sideTaskId, reason, message })),
+      });
 
-    await userEvent.click(await screen.findByRole("button", { name: "New worktree" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Wait for the reply to finish");
-    expect(screen.getByRole("button", { name: "New worktree" })).toBeEnabled();
-  });
+      await userEvent.click(await screen.findByRole("button", { name: "Start agent" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      expect(screen.getByRole("button", { name: "Start agent" })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "Allow and start agent" })).toBeNull();
+    },
+  );
 
   it("shows an unconfirmed delivery after reopening without offering to send it again", async () => {
     const { client } = setup(() => [
@@ -181,7 +354,7 @@ describe("SideTaskInline", () => {
     expect(await screen.findByText(/Not sure it was delivered/)).toBeVisible();
     expect(screen.getByText(/Check this thread and its queue/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Do it here" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "New worktree" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Start agent" })).toBeNull();
     expect(client.continueHere).not.toHaveBeenCalled();
     expect(client.start).not.toHaveBeenCalled();
   });
@@ -210,7 +383,7 @@ describe("SideTaskInline", () => {
       await waitFor(() => expect(sideTasks).toHaveBeenCalledTimes(2));
       expect(await screen.findByRole("alert")).toHaveTextContent("Waiting for this computer");
       expect(screen.getByRole("button", { name: "Do it here" })).toBeDisabled();
-      expect(screen.getByRole("button", { name: "New worktree" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Start agent" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "Dismiss Fix stale install docs" })).toBeDisabled();
       await userEvent.click(screen.getByRole("button", { name: "Do it here" }));
       expect(client.continueHere).toHaveBeenCalledTimes(1);
@@ -229,21 +402,6 @@ describe("SideTaskInline", () => {
       expect(client.continueHere).toHaveBeenCalledTimes(1);
     },
   );
-
-  it("hands the prompt over when the new thread exists but its first message did not go out", async () => {
-    const { onStarted } = setup(() => [task()], {
-      start: vi.fn(async () => ({ ...started, sent: false })),
-    });
-
-    await userEvent.click(await screen.findByRole("button", { name: "New worktree" }));
-    await waitFor(() =>
-      expect(onStarted).toHaveBeenCalledWith(
-        { ...started, sent: false },
-        "Update README.md so the install steps match scripts/setup.ts.",
-      ),
-    );
-    expect(await screen.findByRole("alert")).toHaveTextContent("was not sent");
-  });
 
   it("holds stale choices when delivery was recorded but its following status read fails", async () => {
     let recorded = false;
@@ -265,7 +423,7 @@ describe("SideTaskInline", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Do it here" }));
     await waitFor(() => expect(sideTasks).toHaveBeenCalledTimes(2));
     expect(screen.getByRole("button", { name: "Do it here" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "New worktree" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start agent" })).toBeDisabled();
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "This computer recorded this action",
     );
@@ -293,8 +451,8 @@ describe("SideTaskInline", () => {
     expect(await screen.findByText("Dismissed")).toBeVisible();
   });
 
-  it("opens the started thread from the receipt", async () => {
-    const { onStarted } = setup(() => [
+  it("opens a thread an earlier start created from its receipt", async () => {
+    const { onOpenThread } = setup(() => [
       task({
         status: "started",
         startedThreadId: started.threadId,
@@ -302,11 +460,15 @@ describe("SideTaskInline", () => {
       }),
     ]);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Open" }));
-    expect(onStarted).toHaveBeenCalledWith(
-      expect.objectContaining({ threadId: started.threadId, mode: "code" }),
-      undefined,
-    );
+    expect(await screen.findByText(/Started in a new thread/)).toBeVisible();
+    expect(screen.queryByText(/Agent started/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Open" }));
+    expect(onOpenThread).toHaveBeenCalledWith({
+      mode: "code",
+      threadId: started.threadId,
+      title: "Fix stale install docs",
+      projectId: "00000000-0000-4000-8000-0000000000bb",
+    });
   });
 
   it("stops a started child's reports from its receipt and offers to resume them", async () => {
@@ -418,7 +580,7 @@ describe("SideTaskInline", () => {
     render(
       <ThreadReferencesContext.Provider value={listsOf({ code: listed ? [row] : [] }, onOpen)}>
         <textarea aria-label="Prompt" />
-        <SideTaskProvider client={full as never} onStarted={vi.fn()} threadId={threadId}>
+        <SideTaskProvider client={full as never} onOpenThread={vi.fn()} threadId={threadId}>
           <SideTaskInline last loadedTurnIds={new Set([turnId])} running={false} turnId={turnId} />
         </SideTaskProvider>
       </ThreadReferencesContext.Provider>,

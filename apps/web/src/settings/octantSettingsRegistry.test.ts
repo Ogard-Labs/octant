@@ -937,6 +937,7 @@ const UNLISTED_SETTING_ROWS = new Set([
   // search lands on the address above them, or on Sync my profile.
   "connect-email",
   "connect-code",
+  "connect-account",
   "connect-suggested-name",
   "connect-profile-choice",
   "connect-thread-settings-choice",
@@ -1015,6 +1016,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "connect-entry-*": "connect-devices",
   "connect-left-*": "connect-devices",
   "connect-link-*": "connect-provider",
+  "connect-passkey-*": "connect-passkey",
   "account-compaction-*-*": "account-compaction",
   "protected-files-*": "protected-files",
   "provider-*-display-name": "provider-display-name",

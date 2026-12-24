@@ -71,6 +71,22 @@ function picturesOfFrames(format: CanvasExportFormat): boolean {
   return format === "png" || format === "pdf";
 }
 
+const FORMAT_OPTIONS = {
+  ...FORMAT_LABEL,
+  pptx: "PowerPoint (slide pictures, not editable)",
+  "editable-pptx": "PowerPoint (editable)",
+};
+type FormatOption = keyof typeof FORMAT_OPTIONS;
+
+// A valid block ID can also be the select control's reserved empty value.
+function deckOptionId(blockId: string): string {
+  return `deck:${blockId}`;
+}
+
+function reviewedFormat(card: CanvasExportApprovalCard): string {
+  return FORMAT_OPTIONS[card.editableDeck === undefined ? card.format : "editable-pptx"];
+}
+
 const LINK_EXPIRY_DAYS: ReadonlyArray<number> = [1, 7, 30, 90, 365];
 const NEVER_EXPIRES = "never";
 
@@ -133,10 +149,16 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   };
   const [lost, setLost] = useState<LostExport>();
   const selected = targets.find((target) => String(target.targetId) === targetId);
-  const formats = (selected !== undefined && takes(selected) ? selected.formats : []).filter(
-    (item) => frames === undefined || picturesOfFrames(item),
-  );
-  const [format, setFormat] = useState<CanvasExportFormat>();
+  const formats: FormatOption[] = (
+    selected !== undefined && takes(selected) ? selected.formats : []
+  ).filter((item) => frames === undefined || picturesOfFrames(item));
+  const decks =
+    frames === undefined && selected?.targetId === FOLDER_TARGET && takes(selected)
+      ? selected.editableDecks
+      : undefined;
+  if (decks !== undefined) formats.push("editable-pptx");
+  const [format, setFormat] = useState<FormatOption>();
+  const [deckId, setDeckId] = useState<string>();
   const [card, setCard] = useState<CanvasExportApprovalCard | undefined>(undefined);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [savedPath, setSavedPath] = useState<string>();
@@ -160,6 +182,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     setCard(undefined);
     setLinkPassword("");
     setFormat(undefined);
+    setDeckId(undefined);
   }, [props.offers.versionId, props.offers.sequence, unavailable]);
   // Notices the host confirmed dismissed in this panel; the next offers read
   // no longer lists them.
@@ -189,7 +212,16 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     }
   }
 
-  const chosenFormat = format !== undefined && formats.includes(format) ? format : formats[0];
+  // Default only before a choice. A refresh must never replace an explicit
+  // selection with the first format or deck in the new list.
+  const option = format === undefined ? formats[0] : formats.find((item) => item === format);
+  const chosenFormat = option === "editable-pptx" ? "pptx" : option;
+  const editableDeck =
+    option === "editable-pptx" ? decks?.find((item) => item.blockId === deckId) : undefined;
+  const deckReason =
+    option === "editable-pptx" && editableDeck === undefined
+      ? "Choose a deck from this version."
+      : editableDeck?.unavailable;
   const folder = props.folder;
   const folderView = folder?.view;
   const browse = folder?.browse;
@@ -199,7 +231,14 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
 
   const loading = props.refreshing === true || folder?.busy === true;
   async function prepare() {
-    if (busy || loading || selected === undefined || !takes(selected) || chosenFormat === undefined)
+    if (
+      busy ||
+      loading ||
+      selected === undefined ||
+      !takes(selected) ||
+      chosenFormat === undefined ||
+      deckReason !== undefined
+    )
       return;
     const revision = reviewRevision.current;
     setSavedPath(undefined);
@@ -214,6 +253,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         expectedSequence: props.offers.sequence,
         targetId: selected.targetId,
         format: chosenFormat,
+        ...(editableDeck === undefined ? {} : { editableDeck: { blockId: editableDeck.blockId } }),
         ...(frames === undefined
           ? {}
           : { frames: { blockId: frames.blockId, frameIds: frames.frameIds } }),
@@ -226,6 +266,8 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           result.card.versionId !== props.offers.versionId ||
           result.card.sequence !== props.offers.sequence ||
           result.card.format !== chosenFormat ||
+          result.card.editableDeck?.blockId !== editableDeck?.blockId ||
+          result.card.editableDeck?.title !== editableDeck?.title ||
           result.card.frames?.blockId !== frames?.blockId ||
           result.card.frames?.frameIds.length !== frames?.frameIds.length ||
           result.card.frames?.frameIds.some((id, index) => frames?.frameIds[index] !== id) ||
@@ -352,7 +394,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           }
           setSavedPath(outcome.receipt.path);
           setMessage(
-            `Saved locally. Version ${card.sequence} · ${FORMAT_LABEL[card.format]} · ${outcome.receipt.path}${warning}`,
+            `Saved locally. Version ${card.sequence} · ${reviewedFormat(card)} · ${outcome.receipt.path}${warning}`,
           );
         } else {
           setMessage(receiptText(outcome) + warning);
@@ -412,6 +454,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           ? `Save version ${props.offers.sequence} to a local or synced folder. Changes to the copy stay separate from this artifact.`
           : "Send a rendered copy to a destination. Nothing leaves until you approve the payload and the destination."}
       </p>
+      {props.folderOnly && props.refreshing ? (
+        <p className="canvas-export__note" role="status">
+          Checking the folder…
+        </p>
+      ) : null}
       {props.onRetryOffers === undefined ? null : (
         <p className="canvas-export__note" role="status">
           Couldn’t refresh export destinations.{" "}
@@ -500,6 +547,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                   onValueChange={(value) => {
                     setTargetId(value);
                     setFormat(undefined);
+                    setDeckId(undefined);
                   }}
                   options={targets.map((target) => ({
                     id: String(target.targetId),
@@ -529,7 +577,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               </ul>
             </>
           )}
-          {chosenFormat === undefined ? (
+          {formats.length === 0 ? (
             <p className="canvas-export__note">
               {props.folderOnly && (selected === undefined || selected.status === "not-connected")
                 ? "Choose a folder to see available formats."
@@ -546,17 +594,51 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 id="canvas-export-format"
                 onValueChange={(value) => {
                   const next = formats.find((item) => item === value);
-                  if (next !== undefined) setFormat(next);
+                  if (next === undefined) return;
+                  setFormat(next);
+                  setDeckId(next === "editable-pptx" ? decks?.[0]?.blockId : undefined);
                 }}
-                options={formats.map((item) => ({
-                  id: item,
-                  label: FORMAT_LABEL[item],
-                }))}
-                value={chosenFormat}
+                options={[
+                  ...(option === undefined
+                    ? [{ id: "", label: "Choose a format", disabled: true }]
+                    : []),
+                  ...formats.map((item) => ({
+                    id: item,
+                    label: FORMAT_OPTIONS[item],
+                  })),
+                ]}
+                value={option ?? ""}
               />
             </label>
           )}
-          <OctantDialogFooter>
+          {option === "editable-pptx" && decks !== undefined ? (
+            <>
+              <label className="canvas-export__field">
+                <span>Deck</span>
+                <OctantSelectField
+                  aria-label="Deck"
+                  disabled={busy || loading}
+                  value={editableDeck === undefined ? "" : deckOptionId(editableDeck.blockId)}
+                  options={[
+                    ...(editableDeck === undefined
+                      ? [{ id: "", label: "Choose a deck", disabled: true }]
+                      : []),
+                    ...decks.map((deck, index) => ({
+                      id: deckOptionId(deck.blockId),
+                      label: decks.length > 1 ? `${index + 1}. ${deck.title}` : deck.title,
+                    })),
+                  ]}
+                  onValueChange={(value) =>
+                    setDeckId(decks.find((deck) => deckOptionId(deck.blockId) === value)?.blockId)
+                  }
+                />
+              </label>
+              <p className="canvas-export__note">
+                Editable decks support simple text, big numbers and small tables.
+              </p>
+            </>
+          ) : null}
+          <OctantDialogFooter reason={deckReason} reasonId="canvas-export-deck-unavailable">
             {props.onClose === undefined ? null : (
               <OctantButton onClick={props.onClose} type="button" variant="outline">
                 Cancel
@@ -568,7 +650,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 loading ||
                 selected === undefined ||
                 !takes(selected) ||
-                chosenFormat === undefined
+                chosenFormat === undefined ||
+                deckReason !== undefined
+              }
+              aria-describedby={
+                deckReason === undefined ? undefined : "canvas-export-deck-unavailable"
               }
               type="submit"
             >
@@ -592,8 +678,8 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               }
               reason={
                 card.targetId === FOLDER_TARGET
-                  ? `Version ${card.sequence} · ${FORMAT_LABEL[card.format]} · ${card.byteLength < 1024 ? `${card.byteLength} bytes` : fileSize(card.byteLength)}`
-                  : `Version ${card.sequence} · ${FORMAT_LABEL[card.format]}`
+                  ? `Version ${card.sequence} · ${reviewedFormat(card)} · ${card.byteLength < 1024 ? `${card.byteLength} bytes` : fileSize(card.byteLength)}`
+                  : `Version ${card.sequence} · ${reviewedFormat(card)}`
               }
             />
             {card.destinationPath === undefined ? null : (
@@ -687,7 +773,21 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 {card.destinationNote}
               </p>
             )}
-            {card.format === "pptx" ? (
+            {card.editableDeck !== undefined ? (
+              <>
+                <p className="canvas-export__note">
+                  {card.editableDeck.title} · {card.editableDeck.slideCount} editable slides
+                </p>
+                <pre
+                  className="canvas-export__payload"
+                  aria-label="PowerPoint preview"
+                  role="region"
+                  tabIndex={0}
+                >
+                  {card.editableDeck.preview}
+                </pre>
+              </>
+            ) : card.format === "pptx" ? (
               <p className="canvas-export__note" data-testid="canvas-export-pptx-pictures">
                 Each slide is a picture of the deck. Its text cannot be edited in PowerPoint.
               </p>

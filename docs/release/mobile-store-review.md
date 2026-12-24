@@ -1,6 +1,6 @@
 # Mobile store review pack
 
-Draft for assessment, updated 17 December 2026. This pack does not authorize
+Draft for assessment, updated 23 December 2026. This pack does not authorize
 store submissions, signing, account changes, releases or deployments.
 [Mobile maturity](../design/mobile-maturity.md#phase-e-public-store-distribution)
 owns the product boundary. Source implementation and unit checks do not establish
@@ -35,6 +35,11 @@ legal assessment still owns their final store presentation.
    On the first screen, **Sign in to Octant Connect** and **Pair with a code** use
    the normal vault, sign-in and pairing requirements. A phone with saved computers keeps its normal vault
    startup rather than silently switching to sample data.
+5. **Sign in to Octant Connect** needs the address of a server the person runs.
+   Ogard Labs runs none, so it cannot be tried without one, and neither pairing
+   nor the demo needs an account. On iPhone and iPad it offers an email code and a
+   passkey, and no third-party account. The passkey opens in the system's sign-in
+   sheet at that server's address.
 
 This path is an assessment candidate. Apple's review guidance requires usable
 review access, including necessary hardware/resources; a demo is not an automatic

@@ -33,6 +33,7 @@ import type {
   ExtensionPublisherKeyFingerprint,
 } from "@octant/contracts/extensions";
 import { CONNECTOR_PACKAGE_PREFIX } from "@octant/domain";
+import { useHostNames } from "../privacy/displayMask";
 import { SettingsDisclosure, SettingsSection } from "../settings/primitives";
 import { AddMcpServerDialog } from "./AddMcpServerDialog";
 import { DiscoveredToolingSection } from "./DiscoveredToolingSection";
@@ -43,7 +44,7 @@ import {
   HomeWidgetTrustList,
   type HomeWidgetTrustEntry,
 } from "./homeWidgetReview";
-import { ServerConnections } from "./ServerConnections";
+import { ServerConnections, serverKey } from "./ServerConnections";
 import { LibraryView, type LibraryInspection } from "./LibraryView";
 import { buildLibrary, type LibraryItem } from "./libraryModel";
 import { providerFit } from "./providerFit";
@@ -125,12 +126,26 @@ function sourceLabel(source: ExtensionSnapshot["packages"][number]["source"]): s
  * "connector-linear · Plugin package"; the name the person typed is the one
  * server's own name, and the host's mark says it wrote the package.
  */
-function installedPackageName(pkg: ExtensionSnapshot["packages"][number]): string {
+function installedPackageName(
+  pkg: ExtensionSnapshot["packages"][number],
+  serverName?: ReturnType<typeof useHostNames>,
+): string {
   const server =
-    pkg.addedInSettings === true
+    pkg.addedInSettings === true || pkg.components.length === 1
       ? pkg.components.find((entry) => entry.component.kind === "mcp-server")
       : undefined;
-  return server?.component.displayName ?? pkg.displayName ?? pkg.slug ?? pkg.extensionId;
+  const name =
+    (pkg.addedInSettings === true ? server?.component.displayName : undefined) ??
+    pkg.displayName ??
+    pkg.slug ??
+    pkg.extensionId;
+  if (server && serverName) {
+    return serverName(
+      serverKey({ extensionId: pkg.extensionId, componentId: server.component.id }),
+      name,
+    );
+  }
+  return name;
 }
 
 /** Where an npm package came from, as the host fetched and checked it. */
@@ -567,11 +582,25 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
   /** Set while the reviewed npm version replaces this installed package instead of installing a new one. */
   const [npmUpdateOf, setNpmUpdateOf] = useState<string | undefined>();
   const [addingServer, setAddingServer] = useState(false);
-  const [uninstallingPackage, setUninstallingPackage] = useState<{
-    readonly extensionId: ExtensionSnapshot["packages"][number]["extensionId"];
-    readonly packageId: ExtensionSnapshot["packages"][number]["packageId"];
-    readonly name: string;
-  }>();
+  const [uninstallingPackage, setUninstallingPackage] =
+    useState<ExtensionSnapshot["packages"][number]>();
+  // The connection list and the installed packages can arrive in different
+  // orders. A confirmation must identify the same server in both lists.
+  const serverName = useHostNames(
+    [
+      ...(connections ?? []).map(serverKey),
+      ...(snapshot?.packages ?? []).flatMap((pkg) =>
+        pkg.components.flatMap(({ component }) =>
+          component.kind === "mcp-server"
+            ? [serverKey({ extensionId: pkg.extensionId, componentId: component.id })]
+            : [],
+        ),
+      ),
+    ],
+    "Server",
+  );
+  const uninstallName =
+    uninstallingPackage && installedPackageName(uninstallingPackage, serverName);
   const [trustingPackage, setTrustingPackage] = useState<{
     readonly extensionId: ExtensionSnapshot["packages"][number]["extensionId"];
     readonly packageId: ExtensionSnapshot["packages"][number]["packageId"];
@@ -1336,6 +1365,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
       ) : view === "installed" ? (
         <>
           <ServerConnections
+            serverName={serverName}
             client={props.client}
             disabled={installing || importingLocal}
             localHost={props.client.toolGrantsAvailable}
@@ -1381,6 +1411,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                       />
                     ) : (
                       <InstalledPackageCard
+                        serverName={serverName}
                         key={`${pkg.extensionId}:${pkg.packageId}`}
                         packageState={pkg}
                         busy={busyPackageId === `${pkg.extensionId}:${pkg.packageId}`}
@@ -1524,11 +1555,7 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                           )
                         }
                         onUninstall={() => {
-                          setUninstallingPackage({
-                            extensionId: pkg.extensionId,
-                            packageId: pkg.packageId,
-                            name: installedPackageName(pkg),
-                          });
+                          setUninstallingPackage(pkg);
                           return Promise.resolve(false);
                         }}
                       />
@@ -1584,10 +1611,10 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
                         `${target.extensionId}:${target.packageId}`,
                       );
                     }}
-                    title={`Uninstall ${uninstallingPackage.name}?`}
+                    title={`Uninstall ${uninstallName}?`}
                   >
-                    This removes {uninstallingPackage.name} from Octant and revokes its active
-                    grants. You can install it again later.
+                    This removes {uninstallName} from Octant and revokes its active grants. You can
+                    install it again later.
                   </OctantConfirmDialog>
                 ) : null}
               </OctantDialogPresence>
@@ -2650,6 +2677,7 @@ function StandaloneSkillCard(props: StandaloneSkillCardProps) {
 }
 
 interface InstalledPackageCardProps {
+  readonly serverName: ReturnType<typeof useHostNames>;
   readonly packageState: ExtensionSnapshot["packages"][number];
   readonly busy: boolean;
   /** Present in the Octant window on this host, where a hosted server can be signed in to. */
@@ -2933,7 +2961,7 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
       <span aria-hidden="true" className="icon-mark">
         <Puzzle aria-hidden="true" className="icon" size={16} />
       </span>
-      <span className="extcard-name">{installedPackageName(pkg)}</span>
+      <span className="extcard-name">{installedPackageName(pkg, props.serverName)}</span>
       <span className="extcard-right">
         <OctantButton
           size="sm"
@@ -3032,7 +3060,15 @@ function InstalledPackageCard(props: InstalledPackageCardProps) {
             return (
               <div className="extensions-settings__component" key={componentState.component.id}>
                 <p className="extensions-settings__component-name">
-                  {componentState.component.displayName}
+                  {componentState.component.kind === "mcp-server"
+                    ? props.serverName(
+                        serverKey({
+                          extensionId: pkg.extensionId,
+                          componentId: componentState.component.id,
+                        }),
+                        componentState.component.displayName,
+                      )
+                    : componentState.component.displayName}
                 </p>
                 <p
                   className="extensions-settings__effective"

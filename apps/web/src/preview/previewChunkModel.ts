@@ -4,6 +4,7 @@ import type {
   SlideTable,
   WorkbookCellDetail,
   WorkbookCellValue,
+  WorkbookFrozenPane,
 } from "@octant/contracts/previews";
 
 /**
@@ -28,6 +29,7 @@ export interface WorkbookViewModel {
   readonly worksheets: ReadonlyArray<{
     readonly number: number;
     readonly name: string;
+    readonly frozenPane: WorkbookFrozenPane | undefined;
     readonly details: ReadonlyMap<string, WorkbookCellDetail>;
     readonly rows: ReadonlyArray<ReadonlyArray<WorkbookCellValue>>;
   }>;
@@ -134,6 +136,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
     {
       number: number;
       name: string;
+      frozenPane: WorkbookFrozenPane | undefined;
       rows: Array<readonly WorkbookCellValue[]>;
       details: Map<string, WorkbookCellDetail>;
     }
@@ -144,7 +147,13 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
     const index = chunk.descriptor.worksheet;
     let entry = worksheets.get(index);
     if (entry === undefined) {
-      entry = { number: index, name: chunk.payload.worksheetName, rows: [], details: new Map() };
+      entry = {
+        number: index,
+        name: chunk.payload.worksheetName,
+        frozenPane: chunk.payload.frozenPane,
+        rows: [],
+        details: new Map(),
+      };
       worksheets.set(index, entry);
     }
     for (const row of chunk.payload.rows) entry.rows.push(row);

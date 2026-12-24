@@ -649,6 +649,118 @@ describe("host update management, policy, rollback and unattended scheduler", ()
     expect(startSpy).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["manual", "pinned", "notify", "download", "install-when-idle", "scheduled"] as const)(
+    "preserves %s policy and offline retry timing across disconnected restarts",
+    async (mode) => {
+      const dir = makeTempDir();
+      const installRoot = join(dir, "install");
+      await writeInstallationRecord(installRoot, {
+        schemaVersion: 1,
+        owner: "self-managed",
+        origin: "installer-script",
+        ring: "stable",
+        installedAt: NOW_ISO,
+        updatedAt: NOW_ISO,
+      });
+      const path = join(dir, "policy.json");
+      const policyStore = new HostUpdatePolicyStore({ path });
+      await policyStore.update({
+        mode,
+        ...(mode === "scheduled"
+          ? {
+              maintenanceWindow: {
+                timeZone: "UTC",
+                startHour: 12,
+                startMinute: 0,
+                durationMinutes: 15,
+              },
+            }
+          : {}),
+        ...(mode === "pinned" ? { pinnedVersion: "0.1.0" } : {}),
+      });
+      let now = NOW_MS;
+      let offline = true;
+      const checkAndDownload = vi.fn(async ({ download }: { readonly download: boolean }) =>
+        offline
+          ? { status: "failed" as const }
+          : {
+              status: "available" as const,
+              version: "0.2.0",
+              ring: "stable" as const,
+              storeVersion: 1,
+              downloaded: download,
+            },
+      );
+      const startUnattendedInstall = vi.fn(async () => ({
+        hostKind: "headless" as const,
+        state: "running" as const,
+        fromVersion: "0.1.0",
+      }));
+      const tickAfterBoot = () =>
+        new HostAutoUpdateScheduler({
+          policyStore: new HostUpdatePolicyStore({ path }),
+          stateStore: new HostUpdateStateStore({ path: join(dir, "state.json") }),
+          nowMs: () => now,
+          maxJitterMs: 0,
+          host: {
+            hostId: "isolated",
+            installRoot,
+            currentVersion: () => "0.1.0",
+            readInstalledStoreVersion: async () => 1,
+            workCounts: () => ({ active: 0, pendingApprovals: 0 }),
+            isUpdateInFlight: () => false,
+            checkAndDownload,
+            startUnattendedInstall,
+          },
+        }).tick();
+      if (mode === "manual" || mode === "pinned") {
+        for (const offset of [0, 48, -48]) {
+          now = NOW_MS + offset * 3600_000;
+          expect(await tickAfterBoot()).toEqual({ kind: "idle", reason: mode });
+        }
+        expect(checkAndDownload).not.toHaveBeenCalled();
+        expect(startUnattendedInstall).not.toHaveBeenCalled();
+        if (mode === "manual") return;
+        await policyStore.update({ mode: "install-when-idle", pinnedVersion: null });
+        now = NOW_MS;
+      }
+      expect(await tickAfterBoot()).toMatchObject({ kind: "check" });
+      offline = false;
+      now += 4 * 60_000;
+      expect(await tickAfterBoot()).toMatchObject({ kind: "idle", reason: "backoff" });
+      expect(checkAndDownload).toHaveBeenCalledOnce();
+      now += 12 * 60_000;
+      const next = await tickAfterBoot();
+      expect(checkAndDownload).toHaveBeenCalledTimes(2);
+      expect(checkAndDownload).toHaveBeenLastCalledWith({
+        ring: "stable",
+        download: mode !== "notify",
+      });
+      if (mode === "download" || mode === "notify") {
+        expect(next).toMatchObject({ kind: "defer", reason: mode + "-only" });
+        expect(startUnattendedInstall).not.toHaveBeenCalled();
+        if (mode === "download") {
+          // Losing the staged archive before a restart must not turn an
+          // offline host into a new feed attempt on every scheduler tick.
+          offline = true;
+          now += 60_000;
+          expect(await tickAfterBoot()).toMatchObject({ kind: "download" });
+          now += 60_000;
+          expect(await tickAfterBoot()).toMatchObject({ kind: "idle", reason: "backoff" });
+          expect(checkAndDownload).toHaveBeenCalledTimes(3);
+        }
+        return;
+      }
+      if (mode === "scheduled") {
+        expect(next).toMatchObject({ kind: "defer", reason: "outside-window" });
+        expect(startUnattendedInstall).not.toHaveBeenCalled();
+        now = NOW_MS + 24 * 3600_000;
+        expect(await tickAfterBoot()).toMatchObject({ kind: "install" });
+      } else expect(next).toMatchObject({ kind: "install" });
+      expect(startUnattendedInstall).toHaveBeenCalledOnce();
+    },
+  );
+
   it("cancels unattended installation if policy switches to manual or pinned mid-download", async () => {
     for (const nextMode of ["manual", "pinned"] as const) {
       const dir = makeTempDir();

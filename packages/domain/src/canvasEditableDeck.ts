@@ -32,6 +32,20 @@ export type CanvasEditableDeck =
     }
   | { readonly kind: "unavailable"; readonly message: string };
 
+/** The text shown before downloading a deck or approving a folder copy. */
+export function canvasEditableSlidePreview(slide: CanvasEditableSlide): string {
+  const { body } = slide;
+  const content =
+    body.kind === "text"
+      ? body.lines
+      : body.kind === "number"
+        ? [body.value, body.label === slide.title ? "" : body.label]
+        : body.rows.map((cells) => cells.join(" · "));
+  return [slide.header, slide.title, ...content, slide.takeaway, slide.footer, slide.position]
+    .filter(Boolean)
+    .join("\n");
+}
+
 /** Check the text as written, including after removing characters XML cannot carry. */
 export function canvasDeckExportText(value: string, fallback?: string): string {
   // oxlint-disable-next-line no-control-regex

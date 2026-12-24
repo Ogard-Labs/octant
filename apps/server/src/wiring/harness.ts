@@ -120,7 +120,7 @@ import {
   type SideTaskRouteDependencies,
 } from "../sideTasks/sideTaskRoutes";
 import { createFinishedReceiptRouteHandler } from "../finishedReceipts/finishedReceiptRoutes";
-import type { SideTaskStartDependencies } from "../sideTasks/sideTaskStart";
+import type { SideTaskStartDependencies, SideTaskTurnInput } from "../sideTasks/sideTaskStart";
 import { createSideTaskReportDetection } from "../sideTasks/sideTaskReports";
 import {
   createNativeHarnessSessionRouteHandler,
@@ -223,6 +223,7 @@ export type HarnessDependencies = Pick<ServerStart, "options" | "persistence"> &
     | "contributeChildTools"
     | "externalContentIngestionStore"
     | "sideTasks"
+    | "sideTaskAgents"
     | "sideTaskReports"
     | "finishedReceipts"
     | "threadFollowUpSuggestions"
@@ -324,6 +325,7 @@ export function wireHarness(deps: HarnessDependencies) {
     runningWorkTurnAccess,
     runningWorkTurnSandbox,
     sideTasks,
+    sideTaskAgents,
     sideTaskReports,
     finishedReceipts,
     threadFollowUpSuggestions,
@@ -847,8 +849,11 @@ export function wireHarness(deps: HarnessDependencies) {
   // exist, like the creator.
   const sideTaskHost: {
     current:
-      | (Pick<SideTaskStartDependencies, "fork" | "offeringTurn" | "sendTurn" | "continueHere"> &
-          Pick<SideTaskRouteDependencies, "childStates">)
+      | (Pick<SideTaskStartDependencies, "offeringTurn" | "continueHere"> &
+          Pick<SideTaskRouteDependencies, "childStates"> & {
+            /** A prompt sent as a thread's next turn, for an activated follow-up. */
+            readonly sendTurn: (input: SideTaskTurnInput) => Promise<boolean>;
+          })
       | undefined;
   } = { current: undefined };
   const followUpActions: FollowUpSuggestionActionDependencies = {
@@ -887,17 +892,15 @@ export function wireHarness(deps: HarnessDependencies) {
     store: sideTasks,
     windowAuthorityStore,
     authorizeThread: authorizeFollowUpThread,
-    create: createFollowUpOnHost,
-    fork: (input) =>
-      sideTaskHost.current?.fork(input) ??
-      Promise.resolve({ kind: "refused", message: "Forking is unavailable on this host." }),
+    // A start is one agent of the offering thread, admitted as that thread's
+    // own agent would be; no thread is created for it.
+    startAgent: sideTaskAgents.startAgent,
+    startedAgent: sideTaskAgents.startedAgent,
+    agentState: sideTaskAgents.agentState,
     offeringTurn: (input) => sideTaskHost.current?.offeringTurn(input) ?? "not-found",
-    sendTurn: (input) => sideTaskHost.current?.sendTurn(input) ?? Promise.resolve(false),
     continueHere: (input) =>
       sideTaskHost.current?.continueHere(input) ??
       Promise.resolve({ kind: "refused", message: "This thread cannot take a message now." }),
-    noteStarted: ({ parentThreadId, childThreadId }) =>
-      threadFollowUpSuggestions.noteSideTaskStarted(parentThreadId, childThreadId),
     childStates: (windowId) =>
       sideTaskHost.current?.childStates?.(windowId) ?? (() => Promise.resolve(undefined)),
     reports: sideTaskReports,

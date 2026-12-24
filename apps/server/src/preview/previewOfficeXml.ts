@@ -58,6 +58,7 @@ interface Visitor {
     name: string,
     attrs: ReadonlyMap<string, string>,
     parent: string | undefined,
+    depth: number,
   ) => void;
   readonly close?: (name: string, text: string, parent: string | undefined) => void;
 }
@@ -66,7 +67,11 @@ interface Visitor {
 // Match namespaces, not publisher-specific prefixes. Only direct text and
 // ordinary attributes are exposed. No DTD, entity declarations or DOM.
 export function visitOfficeXml(bytes: Uint8Array, root: string, visitor: Visitor): void {
-  const xml = decoder.decode(bytes);
+  const decoded = decoder.decode(bytes);
+  // Match workbook revisions. Normalize literal line endings before decoding
+  // character references so an explicit &#13; remains a carriage return.
+  const xml =
+    root === "x:worksheet" || root === "x:sst" ? decoded.replace(/\r\n?/g, "\n") : decoded;
   const stack: Element[] = [];
   let rootSeen = false;
   const token =
@@ -137,7 +142,7 @@ export function visitOfficeXml(bytes: Uint8Array, root: string, visitor: Visitor
       if (qualified) {
         for (const [key, value] of qualified) attrs.set(key, value);
       }
-      visitor.open?.(name, attrs, parent?.name);
+      visitor.open?.(name, attrs, parent?.name, stack.length);
       if (terminator[1]) visitor.close?.(name, "", parent?.name);
       else stack.push({ raw, name, prefixes, text: "" });
     }

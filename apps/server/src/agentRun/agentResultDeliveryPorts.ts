@@ -24,7 +24,10 @@ import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import { CodeServiceError } from "../code/codeService";
 import { WorkTurnServiceError } from "../work/workTurnService";
 import { agentResultDeliveryReceipt } from "./agentResultDeliveryBatch";
-import { agentResultDeliveryBatchPrompt } from "./agentResultDeliveryPrompt";
+import {
+  agentResultDeliveryBatchPrompt,
+  type AgentRunFromSideTask,
+} from "./agentResultDeliveryPrompt";
 import type { AgentResultDeliveryModePort } from "./agentResultDeliveryService";
 
 /**
@@ -36,6 +39,12 @@ import type { AgentResultDeliveryModePort } from "./agentResultDeliveryService";
 export interface AgentResultDeliveryPortDependencies {
   readonly uuid: () => string;
   readonly resultText: (runId: AgentRunId) => string | undefined;
+  /**
+   * Whether the person started this run from a side task the parent offered,
+   * so its result is not worded as one the parent's agent delegated. Absent
+   * reads every run as delegated.
+   */
+  readonly startedFromSideTask?: AgentRunFromSideTask;
 }
 
 const deliveryMark = (runs: ReadonlyArray<AgentRun>, run: AgentRun) => ({
@@ -93,7 +102,7 @@ export function createWorkAgentResultDeliveryPort(
           requestId: decodeWorkTurnRequestId(input.uuid()),
           threadId: thread.id,
           turnId: decodeWorkTurnId(input.uuid()),
-          prompt: agentResultDeliveryBatchPrompt(runs, input.resultText),
+          prompt: agentResultDeliveryBatchPrompt(runs, input.resultText, input.startedFromSideTask),
           authority: {
             hostId: LOCAL_HOST_ID,
             projectId: thread.projectId,
@@ -179,7 +188,7 @@ export function createCodeAgentResultDeliveryPort(
         const prompt = await input.stageEvidence(
           ROUTINE_HOST_SCOPE_ID,
           thread.id,
-          agentResultDeliveryBatchPrompt(runs, input.resultText),
+          agentResultDeliveryBatchPrompt(runs, input.resultText, input.startedFromSideTask),
         );
         const result = await input.executeOperation(ROUTINE_HOST_SCOPE_ID, {
           kind: "start-provider-turn",
@@ -229,6 +238,8 @@ export function createCodeAgentResultDeliveryPort(
 export function createAgentResultSteering(input: {
   readonly liveTurn: (threadId: string) => LiveTurnConnection | undefined;
   readonly resultText: (runId: AgentRunId) => string | undefined;
+  /** As the delivery ports read it: a steered result is worded the same way. */
+  readonly startedFromSideTask?: AgentRunFromSideTask;
   /**
    * Records the steered results on the parent's running turn, so its
    * transcript shows them. Called only once the runtime took them; a record
@@ -244,7 +255,11 @@ export function createAgentResultSteering(input: {
     if (live === undefined || steer === undefined || !live.takesSteeredResults) {
       return "not-steered";
     }
-    const message = agentResultDeliveryBatchPrompt(runs, input.resultText);
+    const message = agentResultDeliveryBatchPrompt(
+      runs,
+      input.resultText,
+      input.startedFromSideTask,
+    );
     const outcome = await Effect.runPromise(
       steer({ sessionId: live.sessionId, message, source: "agent-result" }).pipe(
         Effect.catch(() => Effect.succeed("unsupported" as const)),

@@ -207,9 +207,12 @@ function failure(message: string, status: number, origin: string | null): Respon
  * Authenticated AgentRun query/command routes for the shared renderer.
  * Authority and lifecycle remain server-owned; the client reads summaries and
  * controls runs that already exist (acknowledge, cancel, steer, retry, resume)
- * with expected versions. Nothing here starts a subagent: only the thread's
- * own agent does, through `octant_agents`, so the child's
- * result returns to the agent that asked for it.
+ * with expected versions. Nothing here starts a subagent, and no route
+ * creates a run in general. The thread's own agent starts one through
+ * `octant_agents`, so the child's result returns to the agent that asked for
+ * it. A person starts one only from an open side-task offer of the thread, on
+ * the side-task route: one click, one agent, whose result returns to the
+ * agent that wrote the offer.
  */
 export function createAgentRunRouteHandler(dependencies: AgentRunRouteDependencies) {
   const now = dependencies.now ?? Date.now;

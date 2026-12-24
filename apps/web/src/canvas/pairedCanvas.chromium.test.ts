@@ -1,9 +1,66 @@
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
+import { readCanvasWordImport } from "@octant/domain/canvas-word-import";
 import { resolve } from "node:path";
 import { chromium, type BrowserServer, type Page } from "playwright-core";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
+
+async function checkWordDownload(page: Page, origin: string, artifacts: string) {
+  for (const mode of ["light", "dark"]) {
+    for (const width of [340, 1280]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${origin}/canvas-inventory-browser-evidence.html?word=${mode}`);
+      await page.getByRole("button", { name: "More Canvas actions" }).press("Enter");
+      await page.getByRole("menuitem", { name: "Save as Word (.docx)…" }).click();
+      const dialog = page.getByRole("dialog", { name: "Save as Word" });
+      const preview = dialog.getByRole("region", { name: "Word preview" });
+      await preview.waitFor();
+      await page.waitForFunction(
+        () => document.activeElement?.getAttribute("aria-label") === "Word preview",
+      );
+      expect(await page.locator("html").getAttribute("data-octant-theme-mode")).toBe(mode);
+      expect(await dialog.innerText()).toContain("Version 1 · A newer version is available.");
+      expect(await dialog.innerText()).toContain("Print / Save PDF");
+      expect(await preview.innerText()).toContain("Approved text\n[redacted]");
+      expect(await preview.innerText()).not.toMatch(/private|Discarded budget|Signed Q3/);
+      const file = `word-${mode}-${width}`;
+      await page.screenshot({ path: resolve(artifacts, `${file}.png`) });
+      expect(
+        await dialog.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return (
+            box.left >= -1 &&
+            box.right <= innerWidth + 1 &&
+            box.top >= -1 &&
+            box.bottom <= innerHeight + 1 &&
+            element.scrollWidth <= element.clientWidth + 1
+          );
+        }),
+        file,
+      ).toBe(true);
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      expect(
+        await dialog
+          .getByRole("button", { name: "Download DOCX" })
+          .evaluate((element) => element === document.activeElement),
+      ).toBe(true);
+      const pending = page.waitForEvent("download");
+      await page.keyboard.press("Enter");
+      const download = await pending;
+      expect(download.suggestedFilename()).toBe("Earlier report.docx");
+      const path = resolve(artifacts, `${file}.docx`);
+      await download.saveAs(path);
+      const word = readCanvasWordImport(await readFile(path), undefined);
+      if (!word.ok) throw new Error(word.message);
+      expect(word.parts).toContainEqual({ kind: "heading", level: 1, text: "Earlier report" });
+      expect(word.parts).toContainEqual({ kind: "text", markdown: "**Approved** text" });
+      expect(word.parts).toContainEqual({ kind: "text", markdown: "\\[redacted\\]" });
+      await page.getByText("Download requested for Earlier report.docx.").waitFor();
+    }
+  }
+}
 
 async function checkFolderCopy(page: Page, origin: string, artifacts: string) {
   const path = "/home/example/Studio sync/Reports/Earlier report (2).md";
@@ -61,13 +118,38 @@ async function checkFolderCopy(page: Page, origin: string, artifacts: string) {
       // The folder chooser should wrap before it squeezes the path into a narrow column.
       const folder = page.getByTestId("canvas-export-folder");
       expect(await folder.evaluate((element) => element.clientWidth)).toBeGreaterThan(130);
+
+      await page.goto(`${origin}/canvas-inventory-browser-evidence.html?folder-copy=${mode}&decks`);
+      await page.getByRole("combobox", { name: "Format" }).click();
+      await page.getByRole("option", { name: "PowerPoint (editable)", exact: true }).click();
+      await page.getByText(/Slide 2 cannot be made editable/).waitFor();
+      expect(await button("Review copy").isDisabled()).toBe(true);
+      await capture("unsupported-deck");
+      const deck = page.getByRole("combobox", { name: "Deck" });
+      await deck.press("Enter");
+      await page.getByRole("option", { name: "2. Quarterly review" }).waitFor();
+      await page.keyboard.press("End");
+      await page.keyboard.press("Enter");
+      expect(await deck.innerText()).toContain("2. Quarterly review");
+      await button("Review copy").click();
+      const preview = page.getByRole("region", { name: "PowerPoint preview" });
+      expect(await preview.innerText()).toContain("[redacted]");
+      expect(await page.getByTestId("canvas-export-pptx-pictures").count()).toBe(0);
+      await capture("editable-deck");
+      await button("Save a copy").click();
+      await button("Copy path").waitFor();
+      const receipt = await page.getByTestId("canvas-export-panel").getByRole("status").innerText();
+      expect(receipt).toContain("Saved locally · Version 1 · PowerPoint");
+      expect(receipt).toContain("/Studio sync/Reports/Quarterly review.pptx");
+      expect(receipt).not.toContain("slide pictures");
+      await capture("editable-receipt");
     }
   }
 }
 
 // Hosted, isolated rendered QA; ordinary local unit runs do not launch an app.
 it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
-  "checks paired public links and a local folder copy through receipt history",
+  "checks paired public links, reviewed Word downloads and a folder copy through receipt history",
   async () => {
     const executablePath = process.env.OCTANT_BROWSER_EXECUTABLE ?? "/usr/bin/google-chrome";
     expect(process.env.CI).toBe("true");
@@ -103,7 +185,7 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
     };
     process.once("SIGTERM", stop);
     process.once("SIGINT", stop);
-    // Allow for cold Vite optimization and all seven navigations. Bound a
+    // Allow for cold Vite optimization and all fixture navigations. Bound a
     // hung browser ahead of the test timeout so its owner can close it.
     const lifetime = setTimeout(stop, 210_000);
     try {
@@ -175,6 +257,7 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
       await page.screenshot({
         path: resolve(artifacts, "public-links-unavailable.png"),
       });
+      await checkWordDownload(page, origin, artifacts);
       await checkFolderCopy(page, origin, artifacts);
       expect(failures).toEqual([]);
       await context.close();

@@ -383,7 +383,9 @@ export function HostsScreen(props: {
       icon: "cloud-outline",
       tone: colors.paletteTeal,
       detail:
-        connectStanding === "waiting" || connectStanding === "confirm"
+        connectStanding === "waiting" ||
+        connectStanding === "confirm" ||
+        connectStanding === "stopped"
           ? MOBILE_COPY.connectNotAccepted
           : undefined,
       onPress:

@@ -4,9 +4,11 @@ import {
   decodeConnectHostAnswer,
   decodeConnectHostLookAnswer,
   decodeConnectHostStatus,
-  type ConnectAbout,
   type ConnectHostAccount,
+  type ConnectHostAnswer,
   type ConnectHostCommand,
+  type ConnectHostLookAnswer,
+  type ConnectHostRefusalKind,
   type ConnectHostStatus,
 } from "@octant/contracts/octant-connect";
 import { useEffect, useSyncExternalStore } from "react";
@@ -17,9 +19,18 @@ import { announceShellSettingsWritten } from "../shell/shellSettingsNotification
 export interface ConnectOutcome {
   /** Why it was refused, in words. Absent once done. */
   readonly refused?: string;
+  /** Which refusal it was. Absent too when the host did not answer at all. */
+  readonly kind?: ConnectHostRefusalKind;
+  /** Whom an accept let in. The code decides that, not the row it was typed from. */
+  readonly accepted?: NonNullable<
+    Extract<ConnectHostAnswer, { readonly status: "ok" }>["accepted"]
+  >;
   /** The state it left, unless the host did not answer. */
   readonly status?: ConnectHostStatus;
 }
+
+/** What answers at an address, and whether a passkey can sign in there. */
+export type ConnectLook = Extract<ConnectHostLookAnswer, { readonly status: "ok" }>;
 
 /**
  * Octant Connect as this window sees it: the state this computer's own host
@@ -36,7 +47,7 @@ export interface ConnectHost {
   readonly pageOpen: boolean;
   readonly run: (command: ConnectHostCommand) => Promise<ConnectOutcome>;
   /** What answers at an address, or why nothing usable does. */
-  readonly look: (address: string) => Promise<ConnectAbout | string>;
+  readonly look: (address: string) => Promise<ConnectLook | string>;
   /** The person's computers and devices, or why they cannot be shown. */
   readonly readAccount: () => Promise<ConnectHostAccount | string>;
 }
@@ -44,6 +55,8 @@ export interface ConnectHost {
 const UNREAD = "Octant could not read this computer's Octant Connect state.";
 const NOT_DONE = "Octant could not do that right now. Try again.";
 export const CONNECT_REFRESH_MS = 5_000;
+/** The browser answers this computer's host, so the window has to look to see that it did. */
+const CONNECT_BROWSER_REFRESH_MS = 1_000;
 
 type Operation = "connect-status" | "connect-look" | "connect-command" | "connect-account";
 type Send = HubAdministrationBridge["hubAdministrationRequest"];
@@ -154,9 +167,13 @@ export class ConnectHostStore {
         const answer = decodeConnectHostAnswer(await this.#request("connect-command", command));
         this.#changes += 1;
         this.#show({ status: answer.connect, unread: undefined });
+        const { connect: status } = answer;
+        if (answer.status === "refused") {
+          return { status, kind: answer.kind, refused: connectRefusalWords(answer.kind) };
+        }
         return {
-          status: answer.connect,
-          ...(answer.status === "ok" ? {} : { refused: connectRefusalWords(answer.kind) }),
+          status,
+          ...(answer.accepted === undefined ? {} : { accepted: answer.accepted }),
         };
       } catch {
         return { refused: NOT_DONE };
@@ -164,13 +181,13 @@ export class ConnectHostStore {
     });
   }
 
-  #look(address: string): Promise<ConnectAbout | string> {
+  #look(address: string): Promise<ConnectLook | string> {
     return this.#busily(async () => {
       try {
         const answer = decodeConnectHostLookAnswer(
           await this.#request("connect-look", { address }),
         );
-        return answer.status === "ok" ? answer.about : connectRefusalWords(answer.kind);
+        return answer.status === "ok" ? answer : connectRefusalWords(answer.kind);
       } catch {
         return NOT_DONE;
       }
@@ -196,17 +213,22 @@ export function connectHostOf(hub: HubAdministrationBridge): ConnectHostStore {
   return store;
 }
 
-/** Reads the state while something shows it, every five seconds unless told otherwise. */
+/**
+ * Reads the state while something shows it, every five seconds unless told
+ * otherwise, and every second while a browser has the sign-in.
+ */
 export function useConnectHost(
   hub: HubAdministrationBridge,
   everyMs: number = CONNECT_REFRESH_MS,
 ): ConnectHost {
   const store = connectHostOf(hub);
+  const connect = useSyncExternalStore(store.subscribe, store.current);
+  const refreshMs = connect.status?.signIn?.returns === true ? CONNECT_BROWSER_REFRESH_MS : everyMs;
   useEffect(
-    () => scheduleVisibleInterval(() => void store.refresh(), everyMs, { runImmediately: true }),
-    [store, everyMs],
+    () => scheduleVisibleInterval(() => void store.refresh(), refreshMs, { runImmediately: true }),
+    [store, refreshMs],
   );
-  return useSyncExternalStore(store.subscribe, store.current);
+  return connect;
 }
 
 /** The same for a page that asks for itself what the window would otherwise ask over it. */

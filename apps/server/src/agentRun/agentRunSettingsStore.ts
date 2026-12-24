@@ -210,10 +210,12 @@ export class AgentRunSettingsStore {
       if (batch.length < JOURNAL_REPLAY_BATCH_SIZE) break;
     }
     if (latest === undefined) return;
-    // A stored Ask meant "only when I start them". Nobody starts a subagent
-    // by hand any more, so under Ask the agent was refused every delegation
-    // and nothing else could start one: the effective choice was Off. Reading
-    // it as Automatic would widen what a person explicitly held back.
+    // A stored Ask meant "only when I start them", for a start a person does
+    // not have: the one agent a person starts by hand, from a side-task offer,
+    // needs Agents on like any delegation. Under Ask the agent was refused
+    // every delegation and nothing else could start one, so the effective
+    // choice was Off. Reading it as Automatic would widen what a person
+    // explicitly held back.
     this.#current =
       latest.creationPosture === "ask" ? { ...latest, creationPosture: "off" } : latest;
   }

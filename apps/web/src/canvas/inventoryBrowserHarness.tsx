@@ -4,6 +4,9 @@ import { DEFAULT_THEME_SETTINGS } from "@octant/contracts/theme";
 import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { decodeCanvasPublicShareList } from "@octant/contracts/canvas-public-share";
+import { buildCanvasDocx } from "@octant/domain";
+import { CANVAS_DOCX_MIME_TYPE } from "@octant/contracts/canvas-export";
+import { bytesToBase64 } from "../preview/renderedFileKind";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { CanvasInventoryEntry } from "@octant/contracts";
@@ -23,7 +26,7 @@ import {
   quarterlyInventoryEntry,
   roadmapInventoryEntry,
 } from "../projects/canvasInventoryFixtures";
-import { canvasFixture } from "./test-fixtures";
+import { canvasFixture, earlierWordDocument } from "./test-fixtures";
 import { OctantButton } from "../ui/base/OctantButton";
 import "../styles/components.css";
 
@@ -264,8 +267,61 @@ function PairedCanvasHarness() {
   );
 }
 
+function WordDownloadHarness() {
+  const client = useMemo<CanvasClient>(() => {
+    const full = createHarnessCanvasClient();
+    const definition = earlierWordDocument();
+    return {
+      ...full,
+      get: async (canvasId, versionId) => {
+        const head = await full.get(canvasId);
+        return head.kind === "ready" && versionId === earlierVersionId
+          ? {
+              ...head,
+              version: { ...head.version, versionId: earlierVersionId, sequence: 1, definition },
+            }
+          : head;
+      },
+      htmlFile: async ({ canvasId, versionId, form }) => {
+        if (form !== "docx" || versionId !== earlierVersionId || canvasId !== quarterlyCanvasId) {
+          return { kind: "refused", code: "unavailable", message: "Unexpected download." };
+        }
+        return {
+          kind: "ready-binary",
+          canvasId,
+          versionId,
+          fileName: "Earlier report.docx",
+          mimeType: CANVAS_DOCX_MIME_TYPE,
+          base64: bytesToBase64(buildCanvasDocx(definition)),
+        };
+      },
+    };
+  }, []);
+  return (
+    <ThemeSettingsProvider
+      rememberMode={false}
+      settings={{
+        ...DEFAULT_THEME_SETTINGS,
+        mode: params.get("word") === "light" ? "light" : "dark",
+        reducedMotion: true,
+      }}
+    >
+      <CanvasWorkspaceTab
+        tab={{ ...tabForEntry(quarterlyInventoryEntry), initialVersionId: earlierVersionId }}
+        client={client}
+      />
+    </ThemeSettingsProvider>
+  );
+}
+
 function FolderCopyHarness() {
-  const client = useMemo(() => ({ ...createHarnessCanvasClient(), ...folderCopyFixture() }), []);
+  const client = useMemo(
+    () => ({
+      ...createHarnessCanvasClient(),
+      ...folderCopyFixture(params.has("decks") ? "decks" : "report"),
+    }),
+    [],
+  );
   const folder = useCanvasExportFolder({ client, canvasId: quarterlyCanvasId });
   const [open, setOpen] = useState(true);
   const close = () => setOpen(false);
@@ -314,7 +370,9 @@ if (!root) throw new Error("Canvas inventory browser evidence root is missing");
 createRoot(root).render(
   <StrictMode>
     <IconDefaults>
-      {params.has("folder-copy") ? (
+      {params.has("word") ? (
+        <WordDownloadHarness />
+      ) : params.has("folder-copy") ? (
         <FolderCopyHarness />
       ) : params.has("public-links") ? (
         <PairedCanvasHarness />

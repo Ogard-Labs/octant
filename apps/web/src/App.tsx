@@ -13974,6 +13974,12 @@ function LaunchedShell(
                   : continueFromPhone
               }
               host={launchedClients.hostControlClient}
+              onOpenConnect={() =>
+                void controller.openSettings({
+                  section: "octant-connect",
+                  setting: "connect-accept",
+                })
+              }
               onOpenHost={() => void controller.openSettings({ section: "host" })}
               onOpenThread={openCommandThread}
               onReview={() => void controller.openSettings({ section: "remote-access" })}

@@ -121,8 +121,8 @@ export const decodeConnectCircleState = Schema.decodeUnknownSync(
 
 /**
  * Entries to add after `after`, which is how many the sender knows to be
- * there. `start-over` replaces the whole circle, for a person whose computers
- * are all gone.
+ * there. `startOver` replaces the whole circle, with a new one or with the one
+ * the sender held before. The service holds that to who asks.
  */
 export const ConnectCircleWrite = Schema.Struct({
   after: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),

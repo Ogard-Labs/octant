@@ -1122,8 +1122,22 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   },
   { id: "octant-connect-question", render: () => <OctantConnectQuestionScene /> },
   {
+    id: "octant-connect-accept",
+    render: () => <OctantConnectQuestionScene />,
+    // The notice comes with the host's first answer, and the scene presses a button on it.
+    settled: drawn(".toast__actions button"),
+  },
+  {
+    id: "settings-octant-connect-waiting",
+    render: () => <OctantConnectScene state="waiting" />,
+  },
+  {
+    id: "octant-connect-started-over",
+    render: () => <OctantConnectQuestionScene state="started-over" />,
+  },
+  {
     id: "settings-octant-connect-sign-in",
-    render: () => <OctantConnectScene ended />,
+    render: () => <OctantConnectScene state="ended" />,
     settled: drawn('[data-setting-id="connect-address"] button'),
   },
   {

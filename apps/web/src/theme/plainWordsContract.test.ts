@@ -289,6 +289,11 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
       text: /\bservers?\b/i,
     },
     { where: /^settings\/harness\/(addEndpointSteps|endpointStatus)\.ts:/, text: /\bservers?\b/i },
+    // The server that Octant Connect runs on, which prints a code and may need a look.
+    {
+      where: /^connect\/(ConnectProveDialog|ConnectStandingRows)\.tsx:/,
+      text: /\b[Cc]ode from the server\b|\bwhoever runs your Octant Connect to look at that server\b/,
+    },
     // The commands that set up and remove a background service.
     {
       where: /^settings\/DataFolderSettings\.tsx:/,

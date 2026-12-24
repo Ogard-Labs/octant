@@ -18,6 +18,7 @@ import { createLocalHeadlessUpgradePorts, type MaintenanceAcquisition } from "./
 import { HeadlessInstallError, type HeadlessUpgradePorts } from "./artifactInstall";
 import type { HostLifecycleControl, HostServicePolicyStore } from "./serverLifecycle";
 import { resolveServerStartCommand } from "./serverRun";
+import { registerLocalControlSession, type LocalControlSession } from "./localControl";
 import {
   createWindowsUserServiceManager,
   resolveCurrentCliEntryPoint,
@@ -522,33 +523,22 @@ export type WindowsWebOutcome =
   | { readonly kind: "start-failed"; readonly reason: string }
   | { readonly kind: "auth-failed"; readonly reason: string };
 
-/**
- * `octant web` on Windows attaches to the running host only. The bridge
- * secret goes to the URL the native host-info projection names, and only
- * when that projection belongs to the owner the native pipe authenticated.
- */
-export async function runWindowsWebCommand(options: {
-  readonly host: Pick<WindowsCliHost, "native" | "paths"> & {
-    readonly startup: Pick<WindowsCliHost["startup"], "readHostInfo" | "readBridgeSecret">;
-  };
-  readonly noOpen: boolean;
-  readonly openBrowser: (url: URL) => Promise<void>;
-  readonly stdout: { write: (chunk: string) => unknown };
-  readonly stderr: { write: (chunk: string) => unknown };
-  readonly fetch?: (input: URL, init: RequestInit) => Promise<Response>;
-}): Promise<WindowsWebOutcome> {
-  const found = await lookUpOwner(options.host);
+type WindowsControlHost = Pick<WindowsCliHost, "native" | "paths"> & {
+  readonly startup: Pick<WindowsCliHost["startup"], "readHostInfo" | "readBridgeSecret">;
+};
+
+async function windowsControlEndpoint(host: WindowsControlHost) {
+  const found = await lookUpOwner(host);
   if (found.status !== "attached") {
     const reason =
       found.status === "missing"
         ? "Octant is not running on this computer. Start it with `octant server start`, then run this command again."
         : "Octant could not authenticate its Windows host.";
-    options.stderr.write(`${reason}\n`);
-    return { kind: "start-failed", reason };
+    return { kind: "start-failed" as const, reason, missing: found.status === "missing" };
   }
   const owner = found.attachment.owner;
-  const receipt = await options.host.startup.readHostInfo();
-  const bridgeSecret = await options.host.startup.readBridgeSecret();
+  const receipt = await host.startup.readHostInfo();
+  const bridgeSecret = await host.startup.readBridgeSecret();
   if (
     receipt === undefined ||
     bridgeSecret === undefined ||
@@ -557,9 +547,45 @@ export async function runWindowsWebCommand(options: {
   ) {
     const reason =
       "Octant's Windows host has not published its address for this user yet. Wait for `octant server status` to report ready, then run this command again.";
-    options.stderr.write(`${reason}\n`);
-    return { kind: "auth-failed", reason };
+    return { kind: "auth-failed" as const, reason };
   }
+  return { kind: "ready" as const, receipt, bridgeSecret };
+}
+
+export async function openWindowsUpdateSession(
+  host: WindowsControlHost,
+  call?: typeof fetch,
+): Promise<LocalControlSession> {
+  const endpoint = await windowsControlEndpoint(host);
+  if (endpoint.kind !== "ready") {
+    return {
+      kind: "refuses",
+      reason: endpoint.reason,
+      ...(endpoint.kind === "start-failed" && endpoint.missing ? { missingEndpoint: true } : {}),
+    };
+  }
+  return registerLocalControlSession(endpoint.receipt, endpoint.bridgeSecret, call);
+}
+
+/**
+ * `octant web` on Windows attaches to the running host only. The bridge
+ * secret goes to the URL the native host-info projection names, and only
+ * when that projection belongs to the owner the native pipe authenticated.
+ */
+export async function runWindowsWebCommand(options: {
+  readonly host: WindowsControlHost;
+  readonly noOpen: boolean;
+  readonly openBrowser: (url: URL) => Promise<void>;
+  readonly stdout: { write: (chunk: string) => unknown };
+  readonly stderr: { write: (chunk: string) => unknown };
+  readonly fetch?: (input: URL, init: RequestInit) => Promise<Response>;
+}): Promise<WindowsWebOutcome> {
+  const endpoint = await windowsControlEndpoint(options.host);
+  if (endpoint.kind !== "ready") {
+    options.stderr.write(`${endpoint.reason}\n`);
+    return { kind: endpoint.kind, reason: endpoint.reason };
+  }
+  const { receipt, bridgeSecret } = endpoint;
   const serverUrl = new URL(receipt.url);
   const session = await createLaunchSession({
     bridgeSecret,
