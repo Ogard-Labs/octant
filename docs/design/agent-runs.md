@@ -181,8 +181,11 @@ delivery base, remote-tracking ref first. Label each path as committed,
 uncommitted or both. Count it once per attempt, including when the worktree
 has further edits to a committed file. Mark paths shared across attempts
 even when only working changes overlap. Sharing a path alone says nothing
-about whether Git can merge the branch. **Re-read** refreshes the comparison.
-An unavailable review shows **Not reviewed yet** without zero counts.
+about whether Git can merge the branch. Only the latest review for the
+current source thread can update the comparison. An unavailable review
+shows **Not reviewed yet** without zero counts. If the host refuses a merge
+as stale, keep its explanation and withdraw that attempt's result until
+the person chooses **Re-read**. Never retry the merge automatically.
 
 The [comparison and merge policy](../../packages/domain/src/parallelRunPolicy.ts)
 checks for uncommitted changes first, even with no commits or a clean branch

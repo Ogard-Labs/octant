@@ -1,6 +1,7 @@
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { CodeClientFailure } from "@octant/client-runtime/code-client";
 import type { LinkedThreadClient } from "@octant/client-runtime/linked-thread-client";
 import type {
   LinkedThreadAggregate,
@@ -18,8 +19,6 @@ import { LinkedThreadParallelReviewFlow } from "./LinkedThreadParallelReviewFlow
 import { reviewedRun } from "./parallelRunComparison.test-support";
 import type { LinkedThreadParallelReviewController } from "./useLinkedThreadParallelReview";
 import { useParallelRunOutcomes } from "./useParallelRunOutcomes";
-
-const threadId = "00000000-0000-4000-8000-000000000921";
 
 const ids = {
   sourceThread: "11111111-1111-4111-8111-111111111111" as unknown as LinkedThreadSourceThreadId,
@@ -203,18 +202,26 @@ function controller(
   };
 }
 
-describe("LinkedThreadParallelReviewFlow", () => {
+describe("useParallelRunOutcomes", () => {
+  const first = { id: ids.targetThread1, checkoutId: "20000000-0000-4000-8000-000000000001" };
+  const second = { id: ids.targetThread2, checkoutId: "20000000-0000-4000-8000-000000000002" };
+  const ready = { kind: "run-reviewed", outcome: reviewedRun };
+  const dirty = {
+    kind: "run-reviewed",
+    outcome: { ...reviewedRun, uncommittedPaths: ["draft.ts"] },
+  };
+  const stale = {
+    category: "stale",
+    message: "This run has uncommitted changes. A merge would leave them behind.",
+  } as const;
+
   it("reads once per review and clears stale readiness when the checkout lookup fails", async () => {
     const bootstrap = vi
       .fn()
-      .mockResolvedValueOnce({
-        threads: [{ id: ids.targetThread1, checkoutId: "20000000-0000-4000-8000-000000000001" }],
-      })
+      .mockResolvedValueOnce({ threads: [first] })
       .mockRejectedValueOnce(new Error("Unavailable"))
       .mockImplementation(() => new Promise(() => {}));
-    const executeOperation = vi
-      .fn()
-      .mockResolvedValue({ kind: "run-reviewed", outcome: reviewedRun });
+    const executeOperation = vi.fn().mockResolvedValue(ready);
     const client = { bootstrap, executeOperation };
     const { result } = renderHook(() => useParallelRunOutcomes({ aggregate, client }));
     const states = () => result.current.comparison.entries.map((entry) => entry.state);
@@ -228,6 +235,152 @@ describe("LinkedThreadParallelReviewFlow", () => {
     );
   });
 
+  it.each(["uncommitted", "no-outcome"])(
+    "keeps the newer %s result when an older clean review finishes last",
+    async (state) => {
+      const older = Promise.withResolvers<typeof ready>();
+      const bootstrap = vi.fn().mockResolvedValueOnce({ threads: [first, second] });
+      if (state === "uncommitted") bootstrap.mockResolvedValueOnce({ threads: [first] });
+      else bootstrap.mockRejectedValueOnce(new Error("Disconnected"));
+      const executeOperation = vi.fn().mockReturnValueOnce(older.promise).mockResolvedValue(dirty);
+      const client = { bootstrap, executeOperation };
+      const { result } = renderHook(() => useParallelRunOutcomes({ aggregate, client }));
+      await waitFor(() => expect(executeOperation).toHaveBeenCalledTimes(1));
+      await act(() => result.current.refresh());
+      expect(result.current.comparison.entries[0]?.state).toBe(state);
+      await act(async () => older.resolve(ready));
+      expect(result.current.comparison.entries.map((entry) => entry.state)).toEqual([
+        state,
+        "no-outcome",
+      ]);
+      expect(result.current.message).toBe(
+        state === "no-outcome" ? "This computer's Code threads could not be read." : undefined,
+      );
+      expect(result.current.busy).toBe(false);
+      expect(executeOperation).toHaveBeenCalledTimes(state === "uncommitted" ? 2 : 1);
+    },
+  );
+
+  it.each(["success", "failure"])(
+    "ignores a late checkout lookup %s while the newer review is pending",
+    async (reply) => {
+      const older = Promise.withResolvers<unknown>();
+      const newer = Promise.withResolvers<typeof ready>();
+      const bootstrap = vi
+        .fn()
+        .mockReturnValueOnce(older.promise)
+        .mockResolvedValue({ threads: [first] });
+      const executeOperation = vi.fn().mockReturnValue(newer.promise);
+      const client = { bootstrap, executeOperation };
+      const { result } = renderHook(() => useParallelRunOutcomes({ aggregate, client }));
+      act(() => {
+        void result.current.refresh();
+      });
+      await act(async () => {
+        if (reply === "failure") older.reject(new Error("Late failure"));
+        else older.resolve({ threads: [second] });
+      });
+      expect(result.current.busy).toBe(true);
+      expect(result.current.message).toBeUndefined();
+      expect(executeOperation).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ threadId: first.id }),
+      );
+      await act(async () => newer.resolve(ready));
+      expect(result.current.comparison.entries[0]?.state).toBe("ready");
+      expect(result.current.message).toBeUndefined();
+    },
+  );
+
+  it("ignores reviews that name another thread or checkout", async () => {
+    const bootstrap = vi.fn().mockResolvedValue({ threads: [first, second] });
+    const executeOperation = vi.fn().mockResolvedValue({
+      ...ready,
+      reviewScope: { threadId: second.id, checkoutId: first.checkoutId },
+    });
+    const client = { bootstrap, executeOperation };
+    const { result } = renderHook(() => useParallelRunOutcomes({ aggregate, client }));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(executeOperation).toHaveBeenCalledTimes(2);
+    expect(result.current.outcomes.size).toBe(0);
+  });
+
+  it.each(["result", "error"])(
+    "invalidates only the refused run after a stale %s without retrying",
+    async (reply) => {
+      const bootstrap = vi.fn().mockResolvedValue({ threads: [first, second] });
+      const executeOperation = vi.fn();
+      for (const { id, checkoutId } of [first, second]) {
+        executeOperation.mockResolvedValueOnce({
+          ...ready,
+          reviewScope: { threadId: id, checkoutId },
+        });
+      }
+      if (reply === "result")
+        executeOperation.mockResolvedValueOnce({ kind: "operation-failed", failure: stale });
+      else executeOperation.mockRejectedValueOnce(new CodeClientFailure(stale));
+      const client = { bootstrap, executeOperation };
+      const { result } = renderHook(() => useParallelRunOutcomes({ aggregate, client }));
+      await waitFor(() => expect(result.current.outcomes.size).toBe(2));
+      const original = result.current.bringHome;
+      await act(async () => {
+        expect(await original(first.id)).toBe(false);
+      });
+      expect(result.current.message).toBe(stale.message);
+      expect(result.current.busy).toBe(false);
+      expect(result.current.comparison.entries.map((entry) => entry.state)).toEqual([
+        "no-outcome",
+        "ready",
+      ]);
+      expect(await result.current.bringHome(first.id)).toBe(false);
+      expect(await original(first.id)).toBe(false);
+      expect(bootstrap).toHaveBeenCalledTimes(1);
+      expect(executeOperation).toHaveBeenCalledTimes(3);
+      expect(executeOperation).toHaveBeenLastCalledWith(
+        expect.objectContaining({ kind: "merge-run", threadId: first.id }),
+      );
+      executeOperation.mockResolvedValue(ready);
+      await act(() => result.current.refresh());
+      expect(result.current.outcomes.size).toBe(2);
+      expect(result.current.message).toBeUndefined();
+    },
+  );
+
+  it("drops a previous thread's readiness and ignores its late merge refusal", async () => {
+    const merge = Promise.withResolvers<unknown>();
+    const lookup = Promise.withResolvers<unknown>();
+    const bootstrap = vi
+      .fn()
+      .mockResolvedValueOnce({ threads: [first] })
+      .mockReturnValueOnce(lookup.promise);
+    const executeOperation = vi
+      .fn()
+      .mockResolvedValueOnce(ready)
+      .mockReturnValueOnce(merge.promise)
+      .mockResolvedValueOnce(dirty);
+    const client = { bootstrap, executeOperation };
+    const { result, rerender } = renderHook(
+      (aggregate) => useParallelRunOutcomes({ aggregate, client }),
+      { initialProps: aggregate },
+    );
+    await waitFor(() => expect(result.current.outcomes.size).toBe(1));
+    act(() => {
+      void result.current.bringHome(first.id);
+    });
+    rerender({
+      ...aggregate,
+      sourceThreadId: "11111111-1111-4111-8111-111111111112" as LinkedThreadSourceThreadId,
+    });
+    expect(result.current.outcomes.size).toBe(0);
+    await act(async () => merge.resolve({ kind: "operation-failed", failure: stale }));
+    expect(result.current.message).toBeUndefined();
+    expect(result.current.busy).toBe(true);
+    await act(async () => lookup.resolve({ threads: [first] }));
+    expect(result.current.comparison.entries[0]?.state).toBe("uncommitted");
+    expect(result.current.busy).toBe(false);
+  });
+});
+
+describe("LinkedThreadParallelReviewFlow", () => {
   it("renders the preview dialog and aggregate view from controller state", () => {
     render(<LinkedThreadParallelReviewFlow controller={controller({ aggregate })} />);
     expect(screen.getByRole("dialog", { name: "Confirm parallel review" })).toBeInTheDocument();
@@ -265,24 +418,26 @@ describe("useLinkedThreadParallelReview integration", () => {
         aggregate,
       });
     const { useLinkedThreadParallelReview } = await import("./useLinkedThreadParallelReview");
-    const { result } = renderHook(() =>
-      useLinkedThreadParallelReview({
-        client: { execute },
-        thread: {
-          id: threadId as never,
-          title: "Calm planning",
-          lifecycle: "active",
-          providerInstanceId: "10000000-0000-4000-8000-000000000001" as never,
-          modelId: "model-a" as never,
-          researchEnabled: false,
-          researchRouting: "automatic",
-          personalityInstructions: "Be calm.",
-          version: 3 as never,
-          createdAt: "2026-07-20T08:00:00.000Z" as never,
-          updatedAt: "2026-07-20T08:00:00.000Z" as never,
-        },
-        uuid: () => "33333333-3333-4333-8333-333333333333",
-      }),
+    const { result, rerender } = renderHook(
+      (threadId: string) =>
+        useLinkedThreadParallelReview({
+          client: { execute },
+          thread: {
+            id: threadId as never,
+            title: "Calm planning",
+            lifecycle: "active",
+            providerInstanceId: "10000000-0000-4000-8000-000000000001" as never,
+            modelId: "model-a" as never,
+            researchEnabled: false,
+            researchRouting: "automatic",
+            personalityInstructions: "Be calm.",
+            version: 3 as never,
+            createdAt: "2026-07-20T08:00:00.000Z" as never,
+            updatedAt: "2026-07-20T08:00:00.000Z" as never,
+          },
+          uuid: () => "33333333-3333-4333-8333-333333333333",
+        }),
+      { initialProps: String(ids.sourceThread) },
     );
     await act(async () => {
       await result.current.startFromDraft("$review-in-parallel Check the API surface.");
@@ -305,5 +460,7 @@ describe("useLinkedThreadParallelReview integration", () => {
     });
     expect(result.current.aggregate).toEqual(aggregate);
     expect(result.current.dialogOpen).toBe(false);
+    rerender("00000000-0000-4000-8000-000000000921");
+    expect(result.current.aggregate).toBeUndefined();
   });
 });

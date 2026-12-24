@@ -149,7 +149,9 @@ export function useLinkedThreadParallelReview(
     confirm,
     startFromDraft,
     ...(preview === undefined ? {} : { preview }),
-    ...(aggregate === undefined ? {} : { aggregate }),
+    ...(aggregate !== undefined && String(aggregate.sourceThreadId) === options.thread?.id
+      ? { aggregate }
+      : {}),
     ...(notice === undefined ? {} : { notice }),
     ...(errorMessage === undefined ? {} : { errorMessage }),
   };

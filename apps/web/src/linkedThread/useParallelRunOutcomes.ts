@@ -1,7 +1,11 @@
-import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
+import {
+  CodeClientFailure,
+  createCodeClient,
+  type CodeClient,
+} from "@octant/client-runtime/code-client";
 import type { CodeRunOutcome, LinkedThreadAggregate } from "@octant/contracts";
 import { compareParallelRuns, type ParallelRunComparison } from "@octant/domain";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export interface ParallelRunOutcomesOptions {
   readonly aggregate: LinkedThreadAggregate | undefined;
@@ -25,6 +29,7 @@ export interface ParallelRunOutcomes {
 
 const MAX_DIFF_BYTES = 256 * 1024;
 const defaultUuid = () => globalThis.crypto.randomUUID();
+const noOutcomes: ReadonlyMap<string, CodeRunOutcome> = new Map();
 
 /**
  * What each attempt on one task produced, and the one gesture that takes one.
@@ -48,41 +53,65 @@ export function useParallelRunOutcomes(options: ParallelRunOutcomesOptions): Par
     }
   }, [injected, serverUrl, windowCapability]);
 
-  const [outcomes, setOutcomes] = useState<ReadonlyMap<string, CodeRunOutcome>>(new Map());
-  // Which checkout each attempt is bound to is the host's answer, read from the
-  // Code bootstrap rather than assumed from the aggregate.
-  const [checkouts, setCheckouts] = useState<ReadonlyMap<string, string>>(new Map());
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string>();
-
-  const attempts = useMemo(
-    () =>
-      (aggregate?.results ?? []).flatMap((result) =>
+  const scope = useMemo(
+    () => ({
+      client,
+      attempts: (aggregate?.results ?? []).flatMap((result) =>
         result.threadId === undefined
           ? []
           : [{ threadId: String(result.threadId), label: result.label }],
       ),
-    [aggregate],
+    }),
+    [aggregate, client],
   );
+  const { attempts } = scope;
+  const active = useRef<typeof scope | undefined>(undefined);
+  const generation = useRef(0);
+  // Publish checkout bindings and outcomes together, only for the comparison
+  // that requested them. A thread switch can reuse the same attempt IDs.
+  const [review, setReview] = useState<{
+    readonly scope: typeof scope;
+    readonly generation: number;
+    readonly outcomes: ReadonlyMap<string, CodeRunOutcome>;
+    readonly checkouts: ReadonlyMap<string, string>;
+    readonly busy: boolean;
+    readonly message: string | undefined;
+  }>();
+  const current = review?.scope === scope ? review : undefined;
+  const outcomes = current?.outcomes ?? noOutcomes;
 
   const refresh = useCallback(async () => {
-    if (client === undefined || attempts.length === 0) return;
-    setBusy(true);
-    setMessage(undefined);
+    if (active.current !== scope) return;
+    if (client === undefined || attempts.length === 0) {
+      setReview(undefined);
+      return;
+    }
+    const request = ++generation.current;
+    const reading = {
+      scope,
+      generation: request,
+      outcomes: noOutcomes,
+      checkouts: new Map<string, string>(),
+      busy: true,
+      message: undefined,
+    };
+    setReview(reading);
     let bound: ReadonlyMap<string, string>;
     try {
       const bootstrap = await client.bootstrap();
+      if (generation.current !== request) return;
       bound = new Map(
         bootstrap.threads.map((thread) => [String(thread.id), String(thread.checkoutId)]),
       );
     } catch {
-      setOutcomes(new Map());
-      setCheckouts(new Map());
-      setBusy(false);
-      setMessage("This computer's Code threads could not be read.");
+      if (generation.current !== request) return;
+      setReview({
+        ...reading,
+        busy: false,
+        message: "This computer's Code threads could not be read.",
+      });
       return;
     }
-    setCheckouts(bound);
     const next = new Map<string, CodeRunOutcome>();
     for (const attempt of attempts) {
       const checkoutId = bound.get(attempt.threadId);
@@ -99,26 +128,47 @@ export function useParallelRunOutcomes(options: ParallelRunOutcomesOptions): Par
         // An attempt the host cannot review is left without an outcome rather
         // than shown as an empty one: "nothing to bring" and "not read yet"
         // are different answers.
-        if (result.kind === "run-reviewed") next.set(attempt.threadId, result.outcome);
+        if (generation.current !== request) return;
+        if (result.kind !== "run-reviewed") continue;
+        const { reviewScope } = result;
+        if (
+          reviewScope !== undefined &&
+          (reviewScope.threadId !== attempt.threadId || reviewScope.checkoutId !== checkoutId)
+        )
+          continue;
+        next.set(attempt.threadId, result.outcome);
       } catch {
-        continue;
+        if (generation.current !== request) return;
       }
     }
-    setOutcomes(next);
-    setBusy(false);
-  }, [attempts, client, uuid]);
+    setReview({ ...reading, checkouts: bound, outcomes: next, busy: false });
+  }, [attempts, client, scope, uuid]);
 
   useEffect(() => {
+    active.current = scope;
     void refresh();
-  }, [refresh]);
+    return () => {
+      active.current = undefined;
+      generation.current += 1;
+    };
+  }, [refresh, scope]);
 
   const bringHome = useCallback(
     async (threadId: string): Promise<boolean> => {
-      const outcome = outcomes.get(threadId);
-      const checkoutId = checkouts.get(threadId);
-      if (client === undefined || outcome === undefined || checkoutId === undefined) return false;
-      setBusy(true);
-      setMessage(undefined);
+      if (client === undefined || current?.generation !== generation.current || current.busy)
+        return false;
+      const outcome = current.outcomes.get(threadId);
+      const checkoutId = current.checkouts.get(threadId);
+      if (outcome === undefined || checkoutId === undefined) return false;
+      const request = ++generation.current;
+      setReview({ ...current, generation: request, busy: true, message: undefined });
+      const refuse = (message: string, stale: boolean) => {
+        if (generation.current !== request) return false;
+        const remaining = new Map(current.outcomes);
+        if (stale) remaining.delete(threadId);
+        setReview({ ...current, generation: request, outcomes: remaining, busy: false, message });
+        return false;
+      };
       try {
         const result = await client.executeOperation({
           kind: "merge-run",
@@ -135,20 +185,19 @@ export function useParallelRunOutcomes(options: ParallelRunOutcomesOptions): Par
           },
           authorization: { kind: "full-access" },
         });
-        if (result.kind === "operation-failed") {
-          setMessage(result.failure.message);
-          return false;
-        }
+        if (generation.current !== request) return false;
+        if (result.kind === "operation-failed")
+          return refuse(result.failure.message, result.failure.category === "stale");
         await refresh();
         return true;
       } catch (error) {
-        setMessage(error instanceof Error ? error.message : "The merge could not be run.");
-        return false;
-      } finally {
-        setBusy(false);
+        return refuse(
+          error instanceof Error ? error.message : "The merge could not be run.",
+          error instanceof CodeClientFailure && error.category === "stale",
+        );
       }
     },
-    [checkouts, client, outcomes, refresh, uuid],
+    [client, current, refresh, uuid],
   );
 
   return {
@@ -168,8 +217,8 @@ export function useParallelRunOutcomes(options: ParallelRunOutcomesOptions): Par
     ),
     outcomes,
     available: client !== undefined && attempts.length > 0,
-    busy,
-    message,
+    busy: current?.busy ?? false,
+    message: current?.message,
     refresh,
     bringHome,
   };
