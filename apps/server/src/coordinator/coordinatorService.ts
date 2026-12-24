@@ -102,6 +102,7 @@ export interface CoordinatorServicePorts {
   readonly readAssignmentProposal?: (id: string) => CodePlannerWorkProposal | undefined;
   readonly isProjectConversation?: (thread: CodeThread) => boolean;
   readonly readThread: (threadId: string) => CodeThread | undefined;
+  /** Includes coordinators, designated planners and all workers, even archived workers. */
   readonly readThreads: () => ReadonlyArray<CodeThread>;
   readonly readProject: (projectId: ProjectId) => Project | undefined;
   readonly readSettings: () => CodeSettings | undefined;
@@ -1390,7 +1391,9 @@ export class CoordinatorService {
     await this.#watchFirstTurns();
     const threads = this.#ports.readThreads();
     for (const coordinator of threads) {
-      if (!this.#readsAsCoordinator(coordinator)) continue;
+      // Workers never coordinate. Avoid a planner lookup for every past start.
+      if (coordinator.coordinatorThreadId !== undefined || !this.#readsAsCoordinator(coordinator))
+        continue;
       let noticed: { readonly worker: string; readonly hop: number } | undefined;
       for (const worker of threads) {
         if (String(worker.coordinatorThreadId) !== String(coordinator.id)) continue;

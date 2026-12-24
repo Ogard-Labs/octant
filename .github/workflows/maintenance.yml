@@ -57,6 +57,8 @@ jobs:
           bun scripts/benchmark-server-start.ts 5 --idle | tee "$RUNNER_TEMP/scale/empty-start.jsonl"
           bun scripts/benchmark-server-start.ts 5 --idle \
             --data-folder "$RUNNER_TEMP/scale/data" | tee "$RUNNER_TEMP/scale/server-start.json"
+          bun scripts/benchmark-server-start.ts 5 --primed --idle \
+            --data-folder "$RUNNER_TEMP/scale/data" | tee "$RUNNER_TEMP/scale/primed-start.jsonl"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -66,6 +68,7 @@ jobs:
             ${{ runner.temp }}/scale/empty-start.jsonl
             ${{ runner.temp }}/scale/scale-benchmark.json
             ${{ runner.temp }}/scale/server-start.json
+            ${{ runner.temp }}/scale/primed-start.jsonl
           if-no-files-found: error
           retention-days: 30
 

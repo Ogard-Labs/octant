@@ -1111,6 +1111,7 @@ describe("CodeProjectPullRequestService", () => {
       expect.objectContaining({ number: 11 }),
       expect.any(AbortSignal),
     );
+    expect(service.cachedSettleThreadIds()).toContain(threadId);
     expect(service.mergedPullRequestsForThread(String(threadId), () => true)).toEqual([
       { host: "github.com", baseRepository: "octant/octant", number: 11 },
     ]);
@@ -1121,6 +1122,7 @@ describe("CodeProjectPullRequestService", () => {
     // its tool calls only commented on) is left out by the caller's test.
     expect(service.mergedPullRequestsForThread(String(threadId), () => false)).toEqual([]);
     service.revokeGithub();
+    expect(service.cachedSettleThreadIds()).toEqual([]);
     expect(service.mergedPullRequestsForThread(String(threadId), () => true)).toEqual([]);
   });
 

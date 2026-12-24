@@ -4796,7 +4796,7 @@ describe("ChatService", () => {
   });
 
   it("refuses queued attachment discard and replacement before journaling, and retains it during recovery", async () => {
-    const { service, attachmentStore } = openFixture();
+    const { service, attachmentStore, persistence } = openFixture();
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -4835,7 +4835,9 @@ describe("ChatService", () => {
         bytes: new Uint8Array([9]),
       }),
     ).rejects.toMatchObject({ failure: { category: "invalid" } });
+    const readView = vi.spyOn(persistence, "readChatThreadView");
     await service.recoverManagedAttachments();
+    expect(readView).not.toHaveBeenCalled();
     expect(service.read(created.thread.id)).toEqual(before);
     await expect(service.readAttachment(created.thread.id, upload.id)).resolves.toEqual(
       new TextEncoder().encode("queued bytes"),
@@ -4851,7 +4853,7 @@ describe("ChatService", () => {
   });
 
   it("recovers abandoned finalized drafts while retaining turn-referenced attachments", async () => {
-    const { service } = openFixture();
+    const { service, persistence } = openFixture();
     const created = await service.execute({
       kind: "create-chat-thread",
       hostId: "local",
@@ -4881,7 +4883,9 @@ describe("ChatService", () => {
       attachmentIds: [retained.id],
     });
 
+    const readView = vi.spyOn(persistence, "readChatThreadView");
     await service.recoverManagedAttachments();
+    expect(readView).not.toHaveBeenCalled();
 
     expect(service.read(created.thread.id).attachments).toEqual(
       expect.arrayContaining([

@@ -263,6 +263,18 @@ function thread(overrides: Partial<ReturnType<typeof decodeWorkThread>> = {}) {
 }
 
 describe("Work thread list refreshes", () => {
+  it("counts archived threads but ignores deleted ones for the initial settle rules", () => {
+    const projection = new WorkThreadProjection();
+    expect(projection.hasThreads()).toBe(false);
+    projection.apply({ kind: "thread-created", thread: thread({ lifecycle: "archived" }) });
+    expect(projection.hasThreads()).toBe(true);
+    projection.apply({
+      kind: "thread-updated",
+      thread: thread({ lifecycle: "deleted", version: 2 as AggregateVersion }),
+    });
+    expect(projection.hasThreads()).toBe(false);
+  });
+
   it("reuses the newest-first list until a thread changes and drops forgotten or cleared rows", () => {
     const projection = new WorkThreadProjection();
     projection.apply({ kind: "thread-created", thread: thread({ id: ids.otherThread }) });

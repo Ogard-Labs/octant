@@ -1,5 +1,9 @@
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
-import { codeProjectHasThreadHistory } from "../persistence/codeProjection";
+import {
+  codeProjectHasThreadHistory,
+  readManagedWorktreeThreads,
+  readSettledCodeThreads,
+} from "../persistence/codeProjection";
 import { hasThreadRecord } from "../code/leftoverCreationSweep";
 import { scriptedWorkflowTurnOwner } from "../scriptedWorkflows/scriptedWorkflowOwnership";
 import { isRecognisedGithubHost } from "@octant/domain/github-remote-identity";
@@ -1116,7 +1120,7 @@ export function wireCode(deps: CodeDependencies) {
           hasAutomaticWorktreeCleanup(override.cleanup),
         );
       },
-      threads: () => persistence.readCodeThreads(),
+      threads: () => readManagedWorktreeThreads(persistence.connection),
       readCheckout: (checkoutId) => persistence.readCodeCheckout(checkoutId),
       loadReceipt: (receiptId) => managedWorktreeReceipts.load(receiptId),
       isWorktreeSetThread: async (threadId) =>
@@ -2025,7 +2029,7 @@ export function wireCode(deps: CodeDependencies) {
         codeService instanceof CodeService
           ? {
               mode: "code" as const,
-              threads: () => persistence.readCodeThreads(),
+              threads: () => readSettledCodeThreads(persistence.connection),
               archive: (threadId: string, input: CompletedThreadArchiveInput) =>
                 codeService.archiveCompletedThread(decodeCodeThreadId(threadId), input),
             }

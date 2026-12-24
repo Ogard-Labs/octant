@@ -302,6 +302,33 @@ describe("ChatProjection at scale", () => {
 });
 
 describe("ChatProjection", () => {
+  it("loads only settled active threads for the archive sweep", () => {
+    const connection = openConnection();
+    try {
+      const store = journal(connection);
+      const settled = thread({ completedAt: now });
+      for (const created of [
+        settled,
+        thread({ id: ids.threadB }),
+        thread({
+          id: "82000000-0000-4000-8000-000000000013",
+          lifecycle: "archived",
+          completedAt: now,
+        }),
+      ]) {
+        store.append({
+          aggregate: { aggregateType: "chat-thread", aggregateId: created.id },
+          expectedVersion: 0,
+          events: [pending("chat.thread-created@1", { kind: "thread-created", thread: created })],
+        });
+      }
+      expect(readChatThreads(connection)).toHaveLength(3);
+      expect(readChatThreads(connection, { settledOnly: true })).toEqual([settled]);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("decodes only visible active threads at bootstrap and breaks update ties by id", () => {
     const connection = openConnection();
     const store = journal(connection);
