@@ -118,7 +118,11 @@ export function startConnectService(
           const wait = network.take("socket", client);
           if (wait > 0) return refusal("too-many", wait);
           if (relay.full) return refusal("unavailable");
-          const data: SocketState = { path: url.pathname, stage: "hello" };
+          const data: SocketState = {
+            path: url.pathname,
+            stage: "hello",
+            isKnown: () => network.giveBack("socket", client),
+          };
           return listener.upgrade(request, { data }) ? undefined : refusal("invalid");
         }
         const api = await handleApi(request, url, context(), client);
