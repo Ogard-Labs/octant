@@ -141,16 +141,6 @@ export class ThreadFollowUpSuggestionStore {
     return link?.origin === "side-task" ? link.parent : undefined;
   }
 
-  /**
-   * Records in the projection that a side-task start created `childThreadId`.
-   * The journaled fact lives on the offering thread's side-task aggregate;
-   * this only mirrors it in memory, the way hydration does after a restart.
-   */
-  noteSideTaskStarted(parentThreadId: string, childThreadId: string): void {
-    if (childThreadId === parentThreadId) return;
-    this.#parents.set(childThreadId, { parent: parentThreadId, origin: "side-task" });
-  }
-
   /** What activating this suggestion of the current set created, if it was activated. */
   activation(threadId: string, suggestionId: string): FollowUpActivationRecord | undefined {
     return this.#records.get(threadId)?.created.get(suggestionId);

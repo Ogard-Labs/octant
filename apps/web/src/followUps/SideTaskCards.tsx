@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { SideTask, SideTaskContext, SideTaskResult } from "@octant/contracts";
+import type { OctantMode, SideTask, SideTaskContext, SideTaskResult } from "@octant/contracts";
 import {
   SideTaskClientFailure,
   type SideTaskClient,
@@ -20,6 +20,7 @@ import {
   useThreadActivityRevision,
 } from "../polling/ThreadActivityRevisions";
 import { samePollingData } from "../polling/samePollingData";
+import { ThreadSubagentsContext } from "../agents/threadSubagents";
 import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import "./follow-up-suggestions.css";
 
@@ -27,7 +28,22 @@ const LazySideTaskCard = lazy(() =>
   import("./SideTaskCardItem").then((module) => ({ default: module.SideTaskCard })),
 );
 
-type StartedResult = Extract<SideTaskResult, { readonly kind: "side-task-started" }>;
+/**
+ * A thread a side task started before side tasks ran as agents, for the
+ * receipt's Open. A start today begins an agent and opens nothing.
+ */
+export interface SideTaskStartedThread {
+  readonly mode: OctantMode;
+  readonly threadId: string;
+  readonly title: SideTask["offer"]["title"];
+  readonly projectId?: SideTask["offer"]["projectId"];
+}
+
+export interface SideTaskStartOptions {
+  /** The person's yes to the outside-content question the host asked. */
+  readonly allowOutsideContent?: true;
+}
+
 type SideTaskAction = "start" | "continue" | "dismiss";
 type SideTaskBusyAction = SideTaskAction | "reporting";
 
@@ -37,10 +53,8 @@ export interface SideTaskProviderProps {
     | Pick<SideTaskClient, "sideTasks" | "start" | "continueHere" | "dismiss" | "setReporting">
     | undefined;
   readonly threadId?: string | undefined;
-  /** Opens the thread a start created; the prompt is set only when it was not sent. */
-  readonly onStarted?:
-    | ((started: StartedResult, unsentPrompt: string | undefined) => void)
-    | undefined;
+  /** Opens the thread an older start created, from its receipt. */
+  readonly onOpenThread?: ((thread: SideTaskStartedThread) => void) | undefined;
   readonly refreshIntervalMs?: number;
   /**
    * The pane mode's navigation revision. A started receipt's child state is
@@ -57,10 +71,22 @@ interface SideTasksValue {
   readonly messages: ReadonlyMap<string, string>;
   readonly unconfirmedActions: ReadonlyMap<string, string>;
   readonly deliveries: ReadonlyMap<string, NonNullable<SideTask["continuedDelivery"]>>;
-  readonly act: (task: SideTask, action: SideTaskAction, context?: SideTaskContext) => void;
+  /**
+   * The host's outside-content question for an offer whose start it refused
+   * until the person answers it, by offer id.
+   */
+  readonly outsideContentQuestions: ReadonlyMap<string, string>;
+  readonly act: (
+    task: SideTask,
+    action: SideTaskAction,
+    context?: SideTaskContext,
+    options?: SideTaskStartOptions,
+  ) => void;
   /** Stops or resumes the reports a started child owes this thread. */
   readonly setReporting: (task: SideTask, on: boolean) => void;
   readonly open: (task: SideTask) => void;
+  /** Re-reads the offers, for a started agent whose state moved. */
+  readonly refresh: () => void;
 }
 
 const SideTasksContext = createContext<SideTasksValue | undefined>(undefined);
@@ -74,7 +100,7 @@ const NO_TASKS: ReadonlyArray<SideTask> = [];
  * without offers keeps its tree unchanged.
  */
 export function SideTaskProvider(props: SideTaskProviderProps) {
-  const { client, threadId, onStarted } = props;
+  const { client, threadId, onOpenThread } = props;
   const [tasks, setTasks] = useState<ReadonlyArray<SideTask>>(NO_TASKS);
   const [busy, setBusy] = useState<SideTasksValue["busy"]>();
   const busyRef = useRef(false);
@@ -83,12 +109,15 @@ export function SideTaskProvider(props: SideTaskProviderProps) {
     new Map(),
   );
   const [deliveries, setDeliveries] = useState<SideTasksValue["deliveries"]>(new Map());
+  const [outsideContentQuestions, setOutsideContentQuestions] = useState<
+    ReadonlyMap<string, string>
+  >(new Map());
   const requestGeneration = useRef(0);
   // The pane can move to another thread while an action is on its way.
   const currentThread = useRef(threadId);
   currentThread.current = threadId;
-  const latestOnStarted = useRef(onStarted);
-  latestOnStarted.current = onStarted;
+  const latestOnOpenThread = useRef(onOpenThread);
+  latestOnOpenThread.current = onOpenThread;
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -109,11 +138,14 @@ export function SideTaskProvider(props: SideTaskProviderProps) {
 
   const followUpsRevision = useThreadActivityRevision("threadFollowUps");
   const navigationRevision = props.navigationRevision;
-  // A started child's state lives on its own thread's navigation row, which
-  // the follow-ups feed does not see. The navigation revision joins the
-  // refresh only while a started task makes that read meaningful, so streamed
-  // tokens on unrelated threads do not re-read the offers.
-  const hasStarted = tasks.some((task) => task.status === "started");
+  // A thread an older start created keeps its state on its own navigation
+  // row, which the follow-ups feed does not see. The navigation revision joins
+  // the refresh only while such a receipt makes that read meaningful, so
+  // streamed tokens on unrelated threads do not re-read the offers. A started
+  // agent's state comes from the pane's read of the thread's agents instead.
+  const hasStarted = tasks.some(
+    (task) => task.status === "started" && task.startedThreadId !== undefined,
+  );
   const tracksNavigation = hasStarted && navigationRevision !== undefined;
   const revision = tracksNavigation
     ? (followUpsRevision ?? 0) + navigationRevision
@@ -125,6 +157,7 @@ export function SideTaskProvider(props: SideTaskProviderProps) {
     setMessages(new Map());
     setUnconfirmedActions(new Map());
     setDeliveries(new Map());
+    setOutsideContentQuestions(new Map());
   }, [client, threadId]);
 
   const refresh = useCallback(async (signal: AbortSignal) => load(signal), [load]);
@@ -166,20 +199,22 @@ export function SideTaskProvider(props: SideTaskProviderProps) {
       void (async () => {
         try {
           const result = await work(actedFor, id);
-          // The person still asked for the new thread, so it opens either way;
-          // only this pane's cards and messages belong to the thread it shows.
-          if (result.kind === "side-task-started") {
-            latestOnStarted.current?.(result, result.sent ? undefined : task.offer.prompt);
-          }
+          // Only this pane's cards and messages belong to the thread it shows.
           if (currentThread.current !== actedFor) return;
-          if (result.kind === "side-task-started" && !result.sent) {
-            setMessage(
-              id,
-              "The thread was created, but its first message was not sent. Send it from there.",
-            );
-          } else if (result.kind === "side-task-continued-here") {
+          const asked =
+            result.kind === "side-task-refused" && result.reason === "outside-content"
+              ? result.message
+              : undefined;
+          setOutsideContentQuestions((current) => {
+            if (asked === undefined && !current.has(id)) return current;
+            const next = new Map(current);
+            if (asked === undefined) next.delete(id);
+            else next.set(id, asked);
+            return next;
+          });
+          if (result.kind === "side-task-continued-here") {
             setDeliveries((current) => new Map(current).set(id, result.delivery));
-          } else if (result.kind === "side-task-refused") {
+          } else if (result.kind === "side-task-refused" && asked === undefined) {
             setMessage(id, result.message);
           }
           if (result.kind !== "side-task-refused") {
@@ -209,11 +244,18 @@ export function SideTaskProvider(props: SideTaskProviderProps) {
   );
 
   const act = useCallback(
-    (task: SideTask, action: SideTaskAction, context?: SideTaskContext) => {
+    (
+      task: SideTask,
+      action: SideTaskAction,
+      context?: SideTaskContext,
+      options?: SideTaskStartOptions,
+    ) => {
       if (client === undefined) return;
       perform(task, action, (actedFor, id) =>
         action === "start"
-          ? client.start(actedFor, id, context)
+          ? options?.allowOutsideContent === true
+            ? client.start(actedFor, id, context, undefined, { allowOutsideContent: true })
+            : client.start(actedFor, id, context)
           : action === "continue"
             ? client.continueHere(actedFor, id)
             : client.dismiss(actedFor, id),
@@ -232,27 +274,45 @@ export function SideTaskProvider(props: SideTaskProviderProps) {
 
   const open = useCallback((task: SideTask) => {
     if (task.startedThreadId === undefined) return;
-    latestOnStarted.current?.(
-      {
-        kind: "side-task-started",
-        sideTaskId: task.offer.id,
-        mode: task.offer.mode,
-        threadId: task.startedThreadId,
-        title: task.offer.title,
-        ...(task.offer.projectId === undefined ? {} : { projectId: task.offer.projectId }),
-        startedWith: task.startedWith ?? "fresh",
-        sent: true,
-      },
-      undefined,
-    );
+    latestOnOpenThread.current?.({
+      mode: task.offer.mode,
+      threadId: String(task.startedThreadId),
+      title: task.offer.title,
+      ...(task.offer.projectId === undefined ? {} : { projectId: task.offer.projectId }),
+    });
   }, []);
+
+  const reread = useCallback(() => void load(), [load]);
 
   const value = useMemo<SideTasksValue | undefined>(
     () =>
       client === undefined
         ? undefined
-        : { tasks, busy, messages, unconfirmedActions, deliveries, act, setReporting, open },
-    [act, busy, client, deliveries, messages, setReporting, unconfirmedActions, open, tasks],
+        : {
+            tasks,
+            busy,
+            messages,
+            unconfirmedActions,
+            deliveries,
+            outsideContentQuestions,
+            act,
+            setReporting,
+            open,
+            refresh: reread,
+          },
+    [
+      act,
+      busy,
+      client,
+      deliveries,
+      messages,
+      outsideContentQuestions,
+      setReporting,
+      unconfirmedActions,
+      open,
+      reread,
+      tasks,
+    ],
   );
   return <SideTasksContext value={value}>{props.children}</SideTasksContext>;
 }
@@ -291,6 +351,7 @@ export function SideTaskInline(props: SideTaskPlacement) {
   const value = useContext(SideTasksContext);
   const tasks = value?.tasks ?? NO_TASKS;
   const here = sideTasksAfterTurn(tasks, props);
+  useStartedAgentRefresh(here, value?.refresh);
   if (here.length === 0 || value === undefined) return null;
   return (
     <div className="side-tasks">
@@ -306,4 +367,32 @@ export function SideTaskInline(props: SideTaskPlacement) {
       </Suspense>
     </div>
   );
+}
+
+/**
+ * Re-reads the offers when a started agent's state moves in the pane's read
+ * of the thread's agents, so the receipt's read-time status and delivery note
+ * follow the run rather than wait for the next notice.
+ */
+function useStartedAgentRefresh(
+  tasks: ReadonlyArray<SideTask>,
+  refresh: (() => void) | undefined,
+): void {
+  const subagents = useContext(ThreadSubagentsContext);
+  const entries = subagents?.status === "ready" ? subagents.entries : undefined;
+  const signature = tasks
+    .flatMap((task) => {
+      if (task.startedRunId === undefined) return [];
+      const entry = entries?.find((candidate) => candidate.runId === String(task.startedRunId));
+      return [
+        `${String(task.startedRunId)}:${entry?.lifecycleStatus ?? ""}:${entry?.resultDeliveryOutcome ?? ""}`,
+      ];
+    })
+    .join("|");
+  const seen = useRef(signature);
+  useEffect(() => {
+    if (seen.current === signature) return;
+    seen.current = signature;
+    if (signature !== "") refresh?.();
+  }, [refresh, signature]);
 }

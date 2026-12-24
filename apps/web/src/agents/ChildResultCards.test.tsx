@@ -207,3 +207,45 @@ describe("a child result steered into a running turn", () => {
     expect(container.childElementCount).toBe(0);
   });
 });
+
+describe("a side-task agent's delivered result", () => {
+  const sideTaskEnded = [
+    "An agent the person started from a side task you offered ended without completing.",
+    "",
+    `Subagent: research (${provider}/haiku)`,
+    `Run: ${run} (generation 1)`,
+    "Task: Check the release notes",
+    "",
+    "Read the last three release notes and list what changed in sync.",
+    "",
+    "Outcome: failed — The provider refused the request.",
+  ].join("\n");
+
+  it("renders as a result card that names the side task it came from", () => {
+    render(<ChildResultCards text={sideTaskEnded} />);
+
+    const card = screen.getByRole("article", { name: "Research agent failed" });
+    expect(card).toHaveTextContent("From a side task: Check the release notes");
+    expect(card).toHaveTextContent("The provider refused the request.");
+    expect(card).not.toHaveTextContent("An agent the person started from a side task");
+  });
+
+  it("opens a finished side-task agent's reply in place like any child result", async () => {
+    const user = userEvent.setup();
+    render(
+      <ChildResultCards
+        text={sideTaskEnded
+          .replace("ended without completing.", "has finished.")
+          .replace(
+            "Outcome: failed — The provider refused the request.",
+            "Result:\nSync retries twice.",
+          )}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Show result" }));
+    const card = screen.getByRole("article", { name: "Research agent finished" });
+    expect(card).toHaveTextContent("From a side task: Check the release notes");
+    expect(card).toHaveTextContent("Sync retries twice.");
+  });
+});

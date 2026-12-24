@@ -166,7 +166,6 @@ import { createBrowserAppManagedTools } from "../browser/browserAppManagedTools"
 import { readThreadExternalContentTaint } from "../context/externalContentTaintProjection";
 import {
   continueInThread,
-  forkThroughOfferingTurn,
   offeringTurnStanding,
   createSideTaskChildStanding,
   sideTaskChildState,
@@ -3888,7 +3887,7 @@ export function wireWork(deps: WorkDependencies) {
       },
     });
     yield* Effect.promise(() => threadMessageQueue.recover());
-    const sideTaskForkPorts = {
+    const sideTaskTurnReaders = {
       chatTurns: (threadId: string) =>
         readToolEnabledChatView(persistence, decodeChatThreadId(threadId))?.turns,
       workTurns: (threadId: string) =>
@@ -3898,18 +3897,9 @@ export function wireWork(deps: WorkDependencies) {
           (page) => codeBoardEventStore.conversation(page),
           decodeCodeThreadId(threadId),
         ),
-      chat: {
-        readThread: readChatThreadHead,
-        execute: (command: unknown, context: { readonly windowId: WindowId }) =>
-          chatService.execute(command, context),
-      },
-      work: workThreadServiceWithWorkflows,
-      code: codeService,
-      uuid: randomUUID,
     };
     sideTaskHost.current = {
-      fork: (input) => forkThroughOfferingTurn(sideTaskForkPorts, input),
-      offeringTurn: (input) => offeringTurnStanding(sideTaskForkPorts, input),
+      offeringTurn: (input) => offeringTurnStanding(sideTaskTurnReaders, input),
       sendTurn: sendSideTaskTurn,
       continueHere: (input) =>
         continueInThread(

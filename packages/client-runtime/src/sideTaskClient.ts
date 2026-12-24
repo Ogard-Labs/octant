@@ -12,14 +12,23 @@ export interface SideTaskClientOptions {
   readonly windowCapability: string;
 }
 
+export interface SideTaskStartOptions {
+  readonly allowOutsideContent?: true;
+}
+
 export interface SideTaskClient {
   sideTasks(threadId: string, signal?: AbortSignal): Promise<ThreadSideTasks>;
-  /** Starts the offer in a new thread; `context` overrides what the model suggested. */
+  /**
+   * Starts the offer as one agent of the offering thread; `context` overrides
+   * what the model suggested. `allowOutsideContent` is the person's yes to the
+   * question an `outside-content` refusal carried, and is sent only after one.
+   */
   start(
     threadId: string,
     sideTaskId: string,
     context?: SideTaskContext,
     signal?: AbortSignal,
+    options?: SideTaskStartOptions,
   ): Promise<SideTaskResult>;
   /** "Do it here": the offering thread takes the work on as its next turn. */
   continueHere(threadId: string, sideTaskId: string, signal?: AbortSignal): Promise<SideTaskResult>;
@@ -73,11 +82,16 @@ export function createSideTaskClient(options: SideTaskClientOptions): SideTaskCl
       });
       return decodeHostAnswer(ThreadSideTasks)((body as { sideTasks?: unknown }).sideTasks);
     },
-    start: (threadId, sideTaskId, context, signal) =>
+    start: (threadId, sideTaskId, context, signal, startOptions) =>
       post(
         threadId,
         "start",
-        { sideTaskId, confirmed: true, ...(context === undefined ? {} : { context }) },
+        {
+          sideTaskId,
+          confirmed: true,
+          ...(context === undefined ? {} : { context }),
+          ...(startOptions?.allowOutsideContent === true ? { allowOutsideContent: true } : {}),
+        },
         signal,
       ),
     continueHere: (threadId, sideTaskId, signal) =>
