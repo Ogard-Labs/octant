@@ -167,10 +167,16 @@ bootstrap` on macOS) so stopping the service never kills the upgrader. A
     The CLI tells the operator to preserve the data directory, avoid any
     rejected backup and recover offline with a verified backup for this host
     and the previous version before restarting.
+    Before touching the installation, the runner claims the private update
+    context by atomic rename. A host restarting without a matching result
+    can win that same rename instead. It records the interrupted launch once
+    and the late runner must stop. A claimed, missing or legacy context
+    leaves the reservation in place. Elapsed time cannot prove the runner exited.
     The runner writes an atomic result file (`host-update-result.json`) in the
-    host's state directory; whichever version starts next journals the terminal
-    `host-update.step@1` outcome and serves it on `status`. A pending runner
-    keeps the host reserved across restarts until its own result arrives.
+    host's state directory. The host records the request ID alongside failure
+    counts and quarantine in the existing scheduler state before committing
+    the terminal `host-update.step@1` outcome. It retains the result through
+    both writes so a restart can finish either operation exactly once.
     A late result cannot clear another request's marker. Status reads and
     retries by ID recover the recorded outcome from the journal. Receiving
     that result again leaves history and failure counts unchanged. If only

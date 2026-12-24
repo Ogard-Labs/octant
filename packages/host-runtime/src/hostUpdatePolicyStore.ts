@@ -34,6 +34,8 @@ export interface HostUpdateSchedulerState {
   readonly consecutiveFailures: number;
   /** A successful download does not count as a successful installation. */
   readonly failedInstall?: { readonly version: string; readonly count: number };
+  /** Written with the counters before committing the runner's terminal event. */
+  readonly lastAppliedResultId?: string;
   readonly quarantinedVersions: ReadonlyArray<string>;
   readonly lastDeferredReason?: string;
   readonly lastDeferredAt?: string;
@@ -176,6 +178,9 @@ export class HostUpdateStateStore {
         schemaVersion: 1,
         consecutiveFailures: failures,
         ...(failedInstall === undefined ? {} : { failedInstall }),
+        ...(typeof r.lastAppliedResultId === "string" && r.lastAppliedResultId.length === 36
+          ? { lastAppliedResultId: r.lastAppliedResultId }
+          : {}),
         quarantinedVersions: Object.freeze(quarantined),
         ...(typeof r.lastCheckAt === "string" ? { lastCheckAt: r.lastCheckAt } : {}),
         ...(typeof r.availableVersion === "string" ? { availableVersion: r.availableVersion } : {}),

@@ -5,6 +5,7 @@ import { decodeUtcTimestamp } from "@octant/contracts";
 import type { HostUpdateFailureReason, HostUpdateStep } from "@octant/contracts/host-update";
 import {
   acquireHostRuntimeOwner,
+  claimHostUpdateContextFile,
   deriveHostRuntimeHostId,
   evaluateInstallationAction,
   installDirectoryIdentity,
@@ -517,6 +518,9 @@ async function loadConfinedUpdateContext(
   }
   const context = await readHostUpdateContextFile(contextPath);
   if (context === undefined || !isPathConfinedWithin(stateDirectory, context.resultPath)) {
+    return undefined;
+  }
+  if (context.claimRequired && !(await claimHostUpdateContextFile(contextPath, "claimed"))) {
     return undefined;
   }
   return context;
