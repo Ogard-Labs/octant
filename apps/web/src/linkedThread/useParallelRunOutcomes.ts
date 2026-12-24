@@ -24,6 +24,7 @@ export interface ParallelRunOutcomes {
 }
 
 const MAX_DIFF_BYTES = 256 * 1024;
+const defaultUuid = () => globalThis.crypto.randomUUID();
 
 /**
  * What each attempt on one task produced, and the one gesture that takes one.
@@ -36,7 +37,7 @@ const MAX_DIFF_BYTES = 256 * 1024;
 export function useParallelRunOutcomes(options: ParallelRunOutcomesOptions): ParallelRunOutcomes {
   const { aggregate, serverUrl, windowCapability } = options;
   const injected = options.client;
-  const uuid = options.uuid ?? globalThis.crypto.randomUUID.bind(globalThis.crypto);
+  const uuid = options.uuid ?? defaultUuid;
   const client = useMemo(() => {
     if (injected !== undefined) return injected;
     if (serverUrl === undefined || windowCapability === undefined) return undefined;
@@ -75,6 +76,8 @@ export function useParallelRunOutcomes(options: ParallelRunOutcomesOptions): Par
         bootstrap.threads.map((thread) => [String(thread.id), String(thread.checkoutId)]),
       );
     } catch {
+      setOutcomes(new Map());
+      setCheckouts(new Map());
       setBusy(false);
       setMessage("This computer's Code threads could not be read.");
       return;

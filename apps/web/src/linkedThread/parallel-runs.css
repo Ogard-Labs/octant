@@ -7,6 +7,7 @@
   border-top: 1px solid var(--octant-border-subtle);
   color: var(--octant-text-muted);
   font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
 }
 
 .parallel-runs__header {
@@ -39,11 +40,34 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 2px 8px;
 }
 
 .parallel-runs__entry-label {
   color: var(--octant-text-primary);
+}
+
+.parallel-runs__files {
+  margin: var(--oct-space-1) 0;
+  padding: 0;
+  list-style: none;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.parallel-runs__files li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 var(--oct-space-2);
+}
+
+.parallel-runs__files code {
+  color: var(--octant-text-primary);
+  font-family: var(--oct-font-mono);
+  white-space: break-spaces;
 }
 
 .parallel-runs__confirm {

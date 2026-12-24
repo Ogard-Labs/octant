@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CodeRunOutcome } from "@octant/contracts/code-operations";
+import { decodeCodeRunOutcome, type CodeRunOutcome } from "@octant/contracts/code-operations";
 import {
   compareParallelRuns,
   decideRunMerge,
@@ -7,7 +7,7 @@ import {
   type RunMergeFacts,
 } from "./parallelRunPolicy";
 
-const outcome = {
+const outcome = decodeCodeRunOutcome({
   branch: "octant/attempt-a",
   baseRef: "origin/main",
   head: "a".repeat(40),
@@ -22,7 +22,7 @@ const outcome = {
   },
   uncommittedPaths: [],
   mergeability: "clean",
-} as unknown as CodeRunOutcome;
+});
 
 const facts: RunMergeFacts = {
   outcome,
@@ -129,16 +129,71 @@ describe("comparing the attempts on one task", () => {
     expect(comparison.entries[2]?.changedPaths).toBe(0);
   });
 
-  it("says plainly when an attempt produced nothing or cannot land", () => {
+  it.each([
+    [3, "clean", true, "uncommitted", "run-uncommitted"],
+    [0, "nothing-to-merge", true, "uncommitted", "run-uncommitted"],
+    [3, "conflicts", true, "uncommitted", "run-uncommitted"],
+    [3, "unknown", true, "uncommitted", "run-uncommitted"],
+    [0, "clean", false, "empty", "nothing-to-merge"],
+    [0, "conflicts", false, "empty", "nothing-to-merge"],
+    [3, "nothing-to-merge", false, "empty", "nothing-to-merge"],
+    [3, "conflicts", false, "conflicts", "conflicts"],
+    [3, "unknown", false, "unknown", "mergeability-unknown"],
+  ] as const)(
+    "matches the host for %i commits, %s, dirty %s",
+    (ahead, mergeability, dirty, state, reason) => {
+      const run = decodeCodeRunOutcome({
+        ...outcome,
+        ahead,
+        mergeability,
+        changedPaths: ahead === 0 ? [] : outcome.changedPaths,
+        uncommittedPaths: dirty ? ["draft.ts"] : [],
+      });
+      const comparison = compareParallelRuns([{ threadId: "a", label: "A", outcome: run }]);
+      expect(comparison.entries[0]?.state).toBe(state);
+      expect(decideRunMerge({ ...facts, outcome: run })).toEqual({ decision: "refuse", reason });
+    },
+  );
+
+  it("counts each file once per attempt and includes working changes in overlaps", () => {
     const comparison = compareParallelRuns([
-      { threadId: "empty", label: "Empty", outcome: { ...outcome, ahead: 0 } as CodeRunOutcome },
       {
-        threadId: "conflicted",
-        label: "Conflicted",
-        outcome: { ...outcome, mergeability: "conflicts" } as CodeRunOutcome,
+        threadId: "a",
+        label: "A",
+        outcome: decodeCodeRunOutcome({
+          ...outcome,
+          changedPaths: ["shared.ts", "both.ts", "both.ts"],
+          uncommittedPaths: ["draft.ts", "both.ts", "draft.ts"],
+        }),
+      },
+      {
+        threadId: "b",
+        label: "B",
+        outcome: decodeCodeRunOutcome({
+          ...outcome,
+          ahead: 0,
+          mergeability: "nothing-to-merge",
+          changedPaths: [],
+          uncommittedPaths: ["shared.ts", "draft.ts"],
+        }),
       },
     ]);
-    expect(comparison.entries.map((entry) => entry.state)).toEqual(["empty", "conflicts"]);
+    expect(comparison.contestedPaths).toEqual(["draft.ts", "shared.ts"]);
+    expect(comparison.entries[0]).toMatchObject({
+      commits: 3,
+      changedPaths: 3,
+      files: [
+        { path: "both.ts", kind: "both" },
+        { path: "draft.ts", kind: "uncommitted" },
+        { path: "shared.ts", kind: "committed" },
+      ],
+      overlappingPaths: ["draft.ts", "shared.ts"],
+    });
+    expect(comparison.entries[1]).toMatchObject({
+      commits: 0,
+      changedPaths: 2,
+      overlappingPaths: ["draft.ts", "shared.ts"],
+    });
   });
 
   it("finds nothing contested when the attempts touched different files", () => {

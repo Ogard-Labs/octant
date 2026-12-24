@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { LinkedThreadClient } from "@octant/client-runtime/linked-thread-client";
@@ -15,7 +15,9 @@ import type {
   UtcTimestamp,
 } from "@octant/contracts";
 import { LinkedThreadParallelReviewFlow } from "./LinkedThreadParallelReviewFlow";
+import { reviewedRun } from "./parallelRunComparison.test-support";
 import type { LinkedThreadParallelReviewController } from "./useLinkedThreadParallelReview";
+import { useParallelRunOutcomes } from "./useParallelRunOutcomes";
 
 const threadId = "00000000-0000-4000-8000-000000000921";
 
@@ -202,6 +204,30 @@ function controller(
 }
 
 describe("LinkedThreadParallelReviewFlow", () => {
+  it("reads once per review and clears stale readiness when the checkout lookup fails", async () => {
+    const bootstrap = vi
+      .fn()
+      .mockResolvedValueOnce({
+        threads: [{ id: ids.targetThread1, checkoutId: "20000000-0000-4000-8000-000000000001" }],
+      })
+      .mockRejectedValueOnce(new Error("Unavailable"))
+      .mockImplementation(() => new Promise(() => {}));
+    const executeOperation = vi
+      .fn()
+      .mockResolvedValue({ kind: "run-reviewed", outcome: reviewedRun });
+    const client = { bootstrap, executeOperation };
+    const { result } = renderHook(() => useParallelRunOutcomes({ aggregate, client }));
+    const states = () => result.current.comparison.entries.map((entry) => entry.state);
+    await waitFor(() => expect(states()).toEqual(["ready", "no-outcome"]));
+    expect(bootstrap).toHaveBeenCalledTimes(1);
+    await act(() => result.current.refresh());
+    expect(states()).toEqual(["no-outcome", "no-outcome"]);
+    expect(bootstrap).toHaveBeenCalledTimes(2);
+    expect(executeOperation).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ kind: "review-run" }),
+    );
+  });
+
   it("renders the preview dialog and aggregate view from controller state", () => {
     render(<LinkedThreadParallelReviewFlow controller={controller({ aggregate })} />);
     expect(screen.getByRole("dialog", { name: "Confirm parallel review" })).toBeInTheDocument();
@@ -239,7 +265,6 @@ describe("useLinkedThreadParallelReview integration", () => {
         aggregate,
       });
     const { useLinkedThreadParallelReview } = await import("./useLinkedThreadParallelReview");
-    const { renderHook, act } = await import("@testing-library/react");
     const { result } = renderHook(() =>
       useLinkedThreadParallelReview({
         client: { execute },
