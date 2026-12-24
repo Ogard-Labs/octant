@@ -177,6 +177,7 @@ function renderPanel(input: {
   readonly onOpenModelEndpoints?: () => void;
   readonly onVerifyTools?: ReturnType<typeof vi.fn>;
   readonly wrap?: (panel: ReactNode) => ReactNode;
+  readonly part?: "roles" | "advisor";
 }) {
   const { groups, providers } = endpoints(input.fixtures ?? []);
   const routing = vi.fn(input.routing);
@@ -187,6 +188,7 @@ function renderPanel(input: {
       groups={groups}
       hostId={hostId}
       providers={providers}
+      {...(input.part === undefined ? {} : { part: input.part })}
       {...(input.onOpenModelEndpoints === undefined
         ? {}
         : { onOpenModelEndpoints: input.onOpenModelEndpoints })}
@@ -259,7 +261,6 @@ const suggestFromBenchmarks = async (user: ReturnType<typeof userEvent.setup>) =
 
 describe("NativeHarnessRoutingPanel roles", () => {
   it("lists the roles by their names, in the order the work gets harder, and reads an empty one as the Builder's", async () => {
-    const user = userEvent.setup();
     renderPanel({ routing: async () => settings(), fixtures: [local, router] });
 
     expect(await screen.findByRole("button", { name: "Builder model" })).toHaveTextContent(
@@ -288,8 +289,21 @@ describe("NativeHarnessRoutingPanel roles", () => {
     expect(screen.queryByRole("group", { name: "Planner" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Small jobs" })).not.toBeInTheDocument();
     expect(screen.getByText(/Coordinator workers and agents use these roles/)).toBeVisible();
-    await openOtherRoles(user);
-    expect(screen.getByRole("button", { name: "Advisor model" })).toHaveTextContent("Off");
+    // The Advisor is the built-in harness's own and sits with its endpoints;
+    // with no role of the person's own there is nothing under Other roles.
+    expect(screen.queryByRole("button", { name: "Advisor model" })).toBeNull();
+    expect(screen.queryByText("Other roles")).toBeNull();
+  });
+
+  it("draws the Advisor alone for the model endpoints page, off until it has a model", async () => {
+    renderPanel({ part: "advisor", routing: async () => settings(), fixtures: [local, router] });
+
+    expect(await screen.findByRole("button", { name: "Advisor model" })).toHaveTextContent("Off");
+    expect(screen.getByRole("heading", { name: "Advisor" })).toBeVisible();
+    expect(screen.getByText(/For threads that run on a model endpoint/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Builder model" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Suggest all" })).toBeNull();
+    expect(screen.queryByText("Which job uses which role")).toBeNull();
   });
 
   it("hides slots and jobs the server does not resolve even when saved routing carries them", async () => {
@@ -311,9 +325,7 @@ describe("NativeHarnessRoutingPanel roles", () => {
     expect(screen.queryByRole("group", { name: "Planner" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Small jobs" })).not.toBeInTheDocument();
 
-    await openOtherRoles(user);
-    expect(screen.queryByRole("group", { name: "Planner" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Small jobs" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Other roles")).toBeNull();
 
     await user.click(screen.getByText(/Which job uses which role/));
     for (const resolved of [
@@ -648,7 +660,7 @@ describe("NativeHarnessRoutingPanel roles", () => {
     expect(decodeNativeHarnessSlot(updatedSlot)).toEqual(updatedSlot);
   });
 
-  it("turns a role back to the Builder by removing its only model, and the advisor off", async () => {
+  it("turns a role back to the Builder by removing its only model, and keeps the Advisor's", async () => {
     const user = userEvent.setup();
     const both = roles({
       task: [candidate(endpointA, "scribe-2")],
@@ -663,12 +675,23 @@ describe("NativeHarnessRoutingPanel roles", () => {
       configuration: advisorOnly.configuration,
       expectedVersion: 1,
     });
-    await openOtherRoles(user);
-    const off = "Remove scribe-2-mini from Advisor";
-    await waitFor(() => expect(screen.getByRole("button", { name: off })).toBeEnabled());
-    await user.click(screen.getByRole("button", { name: off }));
+  });
+
+  it("turns the Advisor off from its own section and leaves the other roles as they are", async () => {
+    const user = userEvent.setup();
+    const both = roles({
+      task: [candidate(endpointA, "scribe-2")],
+      advisor: [candidate(endpointA, "scribe-2-mini")],
+    });
+    const scoutOnly = roles({ task: [candidate(endpointA, "scribe-2")] });
+    const updateRouting = savedAs(scoutOnly);
+    renderPanel({ part: "advisor", routing: async () => both, updateRouting, fixtures: [local] });
+
+    await user.click(
+      await screen.findByRole("button", { name: "Remove scribe-2-mini from Advisor" }),
+    );
     expect(updateRouting).toHaveBeenLastCalledWith({
-      configuration: { slots: [], jobSlots: [] },
+      configuration: scoutOnly.configuration,
       expectedVersion: 1,
     });
   });
@@ -1131,15 +1154,11 @@ describe("NativeHarnessRoutingPanel with providers that are not harness endpoint
   });
 
   it("offers one Suggest all for the table and no Suggest on any role", async () => {
-    const user = userEvent.setup();
     renderPanel({ routing: async () => settings(), fixtures: [claude] });
 
     expect(await screen.findByRole("button", { name: "Suggest all" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Suggest a model for/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Suggest from my benchmarks for/ })).toBeNull();
-    await openOtherRoles(user);
-    expect(await screen.findByRole("button", { name: "Advisor model" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Suggest a model for Advisor/ })).toBeNull();
   });
 
   it("lays the roles out as one table of role and model, and says an empty role follows the Builder once", async () => {

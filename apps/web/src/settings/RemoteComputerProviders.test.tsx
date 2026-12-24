@@ -532,8 +532,11 @@ describe("SettingsView provider computer switching", () => {
       await user.click(access);
       await waitFor(() => expect(remoteSettings.disabledUsageHistoryDrivers).toEqual(["codex"]));
 
-      await user.click(screen.getByRole("button", { name: "Octant Harness" }));
-      expect(await screen.findByText("Octant Harness on devbox01.")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Orchestration" }));
+      expect(await screen.findByText("Orchestration on devbox01.")).toBeInTheDocument();
+      // Coordinators and playbooks are set on the computer they run on.
+      expect(screen.queryByRole("heading", { name: "Coordinators" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Coordinator playbooks" })).toBeNull();
       await user.click(await screen.findByRole("switch", { name: "Let threads start agents" }));
       await waitFor(() =>
         expect(agentWrites).toEqual([{ creationPosture: "automatic", expectedVersion: 3 }]),

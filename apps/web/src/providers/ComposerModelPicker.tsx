@@ -115,7 +115,7 @@ export interface ComposerModelPickerProps {
    * add another provider.
    */
   readonly providersReady?: boolean;
-  /** Opens Model roles on Settings › Octant Harness, linked from the Octant entry's note. */
+  /** Opens Model roles on Settings › Orchestration, linked from the Octant entry's note. */
   readonly onOpenHarnessSettings?: () => void;
   readonly disabled?: boolean;
   /**

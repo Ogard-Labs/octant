@@ -83,14 +83,14 @@ rather than as the last page (maintainer request, 2026-11-29); a list that fits
 draws no fade. There are six groups, each one question a
 person brings to Settings, and a group lists its pages in this order:
 
-| Group          | Pages, in order                                                                                                    | The question it answers                                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| General        | General, Notifications                                                                                             | Who you are, app-wide defaults, and what Octant tells you                                                                    |
-| Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                                                                 | How it looks and is driven                                                                                                   |
-| AI             | Providers & Models, Octant Harness, Compaction, Voice & images, Instructions & replies, Threads & files, Worktrees | Which provider or model answers each job, when its threads compact, how threads start, and where worktrees live and clean up |
-| Tools          | Skills & Extensions, Computer use, Integrations                                                                    | What a running agent may reach                                                                                               |
-| Safety         | Permissions, Limits, Secret stores, Memory                                                                         | What an agent may touch, reach and remember, and how far it runs unattended                                                  |
-| Data & devices | Data & storage, Browser, Sync, Remote access, Octant Connect, This computer, Usage, Diagnostics, Experimental      | What this computer stores, which computers it talks to and which features to try                                             |
+| Group          | Pages, in order                                                                                                                                 | The question it answers                                                                                                      |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| General        | General, Notifications                                                                                                                          | Who you are, app-wide defaults, and what Octant tells you                                                                    |
+| Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                                                                                              | How it looks and is driven                                                                                                   |
+| AI             | Providers & Models, Orchestration, Navigator & background tasks, Compaction, Voice & images, Instructions & replies, Threads & files, Worktrees | Which provider or model answers each job, when its threads compact, how threads start, and where worktrees live and clean up |
+| Tools          | Skills & Extensions, Computer use, Integrations                                                                                                 | What a running agent may reach                                                                                               |
+| Safety         | Permissions, Limits, Secret stores, Memory                                                                                                      | What an agent may touch, reach and remember, and how far it runs unattended                                                  |
+| Data & devices | Data & storage, Browser, Sync, Remote access, Octant Connect, This computer, Usage, Diagnostics, Experimental                                   | What this computer stores, which computers it talks to and which features to try                                             |
 
 A page holds the settings of one question. No page holds more than thirty
 settings, and a page of one to three is
@@ -121,8 +121,8 @@ said twice; they moved from General, maintainer decision, 2026-12-17), then hold
 Chat defaults, Work defaults, and Replies (Stream replies, which covers every
 mode's transcript).
 **Compaction** holds the defaults for automatic compaction and sits
-in AI after Octant Harness because each rule can differ per provider account,
-the accounts Providers & Models and Octant Harness set up (maintainer
+in AI after Navigator & background tasks because each rule can differ per
+provider account, the accounts Providers & Models sets up (maintainer
 decision, 2026-12-14; the rows had filled General past thirty, and **Compact
 Claude threads** sat apart under Providers & Models). It opens on **When the
 window fills** (Compact Octant threads, Compact runtime threads), then **When
@@ -418,7 +418,8 @@ holds the agent runtimes Octant drives (ACP agents, CLIs, the Agent SDK, RPC
 runtimes).
 
 When this window holds a paired computer, **General**, **Providers & Models**,
-**Octant Harness** and **Compaction** share a **Computer** selector. It starts
+**Orchestration**, **Navigator & background tasks** and **Compaction** share a
+**Computer** selector. It starts
 on this computer and hides during provider and endpoint setup. The heading
 names the selected computer in place of local scope labels. A paired computer
 must confirm that this session acts as its own person at **Full** access.
@@ -435,8 +436,11 @@ Settle and archive timing. **Providers & Models** runs discovery, the
 catalog, installation and account setup, key entry, model endpoints, stalled
 turns and provider channels against the selected host. It can adopt a binary
 from that host's latest scan. The native file picker, secret store setup and
-desktop-managed OpenCode updater stay local. **Octant Harness** edits that
-computer's model roles, agent creation, Navigator and automatic model calls.
+desktop-managed OpenCode updater stay local. **Orchestration** edits that
+computer's model roles and agent creation; Coordinators and Coordinator
+playbooks are this computer's own and are hidden while another computer is
+selected. **Navigator & background tasks** edits that computer's Navigator
+models and automatic model calls.
 **Compaction** uses its defaults and provider accounts. No credential, model
 or local desktop bridge follows a change of computer. A settings replacement
 uses the version the person edited. If it has changed, offer **Reload
@@ -468,15 +472,24 @@ follow the providers in their own section; with no endpoint yet the section
 says so in one line with **Add endpoint**, which opens the same wizard. A
 sign-in endpoint (ChatGPT plan, OpenRouter) shows its terms under its choice
 once chosen and signs in from the wizard's main button. Two places to add a
-provider (an account form here, endpoints on Octant Harness) had people
-looking for an API key's home on the wrong page. For OpenCode, choose
+provider (an account form here, endpoints on another page) had people
+looking for an API key's home on the wrong page. The **Advisor** follows
+Model endpoints in its own section, one role row, because only a thread that
+runs on a model endpoint has one. For OpenCode, choose
 **OpenCode login** to use a local copy and `opencode auth login`, or
 **External server** to enter a server origin and password. Only local copies
 use Octant's installer and updater. For an external account, manage model
 sign-ins and updates on that server and replace the password through
 `octant provider key set`. [OpenCode](provider-runtimes.md#opencode) explains
-which Projects can connect. Octant Harness
-opens with model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Step result size, 32 KB, shown and typed in KB since a bare 32768 read as a count; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)), and Navigator's models. Voice &
+which Projects can connect. **Orchestration**
+holds what a coordinator, a worker and a helper run on, whichever provider
+runs them: it opens with **Coordinators** (Starting workers, Show workers,
+Open workers per coordinator), then model roles ([Model endpoints: Model roles](model-endpoints.md#model-roles)), helper agents, and **Coordinator playbooks** (Steps per playbook, 16; Playbooks per Project, 32; Step result size, 32 KB, shown and typed in KB since a bare 32768 read as a count; each with no ceiling, [Coordinator threads: Playbooks](coordinator-threads.md#playbooks)). **Navigator & background tasks** holds Navigator's
+models and Automatic model calls. No page is named after the built-in harness:
+a page under that name held settings that reach every provider, and a person
+who runs Claude Code or Codex did not look there (maintainer decision,
+2026-12-23; the page's old links open Orchestration, and each moved setting's
+link opens its new row). Voice &
 images holds transcription (one Transcribe with menu: Off, Apple Speech on
 this Mac where the host can run it, each endpoint's transcription model,
 Other model…, a select at the row's end whose one sentence says what the choice
@@ -1230,7 +1243,7 @@ with the current selection in the row and the searchable catalog in a bounded
 popup. Unconfigured defaults say Choose model. In a Settings row the chooser
 looks exactly like the shared select (its edge, inset and chevron ink, no
 provider mark or letter badge beside the value, so None is plain text), and so
-does a role's chooser in Octant Harness's roles table, at one
+does a role's chooser in Orchestration's roles table, at one
 wider width, 288px, because a model's name was cut at 180px; one width serves
 every select of a group, so a group that holds a model chooser gives all its
 selects that width rather than mixing 288 and 180.
@@ -1326,11 +1339,10 @@ switched on; its section says so once, naming the providers when it does not
 mean all of them, since the same sentence on three rows in a row read as three
 findings. See [Providers and model endpoints](model-endpoints.md).
 
-**Automatic model calls** sits on Octant Harness, after the model roles,
-agents and Navigator, because it is the jobs Octant runs on a model by itself
-and those pages are the jobs a model does; on Providers & Models, whose page
-ran past 4,400px, it was the one section not about a provider. Its old links
-still land on its rows. Providers & Models keeps its own empty states (no
+**Automatic model calls** sits on Navigator & background tasks, after
+Navigator's models, because both are jobs Octant runs on a model by itself; on
+Providers & Models, whose page ran past 4,400px, it was the one section not
+about a provider. Its old links still land on its rows. Providers & Models keeps its own empty states (no
 agent added, nothing found on this computer) as the grey one-line group, and
 Model endpoints as one grey group with a row per endpoint. Discovery says
 "Nothing else found on this computer" while a provider is already set up,

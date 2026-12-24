@@ -190,7 +190,7 @@ describe("Zen takeover shell restore", () => {
       navigatorAssistant: {
         state: {
           kind: "unconfigured" as const,
-          settingsTarget: { section: "harness" as const, setting: "default-model" as const },
+          settingsTarget: { section: "navigator" as const, setting: "default-model" as const },
         },
         busy: false,
         open: async () => {},
@@ -218,7 +218,7 @@ describe("Zen takeover shell restore", () => {
 
     const wideButton = await screen.findByRole("button", { name: "Open Navigator settings" });
     fireEvent.click(wideButton);
-    expect(openSettings).toHaveBeenCalledWith({ section: "harness", setting: "default-model" });
+    expect(openSettings).toHaveBeenCalledWith({ section: "navigator", setting: "default-model" });
     expect(exitZen).not.toHaveBeenCalled();
 
     rerender(

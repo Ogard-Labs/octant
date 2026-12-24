@@ -32,7 +32,7 @@ const DESCRIPTION: Readonly<Record<AgentRunSelectableCreationPosture, string>> =
 };
 
 /**
- * Settings → Octant Harness › Helper agents: whether the thread's agent may
+ * Settings → Orchestration › Agents: whether the thread's agent may
  * start helper agents, as the server-authoritative Off / Automatic posture. Reads
  * and writes go straight through `AgentRunSettingsClient`; there is no local
  * override or cache that could drift from the server's own event-sourced

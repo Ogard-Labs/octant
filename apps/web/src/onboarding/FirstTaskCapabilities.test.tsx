@@ -66,7 +66,7 @@ it("uses existing settings destinations and offers no mutation controls", async 
   await userEvent.click(screen.getByRole("button", { name: "Agents" }));
   await userEvent.click(screen.getByRole("button", { name: "Review agent settings" }));
   expect(input.onOpenSettings).toHaveBeenCalledWith({
-    section: "harness",
+    section: "orchestration",
     setting: "subagent-creation-posture",
   });
   expect(screen.queryByRole("switch")).toBeNull();

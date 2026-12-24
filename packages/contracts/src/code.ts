@@ -1023,7 +1023,7 @@ export const CodeSettings = Schema.Struct({
    */
   shieldModel: Schema.optional(ShieldModelChoice),
   /**
-   * Settings › Code › Coordinators › Starting workers. Absent is
+   * Settings › Orchestration › Coordinators › Starting workers. Absent is
    * `start-without-asking`; `propose-for-approval` turns a coordinator's
    * `start` into a proposal a person approves.
    */
@@ -1034,7 +1034,7 @@ export const CodeSettings = Schema.Struct({
    */
   coordinatorStartingByProject: Schema.optional(CoordinatorStartingByProject),
   /**
-   * Settings › Code › Coordinators › Show workers. Absent is off for both the
+   * Settings › Orchestration › Coordinators › Show workers. Absent is off for both the
    * sidebar and the board.
    */
   coordinatorWorkerListing: Schema.optional(CoordinatorWorkerListing),

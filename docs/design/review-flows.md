@@ -1,7 +1,9 @@
 # Review flows
 
-Status: Proposed, not built. Maintainer decisions of 2026-12-23 are marked in
-place; the choices under [Open decisions](#open-decisions) wait for him.
+Status: Being built. Under [Delivery](#delivery) each slice says whether it is
+built; a built slice's rules are in the specifications that own them.
+Maintainer decisions of 2026-12-23 are marked in place, and the build takes the
+first option of each [open decision](#open-decisions).
 Size: Medium. One settings document, one context block, one input each on
 `start` and `delegate`, a name on a model role, a helper's route across
 providers, a coordinator's own model choices, a thread's helper choice, and two
@@ -789,11 +791,11 @@ Each slice lands on its own:
    route and its place among the routes a paired computer's person may use,
    and the domain policy: validation, and the block's text as a pure function
    of the document, the role names and the framing.
-2. The Settings pages: Orchestration and Navigator & background tasks. Every
-   setting on Octant Harness moves, the Advisor to Providers & Models, and the
-   page goes. The Coordinators section joins Orchestration, and old links land
-   on the new pages. It needs no other slice and lands before any slice that
-   adds a setting (4, 7 and 9).
+2. **Built.** The Settings pages: Orchestration and Navigator & background
+   tasks. Every setting on Octant Harness moves, the Advisor to Providers &
+   Models, and the page goes. The Coordinators section joins Orchestration, and
+   old links land on the new pages. It needs no other slice and lands before
+   any slice that adds a setting (4, 7 and 9).
 3. Which models a helper may run on: a routed helper, and a helper on its
    thread's model, on any provider's model that passes a named target's
    checks. This slice changes built behavior.

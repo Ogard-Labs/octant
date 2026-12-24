@@ -112,9 +112,9 @@ describe("CodeSettingsView", () => {
     expect(screen.getByRole("combobox", { name: "Default mode" })).toHaveTextContent("Plan");
   });
 
-  it("saves Starting workers and the open-worker bound from Settings › Code › Coordinators", async () => {
+  it("saves Starting workers and the open-worker bound from Settings › Orchestration › Coordinators", async () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
-    render(<CodeSettingsView onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView onUpdate={update} part="coordinators" settings={settings as never} />);
     const user = userEvent.setup();
 
     const starting = screen.getByRole("combobox", { name: "Starting workers" });
@@ -136,7 +136,7 @@ describe("CodeSettingsView", () => {
 
   it("saves where workers are listed from one select, nowhere else by default", async () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
-    render(<CodeSettingsView onUpdate={update} settings={settings as never} />);
+    render(<CodeSettingsView onUpdate={update} part="coordinators" settings={settings as never} />);
     const user = userEvent.setup();
     const listing = screen.getByRole("combobox", { name: "Show workers" });
     expect(listing).toHaveTextContent("Nowhere else");
@@ -156,6 +156,7 @@ describe("CodeSettingsView", () => {
     render(
       <CodeSettingsView
         onUpdate={update}
+        part="coordinators"
         settings={{ ...settings, coordinatorStarting: "propose-for-approval" } as never}
       />,
     );
@@ -169,6 +170,34 @@ describe("CodeSettingsView", () => {
         "Thread settings could not be saved.",
       ),
     ).toBeVisible();
+  });
+
+  it("draws only Coordinators for Orchestration and links to where its other two settings are", async () => {
+    const openSettings = vi.fn();
+    render(
+      <CodeSettingsView
+        onOpenSettings={openSettings}
+        onUpdate={async () => true}
+        part="coordinators"
+        settings={settings as never}
+      />,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getAllByRole("heading").map((heading) => heading.textContent)).toEqual([
+      "Coordinators",
+    ]);
+    const section = screen.getByRole("region", { name: "Coordinators" });
+    await user.click(within(section).getByRole("button", { name: "Limits" }));
+    expect(openSettings).toHaveBeenLastCalledWith({
+      section: "limits",
+      setting: "coordinators-per-project",
+    });
+    await user.click(within(section).getByRole("button", { name: "Instructions & replies" }));
+    expect(openSettings).toHaveBeenLastCalledWith({
+      section: "chat-work",
+      setting: "orchestration-instructions",
+    });
   });
 
   it("keeps a chosen default mode the moment it is chosen, with no Save step", async () => {
@@ -302,13 +331,14 @@ describe("CodeSettingsView", () => {
 
     expect(screen.getByRole("heading", { name: "Access" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Thread defaults" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Coordinators" })).toBeVisible();
+    // Coordinators are on Orchestration, with the roles their workers use.
+    expect(screen.queryByRole("heading", { name: "Coordinators" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Editor" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Devices" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "External editor" })).toBeVisible();
     expect(container.querySelector(".code-settings [data-slot='card']")).toBeNull();
     expect(container.querySelectorAll(".code-settings .settings-card-section--open")).toHaveLength(
-      6,
+      5,
     );
     // The five-way mode choice is a select like the Agents posture.
     expect(screen.getByRole("combobox", { name: "Default mode" })).toBeVisible();

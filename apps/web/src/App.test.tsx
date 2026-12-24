@@ -521,7 +521,7 @@ function codeHomeShellBootstrap(): ShellBootstrap {
 function navigatorAssistantClient(opened: { count: number }): NavigatorAssistantClient {
   const snapshot = {
     status: "ready",
-    settingsTarget: { section: "harness", setting: "default-model" },
+    settingsTarget: { section: "navigator", setting: "default-model" },
     threadId: null,
     transcript: [],
     defaultProvider: {
@@ -12426,7 +12426,7 @@ describe("App", () => {
       ...noNavigatorProposals,
       snapshot: vi.fn(async () => ({
         status: "unconfigured" as const,
-        settingsTarget: { section: "harness" as const, setting: "default-model" as const },
+        settingsTarget: { section: "navigator" as const, setting: "default-model" as const },
         threadId: null,
         transcript: [],
         defaultProvider: null,

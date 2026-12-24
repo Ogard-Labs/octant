@@ -26,7 +26,7 @@ describe("octantSettingsRegistry", () => {
       query,
     );
     expect(results).toContainEqual(
-      expect.objectContaining({ kind: "setting", sectionId: "harness", settingId }),
+      expect.objectContaining({ kind: "setting", sectionId: "navigator", settingId }),
     );
     if (settingId === "automatic-model-thread-title") {
       expect(results).not.toContainEqual(
@@ -172,7 +172,8 @@ describe("octantSettingsRegistry", () => {
       "code",
       "worktrees",
       "providers",
-      "harness",
+      "orchestration",
+      "navigator",
       "compaction",
       "voice",
       "skills",
@@ -738,12 +739,16 @@ describe("octantSettingsRegistry", () => {
     expect(disk).toContain("host-worktrees");
   });
 
-  it("keeps the helper-agent posture with the Octant Harness it governs", () => {
+  it("keeps what every provider uses off a page named for the built-in harness", () => {
     const ids = octantSettingsRegistry.sections.map((section) => String(section.id));
     expect(ids).not.toContain("agents");
-    const harness = octantSettingsRegistry.sections.find((s) => s.id === "harness");
-    expect(harness?.settings.map((setting) => setting.id)).toEqual([
-      "harness-computer",
+    expect(ids).not.toContain("harness");
+    const orchestration = octantSettingsRegistry.sections.find((s) => s.id === "orchestration");
+    expect(orchestration?.settings.map((setting) => setting.id)).toEqual([
+      "orchestration-computer",
+      "code-coordinator-starting",
+      "code-coordinator-show-workers",
+      "code-coordinator-open-workers",
       "model-roles",
       "subagent-creation-posture",
       "subagent-concurrency-on-host",
@@ -754,6 +759,11 @@ describe("octantSettingsRegistry", () => {
       "playbook-steps",
       "playbook-count",
       "playbook-result-bytes",
+    ]);
+    expect(orchestration?.keywords).toMatch(/posture/);
+    const navigator = octantSettingsRegistry.sections.find((s) => s.id === "navigator");
+    expect(navigator?.settings.map((setting) => setting.id)).toEqual([
+      "navigator-computer",
       "default-model",
       "automatic-model-thread-title",
       "automatic-model-thread-title-model",
@@ -761,7 +771,10 @@ describe("octantSettingsRegistry", () => {
       "automatic-model-memory",
       "automatic-model-decision-review",
     ]);
-    expect(harness?.keywords).toMatch(/posture/);
+    const code = octantSettingsRegistry.sections.find((s) => s.id === "code");
+    expect(code?.settings.map((setting) => String(setting.id))).not.toContain(
+      "code-coordinator-starting",
+    );
     expect(
       searchSettings(
         listAvailableSections(octantSettingsRegistry, capabilities),
@@ -786,20 +799,57 @@ describe("octantSettingsRegistry", () => {
         "helper working minutes",
       ),
     ).toContainEqual(
-      expect.objectContaining({ sectionId: "harness", settingId: "subagent-working-minutes" }),
+      expect.objectContaining({
+        sectionId: "orchestration",
+        settingId: "subagent-working-minutes",
+      }),
     );
   });
 
   it("finds Model roles by the name Settings uses and by the slot names the CLI keeps", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
-    for (const query of ["model roles", "main model", "advisor", "smol"]) {
+    for (const query of ["model roles", "main model", "smol"]) {
       expect(searchSettings(sections, capabilities, query)).toContainEqual(
-        expect.objectContaining({ sectionId: "harness", settingId: "model-roles" }),
+        expect.objectContaining({ sectionId: "orchestration", settingId: "model-roles" }),
       );
     }
   });
 
-  it("finds API model endpoints on Providers & Models rather than Octant Harness", () => {
+  it("finds the Advisor with the model endpoints, the one role only the harness has", () => {
+    const results = searchSettings(
+      listAvailableSections(octantSettingsRegistry, capabilities),
+      capabilities,
+      "advisor",
+    );
+    expect(results).toContainEqual(
+      expect.objectContaining({ sectionId: "providers", settingId: "advisor" }),
+    );
+    expect(results).not.toContainEqual(expect.objectContaining({ settingId: "model-roles" }));
+  });
+
+  it("finds the Coordinators settings on Orchestration", () => {
+    expect(
+      searchSettings(
+        listAvailableSections(octantSettingsRegistry, capabilities),
+        capabilities,
+        "starting workers",
+      ),
+    ).toContainEqual(
+      expect.objectContaining({
+        sectionId: "orchestration",
+        settingId: "code-coordinator-starting",
+      }),
+    );
+  });
+
+  it("holds no more than thirty settings on a page that took settings in", () => {
+    for (const id of ["orchestration", "navigator", "providers"]) {
+      const page = octantSettingsRegistry.sections.find((section) => section.id === id);
+      expect(page?.settings.length, id).toBeLessThanOrEqual(30);
+    }
+  });
+
+  it("finds API model endpoints on Providers & Models and on no other AI page", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     for (const query of [
       "openai-compatible",
@@ -813,7 +863,8 @@ describe("octantSettingsRegistry", () => {
       expect(results).toContainEqual(
         expect.objectContaining({ sectionId: "providers", settingId: "model-endpoints" }),
       );
-      expect(results.map((result) => result.sectionId)).not.toContain("harness");
+      expect(results.map((result) => result.sectionId)).not.toContain("orchestration");
+      expect(results.map((result) => result.sectionId)).not.toContain("navigator");
     }
   });
 

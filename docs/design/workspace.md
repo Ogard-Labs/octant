@@ -876,12 +876,12 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder
   instead** beside Review and approve and Decline when the role is not
-  Builder. Settings › Code › Coordinators holds **Starting workers**, **Show workers**
+  Builder. Settings › Orchestration › Coordinators holds **Starting workers**, **Show workers**
   and **Open workers per coordinator**, and a Code Project's overview holds its
   own **Starting workers** choice (Use Settings, Start without asking, Propose
   for approval) and its own **Show workers** choice under **Coordinator and
   workers**. The coordinator designated for board surveys always proposes.
-- **Show workers.** Settings › Code › Coordinators › **Show workers** is one
+- **Show workers.** Settings › Orchestration › Coordinators › **Show workers** is one
   select among the page's selects, **Nowhere else** by default: **In the
   sidebar** (workers listed folded under their coordinator), **On the board**
   (worker cards and the Coordinator filter) or **Sidebar and board**. Two

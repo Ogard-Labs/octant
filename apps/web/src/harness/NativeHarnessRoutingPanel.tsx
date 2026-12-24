@@ -72,8 +72,14 @@ export interface NativeHarnessRoutingPanelProps {
     providerInstanceId: ProviderInstanceId,
     modelId: ProviderModelId,
   ) => Promise<ModelToolVerification>;
-  /** A search result or link named Model roles: land on the Builder. */
+  /** A search result or link named this part: land on the Builder, or on the Advisor. */
   readonly focused?: boolean;
+  /**
+   * Which roles this panel draws, over the one routing record. The roles every
+   * provider's threads use are on Orchestration. The Advisor is the built-in
+   * harness's own, so it sits with the model endpoints on Providers & Models.
+   */
+  readonly part?: "roles" | "advisor";
 }
 
 /**
@@ -132,7 +138,7 @@ export function nativeHarnessSlotsUsing(
 }
 
 /**
- * Settings → Octant Harness → Model roles. A role (a slot, in the CLI and the
+ * Settings → Orchestration → Model roles. A role (a slot, in the CLI and the
  * guide) is an ordered list of models: the main one, then fallbacks. Every
  * change is sent at once with the version it was read at, so two editors
  * cannot silently overwrite each other and nothing waits behind a Save step.
@@ -202,11 +208,14 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
     [props.client, settings, pending, load],
   );
 
-  if (status === "loading") return <p role="status">Loading model roles…</p>;
+  const advisorOnly = props.part === "advisor";
+  if (status === "loading") {
+    return <p role="status">{advisorOnly ? "Loading the Advisor…" : "Loading model roles…"}</p>;
+  }
   if (status === "error" || settings === undefined) {
     return (
       <OctantAlert className="native-harness-panel__error" tone="danger">
-        {message ?? "Model roles are unavailable."}
+        {message ?? (advisorOnly ? "The Advisor is unavailable." : "Model roles are unavailable.")}
       </OctantAlert>
     );
   }
@@ -229,7 +238,7 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
   const otherRoleIds = [
     ...new Set([...configuration.slots.map((slot) => String(slot.id)), ...activeBound]),
   ].filter((id) => !shownIds.has(id));
-  const otherRoles = [ADVISOR_ROLE, ...otherRoleIds.map(rolePresentation)];
+  const otherRoles = otherRoleIds.map(rolePresentation);
   const standardSlot = (job: NativeHarnessJob) =>
     String(DEFAULT_NATIVE_HARNESS_JOB_SLOTS.find((binding) => binding.job === job)?.slotId);
   const boundSlot = (job: NativeHarnessJob) => {
@@ -338,8 +347,12 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
       {...(props.onVerifyTools === undefined ? {} : { onVerifyTools: props.onVerifyTools })}
       role={role}
       row={
-        role.id === "default"
-          ? { ref: landing, settingId: settingId("model-roles"), focused: props.focused === true }
+        role.id === (advisorOnly ? ADVISOR_ROLE.id : "default")
+          ? {
+              ref: landing,
+              settingId: settingId(advisorOnly ? "advisor" : "model-roles"),
+              focused: props.focused === true,
+            }
           : {}
       }
       slot={slotFor(role.id)}
@@ -388,6 +401,26 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
       Suggest all
     </OctantSplitButton>
   );
+
+  if (advisorOnly) {
+    return (
+      <section aria-label="Advisor" className="native-harness-panel">
+        <SettingsSection
+          description="For threads that run on a model endpoint. Threads on other providers have no Advisor."
+          title="Advisor"
+        >
+          <div className="setgroup native-harness-roles">
+            {message === undefined ? null : (
+              <p className="native-harness-panel__message" role="status">
+                {message}
+              </p>
+            )}
+            {rolesTable([ADVISOR_ROLE], "Advisor")}
+          </div>
+        </SettingsSection>
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Model roles" className="native-harness-panel">
@@ -474,13 +507,15 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
             {rolesTable(visibleRoles, "Model roles")}
             {/* The rarer choices are the group's own fold rows, as on every
                 Settings page; a 32px grey chevron line was a look of its own. */}
-            <SettingsFold
-              className="native-harness-jobs"
-              state={`${String(otherRoles.length)} ${otherRoles.length === 1 ? "role" : "roles"}`}
-              title="Other roles"
-            >
-              {rolesTable(otherRoles, "Other roles")}
-            </SettingsFold>
+            {otherRoles.length === 0 ? null : (
+              <SettingsFold
+                className="native-harness-jobs"
+                state={`${String(otherRoles.length)} ${otherRoles.length === 1 ? "role" : "roles"}`}
+                title="Other roles"
+              >
+                {rolesTable(otherRoles, "Other roles")}
+              </SettingsFold>
+            )}
             <SettingsFold
               className="native-harness-jobs"
               state={standardJobs ? "Standard" : "Changed"}

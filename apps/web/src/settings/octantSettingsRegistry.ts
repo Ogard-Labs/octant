@@ -759,25 +759,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "android emulator snapshot quickboot cold boot avd device start",
         },
         {
-          id: settingId("code-coordinator-starting"),
-          label: "Starting workers",
-          scope: "mode",
-          keywords:
-            "coordinator coordinators workers start without asking propose for approval planner proposals",
-        },
-        {
-          id: settingId("code-coordinator-show-workers"),
-          label: "Show workers",
-          scope: "mode",
-          keywords: "coordinator coordinators workers show list sidebar board hide visible inside",
-        },
-        {
-          id: settingId("code-coordinator-open-workers"),
-          label: "Open workers per coordinator",
-          scope: "mode",
-          keywords: "coordinator coordinators workers open limit bound how many",
-        },
-        {
           id: settingId("project-view-switcher"),
           label: "Project view switcher",
           scope: "app",
@@ -1003,6 +984,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "model endpoints add endpoint api openai-compatible anthropic-compatible ollama azure ai foundry amazon bedrock base url address api key replace key sign in with chatgpt plan openrouter subscription sign out check now try again can't connect not working key refused no models diagnostics remove endpoint where your data goes eu zero data retention models shown hidden reads images chat only verify tools allow provider cloud sessions remote sandbox execution opt in consent model charges",
         },
         {
+          id: settingId("advisor"),
+          label: "Advisor",
+          scope: "host",
+          keywords:
+            "advisor second model reviews each turn pause the run model endpoint octant harness extra request",
+        },
+        {
           id: settingId("stalled-turn-limit"),
           label: "Stalled-turn limit",
           scope: "host",
@@ -1162,23 +1150,42 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       ],
     },
     {
-      ...octantSettingsNavigation.harness,
+      ...octantSettingsNavigation.orchestration,
       keywords:
-        "octant harness native agent loop model roles main model backup model slots default plan slow task smol vision advisor routing fallback cooldown delegate children follow-ups chips agents subagents helper agents child creation posture off on automatic bounded hierarchy navigator assistant default model provider dock help automatic model calls thread titles judge memory distilling second opinion",
+        "orchestration coordinators workers helpers helper agents subagents model roles main model backup model slots default plan slow task smol vision routing fallback cooldown delegate children follow-ups chips child creation posture off on automatic bounded hierarchy playbooks octant harness",
       settings: [
         {
-          id: settingId("harness-computer"),
+          id: settingId("orchestration-computer"),
           label: "Computer",
           scope: "app",
           keywords:
-            "computer device remote paired devbox switch machine configure model endpoints setup another computer",
+            "computer device remote paired devbox switch machine configure orchestration model roles agents another computer",
+        },
+        {
+          id: settingId("code-coordinator-starting"),
+          label: "Starting workers",
+          scope: "mode",
+          keywords:
+            "coordinator coordinators workers start without asking propose for approval planner proposals",
+        },
+        {
+          id: settingId("code-coordinator-show-workers"),
+          label: "Show workers",
+          scope: "mode",
+          keywords: "coordinator coordinators workers show list sidebar board hide visible inside",
+        },
+        {
+          id: settingId("code-coordinator-open-workers"),
+          label: "Open workers per coordinator",
+          scope: "mode",
+          keywords: "coordinator coordinators workers open limit bound how many",
         },
         {
           id: settingId("model-roles"),
           label: "Model roles",
           scope: "host",
           keywords:
-            "model roles roles main model builder scout quick edit hard problems reviewer careful review research lookups quick jobs sees images reading images vision advisor backup fallback ask before using continue on the fallback coordinators workers helper agents which job uses which role slots default plan slow task smol quick deep",
+            "model roles roles main model builder scout quick edit hard problems reviewer careful review research lookups quick jobs sees images reading images vision backup fallback ask before using continue on the fallback coordinators workers helper agents which job uses which role slots default plan slow task smol quick deep",
         },
         {
           id: settingId("subagent-creation-posture"),
@@ -1235,6 +1242,20 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Step result size",
           scope: "app",
           keywords: "coordinator playbooks playbook step result size bytes limit maximum",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.navigator,
+      keywords:
+        "navigator assistant default model provider dock help automatic model calls background tasks thread titles judge memory distilling second opinion",
+      settings: [
+        {
+          id: settingId("navigator-computer"),
+          label: "Computer",
+          scope: "app",
+          keywords:
+            "computer device remote paired devbox switch machine configure navigator automatic model calls another computer",
         },
         {
           id: settingId("default-model"),

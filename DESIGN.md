@@ -2994,7 +2994,7 @@ The kit is `settings/primitives.tsx`; contents are in
   collapsed, 160px tall and scrollable.
 - **On this page**: one rule. Every page of four sections or more (General,
   Notifications, Appearance, Keybindings, Chat & Work, Code, Worktrees,
-  Providers & Models, Octant Harness, Compaction, Voice & images, Computer use,
+  Providers & Models, Orchestration, Compaction, Voice & images, Computer use,
   Integrations, Permissions, Limits, Memory, Secret stores, Browser, Remote
   access, This computer, Diagnostics; the list is
   `SETTINGS_OUTLINE_PAGES`; Keybindings links each shortcut area) carries

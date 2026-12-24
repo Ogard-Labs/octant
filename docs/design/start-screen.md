@@ -721,7 +721,7 @@ appears when the agent marked the decision urgent; it is the agent's claim and
 changes no order. **Add note** reveals a short text field. The note goes with
 the chosen option when sent, and Escape closes it. Number keys type into
 the field rather than pick. When the person has chosen a
-second-opinion model (Settings › Octant Harness › Automatic model calls,
+second-opinion model (Settings › Navigator & background tasks › Automatic model calls,
 off by default), a decision also shows who asked and who reviewed: inside the
 recommended option's button, under its detail, a small muted line with the
 asking thread's provider mark and model and "· asking thread", and inside the
@@ -1515,7 +1515,7 @@ if the draft already holds a source.
 
 Profile, the mode switches, and Navigator are not first-run steps. Profile
 lives in Settings › General, Appearance in Settings › Appearance, and
-Navigator's models in a section of Settings › Octant Harness. No display name is inferred from the OS account. Continue retains
+Navigator's models in a section of Settings › Navigator & background tasks. No display name is inferred from the OS account. Continue retains
 compact recent-task rows and their status and Git cues.
 
 The first-run rail lists Providers, Project, Model when available, and Mode.

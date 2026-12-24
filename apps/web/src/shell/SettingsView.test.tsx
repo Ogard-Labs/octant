@@ -252,7 +252,7 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("button", { name: "Execution profiles" })).not.toBeInTheDocument();
   });
 
-  it("puts the helper-agent posture on the Octant Harness page and offers no Agents page", async () => {
+  it("puts the helper-agent posture on Orchestration and offers no Agents or Octant Harness page", async () => {
     const agentRunSettingsClient = {
       current: vi.fn(async () => ({
         creationPosture: "automatic" as const,
@@ -263,18 +263,87 @@ describe("SettingsView", () => {
     };
     renderSettings({
       agentRunSettingsClient,
+      // A link written for the page these settings were on still lands here.
       initialDeepLink: { section: "harness" },
     });
     expect(await screen.findByRole("switch", { name: "Let threads start agents" })).toBeChecked();
-    expect(screen.getByRole("button", { name: "Octant Harness" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Orchestration" })).toHaveAttribute(
       "aria-current",
       "page",
     );
+    expect(screen.getByRole("heading", { level: 1, name: "Orchestration" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Agents" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Octant Harness" })).not.toBeInTheDocument();
+  });
+
+  it("lists the two pages that took Octant Harness's settings after Providers & Models", () => {
+    renderSettings();
+    const pages = screen
+      .getAllByRole("button")
+      .map((button) => button.textContent)
+      .filter((name) =>
+        [
+          "Providers & Models",
+          "Orchestration",
+          "Navigator & background tasks",
+          "Compaction",
+        ].includes(name ?? ""),
+      );
+    expect(pages).toEqual([
+      "Providers & Models",
+      "Orchestration",
+      "Navigator & background tasks",
+      "Compaction",
+    ]);
+  });
+
+  it("moves Coordinators from Threads & files to Orchestration", async () => {
+    const codeController = {
+      bootstrap: {
+        settings: {
+          defaultExecutionPolicy: "approval-gated",
+          defaultPermissionPersistence: "current-session",
+          version: 1,
+          updatedAt: now,
+        },
+        threads: [],
+        checkouts: [],
+        activity: [],
+      },
+      updateSettings: vi.fn(async () => true),
+    } as unknown as CodeController;
+    renderSettings({
+      codeController,
+      // The link an earlier layout wrote for Threads & files.
+      initialDeepLink: { section: "code", setting: "code-coordinator-starting" },
+    });
+    expect(screen.getByRole("heading", { level: 1, name: "Orchestration" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Starting workers" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Show workers" })).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Open workers per coordinator" })).toBeVisible();
+
+    navigateTo("Threads & files");
+    expect(screen.queryByRole("heading", { name: "Coordinators" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Starting workers" })).toBeNull();
+  });
+
+  it("gives Navigator's model and the automatic model calls a page of their own", async () => {
+    renderSettings({
+      providerController: providerControllerFixture(),
+      initialDeepLink: { section: "harness", setting: "default-model" },
+    });
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Navigator & background tasks" }),
+    ).toBeVisible();
+    expect(
+      within(screen.getByRole("main"))
+        .getAllByRole("heading", { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["Navigator", "Automatic model calls"]);
   });
 
   it("does not render the helper-agent posture without an AgentRunSettingsClient", () => {
-    renderSettings({ initialDeepLink: { section: "harness" } });
+    renderSettings({ initialDeepLink: { section: "orchestration" } });
     expect(
       screen.queryByRole("switch", { name: "Let threads start agents" }),
     ).not.toBeInTheDocument();
@@ -1190,7 +1259,7 @@ describe("SettingsView", () => {
     expect(command).not.toHaveBeenCalled();
   });
 
-  it("takes the Add a model endpoint button on a harness slot to Model endpoints on Providers & Models", async () => {
+  it("takes the Add a model endpoint button on a model role to Model endpoints on Providers & Models", async () => {
     const user = userEvent.setup();
     const nativeHarnessClient = {
       routing: vi.fn(async () => ({
@@ -1218,7 +1287,7 @@ describe("SettingsView", () => {
       nativeHarnessClient,
       providerController: providerControllerFixture(),
       discoveryController: discoveryControllerFixture(),
-      initialDeepLink: { section: "harness" },
+      initialDeepLink: { section: "orchestration" },
     });
 
     const connect = await screen.findAllByRole("button", { name: "Add a model endpoint" });

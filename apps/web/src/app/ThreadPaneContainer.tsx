@@ -532,7 +532,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
   // with the sidebar row menu's own handlers (docs/design/workspace.md#coordinators).
   const hostPlatform = useHostPlatform();
   const coordinatorActions = codeThreadCoordinatorActions(actions);
-  const openModelRouting = () => void openSettings({ section: "harness", setting: "model-roles" });
+  const openModelRouting = () =>
+    void openSettings({ section: "orchestration", setting: "model-roles" });
   const threadMenuItems = (surface: WorkspaceTab, active: boolean): ReactNode => {
     if (
       surface.kind !== "work-thread" &&
