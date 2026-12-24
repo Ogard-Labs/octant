@@ -200,6 +200,9 @@ export function ZenProjectTerminalCard(props: ZenProjectTerminalCardProps) {
               );
         } catch {
           if (controller.signal.aborted) return;
+          // Break a partial clipboard request now, even if recovery brings
+          // no text. An ordinary empty poll still leaves the request intact.
+          if (!first && !reconnecting) outputSinkRef.current?.append("", "history");
           reconnecting = true;
           setFailure(
             props.serverConnection
