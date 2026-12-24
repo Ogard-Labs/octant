@@ -2355,7 +2355,13 @@ presentations use 16:9 slides with editable title and body shapes.
 A richer file may still admit a narrow edit. The host matches the text to
 existing positions and patches only the corresponding XML in memory.
 
-- **Word** keeps paragraph order, including paragraphs in table cells.
+- **Word** matches each line to a body paragraph in document order, counting
+  empty paragraphs and those inside tables. A table can nest directly in a
+  cell. The text view cannot identify a merged cell's visible boundaries
+  or the controls around its contents. A nested edit therefore requires
+  a direct path through a row and an unmerged cell at each level, without
+  wrappers such as content controls. A tracked change to a table, row or
+  cell protects its contents, including nested tables.
   Each changed paragraph must have exactly one stretch of text that can
   account for the edit. Adjacent plain text runs count as one stretch when
   their run properties are byte-for-byte identical or all absent. The host
