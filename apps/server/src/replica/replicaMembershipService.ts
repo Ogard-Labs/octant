@@ -59,6 +59,7 @@ import {
 import type { ReplicaStore } from "@octant/plugin-api/replica-store";
 import { Schema } from "effect";
 import {
+  isCanonicalReplicaPublicKey,
   replicaInstanceIdOf,
   verifyReplicaEntrySignature,
   type ReplicaDeviceSignOutcome,
@@ -1424,11 +1425,14 @@ export class ReplicaMembershipService {
 
   /**
    * Read one slot and decide whether its file is a valid record on its own:
-   * the body decodes and is its entry's canonical encoding, its origin is the
-   * path, its id is its key's id, an approval's subject is its subject key's
-   * id, and the signature is canonical base64 that verifies under the key the
-   * body names. Nothing else is consulted, so every reader reaches the same
-   * verdict on the same file.
+   * the body decodes and is its entry's canonical encoding, every key it
+   * carries is written as its own base64 text, its origin is the path, its id
+   * is its key's id, an approval's subject is its subject key's id, and the
+   * signature is canonical base64 that verifies under the key the body names.
+   * That key is a sound Ed25519 key, and the first half of the signature is
+   * not a point of small order. Nothing else is consulted, so every reader
+   * reaches the same verdict on the same file. The verdict is reached when a
+   * file is first read: a record an earlier build held is not judged again.
    */
   async #readSigned(
     store: ReplicaStore,
@@ -1451,8 +1455,15 @@ export class ReplicaMembershipService {
     }
     // Only the canonical encoding is a record. A padded copy still verifies
     // under its writer's key, but it is a second byte form of one entry and can
-    // exceed the bounds a held record is journaled under.
-    if (text !== encodeReplicaEntry(entry)) return { status: "unreadable" };
+    // exceed the bounds a held record is journaled under. The bytes are
+    // compared, not the decoded text: decoding drops a byte-order mark and
+    // reads an invalid sequence as U+FFFD, so several files decode to one text.
+    if (
+      !sameBytes(body.bytes, encoder.encode(encodeReplicaEntry(entry))) ||
+      !namesCanonicalKeys(entry)
+    ) {
+      return { status: "unreadable" };
+    }
     if (
       String(entry.origin.instanceId) !== String(instanceId) ||
       entry.origin.sequence !== sequence
@@ -1464,10 +1475,10 @@ export class ReplicaMembershipService {
       this.#storeFailure({ phase: "read", reason: signature.reason, instanceId, sequence });
       return { status: "unavailable" };
     }
-    const signatureText = signature.status === "ready" ? decoder.decode(signature.bytes) : "";
+    const signatureText =
+      signature.status === "ready" ? canonicalSignatureOf(signature.bytes) : undefined;
     if (
-      signature.status !== "ready" ||
-      !isCanonicalSignatureText(signatureText) ||
+      signatureText === undefined ||
       replicaInstanceIdOf(entry.origin.publicKey) !== String(instanceId) ||
       (entry.kind === "join-approved" &&
         replicaInstanceIdOf(entry.subjectKey) !== String(entry.subject)) ||
@@ -1833,13 +1844,31 @@ function sha256Hex(bytes: Uint8Array): string {
 }
 
 /**
- * An Ed25519 signature is 64 bytes, and only its padded standard base64 is a
- * signature file. Node's decoder skips whitespace and stray characters, so a
- * looser check would accept many texts for one signature.
+ * The signature a file holds, or nothing. An Ed25519 signature is 64 bytes,
+ * and only its padded standard base64 is a signature file. Node's decoder
+ * skips whitespace and stray characters, so a looser check would accept many
+ * texts for one signature. Each byte is read as one character, so a
+ * byte-order mark in front counts against the file and is not dropped.
  */
-function isCanonicalSignatureText(text: string): boolean {
-  const bytes = Buffer.from(text, "base64");
-  return bytes.byteLength === 64 && bytes.toString("base64") === text;
+function canonicalSignatureOf(bytes: Uint8Array): string | undefined {
+  // A signature's base64 is 88 characters. A longer file is not decoded.
+  if (bytes.byteLength !== 88) return undefined;
+  const text = Buffer.from(bytes).toString("latin1");
+  const signature = Buffer.from(text, "base64");
+  return signature.byteLength === 64 && signature.toString("base64") === text ? text : undefined;
+}
+
+/**
+ * Whether every key an entry carries is written as the one base64 text of its
+ * bytes. The contract holds a key to a length and an alphabet, which leaves
+ * two bits of its last character unused: four texts decode to one key, and
+ * would be four spellings of one writer.
+ */
+function namesCanonicalKeys(entry: ReplicaEntry): boolean {
+  return (
+    isCanonicalReplicaPublicKey(entry.origin.publicKey) &&
+    (entry.kind !== "join-approved" || isCanonicalReplicaPublicKey(entry.subjectKey))
+  );
 }
 
 async function readStore(store: ReplicaStore, key: string): Promise<ReadResult> {
