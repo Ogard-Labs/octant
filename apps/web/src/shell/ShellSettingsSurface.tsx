@@ -1,3 +1,4 @@
+import type { CloudDocumentSetupClient } from "@octant/client-runtime/cloud-documents";
 import type { NewDeviceAlertsClient } from "@octant/client-runtime/new-device-alerts-client";
 import type { AccessActivitySettings } from "../host/RemoteAccessSettingsSection";
 import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
@@ -67,6 +68,7 @@ const LazySettingsView = lazy(async () => {
 });
 
 export interface ShellSettingsSurfaceProps {
+  readonly cloudDocumentSetupClient?: CloudDocumentSetupClient;
   readonly offerEnvFileCloning?: boolean;
   readonly pickSkillFolder?: () => Promise<string | undefined>;
   readonly pickWorktreeFolder?: () => Promise<string | undefined>;
@@ -180,6 +182,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             codeController={props.codeController}
             discoveryController={props.discoveryController}
             extensionClient={props.extensionClient}
+            {...(props.cloudDocumentSetupClient === undefined
+              ? {}
+              : { cloudDocumentSetupClient: props.cloudDocumentSetupClient })}
             {...(props.pickSkillFolder === undefined
               ? {}
               : { pickSkillFolder: props.pickSkillFolder })}

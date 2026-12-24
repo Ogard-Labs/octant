@@ -24,6 +24,7 @@
     "./browser-automation-client": "./src/browserAutomationClient.ts",
     "./canvas-client": "./src/canvasClient.ts",
     "./connector-app-calls": "./src/connectorAppCalls.ts",
+    "./cloud-documents": "./src/cloudDocuments.ts",
     "./image-generation-client": "./src/imageGenerationClient.ts",
     "./video-generation-client": "./src/videoGenerationClient.ts",
     "./service-offer-choices": "./src/serviceOfferChoices.ts",

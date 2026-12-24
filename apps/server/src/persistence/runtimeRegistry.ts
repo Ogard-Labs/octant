@@ -642,6 +642,14 @@ import {
 import { registerArtifactMirrorEvents } from "../canvas/artifactMirrorEventStore";
 import { registerGoalLoopEvents } from "../goal/goalLoopEventStore";
 import { registerCoordinatorWakeEvents } from "../coordinator/coordinatorWakeJournal";
+import {
+  CLOUD_DOCUMENT_CONNECTIONS_UPDATED,
+  CloudDocumentConnectionsUpdated,
+} from "../documents/cloudDocumentConnections";
+import {
+  CLOUD_DOCUMENT_OPERATION_RECORDED,
+  CloudDocumentOperationRecord,
+} from "../documents/cloudDocumentJournal";
 import { registerFollowUpSuggestionEvents } from "../followUps/threadFollowUpSuggestionStore";
 import { registerTerminalSessionEvents } from "../terminalSessions/terminalSessionImports";
 import { registerComputerLinkEvents } from "../environment/computerLinkJournal";
@@ -865,6 +873,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register("provider.catalog-updated@1", 1, ProviderCatalogUpdated)
     .register(PROVIDER_ACP_AGENT_INSTALL_SCRIPTS_RAN, 1, ProviderAcpAgentInstallScriptsRan)
     .register("host-oauth.recorded@1", 1, HostOAuthJournalRecord)
+    .register(CLOUD_DOCUMENT_OPERATION_RECORDED, 1, CloudDocumentOperationRecord)
+    .register(CLOUD_DOCUMENT_CONNECTIONS_UPDATED, 1, CloudDocumentConnectionsUpdated)
     .register("provider-key.recorded@1", 1, ProviderKeyJournalRecord)
     .register("pending-question.deferred@1", 1, PendingQuestionDeferral)
     .register("decision.resolved@1", 1, DecisionResolved)

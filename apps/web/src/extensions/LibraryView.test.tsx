@@ -188,7 +188,7 @@ describe("the library view", () => {
     const user = userEvent.setup();
     const extensionId = "44000000-0000-4000-8000-000000000002";
     const componentId = "mcp-github";
-    const item = githubItem(extensionId, componentId);
+    const item = installedConnector("github", extensionId, componentId);
     const reconnectMcpServer = vi.fn(
       async () =>
         ({
@@ -295,11 +295,15 @@ describe("the library view", () => {
     ]);
   });
 
-  function githubItem(extensionId: string, componentId: string): LibraryItem {
+  function installedConnector(
+    connectorId: string,
+    extensionId: string,
+    componentId: string,
+  ): LibraryItem {
     const available = buildLibrary({ snapshot: undefined }).find(
-      (item) => item.connectorId === "github",
+      (item) => item.connectorId === connectorId,
     );
-    if (available === undefined) throw new Error("Expected GitHub in the catalog");
+    if (available === undefined) throw new Error(`Expected ${connectorId} in the catalog`);
     return {
       ...available,
       id: `package:${extensionId}`,
@@ -312,7 +316,7 @@ describe("the library view", () => {
     const user = userEvent.setup();
     const extensionId = "44000000-0000-4000-8000-000000000002";
     const componentId = "mcp-github";
-    const item = githubItem(extensionId, componentId);
+    const item = installedConnector("github", extensionId, componentId);
     let offered = false;
     let mode: "allow" | "ask" | "off" = "ask";
     const access = vi.fn(async (input: ConnectorAccessRequest) => {
@@ -358,7 +362,7 @@ describe("the library view", () => {
 
   it("shows the mark disabled on a device that cannot change it", async () => {
     const extensionId = "44000000-0000-4000-8000-000000000002";
-    const item = githubItem(extensionId, "mcp-github");
+    const item = installedConnector("github", extensionId, "mcp-github");
     renderLibrary({
       items: [item],
       initialDetailId: item.id,
@@ -562,7 +566,48 @@ describe("the library view", () => {
     expect(addUserMcpServer).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/third-party hosted service/)).toBeTruthy();
+    expect(dialog).toHaveTextContent(/Document pane cannot open or save files through Composio/);
+    expect(dialog).toHaveTextContent(/Google account, available tools or file permissions/);
     expect(within(dialog).getByRole("button", { name: "Connect" })).toBeTruthy();
+  });
+
+  it("keeps Composio sign-in separate from Google file access when managing a connection", async () => {
+    const user = userEvent.setup();
+    const extensionId = "44000000-0000-4000-8000-000000000002";
+    const componentId = "mcp-composio";
+    const item = installedConnector("composio", extensionId, componentId);
+    const mcpServerSignIn = vi.fn(async ({ kind }: { kind: string }) =>
+      kind === "sign-out"
+        ? ({ kind: "signed-out" } as const)
+        : ({ kind: "signed-in", issuer: "gateway.example" } as const),
+    );
+    renderLibrary({
+      items: [item],
+      initialDetailId: item.id,
+      connectClient: { addUserMcpServer, mcpServerSignIn },
+      localHost: true,
+    });
+    const dialog = within(screen.getByRole("dialog"));
+    expect(await dialog.findByText("Signed in through gateway.example")).toBeVisible();
+    expect(
+      dialog.getByText(/Document pane cannot open or save files through Composio/),
+    ).toBeVisible();
+    expect(dialog.getByText(/Disconnect linked accounts in Composio/)).toBeVisible();
+    expect(mcpServerSignIn).toHaveBeenCalledExactlyOnceWith({
+      kind: "status",
+      extensionId,
+      componentId,
+    });
+    await user.click(dialog.getByRole("button", { name: "Sign out" }));
+    expect(await dialog.findByRole("button", { name: "Sign in" })).toBeEnabled();
+    expect(dialog.getByText(/third-party hosted service/)).toBeVisible();
+    expect(dialog.getByText(/Google account, available tools or file permissions/)).toBeVisible();
+    expect(mcpServerSignIn).toHaveBeenLastCalledWith({
+      kind: "sign-out",
+      extensionId,
+      componentId,
+    });
+    expect(addUserMcpServer).not.toHaveBeenCalled();
   });
 
   it("takes a key in the detail before it connects a key connector", async () => {

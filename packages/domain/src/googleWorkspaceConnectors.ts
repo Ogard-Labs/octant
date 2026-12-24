@@ -1,7 +1,13 @@
 export type GoogleWorkspaceAccess = "read-only" | "read-write";
 
 export interface GoogleWorkspaceService {
-  readonly id: "google-gmail" | "google-drive" | "google-calendar";
+  readonly id:
+    | "google-gmail"
+    | "google-drive"
+    | "google-calendar"
+    | "google-docs"
+    | "google-sheets"
+    | "google-slides";
   readonly displayName: string;
   readonly resource: string;
   readonly description: string;
@@ -10,6 +16,7 @@ export interface GoogleWorkspaceService {
   readonly writeLabel: string;
   readonly api: string;
   readonly mcpApi: string;
+  readonly setupGuide?: string;
 }
 
 /**
@@ -63,7 +70,53 @@ export const GOOGLE_WORKSPACE_SERVICES: ReadonlyArray<GoogleWorkspaceService> = 
     api: "calendar-json.googleapis.com",
     mcpApi: "calendarmcp.googleapis.com",
   },
+  {
+    id: "google-docs",
+    displayName: "Google Docs",
+    resource: "https://docsmcp.googleapis.com/mcp/v1",
+    description:
+      "Access covers all Google Docs documents available to this account. Saving requires separate file access and a supported edit.",
+    scopes: ["https://www.googleapis.com/auth/documents.readonly"],
+    writeScopes: ["https://www.googleapis.com/auth/documents"],
+    writeLabel: "Read and edit all Google Docs documents",
+    api: "docs.googleapis.com",
+    mcpApi: "docsmcp.googleapis.com",
+    setupGuide: "https://developers.google.com/workspace/docs/api/guides/configure-mcp-server",
+  },
+  {
+    id: "google-sheets",
+    displayName: "Google Sheets",
+    resource: "https://sheetsmcp.googleapis.com/mcp/v1",
+    description:
+      "Access covers all Google Sheets spreadsheets available to this account. Saving requires separate file access and a supported edit.",
+    scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
+    writeScopes: ["https://www.googleapis.com/auth/spreadsheets"],
+    writeLabel: "Read and edit all Google Sheets spreadsheets",
+    api: "sheets.googleapis.com",
+    mcpApi: "sheetsmcp.googleapis.com",
+    setupGuide: "https://developers.google.com/workspace/sheets/api/guides/configure-mcp-server",
+  },
+  {
+    id: "google-slides",
+    displayName: "Google Slides",
+    resource: "https://slidesmcp.googleapis.com/mcp/v1",
+    description:
+      "Access covers all Google Slides presentations available to this account. Saving requires separate file access and a supported edit.",
+    scopes: ["https://www.googleapis.com/auth/presentations.readonly"],
+    writeScopes: ["https://www.googleapis.com/auth/presentations"],
+    writeLabel: "Read and edit all Google Slides presentations",
+    api: "slides.googleapis.com",
+    mcpApi: "slidesmcp.googleapis.com",
+    setupGuide: "https://developers.google.com/workspace/slides/api/guides/configure-mcp-server",
+  },
 ];
+
+/** Reject altered addresses at these hosts before falling back to generic MCP authorization. */
+export function isGoogleWorkspaceMcpHost(resource: string | undefined): boolean {
+  if (resource === undefined) return false;
+  const host = URL.parse(resource)?.hostname.replace(/\.$/, "");
+  return GOOGLE_WORKSPACE_SERVICES.some((service) => service.mcpApi === host);
+}
 
 export function googleWorkspaceServiceForResource(
   resource: string,

@@ -448,6 +448,11 @@ preference, reveals, clipboard actions, host commands or saved data.
   still identify the same computer. Actions use the original IDs.
   Display projected drafts as read-only and retain the underlying draft
   so blurring a field cannot save its placeholder.
+- In [cloud document settings](../../apps/web/src/settings/CloudDocumentSettings.tsx),
+  mask accounts and library IDs in connection rows and dialogs. Project the
+  client, tenant and library drafts as read-only. Keep the public setup
+  guides and consent choices visible. Sign-in and disconnect actions use
+  the original values and selected connection.
 - In the [provider computer picker](../../apps/web/src/settings/ProviderComputerPicker.tsx),
   use the local platform label and number paired computers. Use the same
   number in the selected heading, connection and access notices, and provider

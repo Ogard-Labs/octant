@@ -200,6 +200,7 @@ export async function runWindowsForeground(
         store("thread-secret-credential"),
         store("cloud-machine-credential"),
         store("connect-key"),
+        { store: store("cloud-document"), installationId: paths.profileId },
       );
       phase = "imports";
       // Server/native persistence imports follow the actual native owner claim.

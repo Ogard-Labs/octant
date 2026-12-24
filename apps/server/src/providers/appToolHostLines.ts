@@ -51,6 +51,7 @@ const GUIDE_LINES: Readonly<Record<string, string>> = {
     "When a registered operation or a saved command needs a credential the person holds, use octant_credential; you never see the value, and it is not a command runner.",
   octant_debug:
     "When you need breakpoints, stepping, or a stopped program's stack and variables, run the checkout's program under octant_debug.",
+  octant_document: "Use octant_document for the selected region.",
   octant_environment:
     "Read host identity, linked hosts, and environment preferences, update preferences when asked, ask the person to link a computer, or forget one, with octant_environment.",
   octant_github:

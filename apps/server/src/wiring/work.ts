@@ -1,4 +1,9 @@
 import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
+import {
+  documentToolsForTurn,
+  type ResolveDocumentAgentBinding,
+} from "../documents/cloudDocumentAgentTools";
+import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import { readCodeThreadFollowUp } from "../persistence/codeProjection";
 import { followUpAwaitsPerson } from "@octant/domain/code-pull-request-switch-policy";
@@ -286,6 +291,7 @@ import type { ProjectHookService } from "../projectHooks/projectHookService";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
 
 export type WorkDependencies = Pick<ServerStart, "persistence"> & {
+  readonly resolveDocumentAgentBinding?: ResolveDocumentAgentBinding;
   /** Each thread's durable folder for its runtime's own scratch. */
   readonly threadRuntimeScratch: ThreadRuntimeScratch;
   /** The network a chosen sandbox policy routes a terminal through. */
@@ -2489,6 +2495,81 @@ export function wireWork(deps: WorkDependencies) {
               uuid: randomUUID,
             })
           : undefined;
+        const documentOwner =
+          deps.resolveDocumentAgentBinding && browserSupported && !workflowsHostRun
+            ? windowAuthorityStore.currentAuthority(input.windowId)
+            : undefined;
+        const documentTools =
+          documentOwner &&
+          documentToolsForTurn(deps.resolveDocumentAgentBinding, {
+            windowId: input.windowId,
+            context: { mode: "work", threadId: input.thread.id, projectId: input.thread.projectId },
+            turnId: String(input.turnId),
+            providerInstanceId: input.thread.providerInstanceId,
+            providerRevision: () => {
+              const provider = persistence.readProviderInstance(input.thread.providerInstanceId);
+              return provider?.enabled ? String(provider.version) : undefined;
+            },
+            turn: {
+              mode: "work",
+              inPlan: workInPlan,
+              fullAccess: () =>
+                runningWorkTurns.get(String(input.thread.id))?.access === "full-access",
+              strict: () => resolveThreadStrict(String(input.thread.id)),
+              allowed: () => {
+                const current = workThreadProjection.read(input.thread.id);
+                const authority = windowAuthorityStore.currentAuthority(input.windowId);
+                return (
+                  authority !== undefined &&
+                  authority.generation === documentOwner.generation &&
+                  !isPairedDeviceScope(input.windowId) &&
+                  !isRestrictedDeviceScope(input.windowId) &&
+                  authorizeWorkThreadForWindow({
+                    windowId: input.windowId,
+                    threadId: String(input.thread.id),
+                  }) &&
+                  !threadMoveHeld(persistence.journal, String(input.thread.id)) &&
+                  current?.lifecycle === "active" &&
+                  current.id === input.thread.id &&
+                  current.markedDoneAt === undefined &&
+                  current.completedAt === undefined &&
+                  current.completionConfirmed !== true &&
+                  current.projectId === input.thread.projectId &&
+                  current.bindingRevisionId === input.thread.bindingRevisionId &&
+                  current.providerInstanceId === input.thread.providerInstanceId &&
+                  current.modelId === input.thread.modelId
+                );
+              },
+            },
+            running: () => {
+              const latest = workTurnProjection.latestForThread(input.thread.id);
+              return (
+                latest?.turnId === input.turnId &&
+                latest.delivery === undefined &&
+                (latest.status === "running" || latest.status === "waiting") &&
+                runningWorkTurns.get(String(input.thread.id))?.requestId ===
+                  String(latest.requestId)
+              );
+            },
+            journal: createCloudDocumentJournal(persistence.journal),
+            record: (mark) => externalContentIngestionStore.record(mark),
+            confirm: async (summary, signal, operation) =>
+              (await nativeHarnessApprovals.ask({
+                threadId: String(input.thread.id),
+                mode: "work",
+                projectId: input.thread.projectId,
+                lead: {
+                  hostId: LOCAL_HOST_ID,
+                  providerInstanceId: input.thread.providerInstanceId,
+                  modelId: input.thread.modelId,
+                },
+                toolName: "provider-action",
+                summary,
+                approvalClass: `documents.${operation}`,
+                singleUse: true,
+                signal,
+              })) === "approved",
+          });
         const outputs = deps.structuredOutputs;
         const workflowOutputTools =
           outputs !== undefined &&
@@ -2500,6 +2581,7 @@ export function wireWork(deps: WorkDependencies) {
               })
             : undefined;
         if (
+          documentTools === undefined &&
           workflowOutputTools === undefined &&
           pastThreads === undefined &&
           projectMemoryTools === undefined &&
@@ -2552,6 +2634,7 @@ export function wireWork(deps: WorkDependencies) {
               planProposalTools,
               threadFolderTools,
               workflowOutputTools,
+              documentTools,
               workflowTools,
             ),
             workflowsHostRun,

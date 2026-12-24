@@ -127,6 +127,8 @@ function registeredAppSteps(...vendorSteps: readonly string[]): readonly string[
   ];
 }
 
+const GOOGLE_SETUP_GUIDE = "https://developers.google.com/workspace/guides/configure-mcp-servers";
+
 const ENTRIES: ReadonlyArray<ConnectorCatalogEntry> = [
   ...GOOGLE_WORKSPACE_SERVICES.map(
     (service): ConnectorCatalogEntry => ({
@@ -135,21 +137,20 @@ const ENTRIES: ReadonlyArray<ConnectorCatalogEntry> = [
       description: service.writeLabel,
       category: "business",
       url: service.resource,
-      docs: "https://developers.google.com/workspace/guides/configure-mcp-servers",
+      docs: service.setupGuide ?? GOOGLE_SETUP_GUIDE,
       auth: {
         kind: "sign-in",
         clientSetup: "registered",
-        setupGuide: "https://developers.google.com/workspace/guides/configure-mcp-servers",
+        setupGuide: service.setupGuide ?? GOOGLE_SETUP_GUIDE,
         requestedScopes: service.scopes,
         writeRequestedScopes: service.writeScopes,
         setupSteps: [
-          "In your own Google Cloud project, create a Desktop app client with Use this client for an AI-powered agent selected (the Google guide above shows where).",
+          "In your Google Cloud project, choose a Desktop app client dedicated to AI agents. Select Use this client for an AI-powered agent.",
           `Enable ${service.api} and ${service.mcpApi} in that project.`,
           "Paste the client ID into Client setup. This client needs no secret.",
           "Save client setup, then sign in with the access you want and approve it in your browser.",
         ],
-        permissionNotice:
-          "Google requires a Cloud project and an OAuth client for an AI agent. Choose read-write or read-only access when signing in.",
+        permissionNotice: `${service.description} Google requires a Cloud project and an OAuth client for an AI agent. Choose read-write or read-only access when signing in.`,
       },
     }),
   ),

@@ -5,11 +5,11 @@
       "laterTurnBytes": 0
     },
     "work": {
-      "firstPromptBytes": 67053,
+      "firstPromptBytes": 67647,
       "laterTurnBytes": 0
     },
     "code": {
-      "firstPromptBytes": 84630,
+      "firstPromptBytes": 85224,
       "laterTurnBytes": 0
     },
     "chat-child": {
@@ -31,11 +31,11 @@
       "laterTurnBytes": 0
     },
     "work": {
-      "firstPromptBytes": 67444,
+      "firstPromptBytes": 68056,
       "laterTurnBytes": 0
     },
     "code": {
-      "firstPromptBytes": 85201,
+      "firstPromptBytes": 85813,
       "laterTurnBytes": 0
     },
     "chat-child": {
@@ -57,11 +57,11 @@
       "laterTurnBytes": 0
     },
     "work": {
-      "firstPromptBytes": 68792,
+      "firstPromptBytes": 69441,
       "laterTurnBytes": 0
     },
     "code": {
-      "firstPromptBytes": 86809,
+      "firstPromptBytes": 87458,
       "laterTurnBytes": 0
     },
     "chat-child": {
@@ -83,12 +83,12 @@
       "laterTurnBytes": 6468
     },
     "work": {
-      "firstPromptBytes": 68792,
-      "laterTurnBytes": 10122
+      "firstPromptBytes": 69441,
+      "laterTurnBytes": 10223
     },
     "code": {
-      "firstPromptBytes": 86809,
-      "laterTurnBytes": 11143
+      "firstPromptBytes": 87458,
+      "laterTurnBytes": 11244
     },
     "chat-child": {
       "firstPromptBytes": 5884,
@@ -109,11 +109,11 @@
       "laterTurnBytes": 0
     },
     "work": {
-      "firstPromptBytes": 68792,
+      "firstPromptBytes": 69441,
       "laterTurnBytes": 0
     },
     "code": {
-      "firstPromptBytes": 86809,
+      "firstPromptBytes": 87458,
       "laterTurnBytes": 0
     },
     "chat-child": {
@@ -135,12 +135,12 @@
       "laterTurnBytes": 57474
     },
     "work": {
-      "firstPromptBytes": 78612,
-      "laterTurnBytes": 78612
+      "firstPromptBytes": 79236,
+      "laterTurnBytes": 79236
     },
     "code": {
-      "firstPromptBytes": 97462,
-      "laterTurnBytes": 97462
+      "firstPromptBytes": 98086,
+      "laterTurnBytes": 98086
     },
     "chat-child": {
       "firstPromptBytes": 5880,
