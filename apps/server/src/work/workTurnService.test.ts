@@ -7710,6 +7710,7 @@ describe("WorkTurnService", () => {
         windowAuthorityStore: windows,
         now: () => Date.parse(now),
       });
+      let startStatus: number | undefined;
       const session: OpenedLocalControlSession = {
         kind: "opened",
         windowId: ids.window,
@@ -7742,6 +7743,7 @@ describe("WorkTurnService", () => {
               ...(body === undefined ? {} : { body: JSON.stringify(body) }),
             }),
           );
+          if (path === "/api/work/turns" && method === "POST") startStatus = response?.status;
           return response === undefined
             ? { status: 404, body: {} }
             : { status: response.status, body: await response.json() };
@@ -7771,6 +7773,7 @@ describe("WorkTurnService", () => {
         startup.resolve();
         await started.keepOpenUntil;
         expect(current()).toBe(false);
+        expect(startStatus).toBe(scenario === "detach" ? 200 : 503);
         if (scenario !== "detach") {
           expect(sent).not.toHaveBeenCalled();
           if (scenario !== "journal failure") expect(claim).not.toHaveBeenCalled();

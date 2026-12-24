@@ -1489,6 +1489,17 @@ export class WorkTurnService {
     if (options?.waitForDispatch && admission.kind === "accepted") {
       const turn = this.#inflight.get(String(admission.turn.requestId));
       if (turn?.dispatched !== undefined) await Promise.race([turn.dispatched, turn.settled]);
+      // A listed turn can settle during startup, even before the caller
+      // obtains the in-flight promise. Do not confirm the old acceptance.
+      const latest = this.#projection.lookup(admission.turn.requestId);
+      if (
+        !latest ||
+        latest.status === "failed" ||
+        latest.status === "cancelled" ||
+        latest.status === "accepted"
+      ) {
+        throw this.#failure("unavailable", "Octant could not confirm that the Work turn started.");
+      }
     }
     return admission;
   }

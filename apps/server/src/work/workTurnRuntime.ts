@@ -1268,12 +1268,12 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
             tools: [...(input.appManagedTools?.definitions ?? [])],
             ...providerWebSearchAtSend(input.appManagedTools, input.providerSessionId),
           };
-          meter.sent();
           if (input.onSendAdmitted?.() === false)
             return Effect.fail({
               category: "provider-failed" as const,
               message: "Work turn admission could not be saved. The message was not sent.",
             });
+          meter.sent();
           // Report the prompt sent only once the provider accepted it: the
           // service confirms carried messages delivered (deleting their
           // bodies) on this signal, and a send refused before anything left,
