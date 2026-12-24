@@ -592,6 +592,10 @@ listener identity must persist. The service invocation and host instance must
 survive repeat install and logout, then change along with the kernel boot ID.
 Both boot observations require zero login sessions.
 
+OpenTUI can ship both glibc and musl libraries for the same architecture.
+Both undergo ELF inspection when present. The glibc library is required and
+its dependencies must resolve. The optional musl library stays unloaded.
+
 Retain the three observation files (`installed.json`, `before-boot.json`,
 `after-boot.json`) and compare them with the separately saved results.
 They contain digests instead of raw IDs and event contents. Treat them as

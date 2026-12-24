@@ -63,6 +63,7 @@ export function checkLinuxBinaries(
     throw new LinuxEvidenceMismatch("This check requires glibc 2.35 or later.");
   const loader = arm ? "/lib/ld-linux-aarch64.so.1" : "/lib64/ld-linux-x86-64.so.2";
   const machine = arm ? "AArch64" : "Advanced Micro Devices X86-64";
+  const openTui = `node_modules/@opentui/core-linux-${arch}`;
   const files = components.filter(
     ({ role, path }) =>
       role === "runtime" || role === "native-module" || /\.(?:node|so(?:\.\d+)*)$/.test(path),
@@ -72,7 +73,7 @@ export function checkLinuxBinaries(
     !files.some(({ path }) => path === "lib/server/native/octant-sandbox-launch") ||
     !files.some(({ path }) => path === "lib/server/native/octant-mediation") ||
     !files.some(({ path }) => path.endsWith(".node")) ||
-    !files.some(({ path }) => path.endsWith(".so"))
+    !files.some(({ path }) => path === `${openTui}/libopentui.so`)
   ) {
     throw new LinuxEvidenceMismatch("The package lacks its Linux runtime or native libraries.");
   }
@@ -80,6 +81,9 @@ export function checkLinuxBinaries(
     const absolute = join(root, path);
     const elf = run("/usr/bin/readelf", ["-W", "-h", "-l", "-d", absolute]);
     const library = /\.(?:node|so(?:\.\d+)*)$/.test(path);
+    // Packaging can stage both OpenTUI variants. Check the optional sibling's
+    // ELF architecture too, but only the default library runs under glibc.
+    const optionalMusl = path === `${openTui}-musl/libopentui.so`;
     const interpreter = /\[Requesting program interpreter: ([^\]]+)\]/.exec(elf)?.[1];
     const needed = Array.from(
       elf.matchAll(/\(NEEDED\)\s+Shared library: \[([^\]]+)\]/g),
@@ -100,13 +104,13 @@ export function checkLinuxBinaries(
       (!dynamic &&
         !elf.includes("There is no dynamic section") &&
         !elf.includes("Dynamic section at offset")) ||
-      /musl/i.test(elf)
+      (!optionalMusl && /musl/i.test(elf))
     ) {
       throw new LinuxEvidenceMismatch("Invalid or incompatible Linux ELF file.");
     }
     // Static helpers need no loader. For dynamic files the glibc loader checks
     // the whole dependency chain, including symbol version requirements.
-    if (dynamic) {
+    if (dynamic && !optionalMusl) {
       const dependencies = run(loader, ["--list", absolute]);
       const resolved = dependencies.split("\n").map((line) => line.trim());
       if (

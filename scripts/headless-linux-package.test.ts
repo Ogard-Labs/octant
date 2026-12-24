@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { checkLinuxBinaries, type LinuxCommand } from "./headless-linux-package";
 
-const binaries = [
+const common = [
   { role: "runtime", path: "lib/runtime/bun" },
   { role: "native-module", path: "lib/server/native/octant-mediation" },
   { role: "native-module", path: "lib/server/native/octant-sandbox-launch" },
-  { role: "native-module", path: "node_modules/pty.node" },
-  { role: "native-module", path: "node_modules/libopentui.so" },
+  { role: "native-module", path: "node_modules/node-pty/build/Release/pty.node" },
 ] as const;
+
+function openTui(arch: "x64" | "arm64", suffix: "" | "-musl" = "") {
+  return {
+    role: "native-module",
+    path: `node_modules/@opentui/core-linux-${arch}${suffix}/libopentui.so`,
+  } as const;
+}
+
+const binaries = [...common, openTui("x64")];
 
 function fixture(arm: boolean): LinuxCommand {
   return (command, args) => {
@@ -30,16 +38,33 @@ function fixture(arm: boolean): LinuxCommand {
 
 describe("1. Signed Linux package compatibility", () => {
   it.each(["x64", "arm64"] as const)("checks every packaged %s native file", (arch) => {
+    const files = [...common, openTui(arch), openTui(arch, "-musl")];
     const checked: string[] = [];
+    const loaded: string[] = [];
     const run: LinuxCommand = (command, args) => {
-      if (command.endsWith("readelf")) checked.push(args.at(-1)!);
-      return fixture(arch === "arm64")(command, args);
+      const file = args.at(-1) ?? "";
+      if (command.endsWith("readelf")) checked.push(file);
+      if (args[0] === "--list") loaded.push(file);
+      const output = fixture(arch === "arm64")(command, args);
+      return file.endsWith(openTui(arch, "-musl").path)
+        ? output.replace("libc.so.6", "libc.musl.so.1")
+        : output;
     };
-    expect(checkLinuxBinaries("/build", binaries, arch, run)).toEqual({
+    expect(checkLinuxBinaries("/build", files, arch, run)).toEqual({
       glibc: "2.39",
-      nativeFiles: binaries.length,
+      nativeFiles: files.length,
     });
-    expect(checked).toEqual(binaries.map(({ path }) => `/build/${path}`));
+    expect(checked).toEqual(files.map(({ path }) => `/build/${path}`));
+    expect(loaded).toContain(`/build/${openTui(arch).path}`);
+    expect(loaded).not.toContain(`/build/${openTui(arch, "-musl").path}`);
+  });
+
+  it.each(["x64", "arm64"] as const)("requires the %s glibc OpenTUI library", (arch) => {
+    const run = fixture(arch === "arm64");
+    const glibc = openTui(arch);
+    expect(() => checkLinuxBinaries("/build", [...common, glibc], arch, run)).not.toThrow();
+    const files = [...common, openTui(arch, "-musl"), { ...glibc, path: "node_modules/other.so" }];
+    expect(() => checkLinuxBinaries("/build", files, arch, run)).toThrow(/lacks/);
   });
 
   it.each([
@@ -61,6 +86,7 @@ describe("1. Signed Linux package compatibility", () => {
     ["bun", "ld-linux-x86-64.so.2", "ld-musl-x86_64.so.1"],
     ["pty.node", "X86-64", "AArch64"],
     ["libopentui.so", "ELF64", "ELF32"],
+    ["libopentui.so", "libc.so.6", "libc.musl.so.1"],
     ["octant-mediation", "little endian", "big endian"],
     ["octant-sandbox-launch", "LOAD", ""],
   ])("refuses an incompatible %s even with a matching manifest", (file, from, to) => {
