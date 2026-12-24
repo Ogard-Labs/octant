@@ -142,11 +142,11 @@
     path or command arguments. A fleet request without a channel or version
     follows that computer's saved channel and skips pins before fetching.
     The host rechecks that choice before installing the prepared archive.
-    One update or rollback runs per host, idempotent by request ID. Every
-    requested update and terminal or waiting step is
+    One update runs per host, idempotent by request id. Every requested update and terminal or waiting step is
     journaled as `host-update.requested@1` and `host-update.step@1` with actor,
     versions, ring, drain choice, step, and a closed failure reason (never URLs
-    or raw command output).
+    or raw command output). Rollback holds the same exclusive reservation
+    and follows the same request ID rules.
   - **Standalone headless execution, offline restore, and result file.** A
     standalone headless host downloads and verifies its own signed release
     through `HeadlessBuilds` (Ed25519 signature over the signed listing and
