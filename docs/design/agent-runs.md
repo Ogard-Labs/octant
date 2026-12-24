@@ -169,17 +169,34 @@ child read authority, and never resolve a client-supplied filesystem path. Summa
 polling carries metadata only. The existing Review surface opens the saved diff
 without checkout mutation or parent-file navigation. Chat, Work, Plan, legacy
 sessions without a baseline, and unavailable captures report review unavailable;
-a parent checkout is never substituted. Reviewing a run measures its branch
-against its confirmed delivery base, remote-tracking ref first; mergeability is
-asked of Git and an unknown answer refused; comparing attempts ranks nothing.
-Merging a run into the checkout is explicit, approval-gated, and journaled,
-uses `--no-ff`, aborts an incomplete merge, and is refused when branch, base,
-or reviewed head changed, the checkout is unreadable, dirty, or on another
-branch, or Git reports conflicts.
+a parent checkout is never substituted.
 Parent and child scope checks precede reads, streams recheck scope before each
 frame, and a parent purge removes all generations' text and evidence. Nested
 observations retain the authorized root thread and identify their managed parent
 separately. Result reads do not consume or acknowledge delivery.
+
+When linked threads have Code outcomes, **Outcomes** compares the attempts
+without ranking them. The host reads each branch against its confirmed
+delivery base, remote-tracking ref first. Label each path as committed,
+uncommitted or both. Count it once per attempt, including when the worktree
+has further edits to a committed file. Mark paths shared across attempts
+even when only working changes overlap. Sharing a path alone says nothing
+about whether Git can merge the branch. Only the latest review for the
+current source thread can update the comparison. An unavailable review
+shows **Not reviewed yet** without zero counts. If the host refuses a merge
+as stale, keep its explanation and withdraw that attempt's result until
+the person chooses **Re-read**. Never retry the merge automatically.
+
+The [comparison and merge policy](../../packages/domain/src/parallelRunPolicy.ts)
+checks for uncommitted changes first, even with no commits or a clean branch
+diff, because a merge would leave those changes behind. Next, zero commits
+ahead or Git reporting nothing to merge means there is nothing to bring home.
+Show a conflict and an unknown merge result separately. Offer **Bring it home**
+only for a reviewed run with commits, no working changes and a clean Git
+result. Readiness grants no authority. The host rechecks the run and refuses
+a changed branch, base or reviewed head. The base checkout must be readable,
+clean and on the base branch. Merging is explicit, approval-gated and
+journaled, uses `--no-ff` and aborts an incomplete merge.
 
 Settled managed attempts record active milliseconds and the chosen limit through the existing subject-owned result evidence, atomically with lifecycle persistence. Waiting intervals are excluded. The child detail shows its latest recorded attempt and cumulative recorded time, and labels historical, cancelled or lost-startup gaps as unavailable rather than inventing wall-time totals. Existing cumulative Project/thread ceilings remain independent and authoritative.
 
@@ -1015,9 +1032,9 @@ affected work under host lifecycle controls. Record revocation separately.
 ### Verification matrix
 
 The examples use synthetic provider instances A and B. The current picker,
-Canvas validator, plan preview, helper dependency policy, branch integration
-preflight, Board preview and pinned checkout command can exercise the inputs offline. The
-live runs below remain proposed.
+run comparison, Canvas validator, plan preview, helper dependency policy,
+branch integration preflight, Board preview and pinned checkout command can
+exercise the inputs offline. The live runs below remain proposed.
 
 | Exercise                                                                             | Required evidence                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
