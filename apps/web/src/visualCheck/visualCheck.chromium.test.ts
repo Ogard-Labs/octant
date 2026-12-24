@@ -9,6 +9,7 @@ import { findLayoutFaults } from "./layoutFaults.test-support";
 import { verifyThreadReturn } from "./threadReturn.test-support";
 import { verifyPdfReading } from "./pdfReading.test-support";
 import { verifyWorkbookReading } from "./workbookReading.test-support";
+import { verifyCloudDocumentReading } from "./cloudDocumentReading.test-support";
 import { verifyPairedDraftPurge } from "./pairedDraftPurge.test-support";
 import { updateMode, visualShard, visualShots, WIDE } from "./sceneList";
 
@@ -283,6 +284,8 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
           await verifyPdfReading(warmPage, artifacts);
         if ((visualShard(process.env.OCTANT_VISUAL_SHARD)?.index ?? 3) === 3)
           await verifyWorkbookReading(warmPage, artifacts);
+        if ((visualShard(process.env.OCTANT_VISUAL_SHARD)?.index ?? 4) === 4)
+          await verifyCloudDocumentReading(warmPage, artifacts);
       } finally {
         await warm.close();
       }

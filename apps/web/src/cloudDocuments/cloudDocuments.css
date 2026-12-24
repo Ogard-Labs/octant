@@ -24,7 +24,7 @@
 }
 
 .cloud-document-body .preview-workbook .preview-viewer__body,
-.cloud-sheet-text {
+.cloud-document-text {
   max-height: min(45vh, 28rem);
   min-width: 0;
   overflow: auto;
@@ -34,7 +34,7 @@
   white-space: pre;
 }
 
-.cloud-sheet-text {
+.cloud-document-text {
   white-space: pre-wrap;
   user-select: text;
 }
