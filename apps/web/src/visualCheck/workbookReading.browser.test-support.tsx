@@ -3,6 +3,7 @@ import { decodeCodeThreadId } from "@octant/contracts/code";
 import { decodePreviewSourceVersion } from "@octant/contracts/previews";
 import { decodeWorkspaceTabId } from "@octant/contracts/shell";
 import { createRoot } from "react-dom/client";
+import { CloudDocumentReader } from "../cloudDocuments/CloudDocumentReader";
 import DocumentModule from "../dockModules/DocumentModule";
 import { PreviewWorkspaceTab } from "../preview/PreviewWorkspaceTab";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
@@ -18,8 +19,50 @@ const root = createRoot(host);
 declare global {
   interface Window {
     showWorkbook: (mode: "work" | "code") => void;
+    showSheetRange: (anchor: string, text: string) => void;
   }
 }
+
+window.showSheetRange = (anchor, text) => {
+  const drive = {
+    opaqueRef: "drive",
+    label: "Drive",
+    account: "Lea",
+    service: "files",
+    route: "Personal",
+    access: "read-only",
+  } as const;
+  const refused = async () => ({ outcome: "refused" }) as const;
+  root.render(
+    <IconDefaults>
+      <CloudDocumentReader
+        entry={{ kind: "document", title: "Forecast", opaqueRef: "forecast" }}
+        root={drive}
+        detail="Drive · Personal · Read only"
+        documents={{
+          scopeKey: "drive",
+          roots: [drive],
+          destinations: [],
+          client: {
+            open: async () => ({
+              outcome: "opened",
+              revision: "30000000-0000-4000-8000-000000000003",
+              content: { kind: "formula", anchor, text },
+              canSave: false,
+              canCopy: false,
+            }),
+            browse: refused,
+            save: refused,
+            saveCopy: refused,
+            reconcile: refused,
+          },
+        }}
+        onBack={() => undefined}
+        onChoose={() => undefined}
+      />
+    </IconDefaults>,
+  );
+};
 
 // A Work dock and a Code tab reading the same two-window worksheet.
 // On refresh the second row unfreezes and the selected calculation changes.
