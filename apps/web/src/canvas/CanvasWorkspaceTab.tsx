@@ -440,6 +440,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     selectedVersionIdRef.current = selectedVersionId;
   }, [selectedVersionId]);
   const [expectedSequence, setExpectedSequence] = useState(1);
+  const [selectedCreatedAt, setSelectedCreatedAt] = useState<CanvasVersion["createdAt"]>();
   const [refreshSkills, setRefreshSkills] = useState<ReadonlyArray<CanvasRefreshSkillOption>>([]);
   const [shares, setShares] = useState<CanvasShareOverview | undefined>(undefined);
   const exportOffersToken = useRef(0);
@@ -562,6 +563,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setDefinition(savedDefinition);
       setSelectedVersionId(versionId);
       setExpectedSequence(sequence);
+      // A save receipt has no timestamp. Use this version's history entry once loaded.
+      setSelectedCreatedAt(undefined);
       setTipVersionId(String(versionId));
       setMessage("");
     },
@@ -652,6 +655,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         selectedVersionIdRef.current = outcome.version.versionId;
         setSelectedVersionId(outcome.version.versionId);
         setExpectedSequence(outcome.version.sequence);
+        setSelectedCreatedAt(outcome.version.createdAt);
         if (versionId === undefined) {
           const headVersionId = String(outcome.version.versionId);
           tipVersionIdRef.current = headVersionId;
@@ -2102,7 +2106,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         action === "save-docx"
       ) {
         setHtmlFileBusy(false);
-        if (action === "save-docx" || action === "save-xlsx") {
+        if (action !== "save-csv") {
           // A save can outlive this tab or finish after a different version
           // was selected. Only follow the version that the edit just saved.
           if (
@@ -2125,20 +2129,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       }
       const form = action === "save-tsx" ? ("mockups-tsx" as const) : undefined;
       // The review stays in this window. Only its pinned version goes to the host.
-      const choice =
-        selection?.form === "docx"
-          ? { form: selection.form, versionId: selection.versionId }
-          : selection?.form === "xlsx"
-            ? { form: selection.form, versionId: selection.versionId, xlsx: selection.xlsx }
-            : selection;
+      const { preview, ...choice } = {
+        preview: undefined,
+        ...(selection ?? {
+          versionId: selectedVersionIdRef.current ?? selectedVersionId,
+          ...(form === undefined ? {} : { form }),
+        }),
+      };
       const request = {
         schemaVersion: 1 as const,
         kind: "canvas-html-file" as const,
         canvasId: props.tab.canvasId,
-        ...(choice ?? {
-          versionId: selectedVersionIdRef.current ?? selectedVersionId,
-          ...(form === undefined ? {} : { form }),
-        }),
+        ...choice,
         ...(selection === undefined && form === undefined && holdsDesign
           ? { frameTheme: readWorkspaceFrameTheme(document.documentElement) }
           : {}),
@@ -2148,11 +2150,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           ? await copyCanvasHtml(htmlFile, request)
           : action === "print-pdf"
             ? await printCanvasHtml(htmlFile, request)
-            : await saveCanvasHtmlFile(
-                htmlFile,
-                request,
-                selection !== undefined && "preview" in selection ? selection.preview : undefined,
-              ),
+            : await saveCanvasHtmlFile(htmlFile, request, preview),
       );
       setHtmlFileBusy(false);
     },
@@ -4683,7 +4681,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             source={{
               versionId: selectedVersionId,
               sequence: expectedSequence,
-              blocks: activeBlocks,
+              definition,
+              createdAt: selectedCreatedAt ?? selectedEntry?.createdAt,
               decks,
             }}
             headVersionId={tipVersionId}

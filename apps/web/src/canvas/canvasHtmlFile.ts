@@ -41,7 +41,7 @@ export async function saveCanvasHtmlFile(
   preview?: { readonly fileName: string; readonly matches: (bytes: Uint8Array) => boolean },
 ): Promise<string> {
   const office = officeFormat(request.form);
-  if (office !== undefined && request.form !== "pptx" && preview === undefined)
+  if (office !== undefined && preview === undefined)
     return `Review the ${office.name} file before downloading.`;
   const result = await render(load, request);
   if (
