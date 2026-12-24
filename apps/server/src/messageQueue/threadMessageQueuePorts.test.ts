@@ -15,6 +15,7 @@ import {
   decodeCodeRuntimeWork,
   decodeCodeThread,
   decodeDesktopLeaseId,
+  decodeEventActor,
   EventEnvelope,
   decodeMentionableThreadId,
   decodeProject,
@@ -1214,7 +1215,7 @@ describe("a turn parked on a usage limit", () => {
         connection,
         journal,
         port,
-        actor: { kind: "local-user", actorId: windowId },
+        actor: decodeEventActor({ kind: "local-user", actorId: windowId }),
       });
       const next = randomUUID();
       for (const [expectedVersion, messageId] of [stopId, next].entries()) {
