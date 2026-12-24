@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { writeComposerSendKey } from "../../composer/composerSendKey";
 import { renderToStaticMarkup } from "react-dom/server";
 import { CodeComposerAdapter, type CodeComposerSubmitInput } from "./CodeComposerAdapter";
-import type { ProjectId } from "@octant/contracts/projects";
+import { decodeProjectSummary, type ProjectId } from "@octant/contracts/projects";
 import { decodeHostId, LOCAL_HOST_ID } from "@octant/contracts/host";
 import {
   createNewTaskDrafts,
@@ -535,6 +535,202 @@ describe("CodeComposerAdapter", () => {
     await user.keyboard("{Meta>}{Enter}{/Meta}");
     await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
     expect(onCreateThread.mock.calls[0]?.[0]).not.toHaveProperty("stay");
+  });
+
+  describe("comparison preview", () => {
+    function setup() {
+      const draftProject = decodeProjectSummary({
+        id: "80000000-0000-4000-8000-000000000001",
+        type: "code",
+        name: "My Repo",
+        lifecycle: "active",
+        pinned: false,
+        rank: "0/1",
+        version: 1,
+        createdAt: "2026-12-22T00:00:00.000Z",
+        updatedAt: "2026-12-22T00:00:00.000Z",
+        binding: { canonicalRoot: defaultProps.projectRoot },
+        bindingRevisionId: "80000000-0000-4000-8000-000000000002",
+        codeAccessPersistence: "current-session",
+      });
+      if (draftProject.type !== "code") throw new Error("Expected a Code Project");
+      const group = twoModelGroup();
+      return {
+        ...defaultProps,
+        projectId: draftProject.id,
+        draftProject,
+        worktreeRemoteFacts: { remotes: ["origin"] },
+        providerGroups: [group],
+        selectedProviderInstanceId: group.instance.id,
+        selectedModelId: decodeProviderModelId("model-one"),
+        startsInBackground: true,
+        onCreateThread: vi.fn((input: CodeComposerSubmitInput) => {
+          input.stay?.report({ status: "started", threadId: "started" });
+          return true;
+        }),
+        onSelectProvider: vi.fn(),
+        execute: vi.fn(async () => undefined),
+      };
+    }
+
+    async function openPreview(user: ReturnType<typeof userEvent.setup>) {
+      await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Preview comparison" }));
+      return within(await screen.findByRole("dialog", { name: "Preview comparison" }));
+    }
+
+    it("checks choices and pasted text locally, then discards the preview without changing Send", async () => {
+      const user = userEvent.setup();
+      const props = setup();
+      render(<CodeComposerAdapter {...props} />);
+      const prompt = screen.getByRole("textbox", { name: "First message" });
+      await user.type(prompt, "Improve search");
+      props.execute.mockClear();
+      const dialog = await openPreview(user);
+      expect(dialog.getByText(/pairs for My Repo/)).toBeVisible();
+      expect(dialog.getByRole("status")).toHaveTextContent("Select at least two");
+      expect(dialog.getAllByRole("combobox")).toHaveLength(4);
+      const second = dialog.getByRole("combobox", { name: "Model 2" });
+      await user.click(second);
+      await user.click(await screen.findByRole("option", { name: "Local Codex — Model One" }));
+      expect(dialog.getByRole("alert")).toHaveTextContent("selected twice");
+      second.focus();
+      await user.keyboard("{Enter}{ArrowDown}{Enter}");
+      expect(dialog.getByRole("status")).toHaveTextContent("2 models selected. No check.");
+      const check = dialog.getByRole("textbox", { name: "Optional check" });
+      await user.click(check);
+      await user.paste("first\nsecond");
+      expect(dialog.getByRole("alert")).toHaveTextContent("one line");
+      await user.clear(check);
+      await user.paste("x".repeat(501));
+      expect(dialog.getByRole("alert")).toHaveTextContent("500 characters");
+      await user.keyboard("{Backspace}");
+      expect(dialog.getByRole("status")).toHaveTextContent("One check per model");
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(prompt).toHaveValue("Improve search");
+      expect(screen.getByRole("button", { name: "Create thread" })).toBeEnabled();
+      const reopened = await openPreview(user);
+      expect(reopened.getByRole("textbox", { name: "Optional check" })).toHaveValue("");
+      expect(reopened.getByRole("status")).toHaveTextContent("Select at least two");
+      await user.click(reopened.getByRole("button", { name: "Close" }));
+      expect(props.onSelectProvider).not.toHaveBeenCalled();
+      expect(props.execute).not.toHaveBeenCalled();
+      expect(props.onCreateThread).not.toHaveBeenCalled();
+    });
+
+    it("distinguishes four choices on identically named accounts and keeps a removed model visible", async () => {
+      const user = userEvent.setup();
+      const props = setup();
+      const first = twoModelGroup();
+      const other = {
+        ...first,
+        instance: decodeProviderInstance({
+          ...first.instance,
+          id: "80000000-0000-4000-8000-0000000000b2",
+        }),
+      };
+      const view = render(<CodeComposerAdapter {...props} providerGroups={[first, other]} />);
+      const dialog = await openPreview(user);
+      for (const [index, name] of [
+        /Model Two .*b1 · model-two/,
+        /Model One .*b2 · model-one/,
+        /Model Two .*b2 · model-two/,
+      ].entries()) {
+        await user.click(dialog.getByRole("combobox", { name: `Model ${index + 2}` }));
+        await user.click(await screen.findByRole("option", { name }));
+        expect(dialog.getByRole("status")).toHaveTextContent(`${index + 2} models selected`);
+      }
+      const removed = {
+        ...other,
+        sections: other.sections.map((section) => ({
+          ...section,
+          models: section.models.slice(0, 1),
+        })),
+      };
+      view.rerender(<CodeComposerAdapter {...props} providerGroups={[first, removed]} />);
+      expect(dialog.getByRole("status")).toHaveTextContent("Preview incomplete.");
+      const fourth = dialog.getByRole("combobox", { name: "Model 4" });
+      expect(fourth).toHaveTextContent("Choose again · Local Codex — Model Two");
+      expect(fourth).toHaveAccessibleDescription(/Model Two is unavailable/);
+      await user.click(fourth);
+      await user.click(await screen.findByRole("option", { name: "No model" }));
+      expect(dialog.getByRole("status")).toHaveTextContent("3 models selected");
+      expect(dialog.queryByRole("alert")).toBeNull();
+      expect(props.onSelectProvider).not.toHaveBeenCalled();
+      expect(props.onCreateThread).not.toHaveBeenCalled();
+    });
+
+    it("revalidates an open preview without replacing a stale selection or changing independent launches", async () => {
+      const user = userEvent.setup();
+      const props = setup();
+      const view = render(<CodeComposerAdapter {...props} />);
+      await user.click(screen.getByRole("button", { name: "Provider and model" }));
+      screen.getByRole("option", { name: "Model Two" }).focus();
+      await user.keyboard("{Shift>}{Enter}{/Shift}{Escape}");
+      const prompt = screen.getByRole("textbox", { name: "First message" });
+      await user.type(prompt, "Review this");
+      props.execute.mockClear();
+      const dialog = await openPreview(user);
+      expect(dialog.getByRole("status")).toHaveTextContent("2 models selected");
+      await user.type(dialog.getByRole("textbox", { name: "Optional check" }), "test{Enter}");
+      expect(dialog.getByRole("alert")).toHaveTextContent("one line");
+      await user.keyboard("{Backspace}");
+      const group = twoModelGroup();
+      view.rerender(
+        <CodeComposerAdapter {...props} providerGroups={[{ ...group, readiness: "checking" }]} />,
+      );
+      expect(dialog.getByRole("alert")).toHaveTextContent("Model One is unavailable");
+      view.rerender(
+        <CodeComposerAdapter
+          {...props}
+          providerGroups={[
+            { ...group, instance: decodeProviderInstance({ ...group.instance, version: 2 }) },
+          ]}
+        />,
+      );
+      expect(dialog.getByRole("alert")).toHaveTextContent("changed. Choose it again.");
+      view.rerender(
+        <CodeComposerAdapter
+          {...props}
+          draftProject={{
+            ...props.draftProject,
+            providerPolicy: { mode: "whitelist", providerInstanceIds: [] },
+          }}
+        />,
+      );
+      expect(dialog.getByRole("alert")).toHaveTextContent("unavailable");
+      view.rerender(<CodeComposerAdapter {...props} />);
+      await user.click(dialog.getByRole("combobox", { name: "Model 2" }));
+      await user.click(await screen.findByRole("option", { name: "No model" }));
+      await user.click(dialog.getByRole("button", { name: "Close" }));
+      expect(props.onCreateThread).not.toHaveBeenCalled();
+      expect(props.execute).not.toHaveBeenCalled();
+      expect(props.onSelectProvider).not.toHaveBeenCalled();
+      await user.click(screen.getByRole("button", { name: "Start 2 threads" }));
+      await waitFor(() => expect(props.onCreateThread).toHaveBeenCalledTimes(2));
+      expect(
+        props.onCreateThread.mock.calls.map(([input]) => input.providerSelection?.modelId),
+      ).toEqual(["model-one", "model-two"]);
+      for (const [input] of props.onCreateThread.mock.calls) {
+        expect(input.prompt).toBe("Review this");
+        expect(input).not.toHaveProperty("check");
+      }
+    });
+
+    it("withdraws the preview when the Project no longer has a repository", async () => {
+      const user = userEvent.setup();
+      const props = setup();
+      const view = render(<CodeComposerAdapter {...props} />);
+      await openPreview(user);
+      view.rerender(
+        <CodeComposerAdapter {...props} worktreeRemoteFacts={{ remotes: [], plainFolder: true }} />,
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+      expect(await screen.findByRole("menuitem", { name: "Choose file…" })).toBeVisible();
+      expect(screen.queryByRole("menuitem", { name: "Preview comparison" })).toBeNull();
+    });
   });
 
   it("adds a model beside the chosen one from the keyboard with Shift+Enter", async () => {
