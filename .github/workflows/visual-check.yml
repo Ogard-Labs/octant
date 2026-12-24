@@ -150,6 +150,9 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -168,7 +171,13 @@ jobs:
       - name: Check connector apps in browser, phone and desktop frames
         env:
           OCTANT_BROWSER_EXECUTABLE: /usr/bin/google-chrome
-        run: bun apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts
+        # Run Playwright in Node. Under Bun the browser connection closed
+        # while setContent loaded the phone's local WebView document.
+        run: |
+          bun build apps/server/src/canvas/canvasConnectorAppBrowser.smoke.ts \
+            --target=node --format=esm --external=playwright-core \
+            --outfile apps/server/dist/canvasConnectorAppBrowser.smoke.mjs
+          node apps/server/dist/canvasConnectorAppBrowser.smoke.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
