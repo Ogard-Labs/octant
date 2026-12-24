@@ -1888,6 +1888,17 @@ supply only a result. Distinguish cached results, missing results and errors,
 including a stored zero or false. A cached result may be stale. Never calculate
 formulas or follow references.
 
+For a local workbook, keep the leading rows and columns frozen when the
+worksheet has one normal left-to-right sheet view and one `frozen` or
+`frozenSplit` pane. Read whole row and column counts from `ySplit` and
+`xSplit`. A missing axis is zero. Ignore the saved scroll position and
+active pane. Never infer a split from the first row or `topLeftCell`.
+Keep the grid readable and flag an unsupported layout for ordinary split
+windows, ambiguous views, invalid counts or a split beyond the decoded grid.
+Do not expand a sheet to fit a pane. Send only the counts or an unsupported
+marker on the first row window of that worksheet, within the existing chunk
+and render limits. Prefer cell data if the hint cannot fit.
+
 For local Document previews, use the workbook's 1900 or 1904 date system
 (1900 when omitted). Read the cell's number format only from the workbook's
 internal styles part. Show recognizable calendar dates as `YYYY-MM-DD`,
@@ -1914,7 +1925,7 @@ internal notes part linked by the current slide.
 
 The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts with
 Office namespaces, reject DTDs and use only internal package relationships.
-Word structure, formula details, slide table ranges and speaker notes travel
+Word structure, formula details, frozen panes, slide table ranges and speaker notes travel
 only in authorized local file chunks, including on a cache hit. They use the
 existing chunk and render budgets. Prefer paragraph text when Word structure
 does not fit. Omit slide table ranges when the slide text is clipped or the

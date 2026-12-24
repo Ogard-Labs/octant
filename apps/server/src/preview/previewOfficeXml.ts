@@ -58,6 +58,7 @@ interface Visitor {
     name: string,
     attrs: ReadonlyMap<string, string>,
     parent: string | undefined,
+    depth: number,
   ) => void;
   readonly close?: (name: string, text: string, parent: string | undefined) => void;
 }
@@ -141,7 +142,7 @@ export function visitOfficeXml(bytes: Uint8Array, root: string, visitor: Visitor
       if (qualified) {
         for (const [key, value] of qualified) attrs.set(key, value);
       }
-      visitor.open?.(name, attrs, parent?.name);
+      visitor.open?.(name, attrs, parent?.name, stack.length);
       if (terminator[1]) visitor.close?.(name, "", parent?.name);
       else stack.push({ raw, name, prefixes, text: "" });
     }
