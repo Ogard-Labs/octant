@@ -548,6 +548,22 @@ describe("MachineChangeFeed", () => {
     controller.abort();
   });
 
+  it.each(["approval-answered", "owner-approval-settled", "input-settled"])(
+    "invalidates Code navigation when an ask stops waiting (%s)",
+    async (kind) => {
+      const feed = new MachineChangeFeed();
+      const controller = new AbortController();
+      const stream = feed.subscribe({ afterSequence: 0, signal: controller.signal });
+      feed.publishCommitted({
+        events: [{ aggregateType: "code-operation", payload: { event: { kind } } }],
+      });
+      await expect(stream.next()).resolves.toMatchObject({
+        value: { kind: "changed", sequence: 1, topics: ["code-navigation"] },
+      });
+      controller.abort();
+    },
+  );
+
   it("maps each durable auxiliary aggregate to its own metadata topic", async () => {
     const feed = new MachineChangeFeed();
     const controller = new AbortController();

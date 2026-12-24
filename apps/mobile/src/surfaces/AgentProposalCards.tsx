@@ -16,6 +16,7 @@ import { routineScheduleLabel } from "@octant/domain";
 import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
+import { useAskFollow } from "../runtime/hostNotices";
 import { usePolledResource, type PolledResource } from "../runtime/usePolledResource";
 import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
@@ -50,7 +51,10 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
   );
   // A waiting proposal holds the turn's tool call, so it is read often while
   // the phone is in front of someone.
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
+  const resource = usePolledResource(load, {
+    intervalMs: props.refreshIntervalMs ?? 2_000,
+    follow: useAskFollow(transport.hostId),
+  });
   const answer = useProposalAnswer(props, resource, (proposalId, decision) =>
     decideMobileMemoryProposal({ transport, proposalId, decision }),
   );
@@ -118,7 +122,10 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
     () => listMobileRoutineProposals({ transport, threadId }),
     [transport, threadId],
   );
-  const resource = usePolledResource(load, { intervalMs: props.refreshIntervalMs ?? 2_000 });
+  const resource = usePolledResource(load, {
+    intervalMs: props.refreshIntervalMs ?? 2_000,
+    follow: useAskFollow(transport.hostId),
+  });
   const answer = useProposalAnswer(props, resource, (proposalId, decision) =>
     decideMobileRoutineProposal({ transport, proposalId, decision }),
   );

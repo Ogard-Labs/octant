@@ -2593,7 +2593,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("connect-reach"),
           label: "Reach this computer through Connect",
           scope: "host",
-          keywords: "octant connect relay away outside mobile data internet reach devices",
+          keywords:
+            "octant connect relay away outside mobile data internet reach devices discovery only direct tailscale vpn",
         },
         {
           id: settingId("connect-profile"),

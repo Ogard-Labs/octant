@@ -179,6 +179,41 @@ describe("extension tool approval service", () => {
     }
   });
 
+  it("refuses and reports a history request that went out of date, though nobody lists it", async () => {
+    vi.useFakeTimers();
+    try {
+      const onChanged = vi.fn();
+      const service = new ExtensionToolApprovalService({
+        uuid: () => crypto.randomUUID(),
+        now: Date.now,
+        onChanged,
+      });
+      let reading: "current" | "unreadable" | "changed" = "current";
+      const asked = service.requestConnectorHistory({
+        windowId,
+        threadId: "00000000-0000-4000-8000-000000000020",
+        projectId: undefined,
+        providerLabel: "Provider",
+        current: () => {
+          if (reading === "unreadable") throw new Error("The history could not be read.");
+          return reading === "current";
+        },
+      });
+      await vi.advanceTimersByTimeAsync(60_000);
+      reading = "unreadable";
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(onChanged).toHaveBeenCalledTimes(1);
+
+      reading = "changed";
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(asked).resolves.toBe(false);
+      expect(onChanged).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("stays quiet when an answer settles nothing", async () => {
     const lists: Array<number> = [];
     const service = new ExtensionToolApprovalService({

@@ -116,7 +116,8 @@ async function pairedComputer(
           origin: each.origin,
           state: each.state,
         })),
-      admit: ({ label, publicKeyPem }) =>
+      accessLevel: () => "full",
+      admit: ({ accessLevel, label, publicKeyPem }) =>
         String(
           host.gateway.admitIntroducedDevice({
             devicePublicKey: publicKeyPem,
@@ -124,6 +125,7 @@ async function pairedComputer(
             origin: host.origin,
             sourceClass: "lan-private",
             by: "connect-accepted",
+            accessLevel,
           }).deviceId,
         ),
       announce: () => undefined,

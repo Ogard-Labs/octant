@@ -23,6 +23,9 @@ export interface ExtensionToolApprovalAnswerer {
   readonly actor?: EventActor;
 }
 
+/** How often a waiting ask that can go out of date by itself is looked at again. */
+const CURRENT_CHECK_MS = 5_000;
+
 interface PendingApproval {
   readonly view: ExtensionApproval;
   readonly windowId: WindowId;
@@ -204,9 +207,11 @@ export class ExtensionToolApprovalService {
   ): Promise<boolean> {
     const { approvalId } = view;
     return new Promise<boolean>((resolve) => {
+      let check: ReturnType<typeof setInterval> | undefined;
       const settle = (approved: boolean) => {
         const current = this.#pending.get(approvalId);
         if (current === undefined) return;
+        clearInterval(check);
         this.#pending.delete(approvalId);
         this.options.onChanged?.();
         if (current.signal !== undefined && current.onAbort !== undefined) {
@@ -215,12 +220,26 @@ export class ExtensionToolApprovalService {
         resolve(approved);
       };
       const onAbort = input.signal === undefined ? undefined : () => settle(false);
-      this.#pending.set(approvalId, {
+      const pending: PendingApproval = {
         ...input,
         view,
         resolve: settle,
         ...(onAbort === undefined ? {} : { onAbort }),
-      });
+      };
+      this.#pending.set(approvalId, pending);
+      if (input.current !== undefined) {
+        // Nothing announces what makes such an ask out of date, and a client
+        // that waits to be told does not list it, so the host looks itself.
+        check = setInterval(() => {
+          try {
+            this.#current(pending);
+          } catch {
+            // What it stands on could not be read now. It is asked again, and an
+            // answer is checked before it counts.
+          }
+        }, CURRENT_CHECK_MS);
+        check.unref();
+      }
       this.options.onChanged?.();
       this.options.onAsked?.({ threadId: view.threadId, askId: approvalId });
       if (onAbort !== undefined) input.signal?.addEventListener("abort", onAbort, { once: true });

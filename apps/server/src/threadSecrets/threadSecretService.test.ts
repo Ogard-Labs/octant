@@ -80,6 +80,7 @@ function host(
   const state = {
     now: 1_000_000,
     asked: [] as Array<{ readonly threadId: string; readonly askId: string }>,
+    changes: 0,
     authority: { mode: "code", strict: false, commandsConfined: false } as
       | ThreadSecretAuthority
       | undefined,
@@ -109,6 +110,9 @@ function host(
     ...(options.remembered === undefined ? {} : { remembered: options.remembered }),
     ...(options.readThreadTaint === undefined ? {} : { readThreadTaint: options.readThreadTaint }),
     onAsked: (ask) => state.asked.push(ask),
+    onChanged: () => {
+      state.changes += 1;
+    },
   });
   services.push(service);
   const stop = new AbortController();
@@ -513,8 +517,13 @@ describe("the card", () => {
       ["DEPLOY_TOKEN", "cancelled"],
     ]);
     expect(records()).toEqual([]);
+    const told = context.state.changes;
     context.service.turnEnded(THREAD, "turn");
     expect(context.service.view(WINDOW, THREAD).requests).toEqual([]);
+    // Whoever shows that line is told it is gone, and nobody when nothing went.
+    expect(context.state.changes).toBe(told + 1);
+    context.service.turnEnded(THREAD, "turn");
+    expect(context.state.changes).toBe(told + 1);
   });
 
   it("tells the agent not to ask again after a decline", async () => {

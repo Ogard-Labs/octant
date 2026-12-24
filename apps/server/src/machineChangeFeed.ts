@@ -590,7 +590,10 @@ const CODE_NAVIGATION_EVENT_KINDS = new Set([
   "operation-state",
   "terminal-state-changed",
   "approval-requested",
+  "approval-answered",
+  "owner-approval-settled",
   "input-requested",
+  "input-settled",
   "operation-result",
 ]);
 

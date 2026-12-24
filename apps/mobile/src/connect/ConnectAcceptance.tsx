@@ -330,7 +330,7 @@ export function ConnectArrival(props: {
   return (
     <View testID="mobile-connect-arrival">
       <ConnectStep
-        body={`${accepted}Your computers connect by themselves, at home and away. A computer you sign in later comes here too.`}
+        body={`${accepted}Your computers connect by themselves. A computer you sign in later comes here too.`}
         step={CONNECT_STEPS}
         title={arrived ? "Your computers are here" : "This phone is accepted"}
       />

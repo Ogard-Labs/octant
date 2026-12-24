@@ -223,7 +223,7 @@ export const ConnectIntroductionRefusal = Schema.Literals([
   /** The person removed this device on that computer. */
   "removed-there",
   "clock-differs",
-  /** Remote access is off or paused there, or reaching it through Connect is off. */
+  /** Remote access is off or paused there. */
   "not-reachable",
   /** Its listener serves a certificate of the person's own, which a device can only learn by pairing with it. */
   "own-certificate",

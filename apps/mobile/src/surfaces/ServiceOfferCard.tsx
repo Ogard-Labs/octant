@@ -23,6 +23,7 @@ import {
 import { useTheme } from "../../design-system";
 import { ApprovalDecisionButtons } from "../approvals/ApprovalDecisionButtons";
 import { MOBILE_COPY } from "../copy";
+import { useAskFollow } from "../runtime/hostNotices";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { decideWithConfirmation, type BiometricAuthenticator } from "../security/BiometricGate";
 import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthenticator";
@@ -46,7 +47,10 @@ export function ServiceOfferCard(props: {
     () => client.offers({ threadKind, scopeId: decodeImageGenerationScopeId(threadId) }),
     [client, threadKind, threadId],
   );
-  const resource = usePolledResource(load, { intervalMs: 2_000 });
+  const resource = usePolledResource(load, {
+    intervalMs: 2_000,
+    follow: useAskFollow(transport.hostId),
+  });
   const listed = resource.value?.offers;
   const offers = useMemo(() => shownOffers(listed ?? []), [listed]);
   if (offers.length === 0) return null;

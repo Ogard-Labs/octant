@@ -21,6 +21,7 @@ import { Journal } from "../persistence/journal";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
 import {
+  readDeviceAccessLevel,
   readDeviceApprovedByPerson,
   readDeviceRegistrations,
   RemoteAccessProjection,
@@ -323,7 +324,17 @@ describe("PairingDeviceLifecycleService", () => {
       sourceClass: "lan-private",
       by: "connect-accepted",
     });
+    const acceptedAgain = service.admitIntroducedDevice({
+      devicePublicKey: testDeviceKey().publicPem,
+      deviceLabel: "The person's phone",
+      origin: "https://mac.example.test",
+      sourceClass: "lan-private",
+      by: "connect-accepted",
+      accessLevel: "read-only",
+    });
 
+    expect(readDeviceAccessLevel(connection, accepted.deviceId)).toBe("full");
+    expect(readDeviceAccessLevel(connection, acceptedAgain.deviceId)).toBe("read-only");
     expect(readDeviceApprovedByPerson(connection, approved.device.deviceId)).toBe(true);
     expect(readDeviceApprovedByPerson(connection, introduced.deviceId)).toBe(false);
     expect(readDeviceApprovedByPerson(connection, accepted.deviceId)).toBe(true);

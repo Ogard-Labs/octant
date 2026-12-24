@@ -1056,6 +1056,7 @@ describe("a computer asked to add a device", () => {
       keeper: { held: () => made.held(), sync: async () => undefined },
       devices: {
         list: () => paired,
+        accessLevel: () => "full",
         admit: ({ label, publicKeyPem }) => {
           const deviceId = randomUUID();
           const der = publicKeyPem.replace(/-----[^-]+-----|\s/g, "");

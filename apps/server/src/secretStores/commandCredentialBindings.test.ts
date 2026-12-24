@@ -86,6 +86,30 @@ function fixture(extra: Partial<CommandCredentialBindingsOptions> = {}) {
   };
 }
 describe("explicit named credential commands", () => {
+  it("tells of a run that waits, starts, ends and leaves the list, and of nothing when it is read", async () => {
+    const onChanged = vi.fn();
+    const f = fixture({ onChanged });
+    try {
+      const saved = await f.service.save(id(2), definition);
+      if (saved.kind !== "command-credential-view" || !saved.bindings[0])
+        throw Error("Expected binding");
+      expect(onChanged).not.toHaveBeenCalled();
+      const reviewed = await f.service.review(id(2), id(3), saved.bindings[0].bindingId, id(4));
+      if (reviewed.kind !== "command-credential-view" || !reviewed.requests[0])
+        throw Error("Expected review");
+      expect(onChanged).toHaveBeenCalledTimes(1);
+      f.service.view(id(2));
+      expect(onChanged).toHaveBeenCalledTimes(1);
+
+      await f.service.approve(id(2), reviewed.requests[0].requestId);
+      expect(onChanged).toHaveBeenCalledTimes(3);
+      f.advance(60_001);
+      expect(f.service.view(id(2))).toMatchObject({ receipts: [] });
+      expect(onChanged).toHaveBeenCalledTimes(4);
+    } finally {
+      f.service.close();
+    }
+  });
   it("starts no process after the contributing capability is disabled during review", async () => {
     const f = fixture();
     let admitted = true;

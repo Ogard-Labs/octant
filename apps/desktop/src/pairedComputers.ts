@@ -768,11 +768,15 @@ export async function addComputerThroughConnect(input: {
   if (typeof request !== "object" || request === null) return invalid;
   const { hostId, devicePublicKey } = request as Record<string, unknown>;
   if (typeof hostId !== "string" || typeof devicePublicKey !== "string") return invalid;
+  const isHeld = () => input.pins.isPaired({ origin: "", hostId });
+  const wasHeld = isHeld();
   try {
     const answer = await input.ask({ hostId, devicePublicKey });
     if (answer.status !== "added") return answer;
     const { computer } = answer;
     if (String(computer.hostId) !== hostId) return invalid;
+    // The person took it off this app while it was asked.
+    if (wasHeld && !isHeld()) return invalid;
     input.pins.recordAdded({
       origin: computer.origin,
       displayName: computer.name,
