@@ -37,6 +37,7 @@ async function lastThreadNotification(transport: MobileRemoteTransport): Promise
 
 export interface ConnectionProps {
   readonly hostId: string;
+  readonly hostLabel: string;
   readonly status: MobileHostHealth | undefined;
   /** The way the connection takes when it is not a direct one. */
   readonly through?: string | undefined;
@@ -60,12 +61,14 @@ const updatedAt = (readAt: number) =>
 function WayBack(props: ConnectionProps & { readonly kind: MobileHostHealthKind }) {
   const { colors } = useTheme();
   const pairAgain = props.kind === "unauthorized" ? props.onPairAgain : undefined;
+  const label = pairAgain ? "Pair again" : MOBILE_COPY.settingsReconnect;
   return (
     <ListRow
+      accessibilityLabel={`${label} ${pairAgain ? "with" : "to"} ${props.hostLabel}`}
       accessory="none"
       icon={pairAgain ? "qr-code-outline" : "refresh-outline"}
       iconTone={colors.paletteGreen}
-      label={pairAgain ? "Pair again" : MOBILE_COPY.settingsReconnect}
+      label={label}
       labelTone={colors.accent}
       last
       onPress={pairAgain ?? props.onReconnect}

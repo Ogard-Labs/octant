@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { hostConnectionStoppedAt } from "@octant/client-runtime";
 import { Text } from "../ui/Text";
 import { AppearanceBackgroundPanel } from "../appearance/AppearanceBackgroundPanel";
@@ -10,8 +11,10 @@ import { useConnectStatus } from "../connect/useConnectStatus";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { useThreadViews } from "../inbox/useThreadViews";
 import { useTheme } from "../../design-system";
+import { ANDROID_NEW_BUTTON_TOP_OFFSET } from "../navigation/NewButton";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
+import { OnWorkbenchStage } from "../navigation/stageBar";
 import { forgetPhoneNotificationsForHost } from "../notifications/enablePhoneNotifications";
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
@@ -234,6 +237,13 @@ export function HostsScreen(props: {
   );
 
   const page = props.entryMode === "manage" ? props.page : undefined;
+  const onStage = useContext(OnWorkbenchStage);
+  const insets = useContext(SafeAreaInsetsContext);
+  // Android phone tabs overlay the scroll view. Let the final row scroll past New too.
+  const paddingBottom =
+    Platform.OS === "android" && !onStage && page?.kind === "computer"
+      ? (insets?.bottom ?? 0) + ANDROID_NEW_BUTTON_TOP_OFFSET
+      : mobileSpacing.xl;
   const pageHost =
     page?.kind === "computer" ? hosts.find((host) => host.hostId === page.hostId) : undefined;
   // Every typed word must be in a row's name or among its topic's words.
@@ -266,7 +276,7 @@ export function HostsScreen(props: {
         hostsShell: { flex: 1 },
         body: {
           paddingTop: mobileSpacing.sm,
-          paddingBottom: mobileSpacing.xl,
+          paddingBottom,
         },
         sectionBody: {
           color: colors.textSecondary,
@@ -287,7 +297,7 @@ export function HostsScreen(props: {
           alignSelf: "center",
         },
       }),
-    [colors],
+    [colors, paddingBottom],
   );
 
   const connectStanding = useConnectStatus(connect)?.signedIn?.standing.kind;
