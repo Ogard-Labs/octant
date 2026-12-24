@@ -417,6 +417,64 @@ it("reports an unavailable first request read and clears it on a successful empt
   expect(host.read).toHaveBeenCalledTimes(3);
 });
 
+it("bounds idle sidebar traffic per computer over visible and hidden minutes", async () => {
+  vi.useFakeTimers();
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  const hosts = [computer(1), computer(2), computer(3)];
+  for (const host of hosts) {
+    const cursor = host.hostId;
+    const response = await navigation(host.displayName).json();
+    host.read.mockImplementation(async (query) => {
+      if (!query) return navigation(host.displayName);
+      return Response.json(
+        query === "?changes=start"
+          ? { kind: "full", cursor, value: response }
+          : {
+              kind: "delta",
+              base: cursor,
+              cursor,
+              value: { threads: [], runtime: [] },
+              order: {},
+              removed: {},
+            },
+      );
+    });
+    host.pending.mockImplementation(async () => Response.json({ requests: [], truncated: false }));
+  }
+  const { result } = mount(...hosts);
+  await advance();
+  expect(result.current.items).toHaveLength(hosts.length);
+  const initial = result.current.items;
+  for (const host of hosts) {
+    expect(host.read).toHaveBeenCalledOnce();
+    expect(host.pending).toHaveBeenCalledOnce();
+    host.read.mockClear();
+    host.pending.mockClear();
+  }
+
+  await advance(60_000);
+  expect(result.current.items).toBe(initial);
+  for (const host of hosts) {
+    expect(host.read.mock.calls).toEqual([
+      ["?changes=start"],
+      ...Array.from({ length: 3 }, () => ["?changes=" + host.hostId]),
+    ]);
+    expect(host.pending).toHaveBeenCalledTimes(4);
+    host.read.mockClear();
+    host.pending.mockClear();
+  }
+
+  visibility.mockReturnValue("hidden");
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await advance(60_000);
+  for (const host of hosts) {
+    expect(host.read).not.toHaveBeenCalled();
+    expect(host.pending).not.toHaveBeenCalled();
+  }
+});
+
 it("keeps hidden windows quiet and resumes with a fresh read", async () => {
   vi.useFakeTimers();
   const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
