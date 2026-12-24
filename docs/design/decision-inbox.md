@@ -40,9 +40,9 @@ across all threads, alongside other requests for attention.
   records. Show paired computers’ current Code requests from the same
   feed as Home. Opening one goes to the owning computer. A disconnected
   computer keeps only the cached title, with no answer or count. A failed read offers retry and cannot imply everything is clear.
-- Refresh each paired computer independently. A sidebar refresh can use a
-  Code navigation response from the same session for up to five seconds.
-  It still asks for pending requests. Command refreshes need a fresh read.
+- Refresh each paired computer independently. The sidebar and To-dos can
+  each use a Code navigation response once within five seconds in the same
+  session. The sidebar still asks for pending requests. Command refreshes need a fresh read.
   Reconnecting replaces the reader and late replies from the previous
   connection cannot change the current list.
 - Selecting a thread title opens that conversation in its Project. In Inbox,
