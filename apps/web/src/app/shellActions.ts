@@ -24,7 +24,6 @@ import type { SavedComposerDraft } from "../composer/composerStashStore";
 import type { KeepNewThreadDraftResult } from "../composer/newThreadDrafts";
 import type { WindowNotice } from "../shell/windowNotice";
 import type { ThreadSearchHit } from "../shell/threadSearchViewModel";
-import type { MarkThreadDone } from "../threadBoard/MarkDone";
 import type { searchThreadsInScope, TranscriptSearchAnswer } from "../shell/useTranscriptSearch";
 import type { ChatThreadId } from "@octant/contracts/chat";
 import type { HostId } from "@octant/contracts/host";
@@ -134,12 +133,6 @@ export type ShellActions = {
     },
     onUndone?: () => void,
   ) => Promise<boolean>;
-  /**
-   * Mark done for a finished Work or Code thread from a page that lists it,
-   * with Undo; true once the host accepted it, and `onUndone` once its Undo
-   * took the mark back.
-   */
-  readonly markThreadDone: MarkThreadDone;
   readonly clearFocus: ShellController["clearFocus"];
   readonly closeBottomPanel: (restoreFocus?: boolean) => void;
   readonly closeBottomPanelTab: (surface: RightUtilityDockSurfaceId) => void;
@@ -338,7 +331,7 @@ export type ShellActions = {
   readonly renameCodeThread: (threadId: string, title: string) => void;
   readonly renameProject: ProjectController["rename"];
   readonly reopenChatThread: ChatController["reopenThread"];
-  readonly markCodeThreadDone: CodeController["markThreadDone"];
+  readonly restoreCodeThreadDoneMark: CodeController["restoreThreadDoneMark"];
   readonly reopenCodeThread: CodeController["reopenThread"];
   readonly resetNewTaskDraft: (
     mode: OctantMode,

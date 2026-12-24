@@ -502,6 +502,15 @@ describe("PreviewService.readChunks", () => {
       text: '"frozenPane"',
     },
     {
+      fileName: "merged.xlsx",
+      build: () =>
+        buildXlsxFixture([["Plan"], ["Cost", "Revenue"]], {
+          merges: '<mergeCells><mergeCell ref="A1:B1"/></mergeCells>',
+        }),
+      field: "mergedCells",
+      text: '"mergedCells"',
+    },
+    {
       fileName: "dates.xlsx",
       build: () =>
         buildDateWorkbookFixture({

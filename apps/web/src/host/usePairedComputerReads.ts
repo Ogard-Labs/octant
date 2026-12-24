@@ -1,27 +1,20 @@
-import { createRemoteProductFetch } from "@octant/client-runtime";
-import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
 import {
   mergeAllHostsReadModels,
-  refreshAllHostsReadModels,
+  readHostContribution,
   type FederatedReadItem,
   type HostReadModelCache,
 } from "@octant/client-runtime/host-federation-merged-reads";
-import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
-import { pairedComputerReadItems } from "@octant/client-runtime/paired-computer-reads";
-import {
-  createPendingRequestClient,
-  type PendingRequestClient,
-} from "@octant/client-runtime/pending-request-client";
+import type {
+  FederatedHostTransportSlot,
+  HostFederationTransports,
+} from "@octant/client-runtime/host-federation-transports";
 import { useEffect, useRef, useState } from "react";
-import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import { samePollingData } from "../polling/samePollingData";
+import { pairedComputerNavigation } from "./pairedComputerNavigation";
 
 /** Often enough that a thread started elsewhere shows up while the person looks, rarely enough for a paired session. */
 const REFRESH_MS = 15_000;
-
-// As for the paired computer's Code surface: the session owns the destination,
-// so the base URL only shapes the path, and no window capability leaves here.
-const REMOTE_CLIENT_BASE_URL = "http://127.0.0.1";
 
 /**
  * Every paired computer's Code threads and asks, for this window's lists
@@ -47,69 +40,90 @@ export function usePairedComputerReads(input: {
   const lastItemsRef = useRef<ReadonlyArray<FederatedReadItem>>(items);
   useEffect(() => {
     if (transports === undefined || cache === undefined) return;
-    let running = false;
-    let stopped = false;
-    // A client learns that an older computer refuses the workflow-questions
-    // word, so it lives as long as the computer's session and each poll after
-    // the first sends one request, not two.
-    const pendingRequestClients = new WeakMap<object, PendingRequestClient>();
-    // A list baseline belongs to the paired session, even when a reconnect
-    // reuses the same bridge. Keep it across polls of that session only.
-    const codeClients = new WeakMap<object, CodeClient>();
-    const refresh = async () => {
-      onRefreshStarted.current?.();
-      if (running) return;
-      running = true;
+    // A reconnect replaces just that computer's reader, even when its bridge
+    // survives. A slow computer never blocks the other lists or the run monitor.
+    type Reader = ReturnType<typeof pairedComputerNavigation>;
+    const current = new Map<string, Reader>();
+    const pending = new Set<Reader>();
+    const listed = new Set<string>();
+    const publish = () => {
+      // A removed pairing can still have a cache row while the host lifecycle
+      // finishes clearing it. Never publish that row in a new list.
+      const next = mergeAllHostsReadModels(
+        cache.list().filter((host) => listed.has(host.hostId)),
+      ).items;
+      if (samePollingData(lastItemsRef.current, next)) return;
+      lastItemsRef.current = next;
+      setItems(next);
+      onChange?.();
+    };
+    const read = async (slot: FederatedHostTransportSlot, reader: Reader) => {
+      const { hostId, bridge } = slot;
+      if (!bridge || pending.has(reader)) return;
+      pending.add(reader);
+      const isCurrent = () =>
+        current.get(hostId) === reader && reader.isCurrent(transports.get(hostId));
       try {
-        await refreshAllHostsReadModels({
-          transports,
-          cache,
-          fetchContribution: async (slot) => {
-            if (slot.kind !== "remote" || slot.bridge === undefined) return [];
-            const port = {
-              baseUrl: REMOTE_CLIENT_BASE_URL,
-              fetch: createRemoteProductFetch({ bridge: slot.bridge }),
-              windowCapability: "",
-            };
-            let pendingRequestClient = pendingRequestClients.get(slot.bridge);
-            if (pendingRequestClient === undefined) {
-              pendingRequestClient = createPendingRequestClient(port);
-              pendingRequestClients.set(slot.bridge, pendingRequestClient);
-            }
-            const session = slot.connection?.session() ?? slot.bridge;
-            let codeClient = codeClients.get(session);
-            if (codeClient === undefined) {
-              codeClient = createCodeClient({ ...port, threadEvents: "poll" });
-              codeClients.set(session, codeClient);
-            }
-            const [navigation, pendingRequests] = await Promise.all([
-              codeClient.navigation(),
-              pendingRequestClient.list().catch(() => undefined),
-            ]);
-            return pairedComputerReadItems({
-              hostId: String(slot.hostId),
-              navigation,
-              pendingRequests,
-            });
-          },
-        });
-        if (!stopped) {
-          const next = mergeAllHostsReadModels(cache.list()).items;
-          if (!samePollingData(lastItemsRef.current, next)) {
-            lastItemsRef.current = next;
-            setItems(next);
-            onChange?.();
+        const contribution = await readHostContribution(slot, () => reader.forSidebar(hostId));
+        if (!isCurrent() || samePollingData(cache.get(hostId), contribution)) return;
+        cache.put(contribution);
+      } catch {
+        if (!isCurrent()) return;
+        cache.markStale(hostId);
+      } finally {
+        pending.delete(reader);
+      }
+      publish();
+    };
+    let initial = true;
+    const sync = (tick: boolean) => {
+      let changed = initial || !tick;
+      initial = false;
+      listed.clear();
+      const visible = documentIsVisible();
+      for (const slot of transports.list()) {
+        if (slot.kind !== "remote") continue;
+        const { hostId, bridge } = slot;
+        listed.add(hostId);
+        const reader =
+          slot.state.kind === "ready" && bridge?.connection()?.session()
+            ? pairedComputerNavigation(bridge)
+            : undefined;
+        const bound = reader !== undefined && current.get(hostId) === reader;
+        if (!bound) {
+          // An inherited row stays read-only until this session has answered.
+          // Invalidate on disconnect or replacement even in a hidden window.
+          current.delete(hostId);
+          if (cache.get(hostId)?.freshness === "ready") {
+            cache.markStale(hostId);
+            changed = true;
           }
         }
-      } finally {
-        running = false;
+        if (!reader || !visible || (!tick && bound)) continue;
+        current.set(hostId, reader);
+        void read(slot, reader);
       }
+      for (const hostId of current.keys()) {
+        if (!listed.has(hostId)) {
+          current.delete(hostId);
+          changed = true;
+        }
+      }
+      if (changed) publish();
     };
-    const stop = scheduleVisibleInterval(() => void refresh(), REFRESH_MS, {
-      runImmediately: true,
-    });
+    const unsubscribe = transports.subscribe(() => sync(false));
+    if (!documentIsVisible()) sync(false);
+    const stop = scheduleVisibleInterval(
+      () => {
+        onRefreshStarted.current?.();
+        sync(true);
+      },
+      REFRESH_MS,
+      { runImmediately: true },
+    );
     return () => {
-      stopped = true;
+      current.clear();
+      unsubscribe();
       stop();
     };
   }, [transports, cache, onChange]);

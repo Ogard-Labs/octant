@@ -3,6 +3,8 @@ import type { CodeClient } from "@octant/client-runtime";
 import type { CodeProjectPullRequestSwitchTarget } from "@octant/contracts";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { useMergeConfirmationSkips } from "./mergeConfirmationSkips";
+import { NewTestSkipNotice } from "./NewTestSkipNotice";
 import { pullRequestControlsLoadMessage, switchRefusalCopy } from "./ProjectPullRequestSupport";
 
 export type MergeWhenReadyOfferClient = Pick<
@@ -25,9 +27,15 @@ export function MergeWhenReadyOffer(props: {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string>();
   const [done, setDone] = useState(false);
+  const { readCached, evidence, clear } = useMergeConfirmationSkips(props.target);
   const turnOn = props.client.setProjectPullRequestMergeWhenReady;
   if (turnOn === undefined) return null;
   const ref = `${props.target.repositoryOwner}/${props.target.repositoryName}#${String(props.target.number)}`;
+
+  function close() {
+    clear();
+    setOpen(false);
+  }
 
   async function confirm(): Promise<void> {
     if (busy || turnOn === undefined) return;
@@ -61,7 +69,7 @@ export function MergeWhenReadyOffer(props: {
       );
     } finally {
       setBusy(false);
-      setOpen(false);
+      close();
     }
   }
 
@@ -70,7 +78,10 @@ export function MergeWhenReadyOffer(props: {
       <OctantButton
         aria-label={`Merge ${ref} when ready`}
         disabled={done || busy}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+          void readCached(props.client);
+        }}
         size="sm"
         type="button"
         variant="outline"
@@ -81,13 +92,22 @@ export function MergeWhenReadyOffer(props: {
       {open ? (
         <OctantConfirmDialog
           confirmLabel="Merge when ready"
-          onCancel={() => setOpen(false)}
+          details={
+            evidence && <NewTestSkipNotice skips={evidence.skips} truncated={evidence.truncated} />
+          }
+          onCancel={close}
           onConfirm={() => void confirm()}
           pending={busy}
           title={`Merge ${ref} when ready?`}
         >
           GitHub merges the pull request at its current head once its required checks and reviews
           pass. You can turn it off from the pull request.
+          {evidence && (
+            <>
+              {" "}
+              The cached diff is for <code>{evidence.headSha.slice(0, 7)}</code>.
+            </>
+          )}
         </OctantConfirmDialog>
       ) : null}
     </>

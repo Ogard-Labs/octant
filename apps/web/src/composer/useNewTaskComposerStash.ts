@@ -27,7 +27,7 @@ export interface ComposerStashSource {
 
 export interface ComposerStashTodoSource {
   readonly current: ComposerStashTodo | undefined;
-  readonly canRestore: (todo: ComposerStashTodo) => boolean;
+  readonly canRestore: (todo: ComposerStashTodo) => boolean | Promise<boolean>;
   readonly change: (todo: ComposerStashTodo | undefined) => void;
   readonly seed?: string | undefined;
 }
@@ -132,9 +132,9 @@ export function useNewTaskComposerStash(options: {
       : options.busy
         ? "Wait for the current composer action before moving the draft."
         : undefined,
-    prepare: (draft) => {
+    prepare: async (draft) => {
       const todo = composerStashContextValues(draft, "todo")[0];
-      if (todo !== undefined && options.todo?.canRestore(todo) !== true) {
+      if (todo !== undefined && (await options.todo?.canRestore(todo)) !== true) {
         return {
           kind: "refused",
           reason: "Open the original to-do list and make sure the to-do is still open.",

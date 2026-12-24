@@ -24,6 +24,30 @@ the person can list and delete a Project's flows in Settings, and runs one by
 asking the agent. [Page-declared tools](#page-declared-tools) are experimental
 and off by default.
 
+## Headless Chromium setup
+
+The computer running the thread resolves Chromium when a headless tab,
+[Canvas preview or picture export](canvas.md), or visual reply needs to run
+a page. Startup, capability checks, opening the export menu and reading
+an existing reply never install a browser. Native desktop tabs use their
+own runtime.
+
+The host tries the absolute path in `OCTANT_BROWSER_EXECUTABLE`, known local
+browsers and a complete, matching Playwright cache entry. If none is available,
+the host runs the bundled Playwright installer for its pinned Chromium headless
+shell and required helpers. It requests the platform archives from Playwright's
+HTTPS distribution servers. The installer receives no thread content, page
+URLs or provider credentials. A page cannot choose the installer, revision,
+download host or destination. This download grants no network access to a
+rendered page and does not change Browser approval or origin rules.
+
+Concurrent callers share installation, which can take up to five minutes.
+Cancelling a caller stops its wait. Completed installations are reused across
+host restarts in the account's Playwright cache. A failed setup leaves the
+browser unavailable for this request and delays another attempt by a minute.
+Setting `OCTANT_BROWSER_DOWNLOAD=0` or `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1`
+on the host disables downloads while keeping local and cached browsers usable.
+
 ## One tool for every provider
 
 - Every provider that carries Octant's tools gets the same `octant_browser`

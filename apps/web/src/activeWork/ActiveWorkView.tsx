@@ -8,11 +8,10 @@ import {
 } from "@octant/domain/thread-board-policy";
 import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useState } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { ProjectMark, ProjectNamed } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
-import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
 import { revealRows } from "../threadBoard/revealRows";
 import {
   threadBoardGroupLabel,
@@ -24,7 +23,6 @@ import { StatusMark } from "../ui/StatusMark";
 import { Bot } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { activeWorkMarkDoneTarget } from "./openActiveWork";
 import { useActiveWork, type ActiveWorkHost, type ActiveWorkReading } from "./useActiveWork";
 
 /** Rows a section shows before Show all, so a long idle list stays below what needs the person. */
@@ -49,40 +47,16 @@ export interface ActiveWorkViewProps {
   /** Whether this window can open a thread of that kind on that computer. */
   readonly canOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => boolean;
   readonly onOpen: (host: ActiveWorkHost, row: ActiveWorkRow) => void;
-  /** Sends Mark done for a finished thread of this computer; absent where the window cannot. */
-  readonly onMarkDone?: MarkThreadDone | undefined;
   readonly onStartThread?: () => void;
 }
 
 /**
- * The work that is not Done on every computer this window reaches, in the
+ * The work that is not settled on every computer this window reaches, in the
  * Board's groups and words. Each computer answers for itself; one that does not answer is
  * named as that, with no rows.
  */
 export function ActiveWorkView(props: ActiveWorkViewProps) {
-  // Marking a thread Done here asks its computer again, as its change signal does.
-  const [marked, setMarked] = useState(0);
-  const hosts = useMemo(
-    () =>
-      marked === 0
-        ? props.hosts
-        : props.hosts.map((host) =>
-            host.hostId === String(LOCAL_HOST_ID)
-              ? { ...host, revision: `${String(host.revision)}:${String(marked)}` }
-              : host,
-          ),
-    [marked, props.hosts],
-  );
-  const readings = useActiveWork(hosts);
-  const { onMarkDone } = props;
-  const markDone = (host: ActiveWorkHost, row: ActiveWorkRow) => {
-    const target = activeWorkMarkDoneTarget(host, row);
-    if (onMarkDone === undefined || target === undefined) return undefined;
-    const read = () => setMarked((count) => count + 1);
-    return async () => {
-      if (await onMarkDone(target, read)) read();
-    };
-  };
+  const readings = useActiveWork(props.hosts);
   const listedAt = useContext(ListedThreadActivityContext);
   const now = Date.now();
   const listed = props.hosts.flatMap((host): ListedRow[] => {
@@ -103,7 +77,6 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
           canOpen={props.canOpen}
           group={group}
           key={group}
-          markDone={markDone}
           now={now}
           onOpen={props.onOpen}
           rows={listed
@@ -165,10 +138,6 @@ function ActiveWorkSection(props: {
   readonly now: number;
   readonly canOpen: ActiveWorkViewProps["canOpen"];
   readonly onOpen: ActiveWorkViewProps["onOpen"];
-  readonly markDone: (
-    host: ActiveWorkHost,
-    row: ActiveWorkRow,
-  ) => (() => Promise<unknown>) | undefined;
 }) {
   const [all, setAll] = useState(false);
   if (props.rows.length === 0) return null;
@@ -188,22 +157,9 @@ function ActiveWorkSection(props: {
       <ul className="active-work__rows">
         {shown.map(({ host, row, at }) => {
           const onOpen = props.canOpen(host, row) ? () => props.onOpen(host, row) : undefined;
-          const onMarkDone = props.markDone(host, row);
-          const item = (
-            <ActiveWorkRowItem at={at} host={host} now={props.now} row={row} onOpen={onOpen} />
-          );
           return (
             <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
-              {onMarkDone === undefined ? (
-                item
-              ) : (
-                <MarkDoneMenu onMarkDone={onMarkDone} onOpenThread={onOpen}>
-                  <div className="active-work__finished">
-                    {item}
-                    <MarkDoneButton onMarkDone={onMarkDone} title={row.title ?? "Thread"} />
-                  </div>
-                </MarkDoneMenu>
-              )}
+              <ActiveWorkRowItem at={at} host={host} now={props.now} row={row} onOpen={onOpen} />
             </li>
           );
         })}

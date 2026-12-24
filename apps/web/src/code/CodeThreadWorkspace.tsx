@@ -137,12 +137,6 @@ import { ServiceOfferPrompt } from "../offers/ServiceOfferPrompt";
 import { ThreadVideoClips } from "../video/ThreadVideoClips";
 import { useThreadMessageQueue } from "../messageQueue/useThreadMessageQueue";
 import { sendDeclineReasonAsMessage, withKeptText } from "../messageQueue/declineReasons";
-import {
-  declineWaitingApprovals,
-  textOnlyPrompt,
-  type ApprovalDecline,
-  type WaitingApproval,
-} from "@octant/client-runtime";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import { ThreadBackgroundWork } from "./ThreadBackgroundWork";
 import {
@@ -525,22 +519,12 @@ export interface CodeThreadWorkspaceProps {
   readonly memoryProposalClient?: ProjectMemoryProposalClient;
 }
 
+const NO_PROVIDER_GROUPS: ReadonlyArray<PickerGroup> = [];
+
 /**
  * Conversation-first Code thread center (design §6.3).
  * Overview/Git/Terminal remain secondary surfaces opened from the thread toolbar.
  */
-/** Shown when a message sent now could not decline the approvals it found. */
-const APPROVALS_NOT_DECLINED =
-  "A waiting approval could not be declined, or a new one arrived, so this message was not sent. It is kept here.";
-/** Shown when the draft changed while the waiting approvals were declined. */
-const DRAFT_CHANGED_WHILE_DECLINING =
-  "The waiting approvals were declined, but the message changed meanwhile, so it was not sent. Send it again when it is ready.";
-/** Shown when a queued message the agent took as a reason could not leave the queue. */
-const DELIVERED_STILL_QUEUED =
-  "The agent already has this message as its reason. Remove it from the queue so it is not sent again.";
-
-const NO_PROVIDER_GROUPS: ReadonlyArray<PickerGroup> = [];
-
 export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const [lessonSource, setLessonSource] = useState<{
     readonly threadId: string;
@@ -1040,75 +1024,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         },
       });
     return outcome !== false;
-  };
-  // The approvals the stack shows now: a message sent now declines them, and
-  // reads them again after its declines to see whether a new one arrived.
-  const providerRequestsRef = useRef(props.controller.providerRequests);
-  providerRequestsRef.current = props.controller.providerRequests;
-  const waitingApprovals = (): ReadonlyArray<WaitingApproval> =>
-    readOnly
-      ? []
-      : providerRequestsRef.current.flatMap((request) =>
-          request.kind === "approval"
-            ? [
-                {
-                  id: String(request.approvalId),
-                  takesReason:
-                    request.answers?.reason === true &&
-                    props.controller.declineProviderApproval !== undefined,
-                },
-              ]
-            : [],
-        );
-  const declineApproval = async (
-    approval: WaitingApproval,
-    reason: string | undefined,
-  ): Promise<ApprovalDecline> => {
-    const request = providerRequestsRef.current.find(
-      (candidate) => candidate.kind === "approval" && String(candidate.approvalId) === approval.id,
-    );
-    // Answered meanwhile, here or elsewhere: nothing is left to decline.
-    if (request?.kind !== "approval") return "not-delivered";
-    const decline = props.controller.declineProviderApproval;
-    if (reason !== undefined && decline !== undefined) return decline(request.approvalId, reason);
-    return (await props.controller.answerProviderRequest({
-      kind: "approval",
-      approvalId: request.approvalId,
-      decision: "denied",
-    }))
-      ? "not-delivered"
-      : false;
-  };
-  // Send now on a queued message declines the waiting approvals first, as a
-  // message sent now from the composer does; one the agent took as its
-  // reason leaves the queue instead of being sent again.
-  const sendingQueuedNow = useRef(false);
-  const sendQueuedNow = async (messageId: string) => {
-    // One Send now at a time: a second press would decline the same
-    // approvals again.
-    if (sendingQueuedNow.current) return;
-    sendingQueuedNow.current = true;
-    try {
-      const item = messageQueue.snapshot?.items.find((entry) => entry.messageId === messageId);
-      const declined = await declineWaitingApprovals({
-        waiting: waitingApprovals,
-        reason: item?.payload === undefined ? undefined : textOnlyPrompt(item.payload),
-        decline: declineApproval,
-      });
-      if (declined === "refused") {
-        setSendNotice(APPROVALS_NOT_DECLINED);
-        return;
-      }
-      const changed = await messageQueue.change(
-        declined === "delivered" ? { kind: "remove", messageId } : { kind: "send-now", messageId },
-      );
-      // The agent has the words already; left queued, they would reach it twice.
-      if (declined === "delivered" && changed === "refused") {
-        setSendNotice(DELIVERED_STILL_QUEUED);
-      }
-    } finally {
-      sendingQueuedNow.current = false;
-    }
   };
   const [queuePreparing, setQueuePreparing] = useState(false);
   const queuePreparingRef = useRef(false);
@@ -2080,55 +1995,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
         // The choice is for messages sent while a turn runs; one queued on an
         // idle thread behind a paused or held queue keeps its default.
         const timing = busy ? messageTiming(turnSendPreference, opposite) : undefined;
-        // A message going into a paused or held queue is not sent now: the
-        // queue keeps it, so it declines nothing.
-        const queueHeld =
-          messageQueue.snapshot?.paused === true || messageQueue.snapshot?.holdReason !== undefined;
         const computerUseDestination = desktopDestination.selectionForSend;
-        if (timing !== "next-turn" && !queueHeld) {
-          const textOnly =
-            captured.length === 0 &&
-            threadMentionIds.length === 0 &&
-            fileMentionPaths.length === 0 &&
-            sideChatReturns.length === 0 &&
-            reviewFindingReferences.length === 0 &&
-            extensionSelections.length === 0 &&
-            computerUseDestination === undefined &&
-            continuation.policy !== "text-only";
-          const declined = await declineWaitingApprovals({
-            waiting: waitingApprovals,
-            reason: textOnly ? outgoing : undefined,
-            decline: declineApproval,
-          });
-          if (!mountedRef.current || activeThreadKeyRef.current !== originThreadKey) {
-            attachments.releaseQueueClaim(captured);
-            return false;
-          }
-          const unchanged =
-            (props.controller.readDraftRevision?.(originThreadKey) ?? draftRevisionRef.current) ===
-            draftRevision;
-          if (declined === "delivered") {
-            // The host journaled the message on the asking turn already.
-            retireStashRecovery?.();
-            attachments.releaseQueueClaim(captured);
-            continuation.reset();
-            if (unchanged) {
-              setDraft("");
-              props.controller.setPendingDraft?.("");
-              threadMentions.clear();
-              pathMentions.clear();
-              extensionDraft.clear();
-            }
-            return true;
-          }
-          if (declined === "refused" || (declined === "declined" && !unchanged)) {
-            attachments.releaseQueueClaim(captured);
-            setSendNotice(
-              declined === "refused" ? APPROVALS_NOT_DECLINED : DRAFT_CHANGED_WHILE_DECLINING,
-            );
-            return false;
-          }
-        }
         await messageQueue.enqueue(
           {
             mode: "code",
@@ -2250,7 +2117,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     if (mention.handleKeyDown(event)) return;
     if (pathMentions.handleKeyDown(event)) return;
     if (suggestionInput.handleSuggestionKey(event)) return;
-    if (queueKeys.takeKey(event, { connectionLost, sendNow: sendQueuedNow })) return;
+    if (queueKeys.takeKey(event, connectionLost)) return;
     if (sendKeys.sendsAndGoesNext(event)) {
       event.preventDefault();
       // Only once the host has accepted the message: a refusal keeps the
@@ -4087,7 +3954,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   foldUnderCard={openAsk !== undefined}
                   onRegisterEditLast={queueKeys.registerEditLast}
                   queue={messageQueue}
-                  sendNow={sendQueuedNow}
                   showUnavailable={queueFollowUp}
                 />
               </>
@@ -4505,7 +4371,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 <>
                   <ComposerModelPicker
                     threadId={String(thread.id)}
-                    benchmarkScope={{ kind: "code", projectId: thread.projectId }}
+                    projectScope={{ mode: "code", projectId: thread.projectId }}
                     ariaLabel="Provider and model"
                     disabled={busy}
                     groups={threadModelGroups}

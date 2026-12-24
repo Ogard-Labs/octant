@@ -101,7 +101,6 @@ export interface ReaderPagesContainerProps {
     | "createChat"
     | "markChatThreadRead"
     | "markCodeThreadRead"
-    | "markThreadDone"
     | "markWorkThreadRead"
     | "openArchivedThread"
     | "restoreArchivedThread"
@@ -608,7 +607,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           row,
         );
       },
-      onMarkDone: actions.markThreadDone,
       onStartThread: () => {
         actions.closeWorkspaceReaders();
         actions.startNewThread();
@@ -1078,7 +1076,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           })
         }
         onSelectBoardPullRequest={actions.selectProjectPullRequestIdentity}
-        onMarkThreadDone={actions.markThreadDone}
         pullRequestBackgroundRefresh={{
           enabledFor: (projectId) =>
             projects.some(

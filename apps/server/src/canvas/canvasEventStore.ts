@@ -89,6 +89,7 @@ export interface CanvasEventStoreOptions {
 }
 
 export interface AppendCanvasCreateInput {
+  readonly renderedText?: string;
   readonly canvasId: CanvasId;
   readonly version: CanvasVersion;
   readonly occurredAt: UtcTimestamp;
@@ -200,7 +201,11 @@ export class CanvasEventStore {
       aggregateId = decodeAggregateId(canvasId);
       eventId = decodeEventId(this.#uuid());
       correlationId = decodeCorrelationId(this.#uuid());
-      payload = decodeCanvasCreated({ canvasId, version });
+      payload = decodeCanvasCreated({
+        canvasId,
+        version,
+        ...(input.renderedText === undefined ? {} : { renderedText: input.renderedText }),
+      });
     } catch (error) {
       throw new CanvasEventStoreError(
         "invalid",

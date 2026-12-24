@@ -96,8 +96,7 @@ about the host says "this Mac" and "Keychain" only when the host reports macOS,
 `Project`, `thread`, `Agents`, `Automations`, `checkout`, `worktree`, `base
 branch`, `Environment`, `access` (Plan / Ask first / Accept edits / Auto / Full
 access: what an agent may do without asking; `mode` is Chat, Work or Code and
-nothing else), `delivery` (Investigation / Local implementation / Pull request /
-Merged), and the state words in the [state table](#colour-roles-and-surfaces). Octant calls one thing by one name: the computer Octant runs on is
+nothing else), and the state words in the [state table](#colour-roles-and-surfaces). Octant calls one thing by one name: the computer Octant runs on is
 `this computer` (or `this Mac` on macOS, or `that computer` / `paired computer`
 from a paired browser) rather than "host", "machine", or "server" (keeping
 network hosts and SSH host aliases, cloud machines and state machines, and
@@ -311,7 +310,7 @@ system symbol `symbols.ts` names for it. There are five tones:
 | ----------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Held        | Something waits until the person acts: an ask, an approval, a question, a reached limit | `--octant-warning-text`; `--oct-held-wash` (10%) where it needs a ground  |
 | In progress | Work under way: a turn, a run, an agent, checks, a busy device                          | `--oct-in-progress`, the palette's blue; the accent swatch never moves it |
-| Positive    | Open, passed, approved, added, finished, done                                           | `--oct-success-fg`                                                        |
+| Positive    | Open, passed, approved, added, finished, settled                                        | `--oct-success-fg`                                                        |
 | Negative    | Closed, failed, changes requested, removed, cannot run                                  | `--oct-danger-fg`                                                         |
 | Neutral     | Everything else: paused, waiting on something, queued, draft, modified, stale           | The text inks                                                             |
 
@@ -327,20 +326,21 @@ worker, a workflow run and an automation run (maintainer decision, 2026-12-23):
 | Finished   | It came to an end. For a list of threads, see below the table             | check circle  | Positive    |
 | Waiting    | On something that is not the person: a watch, a restart, another thread   | fading clock  | Neutral     |
 | Paused     | Stopped before it was finished, with nothing under way                    | pause         | Neutral     |
-| Done       | The person said so. Only a thread is ever Done, and only a person says it | check circle  | Positive    |
+| Settled    | Put aside until something happens in it. Said of a thread, never of a run | check circle  | Positive    |
 | Failed     | It stopped on an error                                                    | cross circle  | Negative    |
 | Limited    | A provider's usage limit holds it                                         | alert         | Held        |
 
 Of a thread, **Finished** is what is new to the person in the sidebar, on Home
 and in the menu bar (it ended and they have not opened it since) and what is not
-marked done yet on the Board and in the Inbox, whose heading says so
+settled yet on the Board and in the Inbox, whose heading says so
 ([what Finished means](docs/design/workspace.md#what-finished-means)).
 
 A run adds words a thread has no use for: Queued, Starting, Interrupted,
-Cancelled, Stopped and Skipped, and a worker adds Idle, In review and Settled.
+Cancelled, Stopped and Skipped, and a worker adds Idle and In review, and shows
+Settled with a plain check in the neutral tone.
 A run the host paused until the person answers keeps the pause glyph in the held
 tone. A list cut into groups draws them in the domain policy's order, Needs you,
-Working, Finished, Waiting, Paused, Done, and leaves out a group with nothing in
+Working, Finished, Waiting, Paused, Settled, and leaves out a group with nothing in
 it. A group's heading says once what its items share, so no row or card under it
 repeats the state.
 
@@ -1123,8 +1123,8 @@ exports register the same drawing:
 - Commits waiting to be pushed, and the row that opens Commit or push: the
   upload arrow (`Upload`). The family has no commit glyph, and the branch
   glyph already means a branch.
-- To-dos: a tick in a square (`SquareCheck`), apart from Done today's tick in a
-  circle.
+- To-dos: a tick in a square (`SquareCheck`), apart from the tick in a circle
+  that says Finished or Settled.
 - File tree toggle: indented tree list (`ListTree`, Filled while the tree
   shows), apart from the panel glyphs beside it.
 - A side panel tab's moves (Open to the side, Move to bottom panel) have no
@@ -2106,11 +2106,15 @@ is costly to render mounts only while open.
 - **Anatomy.** `title` (a name or a phrase, never a question), a sentence as
   children, `details` for the fields, `confirmLabel`, `cancelLabel` ("Close"
   once the work is done or under way), `pending`, `confirmDisabled`,
-  `restoreFocus`, `onCancel`, `onConfirm`; the shared header and footer.
+  `confirmReason` (why the answer is held, in one line at the footer's leading
+  edge), `restoreFocus`, `onCancel`, `onConfirm`; the shared header and footer.
 - **Tokens.** 560px wide. The fields scroll between the title and the answers,
-  12px apart, and both stay in view.
+  12px apart, and both stay in view. While they scroll, a hairline stands over
+  the answers and the rows still below fade into it; a form that fits has
+  neither. A review of what is about to be saved keeps its sample in a
+  [well](#depth) among the fields.
 - **Accessibility.** Focus starts in the first field, not on Cancel as a
-  question's does.
+  question's does. A held answer is described by its reason.
 
 ### OctantEmpty
 
@@ -2315,8 +2319,9 @@ is costly to render mounts only while open.
 - **Purpose.** A select for forms and filters.
 - **Anatomy.** `options` (id, label, disabled, disabledReason, group), `value` or
   `defaultValue`, `onValueChange`, `placeholder`, `name`, `id`, `aria-label`, `aria-describedby`,
-  `className`, `triggerClassName`; parts Root, Group, GroupLabel, Item, Popup,
-  Portal, Positioner, Trigger, Value. The empty value is `octant-select:empty`.
+  `aria-invalid`, `triggerRef`, `className`, `triggerClassName`; parts Root,
+  Group, GroupLabel, Item, Popup, Portal, Positioner, Trigger, Value. The empty
+  value is `octant-select:empty`.
 - **Tokens.** Trigger 28px with the field paint, 8px gap, 14px, a 12px chevron
   never dimmed while enabled. Popup at most 18rem tall, at least the trigger's
   width, `--oct-radius-lg`, 4px padding, the float and `--octant-shadow-pop`,
@@ -2546,7 +2551,8 @@ is costly to render mounts only while open.
 - **Purpose.** An inline notice: mark, tone, live region, message, optional
   title and actions.
 - **Anatomy.** `children`, `title`, `action`, `onRetry`, `retryDisabled`, `tone`
-  (neutral, accent, success, warning, danger), `role`, `label`, `id`.
+  (neutral, accent, success, warning, danger), `role`, `label`, `id`. `role` is
+  `note` for a remark on what stands beside it, which nothing announces.
 - **Tone.** What the notice means picks it:
 
   | Tone      | When                                                              | Example                                                   |

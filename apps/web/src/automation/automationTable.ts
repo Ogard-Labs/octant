@@ -148,7 +148,7 @@ export function routineStateCell(
   });
   if (summary.lifecycle === "paused") return result;
   if (summary.lifecycle === "archived") {
-    return says({ ...WORKER_STATE_PRESENTATION["put-away"], label: "Archived" });
+    return says({ ...WORKER_STATE_PRESENTATION.settled, label: "Archived" });
   }
   if (summary.trigger.kind === "integration-event") return says(waits("On event"));
   if (summary.trigger.kind === "file-arrival") return says(waits("On new files"));

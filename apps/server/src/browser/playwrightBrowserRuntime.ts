@@ -50,9 +50,7 @@ import {
   MAX_BROWSER_AUDIT_TIMELINE_ENTRIES,
   type BrowserPageCounters,
 } from "@octant/domain";
-import { constants } from "node:fs";
-import { access } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { chromiumFor, type HostChromiumOptions, type HostChromium } from "./hostChromium";
 import type {
   BrowserContextId,
   BrowserContextPolicy,
@@ -364,9 +362,7 @@ export interface PlaywrightBrowserPort {
   readonly pid?: number;
 }
 
-export interface PlaywrightBrowserRuntimeOptions {
-  readonly executableCandidates: ReadonlyArray<string>;
-  readonly executable: (path: string) => Promise<boolean>;
+export interface PlaywrightBrowserRuntimeOptions extends HostChromiumOptions {
   readonly launch: (
     executablePath: string,
     onProcessStarted?: ProviderProcessStartedListener,
@@ -544,18 +540,7 @@ interface RecordingEnd {
   readonly facts: Promise<RecordedTabFacts>;
 }
 
-export const DEFAULT_BROWSER_EXECUTABLE_CANDIDATES = [
-  ...(process.env.OCTANT_BROWSER_EXECUTABLE === undefined
-    ? []
-    : [process.env.OCTANT_BROWSER_EXECUTABLE]),
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/Applications/Chromium.app/Contents/MacOS/Chromium",
-  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-  "/usr/bin/google-chrome",
-  "/usr/bin/google-chrome-stable",
-  "/usr/bin/chromium",
-  "/usr/bin/chromium-browser",
-] as const;
+export { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "./hostChromium";
 
 export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   readonly #options: PlaywrightBrowserRuntimeOptions;
@@ -617,18 +602,19 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
   #browser: PlaywrightBrowserPort | undefined;
   #launching: Promise<PlaywrightBrowserPort> | undefined;
   #launchGeneration = 0;
-  #executablePath: string | undefined;
+  readonly #chromium: HostChromium;
   #browserPid: number | undefined;
   #receipt: OwnedProcessReceiptHandle = { ready: Promise.resolve(), remove: async () => undefined };
   #receiptReady: Promise<void> = Promise.resolve();
 
   constructor(options: PlaywrightBrowserRuntimeOptions) {
     this.#options = options;
+    this.#chromium = chromiumFor(options);
     this.#downloadWatch = new DownloadFolderWatch(options.downloadFolder);
   }
 
   async available(): Promise<boolean> {
-    return (await this.#resolveExecutable()) !== undefined;
+    return this.#browser !== undefined || this.#chromium.available();
   }
 
   async createContext(
@@ -646,7 +632,7 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       throw new BrowserProfileUnavailableError();
     }
     if (this.#contexts.has(contextId)) throw new Error("Browser context already exists.");
-    const browser = await this.#ensureBrowser();
+    const browser = await this.#ensureBrowser(signal);
     throwIfAborted(signal);
     // Certificate acceptance belongs to this one context. The host has already
     // refused the flag unless every allowed origin is a loopback HTTPS origin
@@ -2758,16 +2744,20 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
     return () => this.#processExitListeners.delete(listener);
   }
 
-  async #ensureBrowser(): Promise<PlaywrightBrowserPort> {
+  async #ensureBrowser(signal?: AbortSignal): Promise<PlaywrightBrowserPort> {
     if (this.#browser !== undefined) return this.#browser;
     if (this.#launching !== undefined) return this.#launching;
     const generation = this.#launchGeneration;
-    const executablePath = await this.#resolveExecutable();
+    const executablePath = await this.#chromium.resolve(signal);
+    if (signal !== undefined) throwIfAborted(signal);
     if (executablePath === undefined)
       throw new Error("No supported Chromium executable was found.");
     if (this.#launchGeneration !== generation) {
       throw new Error("Browser runtime was closed during launch.");
     }
+    // Other tabs may have been waiting on the same first-use installation.
+    if (this.#browser !== undefined) return this.#browser;
+    if (this.#launching !== undefined) return this.#launching;
     this.#launching = this.#options
       .launch(executablePath, (process) => this.#persistBrowserProcess(process))
       .then(async (browser) => {
@@ -2820,16 +2810,6 @@ export class PlaywrightBrowserRuntime implements BrowserRuntimePort {
       if (this.#launching === launching) this.#launching = undefined;
       throw error;
     }
-  }
-
-  async #resolveExecutable(): Promise<string | undefined> {
-    if (this.#executablePath !== undefined) return this.#executablePath;
-    for (const candidate of this.#options.executableCandidates) {
-      if (!isAbsolute(candidate) || !(await this.#options.executable(candidate))) continue;
-      this.#executablePath = candidate;
-      return candidate;
-    }
-    return undefined;
   }
 
   async #page(contextId: BrowserContextId, signal: AbortSignal): Promise<PlaywrightPagePort> {
@@ -4699,15 +4679,6 @@ export function createPlaywrightBrowserRuntime(
   > = {},
 ): PlaywrightBrowserRuntime {
   return new PlaywrightBrowserRuntime({
-    executableCandidates: DEFAULT_BROWSER_EXECUTABLE_CANDIDATES,
-    executable: async (path) => {
-      try {
-        await access(path, constants.X_OK);
-        return true;
-      } catch {
-        return false;
-      }
-    },
     // Downloads arrive here, in a private folder that is emptied when the
     // browser starts, and the runtime watches it to stop a file at the cap.
     downloadFolder: browserDownloadHoldRoot("headless", dataDirectory),

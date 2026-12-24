@@ -197,6 +197,52 @@ describe("mobileInboxClient", () => {
     }
   });
 
+  it("keeps older Done marks separate from settlement, review and receipts", () => {
+    const rows = normalizeMobileInbox({
+      hostId,
+      chatThreads: [],
+      workThreads: [{ ...workThread, completionConfirmed: true }],
+      codeThreads: [
+        decodeCodeThread({ ...codeThread, markedDoneAt: mid }),
+        decodeCodeThread({
+          ...codeThread,
+          id: "10000000-0000-4000-8000-000000000002",
+          completionReceiptId: "10000000-0000-4000-8000-000000000003",
+        }),
+      ],
+    });
+    expect(rows.find((row) => row.threadId === workThread.id)?.legacyDone).toBe(true);
+    expect(rows.find((row) => row.threadId === codeThread.id)?.legacyDone).toBe(true);
+    expect(rows.filter((row) => row.legacyDone)).toHaveLength(2);
+    expect(rows.every((row) => row.completedAt === undefined)).toBe(true);
+  });
+
+  it("keeps Reopen and automatic settlement choices on the bounded list", () => {
+    const row = { lifecycle: "active", updatedAt: now, title: "Task", version: 4 };
+    const listed = mobileRowsFromThreadList(
+      hostId,
+      decodeThreadListPage({
+        version: 1,
+        shelf: "current",
+        rows: [
+          { ...row, mode: "code", threadId: codeThread.id, legacyDone: true },
+          { ...row, mode: "work", threadId: workThread.id, legacyDone: true, autoSettle: "never" },
+          {
+            ...row,
+            mode: "chat",
+            threadId: chatThread.id,
+            completedAt: mid,
+            settledBy: "inactivity",
+          },
+        ],
+      }),
+    );
+    expect(listed[0]).toMatchObject({ legacyDone: true, version: 4 });
+    expect(listed[1]).toMatchObject({ legacyDone: true, autoSettle: "never" });
+    expect(listed[2]).toMatchObject({ completedAt: mid, settledBy: "inactivity" });
+    expect(listed[2]).not.toHaveProperty("legacyDone");
+  });
+
   it("keeps pins on every mode's fallback rows and omits false", () => {
     const rows = normalizeMobileInbox({
       hostId,

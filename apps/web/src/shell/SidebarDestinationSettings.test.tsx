@@ -55,22 +55,20 @@ describe("SidebarDestinationSettings", () => {
     render(
       <Editor start={{ order: [], visibility: [{ id: "linear-issues", visibility: "hidden" }] }} />,
     );
-    expect(names("Shown")).toEqual([
-      "New thread",
-      "Inbox",
-      "To-dos",
-      "Board",
-      "Issues",
-      "Pull requests",
-      "Projects",
-    ]);
-    expect(names("Under More")).toEqual(["Agents", "Automations", "Artifacts"]);
+    expect(names("Shown")).toEqual(["New thread", "Inbox", "Issues", "Pull requests", "Projects"]);
+    expect(names("Under More")).toEqual(["To-dos", "Board", "Agents", "Automations", "Artifacts"]);
     expect(names("Hidden")).toEqual(["Linear"]);
   });
 
   it("names the account menu as the second place while the sidebar has no More row", () => {
     render(<Editor moreEnabled={false} />);
-    expect(names("In the account menu")).toEqual(["Agents", "Automations", "Artifacts"]);
+    expect(names("In the account menu")).toEqual([
+      "To-dos",
+      "Board",
+      "Agents",
+      "Automations",
+      "Artifacts",
+    ]);
     expect(screen.queryByRole("region", { name: "Under More" })).toBeNull();
     expect(zone("Hidden")).toHaveTextContent("Nothing is hidden.");
   });
@@ -87,7 +85,7 @@ describe("SidebarDestinationSettings", () => {
     expect(names("Shown").slice(0, 2)).toEqual(["Inbox", "New thread"]);
   });
 
-  it("hides a destination from its menu, keeps the focus on it and clears back to the default", async () => {
+  it("hides the optional Board even from More, keeps the focus on it and clears back to the default", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(<Editor onChange={onChange} />);
@@ -103,7 +101,7 @@ describe("SidebarDestinationSettings", () => {
       expect(screen.getByRole("button", { name: "Where Board goes" })).toHaveFocus(),
     );
 
-    await choose(user, "Board", "Show in the sidebar");
+    await choose(user, "Board", "Put under More");
     expect(onChange).toHaveBeenLastCalledWith(untouched);
   });
 
@@ -118,7 +116,7 @@ describe("SidebarDestinationSettings", () => {
     expect(drag("Inbox", zone("Hidden"))).toBe(false);
     expect(names("Hidden")).toEqual([]);
     await user.click(screen.getByRole("button", { name: "Move Inbox down" }));
-    expect(names("Shown").slice(0, 3)).toEqual(["New thread", "To-dos", "Inbox"]);
+    expect(names("Shown").slice(0, 3)).toEqual(["New thread", "Issues", "Inbox"]);
   });
 
   it("promotes a destination from under More and puts it back", async () => {
@@ -138,13 +136,13 @@ describe("SidebarDestinationSettings", () => {
   it("offers a primary destination no place under More, where the sidebar would not draw it", async () => {
     const user = userEvent.setup();
     render(<Editor />);
-    await user.click(screen.getByRole("button", { name: "Where Board goes" }));
+    await user.click(screen.getByRole("button", { name: "Where Projects goes" }));
     expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
       "Hide",
     ]);
     await user.keyboard("{Escape}");
-    expect(drag("Board", zone("Under More"))).toBe(false);
-    expect(names("Shown")).toContain("Board");
+    expect(drag("Projects", zone("Under More"))).toBe(false);
+    expect(names("Shown")).toContain("Projects");
   });
 
   it("moves a destination within its place with the arrows, which stop at the ends", async () => {
@@ -154,24 +152,24 @@ describe("SidebarDestinationSettings", () => {
 
     await user.click(screen.getByRole("button", { name: "Move Inbox down" }));
     expect(onChange).toHaveBeenLastCalledWith({
-      order: ["new-thread", "todos", "inbox"],
+      order: ["new-thread", "todos", "board", "github-issues", "inbox"],
       visibility: [],
     });
-    expect(screen.getByText("Inbox moved to position 3 of 8.")).toBeInTheDocument();
+    expect(screen.getByText("Inbox moved to position 3 of 6.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Move New thread up" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Move Projects down" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move Agents up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move To-dos up" })).toBeDisabled();
   });
 
   it("moves a destination dragged by its handle onto a row's place, in its own list or another", () => {
     render(<Editor />);
     expect(drag("Artifacts", row("Agents"))).toBe(true);
-    expect(names("Under More")).toEqual(["Artifacts", "Agents", "Automations"]);
-    expect(screen.getByText("Artifacts moved to position 1 of 3.")).toBeInTheDocument();
+    expect(names("Under More")).toEqual(["To-dos", "Board", "Artifacts", "Agents", "Automations"]);
+    expect(screen.getByText("Artifacts moved to position 3 of 5.")).toBeInTheDocument();
 
     expect(drag("Agents", row("New thread"))).toBe(true);
     expect(names("Shown")[0]).toBe("Agents");
-    expect(screen.getByText("Agents moved to Shown, position 1 of 9.")).toBeInTheDocument();
+    expect(screen.getByText("Agents moved to Shown, position 1 of 7.")).toBeInTheDocument();
   });
 
   it("takes a row dropped on a place that holds none", () => {

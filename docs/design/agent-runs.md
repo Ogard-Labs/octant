@@ -169,17 +169,34 @@ child read authority, and never resolve a client-supplied filesystem path. Summa
 polling carries metadata only. The existing Review surface opens the saved diff
 without checkout mutation or parent-file navigation. Chat, Work, Plan, legacy
 sessions without a baseline, and unavailable captures report review unavailable;
-a parent checkout is never substituted. Reviewing a run measures its branch
-against its confirmed delivery base, remote-tracking ref first; mergeability is
-asked of Git and an unknown answer refused; comparing attempts ranks nothing.
-Merging a run into the checkout is explicit, approval-gated, and journaled,
-uses `--no-ff`, aborts an incomplete merge, and is refused when branch, base,
-or reviewed head changed, the checkout is unreadable, dirty, or on another
-branch, or Git reports conflicts.
+a parent checkout is never substituted.
 Parent and child scope checks precede reads, streams recheck scope before each
 frame, and a parent purge removes all generations' text and evidence. Nested
 observations retain the authorized root thread and identify their managed parent
 separately. Result reads do not consume or acknowledge delivery.
+
+When linked threads have Code outcomes, **Outcomes** compares the attempts
+without ranking them. The host reads each branch against its confirmed
+delivery base, remote-tracking ref first. Label each path as committed,
+uncommitted or both. Count it once per attempt, including when the worktree
+has further edits to a committed file. Mark paths shared across attempts
+even when only working changes overlap. Sharing a path alone says nothing
+about whether Git can merge the branch. Only the latest review for the
+current source thread can update the comparison. An unavailable review
+shows **Not reviewed yet** without zero counts. If the host refuses a merge
+as stale, keep its explanation and withdraw that attempt's result until
+the person chooses **Re-read**. Never retry the merge automatically.
+
+The [comparison and merge policy](../../packages/domain/src/parallelRunPolicy.ts)
+checks for uncommitted changes first, even with no commits or a clean branch
+diff, because a merge would leave those changes behind. Next, zero commits
+ahead or Git reporting nothing to merge means there is nothing to bring home.
+Show a conflict and an unknown merge result separately. Offer **Bring it home**
+only for a reviewed run with commits, no working changes and a clean Git
+result. Readiness grants no authority. The host rechecks the run and refuses
+a changed branch, base or reviewed head. The base checkout must be readable,
+clean and on the base branch. Merging is explicit, approval-gated and
+journaled, uses `--no-ff` and aborts an incomplete merge.
 
 Settled managed attempts record active milliseconds and the chosen limit through the existing subject-owned result evidence, atomically with lifecycle persistence. Waiting intervals are excluded. The child detail shows its latest recorded attempt and cumulative recorded time, and labels historical, cancelled or lost-startup gaps as unavailable rather than inventing wall-time totals. Existing cumulative Project/thread ceilings remain independent and authoritative.
 
@@ -837,20 +854,29 @@ each effect, including queued starts and resume.
 
 ### Compare alternatives
 
-Reuse the [Code composer](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
-picker. Today [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
-creates threads independently. For comparison, submit one request with 2–4
-distinct ready `(providerInstanceId, modelId)` pairs. Effort cannot distinguish
-duplicates. Resolve the reviewed base once. Give each entrant the same prompt,
+The [Code comparison preview](thread-view.md#preview-comparison) checks
+the setup locally. The [selection policy](../../packages/domain/src/codeComparisonPolicy.ts)
+requires 2–4 distinct `(providerInstanceId, modelId)` pairs. Effort cannot
+distinguish duplicates. Use the current Code picker catalog. Each instance
+must be enabled and report `ready`. Exclude hidden, unavailable and Chat-only
+models, pairs outside the Project’s provider policy and accounts with a
+reported active usage limit. A changed provider configuration requires a
+fresh selection. Check the optional text against the single-line limit
+below before treating blank input as no check. This preview establishes
+neither a pinned base nor permission to run.
+
+[Sending to several models](thread-view.md#start-and-stay-and-one-prompt-on-several-models)
+still calls [`startEachModel`](../../apps/web/src/code/composer/codeFanOut.ts)
+to create independent threads. The following execution design remains a
+proposal. Submit the comparison as one request with the same selection
+rules. Resolve the reviewed base once. Give each entrant the same prompt,
 quotes and attachments and a separate ordinary Code thread and managed worktree.
 Link origin, comparison and entrants both ways. From a new draft, use the first
 created thread as the return link. No coordinator or extra billed lead.
 
-Reuse the pinned `sourceRevision`, `startFromOrigin: false`, local delivery and
-turn lookup of [`benchmarkCodePort.ts`](../../apps/server/src/benchmarks/benchmarkCodePort.ts)
-under the caller's scope. The [benchmark runner](model-benchmarks.md#benchmarks-and-code-cases)
-uses host authority, permits a Plan default to become Ask first and archives
-settled cells. None of those choices carries over. Confirm the managed receipt,
+Use the pinned `sourceRevision`, `startFromOrigin: false`, local delivery and
+turn lookup under the caller's scope. Respect the Project's Plan default and
+keep each thread available after its turn. Confirm the managed receipt,
 binding, branch and starting commit before dispatch. Preserve existing setup
 and dependency-copy permissions. Record partial setup failures and every
 created resource. One provider failure leaves the other entrants running.
@@ -863,8 +889,7 @@ Capture the head, index and working tree identities with the diff. Label
 truncated lists and stale evidence.
 
 At admission enforce one optional single-line command of at most 500
-characters. The benchmark schema alone allows 1,000 and line breaks. Run
-once per completed entrant via [`benchmarkCheckCommand.ts`](../../apps/server/src/benchmarks/benchmarkCheckCommand.ts)
+characters. Run it once per completed entrant
 with confinement, network off, private home and temporary files, a ten-minute
 timeout and at most 4 KiB of redacted output. Never fall back to an unconfined
 shell. Distinguish no check, unavailable, timeout, failure and success.
@@ -1015,9 +1040,9 @@ affected work under host lifecycle controls. Record revocation separately.
 ### Verification matrix
 
 The examples use synthetic provider instances A and B. The current picker,
-Canvas validator, plan preview, helper dependency policy, branch integration
-preflight, Board preview and pinned checkout command can exercise the inputs offline. The
-live runs below remain proposed.
+run comparison, Canvas validator, plan preview, helper dependency policy,
+branch integration preflight, Board preview and pinned checkout command can
+exercise the inputs offline. The live runs below remain proposed.
 
 | Exercise                                                                             | Required evidence                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

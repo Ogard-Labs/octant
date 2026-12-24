@@ -346,7 +346,7 @@ function routineWords(request: RoutineAgentRequest): {
       const targetRef = `thread ${String(request.targetThreadId).slice(0, 8)}${
         request.targetMemberId === undefined ? "" : " on another computer"
       }`;
-      const conditionText = request.condition === "done" ? "is marked done" : "finishes its turn";
+      const conditionText = request.condition === "done" ? "is settled" : "finishes its turn";
       const effectText =
         request.action === "same-thread"
           ? request.mode === "chat"

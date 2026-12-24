@@ -20,6 +20,7 @@ import {
 
 /** A Code child as the Code services see it: its own thread, in its own worktree. */
 export interface AgentRunChildCodeThread {
+  readonly parent: CodeThread;
   readonly thread: CodeThread;
   readonly checkout: CodeCheckoutIdentity;
   readonly folder: string;
@@ -94,6 +95,7 @@ export class AgentRunChildCodeThreads {
     );
     const { fullAccessSandbox: _sandbox, workingFolderId: _folder, ...shared } = parent;
     return {
+      parent,
       thread: {
         ...shared,
         id: decodeCodeThreadId(host.runId),

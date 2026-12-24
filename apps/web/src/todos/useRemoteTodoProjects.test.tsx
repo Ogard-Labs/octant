@@ -1,11 +1,12 @@
+import { decodeTodoListView } from "@octant/contracts/todos";
 import { decodeHostId } from "@octant/contracts/host";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type {
   FederatedHostTransportSlot,
   HostFederationTransports,
   RemoteSessionBridge,
 } from "@octant/client-runtime";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { todoThreadKey, todoThreadStates } from "./todoThreadModel";
 import { useRemoteTodoProjects } from "./useRemoteTodoProjects";
 
@@ -14,16 +15,19 @@ const remoteReads = vi.hoisted(() => ({
   chatNavigation: vi.fn(),
   codeNavigation: vi.fn(),
   workNavigation: vi.fn(),
+  isCurrent: vi.fn(() => true),
 }));
 
-vi.mock("../remote/remoteProductClients", () => ({
-  createRemoteProductClients: () => ({
-    project: { bootstrap: remoteReads.projectBootstrap },
+vi.mock("../host/pairedComputerNavigation", () => {
+  const reader = {
+    isCurrent: remoteReads.isCurrent,
+    listProjects: remoteReads.projectBootstrap,
     chat: { navigation: remoteReads.chatNavigation },
-    code: { navigation: remoteReads.codeNavigation },
+    forTodos: remoteReads.codeNavigation,
     workThread: { navigation: remoteReads.workNavigation },
-  }),
-}));
+  };
+  return { pairedComputerNavigation: () => reader };
+});
 
 const hostId = decodeHostId("22222222-2222-4222-8222-222222222222");
 const bridge = {} as unknown as RemoteSessionBridge;
@@ -45,7 +49,68 @@ const transports: HostFederationTransports = {
   disconnectAll: () => undefined,
 };
 
+const linkedTodos = decodeTodoListView({
+  kind: "todo-list",
+  hostId,
+  todos: ["chat", "code"].map((mode, i) => ({
+    id: "55555555-5555-4555-8555-55555555555" + String(i),
+    title: "Check status",
+    notes: "",
+    projects: [],
+    tags: [],
+    state: "open",
+    threads: [
+      { hostId, mode: "work", threadId: "10000000-0000-4000-8000-000000000100" },
+      { hostId, mode, threadId: "10000000-0000-4000-8000-000000000101" },
+    ],
+    rank: i,
+    version: 1,
+    createdAt: "2026-11-16T10:00:00.000Z",
+    updatedAt: "2026-11-16T10:00:00.000Z",
+  })),
+}).todos;
+
 describe("paired to-do thread navigation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("stops reads while closed and skips thread lists for placement-only reads", async () => {
+    remoteReads.projectBootstrap.mockResolvedValue({ active: [] });
+    const { rerender, unmount } = renderHook(
+      ({ enabled, revision }) =>
+        useRemoteTodoProjects(enabled ? transports : undefined, revision, undefined),
+      { initialProps: { enabled: false, revision: 0 } },
+    );
+    rerender({ enabled: false, revision: 1 });
+    expect(remoteReads.projectBootstrap).not.toHaveBeenCalled();
+    rerender({ enabled: true, revision: 2 });
+    await waitFor(() => expect(remoteReads.projectBootstrap).toHaveBeenCalledTimes(1));
+    rerender({ enabled: false, revision: 3 });
+    window.dispatchEvent(new Event("online"));
+    expect(remoteReads.projectBootstrap).toHaveBeenCalledTimes(1);
+    expect(remoteReads.chatNavigation).not.toHaveBeenCalled();
+    expect(remoteReads.workNavigation).not.toHaveBeenCalled();
+    expect(remoteReads.codeNavigation).not.toHaveBeenCalled();
+    unmount();
+  });
+  it("drops replies after the session is replaced on the same bridge", async () => {
+    const delayed = Promise.withResolvers<unknown>();
+    remoteReads.projectBootstrap.mockReturnValueOnce(delayed.promise);
+    remoteReads.chatNavigation.mockResolvedValueOnce({ threads: [] });
+    remoteReads.codeNavigation.mockResolvedValueOnce({ threads: [], runtime: [] });
+    const { result, unmount } = renderHook(() => useRemoteTodoProjects(transports, 0, linkedTodos));
+    await waitFor(() => expect(remoteReads.projectBootstrap).toHaveBeenCalledOnce());
+    remoteReads.isCurrent.mockReturnValue(false);
+    await act(async () => {
+      delayed.resolve({ active: [{ lifecycle: "active" }] });
+    });
+    expect(result.current.projects).toEqual([]);
+    expect(result.current.threadRows).toEqual([]);
+    remoteReads.isCurrent.mockReturnValue(true);
+    unmount();
+  });
+
   it("keeps a completed Chat thread when Code navigation fails", async () => {
     const completedAt = "2026-11-14T10:00:00.000Z";
     remoteReads.projectBootstrap.mockResolvedValue({ active: [] });
@@ -60,15 +125,22 @@ describe("paired to-do thread navigation", () => {
           followUpOpen: false,
           completedAt,
         },
+        {
+          id: "10000000-0000-4000-8000-000000000102",
+          title: "Unrelated conversation",
+          executing: true,
+        },
       ],
     });
     remoteReads.codeNavigation.mockRejectedValue(new Error("Code navigation is unavailable"));
     remoteReads.workNavigation.mockResolvedValue({ threads: [], runtime: [] });
 
-    const { result, unmount } = renderHook(() => useRemoteTodoProjects(transports, 0));
+    const { result, unmount } = renderHook(() => useRemoteTodoProjects(transports, 0, linkedTodos));
     await waitFor(() => expect(result.current.threadRows).toHaveLength(1));
     const hostRows = result.current.threadRows[0];
     if (hostRows === undefined) throw new Error("The authorized host rows were not retained.");
+    expect(remoteReads.codeNavigation).toHaveBeenCalledTimes(1);
+    expect(remoteReads.workNavigation).not.toHaveBeenCalled();
     expect(hostRows.code).toEqual([]);
     expect(hostRows.chat).toMatchObject([
       { threadId: "10000000-0000-4000-8000-000000000101", completedAt },
@@ -85,7 +157,7 @@ describe("paired to-do thread navigation", () => {
           threadId: "10000000-0000-4000-8000-000000000101",
         }),
       ),
-    ).toMatchObject({ phase: "done", label: "Done" });
+    ).toMatchObject({ phase: "done", label: "Settled" });
 
     unmount();
   });

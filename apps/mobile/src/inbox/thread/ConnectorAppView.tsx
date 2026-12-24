@@ -4,7 +4,7 @@ import { radii, space, typography, useTheme } from "../../../design-system";
 import { formatScreenshotSafeLabel } from "../../security/screenshotSafeLabel";
 import { Icon } from "../../ui/Icon";
 import { Text } from "../../ui/Text";
-import { ConnectorAppPage } from "./ConnectorAppPage";
+import { ConnectorAppSlot, useAppExpansion } from "./ConnectorAppStage";
 import type {
   ConnectorAppToolCall,
   ConnectorAppSurface,
@@ -15,7 +15,8 @@ import {
   askForConnectorAppRequest,
   connectorAppLeftOutNote,
   connectorAppOpening,
-  connectorAppPageUrl,
+  loadConnectorAppSource,
+  type ConnectorAppSource,
   type ConnectorAppTurn,
   type KeptConnectorApp,
 } from "./connectorApp";
@@ -26,12 +27,12 @@ type AppState =
   /** Waiting for Run: in Strict, after Stop, or after the page was stopped. */
   | { readonly kind: "waiting"; readonly app: KeptConnectorApp; readonly note?: string }
   | { readonly kind: "starting"; readonly app: KeptConnectorApp }
-  | { readonly kind: "running"; readonly app: KeptConnectorApp; readonly page: string };
+  | { readonly kind: "running"; readonly app: KeptConnectorApp; readonly page: ConnectorAppSource };
 
 /**
  * The interactive app a connector's tool named, drawn under the turn's calls.
- * The host serves the page under its own policy with the app adapter already
- * in it, so the page is its own parent and the phone passes it no messages.
+ * The paired transport delivers a ticketed page to a sandbox inside the
+ * phone's WebView. Older hosts may offer a direct page instead.
  * It runs on open unless Strict holds it for Run. Stop is a native control
  * outside the WebView, which the page cannot reach or draw over.
  */
@@ -45,6 +46,7 @@ export function ConnectorAppView(props: {
   // Only the newest request may set the state: a Stop or a second Run makes
   // an answer still in flight stale.
   const generation = useRef(0);
+  const loading = useRef<AbortController | undefined>(undefined);
   // The turn is rebuilt on every render; the app is asked for once per call.
   const turn = useRef(props.turn);
   turn.current = props.turn;
@@ -57,19 +59,27 @@ export function ConnectorAppView(props: {
       generation.current += 1;
       const mine = generation.current;
       setState({ kind: "starting", app });
-      const outcome = await askForConnectorApp(turn.current, toolCallId, true, schemeNow.current);
+      loading.current?.abort();
+      const controller = new AbortController();
+      loading.current = controller;
+      const owner = turn.current;
+      const outcome = await askForConnectorApp(
+        owner,
+        toolCallId,
+        true,
+        schemeNow.current,
+        controller.signal,
+      );
       if (mine !== generation.current) return;
       if (outcome.kind === "unavailable") {
         setState({ kind: "unavailable", reason: outcome.reason });
         return;
       }
-      const page =
-        outcome.page === undefined
-          ? undefined
-          : connectorAppPageUrl(turn.current.origin, outcome.page);
+      const page = await loadConnectorAppSource(owner, outcome, controller.signal);
+      if (mine !== generation.current) return;
       setState(
         page === undefined
-          ? { kind: "waiting", app: outcome, note: "The computer did not offer the app's page." }
+          ? { kind: "waiting", app: outcome, note: "The phone could not load the app's page." }
           : { kind: "running", app: outcome, page },
       );
     },
@@ -91,11 +101,13 @@ export function ConnectorAppView(props: {
       }
     })();
     return () => {
+      loading.current?.abort();
       generation.current += 1;
     };
   }, [start, toolCallId]);
 
   const stop = useCallback((note?: string) => {
+    loading.current?.abort();
     generation.current += 1;
     setState((current) =>
       current.kind === "running" || current.kind === "starting"
@@ -136,6 +148,23 @@ export function ConnectorAppView(props: {
     [colors],
   );
 
+  const expansion = useAppExpansion(props.testID);
+  const page = useMemo(
+    () =>
+      state.kind !== "running"
+        ? undefined
+        : {
+            ask,
+            askHost,
+            frameOrigins: state.app.frameOrigins,
+            permissions: state.app.permissions,
+            source: state.page,
+            stop,
+            title: `App from ${formatScreenshotSafeLabel(state.app.serverName)}`,
+          },
+    [ask, askHost, state, stop],
+  );
+
   if (state.kind === "asking") return null;
   if (state.kind === "unavailable") {
     return (
@@ -148,26 +177,43 @@ export function ConnectorAppView(props: {
   const leftOut = connectorAppLeftOutNote(app.leftOut);
   const name = `App from ${formatScreenshotSafeLabel(app.serverName)}`;
   const running = state.kind === "running";
+  const canStop = running || state.kind === "starting";
   return (
     <View accessibilityLabel={name} style={styles.stack} testID={props.testID}>
       <View style={styles.bar}>
         <Text numberOfLines={1} style={styles.label}>
           {`${name} · outside content`}
         </Text>
+        {running && expansion !== undefined ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Full screen"
+            accessibilityState={{ disabled: expansion.blocked }}
+            disabled={expansion.blocked}
+            onPress={expansion.expand}
+            hitSlop={6}
+            style={styles.action}
+            testID={`${props.testID}-fullscreen`}
+          >
+            <Icon
+              color={expansion.blocked ? colors.textSecondary : colors.accent}
+              name="expand-outline"
+              size={16}
+            />
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: state.kind === "starting" }}
-          disabled={state.kind === "starting"}
           hitSlop={6}
-          onPress={() => (running ? stop() : void start(app))}
+          onPress={() => (canStop ? stop() : void start(app))}
           style={styles.action}
-          testID={`${props.testID}-${running ? "stop" : "run"}`}
+          testID={`${props.testID}-${canStop ? "stop" : "run"}`}
         >
-          <Icon color={colors.accent} name={running ? "stop" : "play-outline"} size={12} />
-          <Text style={styles.actionText}>{running ? "Stop" : "Run"}</Text>
+          <Icon color={colors.accent} name={canStop ? "stop" : "play-outline"} size={12} />
+          <Text style={styles.actionText}>{canStop ? "Stop" : "Run"}</Text>
         </Pressable>
       </View>
-      {app.strict && !running ? (
+      {app.strict && !canStop ? (
         <Text style={styles.note}>Strict is on, so the app waits for Run and has no network.</Text>
       ) : null}
       {leftOut === undefined ? null : <Text style={styles.note}>{leftOut}</Text>}
@@ -176,19 +222,7 @@ export function ConnectorAppView(props: {
           {state.note}
         </Text>
       ) : null}
-      {running ? (
-        <ConnectorAppPage
-          ask={ask}
-          askHost={askHost}
-          // A new ticket is a new page.
-          frameOrigins={app.frameOrigins}
-          key={state.page}
-          permissions={app.permissions}
-          src={state.page}
-          stop={stop}
-          title={name}
-        />
-      ) : null}
+      {page === undefined ? null : <ConnectorAppSlot id={props.testID} page={page} />}
     </View>
   );
 }

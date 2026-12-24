@@ -16,6 +16,7 @@ import {
 } from "@octant/theme/terminal-colors";
 import type { XtermAdapterRuntime, XtermAdapterSession } from "./XtermTerminalAdapter";
 import { DEFAULT_TERMINAL_SCROLLBACK_LINES } from "./terminalPreferences";
+import { followTerminalClipboard } from "./terminalClipboard";
 import { disambiguatedKey, followKeyboardProtocol } from "./terminalKeyboardProtocol";
 import { isApplePlatform } from "../platform";
 import { cssColorToHex } from "../theme/cssColorHex";
@@ -109,6 +110,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   const answers = () => replaying === 0 && answering.answers();
   const queries = silenceQueriesUnless(terminal, answers);
   const keyboard = followKeyboardProtocol(terminal, answers);
+  const clipboard = followTerminalClipboard(terminal);
   const links = terminal.registerLinkProvider({
     provideLinks: (bufferLine, callback) =>
       callback(printedLinks(terminal, bufferLine, activateLink)),
@@ -171,7 +173,9 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   });
 
   return {
-    appendOutput: (chunk) => {
+    appendOutput: (chunk, source) => {
+      if (interactive && source === "live") clipboard.append(chunk);
+      else clipboard.reset();
       if (chunk === "") return;
       // Direct appends do not retain a transcript copy in memory, so any
       // subsequent legacy setOutput call must reset instead of slicing stale text.
@@ -182,6 +186,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       // Clear scrollback and viewport without calling reset(), so active PTY
       // modes (alternate screen, bracketed paste, application cursor) stay intact.
       output = null;
+      clipboard.reset();
       terminal.clear();
     },
     dispose: () => {
@@ -196,6 +201,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       findResults.dispose();
       links.dispose();
       linksOnReturn.dispose();
+      clipboard.dispose();
       keyboard.dispose();
       queries.dispose();
       answering.dispose();
@@ -225,6 +231,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     readSelection: () => terminal.getSelection(),
     replaceOutput: (nextOutput, opening) => {
       output = nextOutput;
+      clipboard.reset();
       keyboard.reset();
       terminal.reset();
       if (nextOutput !== "") replay(nextOutput, opening === true);
@@ -234,10 +241,12 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     },
     setInteractive: (next) => {
       interactive = next;
+      if (!interactive) clipboard.reset();
       terminal.options.disableStdin = !next;
     },
     setOutput: (nextOutput) => {
       if (nextOutput === output) return;
+      clipboard.reset();
       if (output !== null && nextOutput.startsWith(output)) {
         terminal.write(nextOutput.slice(output.length));
       } else {

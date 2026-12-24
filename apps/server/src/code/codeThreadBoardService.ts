@@ -55,13 +55,8 @@ export interface CodeBoardThreadSource {
 }
 
 /**
- * Live runtime activity for a thread derived from the operation runtime works.
- * `executing` is true while a provider turn, tool, or subagent is actively
- * running. `waiting` covers runtime wait signals — pending approval or input, an
- * unresolved outcome, or an interrupted agent turn — that should surface a
- * Waiting status even when the delivery target is not itself waiting. The
- * delivery target's own satisfaction is evaluated separately by the metadata
- * projection and is not repeated here.
+ * A turn, tool or child can be executing while another operation needs
+ * input. Keep these signals independent of checkout and review evidence.
  */
 export interface CodeBoardRuntimeActivity {
   readonly executing: boolean;
@@ -72,6 +67,11 @@ export interface CodeBoardRuntimeActivity {
   readonly unconfirmedPullRequestSteps?: CodeBoardCard["unconfirmedPullRequestSteps"];
   /** The latest finished turn closed by asking the person to decide; absent means none. */
   readonly decisionPending?: boolean;
+  /**
+   * The thread's own latest turn ran to its end, so its card is Finished until
+   * the thread is settled. It never says that the work is complete.
+   */
+  readonly latestTurnEnded?: true;
 }
 
 export interface CodeBoardRuntimeSource {
@@ -116,15 +116,16 @@ export interface CodeBoardMetadataSource {
   ): CodeThreadOperationalMetadataView | Promise<CodeThreadOperationalMetadataView>;
 }
 
-export function boardRuntimeActivityFromWorks(
+/**
+ * The latest turn is the one that started last, read from the durable
+ * chronology the projection assigns each record. `updatedAt` cannot answer
+ * this: two turns can share a millisecond, and a record keeps the time it
+ * last moved rather than the time it began, so an older turn that a restart
+ * rewrote would otherwise outrank the turn that ran after it.
+ */
+function latestProviderTurn(
   works: ReadonlyArray<CodeBoardRuntimeWorkRecord>,
-  live: { readonly turnParkedOnPerson?: boolean } = {},
-): CodeBoardRuntimeActivity {
-  // The latest turn is the one that started last, read from the durable
-  // chronology the projection assigns each record. `updatedAt` cannot answer
-  // this: two turns can share a millisecond, and a record keeps the time it
-  // last moved rather than the time it began, so an older turn that a restart
-  // rewrote would otherwise outrank the turn that ran after it.
+): CodeBoardRuntimeWorkRecord | undefined {
   let latestTurn: CodeBoardRuntimeWorkRecord | undefined;
   for (const entry of works) {
     if (entry.work.kind !== "provider-turn") continue;
@@ -132,6 +133,19 @@ export function boardRuntimeActivityFromWorks(
       latestTurn = entry;
     }
   }
+  return latestTurn;
+}
+
+/** Whether the thread's own latest turn ran to its end: not failed, stopped or cut off. */
+export function latestCodeTurnEnded(works: ReadonlyArray<CodeBoardRuntimeWorkRecord>): boolean {
+  return latestProviderTurn(works)?.work.state === "completed";
+}
+
+export function boardRuntimeActivityFromWorks(
+  works: ReadonlyArray<CodeBoardRuntimeWorkRecord>,
+  live: { readonly turnParkedOnPerson?: boolean } = {},
+): CodeBoardRuntimeActivity {
+  const latestTurn = latestProviderTurn(works);
   const contributing = works.filter(
     (entry) => entry.work.kind !== "provider-turn" || entry === latestTurn,
   );
@@ -434,9 +448,14 @@ function buildCard(
   outsideContent: CodeBoardCard["outsideContent"],
   finishedReceipt?: ThreadBoardFinishedMark,
 ): CodeBoardCard {
+  const { deliverySatisfaction } = metadata;
   const derivation = deriveThreadBoardStatus({
     deliverySatisfaction:
-      entry.withoutDelivery === true ? "pending" : metadata.deliverySatisfaction,
+      entry.withoutDelivery === true
+        ? "pending"
+        : deliverySatisfaction === "pending" && activity.latestTurnEnded === true
+          ? "waiting"
+          : deliverySatisfaction,
     executing: activity.executing,
     awaitingInput: activity.awaitingInput,
     interrupted: activity.interrupted,
@@ -452,7 +471,7 @@ function buildCard(
     status: derivation.status,
     statusReason: derivation.reason,
     outcomeKind: metadata.outcomeKind,
-    deliverySatisfaction: metadata.deliverySatisfaction,
+    deliverySatisfaction,
     providerInstanceId: entry.thread.providerInstanceId,
     modelId: entry.thread.modelId,
     executing: activity.executing,
@@ -508,10 +527,6 @@ function waitingReasonLabel(reason: CodeBoardCard["statusReason"]): string | und
       return "Asked you to decide how to continue.";
     case "interrupted":
       return "The last agent turn was interrupted.";
-    case "delivery-waiting":
-      // A state, not progress: nothing is running here. "Checking whether it is
-      // finished" stayed on a stopped thread's card for hours and read as live.
-      return "Not confirmed finished yet.";
     default:
       return undefined;
   }

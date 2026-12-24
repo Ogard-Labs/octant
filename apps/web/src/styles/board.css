@@ -894,21 +894,6 @@ ul.board-col-body {
   gap: var(--oct-space-1);
 }
 
-/* Mark done keeps a column of its own beside the row's facts. */
-.code-board__list .mark-done-menu > .issuerow {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.code-board__list .mark-done-menu > .issuerow > * {
-  grid-column: 1;
-}
-
-.code-board__list .mark-done-menu > .issuerow > .mark-done {
-  grid-column: 2;
-  grid-row: 1;
-  align-self: start;
-}
-
 .code-board__list .issuerow .issuerow-title,
 .code-board__list .issuerow .issuerow-meta {
   font-family: var(--oct-font-display);

@@ -3,6 +3,7 @@ import type { AutomationFormatOptions } from "./automationCenterModel";
 import { routineClockTime, routineDayLabel, routineScheduleLabel } from "@octant/domain";
 
 export { routineScheduleLabel };
+export { threadWaitPhrase } from "@octant/domain";
 
 /**
  * How a routine reads on a row.

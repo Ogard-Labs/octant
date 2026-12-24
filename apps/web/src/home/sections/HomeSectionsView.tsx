@@ -26,7 +26,7 @@ import {
 import { usePluginHomeWidgets } from "../../theme/pluginGrounds";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { activityRangeLabel } from "../ActivityRangeField";
-import type { HomeThreadCounts } from "../homeCounts";
+import { promisedRequests, type HomeThreadCounts } from "../homeCounts";
 import { HomeColumns } from "../HomeColumns";
 import { PROMISED_ROWS } from "../homeOutline";
 import { HomeCanvasBlockSection } from "./HomeCanvasBlockSection";
@@ -356,7 +356,9 @@ export function HomeSectionsView(props: HomeSectionsProps) {
             read === "activity" ? props.arranging?.activitySource : undefined,
           );
           const promised =
-            read === "waiting-requests" ? Math.min(props.counts.needYou, PROMISED_ROWS) : 0;
+            read === "waiting-requests"
+              ? Math.min(promisedRequests(props.counts), PROMISED_ROWS)
+              : 0;
           if (arrange === undefined) {
             if (state === "loading" && promised === 0) return null;
             if (recentStandsAside) return null;

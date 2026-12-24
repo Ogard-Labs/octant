@@ -190,7 +190,7 @@ describe("changing a thread's place in the list from the phone", () => {
     ]);
   });
 
-  it("renames, archives, restores and marks done through the commands the desktop sends", async () => {
+  it("renames, archives and restores through the commands the desktop sends", async () => {
     const { transport, sent } = recordingTransport(
       () => new Response(JSON.stringify({ message: "No." }), { status: 400 }),
     );
@@ -201,7 +201,6 @@ describe("changing a thread's place in the list from the phone", () => {
     await send("chat", { kind: "rename", title: "New name" });
     await send("work", { kind: "archive" });
     await send("code", { kind: "unarchive" });
-    await send("code", { kind: "mark-done" });
     expect(sent.map((entry) => [entry.path, entry.body])).toEqual([
       [
         "/api/chat/commands",
@@ -220,20 +219,22 @@ describe("changing a thread's place in the list from the phone", () => {
         "/api/code/commands",
         { kind: "change-code-thread-lifecycle", lifecycle: "active", threadId, expectedVersion: 5 },
       ],
-      ["/api/code/commands", { kind: "mark-code-thread-done", threadId, expectedVersion: 5 }],
     ]);
   });
 
-  it("refuses Mark done on a Work thread without asking the host, which needs its delivery target", async () => {
-    const { transport, sent } = recordingTransport(() => new Response("{}"));
-    const result = await setMobileThreadRest({
-      transport,
-      row: { mode: "work", threadId, version: 1 },
-      action: { kind: "mark-done" },
-    });
-    expect(sent).toEqual([]);
-    expect(result.status).toBe("refused");
-  });
+  it.each(["code", "work"] as const)(
+    "settles and reopens %s threads using only the versioned rest commands",
+    async (mode) => {
+      const { transport, sent } = recordingTransport(() => new Response("{}", { status: 400 }));
+      const row = { mode, threadId, version: 5 };
+      await setMobileThreadRest({ transport, row, action: { kind: "put-away" } });
+      await setMobileThreadRest({ transport, row, action: { kind: "reopen" } });
+      expect(sent.map((entry) => entry.body)).toEqual([
+        { kind: `complete-${mode}-thread`, threadId, expectedVersion: 5 },
+        { kind: `reopen-${mode}-thread`, threadId, expectedVersion: 5 },
+      ]);
+    },
+  );
 
   it("shows the host's refusal when an archive carries a stale version", async () => {
     const { transport } = recordingTransport(() => new Response("{}", { status: 409 }));

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -170,11 +170,8 @@ describe("Finished since you looked", () => {
     ]);
     await user.click(within(section).getByRole("button", { name: "Open Plan the week" }));
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(chat);
-    // Mark done is the board's to offer: Chat has no delivery to confirm.
-    await user.click(screen.getByRole("button", { name: "More for Plan the week" }));
-    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
-      "Open thread",
-    ]);
+    // Nothing asks the person to mark a finished thread done.
+    expect(screen.queryByRole("button", { name: /^More for/ })).toBeNull();
   });
 
   it("offers Review where files changed and Open elsewhere", async () => {
@@ -199,28 +196,6 @@ describe("Finished since you looked", () => {
     expect(onReview).toHaveBeenCalledExactlyOnceWith(boardEntry(withFiles));
     await user.click(within(section).getByRole("button", { name: "Open Search in place" }));
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(unopened(without));
-  });
-
-  it("marks a thread Done from the row's menu and reads the board again once the host took it", async () => {
-    const user = userEvent.setup();
-    const reread = vi.fn();
-    const onMarkDone = vi.fn(async () => true);
-    const card = workBoardCard("01", "Draft the brief");
-    renderSection("finished", finished([card], { board: { reread }, finished: { onMarkDone } }));
-    await findSection(HEADING);
-    await user.click(screen.getByRole("button", { name: "More for Draft the brief" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Mark done" }));
-    expect(onMarkDone).toHaveBeenCalledExactlyOnceWith(
-      { mode: "work", threadId: String(card.threadId) },
-      reread,
-    );
-    await waitFor(() => expect(reread).toHaveBeenCalledTimes(1));
-
-    onMarkDone.mockResolvedValue(false);
-    await user.click(screen.getByRole("button", { name: "More for Draft the brief" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Mark done" }));
-    await waitFor(() => expect(onMarkDone).toHaveBeenCalledTimes(2));
-    expect(reread).toHaveBeenCalledTimes(1);
   });
 });
 

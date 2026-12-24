@@ -69,7 +69,7 @@ function Section(props: {
   readonly onSelectPullRequest?: ((row: CoordinatorWorkerRow) => void) | undefined;
 }) {
   const headingId = useId();
-  const folded = props.state === "done" || props.state === "put-away";
+  const folded = props.state === "settled";
   const [shown, setShown] = useState(!folded);
   if (props.rows.length === 0) return null;
   const presentation = WORKER_STATE_PRESENTATION[props.state];

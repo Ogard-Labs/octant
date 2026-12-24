@@ -6,7 +6,7 @@ describe("commands in a mixed thread list", () => {
   const byMode = {
     chat: { onArchiveThread: vi.fn() },
     work: { onMoveToProject: vi.fn(), onSetCoordinatorWake: vi.fn() },
-    code: { onSetCoordinator: vi.fn(), onMarkThreadDone: vi.fn(), onOpenPullRequest: vi.fn() },
+    code: { onSetCoordinator: vi.fn(), onOpenPullRequest: vi.fn() },
   };
 
   it("uses the actual row kind for selection and offers only its own commands", () => {

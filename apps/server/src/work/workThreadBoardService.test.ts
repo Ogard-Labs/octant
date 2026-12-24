@@ -167,7 +167,10 @@ describe("WorkThreadBoardService derivation", () => {
       status: "waiting",
       statusReason: "decision-pending",
     });
-    expect(cardFor(view.cards, ids.done).status).toBe("done");
+    expect(cardFor(view.cards, ids.done)).toMatchObject({
+      status: "waiting",
+      statusReason: "decision-pending",
+    });
   });
 
   it("resolves one card per thread in play with a runtime-derived status", async () => {
@@ -226,7 +229,7 @@ describe("WorkThreadBoardService derivation", () => {
     expect(cardFor(view.cards, ids.done).status).toBe("done");
   });
 
-  it("files a thread whose turn ended as finished and not marked done, and never as Done", async () => {
+  it("files a thread whose turn ended as Finished, and never as Settled", async () => {
     const board = service({
       threads: [boardThread({ thread: thread({ id: ids.ready }) })],
       runtime: () => ({ ...idleRuntime(), latestTurnEnded: true }),

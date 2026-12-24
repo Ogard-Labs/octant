@@ -1,6 +1,6 @@
 {
   "explicit-any": {
-    "apps/server/src/apple/appleToolchainService.ts": 2
+    "apps/server/src/apple/appleToolchainService.ts": 1
   },
   "non-null-assertion": {
     "apps/desktop/src/main.ts": 2,

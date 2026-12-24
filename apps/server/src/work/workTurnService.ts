@@ -8,6 +8,7 @@ import {
   type AttachedFileByPath,
 } from "../attachments/attachedFiles";
 import type { TurnAcceptance } from "../hostDrain";
+import { TurnAdmissions } from "../turnAdmissions";
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ConversationInputReceipt } from "@octant/contracts/conversation-inputs";
 import type { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
@@ -159,7 +160,7 @@ import type {
   NativeHarnessTurnAdmission,
   NativeHarnessTurnScope,
 } from "../harness/nativeHarnessTurnObserver";
-import { withPromptDigest, type TurnEndSummary } from "../metrics/turnEnd";
+import type { TurnEndSummary } from "../metrics/turnEnd";
 import type { ThreadTitleRequest } from "../automaticModels/threadTitle";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import type { ThreadToolCallRecorders } from "../threadToolCallRecorder";
@@ -789,8 +790,6 @@ export interface WorkTurnServiceDependencies {
     ) => NativePromptPrediction | undefined;
     /** Every turn's end, whatever its outcome, with what the turn cost and how it ran. */
     readonly turnEnded?: (scope: NativeHarnessTurnScope, turn?: TurnEndSummary) => void;
-    /** The host's keyed prompt digest; absent when the host has no key. */
-    readonly promptDigest?: (text: string) => string;
     readonly titleFirstTurn?: ThreadTitleRequest;
     readonly turnCompleted: (
       input: NativeHarnessTurnScope & {
@@ -938,8 +937,7 @@ export type RunningWorkTurnAccess = Map<
 export class WorkTurnService {
   readonly #moveHeld: WorkTurnServiceDependencies["moveHeld"];
   readonly #admitPrompt: WorkTurnServiceDependencies["admitPrompt"];
-  /** Turns being prepared, per thread, until they are accepted or refused. */
-  readonly #startingTurns = new Map<string, number>();
+  readonly #startingTurns = new TurnAdmissions<WorkThreadId>();
   /**
    * Threads taking up a provider session begun outside Octant. A turn
    * admitted meanwhile would start a session of its own and the adopted one
@@ -1516,25 +1514,19 @@ export class WorkTurnService {
     ) {
       throw this.#failure("stale", "This session is being compacted. Send again when it finishes.");
     }
-    const key = String(command.threadId);
     // Refused rather than held: the adoption may wait on the provider, and
     // the message would otherwise run before the session it was meant to
     // continue exists. This check and the count below run in one synchronous
     // step, so an adoption that starts later sees this turn.
-    if (this.#adoptingThreads.has(key)) {
+    if (this.#adoptingThreads.has(command.threadId)) {
       throw this.#failure(
         "stale",
         "This thread is taking up a session started elsewhere. Send again when it finishes.",
       );
     }
-    this.#startingTurns.set(key, (this.#startingTurns.get(key) ?? 0) + 1);
-    try {
-      return await this.#admitTurn(authenticatedWindowId, command, options);
-    } finally {
-      const remaining = (this.#startingTurns.get(key) ?? 1) - 1;
-      if (remaining === 0) this.#startingTurns.delete(key);
-      else this.#startingTurns.set(key, remaining);
-    }
+    return this.#startingTurns.track(command.threadId, () =>
+      this.#admitTurn(authenticatedWindowId, command, options),
+    );
   }
 
   /**
@@ -1653,7 +1645,7 @@ export class WorkTurnService {
 
   /** Whether a turn on this thread is being prepared and not yet accepted. */
   isTurnStarting(threadId: WorkThreadId): boolean {
-    return this.#startingTurns.has(String(threadId));
+    return this.#startingTurns.has(threadId);
   }
 
   /**
@@ -3413,7 +3405,7 @@ export class WorkTurnService {
     }
     const journaled = this.#projection.rewind(String(command.rewindId));
     if (journaled !== undefined) return this.#rewindResult(command, journaled.removedRequestIds);
-    if (this.#startingTurns.has(String(command.threadId)) || this.isTurnActive(command.threadId)) {
+    if (this.isTurnStarting(command.threadId) || this.isTurnActive(command.threadId)) {
       throw this.#failure("stale", WORK_REWIND_WHILE_TURN_RUNS);
     }
     const turns = this.#projection.listForThread(command.threadId);
@@ -4314,18 +4306,7 @@ export class WorkTurnService {
           ? {}
           : { onRequestSettled: this.#onRequestSettled }),
         onTurnEnded: (ended) => {
-          endedTurn = withPromptDigest(
-            ended,
-            this.#nativeHarness?.promptDigest,
-            input.command.prompt,
-            {
-              // A subagent result delivery is the host's text, never a task a person set.
-              firstTurn:
-                input.command.delivery === undefined &&
-                String(this.#projection.listForThread(input.command.threadId)[0]?.requestId) ===
-                  String(input.command.requestId),
-            },
-          );
+          endedTurn = ended;
         },
         ...(this.#liveTurns === undefined
           ? {}

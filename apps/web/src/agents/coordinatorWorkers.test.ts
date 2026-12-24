@@ -52,13 +52,14 @@ describe("coordinatorWorkersOf", () => {
         state: "working",
       },
       { threadId: "b", title: "Worker b", state: "needs-you" },
-      { threadId: "c", title: "Worker c", state: "put-away" },
+      { threadId: "c", title: "Worker c", state: "settled" },
       { threadId: "d", title: "Worker d", state: "finished" },
-      { threadId: "g", title: "Worker g", state: "done" },
+      { threadId: "g", title: "Worker g", state: "settled" },
       { threadId: "h", title: "Worker h", state: "idle" },
-      // As the Workers panel says them: an open pull request is In review, a merged one Done.
+      // As the Workers panel says them: an open pull request is In review, and a merged
+      // one settles nothing by itself.
       { threadId: "i", title: "Worker i", state: "in-review" },
-      { threadId: "j", title: "Worker j", state: "done" },
+      { threadId: "j", title: "Worker j", state: "idle" },
     ]);
   });
 

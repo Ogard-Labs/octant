@@ -325,11 +325,9 @@ export const CodeCheckoutIdentity = Schema.Union([
 export type CodeCheckoutIdentity = typeof CodeCheckoutIdentity.Type;
 
 /**
- * The user-confirmed delivery outcome a Code thread is objectively working
- * toward. Ordered from least to most ambitious: an investigation result, a
- * local implementation, an opened pull request, and a merged pull request.
- * The kind is suggested from the creation prompt but only ever set by explicit
- * user confirmation; agents may propose a change but never redefine it.
+ * Historical values remain readable on the wire and in journals. New clients
+ * write the neutral local value for compatibility. Only repository, branch
+ * and remote facts are used to perform Git operations.
  */
 export const CodeDeliveryOutcomeKind = Schema.Literals([
   "investigation-result",
@@ -339,11 +337,7 @@ export const CodeDeliveryOutcomeKind = Schema.Literals([
 ]);
 export type CodeDeliveryOutcomeKind = typeof CodeDeliveryOutcomeKind.Type;
 
-/**
- * A pending, agent-authored proposal to change the confirmed outcome kind. It
- * is advisory only: it never mutates the confirmed outcome and is cleared once
- * the user confirms or rejects it.
- */
+/** Old proposals are inert and retained for replay. */
 export const CodeDeliveryOutcomeProposal = Schema.Struct({
   outcomeKind: CodeDeliveryOutcomeKind,
   rationale: Schema.optional(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024))),
@@ -362,18 +356,7 @@ export const CodeDeliveryTarget = Schema.Struct({
 });
 export type CodeDeliveryTarget = typeof CodeDeliveryTarget.Type;
 
-/**
- * Delivery outcome kinds were introduced after Code threads already persisted
- * delivery targets, so historical `code.thread-created@1` / `code.thread-updated@1`
- * events embed a target with no `outcomeKind`. Replaying those journals must
- * never fail. We default the missing kind to `local-implementation` — the
- * neutral outcome the suggestion policy also falls back to — so a pre-outcome
- * thread decodes as targeting the committed work it already carried a branch
- * and remote for, without ever fabricating a PR-level outcome the user never
- * confirmed. This default only applies on replay of pre-outcome events: every
- * new write always stamps an explicitly confirmed `outcomeKind`, and the live
- * `CodeDeliveryTarget` contract keeps the field required.
- */
+/** Pre-outcome journals decode to the same neutral value new clients use. */
 export const CODE_DELIVERY_OUTCOME_REPLAY_DEFAULT =
   "local-implementation" as const satisfies CodeDeliveryOutcomeKind;
 
@@ -566,10 +549,8 @@ export const CodeThread = Schema.Struct({
   /** A pin, a rename or a snooze is not activity; see {@link ThreadActivityFields}. */
   ...ThreadActivityFields,
   /**
-   * The person's override: when a person marked this thread Done whatever its
-   * delivery target says. It never touches `deliveryTarget`, so a thread whose
-   * target was objectively satisfied and one a person closed stay apart in
-   * the journal. Absent on every thread nobody marked.
+   * Legacy explicit mark kept until a person reopens the thread. New
+   * clients use Settle and never infer a mark from Git or a finished turn.
    */
   markedDoneAt: Schema.optional(UtcTimestamp),
   /**
@@ -1585,7 +1566,7 @@ export const CodeCommand = Schema.Union([
     /** An Undo of the Settle just made; see {@link ThreadReopenFields}. */
     ...ThreadReopenFields,
   }) /**
-   * A person marks the Code thread Done whatever its delivery target says.
+   * Older clients and Undo can restore a person's original Done mark.
    * Only a person may send it: the host refuses it from a routine or anything
    * else acting as the host, and no provider tool can send it.
    */,
@@ -1752,19 +1733,6 @@ export const CodeCommand = Schema.Union([
     ...CodeThreadCommandFields,
     workingDirectory: ThreadWorkingDirectory,
     workingFolderId: Schema.optional(ProjectWorkingFolderId),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("propose-code-delivery-outcome"),
-    ...CodeThreadCommandFields,
-    outcomeKind: CodeDeliveryOutcomeKind,
-    rationale: Schema.optional(
-      Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_024)),
-    ),
-  }),
-  Schema.Struct({
-    kind: Schema.Literal("confirm-code-delivery-outcome"),
-    ...CodeThreadCommandFields,
-    outcomeKind: CodeDeliveryOutcomeKind,
   }) /**
    * Opts this thread into resuming a usage-limited provider turn when the
    * provider's declared reset arrives. The server reads the limit and reset

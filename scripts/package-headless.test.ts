@@ -309,6 +309,11 @@ describe("vendored runtime dependencies", () => {
   it("keeps the files a vendored package loads at runtime on the target", () => {
     for (const path of [
       "effect/dist/esm/index.js",
+      "playwright-core/browsers.json",
+      "playwright-core/cli.js",
+      "playwright-core/lib/coreBundle.js",
+      "playwright-core/lib/utilsBundle.js",
+      "playwright-core/lib/entry/oopBrowserDownload.js",
       "effect/Schema/package.json",
       "@opentui/core/index.js",
       "better-sqlite3/lib/index.js",

@@ -1,6 +1,16 @@
-import { canvasDeckExportText, type CanvasEditableDeck } from "./canvasEditableDeck";
+import type { CanvasBlockId, CanvasVersion } from "@octant/contracts/canvas";
+import { CANVAS_HTML_FILE_MAX_BYTES } from "@octant/contracts/canvas-export";
+import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
+import {
+  canvasDeckExportText,
+  canvasEditableDeck,
+  canvasEditableSlidePreview,
+  type CanvasEditableDeck,
+} from "./canvasEditableDeck";
 import { editableSlideShapes } from "./canvasEditableSlideXml";
-import type { CanvasPaperLook } from "./canvasLooks";
+import { canvasExportStem } from "./canvasExportFolderPolicy";
+import { canvasPaperLook, type CanvasPaperLook } from "./canvasLooks";
+import { canvasShareActiveBlocks } from "./canvasSharePolicy";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 
 /**
@@ -222,6 +232,50 @@ export function buildCanvasDeckPptx(input: {
       picture: slide.picture,
     })),
   });
+}
+
+/** Check again after replacing punctuation and bounding the name. */
+export function canvasEditablePptxFileName(title: string): string {
+  const name = `${canvasExportStem(title).toWellFormed()}.pptx`;
+  return isCanvasShareSafeText(title) && isCanvasShareSafeText(name) ? name : "canvas.pptx";
+}
+
+export type CanvasEditablePptxPreview =
+  | { readonly kind: "unavailable"; readonly message: string }
+  | { readonly kind: "too-large" }
+  | {
+      readonly kind: "ready";
+      readonly fileName: string;
+      readonly byteLength: number;
+      readonly slideCount: number;
+      readonly text: string;
+      readonly matches: (bytes: Uint8Array) => boolean;
+    };
+
+export function canvasEditablePptxPreview(
+  { definition, createdAt }: Pick<CanvasVersion, "definition" | "createdAt">,
+  blockId: CanvasBlockId | undefined,
+): CanvasEditablePptxPreview {
+  const deck = canvasEditableDeck(canvasShareActiveBlocks(definition), blockId);
+  if (deck.kind === "unavailable") return deck;
+  // The version dates both the document properties and the stored ZIP. The
+  // same writer can therefore check every part and the archive itself exactly.
+  const expected = buildCanvasEditablePptx(
+    deck,
+    new Date(createdAt),
+    canvasPaperLook(definition.designSystem),
+  );
+  if (expected.byteLength > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
+  return {
+    kind: "ready",
+    fileName: canvasEditablePptxFileName(definition.title),
+    byteLength: expected.byteLength,
+    slideCount: deck.slides.length,
+    text: deck.slides.map(canvasEditableSlidePreview).join("\n\n"),
+    matches: (bytes) =>
+      bytes.byteLength === expected.byteLength &&
+      expected.every((byte, index) => bytes[index] === byte),
+  };
 }
 
 /** Only a deck that passed the same checks as the preview can enter this writer. */

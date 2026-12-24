@@ -2,6 +2,11 @@
 
 [Architecture](../architecture.md#modes-chat-work-and-code) states the system boundary.
 
+The editor derives the destination summary from the selected Project or
+thread. A routine keeps its explicit approval and saved authority. A wait for a
+settled thread reads settlement or a legacy manual mark. A wait for a turn
+to finish reads the turn result independently.
+
 ## Routines and the Automation Center
 
 The Automation Center opens on Automations. Its header offers a switch between
@@ -64,7 +69,7 @@ Chat still take no app-managed tools.
 **Workflow triggers.** The Workflows service binds a routine trigger to a
 reviewed Work or Code workflow revision and its trigger generation. The
 binding keeps the exact host and Project receipt. Prompts, provider profiles,
-turn authority, delivery targets and thread controls belong to ordinary routine
+turn authority, Git bindings and thread controls belong to ordinary routine
 turns. A workflow binding carries none of them. A thread-finished trigger can
 identify the thread it observes and never confers authority over that thread.
 
@@ -643,7 +648,7 @@ host that could miss the handoff evidence.
   re-reads live host facts and blocks with a typed reason when the host, the
   Project (active, same mode, same version), the binding revision, the Code
   checkout, the execution profile version and policy, the provider and model,
-  the authority digest, or the confirmed delivery-target template no longer
+  the authority digest, or the saved destination template no longer
   matches. A stale definition never adopts replacement authority.
 - **Who may author.** Routes accept only an authenticated principal from the
   transport; a body cannot supply principal or origin. A create must target a

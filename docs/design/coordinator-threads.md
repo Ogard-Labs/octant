@@ -140,8 +140,7 @@ make changes itself.
   delegates take the same read-only gate. At every level its guardrail level
   is the ceiling for the workers it starts. It opens no pull request of its
   own (`octant_pull_request` is not offered).
-- **No delivery target and no Done.** A coordinator has no delivery target,
-  never appears as a board card, and is never Done. A person stops it with
+- **Coordinator lifetime.** A coordinator stays off the Board and out of automatic settlement. A person stops it with
   **Stop coordinating**, or puts it away or archives it like any thread.
 - **Its context is built for a long life.** Every coordinator turn carries a
   host-written roster of its workers: each worker's reference, state, and when
@@ -161,13 +160,13 @@ make changes itself.
   setting lists them in the sidebar, on the board, or both, outside the
   coordinator, as a view preference with no authority (maintainer decision,
   2026-11-15; [Workspace: Coordinators](workspace.md#coordinators)). A worker is
-  still an ordinary Code thread on its own worktree, with its own delivery
-  target, review, and Done, and a person can open, stop, or archive it from the
-  panel or from the worker itself. On local host-started turns of a
+  still an ordinary Code thread on its own worktree, with its own branch and
+  review, and a person can open it from the panel and stop, settle, or archive
+  it as any other thread. On local host-started turns of a
   coordinator or worker thread (worker starts, coordinator/worker wakes, child
   and side-task deliveries, plan/worktree/restart continuations, and
   usage-limit resumes — never scheduled or webhook routine runs, peer-member
-  thread actions, automated PR review/auto-merge wakes, or benchmarks), the
+  thread actions or automated PR review/auto-merge wakes), the
   thread may open `octant_request_secret` cards (answered from any local window
   for that Project, Needs you, the coordinator's Worker requests stack, or a
   person-paired Full device) and use signed-in `octant_browser` (`sign-in`,
@@ -177,8 +176,8 @@ make changes itself.
 Rationale: a thread that may start other threads without asking, whose context
 keeps growing and keeps reading what its workers wrote, is the worst place to
 also hold write authority over the checkout. Keeping its own actions read-only
-means every change happens in a worker that has its own worktree, delivery
-target, review, and Done, which the person already knows how to check.
+means every change happens in a worker that has its own worktree, branch and
+review, which the person already knows how to check and settle.
 
 ## Starting workers
 
@@ -642,8 +641,9 @@ workers itself.
 - **Closed set of conditions.** One coordinator holds at most 16 unique items,
   each from a closed set: a pull request merged (`pull-request-merged`), a pull
   request's required checks green (`pull-request-checks-green`), or an active
-  non-coordinator Code thread in the coordinator's own Project marked or
-  objectively satisfied as Done (`thread-done`). Unknown kinds, duplicate
+  non-coordinator Code thread in the coordinator's own Project settled or
+  carrying a legacy manual mark (`thread-done`). A turn result or Git state
+  cannot satisfy this condition. Unknown kinds, duplicate
   items, empty lists, self-references, and threads from other Projects are
   refused.
 - **Not on GitLab yet.** A pull-request item on a Project hosted on GitLab is

@@ -87,12 +87,14 @@ export type ColumnsChange<Row> =
       readonly kind: "push-thread";
       readonly row: Row;
       readonly focusTurnId?: string | undefined;
+      readonly focusVisualId?: string | undefined;
       readonly keptOnTop: number;
     }
   | {
       readonly kind: "take-thread";
       readonly row: Row;
       readonly focusTurnId?: string | undefined;
+      readonly focusVisualId?: string | undefined;
       readonly keptOnTop: number;
     }
   | { readonly kind: "none" };
@@ -101,11 +103,13 @@ export function columnsChange<Row>(input: {
   readonly columns: boolean;
   readonly openInColumn: Row | undefined;
   readonly openFocusTurnId?: string | undefined;
+  readonly openFocusVisualId?: string | undefined;
   /** The stack above the place's list, oldest first. */
   readonly pushed: ReadonlyArray<{
     readonly name: string;
     readonly row?: Row;
     readonly focusTurnId?: string | undefined;
+    readonly focusVisualId?: string | undefined;
   }>;
 }): ColumnsChange<Row> {
   if (!input.columns) {
@@ -115,6 +119,9 @@ export function columnsChange<Row>(input: {
           kind: "push-thread",
           row: input.openInColumn,
           ...(input.openFocusTurnId === undefined ? {} : { focusTurnId: input.openFocusTurnId }),
+          ...(input.openFocusVisualId === undefined
+            ? {}
+            : { focusVisualId: input.openFocusVisualId }),
           keptOnTop: input.pushed.length,
         };
   }
@@ -126,6 +133,7 @@ export function columnsChange<Row>(input: {
       kind: "take-thread",
       row: first.row,
       ...(first.focusTurnId === undefined ? {} : { focusTurnId: first.focusTurnId }),
+      ...(first.focusVisualId === undefined ? {} : { focusVisualId: first.focusVisualId }),
       keptOnTop: input.pushed.length - 1,
     };
   }

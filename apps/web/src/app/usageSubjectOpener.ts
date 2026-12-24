@@ -23,9 +23,7 @@ export interface UsageSubjectOpeners {
 
 /**
  * Opens the thread a Usage row names and reports whether the subject was one.
- * A Chat thread the sidebar does not list (a Benchmarks cell thread is archived
- * in a hidden Project) opens by id like an archived thread; the sidebar
- * selector would find no row for it and do nothing.
+ * Archived chats may be absent from the sidebar. Open those by id.
  */
 export function openUsageSubject(
   subjectType: string,
@@ -47,7 +45,7 @@ export function openUsageSubject(
   }
   const row = openers.chatThreadRow(subjectId);
   const projectId = row?.projectId === undefined ? undefined : decodeProjectId(row.projectId);
-  const title = row?.title ?? "Benchmark thread";
+  const title = row?.title ?? "Chat thread";
   void openers.openChatThread(decodeChatThreadId(subjectId), title, projectId);
   return true;
 }

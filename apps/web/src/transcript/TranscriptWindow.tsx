@@ -34,6 +34,7 @@ import { transcriptScrollMemory } from "./transcriptScrollMemory";
 import {
   clearTranscriptMatches,
   findTranscriptMatches,
+  matchTarget,
   paintTranscriptMatches,
   revealTranscriptMatch,
 } from "./transcriptFind";
@@ -193,15 +194,20 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   const [trailSize, setTrailSize] = useState(0);
   const [findActive, setFindActive] = useState(false);
   const [findQuery, setFindQuery] = useState("");
-  // Undefined until the person steps or a seeded Find places it.
-  const [findIndex, setFindIndex] = useState<number>();
+  // Hold the chosen visual by id until the matching card has mounted. Its
+  // position among the row's text and visual hits is only known then.
+  const [findIndex, setFindIndex] = useState<number | { readonly visualId: string }>();
+  const targetVisual = typeof findIndex === "object" ? findIndex.visualId : undefined;
   const [findRevealRequest, setFindRevealRequest] = useState(0);
   const measuredRowsRef = useRef(new WeakSet<HTMLElement>());
   const initiallyOpenDisclosuresRef = useRef(new WeakSet<HTMLDetailsElement>());
   const manuallyOpenDisclosuresRef = useRef(new WeakSet<HTMLDetailsElement>());
   const findInputRef = useRef<HTMLInputElement>(null);
   const revealAfterQueryRef = useRef(false);
-  const findSeed = useContext(TranscriptFindSeedContext);
+  const revealedVisualRef = useRef<string | undefined>(undefined);
+  const seed = useContext(TranscriptFindSeedContext);
+  const findSeed = seed?.findText;
+  const focusVisualId = seed?.focusVisualId;
   // The revealed row and seed last opened Find, so a render that repeats them
   // does not reopen a bar the person closed.
   const appliedFindSeedRef = useRef<string | undefined>(undefined);
@@ -241,13 +247,6 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   // frame to move through; a thread that fits on screen needs no rail.
   const [outlineFits, setOutlineFits] = useState(false);
   const outlineSettleRef = useRef<RevealSettling | undefined>(undefined);
-  const find = useTranscriptFindIndex(
-    items,
-    itemKey,
-    findActive && findQuery !== "",
-    findQuery,
-    scrollElementRef,
-  );
   // Matches the host's index reports in turns this list does not hold, oldest
   // turn first. Those before the loaded run's first match are older and come
   // first; those after its last match are newer and come last; stepping to one
@@ -259,6 +258,14 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     hostFind,
     findQuery,
     findActive && findQuery !== "" && hostFind !== undefined,
+  );
+  const find = useTranscriptFindIndex(
+    items,
+    itemKey,
+    findActive && findQuery !== "",
+    findQuery,
+    hostTurns.visuals,
+    scrollElementRef,
   );
   const { olderHostTurns, newerHostTurns } = useMemo(() => {
     const loaded = (turn: string) => hostFind?.loadedTurns.has(turn) === true;
@@ -278,13 +285,15 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
   // Untouched, the current match is the first in the loaded run, which is the
   // one on screen; with none there, the first match in the thread.
   const currentFindIndex = Math.min(
-    findIndex ?? (find.matches.total > 0 ? hostMatchCount : 0),
+    typeof findIndex === "number" ? findIndex : find.matches.total > 0 ? hostMatchCount : 0,
     Math.max(0, findCount - 1),
   );
   // The current match among the loaded rows; outside the loaded rows while it is a host one.
   const loadedFindIndex = currentFindIndex - hostMatchCount;
-  const findRow = find.matches.rows.find(
-    (row) => loadedFindIndex >= row.first && loadedFindIndex < row.first + row.count,
+  const findRow = find.matches.rows.find((row) =>
+    targetVisual !== undefined
+      ? row.canvasIds.includes(targetVisual)
+      : loadedFindIndex >= row.first && loadedFindIndex < row.first + row.count,
   );
 
   const restoreKey = props.restoreKey;
@@ -819,32 +828,64 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     .map((entry) => `${String(entry.index)}:${String(entry.start)}:${String(entry.size)}`)
     .join(",");
 
+  // A jump can reach a turn before its independently loaded Canvas cards.
+  // Refresh only the affected rows when the caller gives us their contents.
   useLayoutEffect(() => {
-    if (!findActive || find.pending) {
+    const root = scrollElementRef.current;
+    if (root === null || hostTurns.visuals.size === 0) return;
+    for (const frame of root.querySelectorAll<HTMLElement>("[data-transcript-canvas]")) {
+      if (!hostTurns.visuals.has(frame.dataset.transcriptCanvas ?? "")) continue;
+      const index = rowIndexFromTarget(frame);
+      const row = frame.closest("[data-transcript-row]");
+      if (index !== undefined && row !== null) find.refreshRow(index, row);
+    }
+  }, [find.refreshRow, hostTurns.visuals, props.renderItem, props.afterItem]);
+
+  useLayoutEffect(() => {
+    if (!findActive || findPending) {
+      revealedVisualRef.current = undefined;
       if (highlightsPaintedRef.current) {
         highlightsPaintedRef.current = false;
-        clearTranscriptMatches();
+        clearTranscriptMatches(scrollElementRef.current);
       }
       return;
     }
-    clearTranscriptMatches();
     const root = scrollElementRef.current;
     if (root === null) return;
-    const ranges = findTranscriptMatches(root, findQuery);
+    clearTranscriptMatches(root);
+    const ranges = findTranscriptMatches(root, findQuery, hostTurns.visuals);
     const currentRanges =
       findRow === undefined
         ? []
         : ranges.filter(
             (range) =>
-              range.startContainer.parentElement
-                ?.closest("[data-transcript-row]")
-                ?.getAttribute("data-index") === String(findRow.row),
+              matchTarget(range)?.closest("[data-transcript-row]")?.getAttribute("data-index") ===
+              String(findRow.row),
           );
     const active =
-      findRow === undefined ? undefined : currentRanges[loadedFindIndex - findRow.first];
+      targetVisual !== undefined
+        ? currentRanges.find(
+            (match) =>
+              match instanceof HTMLElement && match.dataset.transcriptCanvas === targetVisual,
+          )
+        : findRow === undefined
+          ? undefined
+          : currentRanges[loadedFindIndex - findRow.first];
+    if (targetVisual !== undefined && active !== undefined && findRow !== undefined) {
+      setFindIndex(hostMatchCount + findRow.first + currentRanges.indexOf(active));
+    }
     paintTranscriptMatches(ranges, active === undefined ? -1 : ranges.indexOf(active));
     highlightsPaintedRef.current = true;
-    if (revealAfterQueryRef.current && findRow !== undefined) {
+    // A jump to a turn can leave the visual below a long list of steps.
+    // Center the matching frame once, even if its card arrived after the jump.
+    const visual = active instanceof HTMLElement ? active.dataset.transcriptCanvas : undefined;
+    const newVisual =
+      visual !== undefined &&
+      visual !== revealedVisualRef.current &&
+      findRow !== undefined &&
+      findRow.row >= (seedFromRowRef.current ?? 0);
+    revealedVisualRef.current = visual;
+    if ((revealAfterQueryRef.current || newVisual) && findRow !== undefined) {
       restoreRef.current?.stop();
       revealAfterQueryRef.current = false;
       followingRef.current = false;
@@ -853,11 +894,14 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     }
     return () => {
       highlightsPaintedRef.current = false;
-      clearTranscriptMatches();
+      clearTranscriptMatches(root);
     };
   }, [
     findActive,
-    find.pending,
+    findPending,
+    hostTurns.visuals,
+    hostMatchCount,
+    targetVisual,
     findQuery,
     loadedFindIndex,
     findRevealRequest,
@@ -963,14 +1007,14 @@ export function TranscriptWindow<T>(props: TranscriptWindowProps<T>) {
     }
     if (findSeed === undefined || findSeed.trim() === "") return;
     if (seedRowIndex < 0) return;
-    const request = `${props.revealKey}\u0000${findSeed}`;
+    const request = `${props.revealKey}\u0000${findSeed}\u0000${focusVisualId ?? ""}`;
     if (appliedFindSeedRef.current === request) return;
     appliedFindSeedRef.current = request;
-    seedFromRowRef.current = seedRowIndex;
+    seedFromRowRef.current = focusVisualId === undefined ? seedRowIndex : undefined;
     setFindQuery(findSeed);
-    setFindIndex(undefined);
+    setFindIndex(focusVisualId === undefined ? undefined : { visualId: focusVisualId });
     setFindActive(true);
-  }, [findSeed, props.revealKey, seedRowIndex]);
+  }, [findSeed, focusVisualId, props.revealKey, seedRowIndex]);
   useLayoutEffect(() => {
     const from = seedFromRowRef.current;
     if (from === undefined || !findActive || findPending) return;

@@ -16,7 +16,7 @@ export const boardFixtureId = (tail: string) => `00000000-0000-4000-8000-0000000
 export const boardFixtureProject = boardFixtureId("a1");
 export const boardFixtureAt = "2026-07-22T10:00:00.000Z";
 
-/** A finished thread that nobody has marked Done. */
+/** A thread whose latest turn ran to its end and that nobody has settled. */
 const shared = {
   projectId: boardFixtureProject,
   status: "waiting",

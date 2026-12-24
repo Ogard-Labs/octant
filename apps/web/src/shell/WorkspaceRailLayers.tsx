@@ -28,7 +28,6 @@ import type { CodeThreadOpenTarget, CodeThreadBoardProps } from "../code/CodeThr
 import type { LinearIssueThreadStart } from "../linear/LinearIssueBrowser";
 import { resolveUnconfirmedStep } from "../code/resolveUnconfirmedStep";
 import type { CodeBoardCoordinators } from "../code/codeBoardCoordinators";
-import type { MarkThreadDone } from "../threadBoard/MarkDone";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { InboxAttentionItem } from "../inbox/inboxModel";
@@ -130,8 +129,6 @@ export interface WorkspaceRailLayersProps {
     readonly setEnabled: (projectId: ProjectId, enabled: boolean) => Promise<boolean>;
   };
   readonly agentForgeChoices?: CodeProjectPullRequestsProps["agentForgeChoices"];
-  /** Mark done from a finished thread on the Board or in the Inbox. */
-  readonly onMarkThreadDone?: MarkThreadDone;
   readonly onSelectBoardPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   readonly selectedProjectPullRequestKey?: string;
   readonly unreadThreadIds?: ReadonlySet<string>;
@@ -252,7 +249,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
                 ? {}
                 : { decisionAccess: props.decisionAccess })}
               {...(props.inboxDecisions === undefined ? {} : { decisions: props.inboxDecisions })}
-              finished={{ ...boards, onMarkDone: props.onMarkThreadDone }}
+              finished={boards}
               onOpenThread={props.onOpenInboxThread}
               {...(props.loadAssignedGithubWork === undefined
                 ? {}
@@ -360,7 +357,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               projects={props.boardProjects}
               onStartThread={props.onStartThread}
               onOpenThread={props.onOpenCodeBoardThread}
-              onMarkDone={props.onMarkThreadDone}
               {...(props.onSelectBoardPullRequest === undefined
                 ? {}
                 : { onSelectPullRequest: props.onSelectBoardPullRequest })}

@@ -49,6 +49,14 @@ describe("what Home's outline promises", () => {
     expect(outline().sections).toEqual([]);
   });
 
+  it("promises no request for an Inbox count that holds assigned work, before the list answers", () => {
+    const counts = { needYou: 4, includesNonThreads: true, working: 0, finished: 0 };
+    expect(outline({ counts, pendingRequestRead: UNREAD }).sections).toEqual([]);
+    expect(
+      outline({ counts, pendingRequestRead: answered({ requests: [workApproval()] }) }).sections,
+    ).toEqual([{ id: "needs-you", rows: 1 }]);
+  });
+
   it("keeps the place of a request no listed thread waits on", () => {
     // A decision can wait after its thread has gone idle, and the count of
     // threads then says nobody needs an answer.

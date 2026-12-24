@@ -42,6 +42,14 @@ import {
   redactedAppleOpenInputDiagnostic,
   type AppleExecutionScope,
 } from "@octant/domain";
+import { DeviceOwnership } from "../deviceOwnership";
+import {
+  describeDeviceScreen,
+  FEEDBACK_READ_MS,
+  type DeviceInputFeedback,
+  type DeviceInputGuard,
+  type ScreenField,
+} from "../deviceScreen";
 import { defaultTemporaryDirectory } from "../code/repositoryTestProcessPort";
 import { MAX_APPLE_ARTIFACT_BYTES } from "./appleRuntimeStore";
 
@@ -140,7 +148,12 @@ export interface AppleProcessResult {
   readonly cleanupUncertain: boolean;
 }
 
+/** Only the host can mark a disposable observation. Required lookups keep their deadlines. */
+export type SimulatorInputRequest = AppleSimulatorRequest & { readonly feedback?: true };
+
 export interface AppleExecutionContext extends AppleExecutionScope {
+  /** A run inferred from a snapshot must never prepare or boot its destination. */
+  readonly requireRunningSimulator?: true;
   readonly checkoutRoot: string;
   readonly artifactRoot: string;
   readonly sourceRevision: string;
@@ -197,14 +210,14 @@ export interface AppleToolchainServiceOptions {
    * unavailable: Octant does not script Simulator.app.
    */
   readonly injectSimulatorInput?: (
-    request: AppleSimulatorRequest,
+    request: SimulatorInputRequest,
     context: AppleExecutionContext,
     timeoutMs: number,
     signal?: AbortSignal,
   ) => Promise<AppleProcessResult>;
   readonly realpath: (path: string) => Promise<string>;
   /**
-   * Told which Simulators each successful discovery found, and in what state.
+   * Told which Simulators discovery or a live destination check found, and in what state.
    * The host closes what it granted to a Simulator that is no longer booted,
    * however it came to shut down, including from Xcode or `simctl`.
    */
@@ -273,14 +286,6 @@ interface RecentEvidenceEntry {
 const DISCOVERY_TIMEOUT_MS = 30_000;
 /** How far back a `logs` read looks when the caller names no window. */
 const DEFAULT_LOG_WINDOW_SECONDS = 300;
-/**
- * How much of the screen `describe-ui` hands back. Matches Android's bounds so
- * a busy screen reports truncation rather than filling the agent's context.
- */
-const MAX_DESCRIBED_ELEMENTS = 300;
-const MAX_DESCRIBED_BYTES = 32 * 1024;
-/** A field longer than this is cut in the listing; matching a target still uses all of it. */
-const MAX_DESCRIBED_LABEL = 256;
 /** A log artifact read back for a tool result; describe-ui and logs write far less. */
 const MAX_LOG_ARTIFACT_BYTES = 256 * 1024;
 const MAX_CRASH_REPORTS = 3;
@@ -312,6 +317,7 @@ function withSimulatorState(
 }
 
 export class AppleToolchainService {
+  readonly ownership = new DeviceOwnership();
   readonly #options: AppleToolchainServiceOptions;
   readonly #discovery = new Map<string, DiscoveryCacheEntry>();
   readonly #active = new Map<string, ActiveAction>();
@@ -320,6 +326,9 @@ export class AppleToolchainService {
   #sequence = 0;
   #lastToolchain: AppleToolchainDiscovery;
   #lastSimulators: ReadonlyArray<AppleSimulatorRecord> = [];
+  // A list started before a state change cannot retire a later boot's claim
+  // or cleanup record. Tests can boot a Simulator without changing the cache.
+  #simulatorRevision = 0;
   #simulatorListReadAt = 0;
   #simulatorListRefresh: Promise<void> | undefined;
   readonly #captureDirectory: string;
@@ -491,6 +500,7 @@ export class AppleToolchainService {
     const swift = await this.#command(["swift", "--version"], context, DISCOVERY_TIMEOUT_MS);
     const sdks = await this.#command(["xcodebuild", "-showsdks"], context, DISCOVERY_TIMEOUT_MS);
     const changesBeforeDeviceList = this.#stateChangesDuringDiscovery.length;
+    const revision = this.#simulatorRevision;
     const devices = await this.#command(
       ["xcrun", "simctl", "list", "devices", "available", "--json"],
       context,
@@ -504,7 +514,8 @@ export class AppleToolchainService {
     if (![version, swift, sdks].every(succeeded)) {
       return unavailableFailure("Apple project discovery is incomplete on this host.", "xcode");
     }
-    if (!succeeded(devices)) {
+    const inventory = parseSimulators(devices);
+    if (inventory === undefined) {
       return unavailableFailure("Apple project discovery is incomplete on this host.", "runtime");
     }
     if (!succeeded(project)) {
@@ -523,7 +534,7 @@ export class AppleToolchainService {
     });
     const simulators = this.#stateChangesDuringDiscovery
       .slice(changesBeforeDeviceList)
-      .reduce(withSimulatorState, parseSimulators(text(devices.stdout)));
+      .reduce(withSimulatorState, inventory);
     let metadata: ReturnType<typeof parseProjectMetadata>;
     try {
       metadata = parseProjectMetadata(text(project.stdout));
@@ -547,7 +558,10 @@ export class AppleToolchainService {
     );
     this.#lastToolchain = toolchain;
     this.#lastSimulators = simulators;
-    this.#options.observeSimulators?.(simulators);
+    if (revision === this.#simulatorRevision) {
+      this.#simulatorRevision += 1;
+      this.#observeSimulators(simulators);
+    }
     this.#sequence += 1;
     return { kind: "discovered", ...entry };
   }
@@ -555,6 +569,7 @@ export class AppleToolchainService {
   async execute(
     request: AppleBuildRequest | AppleSimulatorRequest,
     context: AppleExecutionContext,
+    feedback?: DeviceInputFeedback,
   ): Promise<AppleBuildEvidence> {
     const startedAt = this.#options.now();
     if (isBuildRequest(request) && isAbsolute(request.projectPath)) {
@@ -609,8 +624,38 @@ export class AppleToolchainService {
         );
       }
       await this.#persistReceipts();
-      const result = await this.#run(request, context, controller.signal, active);
-      return this.#record(result, context);
+      const run = async (guard?: DeviceInputGuard) =>
+        this.#record(await this.#run(request, context, controller.signal, active, guard), context);
+      if (!feedback || isBuildRequest(request) || !isAppleSimulatorInputKind(request.kind)) {
+        return await run();
+      }
+      const input = request;
+      return await feedback.observe(
+        controller,
+        input.kind === "tap" && input.target !== undefined,
+        async (signal) => {
+          const screen = await this.#readScreen(
+            {
+              kind: "describe-ui",
+              feedback: true,
+              actionId: input.actionId,
+              correlationId: input.correlationId,
+              threadId: input.threadId,
+              checkoutId: input.checkoutId,
+              authority: input.authority,
+              simulatorId: input.simulatorId,
+              approval: { kind: "not-required" },
+              timeoutMs: Math.min(input.timeoutMs, FEEDBACK_READ_MS),
+            },
+            context,
+            signal,
+          );
+          return screen.kind === "described"
+            ? describedAppleElements(screen.description, input.kind === "type-text")
+            : undefined;
+        },
+        run,
+      );
     } finally {
       this.#active.delete(String(request.actionId));
       try {
@@ -869,6 +914,7 @@ export class AppleToolchainService {
   }
 
   async close(): Promise<void> {
+    this.ownership.close();
     const activeActions = [...this.#active.values()];
     for (const active of activeActions) active.controller.abort();
     const recordings = [...this.#recordings.values()];
@@ -939,52 +985,59 @@ export class AppleToolchainService {
   async simulatorStateNow(
     simulatorId: AppleSimulatorRecord["simulatorId"],
     context: AppleExecutionContext,
+    signal = new AbortController().signal,
   ): Promise<AppleSimulatorRecord["state"] | undefined> {
-    const listed = await this.#command(
-      ["xcrun", "simctl", "list", "devices", "available", "--json"],
-      context,
-      DISCOVERY_TIMEOUT_MS,
-      new AbortController().signal,
+    const observed = await this.#observeDestination(simulatorId, context, signal);
+    return observed?.state;
+  }
+
+  #observeSimulators(simulators: ReadonlyArray<AppleSimulatorRecord>): void {
+    this.#options.observeSimulators?.(simulators);
+    this.ownership.reconcile(
+      new Set(
+        simulators
+          .filter((device) => device.state !== "shutdown")
+          .map((device) => device.simulatorId),
+      ),
     );
-    if (!succeeded(listed)) return undefined;
-    let state: AppleSimulatorRecord["state"] | undefined;
-    try {
-      state = parseSimulators(text(listed.stdout)).find(
-        (record) => String(record.simulatorId) === String(simulatorId),
-      )?.state;
-    } catch {
-      return undefined;
-    }
+  }
+
+  async #observeDestination(
+    simulatorId: AppleSimulatorRecord["simulatorId"],
+    context: AppleExecutionContext,
+    signal: AbortSignal,
+  ) {
+    const revision = this.#simulatorRevision;
+    const simulators = await this.#listAvailableSimulators(context, signal);
+    if (simulators === undefined || revision !== this.#simulatorRevision) return undefined;
+    this.#observeSimulators(simulators);
+    const state = simulators.find((device) => device.simulatorId === simulatorId)?.state;
     // Only a settled state is written back. A passing one (booting, shutting
     // down) cached here made the shutdown policy refuse the Simulator, and the
     // pane's list refresh, which only adds Simulators, never cleared it.
-    if (state !== "booted" && state !== "shutdown") return state;
-    const withState = (records: ReadonlyArray<AppleSimulatorRecord>) =>
-      records.map((record) =>
-        String(record.simulatorId) === String(simulatorId) ? { ...record, state } : record,
-      );
-    this.#lastSimulators = withState(this.#lastSimulators);
-    for (const [key, entry] of this.#discovery)
-      this.#discovery.set(key, { ...entry, simulators: withState(entry.simulators) });
-    this.#sequence += 1;
-    return state;
+    if (state === "booted" || state === "shutdown") {
+      this.#setSimulatorState(simulatorId, state);
+      this.#sequence += 1;
+    }
+    return { state, simulators };
   }
 
-  /** Adds Simulators the device list names that no cached list has; known ones keep their state. */
-  async #addListedSimulators(context: AppleExecutionContext, signal: AbortSignal): Promise<void> {
+  async #listAvailableSimulators(context: AppleExecutionContext, signal: AbortSignal) {
     const listed = await this.#command(
       ["xcrun", "simctl", "list", "devices", "available", "--json"],
       context,
       DISCOVERY_TIMEOUT_MS,
       signal,
     );
-    if (!succeeded(listed)) return;
-    let fresh: ReadonlyArray<AppleSimulatorRecord>;
-    try {
-      fresh = parseSimulators(text(listed.stdout));
-    } catch {
-      return;
-    }
+    return parseSimulators(listed);
+  }
+
+  /** Adds Simulators the device list names that no cached list has; known ones keep their state. */
+  async #addListedSimulators(context: AppleExecutionContext, signal: AbortSignal): Promise<void> {
+    const revision = this.#simulatorRevision;
+    const fresh = await this.#listAvailableSimulators(context, signal);
+    if (fresh === undefined || revision !== this.#simulatorRevision) return;
+    this.#observeSimulators(fresh);
     let added = false;
     const addMissing = (records: ReadonlyArray<AppleSimulatorRecord>) => {
       const missing = fresh.filter(
@@ -1055,6 +1108,7 @@ export class AppleToolchainService {
     context: AppleExecutionContext,
     signal: AbortSignal,
     active: ActiveAction,
+    guard?: DeviceInputGuard,
   ): Promise<AppleBuildEvidence> {
     const startedAt = active.receipt.startedAt;
     const outputs: Uint8Array[] = [];
@@ -1419,6 +1473,7 @@ export class AppleToolchainService {
             );
           }
           lookupCleanup = screen.cleanup;
+          guard?.remember(describedAppleElements(screen.description));
           if (
             screen.description.truncated ||
             screen.description.total > screen.description.elements.length
@@ -1490,6 +1545,17 @@ export class AppleToolchainService {
             point: matched.element.center,
           };
         }
+        if (signal.aborted || guard?.current() === false) {
+          return evidence(
+            request,
+            "cancelled",
+            startedAt,
+            this.#options.now(),
+            [{ severity: "note", message: "Input cancelled before delivery." }],
+            [],
+            lookupCleanup,
+          );
+        }
         terminal = await this.#injectInput(deliveredRequest, context, signal);
         // Typed text must never land in stdout/stderr artifacts or diagnostics.
         // Success is verified by a later screenshot, log, or assertion.
@@ -1531,12 +1597,28 @@ export class AppleToolchainService {
         let readiness: AppleProcessResult | undefined;
         if (request.kind === "run" && request.simulatorId !== undefined) {
           this.#advance(active, "preparing-destination");
-          readiness = await this.#ensureSimulatorBooted(
-            request.simulatorId,
-            context,
-            request.timeoutMs,
-            signal,
-          );
+          if (context.requireRunningSimulator) {
+            // Even a readiness probe with bootstatus -b starts a stopped device.
+            const observed = await this.#observeDestination(request.simulatorId, context, signal);
+            const running = observed?.simulators.filter(
+              (device) => device.platform === request.platform && device.state === "booted",
+            );
+            if (running?.length !== 1 || running[0]?.simulatorId !== request.simulatorId) {
+              return evidenceForDenied(
+                request,
+                observed?.state === "booted" ? "destination-changed" : "destination-not-booted",
+                startedAt,
+                this.#options.now(),
+              );
+            }
+          } else {
+            readiness = await this.#ensureSimulatorBooted(
+              request.simulatorId,
+              context,
+              request.timeoutMs,
+              signal,
+            );
+          }
         }
         if (request.kind === "test") {
           // `xcodebuild test` builds and tests in one launch, which would run
@@ -2008,7 +2090,7 @@ export class AppleToolchainService {
   }
 
   async #readScreen(
-    request: AppleSimulatorRequest,
+    request: SimulatorInputRequest,
     context: AppleExecutionContext,
     signal: AbortSignal,
   ): Promise<
@@ -2059,7 +2141,7 @@ export class AppleToolchainService {
   }
 
   async #injectInput(
-    request: AppleSimulatorRequest,
+    request: SimulatorInputRequest,
     context: AppleExecutionContext,
     signal: AbortSignal,
   ): Promise<AppleProcessResult> {
@@ -2185,6 +2267,19 @@ export class AppleToolchainService {
   }
 
   #record(value: AppleBuildEvidence, context: AppleExecutionContext): AppleBuildEvidence {
+    if (value.simulatorId !== undefined) {
+      if (value.kind === "test") this.#simulatorRevision += 1;
+      if (value.kind === "shutdown" && value.outcome === "succeeded")
+        this.ownership.stopped(value.simulatorId);
+      if (
+        (value.requestedBy?.kind === "local-user" || value.requestedBy?.kind === "remote-device") &&
+        (value.outcome === "succeeded" || value.outcome === "interrupted") &&
+        (isAppleSimulatorInputKind(value.kind) ||
+          value.kind === "open-url" ||
+          value.kind === "rotate")
+      )
+        this.ownership.personUsed(value.simulatorId);
+    }
     this.#recent.push({
       evidence: value,
       authority: context.authority,
@@ -2226,6 +2321,7 @@ export class AppleToolchainService {
     simulatorId: AppleSimulatorRecord["simulatorId"],
     state: AppleSimulatorRecord["state"],
   ): void {
+    this.#simulatorRevision += 1;
     const update = (records: ReadonlyArray<AppleSimulatorRecord>) =>
       withSimulatorState(records, { simulatorId, state });
     if (this.#discoveriesReading > 0) {
@@ -2390,27 +2486,40 @@ function platformForSdk(canonicalName: string): "ios" | "macos" | "watchos" | "t
   return "ios";
 }
 
-function parseSimulators(output: string): ReadonlyArray<AppleSimulatorRecord> {
-  const parsed = JSON.parse(output) as { readonly devices?: Record<string, ReadonlyArray<any>> };
-  const records: AppleSimulatorRecord[] = [];
-  for (const [runtime, devices] of Object.entries(parsed.devices ?? {})) {
-    const platform = platformForRuntime(runtime);
-    const runtimeVersion = runtimeVersionFor(runtime);
-    for (const device of devices) {
-      if (typeof device?.udid !== "string" || typeof device?.name !== "string") continue;
-      records.push(
-        decodeAppleSimulatorRecord({
-          simulatorId: simulatorId(device.udid),
-          name: device.name,
-          platform,
-          runtimeVersion,
-          state: simulatorState(device.state, device.isAvailable),
-          udid: device.udid,
-        }),
-      );
+/** Omitting an unreadable entry would make a held Simulator look gone. */
+function parseSimulators(
+  result: AppleProcessResult,
+): ReadonlyArray<AppleSimulatorRecord> | undefined {
+  if (!succeeded(result) || result.parserFailed) return undefined;
+  try {
+    const { devices } = JSON.parse(text(result.stdout)) as { readonly devices?: unknown };
+    if (!devices || typeof devices !== "object" || Array.isArray(devices)) return undefined;
+    const records: AppleSimulatorRecord[] = [];
+    for (const [runtime, entries] of Object.entries(devices)) {
+      if (!Array.isArray(entries)) return undefined;
+      const platform = platformForRuntime(runtime);
+      const runtimeVersion = runtimeVersionFor(runtime);
+      for (const device of entries) {
+        if (typeof device?.udid !== "string" || typeof device.isAvailable !== "boolean")
+          return undefined;
+        const state = simulatorState(device.state, device.isAvailable);
+        if (state === undefined) return undefined;
+        records.push(
+          decodeAppleSimulatorRecord({
+            simulatorId: simulatorId(device.udid),
+            name: device.name,
+            platform,
+            runtimeVersion,
+            state,
+            udid: device.udid,
+          }),
+        );
+      }
     }
+    return records;
+  } catch {
+    return undefined;
   }
-  return records;
 }
 
 function platformForRuntime(runtime: string): "ios" | "macos" | "watchos" | "tvos" | "visionos" {
@@ -2435,8 +2544,10 @@ function simulatorState(state: unknown, available: unknown) {
       return "booting" as const;
     case "Shutting Down":
       return "shutting-down" as const;
-    default:
+    case "Shutdown":
       return "shutdown" as const;
+    default:
+      return undefined;
   }
 }
 
@@ -3125,49 +3236,69 @@ function unavailableInputResult(message: string): AppleProcessResult {
 /** Decodes the JSON accessibility hierarchy the native device helper returns for `describe-ui`. */
 export function parseAppleUiDescription(raw: string): SimulatorUiDescription | undefined {
   try {
-    return decodeSimulatorUiDescription(JSON.parse(raw));
+    const description = decodeSimulatorUiDescription(JSON.parse(raw));
+    return {
+      ...description,
+      elements: description.elements.map((element) =>
+        element.role === "SecureTextField" || element.role === "AXSecureTextField"
+          ? { ...element, value: "" }
+          : element,
+      ),
+    };
   } catch {
     return undefined;
   }
 }
 
-/** One line per Simulator element, within the listing's element and byte bounds. */
-export function describedAppleElements(description: SimulatorUiDescription): {
-  readonly text: string;
-  readonly shown: number;
-  readonly total: number;
-  readonly truncated: boolean;
-} {
-  const lines: string[] = [];
-  let bytes = 0;
-  for (const element of description.elements) {
-    if (lines.length >= MAX_DESCRIBED_ELEMENTS) break;
-    const line = describedAppleElement(element);
-    const size = new TextEncoder().encode(line).byteLength + 1;
-    if (bytes + size > MAX_DESCRIBED_BYTES) break;
-    lines.push(line);
-    bytes += size;
-  }
-  const total = Math.max(description.total, description.elements.length);
-  return {
-    text: lines.join("\n"),
-    shown: lines.length,
-    total,
-    truncated: description.truncated || lines.length < description.elements.length,
-  };
+// Keep unlabelled controls the native helper considers interactive, including
+// the text-field subroles it gives distinct names.
+const interactiveRoles = new Set([
+  "Button",
+  "CheckBox",
+  "Incrementor",
+  "Link",
+  "MenuButton",
+  "MenuItem",
+  "PopUpButton",
+  "RadioButton",
+  "SegmentedControl",
+  "Slider",
+  "Switch",
+  "Tab",
+  "TextArea",
+  "TextField",
+  "SearchField",
+  "SecureTextField",
+  "Toggle",
+]);
+
+export function describedAppleElements(
+  description: SimulatorUiDescription,
+  redactDisplayText = false,
+) {
+  return describeDeviceScreen(
+    description.elements.filter(
+      (element) =>
+        element.label !== "" ||
+        element.title !== "" ||
+        element.value !== "" ||
+        interactiveRoles.has(element.role),
+    ),
+    describedAppleElement,
+    redactDisplayText,
+    Math.max(0, description.total - description.elements.length),
+    description.truncated,
+  );
 }
 
-function describedAppleElement(element: SimulatorUiElement): string {
-  const field = (value: string) => JSON.stringify(value.slice(0, MAX_DESCRIBED_LABEL));
-  const { x, y, width, height } = element.frame;
+function describedAppleElement(element: SimulatorUiElement, field: ScreenField): string {
   return [
     element.role || "Element",
-    ...(element.identifier === "" ? [] : [`id=${field(element.identifier)}`]),
+    ...(element.identifier === "" ? [] : [`id=${field(element.identifier, "id")}`]),
     ...(element.label === "" ? [] : [`label=${field(element.label)}`]),
     ...(element.title === "" ? [] : [`title=${field(element.title)}`]),
     ...(element.value === "" ? [] : [`value=${field(element.value)}`]),
     `center=(${element.center.x},${element.center.y})`,
-    `frame=(${x},${y},${width}x${height})`,
     ...(element.enabled ? [] : ["disabled"]),
   ].join(" ");
 }

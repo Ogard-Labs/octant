@@ -10,7 +10,7 @@ import {
   officeText,
   requireOffice,
 } from "./workOfficeXml";
-import { parseMarkdownDeck } from "./workPptxAdapter";
+import { parseMarkdownDeck, slidePlaceholderRole, slideTextLine } from "./workPptxAdapter";
 
 interface TextRun {
   readonly node: OfficeNode;
@@ -22,10 +22,34 @@ interface TextRun {
 function hasWordRevision(node: OfficeNode): boolean {
   return (
     node.name.endsWith("PrChange") ||
+    node.name === "w:tblGridChange" ||
+    node.name === "w:tblPrExChange" ||
     ["w:ins", "w:del", "w:moveFrom", "w:moveTo", "w:cellIns", "w:cellDel", "w:cellMerge"].includes(
       node.name,
     ) ||
     node.children.some(hasWordRevision)
+  );
+}
+
+// An Office reader may process the contents of an extension or choose
+// either compatibility branch. Check every alternative, but stop at the
+// next Word element so a sibling row or paragraph stays independent.
+function* tableProperties(node: OfficeNode): Generator<OfficeNode> {
+  for (const child of node.children) {
+    if (["w:tblPr", "w:tblGrid", "w:tblPrEx", "w:trPr", "w:tcPr"].includes(child.name)) {
+      yield child;
+    } else if (!child.name.startsWith("w:")) {
+      yield* tableProperties(child);
+    }
+  }
+}
+
+function isWordCellMerge(property: OfficeNode): boolean {
+  return (
+    property.name === "w:vMerge" ||
+    property.name === "w:hMerge" ||
+    (property.name === "w:gridSpan" && property.attributes.get("w:val") !== "1") ||
+    property.children.some(isWordCellMerge)
   );
 }
 
@@ -132,6 +156,10 @@ function editParagraph(
   const prefix = paragraph.name === "w:p" ? "w" : "a";
   const nodes = [...officeDescendants(paragraph, prefix + ":t")];
   const text = nodes.map(officeText).join("");
+  if (prefix === "a" && /[\r\n]/.test(text)) {
+    requireOffice(slideTextLine(text) === next);
+    return;
+  }
   if (text === next) return;
   editRuns(text, paragraphRuns(paragraph, nodes, prefix), next, edits, allowJoining);
 }
@@ -211,25 +239,35 @@ export function reviseWord(file: OfficePackage, content: string): void {
   const lines = content.split("\n");
   const edits: OfficeEdit[] = [];
   let index = 0;
-  function visit(node: OfficeNode, parentPath: string, tracked: boolean) {
+  function visit(node: OfficeNode, parentPath: string, readOnly: boolean) {
     if (node.name === "w:p") {
       const line = lines[index++];
       requireOffice(line !== undefined && officeDescendants(node, "w:p").next().done);
-      if (!tracked && (parentPath === "w:body" || parentPath === "w:body/w:tbl/w:tr/w:tc")) {
+      // Only direct table → row → cell steps may repeat. A wrapper at
+      // any depth keeps its paragraphs in the text view but read-only.
+      if (!readOnly && /^w:body(?:\/w:tbl\/w:tr\/w:tc)*$/.test(parentPath)) {
         editParagraph(node, line, edits);
       } else {
         requireOffice([...officeDescendants(node, "w:t")].map(officeText).join("") === line);
       }
       return;
     }
-    // A tracked row or cell marks its properties, outside the paragraph.
-    const insideRevision =
-      tracked ||
-      node.children.some(
-        (child) => (child.name === "w:trPr" || child.name === "w:tcPr") && hasWordRevision(child),
-      );
+    // A revision in the enclosing structure also covers nested cells.
+    // Inspect only its properties so a tracked sibling stays independent.
+    const properties = ["w:tbl", "w:tr", "w:tc"].includes(node.name)
+      ? [...tableProperties(node)]
+      : [];
+    const protectedContent = readOnly || properties.some(hasWordRevision);
     const path = parentPath ? parentPath + "/" + node.name : node.name;
-    for (const child of node.children) visit(child, path, insideRevision);
+    const merged = properties.some(
+      (property) => property.name === "w:tcPr" && isWordCellMerge(property),
+    );
+    for (const child of node.children) {
+      // A nested edit needs an unmerged cell at every level. Keep the
+      // existing rules for paragraphs directly in a top-level cell.
+      const nestedMerge = merged && (child.name === "w:tbl" || parentPath.includes("/w:tc/"));
+      visit(child, path, protectedContent || nestedMerge);
+    }
   }
   visit(body, "", false);
   requireOffice(index === lines.length);
@@ -248,7 +286,7 @@ export function reviseSlides(file: OfficePackage, content: string): void {
   const path = "ppt/presentation.xml";
   const deck = file.main(path, "presentationml.presentation.main", "p:presentation");
   const ordered = officeChild(deck, "p:sldIdLst").children;
-  const slides = parseMarkdownDeck(content);
+  const slides = parseMarkdownDeck(content, "revise");
   requireOffice(ordered.length === slides.length);
   const ids = new Set<number>();
   const paths = new Set<string>();
@@ -290,14 +328,19 @@ export function reviseSlides(file: OfficePackage, content: string): void {
     const edits: OfficeEdit[] = [];
     let title = next.title || undefined;
     let bullet = 0;
-    for (const shape of tree.children) {
-      if (shape.name !== "p:sp") continue;
+    // Read in the same order as the Markdown projection, including groups.
+    // Only standalone placeholders can be revised.
+    const standalone = new Set(tree.children);
+    for (const shape of officeDescendants(tree, "p:sp")) {
       const nonVisual = officeChild(shape, "p:nvSpPr");
       const properties = officeChild(nonVisual, "p:nvPr");
       const placeholders = properties.children.filter((child) => child.name === "p:ph");
       requireOffice(placeholders.length <= 1);
       const type = placeholders[0]?.attributes.get("type");
-      if (type !== "title" && type !== "ctrTitle" && type !== "body") continue;
+      const role = slidePlaceholderRole(type);
+      if (!role) continue;
+      // A placeholder with no text body contributes no line and needs no edit.
+      if (officeDescendants(shape, "p:txBody").next().done) continue;
       const before = edits.length;
       const body = officeChild(shape, "p:txBody");
       // Default and level-specific list styles can supply links to runs with
@@ -308,12 +351,13 @@ export function reviseSlides(file: OfficePackage, content: string): void {
           [...officeDescendants(child, "a:defRPr")].every(plainDrawingFormat),
       );
       for (const paragraph of shapeText(body)) {
-        const line = type === "body" ? next.bullets[bullet++] : title;
+        const line = role === "title" ? title : next.bullets[bullet++];
         requireOffice(line !== undefined);
-        if (type !== "body") title = undefined;
+        if (role === "title") title = undefined;
         editParagraph(paragraph, line, edits, plainList);
       }
       if (edits.length !== before) {
+        requireOffice(standalone.has(shape));
         const shapeId = Number(officeAttribute(officeChild(nonVisual, "p:cNvPr"), "id"));
         requireOffice(!characterTargets.has(shapeId));
         for (const lock of officeDescendants(nonVisual, "a:spLocks"))

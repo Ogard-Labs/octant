@@ -17,6 +17,7 @@ export interface CodeFileChangeWatchOptions {
   readonly checkoutId?: CodeCheckoutId | undefined;
   /** Watch this extra folder of the Project (absolute path) instead of the checkout. */
   readonly folder?: string | undefined;
+  readonly rootOnly?: boolean | undefined;
   readonly serverUrl?: string | undefined;
   readonly windowCapability?: string | undefined;
   readonly onChanged: (notice: CodeFileChangeNotice) => void;
@@ -36,7 +37,7 @@ export interface CodeFileChangeWatchOptions {
  * be an endless request loop rather than a recovery.
  */
 export function useCodeFileChangeWatch(options: CodeFileChangeWatchOptions): void {
-  const { enabled, threadId, checkoutId, folder, serverUrl, windowCapability } = options;
+  const { enabled, threadId, checkoutId, folder, rootOnly, serverUrl, windowCapability } = options;
   const client = useMemo(() => {
     if (options.client !== undefined) return options.client;
     if (!enabled || serverUrl === undefined || windowCapability === undefined) return undefined;
@@ -62,7 +63,10 @@ export function useCodeFileChangeWatch(options: CodeFileChangeWatchOptions): voi
     const follow = async (): Promise<void> => {
       while (!signal.aborted) {
         try {
-          for await (const notice of client.watch({ threadId, checkoutId, folder }, signal)) {
+          for await (const notice of client.watch(
+            { threadId, checkoutId, folder, ...(rootOnly ? { rootOnly } : {}) },
+            signal,
+          )) {
             if (signal.aborted) return;
             onChanged.current(notice);
           }
@@ -79,7 +83,7 @@ export function useCodeFileChangeWatch(options: CodeFileChangeWatchOptions): voi
     return () => {
       controller.abort();
     };
-  }, [checkoutId, client, enabled, folder, threadId]);
+  }, [checkoutId, client, enabled, folder, rootOnly, threadId]);
 }
 
 /** Wait, or stop waiting the moment the caller goes away. */

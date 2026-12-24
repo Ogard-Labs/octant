@@ -20,6 +20,7 @@ export default defineConfig({
       {
         test: {
           name: "unit",
+          env: { OCTANT_BROWSER_DOWNLOAD: "0" },
           include: ["src/**/*.test.ts"],
           exclude: [...processFileGlobs, ...evidenceFileGlobs],
         },
@@ -27,6 +28,7 @@ export default defineConfig({
       {
         test: {
           name: "process",
+          env: { OCTANT_BROWSER_DOWNLOAD: "0" },
           include: processFileGlobs,
           exclude: evidenceFileGlobs,
           fileParallelism: false,

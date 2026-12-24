@@ -1,10 +1,8 @@
 import type { CanvasDefinition, CanvasVersionId } from "@octant/contracts/canvas";
 import { CANVAS_HTML_FILE_MAX_BYTES } from "@octant/contracts/canvas-export";
 import { canvasDocxPreview, type CanvasDocxPreview } from "@octant/domain";
-import { useRef, useState } from "react";
-import { OctantButton } from "../ui/base/OctantButton";
-import { OctantDialog } from "../ui/base/OctantDialog";
-import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { useState } from "react";
+import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { formatBytes } from "../ui/formatBytes";
 
 export interface CanvasWordDownload {
@@ -39,79 +37,61 @@ export function CanvasWordDownloadDialog(props: {
     sequence: props.sequence,
     preview: canvasDocxPreview(props.definition),
   }));
-  const region = useRef<HTMLPreElement>(null);
   const reason =
     preview.kind === "too-large"
       ? `This file exceeds the ${formatBytes(CANVAS_HTML_FILE_MAX_BYTES)} limit.`
       : undefined;
   return (
-    <OctantDialog
-      open
-      label="Save as Word"
-      labelledBy="canvas-word-title"
-      describedBy="canvas-word-description"
-      onClose={props.onClose}
-      {...(preview.kind === "ready" ? { initialFocus: region } : {})}
+    <OctantFormDialog
+      title="Save as Word"
+      confirmDisabled={preview.kind !== "ready"}
+      confirmLabel="Download DOCX"
+      confirmReason={reason}
+      onCancel={props.onClose}
+      onConfirm={() => {
+        if (preview.kind === "ready") props.onDownload({ versionId, form: "docx", preview });
+      }}
+      details={
+        <div className="canvas-export__form">
+          {preview.kind === "ready" ? (
+            <>
+              <p className="canvas-export__note">
+                {preview.fileName} · {formatBytes(preview.byteLength)}
+              </p>
+              <pre
+                className="canvas-export__payload wrap-anywhere"
+                aria-label="Word preview"
+                role="region"
+                tabIndex={0}
+              >
+                {preview.text}
+              </pre>
+              <p className="canvas-export__note">
+                Text and tables stay editable. Detected paths and secrets appear as [redacted].
+              </p>
+              {preview.captionOnly.length > 0 ? (
+                <p className="canvas-export__note">
+                  Captions or alt text only · {blockSummary(preview.captionOnly)}
+                </p>
+              ) : null}
+              {preview.omitted.length > 0 ? (
+                <p className="canvas-export__note">Left out · {blockSummary(preview.omitted)}</p>
+              ) : null}
+              {preview.discarded > 0 ? (
+                <p className="canvas-export__note">
+                  Blocks from discarded directions stay in Octant.
+                </p>
+              ) : null}
+            </>
+          ) : null}
+          <p className="canvas-export__note">
+            To keep the layout, open version {sequence} and choose Print / Save PDF from More Canvas
+            actions.
+          </p>
+        </div>
+      }
     >
-      <OctantDialogHeader
-        title="Save as Word"
-        titleId="canvas-word-title"
-        description={`Version ${String(sequence)} · ${versionId === props.headVersionId ? "Download to this device" : "A newer version is available."}`}
-        descriptionId="canvas-word-description"
-      />
-      <div className="canvas-export__form">
-        {preview.kind === "ready" ? (
-          <>
-            <p className="canvas-export__note">
-              {preview.fileName} · {formatBytes(preview.byteLength)}
-            </p>
-            <pre
-              className="canvas-export__payload wrap-anywhere"
-              aria-label="Word preview"
-              role="region"
-              ref={region}
-              tabIndex={0}
-            >
-              {preview.text}
-            </pre>
-            <p className="canvas-export__note">
-              Text and tables stay editable. Detected paths and secrets appear as [redacted].
-            </p>
-            {preview.captionOnly.length > 0 ? (
-              <p className="canvas-export__note">
-                Captions or alt text only · {blockSummary(preview.captionOnly)}
-              </p>
-            ) : null}
-            {preview.omitted.length > 0 ? (
-              <p className="canvas-export__note">Left out · {blockSummary(preview.omitted)}</p>
-            ) : null}
-            {preview.discarded > 0 ? (
-              <p className="canvas-export__note">
-                Blocks from discarded directions stay in Octant.
-              </p>
-            ) : null}
-          </>
-        ) : null}
-        <p className="canvas-export__note">
-          To keep the layout, open version {sequence} and choose Print / Save PDF from More Canvas
-          actions.
-        </p>
-      </div>
-      <OctantDialogFooter reason={reason} reasonId="canvas-word-unavailable">
-        <OctantButton onClick={props.onClose} type="button" variant="outline">
-          Cancel
-        </OctantButton>
-        <OctantButton
-          type="button"
-          disabled={preview.kind !== "ready"}
-          aria-describedby={reason === undefined ? undefined : "canvas-word-unavailable"}
-          onClick={() => {
-            if (preview.kind === "ready") props.onDownload({ versionId, form: "docx", preview });
-          }}
-        >
-          Download DOCX
-        </OctantButton>
-      </OctantDialogFooter>
-    </OctantDialog>
+      {`Version ${String(sequence)} · ${versionId === props.headVersionId ? "Download to this device" : "A newer version is available."}`}
+    </OctantFormDialog>
   );
 }

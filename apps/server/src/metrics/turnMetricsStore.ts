@@ -117,7 +117,7 @@ export class TurnMetricsStore {
 
   /**
    * Every turn recorded for one thread, oldest first, for a host service that
-   * already owns the thread (a benchmark run reading its own cell). It applies
+   * already owns the thread. It applies
    * no Project scope, so it is never the route for a reader's request.
    */
   forThread(threadId: string): ReadonlyArray<TurnMetricsRecord> {

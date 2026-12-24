@@ -967,7 +967,7 @@ describe("AgentRunHierarchy", () => {
         <AgentRunHierarchy
           client={emptyClient({ coordinatorGraph })}
           parentThreadId={parentThreadId}
-          workers={[...workers, { ...older, state: "done" as const }]}
+          workers={[...workers, { ...older, state: "settled" as const }]}
         />,
       );
 
@@ -980,7 +980,7 @@ describe("AgentRunHierarchy", () => {
         ),
       ).toBeVisible();
       expect(within(section).getByRole("button", { name: /An older worker/ })).toHaveTextContent(
-        "Done",
+        "Settled",
       );
     });
 

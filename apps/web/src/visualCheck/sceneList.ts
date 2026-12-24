@@ -123,6 +123,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     waitFor: ".rail-usage-ring[data-fit='logo']",
     hover: ".composer-model-picker__rail-item[aria-label^='Claude Team']",
   },
+  // The comparison's setup: two models chosen, the same model chosen twice, and
+  // a Project with one ready model, which has nothing to compare yet.
+  { id: "code-comparison", narrow: true },
+  { id: "code-comparison-twice", narrow: true },
+  { id: "code-comparison-too-few" },
   // New thread's list of Projects over the window, and a draft with its one
   // tool, Environment, open.
   { id: "new-thread-projects" },
@@ -401,6 +406,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     scrollTo: ".pr-redraft",
   },
   { id: "pull-request-menu", open: 'button[aria-label="More pull request actions"]' },
+  // A pull request that newly skips tests: its page and the merge that names
+  // them.
+  { id: "pull-request-test-skips", narrow: true },
+  {
+    id: "pull-request-test-skips-merge",
+    narrow: true,
+    open: 'button[aria-label^="Merge "]',
+    waitFor: '[role="dialog"] .new-test-skips',
+  },
   // A pull request on the Project's Enterprise host, with the menu that opens
   // it in a browser and copies its link.
   {
@@ -416,6 +430,13 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "pull-requests-gitlab", narrow: true },
   { id: "pull-request-gitlab-detail", narrow: true },
   { id: "pull-request-gitlab-merge-train" },
+  // A connector call's app running under its step, and filling the window.
+  { id: "connector-app", narrow: true },
+  {
+    id: "connector-app-full-screen",
+    open: ".connector-app__bar button",
+    waitFor: ".connector-app--full-screen",
+  },
   { id: "browser-pane", narrow: true },
   { id: "browser-find", narrow: true },
   // One started page in the side panel: no page row, so New page stands in the toolbar.

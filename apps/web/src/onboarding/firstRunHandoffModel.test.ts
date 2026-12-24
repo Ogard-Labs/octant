@@ -20,7 +20,6 @@ const projectId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as ProjectId;
 
 function group(
   overrides: {
-    readonly unavailable?: boolean;
     readonly models?: ReadonlyArray<{ readonly id: string; readonly unavailable?: boolean }>;
   } = {},
 ): PickerGroup {
@@ -107,7 +106,40 @@ describe("first-run handoff readiness", () => {
     });
   });
 
-  it("starts a real thread only when provider, Project, and a mode-valid model are all present", () => {
+  it("still asks for a provider when a private folder is available", () => {
+    const handoff = resolve({ allowNoProject: true });
+    expect(handoff.facts.map((fact) => fact.ready)).toEqual([false, true, false]);
+    expect(handoff.primary).toMatchObject({ kind: "setup", target: "providers" });
+  });
+
+  it("can start without a Project only when allowed and a usable model is available", () => {
+    const ready = {
+      providerOverall: "ready",
+      providerHeadline: "1 provider is ready",
+      groups: [group()],
+      allowNoProject: true,
+    } as const;
+    const handoff = resolve(ready);
+    expect(handoff.ready).toBe(true);
+    expect(handoff.facts[1]).toMatchObject({ ready: true, detail: "No Project" });
+    expect(handoff.primary).toEqual({
+      kind: "start-thread",
+      label: "Start a thread",
+      projectId: undefined,
+    });
+    expect(
+      resolve({
+        ...ready,
+        groups: [group({ models: [{ id: String(modelId), unavailable: true }] })],
+      }).ready,
+    ).toBe(false);
+    expect(resolve({ ...ready, projects: [project()] }).project).toBeUndefined();
+    expect(
+      resolve({ ...ready, projects: [project()], preferredProjectId: projectId }).project?.id,
+    ).toBe(projectId);
+  });
+
+  it("starts in a chosen Project with a mode-valid model", () => {
     const handoff = resolve({
       providerOverall: "ready",
       providerHeadline: "1 provider is ready",

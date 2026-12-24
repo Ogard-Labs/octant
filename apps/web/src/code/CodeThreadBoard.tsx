@@ -11,10 +11,7 @@ import type {
 } from "@octant/contracts";
 import type { CodeRuntimeWorkId, CodeThreadId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
-import {
-  THREAD_BOARD_GROUP_ORDER,
-  type ThreadBoardGroup,
-} from "@octant/domain/thread-board-policy";
+import type { ThreadBoardGroup } from "@octant/domain/thread-board-policy";
 import { GitBranch, GitPullRequest, Network, Search, ShieldAlert } from "../ui/icons";
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -26,14 +23,14 @@ import {
   type ThreadBoardCardMetaProps,
 } from "../threadBoard/ThreadBoardCardParts";
 import { ThreadBoardCardRequest } from "../threadBoard/ThreadBoardCardRequest";
-import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
 import {
-  THREAD_DELIVERY_WORDS,
   groupThreadBoardCards,
   needsYouColumnOldestFirst,
   threadBoardCardGroup,
+  threadBoardFilterKeeps,
   threadBoardGroupLabel,
   threadBoardGroupNames,
+  threadBoardGroupsFiltered,
   threadBoardQueryStatuses,
   threadBoardReasonBesideGroup,
   threadBoardStatusReasonLabel,
@@ -117,8 +114,6 @@ export interface CodeThreadBoardProps {
   readonly projects: readonly ThreadBoardProjectRef[];
   readonly onStartThread?: (() => void) | undefined;
   readonly onOpenThread?: (target: CodeThreadOpenTarget) => void;
-  /** Mark done on a finished card, Code's or Work's; absent where the window cannot send it. */
-  readonly onMarkDone?: MarkThreadDone | undefined;
   readonly onSelectPullRequest?: (identity: ThreadBoardPullRequestIdentity) => void;
   readonly initialGrouping?: ThreadBoardGrouping;
   /** Injectable for tests; defaults to `window.localStorage` when available. */
@@ -320,7 +315,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
       }
       // One status holds several groups, so the host's answer can bring more
       // than the chips ask for.
-      if (!filters.groups.has(threadBoardCardGroup(entry))) return false;
+      if (!threadBoardFilterKeeps(filters.groups, threadBoardCardGroup(entry))) return false;
       if ("binding" in card || filters.pendingRequest === "any") return true;
       const waiting =
         pending.forCard(entry) !== undefined || threadBoardCardGroup(entry) === "needs-you";
@@ -338,14 +333,6 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
       : undefined,
     props.conflicts,
   );
-  const markDone = (mode: "code" | "work", threadId: string) => {
-    const send = props.onMarkDone;
-    if (send === undefined) return undefined;
-    const read = () => setRefreshNonce((nonce) => nonce + 1);
-    return async () => {
-      if (await send({ mode, threadId }, read)) read();
-    };
-  };
   return (
     <Surface
       ariaLabel="Thread board"
@@ -594,7 +581,6 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
             layout: presentation.layout,
             statusPresentation: presentation.statusPresentation,
             request: pending.forCard(entry),
-            onMarkDone: markDone("binding" in card ? "work" : "code", String(card.threadId)),
           };
           if ("binding" in card) {
             return (
@@ -755,8 +741,6 @@ function CodeBoardCardView(props: {
   readonly unread: boolean;
   /** The question or approval this waiting card can answer in place. */
   readonly request?: BoardCardRequest | undefined;
-  /** Offered while the thread is finished and not marked done. */
-  readonly onMarkDone?: (() => Promise<unknown>) | undefined;
   readonly projectName?: string;
   readonly providerLabel?: string;
   readonly providerKind?: string;
@@ -775,10 +759,9 @@ function CodeBoardCardView(props: {
   // The question itself says what the thread waits for.
   const reason =
     props.request !== undefined && group === "needs-you" ? undefined : cardReason(card);
-  const onMarkDone = group === "finished" ? props.onMarkDone : undefined;
   const className = props.layout === "list" ? "issuerow" : "board-card";
   const onOpenThread = () => props.onOpen?.({ threadId: card.threadId, projectId: card.projectId });
-  const face = (
+  return (
     <article
       className={className}
       data-follow-up={card.followUp ? "true" : "false"}
@@ -894,9 +877,6 @@ function CodeBoardCardView(props: {
           {reason}
         </span>
       ) : null}
-      {onMarkDone === undefined ? null : (
-        <MarkDoneButton onMarkDone={onMarkDone} title={card.title} />
-      )}
       {props.layout === "list" ? (
         <OctantCollapsible
           chevron="end"
@@ -916,16 +896,6 @@ function CodeBoardCardView(props: {
         </OctantCollapsible>
       ) : null}
     </article>
-  );
-  return onMarkDone === undefined ? (
-    face
-  ) : (
-    <MarkDoneMenu
-      onMarkDone={onMarkDone}
-      onOpenThread={props.onOpen === undefined ? undefined : onOpenThread}
-    >
-      {face}
-    </MarkDoneMenu>
   );
 }
 
@@ -1106,10 +1076,6 @@ function cardFacts(
       text: `Review ${card.reviewState.state.replace("-", " ")}`,
     });
   }
-  facts.push({
-    key: "delivery",
-    text: `${deliveryTargetLabel(card.outcomeKind)}, ${THREAD_DELIVERY_WORDS[card.deliverySatisfaction]}`,
-  });
   if (card.followUp) {
     facts.push({
       key: "follow-up",
@@ -1155,10 +1121,6 @@ function cardDetailRows(
     value: providerLabel === undefined ? String(card.providerInstanceId) : providerLabel,
   });
   rows.push({ label: "Model", value: card.modelId });
-  rows.push({
-    label: "Delivery",
-    value: `${deliveryTargetLabel(card.outcomeKind)}, ${THREAD_DELIVERY_WORDS[card.deliverySatisfaction]}`,
-  });
   rows.push({ label: "Reason", value: threadBoardStatusReasonLabel(card.statusReason) });
   if (card.worktree.kind === "available" && card.worktree.head.kind === "branch") {
     rows.push({ label: "Branch", value: card.worktree.head.name });
@@ -1233,7 +1195,7 @@ function activeFilterLabels(
   const active: ActiveFilterLabel[] = [];
   const text = filters.text.trim();
   if (text !== "") active.push({ kind: "search", label: `Search: ${text}`, verbatim: true });
-  if (filters.groups.size !== THREAD_BOARD_GROUP_ORDER.length) {
+  if (threadBoardGroupsFiltered(filters.groups)) {
     active.push({
       kind: "statuses",
       label: `${filters.groups.size} ${filters.groups.size === 1 ? "status" : "statuses"}`,
@@ -1287,7 +1249,7 @@ function activeFilterLabels(
 function activeFilterSummary(filters: FilterState): string {
   const active: string[] = [];
   if (filters.text.trim() !== "") active.push(`search “${filters.text.trim()}”`);
-  if (filters.groups.size !== THREAD_BOARD_GROUP_ORDER.length) {
+  if (threadBoardGroupsFiltered(filters.groups)) {
     active.push(`status ${threadBoardGroupNames(filters.groups)}`);
   }
   if (filters.projectIds.size > 0) active.push("a Project");
@@ -1297,19 +1259,6 @@ function activeFilterSummary(filters: FilterState): string {
   if (filters.followUp !== "any") active.push(`follow-up ${filters.followUp}`);
   if (filters.coordinatorThreadId !== "") active.push("one coordinator's workers");
   return active.length === 0 ? "No filters are active." : `Active filters: ${active.join("; ")}.`;
-}
-
-function deliveryTargetLabel(kind: CodeBoardCard["outcomeKind"]): string {
-  switch (kind) {
-    case "investigation-result":
-      return "Investigation result";
-    case "local-implementation":
-      return "Local implementation";
-    case "opened-pr":
-      return "Opened PR";
-    case "merged-pr":
-      return "Merged PR";
-  }
 }
 
 function recoveryReasonLabel(reason: CodeThreadMetadataRecoveryReason): string {

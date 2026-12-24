@@ -61,6 +61,7 @@ interface Measured {
 
 const measurements = new Map<string, Measured>();
 const listReads = [
+  "chat-bootstrap",
   "code-bootstrap",
   "code-navigation",
   "work-bootstrap",
@@ -245,6 +246,7 @@ describe("host reads over the seeded 6,000-thread store", () => {
   // A statement run once per listed thread grows the read with the list: at
   // 6,000 threads the Code lists ran 11,234 and 9,829 statements, 8,400 of them
   // Project, journal-head and cross-mode lookups repeated for each thread.
+  // Chat bootstrap now reads 1,400 visible rows and their heads in 10 statements.
   it.each(listReads)("%s runs fewer statements than it lists threads", (name) => {
     const count = listedThreads.get(name) ?? 0;
     expect(count).toBeGreaterThan(1_000);

@@ -254,6 +254,54 @@ describe("Simulator device helpers", () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
+  it("expires only the optional read and ignores its late answer during the next input", async () => {
+    vi.useFakeTimers();
+    const fake = fakeChild({ stubborn: true });
+    const helpers = createSimulatorDeviceHelpers({ helperPath: "/h", spawn: () => fake.child });
+    const read = { op: "describe-ui", timeoutMs: 2_000, feedback: true } as const;
+    const baseline = helpers.send(simulator, read, 2_000);
+    expect(fake.requests).toEqual([{ op: "describe-ui", timeoutMs: 2_000, id: 1 }]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(baseline).resolves.toMatchObject({ status: "unavailable" });
+    const input = helpers.send(simulator, { op: "text", text: "sample" }, 8_000);
+    fake.answer({ id: 1, ok: false });
+    expect(helpers.busy()).toBe(true);
+    await expect(helpers.send(simulator, read, 2_000)).resolves.toMatchObject({
+      status: "unavailable",
+    });
+    expect(fake.requests).toHaveLength(2);
+    fake.answer({ id: 2, ok: true });
+    await expect(input).resolves.toEqual({ status: "delivered" });
+    expect(fake.child.kill).not.toHaveBeenCalled();
+    fake.exit();
+    await helpers.dispose();
+  });
+
+  it("cancels a feedback read without stopping a queued input and retains normal lookup timeouts", async () => {
+    vi.useFakeTimers();
+    const fake = fakeChild();
+    const helpers = createSimulatorDeviceHelpers({ helperPath: "/h", spawn: () => fake.child });
+    const controller = new AbortController();
+    const read = helpers.send(
+      simulator,
+      { op: "describe-ui", feedback: true },
+      2_000,
+      controller.signal,
+    );
+    const tap = helpers.send(simulator, { op: "tap", x: 0.1, y: 0.1 }, 8_000);
+    controller.abort();
+    await expect(read).resolves.toMatchObject({ status: "unavailable" });
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fake.child.kill).not.toHaveBeenCalled();
+    fake.answer({ id: 2, ok: true });
+    await expect(tap).resolves.toEqual({ status: "delivered" });
+    const required = helpers.send(simulator, { op: "describe-ui" }, 2_000);
+    await vi.advanceTimersByTimeAsync(2_000);
+    await expect(required).resolves.toMatchObject({ status: "unavailable" });
+    expect(fake.child.kill).toHaveBeenCalled();
+    await helpers.dispose();
+  });
+
   it("stops a helper that does not answer in time, and starts a fresh one for the next input", async () => {
     vi.useFakeTimers();
     const stuck = fakeChild();

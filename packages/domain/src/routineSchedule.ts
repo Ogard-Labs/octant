@@ -1,4 +1,11 @@
-import type { AutomationTrigger } from "@octant/contracts/automation";
+import type {
+  AutomationThreadFinishCondition,
+  AutomationTrigger,
+} from "@octant/contracts/automation";
+
+export function threadWaitPhrase(condition: AutomationThreadFinishCondition): string {
+  return condition === "done" ? "is settled" : "finishes its turn";
+}
 
 /** The zone a time reads in; the viewer's own when absent. */
 export interface RoutineScheduleFormatOptions {
@@ -26,10 +33,10 @@ export function routineScheduleLabel(
       return `File arrivals in ${trigger.directory}`;
     case "thread-finished": {
       const onComputer =
-        trigger.targetMemberName === undefined ? "" : ` on ${trigger.targetMemberName}`;
-      return trigger.condition === "done"
-        ? `When waited-on thread${onComputer} is marked done`
-        : `When waited-on thread${onComputer} finishes`;
+        trigger.targetMemberId === undefined
+          ? ""
+          : ` on ${trigger.targetMemberName ?? String(trigger.targetMemberId).slice(0, 8)}`;
+      return `When the thread${onComputer} ${threadWaitPhrase(trigger.condition)}`;
     }
     case "once":
       return `Once on ${routineDayLabel(trigger.scheduledAt, options)} at ${routineClockTime(trigger.scheduledAt, options)}`;

@@ -60,27 +60,41 @@ interface SlideContent {
  * non-empty lines become body bullets (a leading `-` or `*` is stripped when
  * present).
  */
-export function parseMarkdownDeck(content: string): SlideContent[] {
+export function parseMarkdownDeck(
+  content: string,
+  mode: "create" | "revise" = "create",
+): SlideContent[] {
   const lines = content.split(/\r?\n/);
   const slides: SlideContent[] = [];
   let current: string[] = [];
   for (const line of lines) {
     if (line.trim() === "---") {
-      slides.push(parseSlide(current));
+      slides.push(parseSlide(current, mode));
       current = [];
     } else {
       current.push(line);
     }
   }
-  slides.push(parseSlide(current));
+  slides.push(parseSlide(current, mode));
   return slides.filter((slide) => slide.title !== "" || slide.bullets.length > 0);
 }
 
-function parseSlide(lines: readonly string[]): SlideContent {
+function parseSlide(lines: readonly string[], mode: "create" | "revise"): SlideContent {
   let title = "";
   const bullets: string[] = [];
   let titleFound = false;
   for (const line of lines) {
+    // The decoder adds exactly one separator space. Every other space belongs
+    // to the original text, even when the paragraph consists only of spaces.
+    if (mode === "revise" && line.startsWith("- ")) {
+      bullets.push(line.slice(2));
+      continue;
+    }
+    if (mode === "revise" && !titleFound && line.startsWith("# ")) {
+      title = line.slice(2);
+      titleFound = true;
+      continue;
+    }
     if (!titleFound && line.trimStart().startsWith("#")) {
       title = line
         .trimStart()
@@ -274,19 +288,31 @@ function encodePptx(content: string): Uint8Array {
   return writeWorkZip(entries);
 }
 
-/** The legacy deck text projects title and body placeholders only. */
+/** The legacy deck has one heading. Subtitle and body paragraphs share its list in shape order. */
+export function slidePlaceholderRole(type: string | undefined): "title" | "bullet" | undefined {
+  if (type === "title" || type === "ctrTitle") return "title";
+  if (type === "subTitle" || type === "body") return "bullet";
+  return undefined;
+}
+
+/** A text run can itself contain a line break encoded as a character reference. */
+export function slideTextLine(value: string): string {
+  return value.replace(/\r\n?|\n/g, " ");
+}
+
 function parseSlideXml(xml: string): SlideContent {
   let title = "";
   const bullets: string[] = [];
   for (const { inner } of ooxmlEachElement(xml, "p:sp")) {
     const placeholder = ooxmlStartTag(inner, "p:ph");
     if (!placeholder) continue;
-    const type = ooxmlAttribute(placeholder, "type");
+    const role = slidePlaceholderRole(ooxmlAttribute(placeholder, "type"));
+    if (!role) continue;
     const texts = Array.from(ooxmlEachElement(inner, "a:p"), (paragraph) =>
-      ooxmlTexts(paragraph.inner, "a:t").join(""),
+      slideTextLine(ooxmlTexts(paragraph.inner, "a:t").join("")),
     ).filter(Boolean);
-    if ((type === "title" || type === "ctrTitle") && texts.length) title = texts[0] ?? "";
-    else if (type === "body") {
+    if (role === "title") title = texts[0] ?? title;
+    else {
       for (const text of texts) bullets.push(text);
     }
   }

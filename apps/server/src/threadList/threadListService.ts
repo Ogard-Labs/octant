@@ -44,6 +44,10 @@ interface ListedThread {
   readonly projectId?: string | undefined;
   readonly toolsOff?: true | undefined;
   readonly completedAt?: UtcTimestamp | undefined;
+  readonly autoSettle?: ThreadListRow["autoSettle"];
+  readonly settledBy?: ThreadListRow["settledBy"];
+  readonly markedDoneAt?: UtcTimestamp | undefined;
+  readonly completionConfirmed?: boolean | undefined;
   readonly snooze?: ThreadSnooze | undefined;
   readonly quietUpdate?: ThreadQuietUpdate | undefined;
   readonly settledFrom?: ThreadQuietUpdate | undefined;
@@ -458,6 +462,14 @@ function candidate(
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
     ...(mode === "chat" && thread.toolsOff === true ? { toolsOff: true as const } : {}),
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
+    ...(thread.autoSettle === undefined ? {} : { autoSettle: thread.autoSettle }),
+    ...(thread.settledBy === undefined ? {} : { settledBy: thread.settledBy }),
+    ...(!archived &&
+    thread.completedAt === undefined &&
+    ((mode === "code" && thread.markedDoneAt !== undefined) ||
+      (mode === "work" && thread.completionConfirmed === true))
+      ? { legacyDone: true as const }
+      : {}),
     ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
     // A paired device marks its Undo of a Settle only where the host recorded it.

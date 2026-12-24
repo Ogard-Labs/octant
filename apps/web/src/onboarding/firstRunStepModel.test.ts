@@ -1,87 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { buildFirstRunSteps } from "./firstRunStepModel";
+import { buildFirstRunSteps, firstRunStep } from "./firstRunStepModel";
 
-describe("first-run steps", () => {
-  it("asks for a provider, then a Project, then a model, then a mode, and nothing else", () => {
-    const steps = buildFirstRunSteps({
-      current: "providers",
-      providersReady: true,
-      projectReady: false,
-      modelAvailable: true,
-      modelChosen: false,
-    });
-
-    expect(steps.map((step) => step.id)).toEqual(["providers", "project", "model", "mode"]);
-    expect(steps.filter((step) => step.progress === "current").map((step) => step.id)).toEqual([
+describe("first-run navigation", () => {
+  it("opens a ready draft directly and keeps setup choices available", () => {
+    expect(firstRunStep(undefined, true)).toBe("first-thread");
+    expect(buildFirstRunSteps("linux", true).map((step) => step.id)).toEqual([
+      "first-thread",
       "providers",
+      "project",
+      "model",
     ]);
-    expect(steps.filter((step) => step.configured).map((step) => step.id)).toEqual(["providers"]);
   });
 
-  it("marks each step configured only from the fact it asks for", () => {
-    const steps = buildFirstRunSteps({
-      current: "model",
-      providersReady: true,
-      projectReady: false,
-      modelAvailable: true,
-      modelChosen: true,
-    });
-
-    expect(steps.map((step) => [step.id, step.configured])).toEqual([
-      ["providers", true],
-      ["project", false],
-      ["model", true],
-      ["mode", false],
+  it("opens Providers without a usable model and never offers an empty model picker", () => {
+    expect(firstRunStep(undefined, false)).toBe("providers");
+    expect(firstRunStep("model", false)).toBe("providers");
+    expect(buildFirstRunSteps("linux", false).map((step) => step.id)).toEqual([
+      "first-thread",
+      "providers",
+      "project",
     ]);
+  });
+
+  it("keeps an explicit destination when provider readiness changes", () => {
+    expect(firstRunStep("project", true)).toBe("project");
+    expect(firstRunStep("providers", true)).toBe("providers");
+    expect(firstRunStep("first-thread", false)).toBe("first-thread");
   });
 
   it.each([
     { hostPlatform: "linux", summary: "What this computer can actually reach." },
     { hostPlatform: "darwin", summary: "What this Mac can actually reach." },
   ] as const)("names the $hostPlatform host's computer in the providers step", (host) => {
-    const steps = buildFirstRunSteps({
-      current: "providers",
-      providersReady: false,
-      projectReady: false,
-      modelAvailable: false,
-      modelChosen: false,
-      hostPlatform: host.hostPlatform,
-    });
-
-    expect(steps[0]?.summary).toBe(host.summary);
-  });
-
-  it("a step the person has not reached shows its number, not a check", () => {
-    const steps = buildFirstRunSteps({
-      current: "providers",
-      providersReady: true,
-      projectReady: true,
-      modelAvailable: true,
-      modelChosen: true,
-    });
-
-    expect(steps.map((step) => step.progress)).toEqual([
-      "current",
-      "pending",
-      "pending",
-      "pending",
-    ]);
-  });
-
-  it("completes a step only when the person moved past it with an answer", () => {
-    const steps = buildFirstRunSteps({
-      current: "mode",
-      passed: new Set(["providers", "project"]),
-      providersReady: false,
-      projectReady: true,
-      modelAvailable: false,
-      modelChosen: false,
-    });
-
-    expect(steps.map((step) => [step.id, step.progress])).toEqual([
-      ["providers", "pending"],
-      ["project", "completed"],
-      ["mode", "current"],
-    ]);
+    const step = buildFirstRunSteps(host.hostPlatform, false).find(
+      (item) => item.id === "providers",
+    );
+    expect(step?.summary).toBe(host.summary);
   });
 });

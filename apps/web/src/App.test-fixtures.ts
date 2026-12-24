@@ -70,6 +70,11 @@ export function settingsPastFirstRun(): ReturnType<typeof defaultShellSettings> 
   };
 }
 
+export async function openMoreDestination(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await screen.findByRole("button", { name: "More destinations" }));
+  await user.click(await screen.findByRole("menuitem", { name }));
+}
+
 export const windowId = decodeWindowId("00000000-0000-4000-8000-000000000601");
 export const projectWindowCapability = "C".repeat(43);
 export const bindingReceipt = `${"R".repeat(42)}A`;
@@ -1136,13 +1141,19 @@ export async function backFromLaunchHome(
 
 export async function openSidebarProject(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(await screen.findByRole("button", { name: "Projects" }));
-  const directory = await waitFor(() => {
-    const candidate = screen
-      .getAllByRole("navigation", { name: "Projects" })
-      .find((nav) => within(nav).queryByRole("button", { name: new RegExp(`^${name},`) }) !== null);
-    if (candidate === undefined) throw new Error("Expected the Projects directory.");
-    return candidate;
-  });
+  // The directory loads with the reader pages on first use, like Home.
+  const directory = await waitFor(
+    () => {
+      const candidate = screen
+        .getAllByRole("navigation", { name: "Projects" })
+        .find(
+          (nav) => within(nav).queryByRole("button", { name: new RegExp(`^${name},`) }) !== null,
+        );
+      if (candidate === undefined) throw new Error("Expected the Projects directory.");
+      return candidate;
+    },
+    { timeout: 10_000 },
+  );
   await user.click(within(directory).getByRole("button", { name: new RegExp(`^${name},`) }));
 }
 

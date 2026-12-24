@@ -930,73 +930,19 @@ describe("Code delivery outcome contracts", () => {
     ).toThrow();
   });
 
-  it("decodes an agent proposal command that never carries confirmation authority", () => {
-    const command = decodeCodeCommand({
-      kind: "propose-code-delivery-outcome",
-      threadId: ids.thread,
-      expectedVersion: 1,
-      outcomeKind: "merged-pr",
-      rationale: "The pull request has been merged upstream.",
-    });
-    expect(command).toEqual({
-      kind: "propose-code-delivery-outcome",
-      threadId: ids.thread,
-      expectedVersion: 1,
-      outcomeKind: "merged-pr",
-      rationale: "The pull request has been merged upstream.",
-    });
-    expect(
-      decodeCodeCommand({
-        kind: "propose-code-delivery-outcome",
-        threadId: ids.thread,
-        expectedVersion: 1,
-        outcomeKind: "local-implementation",
-      }).kind,
-    ).toBe("propose-code-delivery-outcome");
-    expect(() =>
-      decodeCodeCommand({
-        kind: "propose-code-delivery-outcome",
-        threadId: ids.thread,
-        expectedVersion: 1,
-        outcomeKind: "merged-pr",
-        confirmed: true,
-      }),
-    ).toThrow();
-  });
-
-  it("decodes a user confirmation command that only carries the outcome kind", () => {
-    expect(
-      decodeCodeCommand({
-        kind: "confirm-code-delivery-outcome",
-        threadId: ids.thread,
-        expectedVersion: 2,
-        outcomeKind: "merged-pr",
-      }),
-    ).toEqual({
-      kind: "confirm-code-delivery-outcome",
-      threadId: ids.thread,
-      expectedVersion: 2,
-      outcomeKind: "merged-pr",
-    });
-    // The confirmed Git-level delivery target remains immutable: there is no
-    // command that redefines branch, remote, or base fields.
-    expect(() =>
-      decodeCodeCommand({
-        kind: "confirm-code-delivery-outcome",
-        threadId: ids.thread,
-        expectedVersion: 2,
-        outcomeKind: "merged-pr",
-        deliveryTarget,
-      }),
-    ).toThrow();
-    expect(() =>
-      decodeCodeCommand({
-        kind: "confirm-code-delivery-outcome",
-        threadId: ids.thread,
-        expectedVersion: 2,
-      }),
-    ).toThrow();
-  });
+  it.each(["propose-code-delivery-outcome", "confirm-code-delivery-outcome"])(
+    "rejects retired delivery command %s",
+    (kind) => {
+      expect(() =>
+        decodeCodeCommand({
+          kind,
+          threadId: ids.thread,
+          expectedVersion: 1,
+          outcomeKind: "merged-pr",
+        }),
+      ).toThrow();
+    },
+  );
 
   it("offers one command that marks a Code thread Done as the person's override, and no way to claim the delivery target is satisfied", () => {
     expect(

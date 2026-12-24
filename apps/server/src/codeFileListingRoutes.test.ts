@@ -106,6 +106,18 @@ describe("Code file listing route", () => {
     expect(listFiles.mock.calls[0]?.[1]).toMatchObject({ threadId, checkoutId });
   });
 
+  it("accepts the root-only option only once and only for the checkout root", async () => {
+    const { handler, listFiles } = createRoute();
+    const url = listingUrl + "&rootOnly=1";
+    expect((await handler(get(url)))?.status).toBe(200);
+    expect(listFiles.mock.calls[0]?.[1]).toMatchObject({ threadId, checkoutId, rootOnly: true });
+    for (const suffix of ["rootOnly=2", "rootOnly=1&rootOnly=1", "rootOnly=1&directory=src"]) {
+      expect((await handler(get(listingUrl + "&" + suffix)))?.status).toBe(400);
+    }
+    expect((await handler(new Request(url)))?.status).toBe(401);
+    expect(listFiles).toHaveBeenCalledOnce();
+  });
+
   it("passes a requested subdirectory through", async () => {
     const { handler, listFiles } = createRoute();
     await handler(get(`${listingUrl}&directory=apps%2Fweb`));
@@ -208,6 +220,30 @@ describe("Code file search route", () => {
 });
 
 describe("Code file watch route", () => {
+  it("allows only an authenticated root watch with a single depth option", async () => {
+    const watchFiles = vi.fn(async (_window: unknown, _input: unknown) =>
+      (async function* () {
+        yield notice(["New.xcodeproj"]);
+      })(),
+    );
+    const { handler } = createRoute({ watchFiles });
+    const url = watchUrl + "&rootOnly=1";
+    const response = await handler(get(url));
+    expect(response?.status).toBe(200);
+    expect(await response?.text()).toContain("New.xcodeproj");
+    expect(watchFiles.mock.calls[0]?.[1]).toMatchObject({ threadId, checkoutId, rootOnly: true });
+    expect((await handler(new Request(url)))?.status).toBe(401);
+    for (const suffix of [
+      "rootOnly=2",
+      "rootOnly=1&rootOnly=1",
+      "rootOnly=1&folder=/extra",
+      "rootOnly=1&folders=%5B%22.%22%5D",
+    ]) {
+      expect((await handler(get(watchUrl + "&" + suffix)))?.status).toBe(400);
+    }
+    expect(watchFiles).toHaveBeenCalledOnce();
+  });
+
   it("streams the host's change notices as NDJSON", async () => {
     const { handler } = createRoute({
       watchFiles: () =>

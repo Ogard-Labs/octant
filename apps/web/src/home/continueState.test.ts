@@ -15,7 +15,11 @@ describe("the state a Home thread row names", () => {
     expect(continueState(card("waiting", "awaiting-input")).label).toBe("Needs you");
     expect(continueState(card("waiting", "delivery-waiting")).label).toBe("Finished");
     expect(continueState(card("ready", "interrupted")).label).toBe("Paused");
-    expect(continueState(card("done", "delivery-satisfied")).label).toBe("Done");
+    expect(continueState(card("done", "delivery-satisfied")).label).toBe("Settled");
+  });
+
+  it("never infers a finished reply from an idle thread", () => {
+    expect(continueState(card("ready", "idle-unmet-delivery")).label).toBe("Paused");
   });
 
   it("is Working while a turn runs, whatever the thread waited for before it", () => {

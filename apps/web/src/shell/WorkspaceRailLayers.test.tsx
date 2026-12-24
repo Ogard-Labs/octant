@@ -8,6 +8,7 @@ import { FIRST_PARTY_PLUGINS_EFFECTIVE } from "./contributionRegistry";
 import {
   chats,
   chatShellBootstrap,
+  openMoreDestination,
   client,
   codeShellBootstrap,
   codes,
@@ -50,13 +51,6 @@ afterEach(() => {
   automationGate.enabled = false;
   vi.unstubAllGlobals();
 });
-
-/** The Board place, a row in the list or a face on the rail beside it. */
-async function boardButton(): Promise<HTMLElement> {
-  const [board] = await screen.findAllByRole("button", { name: "Board" });
-  if (board === undefined) throw new Error("No Board place is offered.");
-  return board;
-}
 
 describe("WorkspaceRailLayers", () => {
   it("keeps Automations hidden when that host capability is absent", async () => {
@@ -421,8 +415,7 @@ describe("WorkspaceRailLayers", () => {
       />,
     );
 
-    // The sidebar's Board row is the way to the board.
-    await user.click(await boardButton());
+    await openMoreDestination(user, "Board");
     await act(async () => {
       await import("../code/CodeThreadBoard");
     });
@@ -469,7 +462,7 @@ describe("WorkspaceRailLayers", () => {
     );
     const { rerender } = render(app);
     try {
-      await user.click(await boardButton());
+      await openMoreDestination(user, "Board");
       expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
 
       effective.set("board", false);
@@ -477,7 +470,8 @@ describe("WorkspaceRailLayers", () => {
       await waitFor(() =>
         expect(screen.queryByRole("region", { name: "Thread board" })).not.toBeInTheDocument(),
       );
-      expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole("button", { name: "More destinations" }));
+      expect(screen.queryByRole("menuitem", { name: "Board" })).toBeNull();
     } finally {
       effective.set("board", true);
     }
@@ -501,7 +495,7 @@ describe("WorkspaceRailLayers", () => {
     await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
     expect(await screen.findByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
     expect(screen.queryByRole("group", { name: "Workspace mode" })).not.toBeInTheDocument();
-    await user.click(await boardButton());
+    await openMoreDestination(user, "Board");
     expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
   });
 

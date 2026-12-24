@@ -296,7 +296,7 @@ export function EnvironmentRoutines(props: {
         <OctantMenu
           items={[
             { value: "follow-up", label: "Follow up later", disabled: busy },
-            { value: "finish-wait", label: "Follow up when a thread finishes", disabled: busy },
+            { value: "finish-wait", label: "Wait for another thread", disabled: busy },
             { value: "routine", label: "New automation", disabled: busy },
             ...(props.onSetGoal === undefined ? [] : [{ value: "goal", label: "Set a goal…" }]),
           ]}

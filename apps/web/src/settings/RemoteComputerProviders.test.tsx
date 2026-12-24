@@ -427,7 +427,7 @@ describe("SettingsView provider computer switching", () => {
       ...defaultShellSettings(),
       providerSelfUpdate: true,
       disabledUsageHistoryDrivers: ["codex", "claude"],
-      threadSettleRules: { whenMarkedDone: false },
+      threadSettleRules: { whenPullRequestMerges: false },
     };
     let version = 12;
     const bridge = await readyPairedBridge(sent, {
@@ -564,18 +564,24 @@ describe("SettingsView provider computer switching", () => {
       const beforeThreads = sent.length;
       await user.click(screen.getByRole("button", { name: "Threads" }));
       expect(await screen.findByText("Thread rules on devbox01.")).toBeVisible();
-      const marked = await screen.findByRole("switch", { name: "When you mark it Done" });
-      expect(marked).not.toBeChecked();
+      const mergeRule = await screen.findByRole("switch", { name: "When its pull request merges" });
+      expect(mergeRule).not.toBeChecked();
+      expect(screen.queryByRole("switch", { name: "When you mark it Done" })).toBeNull();
+      expect(
+        screen.queryByRole("switch", { name: "When its agent reports it finished" }),
+      ).toBeNull();
       expect(
         sent.slice(beforeThreads).some((url) => url.pathname.startsWith("/api/providers")),
       ).toBe(false);
       version++;
-      await user.click(marked);
+      await user.click(mergeRule);
       expect(await screen.findByText(/Settings changed on that computer/)).toBeVisible();
-      expect(remoteSettings.threadSettleRules?.whenMarkedDone).toBe(false);
+      expect(remoteSettings.threadSettleRules?.whenPullRequestMerges).toBe(false);
       await user.click(screen.getByRole("button", { name: "Reload settings" }));
-      await user.click(await screen.findByRole("switch", { name: "When you mark it Done" }));
-      await waitFor(() => expect(remoteSettings.threadSettleRules?.whenMarkedDone).toBe(true));
+      await user.click(await screen.findByRole("switch", { name: "When its pull request merges" }));
+      await waitFor(() =>
+        expect(remoteSettings.threadSettleRules?.whenPullRequestMerges).toBe(true),
+      );
       expect(remoteSettings.providerSelfUpdate).toBe(false);
       expect(localChange).not.toHaveBeenCalled();
     } finally {

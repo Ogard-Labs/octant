@@ -6,7 +6,6 @@ import {
   threadRowShortAge,
   useThreadAgeAt,
 } from "../projects/threadRowShortAge";
-import { MarkDoneButton, MarkDoneMenu, type MarkThreadDone } from "../threadBoard/MarkDone";
 import {
   boardListsEntry,
   readThreadBoard,
@@ -27,31 +26,23 @@ import { OctantButton } from "../ui/base/OctantButton";
 /** Finished threads shown before Show all, so a long list stays below what asks something. */
 const FINISHED_ROWS = 25;
 
-/** The Board's own reads, so the Inbox and the Board list the same finished threads. */
-export interface InboxFinishedSource extends ThreadBoardSource {
-  /** Absent where the window cannot send it. */
-  readonly onMarkDone?: MarkThreadDone | undefined;
-}
-
 export interface InboxFinishedThreads {
   readonly status: "off" | "loading" | "ready" | "failed";
   readonly threads: ReadonlyArray<BoardEntry>;
-  readonly reread: () => void;
 }
 
 /**
- * The threads whose turn ended and which nobody has marked Done, as the Board
- * lists them. `revision` is the window's existing change signal; nothing here
+ * The threads whose turn ended and which are not settled, as the Board lists
+ * them. `revision` is the window's existing change signal; nothing here
  * runs on a timer. A read that fails keeps the last list.
  */
 export function useInboxFinishedThreads(
-  source: InboxFinishedSource | undefined,
+  source: ThreadBoardSource | undefined,
   revision: unknown,
 ): InboxFinishedThreads {
   const listedAt = useContext(ListedThreadActivityContext);
   const [cards, setCards] = useState<ReadonlyArray<BoardEntry>>();
   const [failed, setFailed] = useState(false);
-  const [asked, setAsked] = useState(0);
   const latest = useRef(source);
   useEffect(() => {
     latest.current = source;
@@ -80,7 +71,7 @@ export function useInboxFinishedThreads(
     return () => {
       active = false;
     };
-  }, [asked, available, revision, work]);
+  }, [available, revision, work]);
   const listed = (cards ?? []).filter(
     (entry) =>
       threadBoardCardGroup(entry) === "finished" &&
@@ -91,7 +82,6 @@ export function useInboxFinishedThreads(
     threads: groupThreadBoardCards(listed, "status", { projects: [], listedAt }).flatMap(
       (column) => column.cards,
     ),
-    reread: () => setAsked((count) => count + 1),
   };
 }
 
@@ -110,7 +100,6 @@ export function InboxFinishedSection(props: {
   readonly now: number;
   readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (signal: ThreadAttentionSignal) => void;
-  readonly onMarkDone?: MarkThreadDone | undefined;
 }) {
   const [all, setAll] = useState(false);
   const { finished } = props;
@@ -140,10 +129,8 @@ export function InboxFinishedSection(props: {
             entry={entry}
             key={entry.threadId}
             now={props.now}
-            onMarkDone={props.onMarkDone}
             onOpenThread={props.onOpenThread}
             projectName={props.projectNames.get(String(entry.projectId))}
-            reread={finished.reread}
           />
         ))}
       </ul>
@@ -166,8 +153,6 @@ function FinishedRow(props: {
   readonly now: number;
   readonly projectName: string | undefined;
   readonly onOpenThread: (signal: ThreadAttentionSignal) => void;
-  readonly onMarkDone: MarkThreadDone | undefined;
-  readonly reread: () => void;
 }) {
   const { card } = props.entry;
   const mode = "binding" in card ? "work" : "code";
@@ -176,7 +161,6 @@ function FinishedRow(props: {
     useThreadAgeAt(threadId, props.entry.lastMeaningfulActivityAt),
     props.now,
   );
-  const send = props.onMarkDone;
   const open = () =>
     props.onOpenThread({
       threadId,
@@ -185,32 +169,20 @@ function FinishedRow(props: {
       source: mode,
       projectId: String(card.projectId),
     });
-  const row = (
-    <OctantButton className="inbox-view__row" onClick={open} type="button" variant="bare">
-      <span className="surface-row__copy">
-        <span className="oct-row-label">{card.title}</span>
-        <span className="oct-meta">
-          {props.projectName === undefined ? null : (
-            <ProjectNamed name={props.projectName} projectId={String(card.projectId)} />
-          )}
-          {props.projectName === undefined || age === undefined ? null : " · "}
-          {age}
-        </span>
-      </span>
-    </OctantButton>
-  );
-  if (send === undefined) return <li className="surface-row inbox-row">{row}</li>;
-  const onMarkDone = async () => {
-    if (await send({ mode, threadId }, props.reread)) props.reread();
-  };
   return (
-    <li className="surface-row inbox-row inbox-finished__item">
-      <MarkDoneMenu onMarkDone={onMarkDone} onOpenThread={open}>
-        <div className="inbox-finished__row">
-          {row}
-          <MarkDoneButton onMarkDone={onMarkDone} title={card.title} />
-        </div>
-      </MarkDoneMenu>
+    <li className="surface-row inbox-row">
+      <OctantButton className="inbox-view__row" onClick={open} type="button" variant="bare">
+        <span className="surface-row__copy">
+          <span className="oct-row-label">{card.title}</span>
+          <span className="oct-meta">
+            {props.projectName === undefined ? null : (
+              <ProjectNamed name={props.projectName} projectId={String(card.projectId)} />
+            )}
+            {props.projectName === undefined || age === undefined ? null : " · "}
+            {age}
+          </span>
+        </span>
+      </OctantButton>
     </li>
   );
 }

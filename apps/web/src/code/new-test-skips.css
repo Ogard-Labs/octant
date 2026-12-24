@@ -1,0 +1,55 @@
+/* The tests a diff newly skips, as the notice inside a panel. It stands in the
+   merge dialogs, the review and the pull request page alike, so its look comes
+   with it and not with one page's stylesheet. The words it stands among have
+   their own inset, so it adds none. */
+.callout--row.new-test-skips {
+  padding-inline: 0;
+}
+
+.new-test-skips ul {
+  display: grid;
+  max-height: 14rem;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  container-type: scroll-state;
+}
+
+/* The notice stands on cards and dialogs alike, so the edge where more skips
+   lie below is a hairline and not a fade into one ground's colour. */
+@container scroll-state(scrollable: bottom) {
+  .new-test-skips ul::after {
+    position: sticky;
+    bottom: 0;
+    height: 0;
+    margin-top: calc(-1 * var(--oct-space-2));
+    border-bottom: 1px solid var(--oct-hairline);
+    content: "";
+  }
+}
+
+.new-test-skips li {
+  min-width: 0;
+}
+
+.new-test-skips__title {
+  display: block;
+}
+
+.new-test-skips__place {
+  color: var(--oct-meta);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+}
+
+/* The name moves to the next line whole, and its line number is never split. */
+.new-test-skips__file {
+  display: inline-block;
+  max-width: 100%;
+}
+
+.new-test-skips__line {
+  white-space: nowrap;
+}

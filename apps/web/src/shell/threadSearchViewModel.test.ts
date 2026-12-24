@@ -268,6 +268,19 @@ describe("buildSidebarSearchResults", () => {
     ...overrides,
   });
 
+  it("opens a visual at its turn with Find seeded from the rendered words", () => {
+    const results = buildSidebarSearchResults({
+      query: "backup",
+      threads: [],
+      projects,
+      contentHits: [hit("t2", "u1", "Daily backup", { field: "canvas", canvasId: "chart" })],
+    });
+    expect(results.live[0]).toMatchObject({
+      opens: { turnId: "u1", canvasId: "chart" },
+      findText: "backup",
+    });
+  });
+
   it("lists one row a thread with at most two matching lines and counts the rest", () => {
     const results = buildSidebarSearchResults({
       query: "backup",

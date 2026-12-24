@@ -155,11 +155,6 @@
   color: var(--oct-bg);
 }
 
-.first-run__rail-step[data-progress="completed"] .first-run__rail-marker {
-  color: var(--oct-fg);
-  background: var(--oct-wash-hover);
-}
-
 .first-run__rail-title {
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-medium);
@@ -205,13 +200,6 @@
   font: var(--oct-weight-strong) var(--oct-text-2xl) / 1.2 var(--oct-font-display);
   letter-spacing: var(--oct-tracking-tight);
   text-wrap: balance;
-}
-
-.first-run__step-count {
-  color: var(--setup-secondary);
-  font-size: var(--oct-text-xs);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
 }
 
 .first-run__step {
@@ -783,10 +771,6 @@ button.first-run__fact-action {
   justify-content: flex-end;
 }
 
-.first-run__back {
-  margin-inline-end: auto;
-}
-
 @container first-run (width < 26rem) {
   .first-run__buttons[data-handoff] {
     gap: var(--oct-space-1);
@@ -794,10 +778,6 @@ button.first-run__fact-action {
 
   .first-run__buttons[data-handoff] > button {
     padding-inline: var(--oct-space-2);
-  }
-
-  .first-run__buttons[data-handoff] .first-run__back > svg {
-    display: none;
   }
 }
 

@@ -32,6 +32,26 @@ describe("OctantFormDialog", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("says beside its answers why the answer is held, and ties it to the answer", async () => {
+    render(
+      <OctantFormDialog
+        confirmDisabled
+        confirmLabel="Download"
+        confirmReason="This version has no table."
+        onCancel={vi.fn()}
+        onConfirm={vi.fn()}
+        title="Save as Excel"
+      >
+        A copy of the selected version.
+      </OctantFormDialog>,
+    );
+    const reason = await screen.findByText("This version has no table.");
+    expect(reason.closest(".octant-form-dialog__body")).toBeNull();
+    expect(screen.getByRole("button", { name: "Download" })).toHaveAccessibleDescription(
+      "This version has no table.",
+    );
+  });
+
   it("cannot be dismissed while its answer is being carried out", async () => {
     const user = userEvent.setup();
     const onCancel = vi.fn();

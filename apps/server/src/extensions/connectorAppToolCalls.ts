@@ -87,6 +87,7 @@ export function createConnectorAppToolCalls(deps: {
         execute: async () => {
           outcome = await deps.sessions.callToolForApp({
             windowId: caller.scopeId,
+            mode: request.mode,
             thread,
             extensionId: app.extensionId,
             componentId: app.componentId,

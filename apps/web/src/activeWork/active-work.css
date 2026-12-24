@@ -24,37 +24,6 @@
   margin-inline-start: var(--oct-space-1);
 }
 
-/* A finished row and its Mark done are two targets on one line. The action
-   takes the age's place, as on a Board card, so every group's ages stand in
-   one column; the row's words end before it, so it never covers them. */
-.active-work__finished {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.active-work__finished > .active-work__row {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-@media (hover: hover) {
-  .active-work__finished > .mark-done {
-    position: absolute;
-    inset-inline-end: var(--oct-space-2);
-  }
-
-  .active-work__finished :is(.active-work__title, .active-work__facts-text) {
-    padding-inline-end: 84px;
-  }
-
-  .mark-done-menu:is(:hover, :focus-within) .active-work__facts time,
-  .mark-done-menu[aria-expanded="true"] .active-work__facts time {
-    visibility: hidden;
-  }
-}
-
 .active-work__rows,
 .active-work__notes {
   display: grid;

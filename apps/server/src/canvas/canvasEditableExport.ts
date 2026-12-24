@@ -13,12 +13,14 @@ import {
   buildCanvasDocx,
   buildCanvasEditablePptx,
   canvasEditableDeck,
+  canvasEditablePptxFileName,
   type CanvasEditableDeck,
   buildCanvasSpreadsheetXlsx,
   canvasDocxFileName,
   canvasExportStem,
   canvasPaperLook,
   canvasShareActiveBlocks,
+  canvasSpreadsheetXlsxDownloadName,
   serializeCanvasSpreadsheetCsv,
 } from "@octant/domain";
 
@@ -53,8 +55,15 @@ function editableFile(
   const fileName =
     format === "docx"
       ? canvasDocxFileName(title)
-      : `${isCanvasShareSafeText(title) ? canvasExportStem(title) : "canvas"}.${format}`;
-  return { kind: "rendered", fileName, mimeType: mimeTypes[format], bytes };
+      : format === "pptx"
+        ? canvasEditablePptxFileName(title)
+        : `${isCanvasShareSafeText(title) ? canvasExportStem(title) : "canvas"}.${format}`;
+  return {
+    kind: "rendered",
+    fileName: format === "xlsx" ? canvasSpreadsheetXlsxDownloadName(fileName) : fileName,
+    mimeType: mimeTypes[format],
+    bytes,
+  };
 }
 
 /** Both delivery paths use the same verified file. Only the folder review needs its slide text. */

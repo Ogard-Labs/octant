@@ -141,6 +141,7 @@ import {
   type CodeTurnSentContext,
   type ComposedCodeProfileContext,
 } from "./codeTurnContext";
+import { checkoutWriters } from "./codeTurnOwnership";
 import type { CodeProfileSkillResolver } from "./codeProfileSkillResolver";
 import {
   authorizeCodeOperation,
@@ -149,7 +150,6 @@ import {
   inPlaceRestoreRefusalText,
   mayWriteToRepository,
   threadReachesCheckout,
-  turnBlocksInPlaceRestore,
   type CodeCheckoutReachScope,
   type CodeOperation,
 } from "@octant/domain/code-policy";
@@ -1304,6 +1304,8 @@ export type CodeToolAskAnswer =
 
 export interface CodeOperationTurnPort {
   readonly start: (input: {
+    /** Options must come from this admitted request, even during concurrent retries. */
+    readonly command: Extract<CodeOperationCommand, { kind: "start-provider-turn" }>;
     readonly windowId: WindowId;
     readonly thread: CodeThread;
     /**
@@ -1350,8 +1352,8 @@ export interface CodeOperationTurnPort {
     readonly routineRun?: AutomationRunReference;
     /**
      * Set only by local host-owned coordinator/worker starts, wakes, and
-     * continuations (never routines, peer-member thread actions, PR review
-     * wakes, or benchmarks).
+     * continuations (never routines, peer-member thread actions or PR review
+     * wakes).
      */
     readonly coordinatorHostTurn?: true;
     /**
@@ -1609,8 +1611,8 @@ export interface CodeOperationExecuteOptions {
   readonly routineRun?: CodeRoutineRun;
   /**
    * Set only by local host-owned coordinator/worker turn starts, wakes, and
-   * continuations (never routines, peer-member thread actions, PR review
-   * wakes, or benchmarks). Host-only: the wire command cannot carry it.
+   * continuations (never routines, peer-member thread actions or PR review
+   * wakes). Host-only: the wire command cannot carry it.
    */
   readonly coordinatorHostTurn?: true;
   /**
@@ -2223,10 +2225,7 @@ export class CodeOperationService {
   }> {
     const pull = this.#options.git.pull;
     if (pull === undefined) return { status: "unavailable" };
-    const turnRunning =
-      [...this.#startingTurns].some((turn) => turn.checkoutRoot === input.checkoutRoot) ||
-      (this.#options.turns.turnRunningIn?.(input.checkoutRoot) ?? true);
-    if (turnRunning) return { status: "turn-running" };
+    if (this.#turnInCheckout(input.checkoutRoot)) return { status: "turn-running" };
     if (this.#overwriteInFlight(input.checkoutRoot) !== undefined) return { status: "busy" };
     const outcome = await this.#overwriteCheckout(
       input.checkoutRoot,
@@ -2235,10 +2234,7 @@ export class CodeOperationService {
         // The person's own setting, on their own folder: no thread's level
         // narrows it, and Strict already chose the confined Git.
         fetched: true,
-        current: () =>
-          !signal?.aborted &&
-          ![...this.#startingTurns].some((turn) => turn.checkoutRoot === input.checkoutRoot) &&
-          this.#options.turns.turnRunningIn?.(input.checkoutRoot) === false,
+        current: () => !signal?.aborted && !this.#turnInCheckout(input.checkoutRoot),
       }),
     );
     return { status: outcome.status };
@@ -2773,22 +2769,17 @@ export class CodeOperationService {
             // A writing turn holds its checkout against an in-place restore
             // from before its checkpoint is captured until the runtime has
             // either taken it on, and so reports it live, or let it go.
-            const startingTurn: StartingTurn | undefined =
+            const startingTurn =
               command.kind === "start-provider-turn"
-                ? {
-                    thread: turnThread,
-                    operationId: command.operationId,
-                    checkoutRoot: root.checkoutRoot,
-                    stopped: deliveredResult(
+                ? this.#holdStartingTurn(
+                    turnThread,
+                    command.operationId,
+                    root.checkoutRoot,
+                    deliveredResult(
                       this.#providerResult(command.operationId, { state: "interrupted" }),
                     ),
-                    cancelled: false,
-                    stopRequestedBy: undefined,
-                    stopRequestedAs: undefined,
-                    journaled: false,
-                  }
+                  )
                 : undefined;
-            if (startingTurn !== undefined) this.#startingTurns.add(startingTurn);
             // A start stopped while it prepares is refused at its next
             // admission check, at the latest just before the runtime takes it on.
             let inputCurrent: (() => boolean) | undefined;
@@ -3292,18 +3283,13 @@ export class CodeOperationService {
         ),
         turnAutoApprove(thread, command, routineRun, recordedTurnAutoApprove(frames) === false),
       );
-      const held: StartingTurn = {
-        thread: turnThread,
-        operationId: command.operationId,
-        checkoutRoot: root.checkoutRoot,
+      const held = this.#holdStartingTurn(
+        turnThread,
+        command.operationId,
+        root.checkoutRoot,
         stopped,
-        cancelled: false,
-        stopRequestedBy: undefined,
-        stopRequestedAs: undefined,
-        journaled: false,
-      };
+      );
       startingTurn = held;
-      this.#startingTurns.add(held);
       const restoring = this.#overwriteInFlight(root.checkoutRoot);
       if (restoring !== undefined) await restoring;
       const recovered = await this.#providerTurn(
@@ -3347,6 +3333,39 @@ export class CodeOperationService {
     } finally {
       if (startingTurn !== undefined) this.#startingTurns.delete(startingTurn);
     }
+  }
+
+  /** Fresh sends and replayed starts hold the same lease until the runtime
+   * accepts them or a stop releases them, even if provider preparation stalls. */
+  #holdStartingTurn(
+    thread: CodeThread,
+    operationId: CodeOperationId,
+    checkoutRoot: string,
+    stopped: CodeOperationResult,
+  ): StartingTurn {
+    const turn: StartingTurn = {
+      thread,
+      operationId,
+      checkoutRoot,
+      stopped,
+      cancelled: false,
+      stopRequestedBy: undefined,
+      stopRequestedAs: undefined,
+      journaled: false,
+    };
+    this.#startingTurns.add(turn);
+    return turn;
+  }
+
+  #turnInThread(threadId: CodeThreadId): boolean {
+    if (this.#options.turns.holdsTurn?.(threadId) === true) return true;
+    for (const turn of this.#startingTurns) if (turn.thread.id === threadId) return true;
+    return false;
+  }
+
+  #turnInCheckout(checkoutRoot: string): boolean {
+    for (const turn of this.#startingTurns) if (turn.checkoutRoot === checkoutRoot) return true;
+    return this.#options.turns.turnRunningIn?.(checkoutRoot) !== false;
   }
 
   /**
@@ -3849,18 +3868,22 @@ export class CodeOperationService {
     // reported, on the next recheck.
     let toldProgram: string | undefined;
     let toldCharacters = 0;
-    const framesOf = (emission: {
-      readonly text: string;
-      readonly replace: boolean;
-      readonly characters: number;
-      readonly snapshot: CodeOperationTerminalSnapshot;
-    }): ReadonlyArray<CodeTerminalLiveFrame> => {
+    const framesOf = (
+      emission: {
+        readonly text: string;
+        readonly replace: boolean;
+        readonly characters: number;
+        readonly snapshot: CodeOperationTerminalSnapshot;
+      },
+      source: "live" | "history",
+    ): ReadonlyArray<CodeTerminalLiveFrame> => {
       toldProgram = runningProgram?.(terminalId);
       toldCharacters = emission.characters;
       return liveFramesOf({
         terminalId: input.terminalId,
         text: emission.text,
         replace: emission.replace,
+        live: source === "live",
         characters: emission.characters,
         state: emission.snapshot.status,
         ...(emission.snapshot.exitCode === undefined
@@ -3884,7 +3907,7 @@ export class CodeOperationService {
             queue.length = 0;
             resynchronise = true;
           } else {
-            queue.push(...framesOf(emission));
+            queue.push(...framesOf(emission, "live"));
           }
           wake?.();
         },
@@ -3920,7 +3943,7 @@ export class CodeOperationService {
         input.afterCharacters ?? Number.MAX_SAFE_INTEGER,
         input.replayLines === undefined ? undefined : { replayLines: input.replayLines },
       );
-      backlog.push(...framesOf(first));
+      backlog.push(...framesOf(first, "history"));
       follow(first.characters);
       for (;;) {
         if (revocation.signal.aborted) return;
@@ -3948,7 +3971,7 @@ export class CodeOperationService {
           const current = readSince(terminalId, Number.MAX_SAFE_INTEGER);
           resynchronise = false;
           backlog.length = 0;
-          queue.push(...framesOf(current));
+          queue.push(...framesOf(current, "history"));
           follow(current.characters);
         }
         const next = backlog.shift() ?? queue.shift();
@@ -5984,10 +6007,7 @@ export class CodeOperationService {
       case "discard-git-changes": {
         if (git === undefined)
           return this.#failed(command.operationId, "unavailable", SERVER_OPERATION_UNAVAILABLE);
-        if (
-          this.#options.turns.holdsTurn?.(String(thread.id)) === true ||
-          [...this.#startingTurns].some((turn) => String(turn.thread.id) === String(thread.id))
-        )
+        if (this.#turnInThread(thread.id))
           return this.#failed(
             command.operationId,
             "conflict",
@@ -6179,10 +6199,7 @@ export class CodeOperationService {
             "unauthorized",
             "Only the person at an Octant window can switch this thread's branch.",
           );
-        if (
-          this.#options.turns.holdsTurn?.(String(thread.id)) === true ||
-          [...this.#startingTurns].some((turn) => String(turn.thread.id) === String(thread.id))
-        )
+        if (this.#turnInThread(thread.id))
           return this.#failed(
             command.operationId,
             "conflict",
@@ -6873,7 +6890,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "invalid",
-        "The confirmed branch does not match this thread's delivery target.",
+        "The confirmed branch does not match this thread's branch.",
       );
     }
     // The merge is decided against a review the host takes now, not against the
@@ -7334,8 +7351,7 @@ export class CodeOperationService {
     const writerCurrent = () =>
       current() &&
       (action !== "reverse" ||
-        (this.#options.turns.holdsTurn?.(String(thread.id)) !== true &&
-          ![...this.#startingTurns].some((turn) => turn.thread.id === thread.id) &&
+        (!this.#turnInThread(thread.id) &&
           this.#threadsWritingIn(root.checkoutRoot, thread.id).length === 0));
     if (!writerCurrent())
       return this.#failed(
@@ -7468,19 +7484,7 @@ export class CodeOperationService {
    * holds nothing back.
    */
   #threadsWritingIn(checkoutRoot: string, exceptThreadId: CodeThreadId): ReadonlyArray<CodeThread> {
-    const starting = [...this.#startingTurns]
-      .filter((turn) =>
-        turnBlocksInPlaceRestore(
-          {
-            threadId: String(turn.thread.id),
-            checkoutRoot: turn.checkoutRoot,
-            state: "running",
-            posture: turn.thread.executionPolicy,
-          },
-          { threadId: String(exceptThreadId), checkoutRoot },
-        ),
-      )
-      .map((turn) => turn.thread);
+    const starting = checkoutWriters(this.#startingTurns, checkoutRoot, exceptThreadId);
     return [
       ...(this.#options.turns.threadsWritingIn?.(checkoutRoot, exceptThreadId) ?? []),
       ...starting,
@@ -7574,11 +7578,7 @@ export class CodeOperationService {
       ({ status: "refused", result: this.#failed(operationId, category, message) }) as const;
     const read = this.#options.conversationTurns;
     if (read === undefined) return refused("unavailable", "Rewinding this thread is unavailable.");
-    if (
-      this.#options.turns.holdsTurn?.(String(thread.id)) === true ||
-      [...this.#startingTurns].some((turn) => String(turn.thread.id) === String(thread.id))
-    )
-      return refused("conflict", REWIND_WHILE_TURN_RUNS);
+    if (this.#turnInThread(thread.id)) return refused("conflict", REWIND_WHILE_TURN_RUNS);
     const all = read(thread.id, { includeRewound: true });
     const shown = read(thread.id);
     if (all === undefined || shown === undefined)
@@ -9155,6 +9155,7 @@ export class CodeOperationService {
           threadId: String(command.threadId),
         });
     const turn = await this.#options.turns.start({
+      command,
       ...(command.expectedFirstTurn
         ? {
             recheckMovedCheckout: async () => {

@@ -12,6 +12,8 @@ import { failureMessage } from "../lib/failureMessage";
 import type { CodeFileExplorerEntry } from "./CodeFileExplorer";
 import { useCodeFileChangeWatch } from "./useCodeFileChangeWatch";
 
+const EMPTY_ENTRIES: ReadonlyArray<CodeFileExplorerEntry> = [];
+
 export type CodeFileListingStatus = "idle" | "loading" | "ready" | "error";
 
 export interface CodeFileListingController {
@@ -29,6 +31,10 @@ export interface CodeFileListingControllerOptions {
   readonly checkoutId?: CodeCheckoutId | undefined;
   readonly directory?: CodeRelativePath | undefined;
   readonly enabled: boolean;
+  /** Keep this checkout's last answer while suspending the read and watch. */
+  readonly paused?: boolean;
+  /** Discover entries at the checkout root without walking the tree. */
+  readonly rootOnly?: boolean;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   /**
@@ -78,36 +84,46 @@ export function useCodeFileListingController(
   }, [options.client, options.enabled, options.serverUrl, options.windowCapability]);
 
   const [status, setStatus] = useState<CodeFileListingStatus>("idle");
-  const [entries, setEntries] = useState<ReadonlyArray<CodeFileExplorerEntry>>([]);
-  const [truncated, setTruncated] = useState(false);
+  const source = useMemo(
+    () => ({
+      client,
+      threadId: options.threadId,
+      checkoutId: options.checkoutId,
+      directory: options.directory,
+      rootOnly: options.rootOnly,
+    }),
+    [client, options.checkoutId, options.directory, options.rootOnly, options.threadId],
+  );
+  const [listing, setListing] = useState<{
+    readonly source: typeof source;
+    readonly entries: ReadonlyArray<CodeFileExplorerEntry>;
+    readonly truncated: boolean;
+  }>();
   const [errorMessage, setErrorMessage] = useState<string>();
   const mounted = useRef(true);
   const generation = useRef(0);
   const active = useRef<AbortController | undefined>(undefined);
 
   const load = useCallback(async (): Promise<void> => {
-    const threadId = options.threadId;
-    const checkoutId = options.checkoutId;
+    const { threadId, checkoutId, client, directory, rootOnly } = source;
+    active.current?.abort();
+    active.current = undefined;
+    const request = ++generation.current;
     if (
       !options.enabled ||
       client === undefined ||
       threadId === undefined ||
       checkoutId === undefined
     ) {
-      active.current?.abort();
-      active.current = undefined;
-      generation.current += 1;
       setStatus("idle");
-      setEntries([]);
-      setTruncated(false);
+      setListing(undefined);
       setErrorMessage(undefined);
       return;
     }
 
-    active.current?.abort();
+    if (options.paused) return;
     const controller = new AbortController();
     active.current = controller;
-    const request = ++generation.current;
     setStatus("loading");
     setErrorMessage(undefined);
     try {
@@ -115,32 +131,34 @@ export function useCodeFileListingController(
         {
           threadId,
           checkoutId,
-          ...(options.directory === undefined ? {} : { directory: options.directory }),
+          ...(directory === undefined ? {} : { directory }),
+          ...(rootOnly ? { rootOnly } : {}),
         },
         controller.signal,
       );
       if (!mounted.current || request !== generation.current) return;
       if (result.status === "failed") {
-        setEntries([]);
-        setTruncated(false);
+        setListing(undefined);
         setErrorMessage(result.failure.message);
         setStatus("error");
         return;
       }
-      setEntries(toExplorerEntries(result.listing));
-      setTruncated(result.listing.truncated);
+      setListing({
+        source,
+        entries: toExplorerEntries(result.listing),
+        truncated: result.listing.truncated,
+      });
       setErrorMessage(undefined);
       setStatus("ready");
     } catch (error) {
       if (!mounted.current || request !== generation.current) return;
-      setEntries([]);
-      setTruncated(false);
+      setListing(undefined);
       setErrorMessage(failureMessage(error, "Octant Code file listing is unavailable."));
       setStatus("error");
     } finally {
       if (active.current === controller) active.current = undefined;
     }
-  }, [client, options.checkoutId, options.directory, options.enabled, options.threadId]);
+  }, [source, options.enabled, options.paused]);
 
   useEffect(() => {
     void load();
@@ -156,7 +174,7 @@ export function useCodeFileListingController(
     };
   }, []);
 
-  const watchTarget = options.watch === true;
+  const watchTarget = options.watch === true && !options.paused;
   const onFilesChanged = useRef(options.onFilesChanged);
   onFilesChanged.current = options.onFilesChanged;
   const shouldReloadOnChange = useRef(options.shouldReloadOnChange);
@@ -166,6 +184,7 @@ export function useCodeFileListingController(
 
   useCodeFileChangeWatch({
     enabled: options.enabled && watchTarget,
+    rootOnly: options.rootOnly,
     ...(client === undefined ? {} : { client }),
     ...(options.threadId === undefined ? {} : { threadId: options.threadId }),
     ...(options.checkoutId === undefined ? {} : { checkoutId: options.checkoutId }),
@@ -178,7 +197,14 @@ export function useCodeFileListingController(
     },
   });
 
-  return { status, entries, truncated, errorMessage, refresh: load };
+  const current = listing?.source === source ? listing : undefined;
+  return {
+    status,
+    entries: current?.entries ?? EMPTY_ENTRIES,
+    truncated: current?.truncated ?? false,
+    errorMessage,
+    refresh: load,
+  };
 }
 
 /**

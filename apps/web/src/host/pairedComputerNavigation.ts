@@ -1,0 +1,141 @@
+import { createRemoteProductFetch, type RemoteSessionBridge } from "@octant/client-runtime";
+import { createChatClient, type ChatClient } from "@octant/client-runtime/chat-client";
+import { createCodeClient, type CodeClient } from "@octant/client-runtime/code-client";
+import type { FederatedHostTransportSlot } from "@octant/client-runtime/host-federation-transports";
+import {
+  pairedComputerReadItems,
+  type PairedComputerReadItem,
+} from "@octant/client-runtime/paired-computer-reads";
+import { createPendingRequestClient } from "@octant/client-runtime/pending-request-client";
+import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
+import {
+  createWorkThreadClient,
+  type WorkThreadClient,
+} from "@octant/client-runtime/work-thread-client";
+import type { CodeNavigation } from "@octant/contracts/code";
+
+// The paired Code surface already reads navigation every five seconds. The
+// sidebar and To-dos can each join a read once within one surface interval.
+// A command refresh always requests a new answer.
+const SURFACE_INTERVAL_MS = 5_000;
+
+function createSource(bridge: RemoteSessionBridge) {
+  // The remote session owns the destination. The URL only shapes the path,
+  // and no window capability leaves this computer.
+  const port = {
+    baseUrl: "http://127.0.0.1",
+    fetch: createRemoteProductFetch({ bridge }),
+    windowCapability: "",
+  };
+  // Older computers refuse the workflow questions query. Keep that knowledge
+  // across session renewal but keep each navigation cursor session-local.
+  const requests = createPendingRequestClient(port);
+  const readers = new WeakMap<object, PairedNavigation>();
+  return { port, requests, readers };
+}
+
+type Source = ReturnType<typeof createSource>;
+const sources = new WeakMap<RemoteSessionBridge, Source>();
+
+interface PairedNavigation {
+  readonly port: Source["port"];
+  readonly isCurrent: (slot: FederatedHostTransportSlot | undefined) => boolean;
+  readonly code: CodeClient;
+  readonly chat: Pick<ChatClient, "navigation">;
+  readonly workThread: Pick<WorkThreadClient, "navigation">;
+  readonly project: ProjectClient;
+  readonly listProjects: ProjectClient["bootstrap"];
+  readonly forTodos: () => Promise<CodeNavigation>;
+  readonly refresh: () => Promise<CodeNavigation>;
+  readonly forSidebar: (hostId: string) => Promise<ReadonlyArray<PairedComputerReadItem>>;
+}
+
+export function pairedComputerNavigation(bridge: RemoteSessionBridge): PairedNavigation {
+  let source = sources.get(bridge);
+  if (!source) {
+    source = createSource(bridge);
+    sources.set(bridge, source);
+  }
+  const { port, requests, readers } = source;
+  const session = bridge.connection()?.session();
+  const existing = session && readers.get(session);
+  if (existing) return existing;
+  let code: CodeClient | undefined;
+  let chat: ChatClient | undefined;
+  let work: WorkThreadClient | undefined;
+  let project: ProjectClient | undefined;
+  let projectRead: ReturnType<ProjectClient["bootstrap"]> | undefined;
+  type Consumer = "sidebar" | "todos";
+  let latest:
+    | {
+        readonly started: number;
+        readonly read: Promise<CodeNavigation>;
+        readonly usedBy: Set<Consumer>;
+      }
+    | undefined;
+
+  function readFor(consumer?: Consumer) {
+    if (consumer && latest && !latest.usedBy.has(consumer)) {
+      const age = Date.now() - latest.started;
+      if (age >= 0 && age <= SURFACE_INTERVAL_MS) {
+        latest.usedBy.add(consumer);
+        return latest.read;
+      }
+    }
+    const read = reader.code.navigation();
+    latest = { started: Date.now(), read, usedBy: new Set(consumer ? [consumer] : []) };
+    void read.catch(() => {
+      if (latest?.read === read) latest = undefined;
+    });
+    return read;
+  }
+
+  const reader: PairedNavigation = {
+    port,
+    isCurrent: (slot) =>
+      slot?.state.kind === "ready" &&
+      slot.bridge === bridge &&
+      session !== undefined &&
+      bridge.connection()?.session() === session,
+    get code() {
+      return (code ??= createCodeClient({ ...port, threadEvents: "poll" }));
+    },
+    get chat() {
+      return (chat ??= createChatClient(port));
+    },
+    get workThread() {
+      return (work ??= createWorkThreadClient(port));
+    },
+    get project() {
+      return (project ??= createProjectClient(port));
+    },
+    listProjects() {
+      // Only concurrent list consumers join. A post-command bootstrap stays fresh.
+      projectRead ??= reader.project.bootstrap().finally(() => {
+        projectRead = undefined;
+      });
+      return projectRead;
+    },
+    refresh: () => readFor(),
+    forTodos: () => readFor("todos"),
+    async forSidebar(hostId) {
+      // Joining navigation never suppresses the independent Inbox read.
+      const read = readFor("sidebar");
+      const [navigation, pendingRequests] = await Promise.all([
+        read,
+        requests.list().catch(() => undefined),
+      ]);
+      // A command may have refreshed the surface while Inbox was slow. Use
+      // its newer answer rather than republishing the pre-command list.
+      const newer = latest && latest.read !== read ? latest : undefined;
+      newer?.usedBy.add("sidebar");
+      return pairedComputerReadItems({
+        hostId,
+        navigation: newer ? await newer.read : navigation,
+        pendingRequests,
+      });
+    },
+  };
+  if (session) readers.set(session, reader);
+  return reader;
+}

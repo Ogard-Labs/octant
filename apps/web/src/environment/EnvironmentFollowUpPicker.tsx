@@ -86,7 +86,7 @@ export function FollowUpPicker(props: {
       )}
       <p className="environment-follow-up-picker__note">
         It runs once in this thread with the thread&apos;s own access, asking before effects. It is
-        skipped if the thread is busy, done, or archived by then.
+        skipped if the thread is busy, settled, or archived by then.
       </p>
       <div className="environment-routine__actions">
         <OctantButton

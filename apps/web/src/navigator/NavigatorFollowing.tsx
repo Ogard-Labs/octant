@@ -195,7 +195,7 @@ function followedKey(thread: Pick<NavigatorFollowedThread, "mode" | "threadId">)
 
 /**
  * Each followed thread's state from this computer's active work. Active work
- * lists every thread that is not Done, so a thread a whole list leaves out has
+ * lists every thread that is not settled, so a thread a whole list leaves out has
  * finished. Without an answer nothing is claimed, and a list the host cut short
  * (it caps the rows it returns) proves nothing about a thread it leaves out.
  */

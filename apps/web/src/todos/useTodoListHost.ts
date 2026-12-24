@@ -11,6 +11,7 @@ const REREAD_MS = 60_000;
 export function useTodoListHost(
   client: TodoListHostClient | undefined,
   revision: number | undefined,
+  active: boolean,
 ): {
   readonly read: TodoListHostRead;
   readonly choose: (choice: TodoListHostChoice) => Promise<string | undefined>;
@@ -20,7 +21,8 @@ export function useTodoListHost(
     async (signal: AbortSignal) => {
       if (client === undefined) return;
       try {
-        setRead({ status: "ready", view: await client.readListHost(signal) });
+        const view = await client.readListHost(signal);
+        if (!signal.aborted) setRead({ status: "ready", view });
       } catch (error) {
         if (signal.aborted) return;
         setRead((current) =>
@@ -38,7 +40,13 @@ export function useTodoListHost(
     },
     [client],
   );
-  useVisibleRefresh(refresh, revision, REREAD_MS);
+  // A saved draft needs the local host choice, even without a To-dos badge.
+  // Follow changes to that choice without polling until the list or Settings opens.
+  useVisibleRefresh(
+    client === undefined ? undefined : refresh,
+    revision,
+    active ? REREAD_MS : undefined,
+  );
   const choose = useCallback(
     async (choice: TodoListHostChoice): Promise<string | undefined> => {
       if (client === undefined) return "To-dos are not available.";

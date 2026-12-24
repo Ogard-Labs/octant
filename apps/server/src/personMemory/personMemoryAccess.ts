@@ -61,7 +61,7 @@ export interface PersonMemoryAccess {
  * device the host's own person approved, and a turn the host starts as itself
  * (a routine's run, a resumed turn, a delivered child result, or a goal round)
  * each read it; a device known only through a hub's roster, a peer-delegated
- * thread, and a turn with no scope (such as a benchmark runner's Chat turn) do
+ * thread, and a turn with no scope do
  * not. A subagent inherits its originating lead turn's scope restriction and
  * reads through its lead thread (`childBlockFor` / `childToolsFor`), failing
  * closed when the originating scope is absent or restricted. `threadTakesPart`

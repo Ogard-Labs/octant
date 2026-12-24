@@ -259,18 +259,11 @@ export function createExtensionToolCallAuthorizer(options: {
 export function createConnectorAppToolCallAuthorizer(options: {
   readonly approvals: Pick<ExtensionToolApprovalService, "request">;
   readonly connectorAccess?: (call: ExtensionToolCall) => Promise<ConnectorAccessMode | undefined>;
-  readonly threadStrict: (threadId: string) => boolean;
 }): (call: ExtensionToolCall) => Promise<boolean> {
   return async (call) => {
     const connectorAccess = await options.connectorAccess?.(call);
     if (connectorAccess === "off" || call.signal?.aborted) return false;
-    const decision = decideConnectorAppToolCall({
-      readOnly: call.readOnly === true,
-      planThread: call.thread.planTurn === true,
-      fullAccess: call.thread.fullAccessTurn === true,
-      strict: options.threadStrict(call.thread.id),
-      ...(connectorAccess === undefined ? {} : { connectorAccess }),
-    });
+    const decision = decideConnectorAppToolCall({ readOnly: call.readOnly === true });
     if (decision.kind === "covered") return true;
     const approved = await whileAwaitingToolApproval(() =>
       options.approvals.request({
@@ -284,7 +277,7 @@ export function createConnectorAppToolCallAuthorizer(options: {
         providerToolName: call.providerToolName,
         mcpToolName: call.mcpToolName,
         inputJson: call.inputJson,
-        answerCovers: "call",
+        answerCovers: decision.answerCovers,
         askedByApp: true,
         ...(call.signal === undefined ? {} : { signal: call.signal }),
       }),

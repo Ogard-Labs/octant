@@ -3,6 +3,7 @@ import type { ThreadBoardReason } from "@octant/contracts/thread-board";
 import {
   deriveThreadBoardStatus,
   THREAD_BOARD_GROUP_ORDER,
+  THREAD_BOARD_OPEN_GROUP_ORDER,
   type ThreadBoardGroup,
 } from "@octant/domain/thread-board-policy";
 import { SIDEBAR_THREAD_STATUS_LABEL } from "@octant/domain/sidebar-thread-status-policy";
@@ -13,8 +14,10 @@ import { describe, expect, it } from "vitest";
 import {
   groupThreadBoardCards,
   needsYouColumnOldestFirst,
+  threadBoardFilterKeeps,
   threadBoardGroupLabel,
   threadBoardGroupNote,
+  threadBoardGroupsFiltered,
   threadBoardQueryStatuses,
   threadBoardReasonBesideGroup,
   threadBoardStatusReasonLabel,
@@ -65,7 +68,7 @@ function laneIds(cards: readonly ThreadBoardGroupableCard[], group: ThreadBoardG
 }
 
 describe("grouping the board by state", () => {
-  it("draws Needs you, Working, Finished, Waiting, Paused and Done in that order", () => {
+  it("draws Needs you, Working, Finished, Waiting and Paused in that order", () => {
     const columns = groupThreadBoardCards([], "status", { projects });
     expect(columns.map((column) => column.label)).toEqual([
       "Needs you",
@@ -73,9 +76,19 @@ describe("grouping the board by state", () => {
       "Finished",
       "Waiting",
       "Paused",
-      "Done",
     ]);
+    expect(columns.map((column) => column.group)).toEqual([...THREAD_BOARD_OPEN_GROUP_ORDER]);
+  });
+
+  it("adds Settled last, only while a thread carries an old Done mark", () => {
+    const columns = groupThreadBoardCards(
+      [card("marked", "delivery-satisfied"), card("idle", "idle-unmet-delivery")],
+      "status",
+      { projects },
+    );
     expect(columns.map((column) => column.group)).toEqual([...THREAD_BOARD_GROUP_ORDER]);
+    expect(columns.at(-1)).toMatchObject({ group: "done", label: "Settled" });
+    expect(columns.at(-1)?.cards.map((entry) => entry.threadId)).toEqual(["marked"]);
   });
 
   it("splits what the host holds under Waiting by its reason", () => {
@@ -93,7 +106,7 @@ describe("grouping the board by state", () => {
     expect(laneIds(cards, "paused")).toEqual(["cut-off", "idle"]);
   });
 
-  it("sorts a lane by recent activity and keeps Done a lane of its own", () => {
+  it("sorts a lane by recent activity and keeps an old Done mark in a lane of its own", () => {
     const cards = [
       card("done", "delivery-satisfied", { activity: "2026-07-22T10:00:00.000Z" }),
       card("old", "delivery-waiting", { activity: "2026-07-22T09:00:00.000Z" }),
@@ -125,12 +138,15 @@ describe("grouping the board by state", () => {
   });
 
   it("says why once in the heading, and on a card only what the heading leaves out", () => {
-    expect(threadBoardGroupNote("finished")).toBe("Not marked done yet");
+    expect(threadBoardGroupNote("finished")).toBe("Not settled yet");
+    expect(threadBoardGroupNote("paused")).toBe("Ready for another message");
     expect(threadBoardReasonBesideGroup("delivery-waiting")).toBeUndefined();
     expect(threadBoardReasonBesideGroup("idle-unmet-delivery")).toBeUndefined();
     expect(threadBoardReasonBesideGroup("interrupted")).toBe("The agent stopped partway through");
     expect(threadBoardReasonBesideGroup("recovering")).toBe("Catching up after a restart");
-    expect(threadBoardStatusReasonLabel("delivery-waiting")).toBe("Finished, not marked done yet");
+    expect(threadBoardStatusReasonLabel("awaiting-input")).toBe("Waiting for a decision or answer");
+    expect(threadBoardStatusReasonLabel("delivery-waiting")).toBe("Finished, not settled yet");
+    expect(threadBoardStatusReasonLabel("delivery-satisfied")).toBe("Previously marked done");
   });
 });
 
@@ -157,7 +173,18 @@ describe("grouping the board by Project", () => {
 
 describe("asking the host for some groups", () => {
   it("names no status when every group is chosen", () => {
-    expect(threadBoardQueryStatuses(new Set(THREAD_BOARD_GROUP_ORDER))).toBeUndefined();
+    expect(threadBoardQueryStatuses(new Set(THREAD_BOARD_OPEN_GROUP_ORDER))).toBeUndefined();
+  });
+
+  it("keeps an old Done mark on the board until the filter leaves a group out", () => {
+    const every = new Set(THREAD_BOARD_OPEN_GROUP_ORDER);
+    expect(threadBoardGroupsFiltered(every)).toBe(false);
+    expect(threadBoardFilterKeeps(every, "done")).toBe(true);
+    const some = new Set<ThreadBoardGroup>(["needs-you", "finished"]);
+    expect(threadBoardGroupsFiltered(some)).toBe(true);
+    expect(threadBoardFilterKeeps(some, "finished")).toBe(true);
+    expect(threadBoardFilterKeeps(some, "done")).toBe(false);
+    expect(threadBoardFilterKeeps(some, "paused")).toBe(false);
   });
 
   it("names each status the chosen groups are held under once", () => {

@@ -449,6 +449,13 @@ const STORED_SETTINGS = {
   ...defaultShellSettings(),
   userProfile: { ...defaultShellSettings().userProfile, displayName: "Ada Lovelace" },
   sidebarPinnedProjects: [CODE_PROJECT.id],
+  sidebarDestinations: {
+    order: [],
+    visibility: [
+      { id: "todos", visibility: "shown" },
+      { id: "board", visibility: "shown" },
+    ] as const,
+  },
 };
 
 const DESTINATIONS = {
@@ -711,7 +718,6 @@ function ShellWindowScene(props: {
       {...bridge}
       active
       automationClient={CLIENTS.automations}
-      deliveryOutcome="opened-pr"
       environmentOpen={dockOnScreen && environmentOpen}
       onExecute={async () => undefined}
       onOpenRoutine={noop}

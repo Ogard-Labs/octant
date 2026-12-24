@@ -150,7 +150,7 @@ export const MAX_SIDE_CHAT_SOURCE_TRANSCRIPT_CHARACTERS = 32_000;
 
 /**
  * Characters the source thread's current-state section may take: checkout,
- * changed files, delivery target, and subagent results. Kept separate from
+ * changed files and subagent results. Kept separate from
  * the transcript bound so a long conversation cannot crowd the state out.
  */
 export const MAX_SIDE_CHAT_SOURCE_STATE_CHARACTERS = 8_000;

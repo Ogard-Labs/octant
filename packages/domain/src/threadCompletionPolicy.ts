@@ -204,23 +204,6 @@ export function holdsHostSettle(offer: ThreadFollowUpOffer | undefined): boolean
 }
 
 /**
- * Whether a finished report filed in an earlier turn may still settle its
- * thread: that turn is still the latest one and completed, and the thread has
- * not been settled since the report, which would mean a person brought it back.
- */
-export function finishedReportStillStands(input: {
-  readonly reportTurnId: string;
-  readonly latestTurn: { readonly turnId: string; readonly completed: boolean } | undefined;
-  readonly settledSinceReport: boolean;
-}): boolean {
-  return (
-    input.latestTurn?.turnId === input.reportTurnId &&
-    input.latestTurn.completed &&
-    !input.settledSinceReport
-  );
-}
-
-/**
  * What a thread's rest becomes when it takes a side task's report. The thread
  * is no longer settled, because work of its own was not done; a snooze is the
  * person's choice of when to look, so the report's turn runs under it. One set
@@ -300,21 +283,14 @@ export function completedThreadArchiveDue(input: {
   return completedAt + input.afterDays * MS_PER_DAY <= now;
 }
 
-/**
- * Which events settle a thread on their own. Each default is one constant so
- * the product can change it without touching a caller. A store saved before
- * the rules existed keeps the three that always settled; the two pull-request
- * rules that add behavior start off.
- */
+/** Older clients may still send an explicit Done mark. Reports are evidence only. */
 export const DEFAULT_SETTLE_WHEN_MARKED_DONE = true;
-export const DEFAULT_SETTLE_WHEN_FINISHED_REPORT = true;
 export const DEFAULT_SETTLE_WHEN_PULL_REQUEST_MERGES = true;
-export const DEFAULT_SETTLE_WHEN_PULL_REQUEST_CLOSES_UNMERGED = false;
+export const DEFAULT_SETTLE_WHEN_PULL_REQUEST_CLOSES_UNMERGED = true;
 export const DEFAULT_KEEP_WITH_OPEN_PULL_REQUEST = false;
 
 export interface EffectiveThreadSettleRules {
   readonly markedDone: boolean;
-  readonly finishedReport: boolean;
   readonly merge: boolean;
   readonly closed: boolean;
   /** A hold on the automatic settles that ignore the person's own act. */
@@ -331,7 +307,6 @@ export function effectiveThreadSettleRules(settings: {
   readonly threadSettleRules?:
     | {
         readonly whenMarkedDone?: boolean | undefined;
-        readonly whenFinishedReport?: boolean | undefined;
         readonly whenPullRequestMerges?: boolean | undefined;
         readonly whenPullRequestClosesUnmerged?: boolean | undefined;
         readonly keepWithOpenPullRequest?: boolean | undefined;
@@ -341,7 +316,6 @@ export function effectiveThreadSettleRules(settings: {
   if (!settings.putAwayThreadsWhenDone) {
     return {
       markedDone: false,
-      finishedReport: false,
       merge: false,
       closed: false,
       keepOpen: false,
@@ -350,7 +324,6 @@ export function effectiveThreadSettleRules(settings: {
   const rules = settings.threadSettleRules;
   return {
     markedDone: rules?.whenMarkedDone ?? DEFAULT_SETTLE_WHEN_MARKED_DONE,
-    finishedReport: rules?.whenFinishedReport ?? DEFAULT_SETTLE_WHEN_FINISHED_REPORT,
     merge: rules?.whenPullRequestMerges ?? DEFAULT_SETTLE_WHEN_PULL_REQUEST_MERGES,
     closed:
       rules?.whenPullRequestClosesUnmerged ?? DEFAULT_SETTLE_WHEN_PULL_REQUEST_CLOSES_UNMERGED,

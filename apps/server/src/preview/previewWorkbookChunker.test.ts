@@ -9,6 +9,7 @@ import {
   type PreviewTargetId,
 } from "@octant/contracts/previews";
 import { computePreviewSourceVersion } from "./previewSourceVersion";
+import { MAX_PREVIEW_CHUNK_TEXT_BYTES } from "./previewFormatBudget";
 import {
   computeWorkbookBounds,
   parseWorkbook,
@@ -185,6 +186,215 @@ describe("local worksheet panes", () => {
       "<customSheetViews><customSheetView>" + frozen + "</customSheetView></customSheetViews>",
     ]) {
       expect(chunks(views)[0]).not.toHaveProperty("frozenPane");
+    }
+  });
+});
+
+describe("local workbook merges", () => {
+  const range = { startRow: 1, startColumn: 1, endRow: 2, endColumn: 2 };
+  const valid =
+    '<mergeCells count="1"><s:mergeCell xmlns:s="http://purl.oclc.org/ooxml/spreadsheetml/main" ref="A1:B2"/></mergeCells>';
+  const grid = [["Budget"], [], ["Cost", "Revenue"]];
+  function chunks(merges: string, maxRenderBytes = 4096, includeCellDetails = true) {
+    writeFileSync(filePath, buildXlsxFixture(grid, { merges }));
+    return [
+      ...produceWorkbookChunks({
+        filePath,
+        chunkId,
+        targetId,
+        sourceVersion: versionOfFile(),
+        includeCellDetails,
+        budget: { ...DEFAULT_WORKBOOK_BUDGET, maxRowsPerChunk: 1, maxRenderBytes },
+      }),
+    ].map((chunk) => chunk.payload);
+  }
+
+  it("preserves sparse rows and sends only the first local window the normalized range", () => {
+    const local = chunks(valid);
+    expect(local).toMatchObject([
+      { rows: [["Budget"]], mergedCells: [range] },
+      { rows: [[]] },
+      { rows: [["Cost", "Revenue"]] },
+    ]);
+    expect(computeWorkbookBounds(buildXlsxFixture(grid, { merges: valid }))).toEqual({
+      worksheets: 1,
+      rows: 3,
+      columns: 2,
+    });
+    for (const payload of [...local.slice(1), ...chunks(valid, 4096, false)]) {
+      expect(payload).not.toHaveProperty("mergedCells");
+    }
+  });
+
+  it("spends only the bytes left after every window on a range or its warning", () => {
+    const dataBytes = 7 + 5 + 8; // Budget, Cost and Revenue.
+    const bytes = Buffer.byteLength(JSON.stringify({ mergedCells: [range] }));
+    const full = chunks(valid, dataBytes + bytes);
+    expect(full).toHaveLength(3);
+    expect(full[0]).toHaveProperty("mergedCells", [range]);
+    const warning = chunks(valid, dataBytes + bytes - 1);
+    expect(warning).toHaveLength(3);
+    expect(warning[0]).toHaveProperty("mergedCells", "unsupported");
+    expect(chunks(valid, dataBytes)).toEqual(chunks("", dataBytes));
+  });
+
+  it("keeps row 8192 when a merge spanning the final two rows would exceed 4 MiB", () => {
+    // Each row costs 512 bytes except the last, which leaves 32 for a warning.
+    const rows = Array.from({ length: 8191 }, () => ["x".repeat(511)]);
+    rows.push(["", "y".repeat(478)]);
+    writeFileSync(
+      filePath,
+      buildXlsxFixture(rows, {
+        sharedStrings: true,
+        merges: '<mergeCells><mergeCell ref="A8191:A8192"/></mergeCells>',
+      }),
+    );
+    const windows = [
+      ...produceWorkbookChunks({
+        filePath,
+        chunkId,
+        targetId,
+        sourceVersion: versionOfFile(),
+        includeCellDetails: true,
+        budget: { ...DEFAULT_WORKBOOK_BUDGET, maxRenderBytes: 4 * 1024 * 1024 },
+      }),
+    ];
+    expect(windows.at(-1)?.descriptor).toMatchObject({ endRow: 8192 });
+    expect(windows.at(-1)?.isFinal).toBe(true);
+    expect(windows[0]?.payload).toHaveProperty("mergedCells", "unsupported");
+  });
+
+  it("reserves later sheets' pane counts, formulas and rows before any merge hints", () => {
+    writeFileSync(filePath, buildXlsxFixture(grid, { merges: valid }));
+    const sourceVersion = versionOfFile();
+    const frozenPane = { rows: 1, columns: 0 };
+    const formula = [{ row: 2, column: 1, formula: "1-1", result: "cached" as const }];
+    const cellBytes = 20 + 7 + 8; // First grid, Total plus its blank, and cached zero.
+    const dataBytes =
+      cellBytes +
+      Buffer.byteLength(JSON.stringify(formula)) +
+      Buffer.byteLength(JSON.stringify({ frozenPane }));
+    const warningBytes = Buffer.byteLength(JSON.stringify({ mergedCells: "unsupported" }));
+    for (const spare of [0, warningBytes - 1, warningBytes, 2 * warningBytes]) {
+      const windows = [
+        ...produceWorkbookChunks({
+          filePath,
+          chunkId,
+          targetId,
+          sourceVersion,
+          includeCellDetails: true,
+          parsed: {
+            truncated: false,
+            worksheets: [
+              { name: "Budget", rows: grid, mergedCells: [range], details: new Map() },
+              {
+                name: "Sales",
+                rows: [["Total", ""], [0]],
+                frozenPane,
+                mergedCells: [{ ...range, endRow: 1 }],
+                details: new Map([[2, formula]]),
+              },
+            ],
+          },
+          budget: { ...DEFAULT_WORKBOOK_BUDGET, maxRenderBytes: dataBytes + spare },
+        }),
+      ];
+      expect(windows[1]?.payload).toMatchObject({
+        frozenPane,
+        rows: [["Total", ""], [0]],
+        cellDetails: formula,
+      });
+      for (const [index, { payload }] of windows.entries()) {
+        if (spare < (index + 1) * warningBytes) expect(payload).not.toHaveProperty("mergedCells");
+        else expect(payload).toHaveProperty("mergedCells", "unsupported");
+      }
+    }
+  });
+
+  it("ignores foreign and nested containers and never infers a merge from blanks", () => {
+    for (const xml of [
+      "",
+      "<extLst>" + valid + "</extLst>",
+      '<mergeCells xmlns="urn:other"><mergeCell ref="A1:B1"/></mergeCells>',
+    ]) {
+      expect(chunks(xml)[0]).not.toHaveProperty("mergedCells");
+    }
+  });
+
+  it("charges pane counts and merged cells together at the chunk limit", () => {
+    const frozenPane = { rows: 2, columns: 0 };
+    const bytes =
+      Buffer.byteLength(JSON.stringify({ frozenPane })) +
+      Buffer.byteLength(JSON.stringify({ mergedCells: [range] }));
+    const title = "a".repeat(MAX_PREVIEW_CHUNK_TEXT_BYTES - bytes);
+    writeFileSync(
+      filePath,
+      buildXlsxFixture([[title], [], ["Cost", "Revenue"]], {
+        views: '<sheetViews><sheetView><pane state="frozen" ySplit="2"/></sheetView></sheetViews>',
+        merges: valid,
+      }),
+    );
+    const [first] = produceWorkbookChunks({
+      filePath,
+      chunkId,
+      targetId,
+      sourceVersion: versionOfFile(),
+      includeCellDetails: true,
+      budget: { ...DEFAULT_WORKBOOK_BUDGET, maxRowsPerChunk: 1 },
+    });
+    expect(first?.payload).toMatchObject({
+      frozenPane,
+      mergedCells: "unsupported",
+      rows: [[title]],
+    });
+  });
+
+  it("keeps the ordinary cells for malformed, overlapping, out-of-grid or excessive ranges", () => {
+    for (const xml of [
+      ...[
+        "",
+        "A1",
+        "A1:A1",
+        "B2:A1",
+        "A0:B1",
+        "A1:B3",
+        "A1:C1",
+        "A1:A4",
+        "A1:XFD1048576",
+        "A1:B2 C4:D4",
+        "Sheet!A1:B2",
+      ].map((ref) => valid.replace("A1:B2", ref)),
+      valid + valid,
+      valid.replace('count="1"', 'count="2"'),
+      "<mergeCells><mergeCell/></mergeCells>",
+      '<mergeCells><mergeCell ref="A1:B2"/><mergeCell ref="B1:B2"/></mergeCells>',
+      "<mergeCells>" + '<mergeCell ref="A1:B1"/>'.repeat(1025) + "</mergeCells>",
+    ]) {
+      expect(chunks(xml), xml.slice(0, 160)).toMatchObject([
+        { rows: [["Budget"]], mergedCells: "unsupported" },
+        { rows: [[]] },
+        { rows: [["Cost", "Revenue"]] },
+      ]);
+    }
+  });
+
+  it("never hides a formula without a cached result, zero, false or an error", () => {
+    for (const covered of [
+      "<c><f>1+1</f></c>",
+      "<c><v>0</v></c>",
+      '<c t="b"><v>0</v></c>',
+      '<c t="e"/>',
+    ]) {
+      const xml =
+        '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row><c/>' +
+        covered +
+        '</row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>';
+      const bytes = writeWorkZip([
+        { name: "xl/worksheets/sheet1.xml", data: new TextEncoder().encode(xml) },
+      ]);
+      expect(
+        parseWorkbook(bytes, DEFAULT_WORKBOOK_BUDGET, "document")?.worksheets[0],
+      ).toHaveProperty("mergedCells", "unsupported");
     }
   });
 });

@@ -1,3 +1,5 @@
+import type { ComposerStashTodo } from "../composer/composerStashDraft";
+import { samePollingData } from "../polling/samePollingData";
 import {
   TodoClientFailure,
   type TodoClient,
@@ -50,6 +52,8 @@ export function useTodoList(
   where?: {
     /** Names the list host; a new one is a different list, read from nothing. */
     readonly key: string;
+    /** The list, its badge or a draft from a to-do is in use. */
+    readonly active?: boolean;
     /**
      * Set while the list host cannot be reached: the last list read stays on
      * screen with this reason, and no change is sent.
@@ -62,7 +66,7 @@ export function useTodoList(
       signal: AbortSignal,
     ) => Promise<TodoChangeCursor & { readonly changed: boolean }>;
   },
-): TodoList {
+): TodoList & { readonly canRestore: (source: ComposerStashTodo) => Promise<boolean> } {
   const [read, setRead] = useState<TodoListRead>({ status: "loading" });
   const key = where?.unpaired ? `unpaired:${where.key}` : where?.key;
   const unreachable = where?.unreachable;
@@ -103,7 +107,11 @@ export function useTodoList(
       try {
         const view = await client.read(signal);
         if (!signal.aborted && generation.current === readFrom && changes.current === before) {
-          setRead({ status: "ready", view });
+          setRead((current) =>
+            current.status === "ready" && samePollingData(current.view, view)
+              ? current
+              : { status: "ready", view },
+          );
         }
       } catch (error) {
         if (signal.aborted || generation.current !== readFrom) return;
@@ -124,8 +132,9 @@ export function useTodoList(
     [client, unreachable, forgetList],
   );
   const [remoteRevision, setRemoteRevision] = useState(0);
-  useVisibleRefresh(refresh, (revision ?? 0) + remoteRevision, REREAD_MS);
-  const waitForChange = where?.waitForChange;
+  const active = where?.active !== false && client !== undefined;
+  useVisibleRefresh(active ? refresh : undefined, (revision ?? 0) + remoteRevision, REREAD_MS);
+  const waitForChange = active ? where?.waitForChange : undefined;
   useEffect(() => {
     if (waitForChange === undefined || unreachable !== undefined) return;
     const controller = new AbortController();
@@ -189,5 +198,27 @@ export function useTodoList(
     [client, refresh, unreachable, forgetList, sentTo],
   );
 
-  return useMemo(() => ({ read, change }), [read, change]);
+  // A saved draft can be restored even when no sidebar badge keeps a list hot.
+  // Validate its source on demand and never borrow another host's reply.
+  const canRestore = useCallback(
+    async (source: ComposerStashTodo) => {
+      if (client === undefined || unreachable !== undefined || generation.current !== sentTo)
+        return false;
+      try {
+        const view = active && read.status === "ready" ? read.view : await client.read();
+        return (
+          generation.current === sentTo &&
+          view.hostId === source.listHostId &&
+          view.todos.some((todo) => todo.id === source.todoId && todo.state === "open")
+        );
+      } catch (error) {
+        if (generation.current === sentTo && lostAccess(error)) {
+          forgetList(messageOf(error, "The to-do list could not be read."));
+        }
+        return false;
+      }
+    },
+    [active, client, forgetList, read, sentTo, unreachable],
+  );
+  return useMemo(() => ({ read, change, canRestore }), [read, change, canRestore]);
 }

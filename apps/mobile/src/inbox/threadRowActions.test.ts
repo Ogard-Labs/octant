@@ -23,8 +23,8 @@ const said = (entry: MobileInboxRow) =>
   );
 
 describe("a thread row's actions", () => {
-  it("offers Snooze, Settle and Pin on a quiet thread of every mode, and Mark done on a Code thread only", () => {
-    for (const mode of ["chat", "work"] as const) {
+  it("offers Snooze, Settle and Pin on a quiet thread of every mode", () => {
+    for (const mode of ["chat", "work", "code"] as const) {
       expect(said(row({ mode }))).toEqual([
         "Snooze ▸",
         "Settle",
@@ -35,17 +35,22 @@ describe("a thread row's actions", () => {
       ]);
       expect(said(row({ mode, pinned: true }))).toContain("Unpin");
     }
-    expect(said(row({ mode: "code" }))).toEqual([
-      "Snooze ▸",
-      "Settle",
-      "Pin",
-      "Mark done",
-      "Never settle automatically",
-      "Rename",
-      "More ▸",
-    ]);
-    expect(said(row({ mode: "code", pinned: true }))).toContain("Unpin");
   });
+
+  it.each(["work", "code"] as const)(
+    "reopens a legacy %s mark even when the thread stayed in the list",
+    (mode) => {
+      const marked = row({ mode, legacyDone: true, version: 3 });
+      expect(said(marked)).toContain("Reopen");
+      expect(said(marked)).not.toContain("Settle");
+      expect(said({ ...marked, completedAt: now.toISOString() })).toContain("Un-settle");
+      expect(threadRowActions(marked, now, { watchOnly: true })).toEqual([]);
+      expect(settleableRows([marked], () => ({ accessLevel: "full" }))).toEqual([]);
+      expect(threadSelectionActions([marked], now, () => ({ accessLevel: "full" }))).toContainEqual(
+        expect.objectContaining({ run: { kind: "reopen" } }),
+      );
+    },
+  );
 
   it("offers Never, and Default on a thread already set to Never, as the host's own command", () => {
     const offer = (entry: MobileInboxRow) =>
@@ -181,6 +186,19 @@ describe("selecting threads across computers", () => {
       })).map((action) => action.run.kind),
     ),
   ];
+
+  it("offers Reopen for a mixed selection of legacy marks and settled rows in either order", () => {
+    const settled = { ...a, completedAt: now.toISOString() };
+    const marked = { ...b, legacyDone: true as const };
+    for (const selection of [
+      [settled, marked],
+      [marked, settled],
+    ]) {
+      const offered = threadSelectionActions(selection, now, () => ({ accessLevel: "full" }));
+      expect(offered.find((action) => action.run.kind === "reopen")?.label).toBe("Reopen");
+      expect(offered.some((action) => action.run.kind === "put-away")).toBe(false);
+    }
+  });
 
   it("offers only what every selected thread allows", () => {
     expect(actions([])).toEqual([]);

@@ -62,19 +62,10 @@ export function canLinkProjects(local: CodeProject, remote: CodeProject) {
   );
 }
 
-export function useThreadPlacement(
-  federation: HostFederationStack | undefined,
-  resources: HostResourceClient,
-  localProjects: ReadonlyArray<ProjectSummary>,
-  remoteProjects: ReadonlyArray<RemoteTodoProject>,
-) {
+export function usePlacementPreferences() {
   const [preferences, setPreferences] = useState(() => readPlacementPreferences());
   const restored = useRef(preferences);
   const [error, setError] = useState<string>();
-  const [availabilityByHost, setAvailabilityByHost] = useState(availability);
-  const history = useRef(availabilityByHost);
-  const nextObservation = useRef(0);
-  const readings = useRef(new Map<string, Reading>());
   useEffect(() => {
     function sync(event: StorageEvent) {
       if (event.key === PLACEMENT_KEY || event.key === null)
@@ -92,6 +83,20 @@ export function useThreadPlacement(
       setError("Could not save load balancing preferences on this device.");
     }
   }
+  return { preferences, restored, error, save };
+}
+
+export function useThreadPlacement(
+  federation: HostFederationStack | undefined,
+  resources: HostResourceClient,
+  localProjects: ReadonlyArray<ProjectSummary>,
+  remoteProjects: ReadonlyArray<RemoteTodoProject>,
+  { preferences, restored, error, save }: ReturnType<typeof usePlacementPreferences>,
+) {
+  const [availabilityByHost, setAvailabilityByHost] = useState(availability);
+  const history = useRef(availabilityByHost);
+  const nextObservation = useRef(0);
+  const readings = useRef(new Map<string, Reading>());
 
   useEffect(() => {
     if (!federation || !preferences.enabled || preferences.links.length === 0) return;

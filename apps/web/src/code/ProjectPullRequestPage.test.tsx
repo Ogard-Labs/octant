@@ -29,6 +29,10 @@ import { MAX_PULL_REQUEST_LINE_DRAFTS, pullRequestLineDraftsKey } from "./pullRe
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { DockProjectPullRequestReviewTool } from "../shell/DockProjectPullRequestReviewTool";
 
+// Keep the changed lines in plain text. Monaco's theme service reads matchMedia
+// from a timer after render, which jsdom doesn't provide.
+vi.mock("./monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 const query: CodeProjectPullRequestDetailQuery = {
   projectId: decodeProjectId("10000000-0000-4000-8000-000000000001"),
   repositoryOwner: "octant",
@@ -836,6 +840,34 @@ describe("the pull-request reading pane", () => {
     await user.click(screen.getByRole("tab", { name: "Timeline" }));
     expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("Half a thought");
   });
+
+  it.each(["page", "dock", "side-panel"] as const)(
+    "names a new skip on the %s review and confirms the same head without blocking",
+    async (layout) => {
+      const user = userEvent.setup();
+      const view = detailView(undefined, {
+        diff: "diff --git a/save.test.ts b/save.test.ts\n--- a/save.test.ts\n+++ b/save.test.ts\n@@ -1 +1 @@\n-it('saves changes', run);\n+it.skip('saves changes', run);\n",
+        diffTruncated: true,
+      });
+      const onMerge = vi.fn(async () => ({
+        status: "merged" as const,
+        number: 12,
+        method: "squash" as const,
+        mergedAt: decodeUtcTimestamp("2026-08-22T08:00:00.000Z"),
+      }));
+      renderPage({ layout, load: async () => view, refresh: async () => view, onMerge });
+      expect(await screen.findByText("Possible new test skips in the partial diff")).toBeVisible();
+      expect(screen.getByText("saves changes")).toBeVisible();
+      await user.click(
+        screen.getByRole("button", { name: layout === "dock" ? "Merge" : "Squash and merge" }),
+      );
+      const confirmation = screen.getByRole("region", { name: "Confirm pull-request merge" });
+      expect(confirmation).toHaveTextContent("saves changes");
+      expect(confirmation).toHaveTextContent("save.test.ts:1");
+      await user.click(within(confirmation).getByRole("button", { name: "Merge #12" }));
+      expect(onMerge).toHaveBeenCalledWith("squash", "9".repeat(40));
+    },
+  );
 
   it("asks before merging and merges the reviewed head with the chosen method", async () => {
     const user = userEvent.setup();

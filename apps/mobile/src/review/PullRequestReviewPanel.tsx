@@ -8,6 +8,7 @@ import {
   observeMobilePullRequest,
   type MobileDiffFile,
   type MobileRemoteTransport,
+  type MobileTestSkips,
 } from "@octant/client-runtime";
 import { loadMobilePullRequestGuide } from "@octant/client-runtime/pull-request-guide-client";
 import type {
@@ -24,7 +25,7 @@ import type {
   PullRequestGuideView,
 } from "@octant/contracts/pull-request-guide";
 import { numberedDiffLines } from "../panes/threadPanesPresentation";
-import { mergeConfirmationCopy } from "./pullRequestMergePresentation";
+import { mergeConfirmationCopy, testSkipNotice } from "./pullRequestMergePresentation";
 import { usePullRequestMerge } from "./usePullRequestMerge";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
@@ -53,12 +54,11 @@ interface OpenedFileTarget {
 type DiffLoadState =
   | { readonly status: "idle" }
   | { readonly status: "loading"; readonly operationId: string }
-  | {
+  | (MobileTestSkips & {
       readonly status: "ready";
       readonly operationId: string;
       readonly files: ReadonlyArray<MobileDiffFile>;
-      readonly truncated: boolean;
-    }
+    })
   | { readonly status: "error"; readonly operationId: string; readonly message: string };
 
 function anchorLabel(anchor: PullRequestGuideAnchor): string {
@@ -227,8 +227,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           setDiffState({
             status: "ready",
             operationId,
-            files: result.value.files,
-            truncated: result.value.truncated,
+            ...result.value,
           });
         } else {
           setDiffState({ status: "error", operationId, message: result.message });
@@ -396,7 +395,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
     if (review.state === "none") {
       return (
         <View style={styles.block} testID="mobile-pr-none">
-          <Text style={styles.help}>No linked pull request for this delivery branch.</Text>
+          <Text style={styles.help}>No linked pull request for this branch.</Text>
           {props.watchingOnly !== true &&
           loadedThread !== undefined &&
           loadedThread.executionPolicy !== "plan" ? (
@@ -428,6 +427,33 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
     );
   }
 
+  // The thread reads evidence on demand. Only use the batch for this observation.
+  const skipNotice =
+    diffState.status === "ready" &&
+    diffState.operationId === review.operationId &&
+    !error &&
+    review.headSha &&
+    review.freshness === "fresh" &&
+    !review.ambiguous &&
+    !review.staleSections.includes("diff")
+      ? testSkipNotice(
+          openedFile
+            ? {
+                ...diffState,
+                skips: diffState.skips.filter((skip) => skip.path === openedFile.path),
+              }
+            : diffState,
+        )
+      : undefined;
+  const skipCaution = skipNotice ? (
+    <View style={styles.caution}>
+      {cautionMark}
+      <Text style={styles.cautionText} testID="mobile-pr-test-skips">
+        {skipNotice}
+      </Text>
+    </View>
+  ) : null;
+
   if (openedFile !== undefined) {
     const summaryFile = review.files.find((file) => file.path === openedFile.path);
     const parsedFile =
@@ -458,6 +484,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
             : `+${summaryFile.additions}/−${summaryFile.deletions}`}
           {anchor === undefined ? "" : ` · ${anchorRangeLabel(anchor)}`}
         </Text>
+        {skipCaution}
         {anchor !== undefined && !anchorVerified ? (
           <View style={styles.caution}>
             {cautionMark}
@@ -547,6 +574,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         {review.ambiguous ? " · waiting on stale sections" : ""}
       </Text>
       <FailedChecksButton checks={review.checks} />
+      {mergeStep?.kind !== "confirm" ? skipCaution : null}
       <View style={styles.guideStops} testID="mobile-pr-guide">
         <Text style={styles.section}>Review guide</Text>
         {guideBusy && guideView === undefined ? (
@@ -682,6 +710,14 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
               <Text style={styles.meta}>
                 {mergeConfirmationCopy(mergeStep.mode, review.number, mergeStep.state.headSha)}
               </Text>
+              {mergeStep.skipNotice ? (
+                <View style={styles.caution}>
+                  {cautionMark}
+                  <Text style={styles.cautionText} testID="mobile-pr-merge-skips">
+                    {mergeStep.skipNotice}
+                  </Text>
+                </View>
+              ) : null}
               <View style={styles.actionRow}>
                 <Pressable
                   accessibilityRole="button"

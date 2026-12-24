@@ -12,6 +12,7 @@ import { parseGithubRemote } from "@octant/domain/github-remote-identity";
 import { repositoryFromRemote } from "../work/workPromotionProjectPort";
 import type { ServerAddress, ServerCall, ServerConnection } from "./serverConnection";
 import { createServerGitService } from "./serverGit";
+import { CHECK_SERVER_FILTERS, SERVER_READ_GIT } from "./serverGitReads";
 import type { ServerProjectStore } from "./serverProjectStore";
 import {
   serverCodeCheckout,
@@ -41,48 +42,50 @@ const GIT_SWITCHES = "export GIT_TERMINAL_PROMPT=0 GCM_INTERACTIVE=never GIT_OPT
 /** `$1` folder. Refuses unless the folder is its repository's top folder. */
 const IN_REPOSITORY_TOP = `${GIT_SWITCHES}
 cd -- "$1" 2>/dev/null || exit 3
-top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 4
+top=$(${SERVER_READ_GIT} rev-parse --show-toplevel 2>/dev/null) || exit 4
 [ "$top" = "$1" ] || exit 5`;
 
 /** `$2` source branch, `$3` 1 to start from the remote, `$4` remote. Prints the source commit. */
 const RESOLVE_SOURCE_SCRIPT = `${IN_REPOSITORY_TOP}
-git check-ref-format --branch "$2" >/dev/null 2>&1 || exit 6
+${SERVER_READ_GIT} check-ref-format --branch "$2" >/dev/null 2>&1 || exit 6
 if [ "$3" = 1 ]; then
   case "$4" in ""|-*) exit 7;; esac
-  git remote get-url "$4" >/dev/null 2>&1 || exit 7
-  git fetch --no-tags --quiet "$4" "+refs/heads/$2:refs/remotes/$4/$2" >/dev/null 2>&1 || exit 8
+  ${SERVER_READ_GIT} remote get-url "$4" >/dev/null 2>&1 || exit 7
+  ${SERVER_READ_GIT} fetch --no-tags --quiet "$4" "+refs/heads/$2:refs/remotes/$4/$2" >/dev/null 2>&1 || exit 8
   base="refs/remotes/$4/$2"
 else
   base="refs/heads/$2"
 fi
-git rev-parse --verify --quiet "$base^{commit}" || exit 9`;
+${SERVER_READ_GIT} rev-parse --verify --quiet "$base^{commit}" || exit 9`;
 
 /** `$2` new branch, `$3` worktree folder, `$4` start commit. Prints the new worktree's HEAD. */
 const ADD_WORKTREE_SCRIPT = `${IN_REPOSITORY_TOP}
-git check-ref-format --branch "$2" >/dev/null 2>&1 || exit 6
-git show-ref --verify --quiet "refs/heads/$2" && exit 10
+${CHECK_SERVER_FILTERS}
+${SERVER_READ_GIT} check-ref-format --branch "$2" >/dev/null 2>&1 || exit 6
+${SERVER_READ_GIT} show-ref --verify --quiet "refs/heads/$2" && exit 10
 { [ -e "$3" ] || [ -L "$3" ]; } && exit 11
 mkdir -p -- "$(dirname -- "$3")" 2>/dev/null || exit 12
-git worktree add --quiet --no-track -b "$2" -- "$3" "$4" >/dev/null 2>&1 || exit 12
-git -C "$3" rev-parse --verify HEAD`;
+${SERVER_READ_GIT} worktree add --quiet --no-track -b "$2" -- "$3" "$4" >/dev/null 2>&1 || exit 12
+${SERVER_READ_GIT} -C "$3" rev-parse --verify HEAD`;
 
 /** `$2` worktree folder, `$3` branch. Removes only what this creation just made. */
 const REMOVE_WORKTREE_SCRIPT = `${GIT_SWITCHES}
+${CHECK_SERVER_FILTERS}
 cd -- "$1" 2>/dev/null || exit 3
-git worktree remove --force -- "$2" >/dev/null 2>&1 || exit 12
-git branch -D -- "$3" >/dev/null 2>&1 || exit 12`;
+${SERVER_READ_GIT} worktree remove --force -- "$2" >/dev/null 2>&1 || exit 12
+${SERVER_READ_GIT} branch -D -- "$3" >/dev/null 2>&1 || exit 12`;
 
 /** The current branch, then each branch as `ref NUL worktree-path`. */
 const LIST_REFS_SCRIPT = `${GIT_SWITCHES}
 cd -- "$1" 2>/dev/null || exit 3
-git symbolic-ref --quiet --short HEAD 2>/dev/null
+${SERVER_READ_GIT} symbolic-ref --quiet --short HEAD 2>/dev/null
 printf '\\n'
-git for-each-ref --format='%(refname)%00%(worktreepath)' refs/heads refs/remotes`;
+${SERVER_READ_GIT} for-each-ref --format='%(refname)%00%(worktreepath)' refs/heads refs/remotes`;
 
 /** The branch the Project's folder has checked out, or exit 1 when it is on none. */
 const CURRENT_BRANCH_SCRIPT = `${GIT_SWITCHES}
 cd -- "$1" 2>/dev/null || exit 3
-git symbolic-ref --quiet --short HEAD 2>/dev/null`;
+${SERVER_READ_GIT} symbolic-ref --quiet --short HEAD 2>/dev/null`;
 
 const REFUSALS: Readonly<Record<number, string>> = {
   3: "repository-mismatch",
@@ -95,6 +98,7 @@ const REFUSALS: Readonly<Record<number, string>> = {
   10: "branch-collision",
   11: "path-collision",
   12: "worktree-unavailable",
+  13: "worktree-unavailable",
 };
 
 const OBJECT_ID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;

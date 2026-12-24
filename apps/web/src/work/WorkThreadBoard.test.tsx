@@ -164,7 +164,7 @@ describe("WorkThreadBoard", () => {
         .map((lane) => lane.getAttribute("aria-label"));
 
     await screen.findByRole("button", { name: "Paused thread" });
-    expect(lanes()).toEqual(["Paused (1)", "Done (1)"]);
+    expect(lanes()).toEqual(["Paused (1)", "Settled (1)"]);
     await showAllColumns();
     expect(lanes()).toEqual([
       "Needs you (0)",
@@ -172,7 +172,7 @@ describe("WorkThreadBoard", () => {
       "Finished (0)",
       "Waiting (0)",
       "Paused (1)",
-      "Done (1)",
+      "Settled (1)",
     ]);
     expect(cardFor("Paused thread").getAttribute("draggable")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Paused thread" }));
@@ -180,42 +180,6 @@ describe("WorkThreadBoard", () => {
       threadId: "00000000-0000-4000-8000-000000006101",
       projectId: projectA,
     });
-  });
-
-  it("marks a finished thread done from its card and re-reads the board", async () => {
-    const finished = {
-      ...card({ id: "01", status: "waiting", title: "Policy memo" }),
-      statusReason: "delivery-waiting",
-    } as WorkBoardCard;
-    const loadBoard = vi
-      .fn<() => Promise<WorkBoardView>>()
-      .mockResolvedValueOnce(view([finished]))
-      .mockResolvedValue(view([card({ id: "01", status: "done", title: "Policy memo" })]));
-    const onMarkDone = vi.fn(async () => true);
-    render(
-      <WorkThreadBoard
-        loadBoard={loadBoard}
-        onMarkDone={onMarkDone}
-        projects={projects}
-        storage={memoryStorage()}
-      />,
-    );
-
-    const lane = await screen.findByRole("region", { name: "Finished (1)" });
-    await userEvent.click(within(lane).getByRole("button", { name: "Mark done: Policy memo" }));
-    expect(onMarkDone).toHaveBeenCalledExactlyOnceWith(
-      { mode: "work", threadId: "00000000-0000-4000-8000-000000006101" },
-      expect.any(Function),
-    );
-    // The card keeps its place under the pointer, without the action it has had.
-    await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Mark done: Policy memo" })).toBeNull(),
-    );
-    const body = document.querySelector(".code-board__body");
-    if (body === null) throw new Error("Expected board body");
-    fireEvent.pointerLeave(body, { pointerType: "mouse" });
-    expect(await screen.findByRole("region", { name: "Done (1)" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Finished (1)" })).toBeNull();
   });
 
   it("keeps a recovering thread in Waiting with its specific reason visible", async () => {
@@ -253,7 +217,7 @@ describe("WorkThreadBoard", () => {
     expect(screen.getByText("Waiting for a decision or answer.")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Paused (0)" })).toBeNull();
     expect(document.querySelector(".board-empty-summary")).toHaveTextContent(
-      "Empty Working · Finished · Waiting · Paused · Done",
+      "Empty Working · Finished · Waiting · Paused",
     );
     await showAllColumns();
     expect(document.querySelector(".board-empty-summary")).toBeNull();
@@ -389,7 +353,7 @@ describe("WorkThreadBoard", () => {
     expect(article.querySelector(".board-card-eyebrow time")).toHaveTextContent(/^\d+[dwy]$/);
     expect(meta.querySelector(".board-card-meta__branch")).toBeNull();
     expect(meta.querySelector(".board-card-meta__diff")).toBeNull();
-    // Folder, model, artifacts, citations, and delivery wait for the list view.
+    // Folder, model, artifacts and citations wait for the list view.
     expect(facts).not.toHaveTextContent("research/brief");
     expect(facts).not.toHaveTextContent("model-a");
     expect(facts).not.toHaveTextContent("Brief.md");
@@ -569,6 +533,7 @@ describe("WorkThreadBoard", () => {
 
     await screen.findByText("Narrow thread");
     const listGroup = screen.getByRole("region", { name: "Paused (1)" });
+    expect(listGroup).not.toHaveTextContent(/Delivery|Narrow thread · pending/);
     expect(listGroup.className).toContain("code-board__list-group");
     expect(document.querySelector(".board-col")).toBeNull();
   });

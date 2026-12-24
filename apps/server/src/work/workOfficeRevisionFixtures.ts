@@ -94,6 +94,29 @@ export function wordParts(): Parts {
   return parts;
 }
 
+export function nestedWordParts(): Parts {
+  const parts = wordParts();
+  const draft = "<w:p><w:r><w:t>Draft</w:t></w:r></w:p>";
+  const bold = "<w:rPr><w:b/></w:rPr>";
+  // The parent and both inner cells read alike. Empty paragraphs still
+  // occupy their own lines, including the one after the nested table.
+  substitute(
+    parts,
+    "word/document.xml",
+    draft,
+    draft +
+      '<w:tbl><w:tblPr><w:tblW w:w="1200" w:type="dxa"/></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="600"/><w:gridCol w:w="600"/></w:tblGrid>' +
+      '<w:tr w:rsidR="00000001"><w:tc><w:tcPr><w:cellIns w:id="5" w:author="Sam"/></w:tcPr>' +
+      draft +
+      '</w:tc><w:tc><w:tcPr><w:shd w:val="clear" w:fill="EEEEEE"/></w:tcPr><w:p/>' +
+      '<w:p><w:pPr><w:jc w:val="right"/></w:pPr>' +
+      `<w:r>${bold}<w:t>Dr</w:t></w:r><w:r>${bold}<w:t>aft</w:t></w:r>` +
+      "</w:p></w:tc></w:tr></w:tbl><w:p/>",
+  );
+  return parts;
+}
+
 export function workbookParts(): Parts {
   const parts = seed("xlsx", "Label,19,TRUE,45000");
   const refs = "xl/_rels/workbook.xml.rels";

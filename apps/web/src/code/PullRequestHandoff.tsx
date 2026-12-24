@@ -19,6 +19,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { type BabysitClient, targetFor } from "./BulkBabysitDialog";
+import { useMergeConfirmationSkips } from "./mergeConfirmationSkips";
+import { NewTestSkipNotice } from "./NewTestSkipNotice";
 import {
   projectPullRequestKey,
   pullRequestRef,
@@ -46,6 +48,8 @@ const MERGE_METHODS = [
   { id: "rebase", label: "Rebase and merge" },
 ] as const;
 
+type ReadyMergeClient = BabysitClient & Partial<Pick<CodeClient, "queryProjectPullRequestDetail">>;
+
 function ReadyMerge({
   row,
   headSha,
@@ -54,7 +58,7 @@ function ReadyMerge({
 }: {
   row: CodeProjectPullRequestRow;
   headSha: string;
-  client: BabysitClient;
+  client: ReadyMergeClient;
   onMerged?: (() => void) | undefined;
 }) {
   const [methods, setMethods] = useState<ReadonlyArray<CodeProjectPullRequestMergeMethod>>();
@@ -63,6 +67,10 @@ function ReadyMerge({
   const [done, setDone] = useState(false);
   const [message, setMessage] = useState("");
   const running = useRef(false);
+  const { readCached, inspect, evidence, clear } = useMergeConfirmationSkips(
+    targetFor(row),
+    headSha,
+  );
   const gitlab = row.forge === "gitlab";
   if (!client.mergeProjectPullRequest || (gitlab && !client.refreshProjectPullRequestDetail))
     return null;
@@ -80,6 +88,7 @@ function ReadyMerge({
     if (running.current) return;
     if (!gitlab) {
       setMethods(MERGE_METHODS.map((option) => option.id));
+      void readCached(client);
       return;
     }
     if (!client.refreshProjectPullRequestDetail) return;
@@ -110,6 +119,7 @@ function ReadyMerge({
         return;
       }
       const allowed = detail.mergeOptions.methods;
+      inspect(view);
       setMethod(allowed.includes("squash") ? "squash" : (allowed[0] ?? "merge"));
       setMethods(allowed);
     } catch (error) {
@@ -121,6 +131,10 @@ function ReadyMerge({
       running.current = false;
       setBusy(false);
     }
+  }
+  function close() {
+    clear();
+    setMethods(undefined);
   }
   async function confirm() {
     if (running.current || !client.mergeProjectPullRequest || !methods?.includes(method)) return;
@@ -148,7 +162,7 @@ function ReadyMerge({
     } finally {
       setBusy(false);
       running.current = false;
-      setMethods(undefined);
+      close();
     }
   }
   return (
@@ -168,17 +182,22 @@ function ReadyMerge({
           confirmLabel={`Merge ${pullRequestReference(row)}`}
           destructive
           details={
-            <OctantSelectField
-              aria-label="Merge method"
-              value={method}
-              disabled={busy}
-              onValueChange={(value) => {
-                if (isMergeMethod(value)) setMethod(value);
-              }}
-              options={MERGE_METHODS.filter(({ id }) => methods.includes(id))}
-            />
+            <div className="grid gap-1">
+              {evidence && (
+                <NewTestSkipNotice skips={evidence.skips} truncated={evidence.truncated} />
+              )}
+              <OctantSelectField
+                aria-label="Merge method"
+                value={method}
+                disabled={busy}
+                onValueChange={(value) => {
+                  if (isMergeMethod(value)) setMethod(value);
+                }}
+                options={MERGE_METHODS.filter(({ id }) => methods.includes(id))}
+              />
+            </div>
           }
-          onCancel={() => setMethods(undefined)}
+          onCancel={close}
           onConfirm={() => void confirm()}
           pending={busy}
           title={`Merge ${ref}?`}
@@ -197,7 +216,7 @@ export function RowWatchHandoff({
   onUpdated,
 }: {
   row: CodeProjectPullRequestRow;
-  client: BabysitClient;
+  client: ReadyMergeClient;
   onUpdated: () => void;
 }) {
   const watch = row.babysit;

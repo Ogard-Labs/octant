@@ -1,10 +1,12 @@
 import {
   CONNECTOR_APP_BRIDGE_CHANNEL,
+  CONNECTOR_APP_CONTEXT_ID,
   CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES,
   CONNECTOR_APP_CALLS_IN_FLIGHT_MAX,
   CONNECTOR_APP_FILE_MAX_BYTES,
   CONNECTOR_APP_RESULT_PAYLOAD_MAX_BYTES,
   decodeConnectorAppPageRequest,
+  type ConnectorAppPermission,
   type ConnectorAppHostAsk,
   type ConnectorAppHostOutcome,
   type ConnectorAppPageRequest,
@@ -34,6 +36,16 @@ export type ConnectorAppCall =
 
 const encoder = new TextEncoder();
 
+/** Reuse the ticket's reply path to notify the live page without reloading it. */
+export function connectorAppDisplayContext(fullScreen: boolean) {
+  return {
+    channel: CONNECTOR_APP_BRIDGE_CHANNEL,
+    type: "app-result",
+    id: CONNECTOR_APP_CONTEXT_ID,
+    payload: JSON.stringify({ displayMode: fullScreen ? "fullscreen" : "inline" }),
+  } as const;
+}
+
 /** The `app-call` a page posted, or `undefined` for a forged, oversized or other message. */
 export function readConnectorAppCall(data: unknown): ConnectorAppCall | undefined {
   if (typeof data !== "object" || data === null || Array.isArray(data)) return undefined;
@@ -42,7 +54,8 @@ export function readConnectorAppCall(data: unknown): ConnectorAppCall | undefine
     return undefined;
   }
   const { id, payload } = message;
-  if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0) return undefined;
+  if (typeof id !== "number" || !Number.isSafeInteger(id) || id <= CONNECTOR_APP_CONTEXT_ID)
+    return undefined;
   if (typeof payload !== "string") return undefined;
   if (encoder.encode(payload).byteLength > CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES) return undefined;
   let parsed: unknown;
@@ -134,8 +147,8 @@ export interface ConnectorAppSurface {
     ask: ConnectorAppHostAsk,
     signal: AbortSignal,
   ) => Promise<ConnectorAppHostOutcome>;
-  /** Opens an http(s) link; false when no click in the app is current. */
-  readonly openLink: (url: string) => boolean;
+  /** The phone also waits for explicit consent. Closing the page withdraws the request. */
+  readonly openLink: (url: string, signal: AbortSignal) => boolean | Promise<boolean>;
   /** Sets the display mode the surface allows now, and says which it is. */
   readonly displayMode: (mode: "inline" | "fullscreen" | "pip") => "inline" | "fullscreen";
   /** Hands files the person allowed to the platform's own save. */
@@ -186,7 +199,7 @@ export function answerConnectorAppCalls(
     if (request.kind === "open-link") {
       const url = webAddress(request.url);
       if (url === undefined) return refusal("input-invalid");
-      return surface.openLink(url) ? result({}) : refusal("not-now");
+      return (await surface.openLink(url, signal)) ? result({}) : refusal("not-now");
     }
     if (request.kind === "display-mode") return result({ mode: surface.displayMode(request.mode) });
     const outcome = await surface.host(request, signal);
@@ -197,4 +210,65 @@ export function answerConnectorAppCalls(
     }
     return (await surface.save(outcome.files).catch(() => false)) ? result({}) : refusal("failed");
   };
+}
+
+/**
+ * The trusted document in a paired phone's private WebView. The app arrives
+ * over the device transport with its own policy already ahead of any markup.
+ * Keep it in an opaque frame and relay only calls from that frame and replies
+ * from the native view. Android can label every frame with the same URL. A
+ * per-mount relay id remains in the outer document and is attached only to
+ * native-bound messages. No device address, credential or ticket is embedded.
+ */
+export function connectorAppPairedShell(
+  html: string,
+  permissions: readonly ConnectorAppPermission[],
+  relayId: string,
+): string {
+  const allow = (["camera", "microphone", "geolocation", "clipboardWrite"] as const)
+    .map((permission) => {
+      const name = permission === "clipboardWrite" ? "clipboard-write" : permission;
+      return `${name} ${permissions.includes(permission) ? "'src'" : "'none'"}`;
+    })
+    .join("; ");
+  const source = JSON.stringify(html).replaceAll("<", "\\u003c");
+  return `<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body,iframe{margin:0;width:100%;height:100%;display:block;border:0;overflow:hidden}</style></head>
+<body><script>
+(function(){
+  "use strict";
+  var channel = ${JSON.stringify(CONNECTOR_APP_BRIDGE_CHANNEL)};
+  var relayId = ${JSON.stringify(relayId).replaceAll("<", "\\u003c")};
+  var frame = document.createElement("iframe");
+  frame.setAttribute("sandbox", "allow-scripts allow-forms");
+  frame.setAttribute("allow", ${JSON.stringify(allow)});
+  frame.referrerPolicy = "no-referrer";
+  var loaded = false;
+  var stopped = false;
+  function send(value) {
+    value.relayId = relayId;
+    if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(value));
+  }
+  frame.addEventListener("load", function () {
+    if (loaded) {
+      stopped = true;
+      frame.remove();
+      send({channel:channel, type:"app-left"});
+    }
+    loaded = true;
+  });
+  window.addEventListener("message", function(event) {
+    var data = event.data;
+    if (stopped || !data || data.channel !== channel || typeof data.payload !== "string" || !Number.isSafeInteger(data.id)) return;
+    if (event.source === frame.contentWindow && event.origin === "null" && data.type === "app-call" && data.payload.length <= ${CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES}) {
+      send({channel:channel, type:"app-call", id:data.id, payload:data.payload});
+    } else if (event.source === null && data.type === "app-result") {
+      frame.contentWindow.postMessage({channel:channel, type:"app-result", id:data.id, payload:data.payload}, "*");
+    }
+  });
+  frame.srcdoc = ${source};
+  document.body.appendChild(frame);
+})();
+</script></body></html>`;
 }

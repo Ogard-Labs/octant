@@ -32,6 +32,7 @@ export interface CodeFileWatchRequest {
   readonly checkoutId: CodeCheckoutId;
   /** Canonical host path of the checkout this thread is bound to. */
   readonly rootPath: string;
+  readonly rootOnly?: boolean | undefined;
   readonly signal?: AbortSignal | undefined;
 }
 
@@ -102,6 +103,7 @@ export class CodeFileWatchService {
 
     const subscription = this.#subscribe(
       canonicalRoot,
+      request.rootOnly ? "root" : "tree",
       (relativePath) => {
         if (relativePath === undefined) {
           // A change the host could not name still happened. Saying so is the
@@ -200,34 +202,38 @@ export class CodeFileWatchService {
 
   #subscribe(
     root: string,
+    depth: "root" | "tree",
     changed: (path: string | undefined) => void,
     failed: () => void,
   ): CodeFileWatchSubscription {
+    // A discovery subscriber must never narrow a file explorer's watch.
+    const key = JSON.stringify([root, depth]);
     const listener = { changed, failed };
-    let record = this.#roots.get(root);
+    let record = this.#roots.get(key);
     if (record === undefined) {
       record = { listeners: new Set([listener]) };
       const owned = record;
-      this.#roots.set(root, owned);
+      this.#roots.set(key, owned);
       owned.subscription = this.#watchPort.watch(
         root,
         (path) => {
           for (const item of [...owned.listeners]) item.changed(path);
         },
         () => {
-          if (this.#roots.get(root) === owned) this.#roots.delete(root);
+          if (this.#roots.get(key) === owned) this.#roots.delete(key);
           for (const item of [...owned.listeners]) item.failed();
           owned.subscription?.close();
         },
+        depth,
       );
-      if (this.#roots.get(root) !== owned) owned.subscription.close();
+      if (this.#roots.get(key) !== owned) owned.subscription.close();
     } else record.listeners.add(listener);
     const owned = record;
     return {
       close: () => {
         owned.listeners.delete(listener);
         if (owned.listeners.size !== 0) return;
-        if (this.#roots.get(root) === owned) this.#roots.delete(root);
+        if (this.#roots.get(key) === owned) this.#roots.delete(key);
         owned.subscription?.close();
       },
     };

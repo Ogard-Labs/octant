@@ -11,6 +11,8 @@ import { applyThreadGoalCommand, GoalPolicyRejection, type GoalAggregate } from 
 export interface GoalStore {
   readonly read: (threadId: string) => GoalAggregate;
   readonly write: (threadId: string, aggregate: GoalAggregate) => void;
+  /** A change during a check invalidates the result. Work goals have no Code sequence. */
+  readonly codeFileChangeSequence: (threadId: string) => number | undefined;
 }
 
 /**
@@ -60,7 +62,11 @@ export class GoalService {
     return this.#store.read(threadId);
   }
 
-  async execute(input: unknown): Promise<ThreadGoalUpdated> {
+  codeFileChangeSequence(threadId: string): number | undefined {
+    return this.#store.codeFileChangeSequence(threadId);
+  }
+
+  async execute(input: unknown, source: "host" | "window" = "host"): Promise<ThreadGoalUpdated> {
     let command: ThreadGoalCommand;
     try {
       command = decodeThreadGoalCommand(input);
@@ -70,13 +76,21 @@ export class GoalService {
 
     const current = this.#store.read(command.threadId);
     try {
-      const next = applyThreadGoalCommand(current, command, this.#clock() as UtcTimestamp);
+      const mode = this.codeFileChangeSequence(command.threadId) === undefined ? "work" : "code";
+      if (source === "window" && mode === "code" && command.kind === "record-thread-goal-check") {
+        const criterion = current.goal?.criteria?.find((item) => item.id === command.criterionId);
+        if (criterion?.check !== undefined || command.evidence.kind !== "user-confirmation") {
+          throw new GoalServiceError("conflict", "Only the host can record a Code check command.");
+        }
+      }
+      const next = applyThreadGoalCommand(current, command, this.#clock() as UtcTimestamp, mode);
       if (next.goal === null) {
         throw new GoalServiceError("failed", "Goal command produced no goal.");
       }
       this.#store.write(command.threadId, next);
       return { goal: next.goal, history: next.history };
     } catch (error) {
+      if (error instanceof GoalServiceError) throw error;
       if (error instanceof GoalPolicyRejection) {
         if (error.code === "version-conflict") {
           throw new GoalServiceError("stale", error.message);

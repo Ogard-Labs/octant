@@ -9,12 +9,19 @@
   margin: var(--oct-space-1) 0 var(--oct-space-2);
 }
 
+/* In a narrow pane the buttons take a line of their own before the name is cut. */
 .connector-app__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1) var(--oct-space-2);
   min-width: 0;
+}
+
+.connector-app__actions {
+  display: flex;
+  gap: var(--oct-space-2);
+  margin-inline-start: auto;
 }
 
 .connector-app__label,
@@ -24,11 +31,22 @@
   font-size: var(--oct-text-detail);
 }
 
+/* Only the app's name gives way. That the content is not Octant's own is what
+   the line is there to say, so those words are never the part cut off. */
 .connector-app__label {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.connector-app__name {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.connector-app__origin {
+  flex: none;
 }
 
 .connector-app__note--alone {
@@ -59,4 +77,10 @@
   margin: 0;
   padding: var(--oct-space-3);
   background: var(--oct-bg);
+}
+
+/* Retain the frame and let the toolbar take its actual height on resize. */
+.connector-app--full-screen > iframe.connector-app__frame {
+  flex: 1;
+  min-height: 0;
 }

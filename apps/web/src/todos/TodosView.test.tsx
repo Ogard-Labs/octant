@@ -548,12 +548,15 @@ describe("starting from a to-do", () => {
       thread: { hostId: HOST, threadId: THREAD, mode: "code" },
     });
     const done = new Map([
-      [`${HOST}:code:${THREAD}`, { phase: "done" as const, label: "Done", title: "Ship the fix" }],
+      [
+        `${HOST}:code:${THREAD}`,
+        { phase: "done" as const, label: "Settled", title: "Ship the fix" },
+      ],
     ]);
     const start = startProps({ threadStates: done });
     render(<Page client={host.client} start={start} />);
 
-    await user.click(await screen.findByRole("button", { name: "Done: open Ship the fix" }));
+    await user.click(await screen.findByRole("button", { name: "Settled: open Ship the fix" }));
     expect(start.onOpenThread).toHaveBeenCalledWith(
       expect.objectContaining({ threadId: THREAD, mode: "code" }),
       "Ship the fix",

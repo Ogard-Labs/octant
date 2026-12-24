@@ -237,29 +237,34 @@ export interface PlatformHtmlPreviewOutcome {
   readonly warnings?: ReadonlyArray<string>;
 }
 
+export interface PlatformHtmlVisualSource {
+  readonly html: string;
+  /** Workspace-relative parent of a file source. Inline HTML resolves from the workspace root. */
+  readonly baseDir?: string;
+}
+
 /** Capability-scoped host port for sandboxed HTML preview and inline thread rendering. */
 export interface PlatformHtmlVisualHostPort {
   readonly readSource: (input: {
     readonly html?: string;
     readonly path?: string;
   }) => Promise<
-    | { readonly ok: true; readonly html: string }
+    | (PlatformHtmlVisualSource & { readonly ok: true })
     | { readonly ok: false; readonly error: string; readonly message: string }
   >;
   readonly preview: (
-    input: {
-      readonly html: string;
+    input: PlatformHtmlVisualSource & {
       readonly width: number;
       readonly appearance: "dark" | "light";
+      readonly publicAssets?: ReadonlyArray<string>;
     },
     signal?: AbortSignal,
   ) => Promise<
     PlatformHtmlPreviewOutcome | { readonly status: "unavailable"; readonly message: string }
   >;
   readonly render: (
-    input: {
+    input: PlatformHtmlVisualSource & {
       readonly title: string;
-      readonly html: string;
       readonly height: number;
     },
     signal?: AbortSignal,

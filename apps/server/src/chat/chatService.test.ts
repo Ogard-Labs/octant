@@ -391,6 +391,7 @@ function openFixture(options?: {
   /** Refuses to construct a driver for an instance, as an unusable configuration does. */
   readonly refuseDriverFor?: (providerInstanceId: string) => Error | undefined;
   readonly settings?: ChatSettings;
+  readonly webSearchReady?: ChatServiceOptions["webSearchReady"];
   readonly probe?: ProviderProbeResult;
   readonly contextFacts?: ProviderDriver["contextFacts"];
   readonly seedSettings?: boolean;
@@ -878,6 +879,7 @@ function openFixture(options?: {
     actor: Schema.decodeUnknownSync(EventActor)({ kind: "system", actorId: ids.actor }),
   });
   const service = new ChatService({
+    ...(options?.webSearchReady === undefined ? {} : { webSearchReady: options.webSearchReady }),
     ...(options?.onUsageLimitHandedOff === undefined
       ? {}
       : { onUsageLimitHandedOff: options.onUsageLimitHandedOff }),
@@ -3443,6 +3445,25 @@ describe("ChatService", () => {
         String(created.thread.id),
       ),
     ).toBe(beforeContent);
+  });
+
+  it("answers a settings save with the host's search policy even when research is off", async () => {
+    const webSearchReady = vi.fn(() => false);
+    const { service, persistence } = openFixture({ webSearchReady });
+    const result = await service.execute({
+      kind: "update-chat-settings",
+      expectedVersion: 1,
+      defaultResearchEnabled: false,
+      defaultResearchRouting: "automatic",
+      searxngBaseUrl: "https://search.example.test",
+      defaultPersonalityInstructions: "Be calm.",
+    });
+    expect(webSearchReady).toHaveBeenCalledWith("https://search.example.test/");
+    expect(result).toEqual({
+      kind: "settings-updated",
+      settings: persistence.readChatSettings()?.settings,
+      webSearchReady: false,
+    });
   });
 
   it("validates default provider, model, and SearXNG endpoint before saving", async () => {
@@ -7556,6 +7577,7 @@ describe("ChatService", () => {
     if (scheduled.kind !== "thread-updated") throw new Error("Expected schedule.");
     const armed = service.read(created.thread.id);
     expect(armed.thread.usageResume?.status).toBe("scheduled");
+    expect((await service.bootstrap()).threads).toEqual([armed.thread]);
 
     const cancelled = await service.execute({
       kind: "cancel-chat-usage-resume",
@@ -7563,7 +7585,9 @@ describe("ChatService", () => {
       expectedVersion: armed.thread.version,
     });
     expect(cancelled).toMatchObject({ kind: "thread-updated" });
-    expect(service.read(created.thread.id).thread.usageResume).toBeUndefined();
+    const after = service.read(created.thread.id).thread;
+    expect(after.usageResume).toBeUndefined();
+    expect((await service.bootstrap()).threads).toEqual([after]);
   });
 
   it("refuses to schedule a resume for a parked attempt that discloses no reset", async () => {

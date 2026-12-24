@@ -193,6 +193,36 @@ describe("MCP authentication retirement", () => {
     expect(subject.sessions().map((record) => record.session)).toEqual([transport]);
   });
 
+  it("withdraws an app's pending message approval on disconnect without resolving credentials", async () => {
+    connect.mockResolvedValue(session());
+    const check = vi.fn(async () => "unchanged" as const);
+    const subject = manager(async () => true, {
+      isUserAddedSource: () => true,
+      bindUserAddedAuthentication: async () => ({ check, rejected: async () => undefined }),
+    });
+    await subject.reconcile(effective());
+    const [record] = subject.sessions();
+    if (!record) throw new Error("Expected a session");
+    const request = {
+      mode: "chat",
+      thread: { id: THREAD },
+      extensionId: record.extensionId,
+      componentId: record.componentId,
+      version: record.version,
+      digest: record.digest,
+    } as const;
+    let pending: AbortSignal | undefined;
+    const outcome = subject.authorizeAppRequest(request, undefined, ({ signal }) => {
+      pending = signal;
+      return new Promise((resolve) => signal.addEventListener("abort", () => resolve(false)));
+    });
+    await vi.waitFor(() => expect(pending?.aborted).toBe(false));
+    await subject.drainAll();
+    expect(pending?.aborted).toBe(true);
+    expect(await outcome).toBe("connector-not-connected");
+    expect(check).not.toHaveBeenCalled();
+  });
+
   it("a connector app's resource read refused with 401 marks the connection's sign-in as needing a refresh", async () => {
     const transport = session();
     vi.mocked(transport.readResource).mockRejectedValue(new McpHttpStatusError(401));
@@ -207,6 +237,7 @@ describe("MCP authentication retirement", () => {
     if (record === undefined) throw new Error("Expected a session");
     expect(
       await subject.readResourceForApp({
+        mode: "chat",
         thread: { id: THREAD } as never,
         extensionId: String(record.extensionId),
         componentId: String(record.componentId),

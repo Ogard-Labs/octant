@@ -41,8 +41,8 @@ describe("the coordinator's Workers panel", () => {
     row("pr", "in-review", {
       pullRequest: { identity: { number: 12 }, state: "open", checks: "passing" },
     }),
-    row("d1", "done"),
-    row("d2", "done"),
+    row("d1", "settled"),
+    row("d2", "settled"),
   ];
 
   it("puts decisions first and names the state once above each group's titles, models and times", async () => {
@@ -68,7 +68,7 @@ describe("the coordinator's Workers panel", () => {
       "Finished · 1",
       "Idle · 1",
       "In review · 1",
-      "Done · 2",
+      "Settled · 2",
     ]);
     // The heading is the only place a state is named.
     expect(within(panel).getByRole("button", { name: /Worker quiet/ })).not.toHaveTextContent(
@@ -81,7 +81,7 @@ describe("the coordinator's Workers panel", () => {
     expect(askRow).toHaveTextContent("1h ago");
     await userEvent.click(within(panel).getByRole("button", { name: "Pull request #12 · Open" }));
     expect(onSelectPullRequest).toHaveBeenCalledWith(expect.objectContaining({ threadId: "pr" }));
-    // Done is folded until asked for.
+    // Settled is folded until asked for.
     expect(within(panel).queryByRole("button", { name: /Worker d1/ })).toBeNull();
 
     await userEvent.click(within(panel).getByRole("button", { name: "Show more" }));

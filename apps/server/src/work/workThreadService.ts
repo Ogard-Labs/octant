@@ -65,7 +65,6 @@ import {
   personalSignInRefusals,
   type ThreadUsageLimitContinuation,
 } from "@octant/contracts";
-import type { FinishedReportSettleOutcome } from "../finishedReceipts/finishedReportSettle";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import {
   clipTranscriptSearchSnippet,
@@ -1228,60 +1227,6 @@ export class WorkThreadService {
   }
 
   /**
-   * Settle a thread on the host's behalf because the turn in which its agent
-   * filed a finished report completed; the caller has read the person's
-   * Settle threads when they're done switch. Decides from the runtime the host observes, as a
-   * person's Settle does; a turn still running or waiting answers busy, so the
-   * caller may try again shortly. A pending decision is the caller's to rule
-   * out first.
-   */
-  async settleFinishedThread(threadId: WorkThreadId): Promise<FinishedReportSettleOutcome> {
-    this.#assertReady();
-    const current = this.#projection.read(threadId);
-    if (current === undefined) return { status: "skipped", reason: "not-found" };
-    if (current.lifecycle !== "active") return { status: "skipped", reason: "not-active" };
-    if (current.completedAt !== undefined) return { status: "skipped", reason: "already-settled" };
-    if (current.autoSettle === "never") return { status: "skipped", reason: "never" };
-    const decision = decideCompleteThread({
-      lifecycle: current.lifecycle,
-      ...(await this.#restSignals(current.id)),
-      unfinishedWork: this.#unfinishedWork?.(String(current.id)),
-    });
-    if (decision.status === "refused") {
-      return {
-        status: "skipped",
-        reason: decision.reason === "unfinished-work" ? "child-work" : "busy",
-      };
-    }
-    if (this.#openFollowUps?.(String(current.id)) === true) {
-      return { status: "skipped", reason: "follow-ups-open" };
-    }
-    // The read above awaited the runtime; a person's change meanwhile wins.
-    const latest = this.#projection.read(threadId);
-    if (latest === undefined || latest.version !== current.version || this.#moveHeld?.(threadId)) {
-      return { status: "skipped", reason: "busy" };
-    }
-    const updatedAt = decodeTimestamp(this.#clock());
-    const settled = decodeWorkThread({
-      // Settling drops the pin, whoever settles.
-      ...withoutThreadPin(withoutThreadRest(latest)),
-      completedAt: updatedAt,
-      settledBy: "finished-report",
-      version: latest.version + 1,
-      updatedAt,
-    });
-    this.#append(
-      latest.id,
-      latest.version,
-      "work.thread-updated@1",
-      { kind: "thread-updated", thread: settled },
-      "system",
-    );
-    this.#projection.apply({ kind: "thread-updated", thread: settled });
-    return { status: "settled" };
-  }
-
-  /**
    * Settle a quiet thread on the host's behalf, for the inactivity rule. It
    * re-decides from the thread's record and the runtime, so a thread the person
    * brought back, snoozed or set to Never since the sweep read its list, one
@@ -1773,7 +1718,7 @@ export class WorkThreadService {
         if (command.deliveryTarget !== current.title) {
           throw this.#failure(
             "invalid",
-            "Work completion must identify the current delivery target.",
+            "The thread title has changed. Refresh the thread and try again.",
           );
         }
         // No note, no evidence record: an older paired phone decodes the

@@ -669,7 +669,6 @@ function ThreadEnvironmentScene() {
     <CodeThreadEnvironment
       active
       automationClient={threadRoutinesClient()}
-      deliveryOutcome="opened-pr"
       environmentOpen
       onExecute={async () => undefined}
       onOpenRoutine={noop}
@@ -806,7 +805,14 @@ function RailBesideScene() {
               />
             }
             railBeside
-            settings={{ ...defaultShellSettings(), userProfile: PROFILE }}
+            settings={{
+              ...defaultShellSettings(),
+              userProfile: PROFILE,
+              sidebarDestinations: {
+                order: [],
+                visibility: [{ id: "board", visibility: "shown" }],
+              },
+            }}
             settingsShortcut="⌘,"
             threadSearch={IDLE_SEARCH}
             workspace={{ ...defaultWindowWorkspace(decodeWindowId(WINDOW_ID)), activeMode: "code" }}
@@ -898,12 +904,12 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: () => caretAfterComposerText("/de"),
   },
   {
-    // The first-run dialog on its Providers step, with more providers than
-    // show before the fold.
+    // A usable provider opens a draft with no required folder.
     id: "first-run",
     render: () => (
       <FirstRunOnboarding
-        codeModelGroups={[]}
+        allowNoProject
+        codeModelGroups={modelPickerGroups()}
         controller={{
           pending: true,
           visible: true,
@@ -918,6 +924,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         onOpenProviderSettings={noop}
         onRescan={async () => undefined}
         onSelectModel={async () => true}
+        onSetDefaultMode={async () => true}
         onSetProviderEnabled={async () => true}
         onStartThread={noop}
         projects={[]}
@@ -952,7 +959,6 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
                   active
                   agentRunClient={SCENE_SUBAGENTS_CLIENT}
                   automationClient={threadRoutinesClient()}
-                  deliveryOutcome="opened-pr"
                   environmentOpen
                   onExecute={async () => undefined}
                   onOpenAgents={noop}

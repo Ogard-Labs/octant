@@ -47,6 +47,21 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
+  it.each(["show Board", "hide To-dos"])("finds the placement setting for %s", (query) => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, query)).toContainEqual(
+      expect.objectContaining({ settingId: "sidebar-destinations" }),
+    );
+  });
+
+  // Decisions is a tool of the thread's side panel, so its list has no such row.
+  it("does not offer the sidebar's list for a place it does not have", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, "decisions")).not.toContainEqual(
+      expect.objectContaining({ settingId: "sidebar-destinations" }),
+    );
+  });
+
   it("finds the pane reset by its target without offering to reset the sidebar or dock", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     const reset = { sectionId: "host", settingId: "reset-layout", label: "Pane layout" };
@@ -978,7 +993,7 @@ describe("octantSettingsRegistry", () => {
     expect(first("display name")).toBe("providers/provider-display-name");
   });
 
-  it("finds the settle rules by the words of their own labels", () => {
+  it("finds the settle rules by the words of their own labels and the switch's earlier one", () => {
     const available = listAvailableSections(octantSettingsRegistry, capabilities);
     const found = (query: string) =>
       searchSettings(available, capabilities, query).map((result) =>
@@ -988,9 +1003,8 @@ describe("octantSettingsRegistry", () => {
       "pull request merges",
       "closes without merging",
       "no activity",
-      "mark it done",
-      "reports it finished",
       "keep threads with open pull request",
+      "settle threads when they're done",
     ]) {
       expect(found(query), query).toContain("put-away-when-done");
     }
@@ -1045,8 +1059,6 @@ const UNLISTED_SETTING_ROWS = new Set([
   "opencode-managed-available",
   "opencode-managed-update-action",
   "paired-computers-claim",
-  "put-away-on-done",
-  "put-away-on-report",
   "put-away-on-merge",
   "put-away-on-pr-closed",
   "keep-with-open-pr",
