@@ -294,10 +294,11 @@
   white-space: nowrap;
 }
 
-/* In a narrow window a limit's name wraps and its state goes under it, so the
+/* On a narrow page a limit's name wraps and its state goes under it, so the
    number keeps its field and nothing runs off the page. The state starts at
-   the name: the button's own 1px edge, the chevron and its gap. */
-@media (max-width: 720px) {
+   the name: the button's own 1px edge, the chevron and its gap. The page is
+   measured, not the window: beside the navigation a 760px window cut names. */
+@container settings-content (max-width: 560px) {
   #settings-limits .crow__line {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -309,6 +310,11 @@
     max-width: none;
     justify-self: start;
     text-align: start;
+  }
+
+  /* With no state to stand over, the name takes the field's own middle. */
+  #settings-limits .crow__toggle:not(:has(+ .crow__meta)) {
+    grid-row: 1 / span 2;
   }
 
   #settings-limits .crow__name {

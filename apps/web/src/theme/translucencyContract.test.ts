@@ -1238,6 +1238,32 @@ describe("the ground behind a thread and Home", () => {
     );
   });
 
+  it("runs a page's and a thread's veil to the window's top edge and steps a page's meta ink up", () => {
+    const surface = flat(read("styles/surface.css"));
+    // The stage starts a step under the window's top and the ground does not:
+    // the step crossed the page as a line. A shadow lies outside the box only,
+    // so the two never lay a second veil.
+    expect(surface).toContain(
+      ".shell--app-backdrop.shell-frame .primary-workspace-layer { box-shadow: 0 calc(-1 * var(--octant-stage-top)) var(--octant-thread-veil); }",
+    );
+    // The stage clips a pane, so the column names a thread's veil for that step.
+    // Where a start screen is open to the ground it names none.
+    const threads =
+      '.shell--app-backdrop.shell-frame .primary-workspace-layer:has(> .workspace:not([hidden])):not( :has(.workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"])) )';
+    expect(surface).toContain(`${threads} { --octant-thread-veil: var(--octant-workspace); }`);
+    expect(surface).toContain(
+      `${threads} { --octant-thread-veil: color-mix( in srgb, var(--octant-workspace) var(--octant-reading-surface-keep, 82%), transparent ); }`,
+    );
+    // Home with nothing to list is open to the ground up to the same edge.
+    expect(surface).toContain(
+      ".shell--app-backdrop.shell-frame .primary-workspace-layer:has(> .inbox-layer .home-columns[data-quiet]) { background: transparent; box-shadow: none; }",
+    );
+    // A dark picture greys a light page under the meta ink's 4.5:1.
+    expect(surface).toContain(
+      ".shell--app-backdrop.shell-frame .primary-workspace-layer > :not(.workspace) { --octant-text-muted: var(--octant-text-secondary); --oct-meta: var(--octant-text-secondary); }",
+    );
+  });
+
   it("lifts New thread's foot line off the ground with the question's glow, and gives none to Home's sections, whose page hides the ground", () => {
     const surface = flat(read("styles/surface.css"));
     const glowed =

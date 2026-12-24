@@ -1213,7 +1213,7 @@ describe("AutomationCenter arranging", () => {
       <AutomationCenter {...center} workflows={{ ...workflows, focusRun: { projectId, runId } }} />,
     );
     const detail = await screen.findByRole("article");
-    await userEvent.click(within(detail).getByRole("button", { name: "Stop run" }));
+    await userEvent.click(within(detail).getByRole("button", { name: "Stop run…" }));
     const confirm = await screen.findByRole("dialog", { name: "Stop run?" });
     expect(workflows.client.command).not.toHaveBeenCalled();
     await userEvent.click(within(confirm).getByRole("button", { name: "Stop run" }));

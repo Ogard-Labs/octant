@@ -25,12 +25,13 @@ export interface ArtifactCardProps {
   readonly onTagRemove?: (canvasId: ArtifactLibraryEntry["canvasId"], tag: string) => void;
 }
 
+/** What each kind is called, on a card, in the filter and where one is started. */
 export const KIND_LABEL: Record<ArtifactLibraryEntry["kind"], string> = {
   document: "Document",
-  spreadsheet: "Spreadsheet",
+  spreadsheet: "Sheet",
   design: "Design",
   prototype: "Prototype",
-  deck: "Deck",
+  deck: "Presentation",
   dashboard: "Dashboard",
   diagram: "Diagram",
   chart: "Chart",

@@ -581,7 +581,7 @@ exactly as brands did before looks.
 - **Typed blocks.** A Canvas wearing a look writes its scheme, its ground, and
   every role on its document (`canvasLookProperties`): the `--oct-*` roles,
   the app and control roles a few blocks read, the status tones, the series,
-  and the faces. Text, callouts, metrics, progress, status, charts, tables,
+  the scales, and the faces. Text, callouts, metrics, progress, status, charts, tables,
   diagrams, maps, plans, and math therefore draw in the look whatever the
   window's theme, and a formula keeps its math face. The window loads the
   look's faces from the app's own files. A deck's slides in Present, in the
@@ -600,7 +600,9 @@ exactly as brands did before looks.
   values (`canvasDesignSystemSeries`), so a series keeps its colour from the
   screen to the file. The axis, the gridlines, and the labels keep the roles
   Canvas visuals gives them, restated in the look's own lines and inks, and
-  hue stays on the marks. A gallery thumbnail takes the look's ground, inks and
+  hue stays on the marks. A look names no scale, so ordered data (a sheet's data
+  bars, a heat column, a heatmap) takes the app's own scale for the look's
+  scheme, not the window's. A gallery thumbnail takes the look's ground, inks and
   primary colour, and draws a Canvas without a look in the gallery's neutral
   inks; a public link reads a chart as its readings, so neither draws a series
   colour. _Why the export reads the look's roles:_ a look is drawn whole on
@@ -1112,7 +1114,7 @@ and the envelope, refused every sheet with a cell.
   holds it to (`TRUNC(1 to 2 arguments)`), because formula.js declares no
   names. The cells and ranges the bar's formula reads on its own sheet are
   outlined in a dashed muted rule, whether the formula is being typed or is
-  the active cell's.
+  the active cell's, while the bar shows.
 - **Chart this.** With a range of two or more columns selected, **Chart this**
   adds a chart after the sheet bound to the range through `sourceSheet`, so it
   redraws as the sheet changes: the first column names the categories and each
@@ -1216,9 +1218,9 @@ and the envelope, refused every sheet with a cell.
   a name such as `Q4.Sales` holds a cell's address, which moving a formula's
   references would rewrite.
 - **Shown while it is worked in.** The row that holds the formula bar and
-  **Filter rows** keeps its place and shows while the sheet is pointed at or
-  holds focus, and for as long as a filter hides rows; a sheet that is only
-  read is its title and its cells. The block's own menu leads to it with
+  **Filter rows** keeps its place and shows while the sheet is pointed at,
+  holds focus or has a menu of its own open, and for as long as a filter hides
+  rows; a sheet that is only read is its title and its cells. The block's own menu leads to it with
   **Formula bar and filter**, and where nothing can hover it is always drawn.
 - **Sort and filter.** A column's header sorts the sheet by that column, first
   ascending and then descending, and **Filter rows**, a compact field at the
@@ -2543,7 +2545,8 @@ marker references, and routes with fewer than two resolved points.
 Maps project deterministically through pure Web Mercator math
 (`layoutCanvasMap`) and render **offline by default** as a vector graticule
 with routes, numbered pins, an interactive stop list, dynamic scale bar, and a
-disclosed accessible Data table. No network requests occur on load, in headless
+disclosed accessible Data table. The scale stands over the bottom left corner,
+so a coordinate line that would label itself there is drawn without its label. No network requests occur on load, in headless
 `preview`, in HTML/Markdown exports, in artifact thumbnails, or in shares.
 
 When the person views a Canvas containing a `map` block from a local window or
@@ -3137,8 +3140,9 @@ keeps the untrusted surface to XML text and the limits in one place.
 ## Copying out
 
 A table's toolbar (**Filter rows**, grouping, **Columns**) and a chart's
-**View chart data** keep their row and show while the block is pointed at or
-holds focus, as a sheet's formula bar does, and stay while they are in use: a
+**View chart data** keep their row and show while the block is pointed at,
+holds focus or has a menu or a list of its own open, as a sheet's formula bar
+does, and stay while they are in use: a
 filtered or grouped table, a table with a hidden column, an open disclosure.
 At rest a document is its content alone, and nothing in it moves when the tools
 come. The block's own menu leads to them (**Filter, group and copy**, **Chart
@@ -3698,8 +3702,10 @@ everything started from the library starts a Chat thread, in the Chat Project on
 screen when one is active, and opens beside it. The page's one button is
 **New**, a menu of what can be made: **Document**, **Sheet**, **Presentation**,
 **Design**, **Image**, **From a template…** and **New look…**, each with its
-kind's glyph. New always makes a new design; the command palette's **Design
-Studio** returns to the last one. **Image** opens the Image generator, which is
+kind's glyph. A card, a row and the kind filter call a kind by the word New
+uses, so what was started as a **Sheet** is listed as one. New always makes a
+new design; the command palette's **Design Studio** returns to the last one.
+**Image** opens the Image generator, which is
 reached from here and from the command palette, not as a place of its own (the
 sidebar, More and the account menu leave it out): its page has the same frame,
 and leaving it returns to Artifacts. **From a template…** opens the
@@ -3965,7 +3971,9 @@ as its content, and an optional `theme`: `workspace`, `none`, or (from version 2
 `workspace` for a document and `none` for a device size, so a product screen
 keeps its own brand. The renderer draws each frame in an `iframe` with a
 `srcdoc` page whose policy loads nothing but inline styles and `data:` images
-and fonts, on top of the app policy the page inherits. A static frame's
+and fonts, on top of the app policy the page inherits. A device-size frame
+holds its children's margins, so a design that paints its own ground paints it
+from the top edge, in the app, a running page and a share alike. A static frame's
 sandbox never includes `allow-scripts`; a design that declares `runsScript`
 is drawn in a different frame, described below. A device-size frame that is not themed has an empty
 `sandbox`; a document or a themed frame has `allow-same-origin` and nothing

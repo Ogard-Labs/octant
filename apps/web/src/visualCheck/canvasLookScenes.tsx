@@ -569,8 +569,9 @@ const DASHBOARD_BLOCKS: ReadonlyArray<unknown> = [
 
 /**
  * Two metrics and a table drawn from one sheet: a total over a range, one
- * cell, and a range as a table. The scene opens the first metric's rows,
- * which span the tile row under it with every column of the sheet. A
+ * cell, and a range as a table, whose tools show in the light look. The scene
+ * opens the first metric's rows, which span the tile row under it with every
+ * column of the sheet. A
  * dashboard then sets a metric read from the sheet beside a taller chart,
  * and the scene opens its rows too: the row of cells grows to hold them, so
  * nothing runs under the next cell.
@@ -951,16 +952,32 @@ function SuggestionReviewScene(props: {
   );
 }
 
-/** The two lines as the Canvas tab's toolbar holds them, one under the other. */
+/**
+ * The two lines as the Canvas tab's bar holds them, one under the other, and
+ * the first as the side panel draws it: a row of its own under the panel's bar.
+ */
 function SuggestionNoticesScene() {
   return (
     <div className="visual-check__suggestion-notices">
-      <header className="canvas-workspace-tab__toolbar" data-scene-part="waiting">
+      <header className="canvas-bar canvas-workspace-tab__toolbar" data-scene-part="waiting">
         <CanvasSuggestionNotice onReview={() => undefined} suggestion={suggestionView(false)} />
       </header>
-      <header className="canvas-workspace-tab__toolbar" data-scene-part="stale">
+      <header className="canvas-bar canvas-workspace-tab__toolbar" data-scene-part="stale">
         <CanvasSuggestionNotice onReview={() => undefined} suggestion={suggestionView(true)} />
       </header>
+      <div className="visual-check__side-canvas" data-scene-part="side-panel">
+        <div className="canvas-workspace-tab">
+          <div className="canvas-bar">
+            <span className="canvas-bar__name">{SUGGESTION_BASE.title}</span>
+          </div>
+          <CanvasSuggestionNotice onReview={() => undefined} suggestion={suggestionView(false)} />
+          <div className="canvas-workspace-tab__body">
+            <div className="canvas-workspace-tab__document">
+              <CanvasDocument definition={SUGGESTION_BASE} />
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
@@ -1128,6 +1145,17 @@ function SheetFormatScene() {
       </div>
     </div>
   );
+}
+
+/**
+ * The tools a sheet, a chart, or a table offers show while its block holds
+ * focus, so a scene that draws them focuses one in its light look; the same
+ * block in the dark look stays at rest beside it.
+ */
+function focusInLightLook(selector: string): void {
+  document
+    .querySelector<HTMLElement>(`.canvas-view[data-look="light"] ${selector}`)
+    ?.focus({ preventScroll: true });
 }
 
 /** The figures are drawn in a light look beside a dark one with other faces. */
@@ -1355,6 +1383,12 @@ export const CANVAS_LOOK_RENDERERS = [
     render: () => <CanvasLookPair blocks={SHEET_BLOCKS} pair={FIGURE_PAIR} />,
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__totals')();
+      // The cell with a formula is worked in: the bar shows the formula, and
+      // the cell it reads is outlined.
+      document
+        .querySelector<HTMLElement>('.canvas-view[data-look="light"] [data-cell="C4"]')
+        ?.click();
+      focusInLightLook('[data-cell="C4"]');
       await facesLoaded();
     },
   },
@@ -1363,6 +1397,7 @@ export const CANVAS_LOOK_RENDERERS = [
     render: () => <CanvasLookPair blocks={DASHBOARD_BLOCKS} pair={FIGURE_PAIR} />,
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] .canvas-chart__multiples svg')();
+      focusInLightLook(".canvas-dashboard .canvas-block__chart-data summary");
       await facesLoaded();
     },
   },
@@ -1380,6 +1415,11 @@ export const CANVAS_LOOK_RENDERERS = [
         }
         await drawn('.canvas-view[data-look="dark"] .canvas-dashboard .canvas-chart-drill')();
       });
+      // The table is below the window's edge: the light look is scrolled to it.
+      document
+        .querySelector('.canvas-view[data-look="light"] .canvas-block__table')
+        ?.scrollIntoView({ block: "center" });
+      focusInLightLook('.canvas-block__table [aria-label="Filter rows"]');
       await facesLoaded();
     },
   },
@@ -1436,7 +1476,7 @@ export const CANVAS_LOOK_RENDERERS = [
   {
     id: CANVAS_SUGGESTION_NOTICES_SCENE,
     render: () => <SuggestionNoticesScene />,
-    settled: drawn('[data-scene-part="stale"] .canvas-suggestion-notice'),
+    settled: drawn('[data-scene-part="side-panel"] .canvas-deck__slide'),
   },
   {
     id: CANVAS_SUGGESTION_REPLACED_SCENE,

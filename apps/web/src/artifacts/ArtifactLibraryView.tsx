@@ -17,7 +17,7 @@ import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-import { ArtifactCard } from "./ArtifactCard";
+import { ArtifactCard, KIND_LABEL } from "./ArtifactCard";
 import { ArtifactTableHead, ArtifactTableRow } from "./ArtifactTableRow";
 import { ArtifactTags } from "./ArtifactTags";
 import { artifactStarts, type ArtifactStartHandlers } from "./artifactStarts";
@@ -347,7 +347,7 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
                   { value: ANY, label: "Any kind" },
                   ...KINDS.map((kind) => ({
                     value: kind as string,
-                    label: `${kind[0]?.toUpperCase()}${kind.slice(1)}`,
+                    label: KIND_LABEL[kind],
                   })),
                   ...(listing?.claudeTypes ?? []).map((type) => ({
                     value: `${CLAUDE_KIND_PREFIX}${type}`,

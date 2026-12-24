@@ -1058,6 +1058,16 @@ end run`;
           );
           await native("reveal", "Providers & Models");
           await native("click", "Providers & Models");
+          // The page folds its less common ways in under Advanced, and the
+          // fold is closed until a person opens it.
+          await wait(
+            "providers-advanced",
+            (s) => hasNamedControl(s, "AXButton", "Advanced"),
+            12_000,
+            500,
+          );
+          await native("reveal", "Advanced");
+          await native("click", "Advanced");
           await wait(
             "add-endpoint",
             (s) => hasNamedControl(s, "AXButton", "Add endpoint"),

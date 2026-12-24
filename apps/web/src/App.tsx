@@ -10030,7 +10030,7 @@ function LaunchedShell(
           `open ${project.name}'s conversation`,
           codeController.lastExecuteError.current?.message ?? "This computer did not answer.",
           {
-            label: "Open provider settings",
+            label: "Provider settings",
             onSelect: () => void controller.openSettings({ section: "providers" }),
           },
         ),

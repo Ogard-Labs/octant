@@ -3,6 +3,7 @@ import { CANVAS_QUICK_STARTS, type CanvasStart } from "@octant/domain/canvas-qui
 import { KIND_BLOCKS, type MiniatureBlock } from "../canvas/CanvasMiniature";
 import { QUICK_START_BLOCKS } from "../canvas/CanvasStartChooser";
 import { LayoutTemplate, Palette } from "../ui/icons";
+import { KIND_LABEL } from "./ArtifactCard";
 import { ARTIFACT_KIND_ICON } from "./ArtifactKindMark";
 
 /** What this window can start; each absent one takes its way to start away. */
@@ -37,17 +38,17 @@ const DESIGN_START: CanvasStart = {
 
 const QUICK_START_WORDS = {
   document: {
-    label: "Document",
+    label: KIND_LABEL.document,
     icon: ARTIFACT_KIND_ICON.document,
     line: "A blank page to write in.",
   },
   sheet: {
-    label: "Sheet",
+    label: KIND_LABEL.spreadsheet,
     icon: ARTIFACT_KIND_ICON.spreadsheet,
     line: "A grid for numbers and formulas.",
   },
   presentation: {
-    label: "Presentation",
+    label: KIND_LABEL.deck,
     icon: ARTIFACT_KIND_ICON.deck,
     line: "A title slide and one to build on.",
   },
@@ -72,7 +73,7 @@ export function artifactStarts(handlers: ArtifactStartHandlers): ReadonlyArray<A
           })),
           {
             value: "design",
-            label: "Design",
+            label: KIND_LABEL.design,
             icon: ARTIFACT_KIND_ICON.design,
             tile: { blocks: KIND_BLOCKS.design, line: "An artboard in Design Studio." },
             onSelect: () => onStart(DESIGN_START),
@@ -83,7 +84,7 @@ export function artifactStarts(handlers: ArtifactStartHandlers): ReadonlyArray<A
       : [
           {
             value: "image",
-            label: "Image",
+            label: KIND_LABEL.image,
             icon: ARTIFACT_KIND_ICON.image,
             tile: { blocks: KIND_BLOCKS.image, line: "Describe one in the Image generator." },
             onSelect: onOpenImageStudio,

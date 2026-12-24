@@ -2,7 +2,7 @@ import type { CodeBoardCard, CodeBoardView, CodePlannerView } from "@octant/cont
 import type { ProjectAvailability, ProjectSummary } from "@octant/contracts/projects";
 import { decodeWorkspaceLayoutNode, decodeWorkspaceTab } from "@octant/contracts/shell";
 import type { CodeController } from "../code/useCodeController";
-import { CODE_PROJECT, VISUAL_NOW } from "./fixtures";
+import { CODE_PROJECT, RELEASE_NOTES, STOREFRONT, VISUAL_NOW } from "./fixtures";
 
 /**
  * Fixed answers for the Projects page and a Code Project's own page: the
@@ -55,7 +55,7 @@ const THREADS = [
     title: "Move the phone app to the new router",
     branch: "main",
     status: "ready",
-    statusReason: "idle",
+    statusReason: "idle-unmet-delivery",
     activityAt: "2026-08-17T09:00:00.000Z",
     insertions: 0,
     deletions: 0,
@@ -171,19 +171,6 @@ export const PROJECT_PAGE_AVAILABILITY = {
 /** The Projects page's rows: a Code Project open in the window, and two more. */
 export const DIRECTORY_PROJECTS: ReadonlyArray<ProjectSummary> = [
   CODE_PROJECT,
-  {
-    ...CODE_PROJECT,
-    id: "20000000-0000-4000-8000-0000000000d2",
-    name: "Storefront",
-    pinned: false,
-    binding: { canonicalRoot: "/Users/example/Dev/Repos/storefront" },
-  } as unknown as ProjectSummary,
-  {
-    ...CODE_PROJECT,
-    id: "20000000-0000-4000-8000-0000000000d3",
-    type: "work",
-    name: "Release notes",
-    pinned: false,
-    binding: { canonicalRoot: "/Users/example/Documents/Release notes" },
-  } as unknown as ProjectSummary,
+  STOREFRONT,
+  RELEASE_NOTES,
 ];

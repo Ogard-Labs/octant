@@ -713,7 +713,8 @@ describe("Claude pages in the artifact library", () => {
 
     // One Filter menu holds every choice and stays open between picks.
     await user.click(screen.getByRole("button", { name: "Filter, 1 active" }));
-    expect(await screen.findByRole("menuitemradio", { name: "Spreadsheet" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitemradio", { name: "Sheet" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitemradio", { name: "Presentation" })).toBeInTheDocument();
     expect(screen.getByRole("menuitemradio", { name: "Design" })).toBeInTheDocument();
     expect(screen.getByRole("menuitemradio", { name: "Prototype" })).toBeInTheDocument();
     await user.click(await screen.findByRole("menuitemradio", { name: "Design (Claude)" }));

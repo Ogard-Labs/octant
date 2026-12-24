@@ -2064,18 +2064,6 @@ html[data-octant-native-host="true"]
   }
 }
 
-@container pane-header (max-width: 165px) {
-  .workspace-pane__header[data-name-folded="true"] .workspace-pane__context {
-    display: none;
-  }
-
-  .workspace-pane__header[data-name-folded="true"]
-    .workspace-pane__context
-    ~ .workspace-pane__title:not([data-short]) {
-    min-width: min(18ch, 100%);
-  }
-}
-
 @container pane-header (max-width: 101px) {
   .workspace-pane__header-tools,
   .workspace-pane__actions {
@@ -2102,6 +2090,20 @@ html[data-octant-native-host="true"]
   .workspace-pane__context
   ~ .workspace-pane__title:not([data-short]) {
   min-width: min(18ch, 100% - 16px - var(--oct-space-2));
+}
+
+/* Without the mark the title takes its room back. After the rule above, which
+   weighs the same: before it, the title kept the room of a mark not drawn. */
+@container pane-header (max-width: 165px) {
+  .workspace-pane__header[data-name-folded="true"] .workspace-pane__context {
+    display: none;
+  }
+
+  .workspace-pane__header[data-name-folded="true"]
+    .workspace-pane__context
+    ~ .workspace-pane__title:not([data-short]) {
+    min-width: min(18ch, 100%);
+  }
 }
 
 /* The state chip's word goes with the name: its glyph and colour still say

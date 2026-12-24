@@ -763,10 +763,10 @@ export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {
       middle: [{ kind: "field", field: "title", display: "one-line" }],
       bottom: [
         { kind: "field", field: "environment", display: "icon-and-name" },
-        { kind: "spacer" },
         { kind: "field", field: "running-subagents" },
         { kind: "field", field: "pull-request", display: "icon-and-number" },
         { kind: "field", field: "linked-issues" },
+        { kind: "spacer" },
         { kind: "field", field: "provider" },
       ],
     },

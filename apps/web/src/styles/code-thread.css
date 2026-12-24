@@ -24,6 +24,15 @@
   list-style: none;
 }
 
+/* A line's button stands beside its sentence, or the offer's own step under it
+   where the two do not fit on one line. */
+.pull-request-offers li:has(> span + button) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
 .auto-fix-offer {
   display: grid;
   gap: var(--oct-space-2);

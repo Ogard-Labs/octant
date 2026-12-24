@@ -591,7 +591,10 @@ transparent desktop window can skip that blur.
   Glass coat defaults are unchanged; Reduced transparency and Increased contrast
   resolve both keeps to 100%. A start screen is no exception: only its stage
   stays open on the ground, and a pane opened beside it (a pull request in the
-  dock, say) takes the same uniform veil.
+  dock, say) takes the same uniform veil. On a destination page over a ground
+  the meta ink takes the secondary ink, as it does under Glass: a dark picture
+  greys a light page as far as `#cfcfce`, where the muted ink read 3.4:1 and
+  the secondary ink holds 4.9:1.
 - **A float's edge is the card's hairline.** Every floating surface wears the
   in-page card's one outline, 1px of `--oct-hairline` drawn inside the edge so
   it follows the corner (`--octant-border-strong` under increased contrast),

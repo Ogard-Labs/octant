@@ -51,13 +51,13 @@ export function runningFramePolicy(publicOrigin: string, images = ""): string {
 }
 
 // One frame shown at a time on a device size: the one the address names, the
-// one holding the section it names, or else the first. A document shows every
-// frame in order.
+// one holding the section it names, or else the first, which holds its
+// children's margins. A document shows every frame in order.
 const DEVICE_FRAME_RULES = [
   "html, body { margin: 0; min-height: 100%; }",
   ".octant-frame { display: none; min-height: 100vh; }",
-  ".octant-frame:target, .octant-frame:has(:target) { display: block; }",
-  "body:not(:has(.octant-frame:target, .octant-frame :target)) .octant-frame[data-start] { display: block; }",
+  ".octant-frame:target, .octant-frame:has(:target) { display: flow-root; }",
+  "body:not(:has(.octant-frame:target, .octant-frame :target)) .octant-frame[data-start] { display: flow-root; }",
 ].join("\n");
 const DOCUMENT_FRAME_RULES = [
   "html, body { margin: 0; }",

@@ -12,7 +12,7 @@ import type {
   RemotePendingPairingRequest,
 } from "../shell/hostBridge";
 
-const listening: PrivateListenerPublicStatus = {
+export const listening: PrivateListenerPublicStatus = {
   enabled: true,
   state: "ready",
   hostname: "mac.tailnet.ts.net",
@@ -188,25 +188,28 @@ function sessionBridge(accessLevel: "full" | "read-only"): RemoteSessionBridge {
   };
 }
 
+/** Computers & devices in the column the Settings window gives a page, whose rules it is drawn by. */
+const computersPage = (paused: boolean) => (
+  <main className="settings-view settings-view--paired">
+    <div className="settings-view__content">
+      <div className="settings-view__content-inner">
+        <ComputersSettingsWith administration={bridge(paused)} />
+      </div>
+    </div>
+  </main>
+);
+
 export const ACCESS_LEVEL_RENDERERS: ReadonlyArray<{
   readonly id: string;
   readonly render: () => ReactNode;
 }> = [
   {
     id: "qa-remote-access",
-    render: () => (
-      <div className="visual-check__pane visual-check__pane--padded">
-        <ComputersSettingsWith administration={bridge(false)} />
-      </div>
-    ),
+    render: () => computersPage(false),
   },
   {
     id: "qa-remote-access-paused",
-    render: () => (
-      <div className="visual-check__pane visual-check__pane--padded">
-        <ComputersSettingsWith administration={bridge(true)} />
-      </div>
-    ),
+    render: () => computersPage(true),
   },
   {
     id: "qa-paired-devices",

@@ -1,5 +1,6 @@
 /* The repository beside the title gives way before it does. */
 .github-issue-browser .surface-header .work-list__repository-trigger {
+  flex: 0 1 auto;
   width: auto;
   max-width: 100%;
   min-width: 0;
@@ -43,6 +44,7 @@
   margin-inline: auto;
   padding: var(--oct-space-4) clamp(var(--oct-space-4), 4cqi, 28px) var(--oct-space-8);
   mask-image: none;
+  scrollbar-gutter: stable;
 }
 
 .github-issue-browser__detail :is(.pr-detail__head, .pr-detail__content) {

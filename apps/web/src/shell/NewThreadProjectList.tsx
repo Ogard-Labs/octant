@@ -223,7 +223,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
                 : "";
             const detail =
               row.kind === "no-project"
-                ? "Start without a project"
+                ? "Start without a Project"
                 : row.kind === "add-project"
                   ? "Choose a folder or clone a repository"
                   : current

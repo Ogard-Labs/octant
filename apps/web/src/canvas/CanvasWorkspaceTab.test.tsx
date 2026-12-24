@@ -1999,6 +1999,11 @@ describe("CanvasWorkspaceTab", () => {
   it("keeps what a suggested change is about in view where the row is narrow", () => {
     // jsdom has no layout, so this holds the rules. On a phone the answers and
     // the decision left the label no width: the row said "Rejected" of nothing.
+    // In the side panel the line stands in the tab's own column, where the
+    // toolbar's full width would be the panel's full height.
+    for (const notice of [".canvas-suggestion-notice", ".canvas-workspace-tab__notice"]) {
+      expect(cssDeclarations(`.canvas-workspace-tab > ${notice}`).flex, notice).toBe("none");
+    }
     expect(cssDeclarations(".canvas-suggestion-review__head")["flex-wrap"]).toBe("wrap");
     expect(cssDeclarations(".canvas-suggestion-review__label").flex).toBe("1 1 12ch");
     expect(cssDeclarations(".canvas-suggestion-review__actions")["margin-inline-start"]).toBe(

@@ -80,7 +80,7 @@ describe("paired devices in a browser the host's own person paired", () => {
     await user.click(within(revokeDialog).getByRole("button", { name: "Revoke device" }));
     expect(host.revokeDevice).toHaveBeenCalledWith(device.deviceId);
 
-    await user.click(screen.getByRole("button", { name: "Revoke all devices" }));
+    await user.click(screen.getByRole("button", { name: "Revoke all…" }));
     expect(host.revokeAllDevices).not.toHaveBeenCalled();
     const revokeAllDialog = await screen.findByRole("dialog", {
       name: "Revoke every paired device?",
@@ -136,7 +136,7 @@ describe("paired devices in a browser the host's own person paired", () => {
     );
     const current = (await screen.findByText("Phone")).closest("li");
     expect(current).toHaveTextContent("This browser");
-    await user.click(screen.getByRole("button", { name: "Sign out all other devices" }));
+    await user.click(screen.getByRole("button", { name: "Sign out all other devices…" }));
     expect(host.signOutOtherDevices).not.toHaveBeenCalled();
     const dialog = await screen.findByRole("dialog", { name: "Sign out all other devices?" });
     expect(dialog).toHaveTextContent("1 other device");
@@ -151,7 +151,7 @@ describe("paired devices in a browser the host's own person paired", () => {
     const host = client();
     render(<RemotePairedDevices client={host} origin={device.origin} currentDeviceId="unknown" />);
     await screen.findByText("Phone");
-    await user.click(screen.getByRole("button", { name: "Sign out all other devices" }));
+    await user.click(screen.getByRole("button", { name: "Sign out all other devices…" }));
     const dialog = await screen.findByRole("dialog", { name: "Sign out all other devices?" });
     expect(dialog).toHaveTextContent("This browser stays paired. All other devices");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));

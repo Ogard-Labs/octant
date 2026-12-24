@@ -251,6 +251,38 @@ function normalize(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
 
+/** How far into an excerpt its first match may end and still stand in the sidebar's one line, in characters. */
+const LINE_ROOM = 32;
+/** How much of the text before the match a line begun later keeps, in characters. */
+const LINE_LEAD = 16;
+
+/**
+ * An excerpt that shows the first word it matched. The sidebar draws one line,
+ * and an excerpt whose match came later was cut before the words the person
+ * searched for, so it begins near them: at a word, or at the match itself where
+ * the text before it has no space to start after.
+ */
+function lineFromMatch(
+  text: string,
+  matchRanges: ReadonlyArray<ThreadSearchMatchRange>,
+): Pick<SidebarSearchLine, "text" | "matchRanges"> {
+  const match = matchRanges[0];
+  if (match === undefined || match.end <= LINE_ROOM || match.end > text.length) {
+    return { text, matchRanges };
+  }
+  const first = match.start;
+  if (first <= LINE_LEAD) return { text, matchRanges };
+  const space = text.slice(first - LINE_LEAD, first).search(/\s/u);
+  const from = space === -1 ? first : first - LINE_LEAD + space + 1;
+  return {
+    text: `…${text.slice(from)}`,
+    matchRanges: matchRanges.map(({ start, end }) => ({
+      start: start - from + 1,
+      end: end - from + 1,
+    })),
+  };
+}
+
 /** One line the host found inside a thread, with the words it matched. */
 export interface SidebarSearchLine {
   readonly text: string;
@@ -392,8 +424,7 @@ export function buildSidebarSearchResults(
     }
     const source = lineSource(hit);
     row.lines.push({
-      text: hit.snippet,
-      matchRanges: hit.matchRanges ?? [],
+      ...lineFromMatch(hit.snippet, hit.matchRanges ?? []),
       ...(source === undefined ? {} : { source }),
     });
   }

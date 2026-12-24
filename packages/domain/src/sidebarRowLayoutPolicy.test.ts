@@ -7,6 +7,7 @@ import {
   addSidebarRowSpacer,
   copySidebarRowLayout,
   hiddenSidebarRowFields,
+  isDefaultActivityRow,
   matchingSidebarRowLayoutPreset,
   moveSidebarRowItem,
   pruneRenderedLineItems,
@@ -44,10 +45,10 @@ describe("sidebarRowLayoutPolicy", () => {
     ]);
     expect(fresh.activity.lines.bottom).toEqual([
       { kind: "field", field: "environment", display: "icon-and-name" },
-      { kind: "spacer" },
       { kind: "field", field: "running-subagents" },
       { kind: "field", field: "pull-request", display: "icon-and-number" },
       { kind: "field", field: "linked-issues" },
+      { kind: "spacer" },
       { kind: "field", field: "provider" },
     ]);
     expect(matchingSidebarRowLayoutPreset(fresh.activity, "activity")).toBe("default");
@@ -100,6 +101,11 @@ describe("sidebarRowLayoutPolicy", () => {
     expect(sidebarRowLayoutHasField(resolved.activity, "pull-request")).toBe(true);
     expect(sidebarRowLayoutHasField(resolved.activity, "linked-issues")).toBe(true);
     expect(sidebarRowLayoutHasField(resolved.activity, "provider")).toBe(false);
+    // A branch enabled before layouts existed stands beside the computer.
+    expect(resolved.activity.lines.bottom.slice(0, 2)).toEqual([
+      { kind: "field", field: "environment", display: "icon-and-name" },
+      { kind: "field", field: "branch", display: "icon-and-name" },
+    ]);
   });
 
   it("refuses hiding the title while allowing every other item to move between lines and hidden", () => {
@@ -163,6 +169,50 @@ describe("sidebarRowLayoutPolicy", () => {
     expect(empty).toEqual([]);
   });
 
+  it("starts a line at the left edge when only absent facts stood before its spacer", () => {
+    const saved = {
+      ...DEFAULT_SIDEBAR_ROW_LAYOUTS.activity,
+      lines: {
+        ...DEFAULT_SIDEBAR_ROW_LAYOUTS.activity.lines,
+        bottom: [
+          { kind: "field", field: "environment", display: "icon-and-name" },
+          { kind: "spacer" },
+          { kind: "field", field: "running-subagents" },
+          { kind: "field", field: "pull-request", display: "icon-and-number" },
+          { kind: "field", field: "linked-issues" },
+          { kind: "field", field: "provider" },
+        ],
+      },
+    } as const;
+    // A copy saved in the earlier order is still the default row, and draws as it does now.
+    expect(isDefaultActivityRow(saved)).toBe(true);
+    expect(matchingSidebarRowLayoutPreset(saved, "activity")).toBe("default");
+    expect(isDefaultActivityRow(sidebarRowLayoutPreset("activity", "detailed"))).toBe(false);
+    const populated = (field: string) => field !== "environment" && field !== "running-subagents";
+    const drawn = pruneRenderedLineItems(saved.lines.bottom, populated);
+    expect(drawn).toEqual([
+      { kind: "field", field: "pull-request", display: "icon-and-number" },
+      { kind: "field", field: "linked-issues" },
+      { kind: "spacer" },
+      { kind: "field", field: "provider" },
+    ]);
+    expect(
+      pruneRenderedLineItems(DEFAULT_SIDEBAR_ROW_LAYOUTS.activity.lines.bottom, populated),
+    ).toEqual(drawn);
+    // With the computer named, the person's own order stands.
+    expect(pruneRenderedLineItems(saved.lines.bottom, () => true)).toEqual(saved.lines.bottom);
+    // A pull request alone needs no spacer; a line the person starts with one keeps it.
+    const pullRequest = { kind: "field", field: "pull-request" } as const;
+    const onlyPullRequest = (field: string) => field === "pull-request";
+    expect(pruneRenderedLineItems(saved.lines.bottom, onlyPullRequest)).toEqual([
+      { ...pullRequest, display: "icon-and-number" },
+    ]);
+    expect(pruneRenderedLineItems([{ kind: "spacer" }, pullRequest], onlyPullRequest)).toEqual([
+      { kind: "spacer" },
+      pullRequest,
+    ]);
+  });
+
   it("updates display styles, row height mode, and legacy boolean projections", () => {
     let activity = resetSidebarRowLayout("activity");
     activity = setSidebarRowTitleDisplay(activity, "two-lines");
@@ -198,6 +248,31 @@ describe("sidebarRowLayoutPolicy", () => {
       "default",
     );
 
+    // A copy saved while the spacer stood after the computer is still the preset it was picked as.
+    for (const view of ["projects", "activity"] as const) {
+      const detailed = sidebarRowLayoutPreset(view, "detailed");
+      const [computer, ...carried] = detailed.lines.bottom;
+      if (computer === undefined) throw new Error("The detailed row names the computer.");
+      const saved = {
+        ...detailed,
+        lines: {
+          ...detailed.lines,
+          bottom: [
+            computer,
+            { kind: "spacer" as const },
+            ...carried.filter((item) => item.kind !== "spacer"),
+          ],
+        },
+      };
+      expect(matchingSidebarRowLayoutPreset(saved, view)).toBe("detailed");
+      expect(
+        matchingSidebarRowLayoutPreset(
+          { ...saved, lines: { ...saved.lines, bottom: saved.lines.bottom.toReversed() } },
+          view,
+        ),
+      ).toBeUndefined();
+    }
+
     const copiedToProjects = copySidebarRowLayout(detailedActivity, "projects");
     expect(sidebarRowLayoutHasField(copiedToProjects, "project-icon")).toBe(false);
     expect(sidebarRowLayoutHasField(copiedToProjects, "project-name")).toBe(false);
@@ -216,7 +291,7 @@ describe("sidebarRowLayoutPolicy", () => {
 
     const withoutPullRequest = moveSidebarRowItem(
       resetSidebarRowLayout("activity"),
-      { zone: "bottom", index: 3 },
+      { zone: "bottom", index: 2 },
       { zone: "hidden" },
     );
     expect(sidebarRowLayoutHasField(withoutPullRequest, "pull-request")).toBe(false);

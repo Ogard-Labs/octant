@@ -170,6 +170,11 @@ button.code-git-pane__path {
   border-top: 1px solid var(--oct-hairline);
 }
 
+/* The diff's own counts end on the edge the rows' counts end on. */
+.code-git-pane__diff .unified-diff__file-header {
+  padding-inline-end: var(--oct-space-3);
+}
+
 .code-git-pane__diff > .surface-empty {
   flex: 1 1 auto;
   align-content: center;

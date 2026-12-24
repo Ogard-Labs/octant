@@ -180,7 +180,8 @@ describe("the active-work overview", () => {
       expect.any(Function),
     );
     // Its computer is asked again, so the row leaves with the host's own answer.
-    await waitFor(() => expect(studio.read).toHaveBeenCalledTimes(2));
+    // Reads of one computer are kept a second apart, as long as waitFor waits.
+    await waitFor(() => expect(studio.read).toHaveBeenCalledTimes(2), { timeout: 5_000 });
   });
 
   it("names a computer that is not connected with when it last was, and shows none of its rows", async () => {

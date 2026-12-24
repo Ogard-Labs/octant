@@ -1,5 +1,61 @@
-import { describe, expect, it } from "vitest";
-import { projectMarks, projectNameMatches } from "./SidebarSearchResultsList";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { threadRowState } from "../projects/threadRowState";
+import {
+  projectMarks,
+  projectNameMatches,
+  SidebarSearchResultsList,
+} from "./SidebarSearchResultsList";
+
+const NOW = Date.parse("2026-08-18T09:00:00.000Z");
+const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+
+afterEach(cleanup);
+
+describe("a search result's state", () => {
+  const drawn = (state: Partial<Parameters<typeof threadRowState>[0]>) => {
+    const row = {
+      key: "code:thread",
+      mode: "code" as const,
+      threadId: "thread",
+      title: "Fix composer focus",
+      titleMatches: [],
+      folderLabel: "Octant",
+      archived: false,
+      lines: [],
+      moreMatches: 0,
+      opens: {} as never,
+    };
+    render(
+      <SidebarSearchResultsList
+        cursor={{ activeKey: undefined, setActiveKey: vi.fn() }}
+        results={{ live: [row], archived: [], threadCount: 1, matchCount: 1, truncated: false }}
+        search={{
+          query: "focus",
+          onQueryChange: vi.fn(),
+          contentStatus: "idle",
+          onOpen: vi.fn(),
+          onShowAll: vi.fn(),
+          stateOf: () =>
+            threadRowState({ activity: "idle", unread: false, woke: false, now: NOW, ...state })
+              .state,
+        }}
+      />,
+    );
+  };
+
+  it("draws the row's own short word and keeps the longer words in its name and tooltip", () => {
+    drawn({ activity: "attention", awaitingKind: "approval", updatedAt: minutesAgo(5) });
+    expect(screen.getByText("Permission")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByTitle("Needs you: permission")).toBeVisible();
+    expect(screen.getByRole("option", { name: /Needs you: permission/ })).toBeVisible();
+  });
+
+  it("keeps the time beside a state that counts one", () => {
+    drawn({ activity: "working", startedAt: minutesAgo(9) });
+    expect(screen.getByTitle("Working 9m")).toHaveTextContent(/^Working 9m$/);
+  });
+});
 
 describe("a search result's Project name", () => {
   it("marks where each word searched for stands in it, whatever its case", () => {

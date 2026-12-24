@@ -66,7 +66,6 @@
   align-items: center;
   gap: var(--oct-space-2);
   padding: 0 12px;
-  background: var(--oct-surface);
   border-bottom: 1px solid var(--oct-border);
 }
 

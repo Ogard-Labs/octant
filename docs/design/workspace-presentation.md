@@ -445,9 +445,12 @@ title's line instead.
    remote computer's name, on a row layout the person saved that lists
    Computer too. This computer is never named on a row. Let the name shorten
    before dropping a reference.
-   Show the working agent count, pull request, issue and provider mark at
-   the trailing edge when present and enabled. A branch explicitly enabled
-   in older preferences stays beside the computer.
+   The working agent count, pull request and issue follow it, so on this
+   computer they start at the line's left edge; the provider mark ends the
+   line. A branch explicitly enabled in older preferences stays beside the
+   computer. A line a person arranged themselves keeps their order, except
+   that a spacer with nothing left before it moves to the marks that end the
+   line (the age, the provider); a line they start with a spacer keeps it.
 
 At the default interface size and density, selected and unselected titles in
 the list use 15px medium type on a 21px line. The Project and computer use
@@ -807,7 +810,8 @@ saved choice wins over the default. Without them the list keeps the **Pinned**
 heading alone: the rest follows 16px further down, what waits on the person
 first and then every other thread newest first, and Working (with the threads
 that wait on a pull request), Snoozed and Settled stay fixed at the foot. With
-nothing pinned, the upper list is one run of rows with no heading.
+nothing pinned, the upper list is one run of rows with no heading. With no
+foot under it the list scrolls to the window's bottom edge.
 
 **Every group folds** (maintainer decision, 2026-12-23), in every arrangement
 and by one control: the group's whole heading, with its label at the start and
@@ -890,7 +894,9 @@ repeatable `project` key before the host's cap
 ([Host reads and commands](host-reads-and-commands.md#search-across-modes)).
 Typing on abandons the request in flight. Each thread is one row, and the
 whole row is one target. The Project mark and name share the first line
-with the state or, in its absence, the age. The title is one line at full
+with the state or, in its absence, the age. The state is the word the
+thread's own row draws (Permission, Working 9m); the longer words stay in its
+tooltip and the result's accessible name, as they do on that row. The title is one line at full
 width in the List row's title size and weight, cut at its end as the list's
 rows cut it (wrapped to two, a result stood three lines among results of two;
 a smaller title made the same thread read two ways in the list and in its

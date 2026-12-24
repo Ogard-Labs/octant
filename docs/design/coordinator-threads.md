@@ -822,7 +822,7 @@ never starts work the coordinator's agent did not start.
   the device for a paired device. Opening the routes to a person-paired
   device is a ruling reported to the maintainer for veto (2026-12-09). The
   phone shows Playbooks runs, step statuses, waiting-step ask cards, Retry
-  step, Stop run, and Saved playbooks delete (`CoordinatorPlaybooksSheet.tsx`,
+  step, Stop run…, and Saved playbooks delete (`CoordinatorPlaybooksSheet.tsx`,
   `useCoordinatorPlaybooks.ts`); the paired browser does not show Playbooks
   yet, and the client takes either the paired browser's session port or the
   phone's authenticated transport.

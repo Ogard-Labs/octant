@@ -1757,6 +1757,43 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   }
 }
 
+/* The stage starts a step under the window's top, and the ground does not: the
+   veil runs up over that step, or it crossed the page as a line. A page's veil
+   is the column's own. A thread's is its pane's, which the stage clips, so the
+   column names it for the step alone. A start screen in the stage is open to
+   the ground, and the column beside it then has no veil and so no shadow. */
+.shell--app-backdrop.shell-frame .primary-workspace-layer {
+  box-shadow: 0 calc(-1 * var(--octant-stage-top)) var(--octant-thread-veil);
+}
+
+.shell--app-backdrop.shell-frame
+  .primary-workspace-layer:has(> .workspace:not([hidden])):not(
+    :has(.workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]))
+  ) {
+  --octant-thread-veil: var(--octant-workspace);
+}
+
+@media (prefers-reduced-transparency: no-preference) {
+  html:not([data-octant-reduced-transparency="true"])
+    .shell--app-backdrop.shell-frame
+    .primary-workspace-layer:has(> .workspace:not([hidden])):not(
+      :has(.workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]))
+    ) {
+    --octant-thread-veil: color-mix(
+      in srgb,
+      var(--octant-workspace) var(--octant-reading-surface-keep, 82%),
+      transparent
+    );
+  }
+}
+
+/* The veil lets a dark picture grey a light page, where the meta ink fell to
+   3.4:1. A page over a ground steps it up as Glass does (shell.css). */
+.shell--app-backdrop.shell-frame .primary-workspace-layer > :not(.workspace) {
+  --octant-text-muted: var(--octant-text-secondary);
+  --oct-meta: var(--octant-text-secondary);
+}
+
 /* A pane's veil is the colour of what it lies on at the reading keep: the
    page's with the window opaque (above), and under Glass the window coat's own
    (the workspace colour the coat is made of). Under Glass the veil used to be
@@ -1915,6 +1952,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 .shell--app-backdrop.shell-frame
   .primary-workspace-layer:has(> .inbox-layer .home-columns[data-quiet]) {
   background: transparent;
+  box-shadow: none;
 }
 
 /* ── Loading shape ─────────────────────────────────────────────────── */

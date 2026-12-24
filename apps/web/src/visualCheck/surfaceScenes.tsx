@@ -329,7 +329,7 @@ function CodeTranscriptScene() {
   );
 }
 
-const REFERENCES_PROJECT_ID = decodeProjectId("00000000-0000-4000-8000-000000000101");
+const REFERENCES_PROJECT_ID = CODE_PROJECT.id;
 
 /** A thread the window lists, named in the person's message. */
 const REFERENCED_THREAD_LISTS: ThreadReferenceLists = {
@@ -574,7 +574,7 @@ function MessageQueueScene() {
   );
 }
 
-const CI_PROJECT = decodeProjectId("00000000-0000-4000-8000-000000000101");
+const CI_PROJECT = CODE_PROJECT.id;
 
 /** Two open pull requests with failing checks, one of them failing twice. */
 const CI_FAILURES_VIEW = decodeCodeProjectPullRequestView({
@@ -995,22 +995,35 @@ function LentHomeComposer() {
   );
 }
 
+/** Matches once a busy Home's sections have read their rows and its composer stands whole. */
+export const BUSY_HOME_READY =
+  '.home-page:has(.home-composer [aria-label="Saved drafts"]):has([data-widget="pull-requests"][data-state="ready"]):has([data-widget="needs-you"][data-state="ready"]):has([data-widget="activity"][data-state="ready"])';
+
 /**
  * Home with work on it: the question and its counts, the composer, what needs
  * the person, what works and what finished, then pull requests, with the
- * plan's limits and the week's numbers beside them.
+ * plan's limits and the week's numbers beside them. The ground scenes draw it
+ * too, to show its rows on the page's veil over each ground.
  */
+export function BusyHome() {
+  return (
+    <>
+      <HomePage
+        counts={{ needYou: 1, working: 2, finished: 3 }}
+        customization={{ order: [], visibility: [] }}
+        onCustomizationChange={noop}
+        sources={homeSources()}
+      />
+      <LentHomeComposer />
+    </>
+  );
+}
+
 function HomePageScene() {
   return (
     <div className="visual-check__pane">
       <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
-        <HomePage
-          counts={{ needYou: 1, working: 2, finished: 3 }}
-          customization={{ order: [], visibility: [] }}
-          onCustomizationChange={noop}
-          sources={homeSources()}
-        />
-        <LentHomeComposer />
+        <BusyHome />
       </PlanUsageProvider>
     </div>
   );
@@ -1160,11 +1173,11 @@ const GALLERY_SECTIONS: HomeSections = [
 ];
 
 /**
- * Home's sections from the gallery: CI failures, Computers and Open issues
- * with their rows. The two this window cannot read are left out. The ground
- * scenes draw it too, to show the rows flat on the page over each ground.
+ * Home's sections from the gallery: CI failures and Open issues with their
+ * rows. Computers has none to list here, and a section with nothing in it is
+ * not drawn; the two this window cannot read are left out as well.
  */
-export function HomeGallerySections() {
+function HomeGallerySections() {
   return (
     <div className="visual-check__pane visual-check__pane--padded">
       <HomeSectionsView
@@ -1646,31 +1659,37 @@ function PullRequestMenuScene() {
 
 const ENTERPRISE_HOST = "github.acme.example";
 
+const ENTERPRISE_PULL_REQUEST_ACTIONS: PullRequestActions = {
+  ...SCENE_PULL_REQUEST_ACTIONS,
+  addressOf: (identity) => githubPullRequestUrl(identity, ENTERPRISE_HOST),
+};
+
 /**
- * A pull request on the Project's Enterprise host, as its page shows it where
- * no window actions are bound: Open on GitHub is in the bar's "…" menu, which
- * the picture shows open. That the item opens the Enterprise host is a test of
- * the page (`ProjectPullRequestPage.test.tsx`), since a menu item has no
- * address to read.
+ * A pull request on the Project's Enterprise host: the bar's "…" menu, which
+ * the picture shows open, offers its browser and link entries as for one on
+ * github.com. That they lead to the Enterprise host is a test of the address
+ * (`githubPullRequestUrl.test.ts`), since a menu item has no address to read.
  */
 function EnterprisePullRequestScene() {
   const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
   if (detail.state !== "observed") return null;
   return (
-    <div className="visual-check__pane">
-      <ProjectPullRequestReviewPane
-        detail={{ ...detail, url: `https://${ENTERPRISE_HOST}/Ogard-Labs/octant/pull/42` }}
-        freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
-        layout="page"
-        linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
-        onMerge={async () => ({ status: "refused", reason: "not-open" })}
-        onOpenLinkedThread={noop}
-        onRefresh={noop}
-        onUnlinkFromThread={async () => ({ status: "ok" })}
-        pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
-        updatedAt="2026-08-18T08:52:00.000Z"
-      />
-    </div>
+    <PullRequestActionsContext.Provider value={ENTERPRISE_PULL_REQUEST_ACTIONS}>
+      <div className="visual-check__pane">
+        <ProjectPullRequestReviewPane
+          detail={{ ...detail, url: `https://${ENTERPRISE_HOST}/Ogard-Labs/octant/pull/42` }}
+          freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
+          layout="page"
+          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
+          onMerge={async () => ({ status: "refused", reason: "not-open" })}
+          onOpenLinkedThread={noop}
+          onRefresh={noop}
+          onUnlinkFromThread={async () => ({ status: "ok" })}
+          pullRequestTarget={SCENE_PULL_REQUEST_DETAIL_VIEW.query}
+          updatedAt="2026-08-18T08:52:00.000Z"
+        />
+      </div>
+    </PullRequestActionsContext.Provider>
   );
 }
 
@@ -2112,9 +2131,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   {
     id: "home-page",
     render: () => <HomePageScene />,
-    settled: drawn(
-      '.home-columns:has([data-widget="pull-requests"][data-state="ready"]):has([data-widget="needs-you"][data-state="ready"]):has([data-widget="activity"][data-state="ready"])',
-    ),
+    settled: drawn(BUSY_HOME_READY),
   },
   { id: "home-board-outline", render: () => <HomeOutlineScene /> },
   {
@@ -2125,9 +2142,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   {
     id: "home-customize",
     render: () => <HomePageScene />,
-    settled: drawn(
-      '.home-columns:has([data-widget="pull-requests"][data-state="ready"]):has([data-widget="needs-you"][data-state="ready"]):has([data-widget="activity"][data-state="ready"])',
-    ),
+    settled: drawn(BUSY_HOME_READY),
   },
   { id: "home-widget-gallery", render: () => <HomeWidgetGalleryScene /> },
   {

@@ -55,7 +55,8 @@ export function compactSpan(milliseconds: number): string {
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   if (days > 0) return hours === 0 ? `${String(days)}d` : `${String(days)}d ${String(hours)}h`;
-  if (hours > 0) return `${String(hours)}h ${String(minutes % 60)}m`;
+  const rest = minutes % 60;
+  if (hours > 0) return rest === 0 ? `${String(hours)}h` : `${String(hours)}h ${String(rest)}m`;
   return `${String(minutes)}m`;
 }
 

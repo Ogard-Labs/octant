@@ -112,6 +112,13 @@ describe("WindowControls", () => {
     expect(shellStyles.replace(/\s+/g, " ")).toContain(
       '@media (max-width: 840px) { .window-controls[data-history-gives-way="true"] > .window-controls__history { display: none; } }',
     );
+    // The header beside them takes their room, so its title is not cut short of it.
+    expect(shellStyles.replace(/\s+/g, " ")).toContain(
+      '@media (max-width: 840px) { .shell-frame:has(> .window-controls[data-history-gives-way="true"]) { --window-history-gone: calc(2 * var(--oct-rail-button-h)); } }',
+    );
+    expect(shellStyles.replace(/\s+/g, " ")).toMatch(
+      /--pane-header-inset: calc\( [^;]* - var\(--window-history-gone, 0px\) \);/,
+    );
   });
 
   it("offers Back and Forward in both states, off at either end of where the window has been", async () => {

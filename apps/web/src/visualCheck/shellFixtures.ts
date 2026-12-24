@@ -1,11 +1,7 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import { decodeChatThreadView } from "@octant/contracts/chat";
 import type { GithubCatalogueReadResponse, NavigatorAssistantSnapshot } from "@octant/contracts";
-import {
-  decodeProjectActions,
-  decodeProjectId,
-  type ProjectSummary,
-} from "@octant/contracts/projects";
+import { decodeProjectActions, type ProjectSummary } from "@octant/contracts/projects";
 import {
   decodePaneId,
   decodeWindowId,
@@ -22,7 +18,14 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import type { ThreadSearchContentHit } from "../shell/threadSearchViewModel";
 import type { ThreadUtilityDockState } from "../shell/rightUtilityDockSelection";
 import type { WindowControlsProps } from "../shell/WindowControls";
-import { CODE_PROJECT, CODE_TAB, modelPickerGroups, SIDEBAR_THREADS, VISUAL_NOW } from "./fixtures";
+import {
+  CODE_PROJECT,
+  CODE_TAB,
+  modelPickerGroups,
+  SIDEBAR_THREADS,
+  STOREFRONT,
+  VISUAL_NOW,
+} from "./fixtures";
 
 /**
  * Fixed data for the scenes that draw the whole window: two Code Projects, a
@@ -72,15 +75,6 @@ export const SHELL_WORKSPACE: WindowWorkspace = (() => {
     },
   };
 })();
-
-export const STOREFRONT = {
-  ...CODE_PROJECT,
-  id: decodeProjectId("00000000-0000-4000-8000-000000000902"),
-  name: "Storefront",
-  pinned: false,
-  rank: "1/2",
-  binding: { canonicalRoot: "/Users/example/Dev/Repos/storefront" },
-} as ProjectSummary;
 
 export const SHELL_PROJECTS: ReadonlyArray<ProjectSummary> = [CODE_PROJECT, STOREFRONT];
 

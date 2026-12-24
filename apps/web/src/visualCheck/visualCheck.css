@@ -28,12 +28,12 @@ body,
 }
 
 .visual-check__look {
-  display: grid;
   min-width: 0;
   overflow: hidden;
 }
 
-/* The look's own ground fills its half, however short the document. */
+/* The look's own ground fills its half, however short the document, and runs
+   as far as a longer one. */
 .visual-check__look > .canvas-view {
   min-height: 100%;
 }
@@ -54,24 +54,32 @@ body,
   min-height: 0;
 }
 
-/* A Canvas tab's toolbar at a tab's width, each holding its suggestion line. */
+/* A Canvas tab's bar at a tab's width, each holding its suggestion line, on
+   the page's own ground as in the app. */
 .visual-check__suggestion-notices {
   display: flex;
   width: 720px;
   flex-direction: column;
   gap: var(--oct-space-4);
-  padding: var(--oct-space-4);
-  background: var(--oct-surface);
 }
 
-/* A Canvas drawer at the width it takes beside a wide Canvas. */
+/* A Canvas open in the side panel, at the panel's width. */
+.visual-check__side-canvas {
+  width: 480px;
+  height: 480px;
+  overflow: hidden;
+  border-inline-end: 1px solid var(--oct-border);
+}
+
+/* A Canvas drawer at the width it takes beside a wide Canvas, on the page's
+   own ground as in the app. */
 .visual-check__drawer {
   width: 360px;
   height: 100%;
   overflow: auto;
   padding: var(--oct-space-4);
   border-inline-end: 1px solid var(--oct-border);
-  background: var(--oct-surface);
+  background: var(--oct-bg);
 }
 
 /* A scene that shows a small control and the menu it opens. */

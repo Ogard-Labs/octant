@@ -416,15 +416,16 @@
   flex: 1 1 auto;
 }
 
-/* The 2px keep a focus ring at the edge from being cut by the scroll box. */
+/* The room at the sides keeps a focus ring at the edge, and the step a picture
+   tile takes outside its column, from being cut by the scroll box. */
 .canvas-generator__fields {
   display: flex;
   min-height: 0;
   flex: 1 1 auto;
   flex-direction: column;
   gap: var(--oct-space-2);
-  margin: 0 -2px;
-  padding: 0 2px 2px;
+  margin: 0 calc(-1 * var(--oct-space-1));
+  padding: 0 var(--oct-space-1) 2px;
   overflow-y: auto;
 }
 
@@ -480,17 +481,20 @@
   white-space: nowrap;
 }
 
-/* A generated picture to choose: the picture, then what it was asked for. */
+/* A generated picture to choose: the picture, then what it was asked for. Its
+   padding stands outside the grid's column, as the picker's tiles' does. */
 .canvas-generator__picture {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   justify-content: flex-start;
-  width: 100%;
+  width: calc(100% + 2 * var(--oct-space-1));
   min-width: 0;
   height: auto;
   gap: 2px;
+  margin-inline: calc(-1 * var(--oct-space-1));
   padding: var(--oct-space-1);
+  border: 0;
   border-radius: var(--oct-radius-md);
   text-align: start;
 }
@@ -532,13 +536,14 @@
    ringed in the accent. */
 .canvas-image-picker__grid {
   display: grid;
-  margin: 0;
   list-style: none;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: var(--oct-space-2);
   max-height: 18rem;
   overflow-y: auto;
-  /* Room for the tiles' step outside their box, which the scroll would clip. */
+  /* Room for the tiles' step outside their box, which the scroll would clip,
+     given back at the sides so the pictures stand on the form's own edges. */
+  margin: 0 calc(-1 * var(--oct-space-1));
   padding: var(--oct-space-1);
 }
 
@@ -550,6 +555,7 @@
   min-width: 0;
   margin: calc(-1 * var(--oct-space-1));
   padding: var(--oct-space-1);
+  border: 0;
   border-radius: var(--oct-radius-md);
 }
 

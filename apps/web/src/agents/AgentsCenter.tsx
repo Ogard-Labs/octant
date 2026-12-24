@@ -715,7 +715,7 @@ function AgentsCenterDetail(props: {
         )}
         {stoppable ? (
           <OctantButton onClick={() => setConfirmingStop(true)} type="button" variant="secondary">
-            Stop run
+            Stop run…
           </OctantButton>
         ) : null}
         {canRetry ? (

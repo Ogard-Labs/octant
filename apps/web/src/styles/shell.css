@@ -930,6 +930,17 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   overflow-x: hidden;
 }
 
+/* With no foot and nothing after it, the thread list runs to the window's edge
+   and holds the column's bottom room inside its own scroll. Ending above that
+   room it cut a row in two over an empty strip. */
+.sidebar__browse:last-child > .sidebar-navigation:has(.project-nav__list:last-child) {
+  margin-bottom: calc(-1 * var(--oct-space-2));
+
+  .project-nav__list {
+    padding-bottom: var(--oct-space-2);
+  }
+}
+
 .sidebar__primary-actions {
   display: inline-flex;
   flex: 0 0 auto;
@@ -2589,6 +2600,13 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     --window-actions: calc(5 * var(--oct-rail-button-h) - 1px);
   }
 
+  /* Back and Forward give their room to the title when they give way. */
+  @media (max-width: 840px) {
+    .shell-frame:has(> .window-controls[data-history-gives-way="true"]) {
+      --window-history-gone: calc(2 * var(--oct-rail-button-h));
+    }
+  }
+
   html[data-octant-native-host="true"] .shell-frame.shell--sidebar-collapsed {
     --window-leading: calc(
       var(--octant-native-traffic-light-leading-width, 80px) + var(--oct-rail-button-h) +
@@ -2602,7 +2620,8 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     .workspace-pane[data-top-left-pane="true"]
     > .workspace-pane__header:not([data-header-kind="tools"]) {
     --pane-header-inset: calc(
-      var(--window-leading) + var(--window-actions) - var(--octant-sidebar-target-width)
+      var(--window-leading) + var(--window-actions) - var(--octant-sidebar-target-width) -
+        var(--window-history-gone, 0px)
     );
   }
 
