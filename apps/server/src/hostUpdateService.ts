@@ -10,6 +10,7 @@ import {
   HOST_UPDATE_STEP_EVENT_NAME,
   LOCAL_HOST_ID,
   UtcTimestamp,
+  decodeHostUpdateRequested,
   decodeHostUpdateStepRecorded,
   type DesktopHostUpdatePending,
   type DesktopHostUpdateReport,
@@ -29,6 +30,7 @@ import {
   type HostUpdateStatus,
   type HostUpdateStep,
   type HostUpdateStepOutcome,
+  type HostUpdateStepRecorded,
 } from "@octant/contracts";
 import type { MemberBuildDownload, MemberInstallTarget } from "@octant/contracts/shield-servers";
 import {
@@ -52,6 +54,7 @@ import {
   resolveInstallation,
   writeHostUpdateContextFile,
   writeHostUpdatePendingFile,
+  type HostUpdatePendingFile,
   type HostUpdatePolicyStore,
   type HostUpdateResultFile,
   type HostUpdateStateStore,
@@ -86,7 +89,8 @@ const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
 const DRAIN_POLL_MS = 500;
 const STARTUP_RESULT_POLL_MS = 250;
-const STARTUP_RESULT_WATCH_MAX_POLLS = 240;
+const STARTUP_RESULT_FAST_POLLS = 240;
+const LATE_RESULT_POLL_MS = 60_000;
 const MANAGEMENT_API_VERSION = 1;
 const MIN_MANAGEMENT_API_VERSION = 1;
 const HISTORY_LIMIT = 20;
@@ -166,6 +170,8 @@ interface ActiveDesktopRequest {
   readonly ring?: HostUpdateRing;
   requestedJournaled: boolean;
 }
+
+type RollbackInput = Omit<Extract<HostUpdateRequest, { action: "rollback" }>, "action">;
 
 function headlessTargetFor(
   platform: NodeJS.Platform,
@@ -278,15 +284,15 @@ export class HostUpdateService {
   readonly #sleep: (milliseconds: number) => Promise<void>;
   readonly #statuses = new Map<string, HostUpdateStatus>();
   readonly #preparedHeadless = new Map<string, PreparedHeadlessState>();
-  readonly #journaledResults = new Set<string>();
   #consumingResult: Promise<HostUpdateResultFile | undefined> | undefined;
   #activeRequestId: string | undefined;
+  #recoveredRequestId: string | undefined;
   #startingHeadless:
     | { readonly key: string; readonly promise: Promise<HostUpdateStatus> }
     | undefined;
   #latestRequestId: string | undefined;
   #desktopPending: ActiveDesktopRequest | undefined;
-  #startupWatcher: ReturnType<typeof setInterval> | undefined;
+  #startupWatcher: ReturnType<typeof setTimeout> | undefined;
   #cachedPolicyMode: HostUpdatePolicyMode = "manual";
   #disposed = false;
 
@@ -300,8 +306,8 @@ export class HostUpdateService {
    * Reconciles any terminal result written to the state directory by an
    * out-of-service upgrade runner before this process started. If a pending
    * marker exists without a result file yet (the runner writes its result
-   * right after this server passes its health check), watches briefly until
-   * the result lands.
+   * right after this server passes its health check), keep the host reserved
+   * and watch for the matching result.
    */
   async reconcileStartupResult(): Promise<HostUpdateResultFile | undefined> {
     if (this.#options.policyStore !== undefined) {
@@ -312,35 +318,7 @@ export class HostUpdateService {
         })
         .catch(() => undefined);
     }
-    const immediate = await this.#consumeResultFileIfPresent();
-    if (immediate !== undefined) return immediate;
-    const pending = await readHostUpdatePendingFile(this.#options.pendingPath);
-    if (pending === undefined || this.#disposed) return undefined;
-    // Record the in-flight request id while the runner finishes writing its result.
-    this.#latestRequestId = String(pending.requestId);
-    let polls = 0;
-    let polling = false;
-    this.#startupWatcher = setInterval(() => {
-      if (polling) return;
-      polling = true;
-      polls += 1;
-      void this.#consumeResultFileIfPresent()
-        .then((consumed) => {
-          if (consumed !== undefined || polls >= STARTUP_RESULT_WATCH_MAX_POLLS || this.#disposed) {
-            this.#stopStartupWatcher();
-          }
-        })
-        .catch(() => {
-          if (polls >= STARTUP_RESULT_WATCH_MAX_POLLS || this.#disposed) {
-            this.#stopStartupWatcher();
-          }
-        })
-        .finally(() => {
-          polling = false;
-        });
-    }, STARTUP_RESULT_POLL_MS);
-    this.#startupWatcher.unref?.();
-    return undefined;
+    return this.#consumeResultFileIfPresent();
   }
 
   dispose(): void {
@@ -353,10 +331,15 @@ export class HostUpdateService {
   }
 
   isUpdateInFlight(): boolean {
-    return this.#activeRequestId !== undefined || this.#startingHeadless !== undefined;
+    return (
+      this.#activeRequestId !== undefined ||
+      this.#recoveredRequestId !== undefined ||
+      this.#startingHeadless !== undefined
+    );
   }
 
   async handle(request: HostUpdateRequest, actor?: EventActor): Promise<HostUpdateStatus> {
+    if (request.action === "rollback") return this.rollback(request, actor);
     await this.#consumeResultFileIfPresent();
     const resolvedActor = defaultActor(actor);
     if (request.action === "status") {
@@ -382,9 +365,6 @@ export class HostUpdateService {
             : { deferOnTimeout: request.deferOnTimeout }),
         },
       );
-    }
-    if (request.action === "rollback") {
-      return this.rollback(request, resolvedActor);
     }
     return this.#status();
   }
@@ -609,23 +589,16 @@ export class HostUpdateService {
     return this.inspect();
   }
 
-  async rollback(
-    input: {
-      readonly requestId: AggregateId;
-      readonly expectedCurrentVersion: string;
-      readonly targetVersion: string;
-      readonly drain: HostUpdateDrain;
-    },
-    actor?: EventActor,
-  ): Promise<HostUpdateStatus> {
+  async rollback(input: RollbackInput, actor?: EventActor): Promise<HostUpdateStatus> {
     await this.#consumeResultFileIfPresent();
     const resolvedActor = defaultActor(actor);
     const key = String(input.requestId);
     const currentVersion = this.#options.currentVersion();
     const ring = this.#options.currentRing();
-    const existing = this.#statuses.get(key);
+    if (this.#startingHeadless?.key === key) return this.#startingHeadless.promise;
+    const existing = this.#knownStatus(key);
     if (existing !== undefined) return existing;
-    if (this.#activeRequestId !== undefined && this.#activeRequestId !== key) {
+    if (this.isUpdateInFlight()) {
       return {
         requestId: input.requestId,
         hostKind: this.#options.hostKind,
@@ -636,6 +609,19 @@ export class HostUpdateService {
         message: "An update is already running on this computer.",
       };
     }
+    return this.#reserveStart(
+      key,
+      this.#startRollbackReserved(input, resolvedActor, currentVersion, ring),
+    );
+  }
+
+  async #startRollbackReserved(
+    input: RollbackInput,
+    resolvedActor: EventActor,
+    currentVersion: string,
+    ring: HostUpdateRing,
+  ): Promise<HostUpdateStatus> {
+    const key = String(input.requestId);
     if (input.expectedCurrentVersion !== currentVersion) {
       return {
         requestId: input.requestId,
@@ -745,8 +731,6 @@ export class HostUpdateService {
         message: `Octant ${input.targetVersion} uses store schema ${targetStoreVersion}, while ${currentVersion} uses ${currentStoreVersion}. Restore a pre-upgrade backup offline instead.`,
       };
     }
-    this.#activeRequestId = key;
-    this.#latestRequestId = key;
     this.#journalRequested({
       requestId: input.requestId,
       actor: resolvedActor,
@@ -767,6 +751,8 @@ export class HostUpdateService {
       drain: input.drain,
       step: "drain",
     };
+    this.#activeRequestId = key;
+    this.#latestRequestId = key;
     this.#statuses.set(key, status);
     void this.#runHeadlessRollback({
       requestId: input.requestId,
@@ -893,6 +879,9 @@ export class HostUpdateService {
     readonly ring: HostUpdateRing;
     readonly version: string;
   }): Promise<HostUpdateStatus> {
+    await this.#consumeResultFileIfPresent();
+    const existing = this.#knownStatus(input.requestId);
+    if (existing && existing.state !== "update-available") return existing;
     const deferral = await this.#unattendedDeferral(input.ring, input.version);
     if (deferral) {
       return {
@@ -1032,6 +1021,43 @@ export class HostUpdateService {
     return status;
   }
 
+  // Look up this request directly. The inspection history is bounded and may
+  // no longer contain the request a paired client is resuming.
+  #journaledUpdate(key: string) {
+    const event = this.#options.journal.latestAggregateEvent({
+      aggregateType: HOST_UPDATE_AGGREGATE_TYPE,
+      aggregateId: key,
+    });
+    if (event?.eventName === HOST_UPDATE_STEP_EVENT_NAME) {
+      return decodeHostUpdateStepRecorded(event.payload);
+    }
+    if (event?.eventName === HOST_UPDATE_REQUESTED_EVENT_NAME) {
+      return decodeHostUpdateRequested(event.payload);
+    }
+    return undefined;
+  }
+
+  #knownStatus(key: string): HostUpdateStatus | undefined {
+    const current = this.#statuses.get(key);
+    if (current || this.#options.hostKind !== "headless") return current;
+    const update = this.#journaledUpdate(key);
+    if (!update || update.hostKind !== "headless") return undefined;
+    if ("outcome" in update) return recordedStatus(update);
+    // Intent alone does not establish whether the runner started.
+    const { requestId, hostKind, fromVersion, toVersion, ring, drain } = update;
+    return {
+      requestId,
+      hostKind,
+      fromVersion,
+      toVersion,
+      ring,
+      drain,
+      state: "refused",
+      message:
+        "This update was requested but has no recorded result. Check the running version before trying again.",
+    };
+  }
+
   async #status(requestId?: AggregateId): Promise<HostUpdateStatus> {
     const key = requestId === undefined ? this.#latestRequestId : String(requestId);
     if (key !== undefined) {
@@ -1039,7 +1065,7 @@ export class HostUpdateService {
       if (prepared?.downloadId !== undefined && this.#options.builds !== undefined) {
         await this.#refreshHeadlessPrepare(prepared);
       }
-      const existing = this.#statuses.get(key);
+      const existing = this.#knownStatus(key);
       if (existing !== undefined) return existing;
     }
     return {
@@ -1061,11 +1087,11 @@ export class HostUpdateService {
     const ring = this.#options.currentRing();
     let requestedRing = selector?.ring ?? ring;
     const requestedVersion = selector?.targetVersion;
-    const existing = this.#statuses.get(key);
+    const existing = this.#knownStatus(key);
     if (existing !== undefined) {
       return this.#status(requestId);
     }
-    if (this.#activeRequestId !== undefined && this.#activeRequestId !== key) {
+    if (this.isUpdateInFlight()) {
       return {
         requestId,
         hostKind: this.#options.hostKind,
@@ -1467,7 +1493,7 @@ export class HostUpdateService {
 
     // Idempotent by requestId: if this exact request already started or finished,
     // return its status without starting a second update.
-    const existing = this.#statuses.get(key);
+    const existing = this.#knownStatus(key);
     if (
       existing !== undefined &&
       existing.state !== "idle" &&
@@ -1478,7 +1504,7 @@ export class HostUpdateService {
     }
 
     // One update at a time per host.
-    if (this.#activeRequestId !== undefined && this.#activeRequestId !== key) {
+    if (this.isUpdateInFlight()) {
       return {
         requestId,
         hostKind: this.#options.hostKind,
@@ -1567,7 +1593,7 @@ export class HostUpdateService {
 
     this.#activeRequestId = key;
     this.#latestRequestId = key;
-    const startPromise = this.#startHeadlessReserved({
+    const start = this.#startHeadlessReserved({
       key,
       requestId,
       actor,
@@ -1580,7 +1606,12 @@ export class HostUpdateService {
       ...(options?.targetVersion === undefined ? {} : { requestedVersion: options.targetVersion }),
       deferOnTimeout: options?.deferOnTimeout === true,
       unattended: options?.unattended === true,
-    }).finally(() => {
+    });
+    return this.#reserveStart(key, start);
+  }
+
+  #reserveStart(key: string, start: Promise<HostUpdateStatus>): Promise<HostUpdateStatus> {
+    const startPromise = start.finally(() => {
       if (this.#startingHeadless?.key === key) {
         this.#startingHeadless = undefined;
       }
@@ -1970,7 +2001,7 @@ export class HostUpdateService {
     ): Promise<void> => {
       // Failure before swap: lift drain, clean work files, keep old version running.
       this.#options.drain.lift();
-      await clearHostUpdatePendingFile(this.#options.pendingPath).catch(() => undefined);
+      await this.#clearPending(input.requestId);
       await rm(workDirectory, { force: true, recursive: true }).catch(() => undefined);
       this.#journalStep({
         requestId: input.requestId,
@@ -2199,7 +2230,7 @@ export class HostUpdateService {
       message: string,
     ): Promise<void> => {
       this.#options.drain.lift();
-      await clearHostUpdatePendingFile(this.#options.pendingPath).catch(() => undefined);
+      await this.#clearPending(input.requestId);
       await rm(workDirectory, { force: true, recursive: true }).catch(() => undefined);
       this.#journalStep({
         requestId: input.requestId,
@@ -2417,35 +2448,26 @@ export class HostUpdateService {
     }
   }
 
-  #watchResultWhileRunning(): void {
+  #watchResultWhileRunning(polls = 0): void {
     this.#stopStartupWatcher();
-    let polls = 0;
-    let polling = false;
-    this.#startupWatcher = setInterval(() => {
-      if (polling) return;
-      polling = true;
-      polls += 1;
+    if (this.#disposed || !this.isUpdateInFlight()) return;
+    // Slow down after the initial health check window. A late result must
+    // still release the scheduler on a host with no connected clients.
+    const delay = polls < STARTUP_RESULT_FAST_POLLS ? STARTUP_RESULT_POLL_MS : LATE_RESULT_POLL_MS;
+    const watcher = setTimeout(() => {
       void this.#consumeResultFileIfPresent()
-        .then((consumed) => {
-          if (consumed !== undefined || polls >= STARTUP_RESULT_WATCH_MAX_POLLS || this.#disposed) {
-            this.#stopStartupWatcher();
-          }
-        })
-        .catch(() => {
-          if (polls >= STARTUP_RESULT_WATCH_MAX_POLLS || this.#disposed) {
-            this.#stopStartupWatcher();
-          }
-        })
+        .catch(() => undefined)
         .finally(() => {
-          polling = false;
+          if (this.#startupWatcher === watcher) this.#watchResultWhileRunning(polls + 1);
         });
-    }, STARTUP_RESULT_POLL_MS);
-    this.#startupWatcher.unref?.();
+    }, delay);
+    this.#startupWatcher = watcher;
+    watcher.unref?.();
   }
 
   #stopStartupWatcher(): void {
     if (this.#startupWatcher !== undefined) {
-      clearInterval(this.#startupWatcher);
+      clearTimeout(this.#startupWatcher);
       this.#startupWatcher = undefined;
     }
   }
@@ -2459,21 +2481,56 @@ export class HostUpdateService {
     return this.#consumingResult;
   }
 
+  async #clearPending(requestId: AggregateId): Promise<void> {
+    const pending = await readHostUpdatePendingFile(this.#options.pendingPath);
+    if (pending?.requestId === requestId) {
+      await clearHostUpdatePendingFile(this.#options.pendingPath).catch(() => undefined);
+    }
+  }
+
+  async #recoverPending(pending: HostUpdatePendingFile, hasResult: boolean): Promise<void> {
+    const { requestId, hostKind, fromVersion, toVersion, ring, drain, storeMigration } = pending;
+    const recorded = this.#journaledUpdate(requestId);
+    if (recorded && "outcome" in recorded) {
+      // Cleanup may have stopped after committing the result.
+      if (!hasResult) await this.#clearPending(requestId);
+      return;
+    }
+    // A drain is process-local. Only the process that launched the runner
+    // owns a drain to lift when its result arrives.
+    this.#recoveredRequestId = requestId;
+    this.#latestRequestId = requestId;
+    this.#statuses.set(requestId, {
+      requestId,
+      hostKind,
+      fromVersion,
+      toVersion,
+      ring,
+      drain,
+      storeMigration,
+      state: "running",
+    });
+    this.#watchResultWhileRunning();
+  }
+
   async #consumeResultFile(): Promise<HostUpdateResultFile | undefined> {
     const result = await readHostUpdateResultFile(this.#options.resultPath);
-    if (result === undefined) return undefined;
+    // Startup runs asynchronously. A start, rollback or status request can
+    // be the first caller to see an unresolved runner on disk.
+    if (!this.isUpdateInFlight() && this.#options.hostKind === "headless") {
+      const pending = await readHostUpdatePendingFile(this.#options.pendingPath);
+      if (!this.#disposed && pending && pending.requestId !== result?.requestId) {
+        await this.#recoverPending(pending, result !== undefined);
+      }
+    }
+    if (result === undefined || this.#disposed) return undefined;
     const key = String(result.requestId);
-    const firstResult = !this.#journaledResults.has(key);
-    if (firstResult) {
-      this.#journaledResults.add(key);
-      const outcome: HostUpdateStepOutcome =
-        result.outcome === "updated"
-          ? "succeeded"
-          : result.outcome === "rolled-back"
-            ? "rolled-back"
-            : result.outcome === "recovery-required"
-              ? "recovery-required"
-              : "failed";
+    const recorded = this.#journaledUpdate(key);
+    const terminal =
+      recorded && "outcome" in recorded && recorded.outcome !== "waiting-for-work"
+        ? recorded
+        : undefined;
+    if (!terminal) {
       this.#journalStep({
         requestId: result.requestId,
         actor: result.actor,
@@ -2483,37 +2540,30 @@ export class HostUpdateService {
         ring: result.ring,
         drain: result.drain,
         step: result.step,
-        outcome,
+        outcome: result.outcome === "updated" ? "succeeded" : result.outcome,
         ...(result.failureReason === undefined ? {} : { failureReason: result.failureReason }),
         ...(result.storeRestored === undefined ? {} : { storeRestored: result.storeRestored }),
       });
     }
 
-    const status: HostUpdateStatus = {
-      requestId: result.requestId,
-      hostKind: result.hostKind,
-      state: result.outcome,
-      fromVersion: result.fromVersion,
-      toVersion: result.toVersion,
-      ring: result.ring,
-      storeMigration: result.storeMigration,
-      drain: result.drain,
-      step: result.step,
-      ...(result.failureReason === undefined ? {} : { failureReason: result.failureReason }),
-      ...(result.storeRestored === undefined ? {} : { storeRestored: result.storeRestored }),
-      message: terminalResultMessage(result),
-    };
-    this.#statuses.set(key, status);
-    this.#latestRequestId = key;
+    this.#statuses.set(key, recordedStatus(terminal ?? result));
+    if (!terminal) await this.#recordTerminalOutcome(result).catch(() => undefined);
+    // Another runner can atomically replace the old result while we record
+    // it. Leave both shared paths to that runner until its reply arrives.
+    const runner = this.#recoveredRequestId ?? this.#activeRequestId;
+    if (runner !== undefined && runner !== key) return result;
+    await clearHostUpdateResultFile(this.#options.resultPath).catch(() => undefined);
+    await this.#clearPending(result.requestId);
+    if (this.#recoveredRequestId === key) this.#recoveredRequestId = undefined;
     if (this.#activeRequestId === key) {
       this.#activeRequestId = undefined;
       // If this process is the old server that never stopped, lift the drain now.
       this.#options.drain.lift();
     }
-    await clearHostUpdateResultFile(this.#options.resultPath).catch(() => undefined);
-    await clearHostUpdatePendingFile(this.#options.pendingPath).catch(() => undefined);
-    this.#stopStartupWatcher();
-    if (firstResult) await this.#recordTerminalOutcome(result).catch(() => undefined);
+    if (!this.isUpdateInFlight()) {
+      this.#latestRequestId = key;
+      this.#stopStartupWatcher();
+    }
     return result;
   }
 
@@ -2762,7 +2812,31 @@ async function findRollbackCandidate(input: {
   };
 }
 
-function terminalResultMessage(result: HostUpdateResultFile): string {
+function recordedStatus(record: HostUpdateStepRecorded | HostUpdateResultFile): HostUpdateStatus {
+  const { outcome } = record;
+  const state =
+    outcome === "succeeded" ? "updated" : outcome === "waiting-for-work" ? "deferred" : outcome;
+  return {
+    requestId: record.requestId,
+    hostKind: record.hostKind,
+    state,
+    fromVersion: record.fromVersion,
+    toVersion: record.toVersion,
+    ring: record.ring,
+    drain: record.drain,
+    step: record.step,
+    ...("storeMigration" in record ? { storeMigration: record.storeMigration } : {}),
+    ...(record.failureReason === undefined ? {} : { failureReason: record.failureReason }),
+    ...(record.storeRestored === undefined ? {} : { storeRestored: record.storeRestored }),
+    ...(state === "deferred"
+      ? {}
+      : { message: terminalResultMessage({ ...record, outcome: state }) }),
+  };
+}
+
+function terminalResultMessage(
+  result: Pick<HostUpdateResultFile, "outcome" | "fromVersion" | "toVersion" | "storeRestored">,
+): string {
   switch (result.outcome) {
     case "updated":
       return `Octant updated from ${result.fromVersion} to ${result.toVersion}.`;

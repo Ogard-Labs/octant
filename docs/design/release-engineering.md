@@ -142,7 +142,8 @@
     path or command arguments. A fleet request without a channel or version
     follows that computer's saved channel and skips pins before fetching.
     The host rechecks that choice before installing the prepared archive.
-    One update runs per host, idempotent by request id. Every requested update and terminal or waiting step is
+    One update or rollback runs per host, idempotent by request ID. Every
+    requested update and terminal or waiting step is
     journaled as `host-update.requested@1` and `host-update.step@1` with actor,
     versions, ring, drain choice, step, and a closed failure reason (never URLs
     or raw command output).
@@ -168,7 +169,13 @@ bootstrap` on macOS) so stopping the service never kills the upgrader. A
     and the previous version before restarting.
     The runner writes an atomic result file (`host-update-result.json`) in the
     host's state directory; whichever version starts next journals the terminal
-    `host-update.step@1` outcome and serves it on `status`. The host data map
+    `host-update.step@1` outcome and serves it on `status`. A pending runner
+    keeps the host reserved across restarts until its own result arrives.
+    A late result cannot clear another request's marker. Status reads and
+    retries by ID recover the recorded outcome from the journal. Receiving
+    that result again leaves history and failure counts unchanged. If only
+    the request was recorded and no marker remains, report the missing
+    result and refuse to launch the same ID again. The host data map
     discloses when the host contacts the signed release feed. Manual and pinned
     hosts make no automatic checks. Other modes require an explicit opt-in
     under the [host update policy](host-lifecycle.md#authoritative-host-update-management-and-automatic-policy).
