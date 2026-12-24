@@ -131,8 +131,10 @@ export class ConnectIntroductions {
     if (!verifySignature({ payload, signature, publicKey: member.publicKey })) {
       return refuse("invalid");
     }
-    if (this.wasRemovedHere(by)) return refuse("removed-there");
     const at = listener();
+    if (this.wasRemovedHere(by) && !this.#isPairedAs(devicePublicKey, at?.origin)) {
+      return refuse("removed-there");
+    }
     if (at === undefined) return refuse("not-reachable");
     if (at.pin === undefined) return refuse("own-certificate");
     let deviceId: string;
@@ -165,6 +167,17 @@ export class ConnectIntroductions {
       ...answer,
       signature: own.sign(connectSealedText({ requestDigest, ...answer })),
     };
+  }
+
+  /** The person paired it with a code since, so it is in already and only its member is to be noted. */
+  #isPairedAs(devicePublicKey: string, at: string | undefined): boolean {
+    const key = publicKeyFingerprint(devicePublicKey);
+    return this.#options.devices
+      .list()
+      .some(
+        ({ fingerprint, origin, state }) =>
+          state === "active" && fingerprint === key && origin === at,
+      );
   }
 
   /** One device for each member: the one it holds already, or a new one in its place. */
@@ -200,16 +213,18 @@ export class ConnectIntroductions {
   }
 
   /**
-   * What the person last let this member's device do here. One paired with a
-   * code before Connect knew it, at an address this computer has left, is known
-   * by its key alone. Full for one that was never here.
+   * What the person last let this member's device do here. The key it asks with
+   * says which device it is, where one paired with a code is not the last noted
+   * or was never noted. Full for one that was never here.
    */
   #accessLeft(
     last: ConnectHostAdded | undefined,
     sameKey: ReadonlyArray<ConnectPairedDevice>,
   ): DeviceAccessLevel {
     const { devices } = this.#options;
-    if (last !== undefined) return devices.accessLevel(last.deviceId);
+    const isLast =
+      sameKey.length === 0 || sameKey.some(({ deviceId }) => deviceId === last?.deviceId);
+    if (last !== undefined && isLast) return devices.accessLevel(last.deviceId);
     const levels = sameKey.map(({ deviceId }) => devices.accessLevel(deviceId));
     return (
       DEVICE_ACCESS_LEVELS.findLast((level) => levels.includes(level)) ??
@@ -256,7 +271,9 @@ export class ConnectIntroductions {
     const isIn = ({ member }: ConnectHostAdded) => circle?.members.has(member) === true;
     // In again, it goes with its member like any other.
     const here = before.filter(isIn).map(({ stayed: _stayed, ...each }): ConnectHostAdded => each);
-    const gone = before.filter((each) => !isIn(each));
+    // One phone can have signed in twice, and what the later sign-in holds is still in.
+    const held = new Set(here.map(({ deviceId }) => deviceId));
+    const gone = before.filter((each) => !isIn(each) && !held.has(each.deviceId));
     const stays = ({ member, paired, stayed }: ConnectHostAdded) =>
       paired === true &&
       (stayed === true || circle === undefined || connectMemberLeft(circle, member));

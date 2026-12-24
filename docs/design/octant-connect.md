@@ -351,7 +351,9 @@ device at another.
   Connect reads neither. A desktop window asks through its own computer, which
   vouches for it.
 - A device already paired with a code keeps that pairing, and the computer notes
-  whose it is.
+  whose it is. The app asks for that also when the person pairs it with a code
+  after Connect added it. A pairing noted for two sign-ins of one device goes
+  with the last of them.
 - A computer whose listener serves a certificate the person pasted is not added
   this way. Its pin changes outside Octant's sight, so it is paired with a code.
 - **Taken off on one computer stays off there.** Revoking such a device under
@@ -359,7 +361,10 @@ device at another.
   chooses **Let back in** in Settings › Octant Connect there, also after that
   computer signed out and in again. The same holds for one paired with a code
   that was revoked while the computer was signed out: its pairing stays through
-  a sign-out, and so does what the computer knows about whose it is.
+  a sign-out, and so does what the computer knows about whose it is. Pairing
+  it with a code again is the person's own word that lets that device in.
+- **What has to go while remote access is off goes when it is on again,** also
+  once the computer's sign-in has ended or while a new one waits.
 
 _Rationale, six digits after a hidden half:_ codes sent in the open could be
 matched by a service that tries keys until one fits. Hiding the first half until
@@ -972,7 +977,7 @@ forgets its key at once and says that the service may still list it.
   answered. The next one is refused, and another device's there is not.
 - A device added again has the access the person last left it with, also after
   the computer signed out and was accepted again. One the person took off there
-  stays off. Signing in again leaves remote access and the switch as they were.
+  stays off, also when it was paired with a code. Signing in again leaves remote access and the switch as they were.
 - The share service in Connect mode refuses a create without a pass, with a pass
   for another link, and in the older form.
 - After a restore through the command, every earlier key and passkey is refused,

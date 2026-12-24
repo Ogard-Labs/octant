@@ -217,6 +217,29 @@ describe("the person's computers in one app", () => {
     expect(await one.keys.get(keyId)).toBeUndefined();
   });
 
+  it("tells a computer it already had whose device a new pairing with a code is", async () => {
+    const studio = computer("Studio");
+    one.world.listed = [studio];
+    await one.computers.sync();
+    expect(one.asked).toHaveLength(1);
+    const keyId = await one.pair(studio.hostId);
+    await one.computers.sync();
+    // With the key it was paired under, so the computer knows that device.
+    expect(one.asked).toHaveLength(2);
+    expect(one.pairings.get(studio.hostId)?.keyId).toBe(keyId);
+    const again = await one.pair(studio.hostId);
+    await one.computers.sync();
+    await one.computers.sync();
+    expect(one.asked).toHaveLength(3);
+    // The person made it, so it is theirs to replace and stays when Connect goes.
+    one.world.listed = [{ ...studio, identityFingerprint: "b".repeat(64) }];
+    await one.computers.sync();
+    expect(one.here()).toMatchObject({ Studio: { here: "changed" } });
+    one.world.listed = [];
+    await one.computers.sync();
+    expect(one.pairings.get(studio.hostId)?.keyId).toBe(again);
+  });
+
   it("says why a computer did not add this app, and leaves a code's pairing as it was", async () => {
     const studio = computer("Studio");
     const laptop = computer("Laptop");

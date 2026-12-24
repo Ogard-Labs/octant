@@ -1174,10 +1174,15 @@ export class ConnectHostService {
     if (this.#livePending() === undefined) this.#endPending();
     await this.#deleteUnusedKeys();
     const { signedIn } = this.#state;
-    if (signedIn === undefined) return this.#introductions.settle(undefined);
-    if (signedIn.ended === true) return await this.#readLast();
     const circle = await this.#circle.held();
-    if (circle !== undefined) this.#introductions.settle(circle);
+    // Also while a sign-in has ended or waits to be accepted, since what had to
+    // go while the listener was off still has to. A kept list that does not
+    // read now is not the same as none.
+    if (circle !== undefined || this.#state.circle === undefined) {
+      this.#introductions.settle(circle);
+    }
+    if (signedIn === undefined) return;
+    if (signedIn.ended === true) return await this.#readLast();
     if (this.#contact === undefined) {
       // It tells Connect the entry and reads the circle itself, before each dial.
       await this.#keepContact();
