@@ -35,6 +35,9 @@ export const MachineChangeFrame = Schema.Union([
     kind: Schema.Literal("changed"),
     sequence: PositiveInt,
     topics: Schema.Array(MachineChangeTopic).check(Schema.isMaxLength(15)),
+    // Work defaults share the navigation notice for compatibility. If absent,
+    // a reader must assume any Work navigation change can include a save.
+    workSettingsChanged: Schema.optional(Schema.Boolean),
     epoch: Schema.optional(MachineChangeEpoch),
   }),
   Schema.Struct({

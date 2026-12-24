@@ -2804,7 +2804,7 @@ function LaunchedShell(
       searchThreadsInScope(threadSearchClient, request),
     [threadSearchClient],
   );
-  const workSettings = useWorkSettings(workThreadClient, machineChanges.workNavigation);
+  const workSettings = useWorkSettings(workThreadClient, machineChanges.workSettings);
   const chatController = useChatController({
     client: chatClient,
     navigationOnly:

@@ -372,6 +372,7 @@ describe("RemoteWorkspace", () => {
       computerUse: 0,
       chatNavigation: 0,
       workNavigation: 0,
+      workSettings: 0,
       codeNavigation: 0,
       projects: 0,
       extensions: 0,

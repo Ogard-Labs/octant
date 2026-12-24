@@ -146,8 +146,17 @@ authority as that bootstrap. Both refuse a query string. The command line and
 the phone read them when they need no thread list: a default model, a default
 access level, or the branch prefix. A host that predates a route answers 404,
 and the client reads that mode's bootstrap instead.
-The desktop also reads Work defaults this way at startup and when another
-window may have changed them. An older response cannot replace a newer save.
+The desktop reads Work defaults at startup, on a settings change and after a
+required snapshot. A Work navigation notice with `workSettingsChanged: false`
+does not invalidate those defaults. Older hosts omit the field, so their
+Work navigation notices still trigger a read. An older response cannot
+replace a newer save.
+
+The repository copy action uses the local list of connected computers to
+decide whether to offer the dialog. Only the open dialog checks which
+computers the person may use. A fixed destination checks just that computer.
+Read remote Project lists for ranking only when there are multiple eligible
+destinations. A new connection must establish its own authority.
 
 ## Pending requests
 

@@ -1,17 +1,18 @@
 import {
+  createRemoteProductFetch,
   readRemoteSessionStanding,
   type RemoteSessionBridge,
   type RemoteSessionFacts,
 } from "@octant/client-runtime";
 import type { HostFederationTransports } from "@octant/client-runtime/host-federation-transports";
-import type { ProjectClient } from "@octant/client-runtime/project-client";
-import type {
-  RepositoryBootstrapClient,
-  RepositoryBootstrapClientOptions,
+import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
+import {
+  createRepositoryBootstrapClient,
+  type RepositoryBootstrapClient,
 } from "@octant/client-runtime/repository-bootstrap-client";
 import type { HostId } from "@octant/contracts/host";
 import type { ProjectSummary } from "@octant/contracts/projects";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { pairedComputerNavigation } from "./pairedComputerNavigation";
 
 export interface BootstrapDestinationTarget {
@@ -19,8 +20,8 @@ export interface BootstrapDestinationTarget {
   readonly displayName: string;
   readonly connected: boolean;
   readonly actsAsHostPerson: boolean;
-  readonly bootstrapPort?: RepositoryBootstrapClientOptions;
-  readonly bootstrapClient?: RepositoryBootstrapClient;
+  readonly sessionCurrent: () => boolean;
+  readonly bootstrapClient: RepositoryBootstrapClient;
   readonly projectClient: ProjectClient;
   /** Lowercased names and connected `owner/repo` keys already bound on that computer. */
   readonly boundRepositoryKeys: ReadonlySet<string>;
@@ -42,12 +43,18 @@ function sessionIdentity(session: RemoteSessionFacts | undefined): number {
   return token;
 }
 
-function readyRemoteSignature(transports: HostFederationTransports): string {
+function readyRemoteSignature(
+  transports: HostFederationTransports,
+  pinnedHostId: HostId | undefined,
+  open: boolean,
+): string {
   const parts: string[] = [];
   for (const slot of transports.list()) {
+    if (pinnedHostId !== undefined && slot.hostId !== pinnedHostId) continue;
     if (slot.kind !== "remote" || slot.bridge === undefined || slot.state.kind !== "ready") {
       continue;
     }
+    if (!open) return "ready";
     parts.push(
       `${String(slot.hostId)}:${slot.displayName}:${String(sessionIdentity(slot.bridge.connection()?.session()))}`,
     );
@@ -91,101 +98,128 @@ export function createBootstrapTargetForBridge(input: {
   readonly connected: boolean;
   readonly actsAsHostPerson: boolean;
   readonly boundRepositoryKeys?: ReadonlySet<string>;
+  readonly slotCurrent?: () => boolean;
 }): BootstrapDestinationTarget {
-  const { port, project } = pairedComputerNavigation(input.bridge);
+  const { bridge } = input;
+  const session = bridge.connection()?.session();
+  const sessionCurrent = () =>
+    session !== undefined &&
+    bridge.connection()?.session() === session &&
+    input.slotCurrent?.() !== false;
+  // Navigation can follow a renewed session. A reviewed clone, binding and
+  // file transfer must all use the session whose access the person saw.
+  const port = {
+    ...pairedComputerNavigation(bridge).port,
+    fetch: createRemoteProductFetch({ bridge, sessionCurrent }),
+  };
   return {
     hostId: input.hostId,
     displayName: input.displayName,
     connected: input.connected,
     actsAsHostPerson: input.actsAsHostPerson,
-    bootstrapPort: port,
-    projectClient: project,
+    sessionCurrent,
+    bootstrapClient: createRepositoryBootstrapClient(port),
+    projectClient: createProjectClient(port),
     boundRepositoryKeys: input.boundRepositoryKeys ?? new Set(),
   };
 }
 
 /**
- * Tracks connected paired computers where this window acts as that computer's
- * own person (`actsAsHostPerson`), along with which Code Projects are already
- * bound on each computer. Subscribes to transport updates so computers that
- * connect or reconnect after initial mount become eligible immediately.
+ * A ready transport lets the person open the dialog. Only an open dialog
+ * asks the destination for permission and lists Projects for ranking.
  */
 export function useBootstrapDestinations(
-  transports: HostFederationTransports | undefined,
-  refreshKey?: number,
-): ReadonlyArray<BootstrapDestinationTarget> {
-  const [targets, setTargets] = useState<ReadonlyArray<BootstrapDestinationTarget>>([]);
-  const [readySignature, setReadySignature] = useState<string>(() =>
-    transports === undefined ? "" : readyRemoteSignature(transports),
+  transports: HostFederationTransports,
+  {
+    open,
+    pinnedHostId,
+    rankByProject,
+  }: {
+    readonly open: boolean;
+    readonly pinnedHostId: HostId | undefined;
+    readonly rankByProject: boolean;
+  },
+) {
+  const readySignature = useSyncExternalStore(transports.subscribe, () =>
+    readyRemoteSignature(transports, pinnedHostId, open),
   );
-
-  useEffect(() => {
-    if (transports === undefined) {
-      setReadySignature("");
-      return;
-    }
-    const syncSignature = () => {
-      const next = readyRemoteSignature(transports);
-      setReadySignature((current) => (current === next ? current : next));
-    };
-    syncSignature();
-    return transports.subscribe(syncSignature);
-  }, [transports]);
-
-  useEffect(() => {
-    if (transports === undefined || readySignature === "") {
-      setTargets([]);
-      return;
-    }
-    let active = true;
-    const readySlots = transports
+  const slots = useMemo(() => {
+    if (!open || readySignature === "") return [];
+    return transports
       .list()
       .filter(
         (slot): slot is typeof slot & { readonly bridge: RemoteSessionBridge } =>
-          slot.kind === "remote" && slot.bridge !== undefined && slot.state.kind === "ready",
+          (pinnedHostId === undefined || slot.hostId === pinnedHostId) &&
+          slot.kind === "remote" &&
+          slot.bridge !== undefined &&
+          slot.state.kind === "ready",
       );
+  }, [open, readySignature, transports, pinnedHostId]);
 
-    if (readySlots.length === 0) {
-      setTargets([]);
+  const [answer, setAnswer] = useState<{
+    readonly slots: typeof slots;
+    readonly targets: ReadonlyArray<BootstrapDestinationTarget>;
+  }>();
+  useEffect(() => {
+    if (slots.length === 0) {
+      setAnswer(undefined);
       return;
     }
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function discover() {
+      const checked = await Promise.all(
+        slots.map(async (slot) => {
+          const connection = slot.bridge.connection();
+          if (connection === undefined) return undefined;
+          const reader = pairedComputerNavigation(slot.bridge);
+          const standing = await readRemoteSessionStanding({
+            authenticatedFetch: (input) => connection.authenticatedFetch({ ...input, signal }),
+          });
+          if (!standing.actsAsHostPerson || standing.accessLevel === "read-only") return undefined;
+          return { slot, reader };
+        }),
+      );
+      if (signal.aborted) return;
+      const eligible = checked
+        .filter((item) => item !== undefined)
+        .filter(({ slot, reader }) => reader.isCurrent(transports.get(slot.hostId)));
+      // Existing bindings only affect the order of multiple destinations
+      // for a fixed local Project. Never ask another host for a pinned move.
+      const targets = await Promise.all(
+        eligible.map(async ({ slot, reader }) => {
+          const boundRepositoryKeys = new Set<string>();
+          if (rankByProject && eligible.length > 1) {
+            const projects = await reader.listProjects().catch(() => undefined);
+            for (const project of projects?.active ?? []) {
+              if (project.type !== "code") continue;
+              for (const key of codeProjectRepositoryKeys(project)) boundRepositoryKeys.add(key);
+            }
+          }
+          if (signal.aborted || !reader.isCurrent(transports.get(slot.hostId))) return undefined;
+          return createBootstrapTargetForBridge({
+            hostId: slot.hostId,
+            displayName: slot.displayName,
+            bridge: slot.bridge,
+            connected: true,
+            actsAsHostPerson: true,
+            boundRepositoryKeys,
+            slotCurrent: () => reader.isCurrent(transports.get(slot.hostId)),
+          });
+        }),
+      );
+      if (!signal.aborted)
+        setAnswer({ slots, targets: targets.filter((item) => item !== undefined) });
+    }
+    void discover();
+    return () => controller.abort();
+  }, [slots, transports, rankByProject]);
 
-    void Promise.all(
-      readySlots.map(async (slot): Promise<BootstrapDestinationTarget | undefined> => {
-        const connection = slot.bridge.connection();
-        if (connection === undefined) return undefined;
-        const reader = pairedComputerNavigation(slot.bridge);
-        const standing = await readRemoteSessionStanding(connection).catch(() => ({
-          actsAsHostPerson: false,
-        }));
-        if (!standing.actsAsHostPerson || !reader.isCurrent(transports.get(slot.hostId)))
-          return undefined;
-
-        const target = createBootstrapTargetForBridge({
-          hostId: slot.hostId,
-          displayName: slot.displayName,
-          bridge: slot.bridge,
-          connected: true,
-          actsAsHostPerson: true,
-        });
-        const bootstrap = await reader.listProjects().catch(() => undefined);
-        if (!reader.isCurrent(transports.get(slot.hostId))) return undefined;
-        const boundKeys = new Set<string>();
-        for (const project of bootstrap?.active ?? []) {
-          if (project.type !== "code") continue;
-          for (const key of codeProjectRepositoryKeys(project)) boundKeys.add(key);
-        }
-        return { ...target, boundRepositoryKeys: boundKeys };
-      }),
-    ).then((resolved) => {
-      if (!active) return;
-      setTargets(resolved.filter((item): item is BootstrapDestinationTarget => item !== undefined));
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [transports, readySignature, refreshKey]);
-
-  return targets;
+  // A new session never borrows a previous session's permission to clone.
+  const targets = answer?.slots === slots ? answer.targets : undefined;
+  return {
+    canOpen: readySignature !== "",
+    loading: slots.length > 0 && targets === undefined,
+    destinations: targets ?? [],
+  };
 }
