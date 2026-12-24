@@ -391,8 +391,10 @@ devices. An omitted ID never starts a device. Simulator tests require an
 explicit ID because the test runner can boot its destination. A build without
 a destination and a macOS test need no Simulator. Selection happens before
 approval. An inferred run checks that the same Simulator is still the sole
-running choice after approval, checks its live state before building, and
-skips all boot commands. A change never redirects the approved request.
+running choice after approval and again on the host's live device list before
+building. A live check ends input grants for Simulators it finds outside the
+booted state. An inferred run skips all boot commands. A change never
+redirects the approved request.
 
 For an agent's tap, swipe, typed text, hardware key or Repair input, the host
 reads the screen before delivery, reusing the fresh lookup for a named tap.

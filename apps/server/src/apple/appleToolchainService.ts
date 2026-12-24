@@ -216,7 +216,7 @@ export interface AppleToolchainServiceOptions {
   ) => Promise<AppleProcessResult>;
   readonly realpath: (path: string) => Promise<string>;
   /**
-   * Told which Simulators each successful discovery found, and in what state.
+   * Told which Simulators discovery or a live destination check found, and in what state.
    * The host closes what it granted to a Simulator that is no longer booted,
    * however it came to shut down, including from Xcode or `simctl`.
    */
@@ -976,6 +976,30 @@ export class AppleToolchainService {
     context: AppleExecutionContext,
     signal = new AbortController().signal,
   ): Promise<AppleSimulatorRecord["state"] | undefined> {
+    const observed = await this.#observeDestination(simulatorId, context, signal);
+    return observed?.state;
+  }
+
+  async #observeDestination(
+    simulatorId: AppleSimulatorRecord["simulatorId"],
+    context: AppleExecutionContext,
+    signal: AbortSignal,
+  ) {
+    const simulators = await this.#listAvailableSimulators(context, signal);
+    if (simulators === undefined) return undefined;
+    this.#options.observeSimulators?.(simulators);
+    const state = simulators.find((device) => device.simulatorId === simulatorId)?.state;
+    // Only a settled state is written back. A passing one (booting, shutting
+    // down) cached here made the shutdown policy refuse the Simulator, and the
+    // pane's list refresh, which only adds Simulators, never cleared it.
+    if (state === "booted" || state === "shutdown") {
+      this.#setSimulatorState(simulatorId, state);
+      this.#sequence += 1;
+    }
+    return { state, simulators };
+  }
+
+  async #listAvailableSimulators(context: AppleExecutionContext, signal: AbortSignal) {
     const listed = await this.#command(
       ["xcrun", "simctl", "list", "devices", "available", "--json"],
       context,
@@ -983,44 +1007,17 @@ export class AppleToolchainService {
       signal,
     );
     if (!succeeded(listed)) return undefined;
-    let state: AppleSimulatorRecord["state"] | undefined;
     try {
-      state = parseSimulators(text(listed.stdout)).find(
-        (record) => String(record.simulatorId) === String(simulatorId),
-      )?.state;
+      return parseSimulators(text(listed.stdout));
     } catch {
       return undefined;
     }
-    // Only a settled state is written back. A passing one (booting, shutting
-    // down) cached here made the shutdown policy refuse the Simulator, and the
-    // pane's list refresh, which only adds Simulators, never cleared it.
-    if (state !== "booted" && state !== "shutdown") return state;
-    const withState = (records: ReadonlyArray<AppleSimulatorRecord>) =>
-      records.map((record) =>
-        String(record.simulatorId) === String(simulatorId) ? { ...record, state } : record,
-      );
-    this.#lastSimulators = withState(this.#lastSimulators);
-    for (const [key, entry] of this.#discovery)
-      this.#discovery.set(key, { ...entry, simulators: withState(entry.simulators) });
-    this.#sequence += 1;
-    return state;
   }
 
   /** Adds Simulators the device list names that no cached list has; known ones keep their state. */
   async #addListedSimulators(context: AppleExecutionContext, signal: AbortSignal): Promise<void> {
-    const listed = await this.#command(
-      ["xcrun", "simctl", "list", "devices", "available", "--json"],
-      context,
-      DISCOVERY_TIMEOUT_MS,
-      signal,
-    );
-    if (!succeeded(listed)) return;
-    let fresh: ReadonlyArray<AppleSimulatorRecord>;
-    try {
-      fresh = parseSimulators(text(listed.stdout));
-    } catch {
-      return;
-    }
+    const fresh = await this.#listAvailableSimulators(context, signal);
+    if (fresh === undefined) return;
     let added = false;
     const addMissing = (records: ReadonlyArray<AppleSimulatorRecord>) => {
       const missing = fresh.filter(
@@ -1582,10 +1579,14 @@ export class AppleToolchainService {
           this.#advance(active, "preparing-destination");
           if (context.requireRunningSimulator) {
             // Even a readiness probe with bootstatus -b starts a stopped device.
-            if ((await this.simulatorStateNow(request.simulatorId, context, signal)) !== "booted") {
+            const observed = await this.#observeDestination(request.simulatorId, context, signal);
+            const running = observed?.simulators.filter(
+              (device) => device.platform === request.platform && device.state === "booted",
+            );
+            if (running?.length !== 1 || running[0]?.simulatorId !== request.simulatorId) {
               return evidenceForDenied(
                 request,
-                "destination-not-booted",
+                observed?.state === "booted" ? "destination-changed" : "destination-not-booted",
                 startedAt,
                 this.#options.now(),
               );

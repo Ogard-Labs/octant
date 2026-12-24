@@ -575,15 +575,21 @@ describe("AppleToolchainService lifecycle", () => {
     ).toEqual([ids.action]);
   });
 
-  it("never prepares an inferred Simulator that has stopped since approval", async () => {
+  it("refuses a stopped inferred Simulator and closes its input grant", async () => {
+    const { SimulatorInputGrants } = await import("./simulatorInputGrants");
+    const grants = new SimulatorInputGrants();
+    const scope = { threadId: ids.thread, windowId: "test", simulatorId: ids.simulator };
     const execute = discoveryExecutor();
     const service = new AppleToolchainService({
       execute,
+      observeSimulators: (devices: readonly AppleSimulatorRecord[]) =>
+        grants.closeUnlessBooted(devices),
       realpath: async (path: string) => path,
       now: () => "2026-07-27T20:00:00.000Z",
       newId: () => "30000000-0000-4000-8000-000000000012",
     });
     await service.discover(discoveryRequest, context);
+    grants.open(scope);
     execute.mockClear();
     execute.mockResolvedValueOnce(
       processResult(
@@ -596,6 +602,47 @@ describe("AppleToolchainService lifecycle", () => {
         }),
       ),
     );
+    const result = await service.execute(buildRequest({ kind: "run" }), {
+      ...context,
+      requireRunningSimulator: true,
+    });
+    expect(result.outcome).toBe("invalid-destination");
+    expect(grants.isOpen(scope)).toBe(false);
+    expect(execute.mock.calls.map(([input]) => input.argv.join(" "))).toEqual([
+      "xcrun simctl list devices available --json",
+    ]);
+  });
+
+  it("refuses an inferred run when a second known Simulator has booted since approval", async () => {
+    const base = discoveryExecutor();
+    let secondState = "Shutdown";
+    const execute = vi.fn(async (input: Parameters<typeof base>[0]) => {
+      if (input.argv.join(" ") !== "xcrun simctl list devices available --json") return base(input);
+      return processResult(
+        JSON.stringify({
+          devices: {
+            "com.apple.CoreSimulator.SimRuntime.iOS-18-5": [
+              { name: "Phone", udid: ids.simulator, state: "Booted", isAvailable: true },
+              {
+                name: "Tablet",
+                udid: "30000000-0000-4000-8000-000000000030",
+                state: secondState,
+                isAvailable: true,
+              },
+            ],
+          },
+        }),
+      );
+    });
+    const service = new AppleToolchainService({
+      execute,
+      realpath: async (path: string) => path,
+      now: () => "2026-07-27T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    await service.discover(discoveryRequest, context);
+    execute.mockClear();
+    secondState = "Booted";
     const result = await service.execute(buildRequest({ kind: "run" }), {
       ...context,
       requireRunningSimulator: true,
@@ -3794,7 +3841,7 @@ describe("AppleToolchainService Simulator input", () => {
     expect(injectSimulatorInput.mock.calls[3]?.[0]).not.toHaveProperty("feedback");
     expect(artifacts).toHaveLength(2);
     expect(JSON.stringify([artifacts, service.snapshot(context)])).not.toMatch(
-      /hidden value|typed value/,
+      /hidden value|private echo/,
     );
     await service.close();
   });
