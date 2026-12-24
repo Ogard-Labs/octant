@@ -644,10 +644,12 @@ describe("octant agent command line", () => {
     expect(resolveAgentCliCommand("agent", [], { detach: true })).toBeUndefined();
   });
 
-  it("detaches once the host lists the Work turn, without waiting for its reply", async () => {
+  it("keeps a listed Work turn's window until the start answers, without waiting for the reply", async () => {
     const threadId = "60000000-0000-4000-8000-000000000002";
     const stdout = sink();
     const sent: string[] = [];
+    const listed = Promise.withResolvers<void>();
+    const dispatch = Promise.withResolvers<void>();
     const turns: Array<agentThreads.AgentThreadSnapshot["turns"][number]> = [];
     const create = vi.spyOn(agentThreads, "createAgentThread").mockResolvedValue({
       kind: "created",
@@ -658,17 +660,20 @@ describe("octant agent command line", () => {
     const port = vi.spyOn(agentThreads, "agentThreadPort").mockReturnValue({
       mode: "work",
       threadId,
-      read: async () => ({
-        id: threadId,
-        mode: "work",
-        title: "Report",
-        providerInstanceId: "provider",
-        modelId: "model",
-        version: 1,
-        workItems: [],
-        turns: [...turns],
-      }),
-      send: async (prompt) => {
+      read: async () => {
+        if (turns.length > 0) listed.resolve();
+        return {
+          id: threadId,
+          mode: "work",
+          title: "Report",
+          providerInstanceId: "provider",
+          modelId: "model",
+          version: 1,
+          workItems: [],
+          turns: [...turns],
+        };
+      },
+      send: async (prompt, extras) => {
         sent.push(prompt);
         turns.push({
           id: "turn-1",
@@ -678,12 +683,13 @@ describe("octant agent command line", () => {
           replyAt: "now",
           outcome: "streaming",
         });
+        if (extras?.waitForDispatch) await dispatch.promise;
         return { kind: "sent" };
       },
       interrupt: async () => ({ kind: "nothing-running" }),
     });
     try {
-      const code = await runAgentCliCommand({
+      const command = runAgentCliCommand({
         command: {
           action: "agent",
           mode: "work",
@@ -701,12 +707,17 @@ describe("octant agent command line", () => {
         stderr: sink(),
         pollIntervalMs: 1,
       });
-      expect(code).toBe(0);
+      await listed.promise;
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(stdout.text()).not.toContain('"kind":"started"');
+      dispatch.resolve();
+      expect(await command).toBe(0);
       expect(create).toHaveBeenCalledTimes(1);
       expect(sent).toEqual(["Draft the weekly report"]);
       expect(stdout.text()).toContain('{"kind":"started","turnId":"turn-1"}');
       expect(stdout.text()).not.toContain('"kind":"outcome"');
     } finally {
+      dispatch.resolve();
       create.mockRestore();
       port.mockRestore();
     }

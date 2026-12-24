@@ -75,7 +75,7 @@ export async function startAgentTurn(
   // lands while the reads below are awaited.
   const send: { answer?: HostRefusal | { readonly kind: "sent" } } = {};
   const sending = port
-    .send(prompt)
+    .send(prompt, port.mode === "work" ? { waitForDispatch: true } : undefined)
     .catch((): HostRefusal => ({ kind: "refused", message: "The host refused the turn." }))
     .then((answer) => {
       send.answer = answer;

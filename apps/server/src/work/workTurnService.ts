@@ -378,6 +378,8 @@ export interface WorkTurnStartOptions {
    * `admission-withdrawn`.
    */
   readonly admissionCurrent?: (phase?: WorkTurnAdmissionPhase) => boolean;
+  /** Hold a short-lived local window's start response through the last send check. */
+  readonly waitForDispatch?: true;
   /**
    * Called synchronously when the spend ceiling refuses this turn, before
    * Work answers the refusal, so a host caller that must journal the refusal
@@ -1032,7 +1034,10 @@ export class WorkTurnService {
   readonly #sideTaskReports: WorkTurnServiceDependencies["sideTaskReports"];
   readonly #helperQuestions: WorkTurnServiceDependencies["helperQuestions"];
   readonly #controllers = new Map<string, AbortController>();
-  readonly #inflight = new Map<string, Promise<void>>();
+  readonly #inflight = new Map<
+    string,
+    { readonly settled: Promise<void>; readonly dispatched: Promise<void> | undefined }
+  >();
   readonly #liveResponses = new Map<string, string>();
   readonly #liveTasks = new Map<string, ThreadTaskProgressList>();
   readonly #liveToolSteps = new Map<string, ThreadToolSteps>();
@@ -1474,6 +1479,12 @@ export class WorkTurnService {
   ): Promise<WorkTurnLookupResult> {
     const admission = await this.startHostTurn(authenticatedWindowId, input, options);
     if (admission.kind === "draining") throw new WorkTurnServiceError(admission.failure);
+    // A scripted client revokes its window when this returns. Keep its original
+    // proof live through feedback and the last send check, or an earlier stop.
+    if (options?.waitForDispatch && admission.kind === "accepted") {
+      const turn = this.#inflight.get(String(admission.turn.requestId));
+      if (turn?.dispatched !== undefined) await Promise.race([turn.dispatched, turn.settled]);
+    }
     return admission;
   }
 
@@ -3277,7 +3288,9 @@ export class WorkTurnService {
         hookRoot === undefined
           ? undefined
           : this.#workingDirectories.current?.(hookRoot, hookRoot);
+      const dispatch = options?.waitForDispatch ? Promise.withResolvers<void>() : undefined;
       const launch = this.#runTurn({
+        onSendAdmitted: dispatch?.resolve,
         command,
         ...(thread === undefined ? {} : { thread }),
         ...(thread === undefined ? {} : { access: turnAccess }),
@@ -3360,7 +3373,10 @@ export class WorkTurnService {
           void this.#onPlanApproved?.(command.threadId).catch(() => undefined);
         }
       });
-      this.#inflight.set(String(command.requestId), launch);
+      this.#inflight.set(String(command.requestId), {
+        settled: launch,
+        dispatched: dispatch?.promise,
+      });
       // Nothing awaits a running turn on every path, so a settlement write that
       // fails, such as one a provider abort reaches after the host stopped and
       // closed its journal, is reported here rather than left unhandled.
@@ -3884,6 +3900,7 @@ export class WorkTurnService {
     readonly admissionCurrent?: () => boolean;
     /** The host caller's own check alone, which marks a refusal `admission-withdrawn`. */
     readonly callerAdmissionCurrent?: () => boolean;
+    readonly onSendAdmitted: (() => void) | undefined;
     readonly routineRun?: AutomationRunReference;
     readonly signal: AbortSignal;
   }): Promise<void> {
@@ -4089,6 +4106,7 @@ export class WorkTurnService {
       );
       const ran = await this.#turnRuntime.run({
         prediction,
+        ...(input.onSendAdmitted === undefined ? {} : { onSendAdmitted: input.onSendAdmitted }),
         ...(sendAdmissionCurrent === undefined ? {} : { admissionCurrent: sendAdmissionCurrent }),
         command: input.command,
         providerSessionId: input.providerSessionId,

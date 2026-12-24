@@ -1019,7 +1019,10 @@ the model at another size.
   it, and the host authorizes each call against the window that opened the
   thread.
 - **Scripted callers and other agents.** `octant agent --prompt … --detach`
-  starts a Work or Code turn and returns once the host lists it, and
+  starts a Work or Code turn and waits for the host to list it. For Work,
+  the CLI and local MCP client keep their window open until the final
+  provider send check passes or the turn stops earlier. Listing a turn can
+  precede that check. Neither client needs the provider's reply to detach.
   `octant agent status <thread>` reads where a thread got to: its newest
   turn, whether it is running, the questions open on it, and what waits on
   the person in Octant (the `/api/pending-requests` rows for that thread). A
@@ -1042,8 +1045,8 @@ the model at another size.
   as incomplete, never as nothing waiting. `agentStart.ts` holds the start, wait,
   read, and answer steps both share, over the thread ports above. Each tool
   call opens its own window authority with the bridge secret, as a CLI
-  command does, and revokes it when the call ends; a Chat send keeps its
-  window until the send answers. A turn keeps running on the host after the
+  command does, and revokes it once both the call and any send it started
+  have returned. A turn keeps running on the host after the
   window that started it is revoked. The caller is another agent, not the
   person, so the server keeps three rules of its own: it never answers an
   approval or any other request listed for the person (only a harness

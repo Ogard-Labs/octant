@@ -204,7 +204,9 @@ export interface WorkTurnRuntimePort {
      * the thread's context ledger can record it.
      */
     readonly onAutomaticCompaction?: (sighting: AutomaticCompactionSighting) => void;
-    /** The prompt is about to go to the provider, so the turn may now be charged. */
+    /** The final check passed. The initiating window can close before the provider answers. */
+    readonly onSendAdmitted?: () => void;
+    /** The provider accepted the prompt and its carried messages. */
     readonly onPromptSent?: () => void;
     readonly onDelta?: (response: string) => void;
     /** The endpoint is sending the request again. */
@@ -1250,6 +1252,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
             ...readConnectorAppNotes(connectorAppNotes, String(input.command.threadId)),
           ];
           meter.sent();
+          input.onSendAdmitted?.();
           // Report the prompt sent only once the provider accepted it: the
           // service confirms carried messages delivered (deleting their
           // bodies) on this signal, and a send refused before anything left,

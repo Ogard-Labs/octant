@@ -129,6 +129,8 @@ export interface AgentThreadPort {
     extras?: {
       readonly attachmentIds?: ReadonlyArray<string>;
       readonly threadMentionIds?: ReadonlyArray<string>;
+      /** Scripted Work callers close their local window once the send answers. */
+      readonly waitForDispatch?: true;
     },
   ): Promise<HostRefusal | { readonly kind: "sent" }>;
   interrupt(): Promise<
@@ -399,6 +401,9 @@ function workThreadPort(session: OpenedLocalControlSession, threadId: string): A
       const response = await session.send({
         path: "/api/work/turns",
         method: "POST",
+        ...(extras?.waitForDispatch && session.workspace !== "none"
+          ? { headers: { "x-octant-wait-for-dispatch": "1" } }
+          : {}),
         body: {
           kind: "start-work-thread-turn",
           requestId: randomUUID(),

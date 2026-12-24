@@ -534,8 +534,8 @@ async function detachWouldStartChat(input: RunAgentCliCommandInput): Promise<boo
 }
 
 /**
- * `--detach`: sends the turn and returns once the host lists it. The thread
- * runs on the host like any other; the person answers its approvals in Octant,
+ * `--detach` waits for the host to list the turn and answer its start request.
+ * The thread runs on the host. The person answers its approvals in Octant,
  * and `octant agent status` reads where it got to.
  */
 async function startDetached(

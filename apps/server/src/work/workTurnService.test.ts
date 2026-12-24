@@ -1,4 +1,6 @@
 import { decodeProjectHookId } from "@octant/contracts";
+import { callAgentTool, type OpenedLocalControlSession } from "@octant/cli/agent-tools";
+import { toSummary } from "../projectService";
 import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import {
   decodeSideTaskReportOwed,
@@ -7646,6 +7648,138 @@ describe("WorkTurnService", () => {
     if (result.kind !== "accepted") return;
     expect(result.turn.delivery).toEqual({ kind: "agent-result", runId: run.id });
   });
+
+  it.each(["detach", "revoke during startup"] as const)(
+    "keeps a local scripted Work start open through provider admission only: %s",
+    async (scenario) => {
+      const windows = new WindowAuthorityStore();
+      const capability = "A".repeat(43);
+      windows.register({ windowId: ids.window, capability, now: Date.parse(now) });
+      const current = () => windows.currentAuthority(ids.window, Date.parse(now)) !== undefined;
+      const feedback = productFeedbackPersistenceFixture({
+        windowId: ids.window,
+        threadId: ids.thread,
+        mode: "work",
+        current,
+        now,
+      });
+      const claim = vi.spyOn(feedback.service, "deliver");
+      const startup = deferred<void>();
+      const reply = deferred<void>();
+      const sent = vi.fn();
+      const provider = summaryDriver("Plan ready");
+      const fixture = serviceFixture({
+        threadAccess: "plan",
+        turnRuntime: new WorkTurnRuntime(),
+        prepareProductFeedbackForTurn: (input) =>
+          feedback.port.prepare({ ...input, current: () => input.current() && current() }),
+        resolveDriver: (_id, fallback) => ({
+          ...fallback,
+          acquire: (input) =>
+            Effect.gen(function* () {
+              yield* Effect.promise(() => startup.promise);
+              const connection = yield* provider.acquire(input);
+              return {
+                ...connection,
+                send: (turn: Parameters<ProviderConnection["send"]>[0]) => {
+                  sent(turn.prompt);
+                  return Effect.promise(() => reply.promise).pipe(
+                    Effect.andThen(connection.send(turn)),
+                  );
+                },
+              };
+            }),
+        }),
+      });
+      const route = createWorkTurnRouteHandler({
+        service: fixture.service,
+        windowAuthorityStore: windows,
+        now: () => Date.parse(now),
+      });
+      const session: OpenedLocalControlSession = {
+        kind: "opened",
+        windowId: ids.window,
+        send: async ({ path, method, headers, body }) => {
+          if (path === "/api/projects/bootstrap")
+            return {
+              status: 200,
+              body: {
+                active: [toSummary(workProject())],
+                archived: [],
+                availability: [],
+                memory: [],
+              },
+            };
+          if (path === "/api/shell/bootstrap")
+            return { status: 200, body: { workspaceVersion: 1 } };
+          if (path === "/api/shell/commands") return { status: 200, body: {} };
+          if (path === "/api/work/threads/bootstrap")
+            return { status: 200, body: await fixture.threads.bootstrap() };
+          if (path === `/api/work/threads/${ids.thread}`)
+            return { status: 200, body: { thread: await fixture.threads.read() } };
+          const response = await route(
+            new Request(`http://127.0.0.1${path}`, {
+              method,
+              headers: {
+                ...headers,
+                "content-type": "application/json",
+                "x-octant-window-capability": capability,
+              },
+              ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            }),
+          );
+          return response === undefined
+            ? { status: 404, body: {} }
+            : { status: response.status, body: await response.json() };
+        },
+        close: async () => windows.revoke(ids.window),
+      };
+      try {
+        const started = await callAgentTool(
+          "send_message",
+          { threadId: ids.thread, prompt: "detached plan", wait: false },
+          {
+            openSession: async () => session,
+            signal: new AbortController().signal,
+            pollIntervalMs: 1,
+          },
+        );
+        expect(started).toMatchObject({ isError: false, value: { status: "running" } });
+        expect(current()).toBe(true);
+        expect(fixture.service.isTurnStarting(ids.thread)).toBe(false);
+        expect(sent).not.toHaveBeenCalled();
+        if (scenario === "revoke during startup") windows.revoke(ids.window);
+        startup.resolve();
+        await started.keepOpenUntil;
+        expect(current()).toBe(false);
+        if (scenario === "revoke during startup") {
+          expect(sent).not.toHaveBeenCalled();
+          expect(claim).not.toHaveBeenCalled();
+          expect(fixture.projection.latestForThread(ids.thread)).toMatchObject({
+            status: "failed",
+            failure: { cause: "admission-withdrawn" },
+          });
+          return;
+        }
+        expect(claim).toHaveBeenCalledWith(expect.objectContaining({ selected: [] }));
+        expect(sent).toHaveBeenCalledExactlyOnceWith("detached plan");
+        expect(fixture.projection.latestForThread(ids.thread)?.status).toBe("running");
+        reply.resolve();
+        await vi.waitFor(() =>
+          expect(fixture.projection.latestForThread(ids.thread)).toMatchObject({
+            status: "completed",
+            response: "Plan ready",
+          }),
+        );
+      } finally {
+        startup.resolve();
+        reply.resolve();
+        const turn = fixture.projection.latestForThread(ids.thread);
+        if (turn !== undefined) await fixture.waitForIdle(turn.requestId);
+        feedback.close();
+      }
+    },
+  );
 
   it.each([
     "image",
