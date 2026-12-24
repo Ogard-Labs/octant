@@ -200,6 +200,9 @@ export function parseOfficeXml(data: Uint8Array, limit = MAX_OFFICE_XML_NODES) {
     // Reject aliases that could hide a protected range or a dependent formula.
     for (const [key, value] of attributes) {
       if (key !== "xmlns" && !key.startsWith("xmlns:")) continue;
+      // The viewer recognizes Strict OOXML aliases. This patcher cannot
+      // resolve them alongside transitional elements in the same part.
+      requireOffice(!value.startsWith("http://purl.oclc.org/ooxml/"));
       const prefix = key.slice(6);
       requireOffice(value && (!namespaces.has(prefix) || namespaces.get(prefix) === value));
       if (value === "http://schemas.openxmlformats.org/spreadsheetml/2006/main")

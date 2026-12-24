@@ -3664,10 +3664,10 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     input: textareaRef,
     projectId: thread?.projectId,
     checkoutId: undefined,
+    reconnecting: connectionLost,
     enabled:
       !readOnly &&
       !completionLocked &&
-      !connectionLost &&
       !anotherComputer &&
       !serverWorkProject &&
       thread?.id === props.threadId &&

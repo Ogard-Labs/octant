@@ -423,15 +423,15 @@ it("keeps blank slide positions read-only and lets another slide change", async 
   substitute(parts, slide, ">Fixed<", "><");
   const { send, open, path, bytes } = file("pptx", parts);
   const source = await open();
-  expect(source.text).toBe("# First\n- Revenue\n---\n# Untitled");
-  expect(
-    await send({ revision: source.revision, text: source.text.replace("Untitled", "Inserted") }),
-  ).toEqual({ kind: "unsupported" });
+  expect(source.text).toBe("# First\n- Revenue\n---\n");
+  expect(await send({ revision: source.revision, text: source.text + "# Inserted" })).toEqual({
+    kind: "unsupported",
+  });
   expect(readFileSync(path)).toEqual(Buffer.from(bytes));
   expect(
-    (await send({ revision: source.revision, text: source.text.replace("Revenue", "Sales") })).kind,
+    (await send({ revision: source.revision, text: source.text.replace("First", "Plan") })).kind,
   ).toBe("saved");
-  expect(readWorkZip(readFileSync(path)).get(slide)).toEqual(parts.get(slide));
+  expect(Buffer.compare(readWorkZip(readFileSync(path)).get(slide)!, parts.get(slide)!)).toBe(0);
 });
 
 it("refuses nested slide order alternatives even if their text matches", async () => {
@@ -444,4 +444,81 @@ it("refuses nested slide order alternatives even if their text matches", async (
   );
   const { send } = file("pptx", parts);
   expect(await send()).toEqual({ kind: "unsupported" });
+});
+
+const strictSheet = "http://purl.oclc.org/ooxml/spreadsheetml/main";
+const strictWord = "http://purl.oclc.org/ooxml/wordprocessingml/main";
+const strictSlides = "http://purl.oclc.org/ooxml/presentationml/main";
+
+it.each([
+  {
+    feature: "a compensating Word paragraph",
+    format: "docx",
+    build: wordParts,
+    part: "word/document.xml",
+    replace: "<w:body>",
+    xml:
+      "<w:body>" +
+      alternatives("<w:p><w:r><w:t>Draft</w:t></w:r></w:p>") +
+      ('<s:p xmlns:s="' + strictWord + '"><s:r><s:t>Draft</s:t></s:r></s:p>').repeat(2) +
+      "<w:p><w:r><w:t>Draft</w:t></w:r></w:p>".repeat(3),
+  },
+  {
+    feature: "a second slide order",
+    format: "pptx",
+    build: presentationParts,
+    part: "ppt/presentation.xml",
+    replace: "<p:sldIdLst>",
+    xml:
+      '<s:sldIdLst xmlns:s="' +
+      strictSlides +
+      '"><s:sldId id="256" r:id="rId1"/></s:sldIdLst><p:sldIdLst>',
+  },
+  {
+    feature: "a formula with a stale result",
+    format: "xlsx",
+    build: workbookParts,
+    part: "xl/worksheets/totals.xml",
+    replace: "<f>Sheet1!B1+23</f>",
+    xml: '<s:f xmlns:s="' + strictSheet + '">Sheet1!B1+23</s:f>',
+  },
+  {
+    feature: "a merged range",
+    format: "xlsx",
+    build: workbookParts,
+    part: "xl/worksheets/sheet1.xml",
+    replace: "</sheetData>",
+    xml:
+      '</sheetData><s:mergeCells xmlns:s="' +
+      strictSheet +
+      '"><s:mergeCell ref="A1:B1"/></s:mergeCells>',
+  },
+] as const)(
+  "refuses a mixed Strict namespace hiding $feature",
+  async ({ format, build, part, replace, xml }) => {
+    const parts = build();
+    substitute(parts, part, replace, xml);
+    const { send, path, bytes } = file(format, parts);
+    expect(await send()).toEqual({ kind: "unsupported" });
+    expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  },
+);
+
+it("omits a synthetic title for a table-only slide but keeps a real Untitled title editable", async () => {
+  const parts = presentationParts();
+  const first = "ppt/slides/slide2.xml";
+  substitute(parts, first, 'type="title"', 'type="pic"');
+  substitute(parts, first, 'type="body"', 'type="pic"');
+  substitute(parts, "ppt/slides/slide1.xml", ">Last<", ">Untitled<");
+  const { open, send, path } = file("pptx", parts);
+  const source = await open();
+  expect(source.text).toBe("\n---\n# Untitled\n- Fixed");
+  const text = source.text.replace("Untitled", "Last heading");
+  expect((await send({ revision: source.revision, text })).kind).toBe("saved");
+  const saved = readFileSync(path);
+  expect(Buffer.compare(readWorkZip(saved).get(first)!, parts.get(first)!)).toBe(0);
+  expect(getWorkFormatAdapter("pptx")?.decode(saved)).toBe(
+    "# Untitled\n---\n# Last heading\n- Fixed",
+  );
+  expect((await open()).text).toBe(text);
 });

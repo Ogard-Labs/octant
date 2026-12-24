@@ -2371,7 +2371,9 @@ current PowerPoint slide. For a slide, choose a title or body line. Review
 the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
 the change. **Cancel** discards it. Escape keeps a changed proposal open.
 The proposal lives only in that dialog. A preview refresh keeps it and
-disables saving against changed content. Leaving the file or thread clears it.
+disables saving against changed content. A reconnect keeps the proposal
+for the same file, thread and binding, with Save disabled until reconnection.
+Leaving the file or thread clears it.
 On a save conflict show the current value at the same position when available.
 Keep the proposal available to copy and never automatically replay a save.
 
@@ -2461,7 +2463,9 @@ existing positions and patches only the corresponding XML in memory.
   cells with metadata references whose cached data the host cannot invalidate.
   Charts and pivot data are preserved without refreshing their own caches.
 - **PowerPoint** follows presentation order. Keep slides with no projected
-  text in their original positions. Their synthetic heading is read-only.
+  text in their original positions. The legacy Markdown view adds a synthetic
+  heading. Omit that heading in the file editor so a real title of “Untitled”
+  stays distinct and editable.
   A title or centered title supplies
   the heading. Each nonempty paragraph in a subtitle (`subTitle`) or body
   placeholder supplies one `-` line in slide shape order. An empty subtitle
@@ -2481,7 +2485,9 @@ existing positions and patches only the corresponding XML in memory.
   the coordinates. Graphic frames keep `p:xfrm`.
 
 The patch path checks ZIP records and checksums, a bounded UTF-8 XML subset,
-part types, internal relationship targets and scoped identifiers. It rejects
+part types, internal relationship targets and scoped identifiers. The patcher
+uses transitional Office namespaces. Reject Strict OOXML namespaces, including
+mixed parts, so that aliases cannot hide elements from these checks. It rejects
 encrypted, signed, macro-bearing and unsupported protected packages, and
 refuses external relationships without following them. It copies untouched
 compressed entries, keeps the relationship and content-type parts intact,

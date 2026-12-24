@@ -4,7 +4,12 @@ import { expect, it, vi } from "vitest";
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { PreviewChunk, PreviewManifest, PreviewTextReply } from "@octant/contracts/previews";
 import DocumentModule from "../dockModules/DocumentModule";
-import { DocumentComposerContext } from "./documentComposer";
+import { useRef } from "react";
+import {
+  DocumentComposerProvider,
+  DocumentPaneActive,
+  useDocumentComposer,
+} from "./documentComposer";
 import { buildChunk, buildManifest } from "./previewViewTestModel";
 
 const ready = {
@@ -47,20 +52,41 @@ function fixture(manifest: PreviewManifest = word, chunks: readonly PreviewChunk
     projectId: target.projectId,
     threadId: "10000000-0000-4000-8000-000000000001",
   };
-  const view = (active = true) => (
-    <DocumentComposerContext
-      value={active ? { ...subject, checkoutId: undefined, append: vi.fn() } : undefined}
-    >
+  function Composer({ reconnecting }: { readonly reconnecting: boolean }) {
+    const input = useRef<HTMLTextAreaElement>(null);
+    useDocumentComposer({
+      ...subject,
+      enabled: true,
+      checkoutId: undefined,
+      reconnecting,
+      input,
+      typedScope: subject.threadId,
+      setDraft: vi.fn(),
+    });
+    return null;
+  }
+  const view = (active = true, reconnecting = false, scope = "primary") => (
+    <DocumentComposerProvider scope={scope}>
+      <DocumentPaneActive value={active}>
+        <Composer reconnecting={reconnecting} />
+      </DocumentPaneActive>
       <DocumentModule
         subject={subject}
         localDocuments={[{ target, origin: "Local" }]}
         previewClient={client}
         onOpenFile={vi.fn()}
       />
-    </DocumentComposerContext>
+    </DocumentComposerProvider>
   );
   const { rerender } = render(view());
-  return { client, text, user: userEvent.setup(), deactivate: () => rerender(view(false)) };
+  return {
+    client,
+    text,
+    user: userEvent.setup(),
+    reconnect: (lost: boolean) => rerender(view(true, lost)),
+    rebind: () => rerender(view(true, true, "other")),
+    deactivate: () => rerender(view(false)),
+  };
 }
 
 const button = (name: string) => screen.getByRole("button", { name });
@@ -297,12 +323,12 @@ it("keeps blank slides read-only and never compares another field after a slide 
     ),
   );
   text
-    .mockResolvedValueOnce({ ...ready, text: "# Untitled\n---\n# Plan\n- Before" })
+    .mockResolvedValueOnce({ ...ready, text: "\n---\n# Plan\n- Before" })
     .mockResolvedValueOnce({ kind: "conflict" })
     .mockResolvedValueOnce({
       ...ready,
       fileKey: "4".repeat(64),
-      text: "# Untitled\n---\n# Renamed\n- After",
+      text: "\n---\n# Renamed\n- After",
     });
   const next = await screen.findByRole("button", { name: "Next slide" });
   expect(screen.queryByRole("button", { name: "Edit slide 1" })).toBeNull();
@@ -316,4 +342,49 @@ it("keeps blank slides read-only and never compares another field after a slide 
   const menu = screen.getByRole("combobox", { name: "Slide text" });
   expect(menu.matches(":disabled, [aria-disabled=true]")).toBe(true);
   expect(button("Save")).toBeDisabled();
+});
+
+it("retains a proposal only for the same active file while its transcript reconnects", async () => {
+  const { user, text, reconnect, rebind } = fixture();
+  await user.click(await screen.findByRole("button", { name: "Edit paragraph 1" }));
+  await user.type(await edit(), " pending");
+  reconnect(true);
+  expect(await edit()).toHaveValue("Draft pending");
+  expect(button("Save")).toBeDisabled();
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  expect(text).toHaveBeenCalledTimes(1);
+  reconnect(false);
+  expect(await edit()).toHaveValue("Draft pending");
+  expect(button("Save")).toBeEnabled();
+  reconnect(true);
+  rebind();
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("distinguishes a slide with only graphic text from a real Untitled title", async () => {
+  const manifest = buildManifest({
+    kind: "slides",
+    displayName: "Inventory.pptx",
+    bounds: { slides: 2 },
+  });
+  const { user, text } = fixture(
+    manifest,
+    ["Product table", "Untitled"].map((slideText, index) =>
+      buildChunk({
+        kind: "slides",
+        sequence: index,
+        isFinal: index === 1,
+        descriptor: { kind: "slides", slide: index + 1 },
+        payload: { kind: "slides", slideText },
+      }),
+    ),
+  );
+  text.mockResolvedValue({ ...ready, text: "\n---\n# Untitled" });
+  await user.click(await screen.findByRole("button", { name: "Edit slide 1" }));
+  expect(await screen.findByText(/can’t be matched/)).toBeVisible();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  await user.click(button("Cancel"));
+  await user.click(button("Next slide"));
+  await user.click(button("Edit slide 2"));
+  expect(await edit()).toHaveValue("Untitled");
 });

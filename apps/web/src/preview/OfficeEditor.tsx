@@ -45,13 +45,15 @@ export function OfficeEditButton({ manifest, selection }: Edit) {
 /** Keep the reviewed selection and draft separate from the preview's refresh lifecycle. */
 export function OfficeEditorScope(props: {
   readonly text: Read | undefined;
+  readonly scope: string | undefined;
+  readonly reconnecting: boolean;
   readonly manifest: PreviewManifest | undefined;
   readonly refresh: () => void;
   readonly children: ReactNode;
 }) {
   const [edit, setEdit] = useState<Edit>();
   const [notice, setNotice] = useState("");
-  const { text, manifest, refresh } = props;
+  const { text, manifest, refresh, reconnecting } = props;
   const operation = useRef(0);
   const [source, setSource] = useState<Source>();
   useLayoutEffect(() => {
@@ -61,7 +63,7 @@ export function OfficeEditorScope(props: {
     return () => {
       operation.current++;
     };
-  }, [text]);
+  }, [text, props.scope]);
   const close = () => {
     operation.current++;
     setEdit(undefined);
@@ -69,7 +71,7 @@ export function OfficeEditorScope(props: {
     setSource(undefined);
   };
   const open = async (entry: Edit) => {
-    if (!text || edit) return;
+    if (!text || reconnecting || edit) return;
     const request = ++operation.current;
     setEdit(entry);
     setNotice("Opening file…");
@@ -95,7 +97,9 @@ export function OfficeEditorScope(props: {
     }
   };
   return (
-    <EditContext value={text && manifest?.capabilities.canSelect ? open : undefined}>
+    <EditContext
+      value={text && !reconnecting && manifest?.capabilities.canSelect ? open : undefined}
+    >
       {props.children}
       {edit &&
         text &&
@@ -105,6 +109,7 @@ export function OfficeEditorScope(props: {
             source={source}
             text={text}
             close={close}
+            reconnecting={reconnecting}
             changed={manifest?.sourceVersion.contentSha256 !== source.fileKey}
             saved={() => {
               close();
@@ -131,12 +136,14 @@ function ReviewOfficeEdit({
   source,
   text,
   changed,
+  reconnecting,
   close,
   saved,
 }: Edit & {
   readonly source: Source;
   readonly text: Read;
   readonly changed: boolean;
+  readonly reconnecting: boolean;
   readonly close: () => void;
   readonly saved: () => void;
 }) {
@@ -160,7 +167,7 @@ function ReviewOfficeEdit({
   const dirty = field !== undefined && draft !== field.value;
   const matches = field && (selection.kind !== "document" || field.value === selection.text);
   const multiline = selection.kind !== "workbook" && /[\r\n]/.test(draft);
-  const blocked = !matches || !dirty || saving || conflict || changed || multiline;
+  const blocked = !matches || !dirty || saving || conflict || changed || reconnecting || multiline;
   const title = "Edit " + selectionLabel(selection);
   const dismiss = () => {
     if (saving) return;
@@ -280,12 +287,14 @@ function ReviewOfficeEdit({
                 Excel to recalculate.
               </p>
             )}
-            {(notice || changed || conflict || multiline) && (
+            {(notice || reconnecting || changed || conflict || multiline) && (
               <p role="status">
                 {notice ||
-                  (changed || conflict
-                    ? "The file changed. Copy your proposal, then cancel and refresh the preview."
-                    : "Keep the text on one line.")}
+                  (reconnecting
+                    ? "Reconnecting to the thread. Save is unavailable."
+                    : changed || conflict
+                      ? "The file changed. Copy your proposal, then cancel and refresh the preview."
+                      : "Keep the text on one line.")}
               </p>
             )}
           </>

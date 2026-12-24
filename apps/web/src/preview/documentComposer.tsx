@@ -22,6 +22,8 @@ interface Destination {
 }
 
 interface DocumentComposer extends Destination {
+  readonly scope?: string;
+  readonly reconnecting?: boolean;
   readonly append: (tools: ComposerQuoteTools, quote: ComposerQuote) => boolean;
 }
 
@@ -50,6 +52,7 @@ export function DocumentComposerProvider(props: {
 export function useDocumentComposer(
   options: Destination & {
     readonly enabled: boolean;
+    readonly reconnecting?: boolean;
     readonly input: RefObject<(HTMLElement & { readonly value: string }) | null>;
     readonly typedScope: string;
     readonly setDraft: (text: string, caret: number) => void;
@@ -58,7 +61,17 @@ export function useDocumentComposer(
   const active = useContext(DocumentPaneActive);
   const register = useContext(Register);
   const scope = useContext(Scope);
-  const { enabled, input, mode, threadId, projectId, checkoutId, typedScope, setDraft } = options;
+  const {
+    enabled,
+    input,
+    mode,
+    threadId,
+    projectId,
+    checkoutId,
+    typedScope,
+    setDraft,
+    reconnecting = false,
+  } = options;
   const write = useRef(setDraft);
   useLayoutEffect(() => {
     write.current = setDraft;
@@ -71,9 +84,12 @@ export function useDocumentComposer(
       threadId,
       projectId,
       checkoutId,
+      reconnecting,
+      scope,
       append: (tools, quote) => {
         const element = input.current;
         if (
+          reconnecting ||
           !live ||
           !element?.isConnected ||
           element.matches('[aria-disabled="true"], [aria-readonly="true"]')
@@ -91,5 +107,17 @@ export function useDocumentComposer(
       live = false;
       register((current) => (current === composer ? undefined : current));
     };
-  }, [active, enabled, scope, input, register, mode, threadId, projectId, checkoutId, typedScope]);
+  }, [
+    active,
+    enabled,
+    reconnecting,
+    scope,
+    input,
+    register,
+    mode,
+    threadId,
+    projectId,
+    checkoutId,
+    typedScope,
+  ]);
 }

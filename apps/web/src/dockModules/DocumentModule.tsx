@@ -180,6 +180,8 @@ function LocalFileDocument(props: Props & { readonly selected: LocalDocument }) 
     <DocumentQuoteScope subject={props.subject} preview={preview}>
       <OfficeEditorScope
         text={editor}
+        scope={composer?.scope}
+        reconnecting={composer?.reconnecting === true}
         manifest={ready ? preview.model.manifest : undefined}
         refresh={preview.retry}
       >
