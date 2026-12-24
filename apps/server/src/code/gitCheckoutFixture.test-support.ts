@@ -1,7 +1,16 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+
+/** Older Git can preview an order without supporting merge-tree's -X option. */
+export function supportsMergeTreeStrategy(gitExecutable: string) {
+  const help = spawnSync(gitExecutable, ["merge-tree", "-h"], {
+    encoding: "utf8",
+    env: gitEnvironment(),
+  });
+  return /^\s*-X(?:,|\s)/m.test(`${help.stdout}\n${help.stderr}`);
+}
 
 /** A real Git checkout in a temporary folder, for tests of what Git itself reports. */
 export async function createGitCheckout(

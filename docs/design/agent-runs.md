@@ -983,10 +983,17 @@ reviewed resolution for that selection revision, source, parent and attempt
 and pass its checks. After a restart, a pending resolution needs a verified
 parent before the simulation can report a next step. A missing merge in
 the prefix leaves that parent unknown.
-Each simulation starts from the preceding result tree, skipping included
-sources. If a resolution changes that tree, repeat the affected simulations
-before accepting progress. A plan-run selection, **Integrate**, durable
-recovery and execution remain proposed.
+
+The [offline rehearsal](../../apps/server/src/code/boardBranchPreview.test.ts)
+can review one conflict by favoring the accumulated changes or the incoming
+source for conflicting hunks. The host binds that choice, source, parent and
+attempt to the review revision. Git must reproduce the conflict at that
+step and compute a clean replacement tree in the same quarantine. Keep both
+parents for ancestry and simulate every later source in order from the new
+result, skipping included sources. Stop at any further conflict. Rebuild
+the whole order on recheck and discard stale trees and checks. The Board
+accepts no resolution input and still reports the first conflict. A plan-run
+selection, **Integrate**, durable recovery and execution remain proposed.
 
 From the [Board](workspace.md#boards-and-integrations) or plan run, review
 2–6 ordered source branches, their full commits, base and acceptance criteria.
