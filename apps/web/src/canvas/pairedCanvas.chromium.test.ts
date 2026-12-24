@@ -213,8 +213,46 @@ async function checkExcelDownload(page: Page, origin: string, artifacts: string)
         cached: 50,
       });
       await page.getByText("Download requested for Earlier report.xlsx.").waitFor();
+      await checkCsvDownload(page, artifacts, `csv-${mode}-${width}`);
     }
   }
+}
+
+async function checkCsvDownload(page: Page, artifacts: string, file: string) {
+  await page.getByRole("button", { name: "More Canvas actions" }).press("Enter");
+  await page.getByRole("menuitem", { name: "Save as CSV…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Save as CSV" });
+  const preview = dialog.getByRole("region", { name: "CSV preview" });
+  await dialog.getByRole("combobox", { name: "Workbook" }).press("Enter");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "option");
+  await page.keyboard.press("End");
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes("2. Budget"));
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "combobox");
+  await preview.filter({ hasText: /Café & tea/ }).waitFor();
+  expect(await preview.innerText()).toContain("[redacted]");
+  expect(await preview.innerText()).not.toMatch(/private|Outside sample|Design/);
+  expect(await dialog.innerText()).toContain("Version 1 · A newer version is available.");
+  expect(await dialog.innerText()).toMatch(/Earlier report\.csv · \d+ B · 4 columns · 4 data rows/);
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  expect(await preview.evaluate((element) => element === document.activeElement)).toBe(true);
+  await checkOfficeDialog(page, "Save as CSV", resolve(artifacts, `${file}.png`));
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  const button = dialog.getByRole("button", { name: "Download CSV" });
+  expect(await button.evaluate((element) => element === document.activeElement)).toBe(true);
+  const pending = page.waitForEvent("download");
+  await page.keyboard.press("Enter");
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe("Earlier report.csv");
+  const path = resolve(artifacts, `${file}.csv`);
+  await download.saveAs(path);
+  expect(await readFile(path, "utf8")).toBe(
+    "Net,Memo,Paid,Outside\r\n25,Café & tea,false,Outside\r\n0,[redacted],true,\r\n" +
+      `42,${"Extra".repeat(12)},true,\r\n30,Outside sample,false,\r\n`,
+  );
+  await page.getByText("Download requested for Earlier report.csv.").waitFor();
 }
 
 async function checkFolderCopy(page: Page, origin: string, artifacts: string) {

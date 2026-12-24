@@ -23,7 +23,10 @@ import {
   type CanvasSpreadsheetSheet,
   type CanvasSpreadsheetTotal,
 } from "@octant/contracts/canvas";
-import { CANVAS_HTML_FILE_MAX_BYTES } from "@octant/contracts/canvas-export";
+import {
+  CANVAS_HTML_FILE_MAX_BYTES,
+  canvasExportBodyByteLength,
+} from "@octant/contracts/canvas-export";
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
 import { canvasExportStem } from "./canvasExportFolderPolicy";
 import { canvasPaperLook, type CanvasPaperLook } from "./canvasLooks";
@@ -110,24 +113,66 @@ export function serializeCanvasSpreadsheetCsv(
   block: CanvasSpreadsheetBlock,
   sheetId?: string,
 ): string | undefined {
+  const csv = buildCanvasSpreadsheetCsv(block, sheetId);
+  return csv.kind === "ready" ? csv.text : undefined;
+}
+
+/** Count UTF-8 after evaluating and escaping each record. Repeated formula
+ * results can outgrow the download limit even in a small source workbook. */
+export function buildCanvasSpreadsheetCsv(
+  block: CanvasSpreadsheetBlock,
+  sheetId?: string,
+):
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "too-large" }
+  | { readonly kind: "ready"; readonly text: string; readonly sample: string } {
   const { sheets } = evaluateCanvasSpreadsheet(block);
   const matches =
     sheetId === undefined ? [sheets[0]] : sheets.filter((sheet) => sheet.sheetId === sheetId);
   const sheet = matches.length === 1 ? matches[0] : undefined;
-  if (sheet === undefined) return undefined;
-  const lines: string[] = [];
-  lines.push(sheet.columns.map((col) => csvCell(col.label)).join(","));
+  if (sheet === undefined) return { kind: "unavailable" };
+  const header = sheet.columns.map((col) => csvCell(col.label)).join(",");
+  const lines = [header];
+  let size = canvasExportBodyByteLength(header) + 2;
+  if (size > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
   for (const row of sheet.rows) {
-    lines.push(
-      sheet.columns
-        .map((_, idx) => {
-          const val = spreadsheetCellDisplayValue(row.cells[idx]);
-          return csvCell(val === null ? "" : String(val));
-        })
-        .join(","),
-    );
+    const line = sheet.columns
+      .map((_, idx) => {
+        const val = spreadsheetCellDisplayValue(row.cells[idx]);
+        return csvCell(val === null ? "" : String(val));
+      })
+      .join(",");
+    size += canvasExportBodyByteLength(line) + 2;
+    if (size > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
+    lines.push(line);
   }
-  return `${lines.join("\r\n")}\r\n`;
+  // Slice records before joining so quoted line breaks don't end a record.
+  const first = lines.slice(0, 4).join("\r\n");
+  const sample = Array.from(first.slice(0, 1024).toWellFormed()).slice(0, 512).join("");
+  return {
+    kind: "ready",
+    text: `${lines.join("\r\n")}\r\n`,
+    sample: lines.length > 4 || sample.length < first.length ? `${sample}\n…` : sample,
+  };
+}
+
+/** Keep the full worksheet in this window for comparison, including the final CRLF. */
+export function canvasSpreadsheetCsvPreview(
+  block: CanvasSpreadsheetBlock,
+  sheetId: string,
+  title: string,
+) {
+  const csv = buildCanvasSpreadsheetCsv(block, sheetId);
+  if (csv.kind !== "ready") return csv;
+  const expected = new TextEncoder().encode(csv.text);
+  return {
+    kind: "ready" as const,
+    fileName: canvasSpreadsheetFileName(title, "csv"),
+    byteLength: expected.byteLength,
+    sample: csv.sample,
+    matches: (bytes: Uint8Array) =>
+      bytes.byteLength === expected.byteLength && bytes.every((byte, i) => byte === expected[i]),
+  };
 }
 
 function parseDelimitedRows(
@@ -655,6 +700,12 @@ export function canvasSpreadsheetXlsxDownloadName(fileName: string): string {
   return isCanvasShareSafeText(fileName) ? fileName : "canvas.xlsx";
 }
 
+export function canvasSpreadsheetFileName(title: string, format: "csv" | "xlsx"): string {
+  const stem = isCanvasShareSafeText(title) ? canvasExportStem(title).toWellFormed() : "canvas";
+  const name = `${stem}.${format}`;
+  return isCanvasShareSafeText(name) ? name : `canvas.${format}`;
+}
+
 /** The preview shows values, never formula sources, row IDs or other Canvas content. */
 export function canvasSpreadsheetXlsxPreview(
   block: CanvasSpreadsheetBlock,
@@ -670,10 +721,9 @@ export function canvasSpreadsheetXlsxPreview(
   const byteLength = buildSupportBundleZip(files, new Date(0)).byteLength;
   if (byteLength > CANVAS_HTML_FILE_MAX_BYTES) return { kind: "too-large" };
   const names = canvasSpreadsheetXlsxSheetNames(evaluated);
-  const stem = isCanvasShareSafeText(source.title) ? canvasExportStem(source.title) : "canvas";
   return {
     kind: "ready",
-    fileName: canvasSpreadsheetXlsxDownloadName(`${stem}.xlsx`),
+    fileName: canvasSpreadsheetFileName(source.title, "xlsx"),
     byteLength,
     sheets: evaluated.sheets.map((sheet, index) => {
       const columns = sheet.columns.slice(0, 3);
