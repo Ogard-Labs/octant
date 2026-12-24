@@ -1,3 +1,4 @@
+import { DeviceOwnership } from "../deviceOwnership";
 import { PersonalMoveRecord } from "@octant/contracts/thread-move-requests";
 import { OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
 import { createProductFeedbackThreadScope } from "../browser/productFeedbackThreadScope";
@@ -3798,6 +3799,7 @@ describe("CodeOperationRuntime", () => {
           snapshot: vi.fn(),
           requestPaneOpen: vi.fn(async () => undefined),
           readScreenshot: vi.fn(),
+          ownership: new DeviceOwnership(),
           inputGrantIsOpen: () => false,
         } as never,
       });
@@ -23497,6 +23499,7 @@ describe("Project access inside a Code turn's tool calls", () => {
         snapshot: vi.fn(),
         requestPaneOpen: vi.fn(async () => undefined),
         readScreenshot: vi.fn(),
+        ownership: new DeviceOwnership(),
         inputGrantIsOpen: () => false,
       } as never,
     });

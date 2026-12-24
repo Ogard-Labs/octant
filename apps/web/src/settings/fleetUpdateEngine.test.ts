@@ -13,6 +13,7 @@ import type {
   UtcTimestamp,
 } from "@octant/contracts";
 import type { AppUpdateState } from "@octant/contracts/app-updates";
+import { decodeHostUpdateRequest, type HostUpdateRequest } from "@octant/contracts/host-update";
 import type {
   MemberInstallCommand,
   MemberInstallResult,
@@ -1359,6 +1360,96 @@ describe("fleetUpdateEngine", () => {
         expect(result?.message).toMatch(/incompatible|protocol/i);
     },
   );
+
+  it.each([
+    "pinned",
+    "changed channel",
+    "changed version",
+    "lost access before retry",
+    "lost access after prepare",
+    "matching offer",
+  ])("rechecks the paired host's policy and reviewed offer on retry (%s)", async (outcome) => {
+    const snapshot = makeSnapshot();
+    const requests: HostUpdateRequest[] = [];
+    const standing = vi.fn(async () => standingTransport.authenticatedFetch());
+    let retry = false;
+    const bridge = makeBridgeFor((path, body) => {
+      if (path === "/api/providers/bootstrap")
+        return {
+          status: 200,
+          json: {
+            instances: [],
+            observedStates: [],
+            defaults: { permissionPersistence: "current-session", version: 1 },
+          },
+        };
+      const request = decodeHostUpdateRequest(body);
+      if (request.action === "capabilities") return { status: 200, json: snapshot.capabilities };
+      if (request.action !== "prepare" && request.action !== "start")
+        throw new Error("Unexpected update action");
+      requests.push(request);
+      const savedRing = retry && outcome === "changed channel" ? "candidate" : "stable";
+      const status = {
+        ...snapshot.status,
+        requestId: request.requestId,
+        ring: request.ring ?? savedRing,
+      };
+      // An explicit channel can inspect releases even while the host is pinned.
+      if (
+        retry &&
+        outcome === "pinned" &&
+        (request.ring === undefined || request.action === "start")
+      )
+        return {
+          status: 200,
+          json: { ...status, state: "refused", failureReason: "pinned", message: "Pinned." },
+        };
+      if (retry && outcome === "lost access after prepare")
+        standing.mockResolvedValue(new Response(null, { status: 403 }));
+      return {
+        status: 200,
+        json: {
+          ...status,
+          state: request.action === "prepare" ? "update-available" : "updated",
+          toVersion: retry && outcome === "changed version" ? "0.4.0" : "0.3.0",
+        },
+      };
+    });
+    const sources = pairedFleet(
+      bridge,
+      () => ({ state: "ready", serverBuildVersion: snapshot.runningVersion }),
+      { authenticatedFetch: standing },
+    );
+    const inventory = await collectFleetUpdateInventory(sources);
+    const [step] = planFleetUpdate(inventory.hosts).steps;
+    if (step?.phase !== "remote-octant-host-control") throw new Error("Expected a paired host");
+    const drain = { kind: "wait", minutes: 10 } as const;
+    retry = true;
+    if (outcome === "lost access before retry")
+      standing.mockResolvedValue(new Response(null, { status: 403 }));
+    const result = await retryFleetUpdateStep({ step, inventory, sources, drain });
+    const matching = outcome === "matching offer";
+    expect(result.status).toBe(matching ? "succeeded" : "failed");
+    if (outcome === "lost access before retry") {
+      expect(result.message).toContain("Full access");
+      expect(requests).toHaveLength(1);
+      return;
+    }
+    if (outcome === "pinned") expect(result.message).toBe("Pinned.");
+    if (outcome === "changed channel" || outcome === "changed version")
+      expect(result.message).toContain("review");
+    const prepared = requests[1];
+    if (prepared?.action !== "prepare") throw new Error("Expected a fresh prepare");
+    expect(prepared.requestId).not.toBe(step.requestId);
+    const expectedCurrentVersion = snapshot.runningVersion;
+    expect(requests).toEqual([
+      { action: "prepare", requestId: step.requestId, expectedCurrentVersion },
+      { action: "prepare", requestId: prepared.requestId, expectedCurrentVersion },
+      ...(matching
+        ? [{ action: "start", requestId: prepared.requestId, expectedCurrentVersion, drain }]
+        : []),
+    ]);
+  });
 
   it.each(["pinned", "externally-managed", "no-permission", "manual-update-required"])(
     "skips a serving host with reason %s before requesting a download",

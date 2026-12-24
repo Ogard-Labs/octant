@@ -6032,26 +6032,43 @@ file can never include text or links the person did not review. Report that
 the download was requested and ask the reader to check Downloads if the
 browser handoff is uncertain.
 
-For **Save as PowerPoint (.pptx)…**, choose one active **Deck** and review
-the outgoing slide text before **Download PPTX**. Number multiple choices
-in document order. Pin the preview and request to the version shown, even
-when a new head arrives. The `pptx` download requires `pptx: { blockId }`.
-Refuse a missing or ambiguous deck or slide source in this version.
+**Save as PowerPoint (.pptx)…** saves pending edits first. If the save
+fails or the reader picks a different version during the save, stop before
+opening the review. Choose one active **Deck** from the selected version.
+Number the choices in document order, since titles can repeat. Show the
+file name, size, slide count and all outgoing slide text and table cells
+in a keyboard-scrollable preview. Recheck the file name for paths and secrets
+after replacing punctuation and use `canvas.pptx` if unsafe.
+
+Pin the deck choices, preview and **Download PPTX** request to that version
+even when a new head arrives. Cancel or Escape sends no download request.
+Close the review if the Canvas becomes unavailable. The `pptx` download
+requires `pptx: { blockId }`. Refuse a missing or ambiguous deck or slide
+source in this version.
 
 Write editable titles, headers, footers, positions and takeaways on 16:9
 slides. Support short prose and simple bullet lists in rich text, small
 plain tables as native tables, and big-number metrics with their displayed
 format and unit. Prose and tables use headline or split layouts. Keep up to
-eight lines of text and six data rows, with up to six columns or three in a
-split layout. Leave out speaker notes, transitions, builds and other blocks.
-Replace detected paths and secrets with `[redacted]` in the preview and file.
+eight lines of text and six data rows. Headline allows 480 characters of
+prose or six table columns. Split allows 320 characters or three columns.
+Leave out speaker notes, transitions, builds, discarded directions and other
+blocks. Check the original text and outgoing paragraphs for paths and
+secrets and replace detected values with `[redacted]` in the preview and file.
 Fonts and layout may differ. For unsupported content, including design
 frames, sheet-backed data or content too large for the layout, identify the
 first affected slide and disable the download. Offer **Print / Save PDF**
 for a fixed copy of the Canvas. Never silently substitute pictures or skip a
-slide. The host reopens the generated presentation and checks the slide
-count and absence of pictures before returning it. Report that the download
-was requested. The window cannot verify whether the browser saved the file.
+slide.
+
+The host reopens the generated presentation and checks the slide count and
+absence of pictures. The window builds the same file locally from the
+reviewed deck, paper look and version creation time. Both enforce the 7 MiB
+limit. Before handing the download to the browser, verify the Canvas,
+version, PowerPoint file type, name, size and every byte, including slide
+order, relationships and document properties. Refuse a mismatch even when
+another deck has the same title and size. Report that the download was
+requested. The window cannot verify whether the browser saved the file.
 On an uncertain handoff, ask the reader to check Downloads before retrying.
 
 For Excel and CSV, choose a **Workbook** from the selected version. Number

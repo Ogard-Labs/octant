@@ -1,3 +1,4 @@
+import { DeviceOwnership } from "../deviceOwnership";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -3181,6 +3182,7 @@ describe("the Apple capability as an agent tool", () => {
       execute,
       snapshot,
       requestPaneOpen,
+      ownership: new DeviceOwnership(),
       inputGrantIsOpen: () => false,
       ...apple,
     } as never;
@@ -3202,6 +3204,153 @@ describe("the Apple capability as an agent tool", () => {
       }),
     };
   }
+
+  it("reserves even an inferred read before dispatch and refuses every competing use by thread name", async () => {
+    let now = 0;
+    const ownership = new DeviceOwnership(() => now);
+    const entered = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    const snapshot = async () =>
+      ({
+        active: [],
+        simulators: [{ simulatorId, name: "Phone", platform: "ios", state: "booted" }],
+      }) as never;
+    const first = appleTools(
+      {
+        ownership,
+        snapshot,
+        execute: async () => {
+          entered.resolve();
+          await finish.promise;
+          return appleEvidence();
+        },
+        readScreenshot: async () => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+      },
+      { title: "Checkout flow" },
+    );
+    const second = appleTools(
+      { ownership, snapshot },
+      { id: "20000000-0000-4000-8000-000000000002" as never },
+    );
+    const tool = (operation: string, fields = {}) => ({
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation, ...fields }),
+    });
+    const reading = first.tools.execute(tool("screenshot"));
+    await entered.promise;
+    now += 11 * 60_000;
+    for (const call of [
+      tool("open"),
+      tool("describe-ui"),
+      tool("screenshot"),
+      tool("logs", { simulatorId, bundleIdentifier: "com.example" }),
+      tool("tap", { x: 5, y: 8 }),
+      tool("shutdown", { simulatorId }),
+      tool("boot", { simulatorId }),
+      tool("test", { simulatorId, projectPath: "App.xcodeproj" }),
+      tool("run", { simulatorId, projectPath: "App.xcodeproj" }),
+    ]) {
+      expect(await second.tools.execute(call)).toMatchObject({
+        isError: true,
+        result: { error: "device-in-use", message: expect.stringContaining("Checkout flow") },
+      });
+    }
+    expect(second.execute).not.toHaveBeenCalled();
+    expect(second.requestPaneOpen).not.toHaveBeenCalled();
+    finish.resolve();
+    expect(await reading).toMatchObject({ isError: false });
+    expect(await second.tools.execute(tool("status"))).toMatchObject({ isError: false });
+    expect(
+      await second.tools.execute(
+        tool("tap", { simulatorId: "80000000-0000-4000-8000-000000000002", x: 1, y: 2 }),
+      ),
+    ).toMatchObject({ isError: false });
+    now += 9 * 60_000;
+    expect(await second.tools.execute(tool("open"))).toMatchObject({ isError: true });
+    now += 60_000;
+    expect(await second.tools.execute(tool("open"))).toMatchObject({ isError: false });
+  });
+
+  it("holds nothing while waiting for approval and rechecks ownership before opening the pane", async () => {
+    const ownership = new DeviceOwnership();
+    const asked = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<void>();
+    const waiting = appleTools(
+      { ownership },
+      { executionPolicy: "approval-gated" },
+      {
+        request: async () => {
+          asked.resolve();
+          await answer.promise;
+          return {
+            status: "approved",
+            approvalId: "d0000000-0000-4000-8000-000000000011" as never,
+          };
+        },
+      },
+    );
+    const other = appleTools(
+      { ownership },
+      { id: "20000000-0000-4000-8000-000000000002" as never },
+    );
+    const boot = {
+      name: "octant_apple",
+      inputJson: JSON.stringify({ operation: "boot", simulatorId }),
+    };
+    const pending = waiting.tools.execute(boot);
+    await asked.promise;
+    expect(await other.tools.execute(boot)).toMatchObject({ isError: false });
+    answer.resolve();
+    expect(await pending).toMatchObject({ isError: true, result: { error: "device-in-use" } });
+    expect(waiting.execute).not.toHaveBeenCalled();
+    expect(waiting.requestPaneOpen).not.toHaveBeenCalled();
+  });
+
+  it("requires a screen delivered to this agent after the person's most recent input", async () => {
+    const ownership = new DeviceOwnership();
+    const read = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const readScreenshot = vi.fn(async () => {
+      read.resolve();
+      await release.promise;
+      return new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    });
+    const { tools, execute } = appleTools(
+      { ownership, readScreenshot, inputGrantIsOpen: () => true },
+      { executionPolicy: "approval-gated" },
+    );
+    const call = (operation: string, fields = {}) =>
+      tools.execute({
+        name: "octant_apple",
+        inputJson: JSON.stringify({ operation, simulatorId, ...fields }),
+      });
+    const pending = call("screenshot");
+    await read.promise;
+    ownership.personUsed(simulatorId);
+    release.resolve();
+    await pending;
+    for (const denied of [
+      call("tap", { x: 1, y: 2 }),
+      call("tap", { target: "Save" }),
+      call("type-text", { text: "abc" }),
+      call("repair-input"),
+      call("key-press", { key: "home" }),
+    ]) {
+      expect(await denied).toMatchObject({
+        isError: true,
+        result: {
+          error: "device-observation-stale",
+          message: expect.stringContaining("describe-ui"),
+        },
+      });
+    }
+    expect(execute).toHaveBeenCalledTimes(1);
+    readScreenshot.mockResolvedValueOnce(new Uint8Array());
+    expect(await call("screenshot")).toMatchObject({ isError: true });
+    expect(await call("tap", { x: 1, y: 2 })).toMatchObject({ isError: true });
+    expect(await call("screenshot")).toMatchObject({ isError: false });
+    expect(await call("tap", { x: 1, y: 2 })).toMatchObject({ isError: false });
+  });
 
   it("offers the Apple tool only where the host has an Apple capability to lend", () => {
     expect(appleTools().tools.definitions.map((definition) => definition.name)).toContain(
@@ -3537,6 +3686,7 @@ describe("the Apple capability as an agent tool", () => {
       expect.objectContaining({ simulatorId, kind: "run" }),
       undefined,
       "running-only",
+      expect.any(Function),
     );
   });
 
@@ -4286,6 +4436,7 @@ describe("the Android capability as an agent tool", () => {
       execute,
       snapshot,
       requestPaneOpen,
+      ownership: new DeviceOwnership(),
       inputGrantIsOpen: () => false,
       ...android,
     } as never;
@@ -4306,6 +4457,106 @@ describe("the Android capability as an agent tool", () => {
       }),
     };
   }
+
+  it("does not reserve an emulator for a denied, ambiguous or unauthorized call", async () => {
+    const ownership = new DeviceOwnership();
+    const emulatorId = "Pixel_1";
+    const tap = (fields = {}) => ({
+      name: "octant_android",
+      inputJson: JSON.stringify({ operation: "tap", x: 1, y: 2, ...fields }),
+    });
+    const snapshot = async () =>
+      ({
+        emulators: [emulatorId, "Pixel_2"].map((id) => ({
+          emulatorId: id,
+          name: id,
+          state: "booted",
+        })),
+      }) as never;
+    const request = vi.fn(async () => ({ status: "denied" as const }));
+    const gated = androidTools(
+      { ownership, snapshot },
+      { executionPolicy: "approval-gated" },
+      { request },
+    );
+    expect(await gated.tools.execute(tap())).toMatchObject({
+      result: { error: "device-id-required" },
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(await gated.tools.execute(tap({ emulatorId }))).toMatchObject({
+      result: { error: "device-approval-denied" },
+    });
+    expect(gated.execute).not.toHaveBeenCalled();
+    const refused = androidTools({
+      ownership,
+      execute: async () => ({ outcome: "unauthorized", artifacts: [], diagnostics: [] }) as never,
+    });
+    expect(await refused.tools.execute(tap({ emulatorId }))).toMatchObject({ isError: true });
+    const other = androidTools(
+      { ownership },
+      { id: "20000000-0000-4000-8000-000000000002" as never },
+    );
+    expect(await other.tools.execute(tap({ emulatorId }))).toMatchObject({ isError: false });
+    expect(await gated.tools.execute(tap({ emulatorId }))).toMatchObject({
+      result: { error: "device-in-use" },
+    });
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(
+      await other.tools.execute({
+        name: "octant_android",
+        inputJson: JSON.stringify({ operation: "shutdown", emulatorId }),
+      }),
+    ).toMatchObject({ isError: false });
+    expect(await gated.tools.execute(tap({ emulatorId }))).toMatchObject({
+      result: { error: "device-approval-denied" },
+    });
+  });
+
+  it("rechecks person input at Android injection and accepts a fresh listing, never logs or feedback", async () => {
+    const ownership = new DeviceOwnership();
+    const emulatorId = "Pixel_1";
+    let interrupt = true;
+    const inject = vi.fn();
+    const { tools } = androidTools({
+      ownership,
+      execute: async (_window, request, feedback) => {
+        const delivery = await feedback?.observe(
+          new AbortController(),
+          false,
+          async () => {
+            if (interrupt) ownership.personUsed(emulatorId);
+            return { text: "screen", truncated: false };
+          },
+          async (guard) => {
+            if (!guard.current()) return { outcome: "cancelled" };
+            inject();
+            return { outcome: "succeeded" };
+          },
+        );
+        return {
+          ...request,
+          outcome: delivery?.outcome ?? "succeeded",
+          artifacts: [{ kind: "log", reference: "android-log-1" }],
+          diagnostics: [],
+        } as never;
+      },
+      readLog: async () => "screen",
+    });
+    const call = (operation: string, fields = {}) =>
+      tools.execute({
+        name: "octant_android",
+        inputJson: JSON.stringify({ operation, emulatorId, ...fields }),
+      });
+    const tap = () => call("tap", { x: 1, y: 2 });
+    expect(await tap()).toMatchObject({ isError: true });
+    interrupt = false;
+    expect(await call("logs", { packageName: "com.example" })).toMatchObject({ isError: false });
+    expect(await tap()).toMatchObject({ result: { error: "device-observation-stale" } });
+    expect(inject).not.toHaveBeenCalled();
+    expect(await call("describe-ui")).toMatchObject({ isError: false });
+    expect(await tap()).toMatchObject({ isError: false });
+    expect(inject).toHaveBeenCalledOnce();
+  });
 
   it("returns a single emulator's input feedback alongside the evidence and keeps Plan read-only", async () => {
     const snapshot = async () =>
@@ -4771,6 +5022,7 @@ describe("Code tool families", () => {
         execute,
         snapshot: async () => snapshot,
         requestPaneOpen: async () => snapshot,
+        ownership: new DeviceOwnership(),
         inputGrantIsOpen: () => false,
       }) as never;
     const tools = createCodeAppManagedTools({

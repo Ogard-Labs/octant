@@ -90,10 +90,19 @@ describe("the window's decisions", () => {
     expect(inboxWaitingThreads(read, [signal], decisions.now)).toEqual({
       signals: [],
       pairedTargets: [],
+      requestTimes: new Map(),
       inbox: 0,
       unfocused: 0,
     });
-    const due = { signals: [signal], pairedTargets: [], inbox: 1, unfocused: 1 };
+    const due = {
+      signals: [signal],
+      pairedTargets: [],
+      inbox: 1,
+      unfocused: 1,
+      requestTimes: new Map([
+        ["chat:" + deferred.threadId + ":question-asked", Date.parse(deferred.requestedAt)],
+      ]),
+    };
     expect(inboxWaitingThreads(read, [signal], Date.parse(deferredUntil))).toEqual(due);
     expect(
       inboxWaitingThreads(

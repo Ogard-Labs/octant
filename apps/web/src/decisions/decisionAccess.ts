@@ -118,6 +118,16 @@ export function inboxWaitingThreads(
 ) {
   const watchedKey = watched && inboxThreadKey(watched);
   const threads = new Set<string>();
+  // Only a due request of the same kind can date a thread's jump target.
+  // A much older question must not move a new approval ahead in the queue.
+  const requestTimes = new Map<string, number>();
+  function recordRequest(key: string, request: ThreadPendingRequest | WaitingAsk) {
+    const reason = waitingReason(request);
+    const id = key + ":" + reason;
+    const time = Date.parse(request.requestedAt);
+    if (time < (requestTimes.get(id) ?? Infinity)) requestTimes.set(id, time);
+    return reason;
+  }
   // Opening a thread answers ordinary attention. Explicit decisions and
   // suggestions remain in the Inbox until the person acts on them.
   let watchedDecision = false;
@@ -128,13 +138,16 @@ export function inboxWaitingThreads(
       const key = inboxThreadKey(row);
       if (due(row, now)) {
         threads.add(key);
+        if (row.kind !== "decision" || !row.historical) recordRequest(key, row);
         if (row.kind === "decision" && key === watchedKey) watchedDecision = true;
         if (row.kind === "question" || isLeadQuestionPendingRequest(row)) dueQuestions.add(key);
       } else if (row.kind === "question" || isLeadQuestionPendingRequest(row))
         snoozedQuestions.add(key);
     }
     for (const ask of read.asks) {
-      threads.add(inboxThreadKey(ask));
+      const key = inboxThreadKey(ask);
+      threads.add(key);
+      recordRequest(key, ask);
     }
     for (const suggestion of read.suggestions ?? []) {
       if (!due(suggestion, now)) continue;
@@ -159,25 +172,22 @@ export function inboxWaitingThreads(
   const pairedTargets: PairedWaitingThread[] = [];
   for (const { hostId, request, readOnly } of paired) {
     if (readOnly || !due(request, now)) continue;
-    threads.add(waitingThreadKey({ hostId, source: request.mode, threadId: request.threadId }));
+    const key = waitingThreadKey({ hostId, source: request.mode, threadId: request.threadId });
+    threads.add(key);
     // Paired computers expose Code threads through the desktop's Code surface.
     if (request.mode !== "code") continue;
     pairedTargets.push({
       hostId,
       source: "code",
       threadId: request.threadId,
-      reason:
-        request.kind === "question" ||
-        request.kind === "child-question" ||
-        request.kind === "decision"
-          ? "question-asked"
-          : "approval-required",
+      reason: recordRequest(key, request),
     });
   }
   const watching = watchedKey !== undefined && threads.has(watchedKey) && !watchedDecision;
   return {
     signals: current,
     pairedTargets,
+    requestTimes,
     inbox: threads.size - (watching ? 1 : 0),
     unfocused: threads.size,
   };

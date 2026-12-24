@@ -433,6 +433,7 @@ export {
   type WindowsDesktopLauncher,
 } from "./windowsDesktopLauncher";
 export {
+  claimHostUpdateContextFile,
   clearHostUpdatePendingFile,
   clearHostUpdateResultFile,
   decodeHostUpdateContextFile,

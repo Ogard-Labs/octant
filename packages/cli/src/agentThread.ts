@@ -44,7 +44,7 @@ import {
   type HostRefusal,
   type AgentModelChoice,
 } from "./agentHost";
-import type { OpenedLocalControlSession } from "./localControl";
+import type { LocalControlResponse, OpenedLocalControlSession } from "./localControl";
 import { openAgentWindow } from "./agentWindow";
 import { readHostCodeSettings, readHostWorkSettings } from "./hostSettings";
 import { stepWorkQuestionnaire } from "./agentWorkRequests";
@@ -129,6 +129,8 @@ export interface AgentThreadPort {
     extras?: {
       readonly attachmentIds?: ReadonlyArray<string>;
       readonly threadMentionIds?: ReadonlyArray<string>;
+      /** Scripted Work callers close their local window once the send answers. */
+      readonly waitForDispatch?: true;
     },
   ): Promise<HostRefusal | { readonly kind: "sent" }>;
   interrupt(): Promise<
@@ -252,6 +254,15 @@ export function agentThreadPort(
   if (mode === "work") return workThreadPort(session, threadId);
   if (mode === "code") return codeThreadPort(session, threadId);
   return chatThreadPort(session, threadId);
+}
+
+function turnSendFailure(response: LocalControlResponse): HostRefusal {
+  // A lost response or server error can follow a successful submission.
+  if (response.status === 0 || response.status >= 500) {
+    const reason = refusalMessage(response, "The host did not confirm the send.");
+    return { kind: "refused", message: `${reason} The turn may have started.` };
+  }
+  return { kind: "refused", message: refusalMessage(response, "The host refused the turn.") };
 }
 
 function chatThreadPort(session: OpenedLocalControlSession, threadId: string): AgentThreadPort {
@@ -399,6 +410,9 @@ function workThreadPort(session: OpenedLocalControlSession, threadId: string): A
       const response = await session.send({
         path: "/api/work/turns",
         method: "POST",
+        ...(extras?.waitForDispatch && session.workspace !== "none"
+          ? { headers: { "x-octant-wait-for-dispatch": "1" } }
+          : {}),
         body: {
           kind: "start-work-thread-turn",
           requestId: randomUUID(),
@@ -420,9 +434,7 @@ function workThreadPort(session: OpenedLocalControlSession, threadId: string): A
           },
         },
       });
-      if (response.status !== 200) {
-        return { kind: "refused", message: refusalMessage(response, "The host refused the turn.") };
-      }
+      if (response.status !== 200) return turnSendFailure(response);
       return { kind: "sent" };
     },
     interrupt: async () => {
@@ -634,9 +646,7 @@ function codeThreadPort(session: OpenedLocalControlSession, threadId: string): A
             : {}),
         },
       });
-      if (response.status !== 200) {
-        return { kind: "refused", message: refusalMessage(response, "The host refused the turn.") };
-      }
+      if (response.status !== 200) return turnSendFailure(response);
       // A turn the host refused before it began — a paused run, a missing
       // checkout — still answers 200, with the refusal as the result. Taking
       // that for "sent" printed the thread's previous reply as if it were new.

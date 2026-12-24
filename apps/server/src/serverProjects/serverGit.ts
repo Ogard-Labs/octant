@@ -4,6 +4,7 @@ import { GitObservationPort } from "../code/gitObservationPort";
 import { GitHistoryPort } from "../code/gitHistoryPort";
 import { GitService } from "../code/gitService";
 import type { ServerAddress, ServerConnection } from "./serverConnection";
+import { CHECK_SERVER_FILTERS, serverReadArguments } from "./serverGitReads";
 
 /**
  * Git for a server Project's panels: the host's own Git service, every
@@ -66,6 +67,7 @@ export function createServerGitService(options: ServerGitOptions): GitService {
     environment: NodeJS.ProcessEnv,
     signal: AbortSignal,
     stdin?: string,
+    observe = false,
   ): Promise<ServerCommandResult> => {
     const server = options.server();
     if (server === undefined) {
@@ -77,9 +79,21 @@ export function createServerGitService(options: ServerGitOptions): GitService {
     const variables = Object.entries(environment).flatMap(([name, value]) =>
       FORWARDED_VARIABLES.has(name) && value !== undefined ? [`${name}=${value}`] : [],
     );
+    // A branch switch also observes status through the mutation port. Leave
+    // the actual user-requested command and its hooks and filters alone.
+    const reading = file === "git" && (observe || args[2] === "status");
+    const root = args[1];
+    if (reading && (args[0] !== "-C" || !root)) {
+      return { exitCode: 1, stdout: "", stderr: "Missing Git checkout." };
+    }
     const call = await options.connection.run(server, {
-      script: `export PAGER=cat GIT_PAGER=cat; exec env "$@"`,
-      args: [...variables, file, ...args],
+      script: `export PAGER=cat GIT_PAGER=cat
+${reading ? CHECK_SERVER_FILTERS + "shift" : ""}
+exec env "$@"`,
+      args:
+        reading && root
+          ? [root, ...variables, file, ...serverReadArguments(args)]
+          : [...variables, file, ...args],
       ...(stdin === undefined ? {} : { stdin: Buffer.from(stdin, "utf8") }),
       timeoutMs: MUTATION_TIMEOUT_MS,
       maxOutputBytes: MAX_OUTPUT_BYTES,
@@ -127,7 +141,7 @@ export function createServerGitService(options: ServerGitOptions): GitService {
     { onServer: true, commandTimeoutMs: OBSERVATION_TIMEOUT_MS },
     {
       realpath: (path) => serverRealpath(options, path),
-      execFile,
+      execFile: (file, args, env, signal) => execFile(file, args, env, signal, undefined, true),
     },
   );
   const mutation = new GitMutationPort(
@@ -192,8 +206,11 @@ export function createServerGitHistory(
         const server = options.server();
         if (server === undefined) return { ok: false, text: "" };
         const call = await options.connection.run(server, {
-          script: `export PAGER=cat GIT_PAGER=cat GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1; r=$1; shift; exec git -C "$r" "$@"`,
-          args: [root, ...args],
+          script: `export PAGER=cat GIT_PAGER=cat GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
+${CHECK_SERVER_FILTERS}
+shift
+exec git "$@"`,
+          args: [root, ...serverReadArguments(["-C", root, ...args])],
           timeoutMs: OBSERVATION_TIMEOUT_MS,
           maxOutputBytes: MAX_OUTPUT_BYTES,
           ...(signal === undefined ? {} : { signal }),

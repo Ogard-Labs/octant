@@ -31,7 +31,7 @@ jobs:
     outputs:
       version: ${{ steps.decide.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: decide
         run: |
           set -euo pipefail
@@ -83,7 +83,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: scripts/publish-latest-download.sh "v${{ needs.decide.outputs.version }}"
         env:
           GH_TOKEN: ${{ github.token }}

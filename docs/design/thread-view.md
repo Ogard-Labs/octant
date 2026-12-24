@@ -1835,6 +1835,24 @@ on the draft and lists each model's outcome: a refused model shows its reason
 and leaves the threads that started running. A reviewed planner proposal is one
 exact thread and starts on one model.
 
+### Preview comparison
+
+In the window’s Code start composer, **+ → Preview comparison** opens a local
+setup for an active repository Project. Offer it once the draft has Git refs
+or remotes. Leave it out of scratch, plain-folder, server, coordinator and
+fixed-proposal drafts. Switching computer, Project or folder binding closes it.
+
+Copy the draft’s chosen model and any models added with Shift into the
+preview. The person can change all four slots there. Validate against the
+[comparison rules](agent-runs.md#compare-alternatives) as the catalog and
+Project policy change. Keep a lost choice visible and explain which pair to
+replace. Preserve pasted line breaks so the person sees a check error before
+any lines could be joined.
+
+The only exit is dismissal. Discard the selections and check without changing
+the draft or its Send action. The preview makes no provider or host request,
+creates no thread or worktree and saves nothing.
+
 ### Saved drafts
 
 The desktop and web composer in Chat, Work, and Code offers **Saved drafts**

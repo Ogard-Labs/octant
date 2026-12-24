@@ -49,6 +49,8 @@ export interface UserServiceStatus {
 
 export interface UserServiceManager {
   readonly kind: ServiceManagerKind;
+  /** Check an existing service descriptor without writing it or stopping the owner. */
+  checkInstallTarget?(): Promise<void>;
   install(): Promise<void>;
   /** Stops the service and removes its descriptor; a service that is absent is left absent. */
   uninstall(): Promise<void>;
@@ -336,6 +338,7 @@ export function createSystemdUserServiceManager(
 
   return {
     kind: "systemd",
+    checkInstallTarget: () => checkPrivateDescriptor(unitPath, options.uid),
     install: async () => {
       await mkdir(dirname(unitPath), { recursive: true, mode: 0o700 });
       await writePrivateDescriptor(
@@ -735,7 +738,7 @@ function managerUnavailable(command: string): ServiceManagerError {
   );
 }
 
-async function writePrivateDescriptor(path: string, contents: string, uid: number): Promise<void> {
+async function checkPrivateDescriptor(path: string, uid: number): Promise<void> {
   try {
     const existing = await lstat(path);
     if (
@@ -749,6 +752,10 @@ async function writePrivateDescriptor(path: string, contents: string, uid: numbe
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
+}
+
+async function writePrivateDescriptor(path: string, contents: string, uid: number): Promise<void> {
+  await checkPrivateDescriptor(path, uid);
   const temporary = `${path}.${randomUUID()}.tmp`;
   await writeFile(temporary, contents, { encoding: "utf8", mode: 0o600 });
   await chmod(temporary, 0o600);

@@ -1086,30 +1086,41 @@ async function sendAndFollow(
       isError: true,
     };
   }
-  if (!options.wait) {
-    const read = await readAgentThreadState(session, thread);
-    return {
-      ...answered(
-        read.kind === "read"
-          ? stateAnswer(read.state)
-          : { threadId: thread.threadId, mode: thread.mode, status: "running" },
-      ),
-      keepOpenUntil: started.settled,
-    };
-  }
-  const followed = await waitForAgentTurn(session, thread, {
-    timeoutMs: options.timeoutSeconds * 1_000,
-    signal,
-    ...poll,
+  const keepOpenUntil = started.settled.then(() => undefined);
+  const unreadable = (message: string): ToolAnswer => ({
+    value: `${message} Use read_thread for ${thread.threadId} before resending.`,
+    isError: true,
+    keepOpenUntil,
   });
-  if (followed.kind === "refused") return { ...refused(followed), keepOpenUntil: started.settled };
-  return {
-    ...answered({
-      ...stateAnswer(followed.state),
-      ...(followed.timedOut ? { waitEnded: "The wait ended; the turn is still running." } : {}),
-    }),
-    keepOpenUntil: started.settled,
-  };
+  if (started.kind === "unconfirmed") return unreadable(started.message);
+  try {
+    if (!options.wait) {
+      const read = await readAgentThreadState(session, thread);
+      return {
+        ...answered(
+          read.kind === "read"
+            ? stateAnswer(read.state)
+            : { threadId: thread.threadId, mode: thread.mode, status: "running" },
+        ),
+        keepOpenUntil,
+      };
+    }
+    const followed = await waitForAgentTurn(session, thread, {
+      timeoutMs: options.timeoutSeconds * 1_000,
+      signal,
+      ...poll,
+    });
+    if (followed.kind === "refused") return { ...refused(followed), keepOpenUntil };
+    return {
+      ...answered({
+        ...stateAnswer(followed.state),
+        ...(followed.timedOut ? { waitEnded: "The wait ended; the turn is still running." } : {}),
+      }),
+      keepOpenUntil,
+    };
+  } catch {
+    return unreadable("The thread could not be read after sending.");
+  }
 }
 
 /** The thread's state with a plain next step, so the calling agent knows what to do. */

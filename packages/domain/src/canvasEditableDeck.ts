@@ -48,10 +48,24 @@ export function canvasEditableSlidePreview(slide: CanvasEditableSlide): string {
 
 /** Check the text as written, including after removing characters XML cannot carry. */
 export function canvasDeckExportText(value: string, fallback?: string): string {
-  // oxlint-disable-next-line no-control-regex
-  const clean = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/gu, "").trim();
+  // A removed control can hide the start of a path or join a split secret.
+  if (!isCanvasShareSafeText(value)) return fallback ?? "[redacted]";
+  const clean = value
+    .toWellFormed()
+    // oxlint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/gu, "")
+    .trim();
   if (!clean) return fallback ?? "";
-  return isCanvasShareSafeText(clean) ? clean : (fallback ?? "[redacted]");
+  if (clean !== value && !isCanvasShareSafeText(clean)) return fallback ?? "[redacted]";
+  // PowerPoint writes each paragraph separately and turns list markers into bullets.
+  if (
+    /[\r\n]|^[-*+]\s/.test(clean) &&
+    clean
+      .split(/\r\n?|\n/)
+      .some((line) => !isCanvasShareSafeText(line.trim().replace(/^[-*+]\s+/, "")))
+  )
+    return fallback ?? "[redacted]";
+  return clean;
 }
 
 // Tables do not auto-fit the way PowerPoint text boxes do. Keep a small grid

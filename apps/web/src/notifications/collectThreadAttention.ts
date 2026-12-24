@@ -3,7 +3,11 @@ import type { CodeProviderRequest, CodeThreadNavigationItem } from "../code/useC
 import { limitResetsInWords } from "../projects/threadRowState";
 import { threadRest } from "../shell/shellModeRouting";
 import type { FailedWaitingThread } from "./nextWaitingThread";
-import type { ThreadAttentionSignal, ThreadStopSignal } from "./threadAttention";
+import {
+  inboxThreadKey,
+  type ThreadAttentionSignal,
+  type ThreadStopSignal,
+} from "./threadAttention";
 
 export interface ThreadAttentionSources {
   readonly chatThreads: ReadonlyArray<ChatThreadNavigationItem>;
@@ -26,6 +30,7 @@ interface AttentionRow {
  * the rows that might need attention without another navigation read. */
 export function indexThreadAttention(sources: ThreadAttentionSources) {
   const rows: AttentionRow[] = [];
+  const activityTimes = new Map<string, number>();
   const wakeTimes: string[] = [];
   const requests = sources.codeProviderRequestsByThreadId;
   function collect(
@@ -49,6 +54,11 @@ export function indexThreadAttention(sources: ThreadAttentionSources) {
     )
       return;
     rows.push({ thread, source, asking, working });
+    if (thread.updatedAt !== undefined) {
+      const time = Date.parse(thread.updatedAt);
+      if (Number.isFinite(time))
+        activityTimes.set(inboxThreadKey({ source, threadId: thread.threadId }), time);
+    }
   }
 
   for (const source of ["chat", "work"] as const) {
@@ -59,7 +69,7 @@ export function indexThreadAttention(sources: ThreadAttentionSources) {
   for (const thread of sources.codeThreads) {
     collect(thread, "code", thread.awaitingInput === true, thread.executing === true);
   }
-  return { rows, requests, wakeTimes };
+  return { rows, requests, wakeTimes, activityTimes };
 }
 
 export function collectThreadAttention(

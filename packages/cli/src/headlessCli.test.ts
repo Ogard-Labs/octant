@@ -904,52 +904,66 @@ describe("headless CLI commands", () => {
     expect(existsSync(join(installRoot, "staging"))).toBe(false);
   });
 
-  it("rejects a stale detached upgrade before inspecting the candidate or stopping its owner", async () => {
-    const { options, paths, installRoot } = await localUpdate();
-    const selected = writeVersion(installRoot, "0.3.0", 1);
-    symlinkSync(selected, join(installRoot, "current"));
-    const updateContextPath = join(paths.stateDirectory, "update-context.json");
-    const resultPath = join(paths.stateDirectory, "result.json");
-    await writeHostUpdateContextFile(
-      updateContextPath,
-      decodeHostUpdateContextFile({
-        schemaVersion: 1,
-        requestId: randomUUID(),
-        actor: { kind: "local-user", actorId: randomUUID() },
-        hostKind: "headless",
-        fromVersion: "0.1.0",
-        toVersion: "0.2.0",
-        ring: "stable",
-        drain: { kind: "wait", minutes: 1 },
-        storeMigration: false,
-        resultPath,
-      }),
-    );
-    const requestOwnerStop = vi.fn(options.ports.requestOwnerStop);
-    const code = await runHeadlessArtifactCliCommand({
-      command: {
-        action: "upgrade",
-        artifactRoot: join(paths.stateDirectory, "candidate"),
-        installRoot,
-        selfBuilt: false,
+  it.each(["legacy", "offered", "interrupted"])(
+    "rejects a stale detached upgrade with a %s context before stopping its owner",
+    async (phase) => {
+      const { options, paths, installRoot } = await localUpdate();
+      const selected = writeVersion(installRoot, "0.3.0", 1);
+      symlinkSync(selected, join(installRoot, "current"));
+      const updateContextPath = join(
+        paths.stateDirectory,
+        phase === "legacy" ? "update-context.json" : "context.json",
+      );
+      const resultPath = join(paths.stateDirectory, "result.json");
+      await writeHostUpdateContextFile(
         updateContextPath,
-      },
-      stateDirectory: paths.stateDirectory,
-      dataDirectory: paths.dataDirectory,
-      runtime: { platform: "linux", arch: "x64", wireVersion: "1" },
-      ports: { ...options.ports, requestOwnerStop },
-      stdout: options.stdout,
-      stderr: options.stderr,
-    });
-    expect(code).toBe(1);
-    expect(await readHostUpdateResultFile(resultPath)).toMatchObject({
-      outcome: "failed",
-      step: "verify",
-      failureReason: "version-mismatch",
-    });
-    expect(requestOwnerStop).not.toHaveBeenCalled();
-    expect(readlinkSync(join(installRoot, "current"))).toBe(selected);
-  });
+        decodeHostUpdateContextFile({
+          schemaVersion: 1,
+          ...(phase === "legacy" ? {} : { claimRequired: true }),
+          requestId: randomUUID(),
+          actor: { kind: "local-user", actorId: randomUUID() },
+          hostKind: "headless",
+          fromVersion: "0.1.0",
+          toVersion: "0.2.0",
+          ring: "stable",
+          drain: { kind: "wait", minutes: 1 },
+          storeMigration: false,
+          resultPath,
+        }),
+      );
+      if (phase === "interrupted")
+        renameSync(updateContextPath, `${updateContextPath}.interrupted`);
+      const requestOwnerStop = vi.fn(options.ports.requestOwnerStop);
+      const code = await runHeadlessArtifactCliCommand({
+        command: {
+          action: "upgrade",
+          artifactRoot: join(paths.stateDirectory, "candidate"),
+          installRoot,
+          selfBuilt: false,
+          updateContextPath,
+        },
+        stateDirectory: paths.stateDirectory,
+        dataDirectory: paths.dataDirectory,
+        runtime: { platform: "linux", arch: "x64", wireVersion: "1" },
+        ports: { ...options.ports, requestOwnerStop },
+        stdout: options.stdout,
+        stderr: options.stderr,
+      });
+      expect(code).toBe(1);
+      if (phase === "interrupted") {
+        expect(existsSync(resultPath)).toBe(false);
+      } else {
+        expect(await readHostUpdateResultFile(resultPath)).toMatchObject({
+          outcome: "failed",
+          step: "verify",
+          failureReason: "version-mismatch",
+        });
+      }
+      expect(existsSync(`${updateContextPath}.claimed`)).toBe(phase === "offered");
+      expect(requestOwnerStop).not.toHaveBeenCalled();
+      expect(readlinkSync(join(installRoot, "current"))).toBe(selected);
+    },
+  );
 
   it("refuses the stopped-host downgrade option on a live connection before any update", async () => {
     const { options, installRoot } = await localUpdate();

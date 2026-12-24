@@ -85,9 +85,12 @@ messages. Only the owner of both the thread and the execution can release
 that turn. A late Stop or cleanup cannot take over its replacement.
 
 Work rechecks admission after asynchronous preparation. An exact retry
-returns the journaled turn. Two different starts cannot both run. A Stop
-accepted during setup must remain effective through launch. Only the latest
-Work turn can keep host deliveries waiting for input after a newer reply.
+returns the journaled turn. When a local scripted caller waits for dispatch,
+an identical retry during setup waits for the same send or an earlier stop.
+Neither caller needs to wait for the provider's reply. Two different starts
+cannot both run. A Stop accepted during setup remains effective through launch.
+Only the latest Work turn can keep host deliveries waiting for input after a
+newer reply.
 When a continuation follows a usage limit, the original refusal remains
 in history. The queue releases that message and checks the current turn
 before sending the next one.

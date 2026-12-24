@@ -1645,6 +1645,160 @@ describe("WorkMutationService", () => {
     const originalTitle = slideRun("First", defaultStyle);
     const originalBody = slideRun("Rev", defaultStyle) + slideRun("enue", '<a:rPr b="1"/>');
 
+    function presentationWithSubtitle(runs?: string) {
+      const parts = presentationParts();
+      substitute(parts, slidePath, 'type="title"', 'type="ctrTitle"');
+      const body =
+        runs === undefined
+          ? ""
+          : '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="ctr"/>' +
+            runs +
+            '<a:endParaRPr lang="en-US"/></a:p></p:txBody>';
+      substitute(
+        parts,
+        slidePath,
+        "</p:sp>",
+        '</p:sp><p:sp><p:nvSpPr><p:cNvPr id="7" name="Subtitle"/>' +
+          '<p:cNvSpPr><a:spLocks noTextEdit="0"/></p:cNvSpPr>' +
+          '<p:nvPr><p:ph type="subTitle" idx="2"/></p:nvPr></p:nvSpPr><p:spPr/>' +
+          body +
+          "</p:sp>",
+      );
+      return parts;
+    }
+
+    it("revises a styled subtitle and reopens it without changing adjacent text or other parts", async () => {
+      const style = '<a:rPr i="1" sz="2400"><a:latin typeface="Georgia"/></a:rPr>';
+      const parts = presentationWithSubtitle(
+        slideRun("FY&#50;6 ", defaultStyle) +
+          splitBody(style) +
+          "</a:p><a:p/><a:p>" +
+          slideRun("Internal"),
+      );
+      const file = await open("pptx", parts);
+      const adapter = getWorkFormatAdapter("pptx");
+      const original = "# First\n- FY26 Revenue\n- Internal\n- Revenue\n---\n# Last\n- Fixed";
+      expect(adapter?.decode(file.original)).toBe(original);
+      const text = original.replace("FY26 Revenue", "FY26 Sales & <costs>");
+      expect(await file.revise(text)).toBe("revised");
+      const saved = await file.bytes();
+      expect(adapter?.decode(saved)).toBe(text);
+      substitute(parts, slidePath, ">Rev<", ">Sales &amp; &lt;costs&gt;<");
+      substitute(parts, slidePath, ">enue<", "><");
+      expect(readWorkZip(saved)).toEqual(readWorkZip(packageBytes(parts)));
+
+      const second = text.replace("Internal", "Public").replace("Revenue", "Review");
+      expect(await file.revise(second, 2)).toBe("revised");
+      const reopened = await file.bytes();
+      expect(adapter?.decode(reopened)).toBe(second);
+      substitute(parts, slidePath, ">Internal<", ">Public<");
+      substitute(parts, slidePath, ">enue<", ">iew<");
+      expect(readWorkZip(reopened)).toEqual(readWorkZip(packageBytes(parts)));
+      expect(file.sequence()).toBe(3);
+    });
+
+    it("protects locked subtitles while allowing an adjacent body edit", async () => {
+      const parts = presentationWithSubtitle(splitBody());
+      substitute(parts, slidePath, 'noTextEdit="0"', 'noTextEdit="true"');
+      const file = await open("pptx", parts);
+      expect(await file.revise("# First\n- Sales\n- Review\n---\n# Last\n- Fixed")).toBe(
+        "unsupported",
+      );
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(await file.revise("# First\n- Revenue\n- Review\n---\n# Last\n- Fixed")).toBe(
+        "revised",
+      );
+      substitute(parts, slidePath, originalBody, originalBody.replace("enue", "iew"));
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it.each(["Sales ", " Sales", "   "])(
+      "keeps a locked subtitle's spaces when editing the title (%j)",
+      async (text) => {
+        const parts = presentationWithSubtitle(slideRun(text));
+        substitute(parts, slidePath, 'noTextEdit="0"', 'noTextEdit="true"');
+        const file = await open("pptx", parts);
+        const adapter = getWorkFormatAdapter("pptx");
+        const edited = `# Edited\n- ${text}\n- Revenue\n---\n# Last\n- Fixed`;
+        expect(await file.revise(edited)).toBe("revised");
+        const bytes = await file.bytes();
+        expect(adapter?.decode(bytes)).toBe(edited);
+        substitute(parts, slidePath, ">First<", ">Edited<");
+        expect(readWorkZip(bytes)).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
+    it("preserves grouped subtitle lines but does not edit inside the group", async () => {
+      const parts = presentationParts();
+      substitute(
+        parts,
+        slidePath,
+        'name="Logo"/><p:cNvSpPr/><p:nvPr/>',
+        'name="Logo"/><p:cNvSpPr/><p:nvPr><p:ph type="subTitle" idx="2"/></p:nvPr>',
+      );
+      const file = await open("pptx", parts);
+      const edited = "# Edited\n- Revenue\n- Revenue\n---\n# Last\n- Fixed";
+      expect(await file.revise(edited.replace("Revenue\n---", "New\n---"))).toBe("unsupported");
+      expect(await file.bytes()).toEqual(file.original);
+      expect(await file.revise(edited)).toBe("revised");
+      substitute(parts, slidePath, ">First<", ">Edited<");
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it.each(["body", "title"])(
+      "skips a grouped %s placeholder without a text body",
+      async (type) => {
+        const parts = presentationParts();
+        substitute(
+          parts,
+          slidePath,
+          'name="Logo"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>Revenue</a:t></a:r></a:p></p:txBody>',
+          `name="Logo"/><p:cNvSpPr/><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr><p:spPr/>`,
+        );
+        const file = await open("pptx", parts);
+        expect(await file.revise("# Edited\n- Revenue\n---\n# Last\n- Fixed")).toBe("revised");
+        substitute(parts, slidePath, ">First<", ">Edited<");
+        expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
+    it.each(["&#xA;", "&#13;"])(
+      "preserves a subtitle containing a line break (%s)",
+      async (breakText) => {
+        const parts = presentationWithSubtitle(slideRun("Sales" + breakText + "Plan"));
+        const file = await open("pptx", parts);
+        const edited = "# Edited\n- Sales Plan\n- Revenue\n---\n# Last\n- Fixed";
+        expect(await file.revise(edited.replace("Sales Plan", "Updated"))).toBe("unsupported");
+        expect(await file.bytes()).toEqual(file.original);
+        expect(await file.revise(edited)).toBe("revised");
+        substitute(parts, slidePath, ">First<", ">Edited<");
+        expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+      },
+    );
+
+    it("keeps an empty subtitle shape without a text body when editing the title", async () => {
+      const parts = presentationWithSubtitle();
+      const file = await open("pptx", parts);
+      expect(await file.revise("# Edited\n- Revenue\n---\n# Last\n- Fixed")).toBe("revised");
+      substitute(parts, slidePath, ">First<", ">Edited<");
+      expect(readWorkZip(await file.bytes())).toEqual(readWorkZip(packageBytes(parts)));
+    });
+
+    it.each([
+      ["omitting a subtitle", originalBody, ""],
+      ["inserting between subtitle styles", originalBody, "- Rev-enue\n"],
+      ["crossing a subtitle break", splitBody("", "<a:br/>"), "- Sales\n"],
+    ])("leaves the file and journal unchanged when %s", async (_label, runs, line) => {
+      const file = await open("pptx", presentationWithSubtitle(runs));
+      expect(await file.revise(`# Edited\n${line}- Review\n---\n# Last\n- Fixed`)).toBe(
+        "unsupported",
+      );
+      expect(await file.bytes()).toEqual(file.original);
+      expect(file.append).not.toHaveBeenCalled();
+      expect(file.sequence()).toBe(1);
+    });
+
     it("revises split text in a centered title and body while preserving the rest of the deck", async () => {
       const parts = presentationParts();
       const style =

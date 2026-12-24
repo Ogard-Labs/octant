@@ -12,7 +12,8 @@ import {
   decodeWindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as boundedGit from "./boundedGit";
 import { writeFile } from "node:fs/promises";
 import { deriveManagedWorktreeCheckoutId } from "./managedCodeThreadCreation";
 import { ManagedRootGrantStore } from "./managedRootGrantStore";
@@ -43,6 +44,27 @@ afterEach(async () => {
 });
 
 describe("managed worktree Node ports", () => {
+  it("keeps the file monitor off through Git's final cleanup check", async () => {
+    const { root, repository } = await createRepository();
+    const targetPath = join(root, "linked");
+    await execFileAsync("git", ["-C", repository, "worktree", "add", "--detach", targetPath]);
+    await execFileAsync("git", ["-C", repository, "config", "core.fsmonitor", "true"]);
+    const commands = vi.spyOn(boundedGit, "runBoundedGit");
+    const { git } = createManagedWorktreeNodePorts();
+    try {
+      expect(await git.removeWorktree({ repositoryRoot: repository, targetPath }, signal)).toEqual({
+        status: "removed",
+      });
+      const args = commands.mock.calls.at(-1)?.[0].args;
+      expect(args).toEqual(
+        expect.arrayContaining(["core.fsmonitor=false", "worktree", "remove", targetPath]),
+      );
+    } finally {
+      commands.mockRestore();
+    }
+    await expect(realpath(targetPath)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("creates, observes, and safely removes one owned disposable linked worktree", async () => {
     const fixture = await createRepository();
     const ports = createManagedWorktreeNodePorts();
